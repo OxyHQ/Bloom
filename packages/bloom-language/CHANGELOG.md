@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `ScrollPane(...children)` (`@oxy.so/bloom-language/scroll-pane`): React Native's own `ScrollView`, a scroll of its own inside a dialog, a panel or a pane, bounded by its frame (`.frame({ maxHeight })`, `.frame({ height })`). Its box modifiers are the scroll view's `style` and its children its content, with no view around either: it costs the `ScrollView` an app writes. Its content takes `.contentMargins()`, `.spacing()`, `.contentGrows()`, `.align()` and `.justify()` (a short transcript at its end); the scroll `.axis()`, `.scrollIndicators()`, `.bounces()`, `.scrollDismissesKeyboard()` and `.keyboardTaps()`; `.ref()` is the scroll view (`scrollToEnd`), and `.scrollEvents({ onScroll, scrollEventThrottle, onScrollBeginDrag, … })` its events as its props. The screen's scroller stays `ScrollView`, and a scroll with Bloom's bar `ScrollArea` (Allo's poll composer, sticker picker and transcript; Mention's article).
+
 ## 2.0.0
 
 ### Compatibility
