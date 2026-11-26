@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `AppLayout` says more of Bloom's `AppShell`: `.primaryAction(icon, label, action)` takes a handler in the destination's place (a page's own action, chosen by the page in front; on iOS no prominent tab), `.sidebar(Sidebar(...))` is the shell's sidebar (its variant, logo, search, `.secondary()` rows and the rest), `.activeDestination(name)` its selection, `.navFrom()`, `.contentMaxWidth()` (`'none'` no cap), `.reserveBottomBarSpace()` and `.panelAppearance('joined')` the shell's own. `.panels()` takes `false`, `null` and `undefined` for a panel that is not there.
+- A `Panel`'s `.resizable([width, setWidth])` is a width the app holds (Bloom's `width` and `onWidthChange`), and `.resizeLabel()` names its divider.
+- A `Sidebar`'s `.primaryAction(icon, label, onPress)`: its main command below the rows (Bloom `Sidebar`'s `primaryAction`).
+- Tokens: the space `'520'` (a split list's widest, Allo's).
+- `AppShellMenuButton()` (`@oxy.so/bloom-language/app-shell-menu-button`): Bloom's drawer button for a page that draws its own header, named with `.label()`.
+
+### Changed
+
+- The router's `PrimaryDestination` (the layout's primary action, which the iOS tabs read) holds `action`, a destination's name or a handler, in place of `destination`.
+
 ## 2.0.0
 
 ### Compatibility
