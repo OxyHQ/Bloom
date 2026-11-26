@@ -14,6 +14,7 @@ function slotted(name: string, slots: readonly string[]) {
 }
 
 export const AppShell = slotted('AppShell', ['bottomBar', 'children']);
+export const AppShellMenuButton = 'AppShellMenuButton';
 export const Screen = slotted('Screen', ['header', 'children', 'bottomBar']);
 export const ScreenScrollView = 'ScreenScrollView';
 /** The pages each `ScreenPager` was asked to scroll to, through its handle, in order. */

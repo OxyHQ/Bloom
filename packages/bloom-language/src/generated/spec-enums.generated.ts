@@ -961,6 +961,17 @@ export const ENUMS = {
     "catalog",
     "map-browser"
   ],
+  "panelAppearance": [
+    "separated",
+    "joined",
+    "plain"
+  ],
+  "shellBreakpoint": [
+    "sm",
+    "md",
+    "lg",
+    "xl"
+  ],
   "shellPresentation": [
     "continuous",
     "framed",
