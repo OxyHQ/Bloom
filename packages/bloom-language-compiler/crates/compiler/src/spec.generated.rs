@@ -1604,6 +1604,7 @@ pub const SIGNATURES: &[(&str, &[&str])] = &[
     ("Stepper", &["binding"]),
     ("StepperRow", &["binding", "label"]),
     ("Tooltip", &["view", "label"]),
+    ("AppShellMenuButton", &[]),
     ("Breadcrumb", &["...children"]),
     ("BreadcrumbItem", &["label"]),
     ("ActivityHeatmap", &["value"]),
