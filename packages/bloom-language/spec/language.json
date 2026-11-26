@@ -3527,7 +3527,15 @@
     "pageFooter": {
       "constructors": ["PageFooter"],
       "universal": false,
-      "modifiers": ["toolbar", "pinning", "scrollEdge", "ignoresSafeArea", "testID", "id"]
+      "modifiers": [
+        "toolbar",
+        "pinning",
+        "scrollEdge",
+        "ignoresSafeArea",
+        "contentMargins",
+        "testID",
+        "id"
+      ]
     },
     "scrollArea": {
       "constructors": ["ScrollArea"],

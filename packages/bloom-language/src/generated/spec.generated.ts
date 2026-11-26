@@ -9303,6 +9303,7 @@ export type NodeModifiers = {
     "pinning",
     "scrollEdge",
     "ignoresSafeArea",
+    "contentMargins",
     "testID",
     "id"
   ],
