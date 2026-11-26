@@ -651,6 +651,11 @@ export const ENUMS = {
     "top",
     "bottom"
   ],
+  "keyboardBehavior": [
+    "padding",
+    "height",
+    "position"
+  ],
   "avatarMotion": [
     "auto",
     "always",
