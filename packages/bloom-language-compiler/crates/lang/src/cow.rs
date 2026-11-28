@@ -480,7 +480,8 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
                     in_place.insert(object.id);
                 }
                 ExprKind::Field(object, _)
-                    if owned(object).is_some() && matches!(ck.fields.get(&e.id), Some(FieldRes::Prop { .. })) =>
+                    if owned(object).is_some()
+                        && matches!(ck.fields.get(&e.id), Some(FieldRes::Prop { .. })) =>
                 {
                     in_place.insert(object.id);
                 }
