@@ -5305,10 +5305,23 @@ impl<'a> Emitter<'a> {
         let shorthand = !c.has_in && c.params.len() == 1 && c.params[0].name.name == "$0";
         let saved = self.shorthand_it;
         self.shorthand_it = shorthand;
-        let mut params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name.replace('$', "p"))).collect();
-        if let Some(types) = annotate.filter(|t| t.len() == params.len() && !c.tuple && !shorthand) {
-            params = params.iter().zip(types).map(|(p, t)| format!("{p}: {t}")).collect();
-        }
+        // A parameter's written type is kept (`{ (name: String) -> String in … }` is
+        // `{ name: String -> … }`): a lambda held in a `val` has no expected type to infer it from.
+        // Otherwise a closure bound to a name takes the checker's types (`annotate`).
+        let annotate = annotate.filter(|t| t.len() == c.params.len() && !c.tuple && !shorthand);
+        let params: Vec<String> = c
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, q)| {
+                let name = kw(&q.name.name.replace('$', "p"));
+                match (&q.ty, &annotate) {
+                    (Some(t), _) if !c.tuple => format!("{name}: {}", self.ty(t)),
+                    (_, Some(types)) => format!("{name}: {}", types[i]),
+                    _ => name,
+                }
+            })
+            .collect();
         let head = if shorthand || params.is_empty() {
             String::new()
         } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
