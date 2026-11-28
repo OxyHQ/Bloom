@@ -199,14 +199,14 @@ function ensureStore(): void {
 /** Registers the model `name`, keyed by its field `key`. */
 export function modelRegister<T>(
   name: string,
-  field: PropertyKey,
+  field: PropertyKey | readonly string[],
   persist: boolean,
 ): ModelHandle<T> {
   ensureStore();
-  const key = String(field);
+  const key = keyName(field) ?? '';
   const records = entity<T & object>(name, {
     id: (record) => {
-      const id = (record as Record<string, unknown>)[key];
+      const id = fieldAt(record, key);
       return id === undefined || id === null ? undefined : String(id);
     },
     persist,
@@ -281,8 +281,8 @@ function sortValue(value: unknown): unknown {
 
 export function compareBy(key: string, reverse: boolean): (a: unknown, b: unknown) => number {
   return (a, b) => {
-    const x = sortValue((a as Record<string, unknown>)[key]) as number | string;
-    const y = sortValue((b as Record<string, unknown>)[key]) as number | string;
+    const x = sortValue(fieldAt(a, key)) as number | string;
+    const y = sortValue(fieldAt(b, key)) as number | string;
     const order = x < y ? -1 : x > y ? 1 : 0;
     return reverse ? -order : order;
   };
@@ -391,7 +391,17 @@ export function realtimeListen(
   return realtime(socket, handlers);
 }
 
-/** A key path's field name (a key path is its name at runtime). */
-export function keyName(path: PropertyKey | undefined): string | undefined {
-  return path === undefined ? undefined : String(path);
+/** A key path's field name (a key path is its name at runtime), or a nested key path's names
+ * joined by `.` (`["author", "name"]` is `author.name`: a Bloom field's name has no `.`). */
+export function keyName(path: PropertyKey | readonly string[] | undefined): string | undefined {
+  if (path === undefined) return undefined;
+  return typeof path === 'object' ? path.join('.') : String(path);
+}
+
+/** The value `key` (a {@link keyName}) names in `record`, read through each name. */
+export function fieldAt(record: unknown, key: string): unknown {
+  let at = record;
+  for (const name of key.split('.'))
+    at = at == null ? undefined : (at as Record<string, unknown>)[name];
+  return at;
 }

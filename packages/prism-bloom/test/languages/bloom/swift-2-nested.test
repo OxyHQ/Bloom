@@ -18,6 +18,14 @@ public typealias Cycle = Clock.Cycle
 
 public func twelve() -> Clock.Cycle { Clock.Cycle.twelve }
 
+public struct Owner {
+  public let clock: Clock
+  public let spare: Clock? = none
+}
+
+/// Nested key paths: through optionals, and as functions.
+public func cycles(_ owners: [Owner]) -> [Clock.Cycle?] { owners.map(\.spare?.cycle) }
+
 ----------------------------------------------------
 [
 	[
@@ -281,6 +289,195 @@ public func twelve() -> Clock.Cycle { Clock.Cycle.twelve }
 		"."
 	],
 	"twelve ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Owner"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"clock"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"spare"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"operator",
+		"?"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"nil",
+		"none"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"comment",
+		"/// Nested key paths: through optionals, and as functions."
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"func"
+	],
+	[
+		"function-definition",
+		"cycles"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"_ ",
+	[
+		"argument-label",
+		"owners"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"class-name-reference",
+		"Owner"
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"operator",
+		"->"
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"class-name-reference",
+		"Cycle"
+	],
+	[
+		"operator",
+		"?"
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	" owners",
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"function",
+		"map"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"key-path",
+		[
+			[
+				"operator",
+				"\\"
+			],
+			[
+				"punctuation",
+				"."
+			],
+			"spare",
+			[
+				"punctuation",
+				"?."
+			],
+			"cycle"
+		]
+	],
+	[
+		"punctuation",
+		")"
+	],
 	[
 		"punctuation",
 		"}"

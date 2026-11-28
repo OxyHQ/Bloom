@@ -4272,6 +4272,13 @@ export function toElement(node: Child, key?: string | number): ReactElement {
   }
   if (isNode(node) && hostViews(node) && readsOf(node) === 0)
     return renderBody(node, ROOT_ENV, ROOT_ENV.animation, NO_PALETTE, key) as ReactElement;
+  // `Embed(<X a="b" />)` with no modifiers is the element itself: a TS consumer reads its `props`
+  // (a prop typed `ReactNode`), and it draws as it would have in TSX.
+  if (isNode(node) && node.kind === 'embed' && node.modifiers.length === 0) {
+    const { content } = node.props as { content: unknown };
+    if (isValidElement(content))
+      return key === undefined ? content : cloneElement(content, { key });
+  }
   return draw(LanguageRoot, { node, key });
 }
 

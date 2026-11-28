@@ -211,6 +211,9 @@ pub struct ExtensionDecl {
     /// The extended type, as written (`String`, `Array`, `Post`).
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `extension Titled where Self: Equatable` (a protocol's): what its members also need of
+    /// the conforming type.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// Its conformances and members as written.
     pub body: TypeBody,
 }
@@ -275,8 +278,9 @@ pub struct TypeMember {
 pub enum TypeMemberKind {
     /// `let name: T`, `var name: T = v`, `var name = v`.
     Stored { mutable: bool, name: Ident, ty: Option<TypeExpr>, value: Option<Expr> },
-    /// `var body: some View { … }`: a computed property.
-    Computed { name: Ident, ty: TypeExpr, body: Block },
+    /// `var body: some View { … }`: a computed property; `{ get { … } set { … } }` with a
+    /// setter (Swift's), `body` the getter's.
+    Computed { name: Ident, ty: TypeExpr, body: Block, setter: Option<Setter> },
     /// `func`, `static func ==`, `init(…)`.
     Func(FnDecl),
     /// `let { t } = useTranslation()`: a destructuring constant, per render (a view's).
@@ -285,6 +289,15 @@ pub enum TypeMemberKind {
     /// protocol or `typealias` named `Locale.HourCycle` outside it. Hoisted before checking
     /// (`crate::extensions::lower`) to a top-level item of that name.
     Type(Box<Item>),
+}
+
+/// A computed property's `set { … }` (`set(name) { … }`): the new value is `newValue`, or the
+/// name written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Setter {
+    pub param: Option<Ident>,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -817,6 +830,8 @@ pub enum ExprKind {
     KeyPath {
         root: Option<Ident>,
         path: Vec<Ident>,
+        /// Each segment read through `?.` (`\.author?.name`: `[false, true]`), as long as `path`.
+        chained: Vec<bool>,
     },
     /// `Partial<Prefs>`, `Load<Int>`: a type applied, as a callee.
     TypeApply {

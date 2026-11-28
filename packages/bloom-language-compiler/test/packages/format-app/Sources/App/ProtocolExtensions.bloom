@@ -1,0 +1,40 @@
+// Swift's protocol extensions at run time: a default implementation, the conformer's own member
+// winning, a constrained extension, and an `any P` opened.
+
+protocol Labeled {
+  var label: String { get }
+  func badge() -> String
+}
+
+protocol Starred {
+  var starred: Bool { get }
+}
+
+extension Labeled {
+  func badge() -> String { "[\(label)]" }
+  func loud() -> String { label.uppercased() }
+}
+
+extension Labeled where Self: Starred {
+  func marker() -> String { starred ? "★ \(label)" : label }
+}
+
+struct Entry: Labeled, Starred {
+  let label: String
+  let starred: Bool
+}
+
+struct Chip: Labeled {
+  let label: String
+  func badge() -> String { "#\(label)" }
+}
+
+func both<T: Labeled>(_ x: T) -> String { x.loud() + x.badge() }
+
+func opened(_ x: any Labeled) -> String { x.loud() + x.badge() }
+
+public func runProtocolExtensions() -> [String] {
+  let item = Entry(label: "a", starred: true)
+  let chip = Chip(label: "b")
+  return [item.badge(), chip.badge(), item.loud(), item.marker(), both(chip), opened(item), opened(chip)]
+}

@@ -1,0 +1,24 @@
+error[B0201]: `.name` reads `Author?`, an optional: write `?.name`
+  --> check/key_paths_nested.bloom:13:34
+   |
+13 |   let a = post[keyPath: \.editor.name]
+   |                                  ^^^^ may be `none`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0201]: `?.` reads an optional, and this is `Author`
+  --> check/key_paths_nested.bloom:14:35
+   |
+14 |   let b = post[keyPath: \.author?.name]
+   |                                   ^^^^ never `none`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0403]: cannot assign through `KeyPath<Post, String>`: it is read-only
+  --> check/key_paths_nested.bloom:16:17
+   |
+16 |   next[keyPath: \.author.id] = "x"
+   |                 ^^^^^^^^^^^ `id` is a `let`
+   |
+help: declare it `var id`; a `let` is set once, when the struct is made
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

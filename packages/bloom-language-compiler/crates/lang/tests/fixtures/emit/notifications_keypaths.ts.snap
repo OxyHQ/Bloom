@@ -14,7 +14,13 @@ import { OxyAuthPrompt, useAuth } from "@oxy.so/services/ui/client";
 import { SettingsSkeleton } from "@/components/loading/ContentSkeleton";
 import { useSettingsRouter } from "@/context/MentionSettingsContext";
 import { useViewerSettingsSection } from "@/hooks/useViewerSettings";
-type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S];
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
+  if (typeof key === "string") return (value as Record<string, V>)[key] as V;
+  let at: unknown = value;
+  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];
+  return at as V;
+}
 
 interface Prefs {
   readonly pushEnabled: boolean;
@@ -54,7 +60,7 @@ setSaving(true);
 try {
 let $t0: Error | undefined;
 try {
-await update({ [key]: value });
+await update({ [key as Extract<typeof key, string>]: value });
 } catch ($error) {
 $t0 = $error instanceof Error ? $error : new Error(String($error));
 }
@@ -76,7 +82,7 @@ updatePreference = $[4];
 let toggleRow: (key: $KeyPath<Prefs, boolean>, title: string, description: string) => Child;
 if ($[5] !== prefs || $[6] !== updatePreference) {
 toggleRow = (key: $KeyPath<Prefs, boolean>, title: string, description: string): Child => {
-return GroupedSectionItem(title).wrapControl().description(description).trailing(Toggle([prefs[key], (on: boolean) => void (async () => {
+return GroupedSectionItem(title).wrapControl().description(description).trailing(Toggle([$keyPath<boolean>(prefs, key), (on: boolean) => void (async () => {
 await (updatePreference(key, on));
 })()] as const).label(title));
 };

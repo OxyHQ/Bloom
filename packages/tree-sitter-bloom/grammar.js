@@ -730,7 +730,14 @@ export default grammar({
         seq(
           '\\',
           optional(field('root', $._type_name)),
-          repeat1(seq(token.immediate('.'), field('component', $.identifier))),
+          seq(token.immediate('.'), field('component', $.identifier)),
+          // `\\.author.name`, `\\.editor?.name`: a nested key path, through optionals.
+          repeat(
+            seq(
+              choice(token.immediate('.'), token.immediate('?.')),
+              field('component', $.identifier),
+            ),
+          ),
         ),
       ),
 

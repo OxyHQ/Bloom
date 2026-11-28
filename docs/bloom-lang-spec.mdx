@@ -210,6 +210,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Bool`, `String`, `Unit` | | boolean, string, `undefined` | `boolean`, `string`, `void` |
 | `[T]` | immutable list | frozen-in-dev JS array | `readonly T[]` |
 | `[String: V]` | immutable dictionary | plain object | `Readonly<Record<string, V>>` |
+| `[K: V]` (`K: Hashable`, not `String`) | Swift's `Dictionary<K, V>`, its key found by `==` | `Map` (an `Int`, `Bool` or fieldless-enum key), else the runtime's `KeyedMap` | `ReadonlyMap<K, V>` |
 | `Map<K, V>` | immutable map, any key | `Map` | `ReadonlyMap<K, V>` |
 | `Set<T>` | immutable set | `Set` | `ReadonlySet<T>` |
 | `(A, B)` | tuple | array | `readonly [A, B]` |
@@ -379,9 +380,16 @@ expected) or `\Prefs.hideLikes`. The key path of a stored `var` is a `WritableKe
 Swift's subtype of `KeyPath<Prefs, Bool>`, which fits wherever a `KeyPath` is expected; a `let`'s
 (and a class's field's) is a `KeyPath`, which reads only. `p[keyPath: key]` reads the field, and
 `next[keyPath: key] = v` (or `+=`, as on any place) on a `var` or a `@State` writes a copy with it
-(value semantics) through a `WritableKeyPath`; through a `KeyPath` it is B0403. In TS a key path is its field's name, of the
-type `$KeyPath<Prefs, boolean>` (the keys whose value is a `boolean`): the read is `p[key]` and the
-write `next = { ...next, [key]: v }`.
+(value semantics) through a `WritableKeyPath`; through a `KeyPath` it is B0403. A key path may be
+nested, `\.author.name`, and read through optionals, `\.editor?.name` (a `KeyPath<Post, String?>`:
+a `none` on the way gives `none`; `.` through an optional or `?.` through a value is B0201). It
+writes when every segment is a struct's stored `var` (B0403 names the one that is not), and a write
+through a `none` changes nothing. Where a function is expected, a key path is one (Swift's SE-0249):
+`posts.map(\.author.name)` is `posts.map { $0.author.name }`. In TS a key path is its field's name,
+of the type `$KeyPath<Prefs, boolean>` (the keys whose value is a `boolean`, or a nested key path's
+names, `["author", "name"]`): a literal reads as its chain (`p.author?.name`), a key path value
+through `$keyPath(p, key)`, and a write is `$keyPathSet(next, key, v)`, a copy with each level it
+crosses rebuilt (`{ ...next, [key]: v }` for one literal field).
 
 **`@Transparent` structs** (Rust's `#[repr(transparent)]`, a Swift tagged type):
 
@@ -680,6 +688,37 @@ conformance compiles to one witness object (`const Post$$Titled = { id: (self) =
 title: Post$title, badge: Post$badge }`), exported with its type. The built-in protocols are
 checked as such: `Identifiable` needs an `id`, `CaseIterable` an enum whose cases carry nothing
 (and gives `T.allCases`, in order), `Equatable` and `Hashable` a type `==` compares.
+
+`Hashable` (Swift's) is what a dictionary's key and a set's element are (B0232 otherwise): `Int`,
+`Double`, `Bool`, `String`, `Date`, a fieldless enum, a struct or enum declared `Hashable` whose
+stored properties and payloads are `Hashable` (synthesized: hashed as its `==` compares, B0231
+when a member is not), and an optional, array, set or dictionary of them. A class is not one (its
+`==` is identity; key it by its `id`). A `[K: V]` other than `[String: V]` is a JS `Map`: keyed
+by the value itself for an `Int`, a `Bool` or a fieldless enum (a string), else a `KeyedMap` (the
+language's `text.ts`, a `Map` subclass), keyed by `hashKey`, a canonical text equal exactly when
+`==` is: a struct by its fields in any order (an absent optional is `none`), an enum by its tag and
+payload, an array in order, a dictionary or set in any order, a `Date` by its instant. As Swift's
+`Double`, `-0.0` is `0.0`, and `NaN` is a key of its own each time that no lookup finds. A `Set` of
+such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) takes a `Map`
+(a literal is one), not a `[String: V]` (a JS object) yet.
+
+**Computed properties with `get` and `set`** (Swift's): `var full: String { get { … } set(value) {
+… } }` (`set { … }` names the new value `newValue`). `x.full = v` calls the setter: a class's sets
+its fields in place (`T$set$full(x, v)`), a value type's runs on a copy and the copy is written
+back to the place, `x = T$set$full(x, v)` (Swift's mutating setter), so it needs a `var` place
+(B0403), as a mutating member does. `x.full += v` reads the getter first. Assigning a computed
+property with no `set` is B0403.
+
+**Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
+gives every conforming type the member, its body reading the protocol's requirements on `self`
+(implicitly, as a type's members do). It is statically dispatched over the conforming type,
+`Titled$shout<Self: Titled>(self, $w)`. On a `Post` it is `Titled$shout(post, Post$$Titled)`, on a
+`T: Titled` it passes `T`'s witness, and on an `any Titled` its own (`Titled$shout(item.self,
+item.w)`). The conformer's own member of the name wins. A protocol extension's member that is a
+requirement is its default implementation: a conformer that has none gets it as its witness
+(`badge: (self) => Titled$badge(self, Post$$Titled)`). `extension Titled where Self: Pinned` gives its
+members only to a type that is both, and reads `Pinned`'s requirements too. A conformance's witness
+is offered with the type's other names, so another file or module that passes it imports it.
 
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
@@ -1481,6 +1520,7 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 | `Int`/`Float` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); a range `a...b` where a `ClosedRange` is expected is that value, `{ lowerBound, upperBound }`, and an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
 | `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `find -> T?`, `findIndex -> Int?`, `contains`, `sorted(by:)`, `sorted()`/`min()`/`max()` (numbers, strings and dates, in their natural order; `min(by:)`/`max(by:)` otherwise), `reversed()`, `prefix(n)`, `suffix(n)`, `dropFirst(n)`, `dropLast(n)` (`dropFirst()`/`dropLast()` drop one; past either end they give what there is, a count below zero none, as Swift's; never JS `slice`'s negative index), `appending(x)`, `inserting(x, at:)`, `removing(at:)`; on a `var` (or any place: a `@State`, a field), Swift's mutating members, written in place (section 4.9, copy-on-write): `append(x)`, `append(contentsOf: ys)`, `insert(x, at: i)`, `remove(at: i) -> T`, `removeFirst() -> T`, `removeLast() -> T`, `removeFirst(k)`, `removeLast(k)`, `popLast() -> T?`, `removeAll()`, `removeAll(where:)`, `swapAt(i, j)`, `sort()`, `sort(by:)`, `reverse()` (an index out of range traps); `Array(repeating: v, count: n)` (`v` once, in each slot); `joined(sep)`, `flatMap`, `any { }` / `all { }` (`some`/`every`), `slice(a, b)`, `indexOf(x) -> Int?`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `at(i) -> T?` (the element, or `none` out of range or for a negative `i`, unlike JS's `at`); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`) |
 | `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)`; on a `var`, `table[k] = v` and the mutating `removeValue(forKey: k) -> V?`, `updateValue(v, forKey: k) -> V?`, `removeAll()`, written in place |
+| `[K: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys -> [K]`, `values -> [V]`, `for (k, v) in table`, `==`; on a `var` (or an owned class field), `table[k] = v`, `removeValue(forKey:)`, `updateValue(_:forKey:)`, `removeAll()`, written in place |
 | `Map<K, V>` | `Map(entries)` / `Map()` / `Map<K, V>()` (`new Map`), `count`, `isEmpty`, `get(k) -> V?`, `contains(k)`, `keys`, `values`, `entries` (lists), `setting(k, v)`, `removing(k)`; `for (k, v) in m` |
 | `Set<T>` | `Set(values)` / `Set()` (`new Set`), `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s` |
 | prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)`/`Float(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |

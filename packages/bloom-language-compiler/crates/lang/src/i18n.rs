@@ -224,6 +224,25 @@ impl Lowering<'_> {
         }
     }
 
+    /// `String(localized: key, defaultValue: …)`'s key: one no catalog has shows its default (B0843,
+    /// a warning).
+    fn check_with_default(&mut self, key: &str, span: Span) {
+        if self.catalogs.keys.is_empty() {
+            return;
+        }
+        let base = &self.catalogs.base;
+        if self.catalogs.keys.get(base).is_some_and(|k| k.contains(key)) {
+            self.check(key, span, true);
+            return;
+        }
+        self.diagnostics.push(
+            Diagnostic::warning("B0843", span, format!("`{key}` is not a key of {DIR}/{base}.json"))
+                .label("its `defaultValue` is shown")
+                .help(format!("add \"{key}\" to {DIR}/{base}.json"))
+                .spec("10-modules-and-interop"),
+        );
+    }
+
     /// Checks `key` (at `span`) against the catalogs; `required`: `String(localized:)`.
     fn check(&mut self, key: &str, span: Span, required: bool) -> bool {
         if self.catalogs.keys.is_empty() {
@@ -280,11 +299,18 @@ impl Lowering<'_> {
             {
                 let mut args = std::mem::take(&mut call.args);
                 let mut key = args.remove(0);
+                // `defaultValue:` (Swift's): what a key no catalog has shows, so its absence warns.
+                let fallback =
+                    args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "defaultValue"));
                 if let ExprKind::Str { parts, .. } = &key.value.kind
                     && let Some(text) = plain(parts)
                 {
                     let text = text.to_string();
-                    self.check(&text, key.value.span, true);
+                    if fallback {
+                        self.check_with_default(&text, key.value.span);
+                    } else {
+                        self.check(&text, key.value.span, true);
+                    }
                 }
                 key.label = None;
                 for arg in &mut args {

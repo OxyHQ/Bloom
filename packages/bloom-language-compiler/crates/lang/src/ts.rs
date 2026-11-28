@@ -1600,6 +1600,7 @@ impl Mapper<'_> {
                 optional: param.optional,
                 rest: param.rest,
                 inout: false,
+                null: !param.optional && param.ty.as_ref().is_some_and(null_only),
             });
         }
         // A constrained type parameter (`<Style extends DefaultStyle>(updater: () => Style)`): the
@@ -2092,6 +2093,7 @@ impl Mapper<'_> {
                     class: None,
                     tagged: None,
                     own_init: false,
+                    hashable: false,
                 });
                 let ty = Ty::Adt(id, Vec::new());
                 if args.is_empty() {
@@ -2190,6 +2192,7 @@ impl Mapper<'_> {
             ty: Ty::Strings(Rc::new(StrSet { name, values, token: false })),
             default: FieldDefault::None,
             mutable: true,
+            null: false,
         }];
         // A field every member has, with one type, is the union's too (`block.domain`), as TS
         // reads it without narrowing.
@@ -2218,6 +2221,7 @@ impl Mapper<'_> {
             class: None,
             tagged: Some(Rc::new(Tagged { tag, members: tagged })),
             own_init: false,
+            hashable: false,
         });
         Some(Ty::Adt(id, Vec::new()))
     }
@@ -2267,6 +2271,7 @@ impl Mapper<'_> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         Ty::Adt(id, Vec::new())
     }
@@ -2292,6 +2297,7 @@ impl Mapper<'_> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         let fields = self.fields(file, members, scope, path, depth);
         self.defs[id].kind = DefKind::Struct(fields);
@@ -2341,7 +2347,9 @@ impl Mapper<'_> {
                     ty = Ty::Option(Box::new(ty));
                 }
                 let default = if member.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: member.name.clone(), ty, default, mutable: true }
+                // `media: T | null`: `none` crosses as `null` (TS may test `=== null`).
+                let null = !member.optional && null_only(&member.ty);
+                FieldDef { name: member.name.clone(), ty, default, mutable: true, null }
             })
             .collect()
     }
@@ -2388,6 +2396,13 @@ fn has_ref_prop(props: &TsType) -> bool {
 }
 
 /// Whether a function returns an element (or `null` beside one).
+/// A TS type that admits `null` and not `undefined` (`T | null`): where Bloom's `none` is `null`.
+pub(crate) fn null_only(ty: &TsType) -> bool {
+    matches!(ty, TsType::Union(members)
+        if members.iter().any(|m| matches!(m, TsType::Null))
+            && !members.iter().any(|m| matches!(m, TsType::Undefined | TsType::Void | TsType::Any | TsType::Unknown)))
+}
+
 fn returns_element(function: &TsFn) -> bool {
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),

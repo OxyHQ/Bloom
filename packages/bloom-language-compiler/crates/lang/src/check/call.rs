@@ -686,6 +686,11 @@ impl Checker<'_> {
                 .insert(expr.id, CallRes::Witness { witness, member: member.name.clone(), order, rest });
             return if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() };
         }
+        // A protocol extension's member (Swift's static dispatch), for a type that conforms and
+        // has no member of the name itself: `Titled$shout(post, Post$$Titled)`.
+        if let Some((func, local)) = self.protocol_member(recv, &member.name) {
+            return self.protocol_member_call(expr, call, recv, member, func, local);
+        }
         match recv {
             Ty::View(kind) if !optional => self.modifier(expr, call, *kind, member, recv, task_allowed),
             Ty::Adt(def, targs)
@@ -734,6 +739,36 @@ impl Checker<'_> {
             }
             _ => self.method_call(expr, call, recv, member),
         }
+    }
+
+    fn protocol_member_call(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        recv: &Ty,
+        member: &Ident,
+        func: Rc<str>,
+        local: LocalId,
+    ) -> Ty {
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return Ty::Unknown };
+        let Some((first, params)) = f.params.split_first() else { return Ty::Unknown };
+        self.used(&func, member.span);
+        if !self.unify(&first.ty, recv) {
+            self.mismatch(member.span, recv, &first.ty);
+        }
+        self.throwing_call(expr.span, &f);
+        self.witnesses_of(expr, member.span, &f);
+        let rest = FnTy { params: params.to_vec(), ..(*f).clone() };
+        let (order, rest_args) = self.bloom_args(call, &rest, false);
+        self.task_signal(expr, &rest.params, &order);
+        if matches!(self.resolve(recv), Ty::Any(_))
+            && let ExprKind::Field(object, _) = &call.callee.kind
+        {
+            self.out.opened.insert(object.id);
+        }
+        self.out.calls.insert(expr.id, CallRes::Extension { func, order, rest: rest_args });
+        if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() }
     }
 
     fn environment_key_value(&mut self, expr: &Expr, call: &Call) -> Ty {
@@ -1966,6 +2001,7 @@ impl Checker<'_> {
                         ty,
                         default: FieldDefault::None,
                         mutable: true,
+                        null: false,
                     });
                 }
                 RecordEntry::Spread(value) => {
@@ -1984,6 +2020,7 @@ impl Checker<'_> {
                                     ty,
                                     default: FieldDefault::None,
                                     mutable: true,
+                                    null: false,
                                 });
                             }
                         }
@@ -2382,6 +2419,7 @@ impl Checker<'_> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             }],
             ret: Ty::Unit,
             is_async: false,
@@ -2611,6 +2649,7 @@ impl Checker<'_> {
             optional: false,
             rest: false,
             inout: false,
+            null: false,
         };
         let params = match (enumerated, row.params.len()) {
             (true, 2) => vec![param(Ty::Int), param(item)],
@@ -2667,8 +2706,20 @@ impl Checker<'_> {
         let item = self.resolve(&item);
         let name = format!("VirtualListRow<{}>", self.show(&item).trim_matches('`'));
         let fields = vec![
-            FieldDef { name: "item".into(), ty: item, default: FieldDefault::None, mutable: true },
-            FieldDef { name: "index".into(), ty: Ty::Int, default: FieldDefault::None, mutable: true },
+            FieldDef {
+                name: "item".into(),
+                ty: item,
+                default: FieldDefault::None,
+                mutable: true,
+                null: false,
+            },
+            FieldDef {
+                name: "index".into(),
+                ty: Ty::Int,
+                default: FieldDefault::None,
+                mutable: true,
+                null: false,
+            },
         ];
         let row = self.object_type(&name, fields);
         Some(Ty::Fn(Rc::new(FnTy {
@@ -2680,6 +2731,7 @@ impl Checker<'_> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             }],
             // `VirtualListRowFn<T>` gives a `Child`, which may be nothing: a row may be `none`
             // (Swift's `Optional<View>` is a view), `if item == "tabs" { stickyTabs } else { … }`
@@ -2755,7 +2807,7 @@ impl Checker<'_> {
                 };
                 let ty = if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty };
                 let default = if optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: key.to_string(), ty, default, mutable: true }
+                FieldDef { name: key.to_string(), ty, default, mutable: true, null: false }
             })
             .collect();
         let ty = self.object_type(object, fields);
@@ -3644,6 +3696,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect();
                 let handler = Ty::Fn(Rc::new(FnTy {
@@ -3875,6 +3928,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect(),
                 ret,
@@ -3930,6 +3984,19 @@ impl Checker<'_> {
                         (Recv::Map, "updateValue", vec![v.clone(), Ty::Str], Ty::Option(Box::new(v)))
                     }
                     ("removeAll", [], false) => (Recv::Map, "removeAll", vec![], Ty::Unit),
+                    _ => return None,
+                }
+            }
+            Ty::Dict(key, value) => {
+                let (k, v) = ((**key).clone(), (**value).clone());
+                match (name.name.as_str(), labels.as_slice(), trailing) {
+                    ("removeValue", [Some("forKey")], false) => {
+                        (Recv::Dict, "removeValue", vec![k], Ty::Option(Box::new(v)))
+                    }
+                    ("updateValue", [None, Some("forKey")], false) => {
+                        (Recv::Dict, "updateValue", vec![v.clone(), k], Ty::Option(Box::new(v)))
+                    }
+                    ("removeAll", [], false) => (Recv::Dict, "removeAll", vec![], Ty::Unit),
                     _ => return None,
                 }
             }
@@ -4017,6 +4084,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect(),
                 ret,

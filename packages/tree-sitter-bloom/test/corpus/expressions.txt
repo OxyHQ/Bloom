@@ -706,3 +706,34 @@ let g: Array<Array<Int>> = []
             (user_type
               (type_identifier))))))
     (array_literal)))
+
+=====================
+Nested key paths
+=====================
+
+let a = posts.map(\.author.name)
+let b = post[keyPath: \Post.editor?.handle]
+
+---
+
+(source_file
+  (property_declaration
+    (identifier)
+    (call_expression
+      (navigation_expression
+        (identifier)
+        (identifier))
+      (value_arguments
+        (value_argument
+          (key_path_expression
+            (identifier)
+            (identifier))))))
+  (property_declaration
+    (identifier)
+    (subscript_expression
+      (identifier)
+      (identifier)
+      (key_path_expression
+        (type_identifier)
+        (identifier)
+        (identifier)))))

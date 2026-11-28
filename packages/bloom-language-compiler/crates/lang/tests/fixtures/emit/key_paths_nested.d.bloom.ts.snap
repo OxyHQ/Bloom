@@ -1,0 +1,17 @@
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+export interface Author {
+  readonly name: string;
+  readonly handle?: string | undefined;
+}
+export interface Post {
+  readonly title: string;
+  readonly author: Author;
+  readonly editor?: Author | undefined;
+}
+export declare function names(posts: readonly Post[]): readonly string[];
+export declare function titles(posts: readonly Post[]): readonly string[];
+export declare function editors(posts: readonly Post[]): readonly (string | undefined)[];
+export declare function read(post: Post): string;
+export declare function get<V>(post: Post, key: $KeyPath<Post, V>): V;
+export declare function rename(post: Post, key: $KeyPath<Post, string>, name: string): Post;
+export declare function renamed(post: Post): Post;

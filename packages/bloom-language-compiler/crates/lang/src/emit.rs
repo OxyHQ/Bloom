@@ -25,7 +25,9 @@ pub const ROUTER: &str = "@oxy.so/bloom-language/router";
 pub const DATA: &str = "@oxy.so/bloom-data";
 
 /// `KeyPath<S, V>` in TS: the names of `S`'s fields whose type is `V`.
-const KEY_PATH: &str = "type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S];\n";
+/// A nested key path (`\\.author.name`) is its fields' names, in order.
+const KEY_PATH: &str =
+    "type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];\n";
 
 pub struct Emitted {
     pub code: String,
@@ -253,6 +255,8 @@ struct Emitter<'a> {
     body_span: Option<Span>,
     /// Where the item being emitted starts: a module constant before it is defined.
     item_start: u32,
+    /// The `any P` an opened protocol extension call reads (`WitnessArg::Opened` is its `.w`).
+    opened_receiver: Option<String>,
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
@@ -332,6 +336,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         scope: None,
         body_span: None,
         item_start: 0,
+        opened_receiver: None,
         own_items: file
             .items
             .iter()
@@ -455,6 +460,33 @@ const RESERVED: &[&str] = &[
     "NaN",
     "Infinity",
 ];
+
+/// A key path's chain read from `base` (`base.author?.name`).
+fn key_path_chain(base: &str, path: &[Ident], chained: &[bool]) -> String {
+    let mut out = base.to_string();
+    for (index, segment) in path.iter().enumerate() {
+        out = if chained.get(index).copied().unwrap_or(false) {
+            format!("{out}?.{}", segment.name)
+        } else if base.is_empty() && index == 0 {
+            format!(".{}", segment.name)
+        } else {
+            member_path(&out, &segment.name)
+        };
+    }
+    out
+}
+
+/// A key path's value at run time: its field's name, or a nested key path's names.
+fn key_path_names(path: &[Ident], chained: &[bool]) -> String {
+    match path {
+        [one] if !chained.first().copied().unwrap_or(false) => string_literal(&one.name),
+        [] => "undefined".into(),
+        _ => format!(
+            "[{}] as const",
+            path.iter().map(|p| string_literal(&p.name)).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
 
 fn js_name(name: &str) -> String {
     if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
@@ -588,7 +620,30 @@ fn helper_text(name: &str) -> &'static str {
         // Swift's mutating members, on an array or a record nothing else holds (`crate::cow`):
         // each changes it in place and gives the member's result; an index out of range traps.
         "mutated" => {
-            "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+            "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+        }
+        // A key path's value read through its names (one, or a nested key path's), `none` past a
+        // `none` (`\\.author?.name`).
+        "keyPath" => {
+            "function $keyPath<V>(value: unknown, key: string | readonly string[]): V {\n  if (typeof key === \"string\") return (value as Record<string, V>)[key] as V;\n  let at: unknown = value;\n  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];\n  return at as V;\n}"
+        }
+        // A copy with the field a key path names set, each level it crosses rebuilt; a `none`
+        // on the way is left as it is (Swift's write through `?.`).
+        "keyPathSet" => {
+            "function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown): S {\n  const path = typeof key === \"string\" ? [key] : key;\n  const set = (at: unknown, i: number): unknown => {\n    if (i === path.length) return next;\n    if (at == null) return at;\n    const k = path[i]!;\n    return { ...(at as object), [k]: set((at as Record<string, unknown>)[k], i + 1) };\n  };\n  return set(value, 0) as S;\n}"
+        }
+        // Swift's `Dictionary<K, V>` (`[K: V]`, a `Map` or a `KeyedMap`): a copy of the same class.
+        "mapCopy" => {
+            "function $mapCopy<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {\n  return new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n}"
+        }
+        "mapWith" => {
+            "function $mapWith<K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> {\n  const copy = new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n  copy.set(key, value);\n  return copy;\n}"
+        }
+        "mapRemove" => {
+            "function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {\n  const value = map.get(key);\n  map.delete(key);\n  return value;\n}"
+        }
+        "mapUpdate" => {
+            "function $mapUpdate<K, V>(map: Map<K, V>, value: V, key: K): V | undefined {\n  const old = map.get(key);\n  map.set(key, value);\n  return old;\n}"
         }
         "appendAll" => {
             "function $appendAll<T>(items: T[], more: readonly T[]): void {\n  for (const item of more) items.push(item);\n}"
@@ -672,7 +727,10 @@ fn helper_text(name: &str) -> &'static str {
             "function $mapDeleting<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {\n  const copy = new Map(map);\n  copy.delete(key);\n  return copy;\n}"
         }
         "setDeleting" => {
-            "function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new Set(set);\n  copy.delete(value);\n  return copy;\n}"
+            "function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n  copy.delete(value);\n  return copy;\n}"
+        }
+        "setInserting" => {
+            "function $setInserting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n  copy.add(value);\n  return copy;\n}"
         }
         "without" => {
             "function $without<V>(map: Readonly<Record<string, V>>, key: string): Readonly<Record<string, V>> {\n  const { [key]: _, ...rest } = map;\n  return rest;\n}"
@@ -848,10 +906,12 @@ impl<'a> Emitter<'a> {
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
                         // A codec offered for a witness is kept only where one is passed.
-                        let codec = matches!(
-                            crate::extensions::demangle(name),
-                            Some((_, "self" | "codec" | "init", true))
-                        );
+                        let codec = match crate::extensions::demangle(name) {
+                            Some((_, "self" | "codec" | "init", true)) => true,
+                            // A conformance's witness (`Post$$Titled`): where a call passes it.
+                            Some((_, member, true)) => member.starts_with(|c: char| c.is_ascii_uppercase()),
+                            _ => false,
+                        };
                         !name.contains('$')
                             || used.contains(name)
                             || named.contains(name)
@@ -893,6 +953,7 @@ impl<'a> Emitter<'a> {
         match ty {
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
+            Ty::Dict(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
             other => self.ts_type(other),
         }
     }
@@ -913,7 +974,9 @@ impl<'a> Emitter<'a> {
             Ty::Date => "Date".into(),
             Ty::List(t) => format!("readonly {}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Readonly<Record<string, {}>>", self.ts_type(v)),
-            Ty::JsMap(k, v) => format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v)),
+            Ty::JsMap(k, v) | Ty::Dict(k, v) => {
+                format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v))
+            }
             Ty::Set(t) => format!("ReadonlySet<{}>", self.ts_type(t)),
             Ty::Tuple(items) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
@@ -1333,6 +1396,24 @@ impl<'a> Emitter<'a> {
                         format!("{requirement}: (self: {ty}) => {}", member_path("self", field))
                     }
                     Witnessed::Fn(func) => format!("{requirement}: {}", js_name(func)),
+                    // The protocol extension's default, given this conformance's own witness.
+                    Witnessed::Default(func) => {
+                        let arity = self.ck.defs[c.protocol]
+                            .requirements()
+                            .iter()
+                            .find(|r| &r.name == requirement)
+                            .map_or(0, |r| match &r.ty {
+                                Ty::Fn(f) if r.method => f.params.len(),
+                                _ => 0,
+                            });
+                        let params: Vec<String> = (0..arity).map(|i| format!("p{i}")).collect();
+                        let typed: String = params.iter().map(|p| format!(", {p}: never")).collect();
+                        let passed: String = params.iter().map(|p| format!(", {p}")).collect();
+                        format!(
+                            "{requirement}: (self: {ty}{typed}) => {}(self{passed}, {name})",
+                            js_name(func)
+                        )
+                    }
                 })
                 .collect();
             out.s(&format!(
@@ -1371,6 +1452,8 @@ impl<'a> Emitter<'a> {
             WitnessArg::Codec(text) => text.clone(),
             WitnessArg::Param(name) => name.clone(),
             WitnessArg::Equal(ty) => self.eq_helper(ty),
+            // The opened `any P`'s own witness (its receiver, read once, in `opened_receiver`).
+            WitnessArg::Opened => format!("{}.w", self.opened_receiver.clone().unwrap_or_default()),
         }
     }
 
@@ -2210,13 +2293,33 @@ impl<'a> Emitter<'a> {
                 let ExprKind::KeyPathIndex(_, key) = &a.target.kind else { return };
                 let name = self.local_name(local);
                 let key_frag = self.expr(key);
+                // One field written by its name (`\\.likes`); any other key path (nested, or a
+                // value that may be one) through `$keyPathSet`, rebuilding each level it crosses.
+                let single = matches!(&key.kind, ExprKind::KeyPath { path, chained, .. } if path.len() == 1 && !chained[0]);
                 // `next[keyPath: key] += v`: the field it replaces, combined (a state's from its
                 // updater's own argument, which has the state's name).
-                let mut current = Frag::of(name.clone());
-                current.s("[").f(self.expr(key)).s("]");
+                let current = if single {
+                    let mut current = Frag::of(name.clone());
+                    current.s("[").f(self.expr(key)).s("]");
+                    current
+                } else {
+                    self.helpers.insert("keyPath");
+                    let ty = self.ck.types.get(&a.value.id).cloned().unwrap_or(Ty::Unknown);
+                    let mut current = Frag::of(format!("$keyPath<{}>({name}, ", self.ts_type(&ty)));
+                    current.f(self.expr(key)).s(")");
+                    current
+                };
                 let value = combine(current, value);
-                let mut copy = Frag::of(format!("({{ ...{name}, ["));
-                copy.f(key_frag).s("]: ").f(value).s(&format!(" }} as typeof {name})"));
+                let copy = if single {
+                    let mut copy = Frag::of(format!("({{ ...{name}, ["));
+                    copy.f(key_frag).s("]: ").f(value).s(&format!(" }} as typeof {name})"));
+                    copy
+                } else {
+                    self.helpers.insert("keyPathSet");
+                    let mut copy = Frag::of(format!("$keyPathSet({name}, "));
+                    copy.f(key_frag).s(", ").f(value).s(")");
+                    copy
+                };
                 let line = if state {
                     let setter = self.setter(local);
                     let mut line = Frag::at(span, format!("{setter}(({name}) => "));
@@ -2228,6 +2331,34 @@ impl<'a> Emitter<'a> {
                     line
                 };
                 self.push_stmt(line);
+            }
+            // Through a computed property's `set`: a class's is the call; a value type's writes
+            // its place back with the copy the setter gives (`x = T$set$name(x, v)`).
+            AssignRes::Setter { func, getter, place } => {
+                let ExprKind::Field(object, _) = &a.target.kind else { return };
+                let receiver = self.expr(object);
+                let mut current = Frag::of(format!("{}(", js_name(&getter)));
+                current.f(receiver.clone()).s(")");
+                let new = combine(current, value);
+                let mut call = Frag::of(format!("{}(", js_name(&func)));
+                call.f(receiver).s(", ").f(new).s(")");
+                match place {
+                    None => {
+                        let mut line = Frag::at(span, "");
+                        line.f(call).s(";");
+                        self.push_stmt(line);
+                    }
+                    Some(place) => {
+                        let target = AssignStmt {
+                            target: (**object).clone(),
+                            op: AssignOp::Set,
+                            value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                            span: a.span,
+                        };
+                        self.assign_override = Some((*place, call));
+                        self.assign(&target, span);
+                    }
+                }
             }
             AssignRes::Bound { local } => {
                 let name = self.local_name(local);
@@ -2242,6 +2373,8 @@ impl<'a> Emitter<'a> {
                     Field(String),
                     /// An element: its index (or key), and whether it is a dictionary's.
                     Index(String, bool),
+                    /// A `[K: V]`'s value by its key: a `Map`'s `get`/`set`.
+                    Key(String),
                 }
                 let mut parts = Vec::new();
                 let mut target = &a.target;
@@ -2259,13 +2392,35 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 parts.reverse();
+                // The type at each segment, from the root's: what tells a `[K: V]`'s key.
+                let mut at_ty = self.ck.locals[local].ty.clone();
                 let segs: Vec<Seg> = parts
                     .into_iter()
                     .map(|(index, field)| match (index, field) {
                         (Some(index), _) => {
-                            Seg::Index(self.path_or_temp(index), self.ck.map_writes.contains(&index.id))
+                            let dict = matches!(at_ty, Ty::Dict(..));
+                            at_ty = match std::mem::replace(&mut at_ty, Ty::Unknown) {
+                                Ty::List(t) | Ty::Map(t) | Ty::Dict(_, t) => *t,
+                                _ => Ty::Unknown,
+                            };
+                            let key = self.path_or_temp(index);
+                            if dict {
+                                Seg::Key(key)
+                            } else {
+                                Seg::Index(key, self.ck.map_writes.contains(&index.id))
+                            }
                         }
-                        (_, Some(field)) => Seg::Field(field),
+                        (_, Some(field)) => {
+                            at_ty = match &at_ty {
+                                Ty::Adt(def, args) => self.ck.defs[*def]
+                                    .fields()
+                                    .iter()
+                                    .find(|f| f.name == field)
+                                    .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
+                                _ => Ty::Unknown,
+                            };
+                            Seg::Field(field)
+                        }
                         _ => unreachable!(),
                     })
                     .collect();
@@ -2274,6 +2429,7 @@ impl<'a> Emitter<'a> {
                     Seg::Field(f) => member_path(base, f),
                     // The element is there (Swift traps when it is not): TS reads it non-null.
                     Seg::Index(i, _) => format!("{base}[{i}]!"),
+                    Seg::Key(k) => format!("{base}.get({k})!"),
                 };
                 let mut current = root.clone();
                 for seg in &segs {
@@ -2284,10 +2440,10 @@ impl<'a> Emitter<'a> {
                 // rebuilt.
                 let in_place = model.is_none()
                     && self.cow.owned.contains(&local)
-                    && matches!(segs.first(), Some(Seg::Index(..)));
+                    && matches!(segs.first(), Some(Seg::Index(..) | Seg::Key(_)));
                 // An owned class field's element (`self.cache[k] = v`): written in place too.
                 let field_in_place = model == Some(false)
-                    && matches!(segs.get(1), Some(Seg::Index(..)))
+                    && matches!(segs.get(1), Some(Seg::Index(..) | Seg::Key(_)))
                     && matches!(&segs[0], Seg::Field(f) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
@@ -2296,10 +2452,21 @@ impl<'a> Emitter<'a> {
                     None if in_place => (path(&root, &segs[0]), &segs[1..]),
                     None => (root.clone(), &segs[..]),
                 };
+                // Written in place: the element (`xs[i] = …`), or a dictionary's key through its
+                // `set` (`table.set(k, …)`).
+                let mut set_key: Option<String> = None;
                 let written = match (&segs[0], segs.get(1)) {
                     (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
+                    (Seg::Key(k), _) if in_place => {
+                        set_key = Some(format!("{root}.set({k}, "));
+                        String::new()
+                    }
                     (Seg::Field(_), Some(Seg::Index(i, _))) if field_in_place => {
                         format!("{}[{i}]", path(&root, &segs[0]))
+                    }
+                    (Seg::Field(_), Some(Seg::Key(k))) if field_in_place => {
+                        set_key = Some(format!("{}.set({k}, ", path(&root, &segs[0])));
+                        String::new()
                     }
                     _ => base.clone(),
                 };
@@ -2328,12 +2495,23 @@ impl<'a> Emitter<'a> {
                             out.f(built).s(")");
                             out
                         }
+                        Seg::Key(k) => {
+                            self.helpers.insert("mapWith");
+                            let mut out = Frag::of(format!("$mapWith({at}, {k}, "));
+                            out.f(built).s(")");
+                            out
+                        }
                     };
                 }
                 let mut line = match (model, raw) {
                     (Some(_), false) => {
                         let Seg::Field(field) = &segs[0] else { unreachable!("a model's field") };
                         let mut line = Frag::at(span, format!("{root}.$set({}, ", string_literal(field)));
+                        line.f(built).s(")");
+                        line
+                    }
+                    _ if set_key.is_some() => {
+                        let mut line = Frag::at(span, set_key.clone().unwrap_or_default());
                         line.f(built).s(")");
                         line
                     }
@@ -2912,6 +3090,10 @@ impl<'a> Emitter<'a> {
         if self.cow.copies.contains(&expr.id) {
             out = match self.ck.types.get(&expr.id) {
                 Some(Ty::Map(_)) => out.wrap("({ ...", " })"),
+                Some(Ty::Dict(..)) => {
+                    self.helpers.insert("mapCopy");
+                    out.wrap("$mapCopy(", ")")
+                }
                 _ => out.wrap("[...", "]"),
             };
         }
@@ -3104,9 +3286,12 @@ impl<'a> Emitter<'a> {
                 out
             }
             ExprKind::TypeApply { .. } => Frag::of("undefined"),
-            ExprKind::KeyPath { path, .. } => {
-                Frag::of(path.first().map_or_else(|| "undefined".into(), |f| string_literal(&f.name)))
+            // `posts.map(\\.title)`: the key path as a function, `($r) => $r.title`.
+            ExprKind::KeyPath { path, chained, .. } if self.ck.key_path_fns.contains(&expr.id) => {
+                Frag::of(format!("($r) => {}", key_path_chain("$r", path, chained)))
             }
+            // A field's name; a nested key path its fields' names (`["author", "name"] as const`).
+            ExprKind::KeyPath { path, chained, .. } => Frag::of(key_path_names(path, chained)),
             ExprKind::Paren(inner) => self.expr(inner).wrap("(", ")"),
             ExprKind::Tuple(items) if items.is_empty() => Frag::of("undefined"),
             ExprKind::Tuple(items) => {
@@ -3208,6 +3393,26 @@ impl<'a> Emitter<'a> {
                     }
                 }
             },
+            // `[1: "a"]`, `[p: 2]`: a `Map` (a `KeyedMap` for a key hashed by value).
+            ExprKind::Map(entries) if matches!(self.ck.types.get(&expr.id), Some(Ty::Dict(..))) => {
+                let Some(Ty::Dict(key, value)) = self.ck.types.get(&expr.id).cloned() else { unreachable!() };
+                let class = self.map_class(&key);
+                let mut out =
+                    Frag::of(format!("new {class}<{}, {}>(", self.ts_type(&key), self.ts_type(&value)));
+                if !entries.is_empty() {
+                    let entries: Vec<Frag> = entries
+                        .iter()
+                        .map(|(k, v)| {
+                            let mut entry = Frag::of("[");
+                            entry.f(self.expr(k)).s(", ").f(self.expr(v)).s("]");
+                            entry
+                        })
+                        .collect();
+                    out.f(Frag::join(entries, ", ").wrap("[", "]"));
+                }
+                out.s(")");
+                out
+            }
             ExprKind::Map(entries) => {
                 let entries: Vec<Frag> = entries
                     .iter()
@@ -3356,10 +3561,41 @@ impl<'a> Emitter<'a> {
                     out
                 }
             }
-            // `x[keyPath: key]`: a key path is its field's name, so the field is `x[key]`.
-            ExprKind::KeyPathIndex(object, key) => {
+            // `x[keyPath: \\.a?.b]`: the chain itself; `x[keyPath: key]` through the names `key`
+            // holds (one, or a nested key path's).
+            ExprKind::KeyPathIndex(object, key) => match &key.kind {
+                ExprKind::KeyPath { path, chained, .. } if !self.ck.key_path_fns.contains(&key.id) => {
+                    let base = self.operand(object);
+                    let mut out = Frag::default();
+                    out.f(base);
+                    let chain = key_path_chain("", path, chained);
+                    out.s(&chain);
+                    out
+                }
+                _ => {
+                    self.helpers.insert("keyPath");
+                    let ty = self.expr_ty(expr);
+                    let mut out = Frag::of(format!("$keyPath<{}>(", self.ts_type(&ty)));
+                    out.f(self.expr(object)).s(", ").f(self.expr(key)).s(")");
+                    out
+                }
+            },
+            // `table[k]` of a `[K: V]`: the `Map`'s value, or `undefined`.
+            ExprKind::Index(object, index) if matches!(self.ck.types.get(&object.id), Some(Ty::Dict(..))) => {
                 let mut out = self.operand(object);
-                out.s("[").f(self.expr(key)).s("]");
+                out.s(if self.guarded.contains(&object.id) { "?.get(" } else { ".get(" });
+                out.f(self.expr(index)).s(")");
+                out
+            }
+            // `prefs[key]` with `key` a key path of the struct: read through its names.
+            ExprKind::Index(object, index)
+                if matches!(self.ck.types.get(&index.id), Some(Ty::KeyPath(..)))
+                    && !matches!(index.kind, ExprKind::KeyPath { .. }) =>
+            {
+                self.helpers.insert("keyPath");
+                let ty = self.expr_ty(expr);
+                let mut out = Frag::of(format!("$keyPath<{}>(", self.ts_type(&ty)));
+                out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
                 out
             }
             ExprKind::Index(object, index) => {
@@ -3712,6 +3948,23 @@ impl<'a> Emitter<'a> {
                 | FieldRes::TaskCancellation,
             ) => Frag::default(),
             Some(FieldRes::Witness { witness: None, .. }) => Frag::of(self.path_or_temp(object)),
+            // A protocol extension's property: `Titled$shout(x, Post$$Titled)`, an `any P` opened.
+            Some(FieldRes::Extension(func)) if self.ck.witness_args.contains_key(&expr.id) => {
+                let func = func.clone();
+                let receiver = if self.ck.opened.contains(&object.id) {
+                    let r = self.path_or_temp(object);
+                    self.opened_receiver = Some(r.clone());
+                    Frag::of(format!("{r}.self"))
+                } else {
+                    self.expr(object)
+                };
+                let mut values = vec![receiver];
+                self.push_witnesses(expr, &[], &[], &mut values);
+                self.opened_receiver = None;
+                let mut out = Frag::of(js_name(&func));
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                return out;
+            }
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => self.expr(object),
             _ => self.operand(object),
         };
@@ -3793,9 +4046,11 @@ impl<'a> Emitter<'a> {
                 (Recv::Map, "keys") => object.wrap("Object.keys(", ")"),
                 (Recv::Map, "values") => object.wrap("Object.values(", ")"),
                 (Recv::Map, "entries") => object.wrap("Object.entries(", ")"),
-                (Recv::JsMap | Recv::Set, "count") => suffix(object, "size"),
-                (Recv::JsMap | Recv::Set, "isEmpty") => suffix(object, "size").wrap("(", " === 0)"),
-                (Recv::JsMap | Recv::Set, "keys" | "values" | "entries") => {
+                (Recv::JsMap | Recv::Set | Recv::Dict, "count") => suffix(object, "size"),
+                (Recv::JsMap | Recv::Set | Recv::Dict, "isEmpty") => {
+                    suffix(object, "size").wrap("(", " === 0)")
+                }
+                (Recv::JsMap | Recv::Set | Recv::Dict, "keys" | "values" | "entries") => {
                     object.wrap("[...", &format!(".{prop}()]"))
                 }
                 (Recv::Result, _) => suffix(object, "ok"),
@@ -4233,8 +4488,15 @@ impl<'a> Emitter<'a> {
                 Frag::of(temp)
             })
             .collect();
+        if recv == Recv::Dict {
+            self.helpers.insert("mapCopy");
+        }
         let copy = |place: Frag| -> Frag {
-            if recv == Recv::Map { place.wrap("{ ...", " }") } else { place.wrap("[...", "]") }
+            match recv {
+                Recv::Map => place.wrap("{ ...", " }"),
+                Recv::Dict => place.wrap("$mapCopy(", ")"),
+                _ => place.wrap("[...", "]"),
+            }
         };
         let result = if unit {
             None
@@ -4264,6 +4526,35 @@ impl<'a> Emitter<'a> {
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
     }
 
+    /// The class of a `[K: V]` (and of a `Set<K>`): a JS `Map`/`Set` for a key JS compares as
+    /// Bloom does (an `Int`, a `Bool`, a fieldless enum's string, a TS value), else the runtime's
+    /// `KeyedMap`/`KeyedSet`, which hashes the key by value (`hashKey`).
+    fn keyed(&self, key: &Ty) -> bool {
+        match key {
+            Ty::Int | Ty::Bool | Ty::Str | Ty::Strings(_) | Ty::Foreign(_) => false,
+            Ty::Adt(def, _) => !(self.ck.defs[*def].is_fieldless() || self.ck.defs[*def].class.is_some()),
+            _ => true,
+        }
+    }
+
+    fn map_class(&mut self, key: &Ty) -> &'static str {
+        if self.keyed(key) {
+            self.import_text("KeyedMap as $KeyedMap");
+            "$KeyedMap"
+        } else {
+            "Map"
+        }
+    }
+
+    fn set_class(&mut self, element: &Ty) -> &'static str {
+        if self.keyed(element) {
+            self.import_text("KeyedSet as $KeyedSet");
+            "$KeyedSet"
+        } else {
+            "Set"
+        }
+    }
+
     /// Whether `place` is an owned class field (`crate::cow`): `self.cache`.
     fn owned_field(&self, place: &Expr) -> bool {
         let ExprKind::Field(object, name) = &place.kind else { return false };
@@ -4287,6 +4578,16 @@ impl<'a> Emitter<'a> {
             (Recv::List, "append") => method("push", place, args),
             (Recv::List, "popLast") => method("pop", place, args),
             (Recv::List, "reverse") => method("reverse", place, args),
+            (Recv::Dict, "removeAll") => method("clear", place, args),
+            (Recv::Dict, "removeValue" | "updateValue") => {
+                let helper = if name == "removeValue" { "mapRemove" } else { "mapUpdate" };
+                self.helpers.insert(helper);
+                let mut values = vec![place];
+                values.extend(args);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(Frag::join(values, ", ")).s(")");
+                out
+            }
             (_, name) => {
                 let helper = match (recv, name) {
                     (Recv::List, "appendContentsOf") => "appendAll",
@@ -4404,11 +4705,21 @@ impl<'a> Emitter<'a> {
     }
 
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
+        // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
+        let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
+            Ty::Fn(f) if f.ts => f.params.iter().map(|p| p.null).collect(),
+            _ => Vec::new(),
+        };
         let mut values: Vec<Frag> = order
             .iter()
-            .map(|slot| match slot {
+            .enumerate()
+            .map(|(slot_index, slot)| match slot {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
+                }
+                Some(i) if nulls.get(slot_index).copied().unwrap_or(false) => {
+                    let value = &call.args[*i].value;
+                    self.null_for_none(value)
                 }
                 Some(i) => self.expr(&call.args[*i].value),
                 None => Frag::of("undefined"),
@@ -4431,6 +4742,20 @@ impl<'a> Emitter<'a> {
             }
         }
         values
+    }
+
+    /// `value` where TS takes `T | null` and no `undefined`: `none` is `null`, an optional
+    /// `x ?? null`.
+    fn null_for_none(&mut self, value: &Expr) -> Frag {
+        if matches!(value.kind, ExprKind::None) {
+            return Frag::at(value.span, "null");
+        }
+        let out = self.expr(value);
+        if matches!(self.ck.types.get(&value.id), Some(Ty::Option(_))) {
+            out.wrap("(", " ?? null)")
+        } else {
+            out
+        }
     }
 
     fn call(&mut self, expr: &Expr, call: &Call) -> Frag {
@@ -4535,13 +4860,25 @@ impl<'a> Emitter<'a> {
                 // `x?.m(…)`: an extension is a function of `x`, so `x` is read once, and the
                 // call (its arguments too, as `?.` would) runs only when it is not `none`.
                 let guard = self.receiver_guard(call);
+                // An `any P` given to a protocol extension's member: its value and its witness.
+                let opened = self.ck.opened.contains(&object.id);
                 let receiver = match &guard {
+                    Some(name) if opened => {
+                        self.opened_receiver = Some(name.clone());
+                        Frag::of(format!("{name}.self"))
+                    }
                     Some(name) => Frag::of(name.clone()),
+                    None if opened => {
+                        let r = self.path_or_temp(object);
+                        self.opened_receiver = Some(r.clone());
+                        Frag::of(format!("{r}.self"))
+                    }
                     None => self.expr(object),
                 };
                 let mut values = self.ordered_args(call, &order, &rest);
                 self.task_signal_arg(expr, &rest, &mut values);
                 self.push_witnesses(expr, &order, &rest, &mut values);
+                self.opened_receiver = None;
                 values.insert(0, receiver);
                 let mut out = Frag::of(js_name(&func));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -4581,8 +4918,24 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Ts => {
-                let mut values: Vec<Frag> =
-                    call.args.iter().filter(|a| a.label.is_none()).map(|a| self.spread_arg(a)).collect();
+                // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
+                let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
+                    Ty::Fn(f) => f.params.iter().map(|p| p.null).collect(),
+                    _ => Vec::new(),
+                };
+                let mut values: Vec<Frag> = call
+                    .args
+                    .iter()
+                    .filter(|a| a.label.is_none())
+                    .enumerate()
+                    .map(|(i, a)| {
+                        if !a.spread && nulls.get(i).copied().unwrap_or(false) {
+                            self.null_for_none(&a.value)
+                        } else {
+                            self.spread_arg(a)
+                        }
+                    })
+                    .collect();
                 let named: Vec<Frag> = call
                     .args
                     .iter()
@@ -4610,7 +4963,10 @@ impl<'a> Emitter<'a> {
             CallRes::Collection(ty) => {
                 let types = match &ty {
                     Ty::JsMap(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
-                    Ty::Set(t) => format!("Set<{}>", self.ts_type(t)),
+                    Ty::Set(t) => {
+                        let class = self.set_class(t);
+                        format!("{class}<{}>", self.ts_type(t))
+                    }
                     _ => "Map".into(),
                 };
                 let mut out = Frag::at(call.callee.span, format!("new {types}("));
@@ -4628,11 +4984,17 @@ impl<'a> Emitter<'a> {
                     let ExprKind::Field(object, _) = &call.callee.kind else { unreachable!() };
                     out.s("...").f(self.operand(object)).s(", ");
                 }
-                out.s("[")
-                    .f(self.expr(&call.args[0].value))
-                    .s("]: ")
-                    .f(self.expr(&call.args[1].value))
-                    .s(" }");
+                // A one-field key path's name (`Extract`: TS's `$KeyPath` admits a nested one's
+                // names too).
+                let key = self.expr(&call.args[0].value);
+                let cast = format!(" as Extract<typeof {}, string>", key.text);
+                out.s("[");
+                if is_ident(&key.text) {
+                    out.f(key).s(&cast);
+                } else {
+                    out.f(key);
+                }
+                out.s("]: ").f(self.expr(&call.args[1].value)).s(" }");
                 out
             }
             CallRes::With(def) => {
@@ -5138,7 +5500,9 @@ impl<'a> Emitter<'a> {
                 }
                 let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
                 let saved = if literal { self.field_value.replace(arg.value.id) } else { self.field_value };
-                let value = self.expr(&arg.value);
+                // A TS field typed `T | null` (no `undefined`): `none` crosses as `null`.
+                let null = fields.iter().any(|f| f.name == label.name && f.null);
+                let value = if null { self.null_for_none(&arg.value) } else { self.expr(&arg.value) };
                 self.field_value = saved;
                 entry.f(value);
                 entries.push(entry);
@@ -5407,10 +5771,11 @@ impl<'a> Emitter<'a> {
                 out.s(".set").f(Frag::join(args, ", ").wrap("(", ")"));
                 out
             }
+            // A copy of the same class (a `KeyedSet` stays one).
             (Recv::Set, "inserting") => {
-                let mut out = object.wrap("new Set(", ")");
-                out.s(".add").f(Frag::join(args, ", ").wrap("(", ")"));
-                out
+                let mut values = vec![object];
+                values.extend(args);
+                helper(self, "setInserting", values)
             }
             (Recv::JsMap | Recv::Set, _) => {
                 let mut values = vec![object];
@@ -5510,7 +5875,7 @@ impl<'a> Emitter<'a> {
                     };
                     if matches!(iter_ty, Ty::Map(_)) {
                         iter = iter.wrap("Object.entries(", ")");
-                    } else if matches!(iter_ty, Ty::JsMap(..) | Ty::Set(_)) {
+                    } else if matches!(iter_ty, Ty::JsMap(..) | Ty::Set(_) | Ty::Dict(..)) {
                         // A builder `for` maps over an array.
                         iter = iter.wrap("[...", "]");
                     }
@@ -5680,14 +6045,20 @@ impl Emitter<'_> {
         // `[:]`, `[]`: typed as what it is compared with, not TS's `{}` (which nothing indexes).
         let empty = matches!(&expr.kind, ExprKind::Map(e) if e.is_empty())
             || matches!(&expr.kind, ExprKind::List(e) if e.is_empty());
-        let annotation = if empty {
-            let ty = self.expr_ty(expr);
-            format!(": {}", self.ts_type(&ty))
-        } else {
-            String::new()
-        };
+        // A payload enum's case (`.dot`): typed as the enum, not its literal (which TS narrows
+        // to `never` where the comparison tests `.tag`).
+        let case = matches!(
+            self.ck.types.get(&expr.id),
+            Some(Ty::Adt(def, _)) if matches!(self.ck.defs[*def].kind, DefKind::Enum(_)) && !self.ck.defs[*def].is_fieldless()
+        );
+        let ty = self.expr_ty(expr);
+        let annotation = if empty { format!(": {}", self.ts_type(&ty)) } else { String::new() };
         let mut line = Frag::at(expr.span, format!("const {name}{annotation} = "));
-        line.f(value).s(";");
+        line.f(value);
+        if case {
+            line.s(&format!(" as {}", self.ts_type(&ty)));
+        }
+        line.s(";");
         self.push_stmt(line);
         name
     }
@@ -5810,6 +6181,13 @@ impl Emitter<'_> {
                 format!(
                     "Object.keys({a}).length === Object.keys({b}).length && Object.entries({a}).every(([{k}, {x}]) => {k} in {b} && {inner})"
                 )
+            }
+            // Swift's `Dictionary ==`: the same keys (as each map finds them), each with an equal value.
+            Ty::Dict(_, value) => {
+                let (x, k) = (format!("$x{}", self.eq_vars), format!("$k{}", self.eq_vars));
+                self.eq_vars += 1;
+                let inner = self.equal(&x, &format!("{b}.get({k})!"), value, seen);
+                format!("{a}.size === {b}.size && [...{a}].every(([{k}, {x}]) => {b}.has({k}) && {inner})")
             }
             Ty::Result(ok, err) => {
                 let ok = self.equal(&format!("{a}.value"), &format!("{b}.value"), ok, seen);
@@ -6539,8 +6917,11 @@ impl<'a> Emitter<'a> {
                 let info = &self.ck.locals[*local];
                 let defined = match info.kind {
                     LocalKind::Import { .. } | LocalKind::Component { .. } | LocalKind::ModuleFn => true,
+                    // The file's own, declared above: an imported view or constant may not be
+                    // there yet when the module loads (an import cycle, a `jest.mock` without it),
+                    // so a tree calling it is built where it is drawn.
                     LocalKind::ModuleConst | LocalKind::View => {
-                        !self.own_items.contains(&info.name) || info.span.start < self.item_start
+                        self.own_items.contains(&info.name) && info.span.start < self.item_start
                     }
                     _ => false,
                 };

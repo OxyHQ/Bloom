@@ -8,8 +8,13 @@ function $mapDeleting<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {
   return copy;
 }
 function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
-  const copy = new Set(set);
+  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
   copy.delete(value);
+  return copy;
+}
+function $setInserting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
+  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
+  copy.add(value);
   return copy;
 }
 
@@ -27,7 +32,7 @@ return new Map<string, number>();
 }
 
 function mark(seen: Seen, id: string): Seen {
-const ids = seen.ids.has(id) ? $setDeleting(seen.ids, id) : new Set(seen.ids).add(id);
+const ids = seen.ids.has(id) ? $setDeleting(seen.ids, id) : $setInserting(seen.ids, id);
 return { ids: ids, counts: $mapDeleting(new Map(seen.counts).set(seen.ids.size, id), 0) };
 }
 
@@ -57,7 +62,7 @@ const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set<string>(
 let $t0;
 if ($[0] !== seen.ids || $[1] !== picked) {
 $t0 = VStack([...seen.ids].map((id) => Button(Text(id)).onPress(() => {
-setPicked((picked) => new Set(picked).add(id));
+setPicked((picked) => $setInserting(picked, id));
 })), Text(`${picked.size}`));
 $[0] = seen.ids;
 $[1] = picked;
