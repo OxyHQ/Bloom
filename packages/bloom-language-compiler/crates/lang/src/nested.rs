@@ -531,7 +531,7 @@ impl Qualify<'_> {
             }
             StmtKind::Defer(b) => self.block(b),
             StmtKind::While(w) => {
-                self.expr(&mut w.cond);
+                self.cond(&mut w.cond);
                 self.block(&mut w.body);
             }
             StmtKind::For(x) => {

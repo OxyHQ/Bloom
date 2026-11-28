@@ -1093,7 +1093,7 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
         }
         StmtKind::Defer(b) => walk_block(b, f, bind),
         StmtKind::While(w) => {
-            walk_expr(&mut w.cond, f, bind);
+            walk_cond(&mut w.cond, f, bind);
             walk_block(&mut w.body, f, bind);
         }
         StmtKind::For(x) => {

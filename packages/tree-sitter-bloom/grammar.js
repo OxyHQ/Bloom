@@ -637,8 +637,18 @@ export default grammar({
 
     defer_statement: ($) => seq('defer', field('body', $.block)),
 
+    /** `while c`, `while let x = next()`, and a condition list: `while let x = next(), x > 0`. */
     while_statement: ($) =>
-      seq('while', field('condition', $._head_expression), field('body', $.block)),
+      seq(
+        'while',
+        commaSep1(
+          field(
+            'condition',
+            choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+          ),
+        ),
+        field('body', $.block),
+      ),
 
     for_statement: ($) =>
       seq(

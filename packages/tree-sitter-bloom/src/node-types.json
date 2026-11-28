@@ -4333,7 +4333,7 @@
         ]
       },
       "condition": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -4414,6 +4414,10 @@
           },
           {
             "type": "none_literal",
+            "named": true
+          },
+          {
+            "type": "optional_binding",
             "named": true
           },
           {

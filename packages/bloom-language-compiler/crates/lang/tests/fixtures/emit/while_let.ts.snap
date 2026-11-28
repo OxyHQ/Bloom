@@ -1,0 +1,39 @@
+
+export class Queue {
+  items: readonly number[] = [];
+}
+
+export function Queue$$init(items: readonly number[]): Queue {
+const self: Queue = new Queue();
+self.items = items;
+return self;
+}
+
+export function Queue$next(self: Queue): number | undefined {
+if ((self.items.length === 0)) {
+return undefined;
+}
+const first = self.items[0]!;
+self.items = [...self.items.slice(1)];
+return first;
+}
+
+export function drain(queue: Queue): number {
+let total = 0;
+while (true) {
+const $t0 = Queue$next(queue);
+if (!(($t0 != null) && ($t0 < 10))) break;
+{
+if ($t0 === 3) {
+continue;
+}
+total = total + ($t0);
+}
+}
+let n = 0;
+while (n < 3) {
+n = n + (1);
+}
+return total + n;
+}
+

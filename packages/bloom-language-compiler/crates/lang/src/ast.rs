@@ -668,7 +668,8 @@ pub struct AssignStmt {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhileStmt {
-    pub cond: Expr,
+    /// `while c`, `while let x = next()`, `while let x = next(), x > 0` (a condition list).
+    pub cond: Cond,
     pub body: Block,
     /// `outer: while …` (2.0): the name `break outer` and `continue outer` give.
     pub label: Option<Ident>,
@@ -1005,6 +1006,21 @@ impl Cond {
             Cond::List(clauses) => clauses,
             _ => std::slice::from_mut(self),
         }
+    }
+
+    /// Each clause's expression (a `Bool`, or the value a `let` matches), in order.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.clauses().iter().filter_map(|c| match c {
+            Cond::Expr(e) | Cond::Let(_, e) => Some(&**e),
+            Cond::List(_) => None,
+        })
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.clauses_mut().iter_mut().filter_map(|c| match c {
+            Cond::Expr(e) | Cond::Let(_, e) => Some(&mut **e),
+            Cond::List(_) => None,
+        })
     }
 }
 

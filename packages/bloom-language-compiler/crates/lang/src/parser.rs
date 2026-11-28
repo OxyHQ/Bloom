@@ -2603,7 +2603,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             }
             Tok::Kw(Kw::While) => {
                 self.bump();
-                let cond = self.expr(Ctx::Head);
+                let cond = self.condition_list("`=` and the value to unwrap");
                 let body = self.block();
                 StmtKind::While(WhileStmt { cond, body, label: None })
             }

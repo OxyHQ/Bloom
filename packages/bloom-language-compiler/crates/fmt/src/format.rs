@@ -955,7 +955,7 @@ impl<'a> Formatter<'a> {
             StmtKind::While(w) => concat(vec![
                 text(label_text(w.label.as_ref())),
                 text("while "),
-                self.expr(&w.cond),
+                self.cond(&w.cond),
                 text(" "),
                 self.block(&w.body, Layout::Own),
             ]),
