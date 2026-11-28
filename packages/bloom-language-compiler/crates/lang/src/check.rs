@@ -552,6 +552,8 @@ pub struct Checker<'o> {
     binding_stmt: bool,
     /// `let path = pathOf()` with a TS value: the local holds TS's claim (`ts_claimed`).
     ts_claimed_locals: HashSet<LocalId>,
+    /// What each call is expected to give (by its id), for a generic method's result.
+    call_expected: HashMap<ExprId, Ty>,
     /// Values optional only through a guard kept on a TS value TS says is present
     /// (`viewPost?.id`, `viewPost` a TS `HydratedPost`): TS's own type is the present one.
     claim_only: HashSet<ExprId>,
@@ -659,6 +661,7 @@ impl<'o> Checker<'o> {
             literal_record: false,
             binding_stmt: false,
             ts_claimed_locals: HashSet::default(),
+            call_expected: HashMap::default(),
             claim_only: HashSet::default(),
             pending_shapes: Vec::new(),
             in_init: false,
@@ -6623,7 +6626,14 @@ impl<'o> Checker<'o> {
             }];
         }
         let mut ret = expected_fn.as_ref().map_or_else(|| self.fresh(), |f| f.ret.clone());
-
+        // `{ () -> [Item] in … }`: the written result type, which each `return` is checked against.
+        if let Some(written) = &c.ret {
+            let declared = self.resolve_type(written);
+            if expected_fn.is_some() && !self.coerce(&declared, &ret) {
+                self.mismatch(written.span, &declared, &ret);
+            }
+            ret = declared;
+        }
         // TS's `() => Promise<void> | void` (read as `Promise<Unit>?`): a closure that returns
         // nothing, or one that awaits (its promise), fits it (R1).
         if let Ty::Option(inner) = self.resolve(&ret) {
