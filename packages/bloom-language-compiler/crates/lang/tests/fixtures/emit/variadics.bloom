@@ -1,0 +1,13 @@
+// Swift's variadic parameters: `_ xs: Int...` takes any number of `Int`s, an `[Int]` in the body (TS's
+// `...xs`).
+public func sum(_ xs: Int...) -> Int {
+  var total = 0
+  for x in xs { total += x }
+  return total
+}
+
+public func label(_ prefix: String, _ parts: String...) -> String {
+  prefix + parts.joined(separator: ",")
+}
+
+public func use() -> Int { sum() + sum(1) + sum(1, 2, 3) + label("a", "b", "c").count }

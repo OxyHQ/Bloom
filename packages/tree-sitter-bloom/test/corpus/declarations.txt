@@ -1257,3 +1257,27 @@ func corner(_ grid: Grid) -> Int { grid[0, 0] }
         (identifier)
         (integer_literal)
         (integer_literal)))))
+
+================================================================================
+A variadic parameter
+================================================================================
+
+func sum(_ xs: Int...) -> Int { xs.count }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (navigation_expression
+        (identifier)
+        (identifier)))))

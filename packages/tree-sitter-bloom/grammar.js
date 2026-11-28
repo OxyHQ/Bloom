@@ -515,6 +515,8 @@ export default grammar({
           ':',
           optional(field('inout', 'inout')),
           field('type', $._type),
+          // `_ xs: Int...` (Swift's variadic).
+          optional(field('variadic', '...')),
           optional(seq('=', field('default', $._expression))),
         ),
       ),

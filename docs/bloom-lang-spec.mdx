@@ -121,7 +121,7 @@ generics      = "<" TYPE_NAME { "," TYPE_NAME } ">" ;
 
 fn            = [ "async" ] "fn" IDENT [ generics ] "(" [ params ] ")" [ "->" type ] block ;
 params        = param { "," param } [ "," ] ;
-param         = [ ".." ] IDENT ":" type [ "=" expr ] ;   (* "..": a rest parameter, last *)
+param         = [ ".." ] IDENT ":" type [ "..." ] [ "=" expr ] ;  (* "..", "T...": a rest parameter, last *)
 
 view          = "view"   TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a param may be ".." TYPE: props spread *)
 screen        = "screen" TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a route: default export *)
@@ -884,7 +884,7 @@ and `const x = x` reads the new `x` before it is set.
 A list given where a node takes its rest children (`Text(runs)`, `RawText(parts)`) is spread
 into them, as TS's `Text(...runs)`.
 
-A rest parameter `..xs: [T]` comes last, has no default, and takes any number of `T`s after
+A rest parameter, Swift's variadic `_ xs: T...` (or `..xs: [T]`), comes last, has no default, and takes any number of `T`s after
 the other positional arguments; in the body it is a `[T]`. A call spreads a list into a rest
 parameter (Bloom's or a TS function's `...args`) with `..`: `total(1, ..xs)`,
 `joinClasses("row", ..names)` compiles to `joinClasses("row", ...names)`. A spread where no rest

@@ -755,15 +755,25 @@ impl<'a> Formatter<'a> {
                     let whole = param.whole.as_ref().map_or(String::new(), |w| format!("{}: ", w.name));
                     return concat(vec![text(format!("..{whole}")), this.ty(&param.ty)]);
                 }
-                let mut name =
-                    if param.rest { format!("..{}", param.name.name) } else { param.name.name.clone() };
+                // `_ xs: Int...` (Swift's variadic) as written; else 0.x's `..xs: [Int]`.
+                let variadic = param.rest
+                    && matches!(param.ty.kind, TypeKind::List(_))
+                    && this.slice(param.span).contains("...");
+                let mut name = if param.rest && !variadic {
+                    format!("..{}", param.name.name)
+                } else {
+                    param.name.name.clone()
+                };
                 if let Some(label) = &param.label {
                     name = format!("{} {name}", label.name);
                 } else if unlabelled.contains(&param.span) {
                     name = format!("_ {name}");
                 }
-                let mut parts =
-                    vec![text(name), text(if param.inout { ": inout " } else { ": " }), this.ty(&param.ty)];
+                let ty = match (&param.ty.kind, variadic) {
+                    (TypeKind::List(inner), true) => concat(vec![this.ty(inner), text("...")]),
+                    _ => this.ty(&param.ty),
+                };
+                let mut parts = vec![text(name), text(if param.inout { ": inout " } else { ": " }), ty];
                 if let Some(default) = &param.default {
                     parts.push(text(" = "));
                     parts.push(this.expr(default));

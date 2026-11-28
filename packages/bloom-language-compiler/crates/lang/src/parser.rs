@@ -2154,6 +2154,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
             }
             let ty = self.type_expr();
+            // `_ xs: Int...` (Swift's variadic): the rest parameter, a list of them.
+            let (ty, rest) = if !rest && self.at(P::DotDotDot) {
+                let end = self.bump();
+                let span = ty.span.to(end);
+                (TypeExpr { kind: TypeKind::List(Box::new(ty)), span }, true)
+            } else {
+                (ty, rest)
+            };
             let default = if self.eat(P::Eq) { Some(self.expr(Ctx::Normal)) } else { None };
             // `..props: Props`, a named type and not a list: the props spread, their whole named.
             if rest && let TypeKind::Named { name: type_name, .. } = &ty.kind {
