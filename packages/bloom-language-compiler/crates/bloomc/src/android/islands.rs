@@ -111,6 +111,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.AbstractComposeView
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import com.facebook.react.BaseReactPackage
@@ -182,6 +183,11 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
   }
 }
 
+/** A keyed island's composition is kept when its host leaves; the module disposes it. */
+private object KeepComposition : ViewCompositionStrategy {
+  override fun installFor(view: AbstractComposeView): () -> Unit = {}
+}
+
 /** `"dark"`, `"light"`, or none for the system's scheme. */
 internal fun darkOf(scheme: String?): Boolean? = when (scheme) { "dark" -> true; "light" -> false; else -> null }
 
@@ -221,7 +227,8 @@ object BloomIslands {
  */
 class IslandSlot(val key: String?) {
   var island by mutableStateOf<String?>(null)
-  var props by mutableStateOf("{}")
+  /** None until the island has data: a keyed island draws nothing before its first `setProps`. */
+  var props by mutableStateOf<String?>(null)
   var themePreset by mutableStateOf<String?>(null)
   var themeDark by mutableStateOf<Boolean?>(null)
 
@@ -238,7 +245,7 @@ class IslandSlot(val key: String?) {
           // A keyed island outlives its hosts (the module disposes it with the React instance);
           // a host's own island goes with the host.
           it.setViewCompositionStrategy(
-            if (key == null) ViewCompositionStrategy.DisposeOnDetachedFromWindow else ViewCompositionStrategy { {} }
+            if (key == null) ViewCompositionStrategy.DisposeOnDetachedFromWindow else KeepComposition
           )
           it.setContent { Content() }
           view = it
@@ -268,8 +275,9 @@ class IslandSlot(val key: String?) {
   private fun Content() {
     BenchMarks.once("island-composed")
     val entry = island?.let { IslandRegistry.islands[it] } ?: return
+    val json = props ?: return
     val dark = themeDark ?: isSystemInDarkTheme()
-    BloomThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark) { entry(props, ::send) }
+    BloomThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark) { entry(json, ::send) }
   }
 
   private fun send(name: String, payload: String) {
@@ -619,7 +627,7 @@ mod tests {
         // The host: a key shares one composition, kept for the React instance, adopted by the host
         // attached last; its intents are device events.
         assert!(text.contains("@ReactProp(name = \"islandKey\")"), "{text}");
-        assert!(text.contains("if (key == null) ViewCompositionStrategy.DisposeOnDetachedFromWindow else ViewCompositionStrategy { {} }"), "{text}");
+        assert!(text.contains("if (key == null) ViewCompositionStrategy.DisposeOnDetachedFromWindow else KeepComposition"), "{text}");
         assert!(text.contains("hosts.lastOrNull { it.isAttachedToWindow }?.adopt(compose)"), "{text}");
         assert!(text.contains("const val EVENT = \"BloomIslandEvent\""), "{text}");
         assert!(text.contains("target.emitDeviceEvent(EVENT, data)"), "{text}");
@@ -645,7 +653,7 @@ mod tests {
         assert!(text.contains("@ReactProp(name = \"props\")"), "{text}");
         assert!(text.contains("\"registrationName\" to \"onIslandEvent\""), "{text}");
         assert!(text.contains("const val EVENT = \"topIslandEvent\""), "{text}");
-        assert!(text.contains("entry(props, ::send)"), "{text}");
+        assert!(text.contains("entry(json, ::send)"), "{text}");
         assert!(
             text.contains("putString(\"name\", name)") && text.contains("putString(\"payload\", payload)"),
             "{text}"
