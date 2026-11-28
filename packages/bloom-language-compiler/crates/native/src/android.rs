@@ -26,6 +26,7 @@ const RUNTIME: &[(&str, &str)] = &[
         include_str!("../runtime/android/so/oxy/bloom/std/NumberFormatExterns.kt"),
     ),
     ("so/oxy/bloom/ui/Tokens.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Tokens.kt")),
+    ("so/oxy/bloom/ui/ThemeProof.kt", include_str!("../runtime/android/so/oxy/bloom/ui/ThemeProof.kt")),
     (
         "so/oxy/bloom/ui/BloomTheme.generated.kt",
         include_str!("../runtime/android/so/oxy/bloom/ui/BloomTheme.generated.kt"),
