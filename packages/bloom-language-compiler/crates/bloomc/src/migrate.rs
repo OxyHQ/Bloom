@@ -476,6 +476,10 @@ pub(crate) fn rewrite_importers(
                             && let Some(at) = call.find("default:")
                         {
                             call.replace_range(at..at + "default:".len(), &format!("{name}:"));
+                        } else if let Some(name) = name
+                            && let Some(wrapped) = mocked_module_function(&call, name)
+                        {
+                            call = wrapped;
                         }
                         let views =
                             exported_views(&root.join(migrated[index].0.with_extension("d.bloom.ts")));
@@ -939,6 +943,25 @@ fn rewrite_bloom_importers(
         }
     }
     Ok(notes)
+}
+
+/// `jest.mock(spec, () => () => …)`: the module mocked as a function, TS's default export with
+/// interop. 2.0 exports it by name, so the factory gives `{ Name: … }` (a function result only;
+/// a module object or a record is kept).
+fn mocked_module_function(call: &str, name: &str) -> Option<String> {
+    let factory = call.trim_start().strip_prefix(',')?.trim_start();
+    let body = factory.strip_prefix("() =>")?.trim_start();
+    let arrow = body.starts_with("function")
+        || (body.starts_with('(')
+            && body.find("=>").is_some_and(|at| {
+                let head = &body[..at];
+                head.trim_end().ends_with(')') && !head.contains('{')
+            }));
+    if !arrow {
+        return None;
+    }
+    let lead = &call[..call.len() - call.trim_start().len()];
+    Some(format!("{lead}, () => ({{ __esModule: true, {name}: {} }})", body.trim_end()))
 }
 
 /// Where the call `text` is inside (after its first argument) closes: the index of its `)`.
