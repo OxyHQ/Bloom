@@ -510,7 +510,7 @@ impl<'a> Formatter<'a> {
         }
         let modifiers = self.modifiers(member.visibility, &member.modifiers, true);
         let kind = match &member.kind {
-            TypeMemberKind::Stored { mutable, name, ty, value } => {
+            TypeMemberKind::Stored { mutable, name, ty, value, observers } => {
                 let mut parts = vec![text(if *mutable { "var " } else { "let " }), text(name.name.clone())];
                 if let Some(ty) = ty {
                     parts.push(text(": "));
@@ -519,6 +519,29 @@ impl<'a> Formatter<'a> {
                 if let Some(value) = value {
                     parts.push(text(" = "));
                     parts.push(self.expr(value));
+                }
+                // `{ willSet { … } didSet(old) { … } }`, one observer per line.
+                if let Some(observers) = observers {
+                    let mut lines = Vec::new();
+                    for (word, observer) in [("willSet", &observers.will_set), ("didSet", &observers.did_set)]
+                    {
+                        let Some(observer) = observer else { continue };
+                        if !lines.is_empty() {
+                            lines.push(hardline());
+                        }
+                        let param =
+                            observer.param.as_ref().map_or(String::new(), |p| format!("({})", p.name));
+                        lines.push(concat(vec![
+                            text(format!("{word}{param} ")),
+                            self.block(&observer.body, Layout::Own),
+                        ]));
+                    }
+                    parts.extend([
+                        text(" {"),
+                        indent(concat(vec![hardline(), concat(lines)])),
+                        hardline(),
+                        text("}"),
+                    ]);
                 }
                 concat(parts)
             }

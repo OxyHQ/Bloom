@@ -81,3 +81,18 @@ func packed(_ a: Int, _ b: Int) -> Int {
 //                       ^^ keyword.operator.bitwise.bloom
   return ~argb
 }
+
+/// Property observers (Swift's): `willSet` sees the new value, `didSet` the old one.
+public struct Gauge {
+  public var changes: Int = 0
+  public var level: Int = 0 {
+    willSet {
+//  ^^^^^^^ keyword.other.accessor.bloom
+      changes += newValue
+    }
+    didSet(old) {
+//  ^^^^^^ keyword.other.accessor.bloom
+      changes += old
+    }
+  }
+}

@@ -127,6 +127,8 @@
   "test"
   "get"
   "set"
+  "willSet"
+  "didSet"
 ] @keyword
 
 [

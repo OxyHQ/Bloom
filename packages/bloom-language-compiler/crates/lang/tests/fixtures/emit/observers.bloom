@@ -1,0 +1,42 @@
+// Swift's property observers: `willSet` and `didSet` run around each write but the type's own
+// `init`'s and the setter's (`T$set$name`), `+=` and `append` included. A built-in type's members
+// are read on an extension's implicit `self` (`filter { … }` in `extension Array`).
+extension Array where Element == Int {
+  public func evens() -> [Int] { filter { $0 % 2 == 0 } }
+
+  public func total() -> Int { reduce(0, +) + count }
+}
+
+public final class Counter {
+  public var log: [String] = []
+  public var count: Int = 0 {
+    willSet { log.append("will \(newValue)") }
+    didSet(previous) {
+      if count > 10 { count = 10 }
+      log.append("did \(previous)")
+    }
+  }
+  public var items: [Int] = [] {
+    didSet { log.append("items \(items.count)") }
+  }
+
+  public init() { count = 1 }
+}
+
+public struct Gauge {
+  public var level: Int = 0 {
+    didSet { changes += 1 }
+  }
+  public var changes: Int = 0
+}
+
+public func run() -> (Int, [String], Int, Int) {
+  let c = Counter()
+  c.count = 5
+  c.count += 20
+  c.items.append(3)
+  var g = Gauge()
+  g.level = 2
+  g.level += 1
+  return (c.count, c.log, g.changes, [1, 2, 3, 4].evens().count + [1, 2].total())
+}

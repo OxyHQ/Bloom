@@ -1,0 +1,40 @@
+// Swift's property observers at run time: `willSet` and `didSet` around each write but `init`'s.
+
+public final class ObservedCounter {
+  public var log: [String] = []
+  public var count: Int = 0 {
+    willSet { log.append("will \(newValue)") }
+    didSet(previous) {
+      if count > 10 { count = 10 }
+      log.append("did \(previous)")
+    }
+  }
+  public var items: [Int] = [] {
+    didSet { log.append("items \(items.count)") }
+  }
+
+  public init() { count = 1 }
+}
+
+public struct ObservedGauge {
+  public var level: Int = 0 {
+    didSet { changes += level - oldValue }
+  }
+  public var changes: Int = 0
+}
+
+extension Array where Element == Int {
+  func evensCounted() -> Int { filter { $0 % 2 == 0 }.count }
+}
+
+/// The counter's final count and log, the gauge's changes, and an extension's implicit `self`.
+public func observedRun() -> (Int, [String], Int, Int) {
+  let counter = ObservedCounter()
+  counter.count = 5
+  counter.count += 20
+  counter.items.append(3)
+  var gauge = ObservedGauge()
+  gauge.level = 2
+  gauge.level += 3
+  return (counter.count, counter.log, gauge.changes, [1, 2, 3, 4].evensCounted())
+}

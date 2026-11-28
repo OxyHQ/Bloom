@@ -48,6 +48,18 @@ func packed(_ a: Int, _ b: Int) -> Int {
   return ~argb
 }
 
+/// Property observers (Swift's): `willSet` sees the new value, `didSet` the old one.
+public struct Gauge {
+  public var changes: Int = 0
+  public var level: Int = 0 {
+    willSet {
+      changes += newValue
+    }
+    didSet(old) {
+      changes += old
+    }
+  }
+}
 ----------------------------------------------------
 [
 	[
@@ -1312,6 +1324,139 @@ func packed(_ a: Int, _ b: Int) -> Int {
 		"~"
 	],
 	"argb\n",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"comment",
+		"/// Property observers (Swift's): `willSet` sees the new value, `didSet` the old one."
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Gauge"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"changes"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"number",
+		"0"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"level"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"number",
+		"0"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"willSet"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	"\n      changes ",
+	[
+		"operator",
+		"+="
+	],
+	" newValue\n    ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"didSet"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"old",
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	"\n      changes ",
+	[
+		"operator",
+		"+="
+	],
+	" old\n    ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
 	[
 		"punctuation",
 		"}"

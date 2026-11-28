@@ -738,6 +738,18 @@ back to the place, `x = T$set$full(x, v)` (Swift's mutating setter), so it needs
 (B0403), as a mutating member does. `x.full += v` reads the getter first. Assigning a computed
 property with no `set` is B0403.
 
+**Property observers** (Swift's): `var count: Int = 0 { willSet { … } didSet(old) { … } }`.
+`willSet` sees the new value (`newValue`, or the name written) and `didSet` the old one (`oldValue`,
+or the name written). Both run around every write of the property, `+=` and a mutating call such
+as `items.append(x)` included, except in the type's own `init` and in the observers themselves: a
+`didSet` that clamps (`if count > 10 { count = 10 }`) does not recurse. They lower to the
+property's setter (`T$set$count`), as a computed property's `set` does, so a struct's write runs on
+a copy that is written back to its place. A `let` has no observers (B0106).
+
+A member of an extension of a built-in type reads that type's own members on its implicit `self`,
+as Swift's do: `extension Array where Element == Int { func evens() -> [Int] { filter { $0 % 2 ==
+0 } } }`.
+
 **Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
 gives every conforming type the member, its body reading the protocol's requirements on `self`
 (implicitly, as a type's members do). It is statically dispatched over the conforming type,

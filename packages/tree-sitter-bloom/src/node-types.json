@@ -370,6 +370,69 @@
     ]
   },
   {
+    "type": "accessor",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "kind": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "didSet",
+            "named": false
+          },
+          {
+            "type": "get",
+            "named": false
+          },
+          {
+            "type": "set",
+            "named": false
+          },
+          {
+            "type": "willSet",
+            "named": false
+          }
+        ]
+      },
+      "parameter": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "accessor_block",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "accessor",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "accessors",
     "named": true,
     "fields": {}
@@ -2965,6 +3028,16 @@
     "type": "property_declaration",
     "named": true,
     "fields": {
+      "accessors": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "accessor_block",
+            "named": true
+          }
+        ]
+      },
       "getter": {
         "multiple": false,
         "required": false,
@@ -4773,6 +4846,10 @@
     "named": false
   },
   {
+    "type": "didSet",
+    "named": false
+  },
+  {
     "type": "do",
     "named": false
   },
@@ -5018,6 +5095,10 @@
   },
   {
     "type": "while",
+    "named": false
+  },
+  {
+    "type": "willSet",
     "named": false
   },
   {

@@ -936,12 +936,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
                 let name = self.name_or_keyword("the property's name");
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
-                if let Some(ty) = ty.clone().filter(|_| mutable && self.at(P::LBrace)) {
+                if let Some(ty) = ty.clone().filter(|_| mutable && self.at(P::LBrace) && !self.at_observers())
+                {
                     let (body, setter) = self.accessors();
                     TypeMemberKind::Computed { name, ty, body, setter }
                 } else {
                     let value = if self.eat(P::Eq) { Some(self.expr(Ctx::Normal)) } else { None };
-                    TypeMemberKind::Stored { mutable, name, ty, value }
+                    let observers = self.at_observers().then(|| Box::new(self.observers(mutable)));
+                    TypeMemberKind::Stored { mutable, name, ty, value, observers }
                 }
             }
             Tok::Kw(Kw::Fn | Kw::Async) => TypeMemberKind::Func(self.fn_decl()),
@@ -995,6 +997,57 @@ impl<'s, 'i> Parser<'s, 'i> {
             kind,
             span: start.to(Span::new(self.prev_end(), self.prev_end())),
         })
+    }
+
+    /// Whether a `{` ahead opens a stored property's observers (`{ willSet … }`, `{ didSet … }`).
+    fn at_observers(&self) -> bool {
+        if !self.at(P::LBrace) {
+            return false;
+        }
+        let mut at = 1;
+        while matches!(self.nth(at), Tok::Newline) {
+            at += 1;
+        }
+        matches!(self.nth(at), Tok::Ident(w) if w == "willSet" || w == "didSet")
+            && matches!(self.nth(at + 1), Tok::P(P::LBrace | P::LParen))
+    }
+
+    /// A stored property's `{ willSet(name) { … } didSet(name) { … } }` (each optional, once).
+    fn observers(&mut self, mutable: bool) -> Observers {
+        let open = self.bump();
+        let mut will_set: Option<Setter> = None;
+        let mut did_set: Option<Setter> = None;
+        loop {
+            self.skip_newlines();
+            let which = match self.tok() {
+                Tok::Ident(w) if w == "willSet" && will_set.is_none() => &mut will_set,
+                Tok::Ident(w) if w == "didSet" && did_set.is_none() => &mut did_set,
+                _ => break,
+            };
+            let start = self.bump();
+            let param = if self.at(P::LParen) {
+                let paren = self.bump();
+                let name = self.ident("the value's name");
+                self.expect_close(P::RParen, paren);
+                Some(name)
+            } else {
+                None
+            };
+            let body = self.block();
+            let span = start.to(body.span);
+            *which = Some(Setter { param, body, span });
+        }
+        self.expect_close(P::RBrace, open);
+        let span = open.to(Span::new(self.prev_end(), self.prev_end()));
+        if !mutable {
+            self.error(
+                Diagnostic::error("B0106", span, "a `let` has no observers")
+                    .label("it never changes")
+                    .help("make it a `var`")
+                    .spec("44-structs"),
+            );
+        }
+        Observers { will_set, did_set, span }
     }
 
     /// A computed property's body: one getter block, or Swift's `{ get { … } set(v) { … } }`.
@@ -1120,7 +1173,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             let attr = member.modifiers.attrs.first();
             let attr_name = attr.map(|a| a.name.name.as_str());
             match &member.kind {
-                TypeMemberKind::Stored { mutable, name: prop, ty, value } => match (attr_name, value) {
+                TypeMemberKind::Stored { mutable, name: prop, ty, value, .. } => match (attr_name, value) {
                     (Some("State"), _) => {
                         let attr = attr.expect("an attribute");
                         let Some(value) = value.clone() else {

@@ -17,7 +17,12 @@ public func cells() -> (String, Int, Bool, Int) {
   grid[Cell(x: 1, y: 2)] = "b"
   let shapes: [Shape: Int] = [.dot: 1, .box(3): 9]
   let set: Set<Cell> = Set([Cell(x: 0, y: 0), Cell(x: 0, y: 0)])
-  return (grid[Cell(x: 1, y: 2)] ?? "", grid.count, set.contains(Cell(x: 0, y: 0)), shapes[.box(3)] ?? 0)
+  return (
+    grid[Cell(x: 1, y: 2)] ?? "",
+    grid.count,
+    set.contains(Cell(x: 0, y: 0)),
+    shapes[.box(3)] ?? 0,
+  )
 }
 
 /// `Double` keys as Swift's: `-0.0` is `0.0`, and `NaN` is found by nothing.
@@ -52,9 +57,7 @@ final class ToneTable {
 public func tones(_ n: Int) -> Int {
   let table = ToneTable()
   var total = 0
-  for i in 0..<n {
-    total += table.tone(Double(i) + 0.5)
-  }
+  for i in 0..<n { total += table.tone(Double(i) + 0.5) }
   return total
 }
 
@@ -62,9 +65,7 @@ func valueFor<K: Hashable, V>(_ table: [K: V], _ key: K) -> V? { table[key] }
 
 func onlyKey<K: Hashable, V>(_ table: [K: V], _ key: K) -> [K: V] {
   var out: [K: V] = [:]
-  if let value = table[key] {
-    out[key] = value
-  }
+  if let value = table[key] { out[key] = value }
   return out
 }
 

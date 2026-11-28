@@ -2362,10 +2362,18 @@ impl<'a> Emitter<'a> {
             // Through a computed property's `set`: a class's is the call; a value type's writes
             // its place back with the copy the setter gives (`x = T$set$name(x, v)`).
             AssignRes::Setter { func, getter, place } => {
-                let ExprKind::Field(object, _) = &a.target.kind else { return };
+                let ExprKind::Field(object, field) = &a.target.kind else { return };
                 let receiver = self.expr(object);
-                let mut current = Frag::of(format!("{}(", js_name(&getter)));
-                current.f(receiver.clone()).s(")");
+                // A stored property with observers is read as the field; a computed one by its getter.
+                let stored = matches!(self.expr_ty(object), Ty::Adt(def, _)
+                    if self.ck.defs[def].fields().iter().any(|f| f.name == field.name));
+                let current = if stored {
+                    Frag::of(member_path(&receiver.text, &field.name))
+                } else {
+                    let mut current = Frag::of(format!("{}(", js_name(&getter)));
+                    current.f(receiver.clone()).s(")");
+                    current
+                };
                 let new = combine(current, value);
                 let mut call = Frag::of(format!("{}(", js_name(&func)));
                 call.f(receiver).s(", ").f(new).s(")");

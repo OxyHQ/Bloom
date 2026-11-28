@@ -285,7 +285,13 @@ pub struct TypeMember {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeMemberKind {
     /// `let name: T`, `var name: T = v`, `var name = v`.
-    Stored { mutable: bool, name: Ident, ty: Option<TypeExpr>, value: Option<Expr> },
+    Stored {
+        mutable: bool,
+        name: Ident,
+        ty: Option<TypeExpr>,
+        value: Option<Expr>,
+        observers: Option<Box<Observers>>,
+    },
     /// `var body: some View { … }`: a computed property; `{ get { … } set { … } }` with a
     /// setter (Swift's), `body` the getter's.
     Computed { name: Ident, ty: TypeExpr, body: Block, setter: Option<Setter> },
@@ -297,6 +303,17 @@ pub enum TypeMemberKind {
     /// protocol or `typealias` named `Locale.HourCycle` outside it. Hoisted before checking
     /// (`crate::extensions::lower`) to a top-level item of that name.
     Type(Box<Item>),
+}
+
+/// A stored `var`'s observers (Swift's): `{ willSet { … } didSet { … } }`. `willSet` sees the
+/// new value (`newValue`, or the name written), `didSet` the old one (`oldValue`, or the name).
+/// Lowered to the property's setter (`T$set$name`), which every write but the type's own `init`'s
+/// and the setter's own goes through.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Observers {
+    pub will_set: Option<Setter>,
+    pub did_set: Option<Setter>,
+    pub span: Span,
 }
 
 /// A computed property's `set { … }` (`set(name) { … }`): the new value is `newValue`, or the

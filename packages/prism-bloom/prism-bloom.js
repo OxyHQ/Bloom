@@ -104,6 +104,11 @@
       // what is left before it.
       /\bactor(?=\s+$)/,
       /\b(?:get|set)\b(?=\s*(?:set\s*)?\})/,
+      // A property's accessor opening its block: `get {`, `set(v) {`, `willSet {`, `didSet(old) {`.
+      {
+        pattern: /^([ \t]*)(?:get|set|willSet|didSet)(?=\s*(?:\{|\(\s*[a-z_]\w*\s*\)\s*\{))/m,
+        lookbehind: true,
+      },
       /\bextern\s+(?:module|native)\b/,
       /\b(?:any|as|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
     ],

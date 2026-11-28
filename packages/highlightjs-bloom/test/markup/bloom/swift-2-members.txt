@@ -47,3 +47,16 @@ func packed(_ a: Int, _ b: Int) -> Int {
   let argb = a << 24 | b &+ 1
   return ~argb
 }
+
+/// Property observers (Swift's): `willSet` sees the new value, `didSet` the old one.
+public struct Gauge {
+  public var changes: Int = 0
+  public var level: Int = 0 {
+    willSet {
+      changes += newValue
+    }
+    didSet(old) {
+      changes += old
+    }
+  }
+}

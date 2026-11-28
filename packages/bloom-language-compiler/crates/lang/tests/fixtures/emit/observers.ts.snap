@@ -1,0 +1,67 @@
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {
+  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };
+  change(copy);
+  return copy as T;
+}
+
+export function Array$evens(self: readonly number[]): readonly number[] {
+return self.filter(($0: number) => ($0 % 2) === 0);
+}
+
+export function Array$total(self: readonly number[]): number {
+return self.reduce(($0: number, $1: number) => $0 + $1, 0) + self.length;
+}
+
+export class Counter {
+  log: readonly string[] = [];
+  count: number = 0;
+  items: readonly number[] = [];
+}
+
+export function Counter$set$count(self: Counter, newValue: number): void {
+const previous = self.count;
+const $t0 = `will ${newValue}`;
+self.log = $mutated(self.log, ($copy) => $copy.push($t0));
+self.count = newValue;
+if (self.count > 10) {
+self.count = 10;
+}
+const $t1 = `did ${previous}`;
+self.log = $mutated(self.log, ($copy) => $copy.push($t1));
+}
+
+export function Counter$set$items(self: Counter, newValue: readonly number[]): void {
+self.items = newValue;
+const $t2 = `items ${self.items.length}`;
+self.log = $mutated(self.log, ($copy) => $copy.push($t2));
+}
+
+export function Counter$$init(): Counter {
+const self: Counter = new Counter();
+self.count = 1;
+return self;
+}
+
+export interface Gauge {
+  readonly level: number;
+  readonly changes: number;
+}
+
+export function Gauge$set$level($self: Gauge, newValue: number): Gauge {
+let self = $self;
+self = { ...self, level: newValue };
+self = { ...self, changes: self.changes + (1) };
+return self;
+}
+
+export function run(): readonly [number, readonly string[], number, number] {
+const c = Counter$$init();
+Counter$set$count(c, 5);
+Counter$set$count(c, c.count + (20));
+Counter$set$items(c, $mutated(c.items, ($copy) => $copy.push(3)));
+let g = { level: 0, changes: 0 };
+g = Gauge$set$level(g, 2);
+g = Gauge$set$level(g, g.level + (1));
+return [c.count, c.log, g.changes, Array$evens([1, 2, 3, 4]).length + Array$total([1, 2])] as const;
+}
+

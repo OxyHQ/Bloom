@@ -195,6 +195,83 @@ struct Owner<'a> {
     same_types: Vec<(Ident, TypeExpr)>,
 }
 
+/// The setter a stored property's observers lower to: `let oldValue = self.name`, the `willSet`
+/// body, the store, then the `didSet` body (`set(newValue) { … }`).
+fn observed_setter(name: &Ident, observers: &Observers, ids: &mut Ids) -> Setter {
+    let span = observers.span;
+    let value = observers
+        .will_set
+        .as_ref()
+        .and_then(|w| w.param.clone())
+        .unwrap_or(Ident { name: "newValue".into(), span });
+    let expr = |ids: &mut Ids, kind: ExprKind| Expr { id: ids.next(), kind, span };
+    let field = |ids: &mut Ids| {
+        let this = expr(ids, ExprKind::Name("self".into()));
+        expr(ids, ExprKind::Field(Box::new(this), name.clone()))
+    };
+    let mut stmts = Vec::new();
+    // The old value, when `didSet` reads it (Swift's: only then is it kept).
+    if let Some(did) = &observers.did_set
+        && let old = did.param.clone().unwrap_or(Ident { name: "oldValue".into(), span })
+        && reads_name(&did.body.stmts, &old.name)
+    {
+        let pattern = Pattern { kind: PatternKind::Bind(old), span };
+        let value = field(ids);
+        stmts.push(Stmt {
+            kind: StmtKind::Let(LetStmt { pattern, ty: None, value, span, is_async: false }),
+            span,
+        });
+    }
+    if let Some(will) = &observers.will_set {
+        stmts.extend(will.body.stmts.iter().cloned());
+    }
+    let target = field(ids);
+    let given = expr(ids, ExprKind::Name(value.name.clone()));
+    stmts.push(Stmt {
+        kind: StmtKind::Assign(AssignStmt { target, op: AssignOp::Set, value: given, span }),
+        span,
+    });
+    if let Some(did) = &observers.did_set {
+        stmts.extend(did.body.stmts.iter().cloned());
+    }
+    Setter { param: Some(value), body: Block { stmts, span }, span }
+}
+
+/// Whether `stmts` read the name `name`.
+fn reads_name(stmts: &[Stmt], name: &str) -> bool {
+    let mut found = false;
+    crate::check::walk_stmts(stmts, &mut |n, _| found |= n == name);
+    found
+}
+
+/// A literal's type, written for an observed property declared without one (`var n = 0 { … }`).
+fn literal_type(value: &Expr) -> Option<TypeExpr> {
+    let name = match &value.kind {
+        ExprKind::Int(_) => "Int",
+        ExprKind::Float(_) => "Double",
+        ExprKind::Bool(_) => "Bool",
+        ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => "String",
+        ExprKind::Unary(UnaryOp::Neg, inner) => return literal_type(inner),
+        _ => return None,
+    };
+    Some(named(name, Vec::new(), value.span))
+}
+
+/// A built-in type's own instance members (`count`, `filter`), which a member of an extension of
+/// it reads on `self` (Swift's implicit `self`).
+fn builtin_members(key: &str) -> Vec<String> {
+    use crate::types::Ty;
+    let (ty, props): (Ty, &[&str]) = match key {
+        "Array" => (Ty::List(Box::new(Ty::Unknown)), &["count", "isEmpty", "first", "last"]),
+        "String" => (Ty::Str, &["count", "isEmpty", "utf16"]),
+        "Dictionary" => (Ty::Map(Box::new(Ty::Unknown)), &["count", "isEmpty", "keys", "values"]),
+        "Set" => (Ty::Set(Box::new(Ty::Unknown)), &["count", "isEmpty"]),
+        _ => return Vec::new(),
+    };
+    let methods = crate::check::method_names(&ty);
+    props.iter().chain(methods.iter()).map(|n| n.to_string()).collect()
+}
+
 /// A function's type parameters without the names its same-type requirements fix.
 fn fixed_generics(f: &mut FnDecl) {
     if !f.same_types.is_empty() {
@@ -328,6 +405,14 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 span: member.span,
             })
         }
+        // `var count: Int = 0 { willSet { … } didSet { … } }`: its setter, which runs them around
+        // the store (the field itself is the type's).
+        TypeMemberKind::Stored { name, ty, value, observers: Some(observers), .. } if !is_static => {
+            let Some(ty) = ty.clone().or_else(|| value.as_ref().and_then(literal_type)) else { return };
+            let setter = observed_setter(name, observers, ids);
+            out.push(lower_setter(owner, member, name, &ty, &setter, visibility, &modifiers, ids));
+            return;
+        }
         TypeMemberKind::Stored { name, ty, value: Some(value), .. } if is_static => {
             let mut ty = ty.clone();
             if let Some(t) = &mut ty {
@@ -436,7 +521,7 @@ fn view_statics(file: &mut File, ids: &mut Ids) {
         let ItemKind::View(v) = &mut item.kind else { continue };
         let Some(surface) = v.surface.as_deref() else { continue };
         for member in &surface.members {
-            let TypeMemberKind::Stored { name, ty, value: Some(_), mutable: false } = &member.kind else {
+            let TypeMemberKind::Stored { name, ty, value: Some(_), mutable: false, .. } = &member.kind else {
                 continue;
             };
             if !member.modifiers.is_static {
@@ -634,10 +719,12 @@ fn queued(visibility: Visibility, modifiers: &Modifiers, at: Span, f: &FnDecl, i
     TypeMember { visibility, modifiers: modifiers.clone(), kind: TypeMemberKind::Func(wrapper), span: at }
 }
 
-/// Whether `body` lowers members: a method, a computed property, an `init` or a `static let`.
+/// Whether `body` lowers members: a method, a computed property, an `init`, a `static let` or a
+/// stored property's observers.
 fn has_members(members: &[TypeMember]) -> bool {
     members.iter().any(|m| match &m.kind {
         TypeMemberKind::Computed { .. } => true,
+        TypeMemberKind::Stored { observers: Some(_), .. } => true,
         TypeMemberKind::Func(f) => f.name.name != "==",
         TypeMemberKind::Stored { value: Some(_), .. } => m.modifiers.is_static,
         _ => false,
@@ -952,6 +1039,9 @@ fn lower_members(file: &mut File) {
         );
         // `extension Titled where Self: Pinned`: `Pinned`'s requirements read on `self` too.
         let mut members_with_constraints = names_of(key(&name.name)).clone();
+        // `extension Array { func evens() -> [Int] { filter { … } } }`: a built-in type's own
+        // members are read on `self` too, as Swift's are.
+        members_with_constraints.extend(builtin_members(key(&name.name)));
         if let ItemKind::Extension(x) = &item.kind {
             for (_, protocol) in &x.constraints {
                 if let TypeKind::Named { name: protocol, .. } = &protocol.kind {
