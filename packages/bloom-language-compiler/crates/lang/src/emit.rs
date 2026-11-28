@@ -253,6 +253,9 @@ struct Emitter<'a> {
     body_span: Option<Span>,
     /// Where the item being emitted starts: a module constant before it is defined.
     item_start: u32,
+    /// The names of the file's own module-level views and constants: one of them is defined
+    /// only below its declaration (an imported one is defined from the start).
+    own_items: HashSet<String>,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
@@ -329,6 +332,12 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         scope: None,
         body_span: None,
         item_start: 0,
+        own_items: file
+            .items
+            .iter()
+            .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
+            .map(|i| i.kind.name().name.clone())
+            .collect(),
         user_imports: file
             .imports
             .iter()
@@ -6486,8 +6495,11 @@ impl<'a> Emitter<'a> {
                             | CallRes::Struct(_)
                     )
                 );
+                // A view or function called by name is defined before the item (a view declared
+                // below it is not there yet when the module constant is built).
                 let callee = match &call.callee.kind {
                     ExprKind::Field(receiver, _) => go(receiver),
+                    ExprKind::Name(_) => self.module_name(call.callee.id),
                     _ => true,
                 };
                 let args = call.args.iter().fold(true, |all, a| go(&a.value) & all);
@@ -6527,7 +6539,9 @@ impl<'a> Emitter<'a> {
                 let info = &self.ck.locals[*local];
                 let defined = match info.kind {
                     LocalKind::Import { .. } | LocalKind::Component { .. } | LocalKind::ModuleFn => true,
-                    LocalKind::ModuleConst | LocalKind::View => info.span.start < self.item_start,
+                    LocalKind::ModuleConst | LocalKind::View => {
+                        !self.own_items.contains(&info.name) || info.span.start < self.item_start
+                    }
                     _ => false,
                 };
                 defined && info.frame == 0

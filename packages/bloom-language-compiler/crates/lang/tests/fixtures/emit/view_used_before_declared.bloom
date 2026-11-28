@@ -1,0 +1,14 @@
+// A view used by a view declared above it: Swift's declarations are order-free, so the call stays
+// in the body (a module constant would build it before it exists). Mention: RightBar.bloom.
+import { Activity } from "react"
+
+/// A private view as a TS component's (React's Activity) trailing content.
+public struct ZzOuter: View {
+  var body: some View {
+    Activity(mode: "visible") { ZzInner() }
+  }
+}
+
+private struct ZzInner: View {
+  var body: some View { Text("inner") }
+}
