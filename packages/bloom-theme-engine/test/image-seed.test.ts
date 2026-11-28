@@ -1,11 +1,13 @@
-// The image seed's Bloom part (the assignment of colours to the Wu representatives, and the
-// scoring) compiled to TypeScript by bloomc, held to src/theme/__tests__/fixtures/image-seed-golden.txt
-// (scripts/generate-image-seed-golden.ts). The Wu quantizer itself is the TypeScript's: its inputs
-// (`counts`, `wu`) come from the golden.
+// The image seed in Bloom (the Wu quantizer, the assignment of colours to its representatives,
+// and the scoring) compiled to TypeScript by bloomc, held to
+// src/theme/__tests__/fixtures/image-seed-golden.txt (scripts/generate-image-seed-golden.ts). Each
+// image's opaque pixels are its `counts` again (each colour that many times): the quantizer's sums
+// do not depend on their order.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { assignToRepresentatives, score } from '../Sources/ColorEngine/ImageSeed.bloom';
+import { quantizeWu } from '../Sources/ColorEngine/QuantizerWu.bloom';
 
 const GOLDEN = join(
   __dirname,
@@ -54,7 +56,12 @@ describe('the image seed in Bloom on the TypeScript backend', () => {
     const cases = imageGolden();
     let checked = 0;
     for (const c of cases) {
-      const quantized = assignToRepresentatives(c.wu, c.counts);
+      const pixels: number[] = [];
+      for (const [argb, count] of c.counts) for (let k = 0; k < count; k++) pixels.push(argb);
+      const wu = quantizeWu(pixels, 128);
+      expect(wu.map(hex).join(',')).toBe(c.wu.map(hex).join(','));
+      checked += 1;
+      const quantized = assignToRepresentatives(wu, c.counts);
       expect([...quantized.entries()].map(([k, v]) => `${hex(k)}:${v}`).join(',')).toBe(
         c.quantized,
       );

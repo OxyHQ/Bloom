@@ -1,8 +1,6 @@
-// Bloom's colour engine, in Bloom: a seed from an image, the parts that are not the Wu quantizer
-// (src/theme/color-engine/score.ts, lab-point-provider.ts, and seed-from-image.ts' assignment of
-// each colour to its nearest representative). The quantizer itself (quantizer-wu.ts,
-// quantizer-map.ts) needs arrays written in place, which Bloom does not have yet (a question for
-// the compiler): it is the TypeScript's until it does.
+// Bloom's colour engine, in Bloom: a seed from an image (src/theme/color-engine/score.ts,
+// lab-point-provider.ts, and seed-from-image.ts' assignment of each colour to its nearest
+// representative). The representatives are the Wu quantizer's (QuantizerWu.bloom).
 
 /// An ARGB colour as an L*a*b* point.
 public func labFromInt(_ argb: Int) -> Vec3 { labFromArgb(argb) }
