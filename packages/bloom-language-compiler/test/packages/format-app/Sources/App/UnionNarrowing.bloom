@@ -1,8 +1,8 @@
 // `==` and `!=` on a literal union narrow it in both branches (TS's narrowing, Swift's switch).
 
-public type AppearanceMode = "light" | "dark" | "system" | "adaptive"
-public type AppearanceTheme = "system" | "light" | "dark"
-public type AppearanceShade = "light" | "dark"
+public typealias AppearanceMode = "light" | "dark" | "system" | "adaptive"
+public typealias AppearanceTheme = "system" | "light" | "dark"
+public typealias AppearanceShade = "light" | "dark"
 
 public func appearanceTheme(_ mode: AppearanceMode) -> AppearanceTheme {
   mode == "adaptive" || mode == "system" ? "system" : mode

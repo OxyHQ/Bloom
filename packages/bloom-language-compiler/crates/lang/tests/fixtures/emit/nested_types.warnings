@@ -1,0 +1,16 @@
+warning[B0951]: `Cycle` is deprecated: renamed to `Clock.Cycle`
+  --> emit/nested_types.bloom:57:12
+   |
+57 |   let old: Cycle = .twelve
+   |            ^^^^^ deprecated by its declaration's `@available`
+   |
+help: write `Clock.Cycle` (`bloom fmt --fix` rewrites it)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#13-diagnostics
+
+warning[B0951]: `hourCount` is deprecated: read `hours()`
+  --> emit/nested_types.bloom:59:81
+   |
+59 |   return "\(clock.name) \(label.text) \(face.digits) \(short) \(old == cycle) \(hourCount(clock))"
+   |                                                                                 ^^^^^^^^^ deprecated by its declaration's `@available`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#13-diagnostics

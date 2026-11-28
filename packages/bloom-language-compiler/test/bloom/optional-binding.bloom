@@ -1,5 +1,5 @@
 /// A section whose selection may be no row (ReplySettingsMenu).
-public type ReplyPermission = "anyone" | "followers" | "nobody"
+public typealias ReplyPermission = "anyone" | "followers" | "nobody"
 
 public struct Rows: MenuContent {
   let anyone: Bool

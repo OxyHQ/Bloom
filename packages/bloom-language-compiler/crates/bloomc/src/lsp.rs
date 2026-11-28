@@ -135,6 +135,7 @@ impl Server {
             }
             "textDocument/completion" => vec![response(id, self.completion(&uri, position))],
             "textDocument/formatting" => vec![response(id, self.formatting(&uri))],
+            "textDocument/codeAction" => vec![response(id, self.code_actions(&uri, params.get("range")))],
             // Any other request is answered "not supported"; notifications are ignored.
             _ if !id.is_null() => vec![object([
                 ("jsonrpc", "2.0".into()),
@@ -287,6 +288,39 @@ impl Server {
         )
     }
 
+    /// The quick fixes of the diagnostics in `range`: each one's machine-applicable edit (a
+    /// deprecated name's rename, `type` → `typealias`).
+    fn code_actions(&mut self, uri: &str, range_value: &Value) -> Value {
+        let Some((text, analysis)) = self.analysed(uri) else { return Value::Null };
+        let at = |position: &Value| {
+            text::offset(
+                text,
+                position.get("line").as_u32().unwrap_or(0),
+                position.get("character").as_u32().unwrap_or(0),
+            )
+        };
+        let (start, end) = (at(range_value.get("start")), at(range_value.get("end")));
+        let actions = analysis
+            .diagnostics
+            .iter()
+            .chain(&analysis.warnings)
+            .filter(|d| d.span.start <= end && start <= d.span.end)
+            .filter_map(|d| {
+                let (span, replacement) = d.fix.as_ref()?;
+                let edit = object([("range", range(text, *span)), ("newText", replacement.as_str().into())]);
+                let changes = object([(uri, Value::Array(vec![edit]))]);
+                Some(object([
+                    ("title", format!("Replace with `{replacement}`").into()),
+                    ("kind", "quickfix".into()),
+                    ("diagnostics", Value::Array(vec![diagnostic(text, d)])),
+                    ("isPreferred", true.into()),
+                    ("edit", object([("changes", changes)])),
+                ]))
+            })
+            .collect();
+        Value::Array(actions)
+    }
+
     fn formatting(&self, uri: &str) -> Value {
         let Some(document) = self.documents.get(uri) else { return Value::Null };
         let text = &document.text;
@@ -323,6 +357,7 @@ fn capabilities() -> Value {
                     object([("triggerCharacters", Value::Array(vec![".".into(), "\"".into()]))]),
                 ),
                 ("documentFormattingProvider", true.into()),
+                ("codeActionProvider", object([("codeActionKinds", Value::Array(vec!["quickfix".into()]))])),
             ]),
         ),
         ("serverInfo", object([("name", "bloomc".into())])),
@@ -557,6 +592,26 @@ mod tests {
     }
 
     const PANEL: &str = "enum Tone {\n  plain\n  loud\n}\n\nstruct Draft {\n  text: String = \"\"\n  tone: Tone = .plain\n}\n\npub view Panel(title: String) {\n  @state draft = Draft()\n\n  body {\n    Text(title)\n  }\n}\n";
+
+    #[test]
+    fn a_fix_it_is_a_quick_fix() {
+        let uri = "file:///tmp/bloomc-lsp-fix.bloom";
+        let text = "public type Count = Int\n";
+        let out = replies(&[
+            open(uri, text),
+            format!(
+                r#"{{"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{{"textDocument":{{"uri":"{uri}"}},"range":{{"start":{{"line":0,"character":8}},"end":{{"line":0,"character":8}}}},"context":{{"diagnostics":[]}}}}}}"#
+            ),
+        ]);
+        let actions = result(&out, 3);
+        let [action] = actions.as_array() else { panic!("one action: {actions:?}") };
+        assert_eq!(action.get("kind").as_str(), Some("quickfix"));
+        let edits = action.get("edit").get("changes").get(uri).as_array();
+        let [edit] = edits else { panic!("one edit: {action:?}") };
+        assert_eq!(edit.get("newText").as_str(), Some("typealias"));
+        assert_eq!(edit.get("range").get("start").get("character"), &Value::Number(7.0));
+        assert_eq!(edit.get("range").get("end").get("character"), &Value::Number(11.0));
+    }
 
     #[test]
     fn incremental_changes_edit_the_text_they_name() {

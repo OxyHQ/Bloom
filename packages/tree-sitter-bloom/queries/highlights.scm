@@ -47,6 +47,18 @@
   "|"
   "||"
   "&"
+  "^"
+  "~"
+  "<<"
+  ">>"
+  "&+"
+  "&-"
+  "&*"
+  "&="
+  "|="
+  "^="
+  "<<="
+  ">>="
 ] @operator
 
 [
@@ -135,6 +147,7 @@
   "protocol"
   "extension"
   "type"
+  "typealias"
   "view"
   "screen"
   "layout"

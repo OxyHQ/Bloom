@@ -593,6 +593,12 @@ pub struct Checker<'o> {
     hook_allowed: bool,
     /// The `struct X: ViewModifier`s in scope, by name: whether each keeps state.
     modifier_decls: HashMap<String, bool>,
+    /// The `@available(*, deprecated|unavailable)` declarations in scope, by the name they are
+    /// declared or imported as (a type's, a module value's, a member's lowered function's).
+    available: HashMap<String, Rc<crate::available::Availability>>,
+    /// The file's own declarations that are deprecated or unavailable: a use inside one is not
+    /// reported (Swift's rule).
+    available_spans: Vec<Span>,
     /// Checking a view's `body` directly (not a member, a closure or a `for` row): the first
     /// local the body declares. A stateful modifier is applied only here, reading what is
     /// declared before it.
@@ -788,6 +794,8 @@ impl<'o> Checker<'o> {
             pending: HashMap::default(),
             hook_allowed: false,
             modifier_decls: HashMap::default(),
+            available: HashMap::default(),
+            available_spans: Vec::new(),
             modifier_site: None,
             modifier_arg: None,
             error_classes: HashMap::default(),
@@ -1817,6 +1825,7 @@ impl<'o> Checker<'o> {
             _ => {}
         }
         if let Some(found) = self.type_names.get(&name.name).cloned() {
+            self.used(&name.name, name.span);
             return match found {
                 // A protocol written as a type is its existential (`any P`).
                 TypeName::Def(def) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => Ty::Any(def),
@@ -1881,6 +1890,7 @@ impl<'o> Checker<'o> {
         for import in &file.imports {
             self.import(import);
         }
+        self.availabilities(file, true);
         // Types first (so fields can name any of them), then their bodies.
         let mut pending = Vec::new();
         let no_generics: Vec<Ident> = Vec::new();
@@ -3299,6 +3309,9 @@ impl<'o> Checker<'o> {
         self.out.transparent.extend(module.transparent.iter().map(|d| map[*d]));
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
         for (name, local, spec_span) in names {
+            if let Some(availability) = module.available.get(&name.name) {
+                self.available.insert(local.name.clone(), availability.clone());
+            }
             if let Some(def) = module.types.get(&name.name) {
                 self.type_names.insert(local.name.clone(), TypeName::Def(map[*def]));
                 self.out.type_imports.push(local.name.clone());
@@ -3380,6 +3393,45 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// The `@available` of `file`'s declarations, by name (`report`: its errors are this file's).
+    fn availabilities(&mut self, file: &File, report: bool) {
+        for item in &file.items {
+            match crate::available::of(&item.modifiers.attrs) {
+                Some(Ok(availability)) => {
+                    self.available.insert(item.kind.name().name.clone(), Rc::new(availability));
+                    self.available_spans.push(item.span);
+                }
+                Some(Err(diagnostic)) if report => self.report(diagnostic),
+                _ => {}
+            }
+        }
+    }
+
+    /// A use, at `span`, of the declaration in scope as `name`: B0951 when it is deprecated,
+    /// B0952 when unavailable, with its rename as the fix-it.
+    pub(super) fn used(&mut self, name: &str, span: Span) {
+        let Some(availability) = self.available.get(name).cloned() else { return };
+        if self.available_spans.iter().any(|s| s.start <= span.start && span.end <= s.end) {
+            return;
+        }
+        let shown = if crate::extensions::overload_base(name).is_some() {
+            crate::extensions::overload_display(name)
+        } else {
+            crate::extensions::demangle(name)
+                .map_or(name, |(_, member, _)| member.strip_prefix("get$").unwrap_or(member))
+                .to_string()
+        };
+        self.report(availability.diagnostic(&shown, span));
+    }
+
+    /// A module value `name` resolved to `local`: a use of its declaration (not of a local that
+    /// shadows it).
+    pub(super) fn used_value(&mut self, name: &str, local: LocalId, span: Span) {
+        if !self.available.is_empty() && self.scopes[0].get(name) == Some(&local) {
+            self.used(name, span);
+        }
+    }
+
     /// Another module's `pub` types and signatures, for an import.
     fn declare_signatures(&mut self, file: &File, specifier: &str) {
         // Its imports name the types its signatures use: `.bloom` ones too (their
@@ -3387,6 +3439,7 @@ impl<'o> Checker<'o> {
         for import in &file.imports {
             self.import(import);
         }
+        self.availabilities(file, false);
         let first = self.out.defs.len();
         let no_generics: Vec<Ident> = Vec::new();
         for item in &file.items {
@@ -4027,7 +4080,12 @@ impl<'o> Checker<'o> {
             }
             op => {
                 let value = self.expr(&a.value, Some(&ty));
-                let numeric = matches!(self.resolve(&ty), Ty::Int | Ty::Float | Ty::Unknown);
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&ty), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&ty), Ty::Int | Ty::Float | Ty::Unknown)
+                };
                 // `s += "x"` of a string, and Swift's `xs += [x]` of an array.
                 let text = op == AssignOp::Add && matches!(self.resolve(&ty), Ty::Str | Ty::List(_));
                 if !numeric && !text {
@@ -4173,7 +4231,12 @@ impl<'o> Checker<'o> {
             // `next[keyPath: key] += 1`, as on any place.
             op => {
                 let value = self.expr(&a.value, Some(&field));
-                let numeric = matches!(self.resolve(&field), Ty::Int | Ty::Float | Ty::Unknown);
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&field), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&field), Ty::Int | Ty::Float | Ty::Unknown)
+                };
                 let text = op == AssignOp::Add && matches!(self.resolve(&field), Ty::Str | Ty::List(_));
                 if !numeric && !text {
                     self.report(
@@ -4342,7 +4405,12 @@ impl<'o> Checker<'o> {
             }
             op => {
                 let value = self.expr(&a.value, Some(&place_ty));
-                let numeric = matches!(self.resolve(&place_ty), Ty::Int | Ty::Float | Ty::Unknown);
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&place_ty), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&place_ty), Ty::Int | Ty::Float | Ty::Unknown)
+                };
                 // `s += "x"` of a string, and Swift's `xs += [x]` of an array.
                 let text = op == AssignOp::Add && matches!(self.resolve(&place_ty), Ty::Str | Ty::List(_));
                 if !numeric && !text {
@@ -5991,6 +6059,17 @@ impl<'o> Checker<'o> {
                     self.expr(operand, Some(&Ty::Bool));
                     Ty::Bool
                 }
+                UnaryOp::BitNot => {
+                    let ty = self.expr(operand, Some(&Ty::Int));
+                    match self.resolve(&ty) {
+                        Ty::Int | Ty::Unknown | Ty::Never => {}
+                        Ty::Var(_) => {
+                            self.unify(&ty, &Ty::Int);
+                        }
+                        other => self.operand_error(operand.span, "`~`", &other),
+                    }
+                    Ty::Int
+                }
                 UnaryOp::Neg => {
                     // A number, whatever optional is expected of the negation (`x ?? -1`).
                     let hint = match &expected_resolved {
@@ -6532,6 +6611,7 @@ impl<'o> Checker<'o> {
 
     fn name(&mut self, expr: &Expr, name: &str) -> Ty {
         if let Some(local) = self.lookup(name) {
+            self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
             if self.out.async_lets.contains(&local) {
                 self.report(
@@ -7231,6 +7311,27 @@ impl<'o> Checker<'o> {
                 self.expr(rhs, Some(&hint));
                 Ty::Bool
             }
+            // `a & b`, `a << n`, `a &+ b` (Swift's): `Int`s only, an `Int` out.
+            BinaryOp::BitAnd
+            | BinaryOp::BitOr
+            | BinaryOp::BitXor
+            | BinaryOp::Shl
+            | BinaryOp::Shr
+            | BinaryOp::WrapAdd
+            | BinaryOp::WrapSub
+            | BinaryOp::WrapMul => {
+                for side in [lhs, rhs] {
+                    let ty = self.expr(side, Some(&Ty::Int));
+                    match self.resolve(&ty) {
+                        Ty::Int | Ty::Unknown | Ty::Never => {}
+                        Ty::Var(_) => {
+                            self.unify(&ty, &Ty::Int);
+                        }
+                        other => self.operand_error(side.span, &format!("`{}`", op.text()), &other),
+                    }
+                }
+                Ty::Int
+            }
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
                 let left = self.expr(lhs, expected.filter(|e| matches!(e, Ty::Int | Ty::Float)));
                 // The operand's own type: an `Int` stays one where a `Float` is expected, so
@@ -7678,6 +7779,9 @@ impl<'o> Checker<'o> {
         if let ExprKind::Name(type_name) = &object.kind
             && self.lookup(type_name).is_none()
         {
+            if self.type_names.contains_key(type_name) {
+                self.used(type_name, object.span);
+            }
             if type_name == "Task" && matches!(name.name.as_str(), "signal" | "isCancelled" | "cancellation")
             {
                 if !self.frames.iter().any(|f| f.task) {
@@ -7993,12 +8097,14 @@ impl<'o> Checker<'o> {
         if let Some(local) = self.lookup(&getter) {
             let ty = self.out.locals[local].ty.clone();
             if let Ty::Fn(f) = self.instantiate(&ty) {
+                self.used(&getter, name.span);
                 self.out.fields.insert(expr.id, FieldRes::StaticGet(getter.into()));
                 return Some(f.ret.clone());
             }
         }
         let func = crate::extensions::mangle(owner, &name.name, true);
         let local = self.lookup(&func)?;
+        self.used(&func, name.span);
         self.out.fields.insert(expr.id, FieldRes::Static(func.into()));
         let ty = self.out.locals[local].ty.clone();
         Some(self.instantiate(&ty))
@@ -8015,6 +8121,7 @@ impl<'o> Checker<'o> {
         if !self.unify(&f.params[0].ty, ty) {
             self.mismatch(name.span, ty, &f.params[0].ty);
         }
+        self.used(&func, name.span);
         self.out.fields.insert(expr.id, FieldRes::Extension(func));
         Some(f.ret.clone())
     }
@@ -8471,6 +8578,8 @@ struct Signatures {
     transparent: HashSet<DefId>,
     /// Its `struct X: ViewModifier`s: whether each keeps state.
     modifiers: HashMap<String, bool>,
+    /// Its `@available` declarations, by name.
+    available: HashMap<String, Rc<crate::available::Availability>>,
     files: Vec<(PathBuf, ts::Stamp)>,
     checked: std::cell::Cell<u64>,
 }
@@ -8580,6 +8689,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         values,
         transparent: std::mem::take(&mut sub.out.transparent),
         modifiers: std::mem::take(&mut sub.modifier_decls),
+        available: std::mem::take(&mut sub.available),
         files: files.collect(),
         checked: std::cell::Cell::new(epoch),
     });
@@ -8634,6 +8744,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         values: HashMap::default(),
         transparent,
         modifiers: HashMap::default(),
+        available: HashMap::default(),
         files: vec![(path.to_path_buf(), ts::stamp(path).unwrap_or((None, 0)))],
         checked: std::cell::Cell::new(ts::epoch()),
     }))

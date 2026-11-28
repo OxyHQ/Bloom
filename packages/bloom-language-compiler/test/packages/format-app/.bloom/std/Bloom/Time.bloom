@@ -99,7 +99,7 @@ public enum AMPMStyle {
 
 /// How an hour is written (Swift's `Date.FormatStyle.Symbol.Hour`): its digits, and its AM/PM.
 /// The hour is in the locale's clock, as Swift's is ("6 PM" in English, "18" in Spanish); a
-/// style's `.locale(_:)` with an `HourCycle` chooses another.
+/// style's `.locale(_:)` with a `Locale.HourCycle` chooses another.
 public struct HourStyle: Equatable {
   let digits: String
   let amPM: AMPMStyle
@@ -297,7 +297,7 @@ extension Date {
   public func components(utc: Bool = false) -> DateComponents { dateParts(self.millisecondsSince1970, utc) }
 }
 
-private func hourCycleName(_ cycle: HourCycle) -> String {
+private func hourCycleName(_ cycle: Locale.HourCycle) -> String {
   switch cycle {
   case .zeroToEleven:
     "h11"

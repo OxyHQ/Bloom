@@ -275,7 +275,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 span: member.span,
             })
         }
-        TypeMemberKind::Stored { .. } | TypeMemberKind::Let(_) => return,
+        TypeMemberKind::Stored { .. } | TypeMemberKind::Let(_) | TypeMemberKind::Type(_) => return,
     };
     let _ = owner.name;
     out.push(Item { visibility, modifiers, kind, span: member.span });
@@ -503,7 +503,7 @@ fn conforms(conformances: &[TypeExpr], protocol: &str) -> bool {
 }
 
 /// The instance member names of each type the file declares or extends (implicit `self`).
-fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
+pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
     let mut out: Vec<(String, Vec<String>)> = Vec::new();
     let mut add = |owner: &str, names: Vec<String>| match out.iter_mut().find(|(n, _)| n == owner) {
         Some((_, existing)) => existing.extend(names),
@@ -544,9 +544,45 @@ fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 
 /// Lowers `file`'s extensions, and the members of its structs, enums and classes, in place;
 /// then names each overload by its labels ([`overloads`]).
-pub fn lower(file: &mut File) {
+/// Its nested types are hoisted first (`crate::nested`): their errors are what it returns.
+pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
+    let diagnostics = crate::nested::hoist(file);
     lower_members(file);
     overloads(file);
+    diagnostics
+}
+
+/// Implicit `self` in the members a file's `extension`s add to a type declared in another file
+/// (`members`: each such type's instance member names, from the files that declare and extend
+/// it): `cycle` is `self.cycle` there too. Returns the members it rewrote, by type.
+pub fn foreign_implicit_self(file: &mut File, members: &[(String, Vec<String>)]) -> Vec<(String, String)> {
+    let mut ids = Ids(u32::MAX / 4 * 3);
+    let mut rewritten = Vec::new();
+    for item in &mut file.items {
+        let ItemKind::Fn(f) = &mut item.kind else { continue };
+        let Some((owner, _, false)) = demangle(&f.name.name) else { continue };
+        if !f.params.first().is_some_and(|p| p.name.name == "self") {
+            continue;
+        }
+        let Some((_, names)) = members.iter().find(|(o, _)| o == owner) else { continue };
+        let owner = owner.to_string();
+        let mut seen: Vec<String> = Vec::new();
+        walk_block(
+            &mut f.body,
+            &mut |e| {
+                if let ExprKind::Name(n) = &e.kind
+                    && names.contains(n)
+                    && !seen.contains(n)
+                {
+                    seen.push(n.clone());
+                }
+            },
+            &mut |_| {},
+        );
+        implicit_self(&mut f.params, &mut f.body, names, &mut ids);
+        rewritten.extend(seen.into_iter().map(|m| (owner.clone(), m)));
+    }
+    rewritten
 }
 
 /// The marker between an overloaded function's name and its labels (`describe$0$count`). No

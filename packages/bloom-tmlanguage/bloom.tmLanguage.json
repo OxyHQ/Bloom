@@ -317,7 +317,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(struct|enum|class|actor|protocol|extension|type)\\s+([A-Z][A-Za-z0-9_]*)",
+          "match": "\\b(struct|enum|class|actor|protocol|extension|typealias|type)\\s+([A-Z][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.type.$1.bloom"
@@ -614,7 +614,7 @@
         },
         {
           "name": "storage.type.bloom",
-          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|type|view|screen|layout)\\b"
+          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b"
         },
         {
           "name": "keyword.other.body.bloom",
@@ -880,6 +880,11 @@
           "comment": "Reference identity: `a === b`, `a !== b`.",
           "name": "keyword.operator.comparison.identity.bloom",
           "match": "===|!=="
+        },
+        {
+          "comment": "`Int`'s bit and overflow operators (Swift's), before the shorter ones they start with.",
+          "name": "keyword.operator.bitwise.bloom",
+          "match": "<<=|>>=|&=|\\|=|\\^=|<<|>>|&\\+|&-|&\\*|\\^|~"
         },
         {
           "name": "keyword.operator.comparison.bloom",

@@ -109,11 +109,14 @@ class         = { "@" TYPE_NAME } [ "final" ] "class" TYPE_NAME [ generics ] [ c
                 "{" { member NL } "}" ;
 protocol      = "protocol" TYPE_NAME [ conforms ] "{" { requirement NL } "}" ;
 requirement   = [ "static" ] "var" IDENT ":" type "{" "get" [ "set" ] "}" | [ "static" ] func_sig ;
-extension     = "extension" TYPE_NAME [ generics ] [ conforms ] "{" { member NL } "}" ;
+extension     = "extension" TYPE_PATH [ generics ] [ conforms ] "{" { member NL } "}" ;
 conforms      = ":" type { "," type } ;
 member        = { attr } [ visibility ] [ "static" ] ( ( "let" | "var" ) IDENT [ ":" type ] [ "=" expr ]
-              | "var" IDENT ":" type block | func | "init" params block ) ;
-alias         = "type" TYPE_NAME [ generics ] "=" type ;
+              | "var" IDENT ":" type block | func | "init" params block
+              | struct | enum | class | protocol | alias ) ;   (* a nested type (4.1a) *)
+alias         = ( "typealias" | "type" ) TYPE_NAME [ generics ] "=" type ;   (* `type`: 0.x, B0951 *)
+TYPE_PATH     = TYPE_NAME { "." TYPE_NAME } ;   (* `Locale.HourCycle`; no space around the "." *)
+attr          = "@" NAME [ "(" args ")" ]       (* `@available(*, deprecated, renamed: "X")` (13) *)
 generics      = "<" TYPE_NAME { "," TYPE_NAME } ">" ;
 
 fn            = [ "async" ] "fn" IDENT [ generics ] "(" [ params ] ")" [ "->" type ] block ;
@@ -224,6 +227,23 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Foreign` | a TS value Bloom could not type (4.6) | as is | the TS type |
 
 `T??` is rejected (B0203): an optional is never nested, so `undefined` alone can represent it.
+
+### 4.1a Nested types (2.0)
+
+A `struct`, `enum`, `class`, `protocol` or `typealias` may be declared inside a struct, enum, class,
+view or `extension`, as in Swift. Outside it is named by its path, in types and in expressions:
+`let c: Locale.HourCycle = .oneToTwelve`, `Locale.HourCycle.oneToTwelve`, `Outer.Inner(x: 1)`,
+`extension Locale.HourCycle { … }`. Inside its parent (the parent's members, its nested types, and
+an `extension` of the parent in any file) the unqualified name is the nested type, innermost first,
+before a top-level type of that name. A nested type and a member of one name are a redeclaration
+(B0217). A type nested in a generic type is an error for now (B0106): Swift's capture of the
+parent's type parameters is a later step.
+
+Each one is hoisted before checking to a type of its own named by its path (`crate::nested`): its
+members lower as any type's (`Locale.HourCycle$label`), and every backend sees an ordinary
+definition whose name contains `.`. TS writes the path with `$` (`export type Locale$HourCycle =
+…`). The standard library's `Locale.HourCycle` is the first: its old top-level name is a
+`@available(*, deprecated, renamed: "Locale.HourCycle") typealias`.
 
 ### 4.2 Inference
 
@@ -447,7 +467,7 @@ other arguments, so `T` is what a typed argument says (a TS literal union) and t
 checked against it; alone, they make it a `String`.
 
 A type parameter may be constrained (2.0): `func firstIndex<T: Equatable>(_ xs: [T], of x: T)`,
-`<T: Titled & Equatable>`, `where T: Titled & Equatable`, or a module's `type TitledValue =
+`<T: Titled & Equatable>`, `where T: Titled & Equatable`, or a module's `typealias TitledValue =
 Titled & Equatable` named in one (`<T: TitledValue>`): a composition is one constraint per
 protocol, and only a constraint (B0232 as a value's type; `any P & Q` is not yet). Inside the function, a `T: P` value reads `P`'s
 requirements (section 4.8) and a `T: Equatable` value compares with `==`. Dispatch is static:
@@ -711,9 +731,15 @@ library member's receiver, `for x in xs` (copied first when the loop writes `xs`
 the function's own `return xs`. A write is never seen through another name: `let before = xs;
 xs[0] = 9` leaves `before` as it was. Only the top level is the `var`'s own: `grid[i][j] = v`
 writes `grid[i]` in place with a rebuilt row, so a row read earlier (`let row = grid[i]`) keeps
-its value. A closure that captures the `var` shares it, as Swift's capture does. Any other place
-(a `@State`, a struct's field, a class's field) is written with a changed copy. Kotlin and Swift
-have value semantics of their own.
+its value. A closure that captures the `var` shares it, as Swift's capture does. A class's
+`private var` of a `[T]` or a `[String: V]` that the file writes in place (`self.cache[k] = v`,
+`self.order.append(k)`, `self.seen += xs`) owns its storage the same way, by its class and name
+(an `@Observable` class's fields excepted: its store tells a change by a new value). `private`,
+every read of it is in its file: `self.cache[k]`, `.count`, a member that takes no closure and
+`==` read it in place; any other read (a result, an argument, a loop over it, a member taking a
+closure, since a method it calls may write it) is a copy, and so is a value it is set from that
+another name may hold. Any other place (a `@State`, a struct's field, a class's other fields) is
+written with a changed copy. Kotlin and Swift have value semantics of their own.
 
 `@Observable` makes the class a store with field-level subscriptions and no proxies: writes go
 through `$set(field, value)` (a write of the same value notifies nobody), and bloomc computes at
@@ -810,9 +836,10 @@ react-i18next's `useTranslation()` (declared with a conditional type) is read as
 | Level | Operators | Assoc. |
 |---|---|---|
 | postfix | call, `.x`, `?.x`, `[i]`, `?`, `!` (no space before it) | left |
-| prefix | `!` `-` `await` | right |
-| multiplicative | `*` `/` `%` | left |
-| additive | `+` `-` (`+` also joins `String`s) | left |
+| prefix | `!` `-` `~` `await` (`&x` passes an `inout` argument) | right |
+| shift | `<<` `>>` | left |
+| multiplicative | `*` `/` `%` `&` `&*` | left |
+| additive | `+` `-` `\|` `^` `&+` `&-` (`+` also joins `String`s) | left |
 | range | `..<` `...` | none |
 | comparison | `<` `<=` `>` `>=` | none |
 | equality | `==` `!=` `===` `!==` | none |
@@ -820,6 +847,13 @@ react-i18next's `useTranslation()` (declared with a conditional type) is read as
 | or | `\|\|` | left |
 | default | `??` | right |
 | conditional | `c ? a : b` | right |
+
+**`Int`'s bit and overflow operators (Swift's).** `a & b`, `a | b`, `a ^ b`, `~a`, `a << n` and `a >> n`, the wrapping `a &+ b`, `a &- b` and `a &* b`, and the compound `&=`, `|=`, `^=`, `<<=` and `>>=` all take `Int`s and give an `Int`. They use 64-bit two's complement semantics on every backend. Shifts are Swift's smart shifts: a negative count shifts the other way, and a count of 64 or more shifts every bit out (`>>` of a negative gives `-1`). Precedence is Swift's too: shifts bind above multiplication, `&` and `&*` sit with `*`, and `|`, `^`, `&+` and `&-` sit with `+`. `&+` needs spaces around it, because `f(&x)` is an `inout` argument.
+
+**The TS cost:** an `Int` is a JS number there, exact within ±(2^53 − 1).
+- A lone `a & b`, `a | b` or `a ^ b` of two 32-bit values is JS's own operator, and so is a `>>`. Anything else goes through BigInt.
+- A tree of these operators (`(h &* 16777619) & 0xffffffff`, `a << 24 | r << 16`) is one BigInt expression, 64-bit at every step. Only the result has to be within ±(2^53 − 1): a dev build traps outside that range, as `+` does, and a release build rounds.
+- So a 32-bit hash or an ARGB colour is exact on TS, and a full 64-bit hash value is not. Kotlin's `Long` and Swift's `Int` are 64-bit natively.
 
 `if`/`else` and `match` are expressions; every branch has the same type (an `if` without
 `else` in a builder yields an optional child).
@@ -874,7 +908,7 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   `catch let e as HTTPError { … e.response.status … }` runs for an `HTTPError` only (one
   `HTTPClient` threw, or a TS client's, as Axios throws it), and `error as? HTTPError` is the
   `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A cast to a string
-  literal union tests membership: `raw as? Tab` (with `type Tab = "videos" | "following"`) is
+  literal union tests membership: `raw as? Tab` (with `typealias Tab = "videos" | "following"`) is
   `raw` when it is one of `Tab`'s values and `none` otherwise (`raw === "videos" || raw ===
   "following" ? raw : undefined`, `raw` read once); its subject is a `String`, a `String?`,
   another literal union or a TS value. `raw as! Tab` is the `Tab` itself: a dev build traps
@@ -1487,7 +1521,11 @@ help: did you mean `"md"`?
 ```
 
 Code ranges: B01xx syntax, B02xx types, B03xx patterns, B04xx state and effects, B05xx UI
-(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. Assigned so far include B0201
+(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. A declaration marked `@available(*, deprecated)` warns where
+it is used (B0951), one marked `@available(*, unavailable)` is an error there (B0952); each takes
+`message: "…"` and `renamed: "NewName"`, whose rename is the fix-it the editor's quick fix and
+`bloom fmt --fix` apply (a use inside a deprecated declaration is not reported, Swift's rule). 0.x's
+`type X = T` is B0951 too, its fix-it `typealias`. Assigned so far include B0201
 (mismatched type, with the annotation to write), B0203 (nested optional), B0210 (structural
 `==`), B0223/B0224 (a throwing call without `try` / a `try` nothing catches), B0225 (a warning: a `??`
 the `try?` before it covers, which never falls back), B0231 (a
@@ -1519,7 +1557,8 @@ and a positional argument to a labelled one gets the label), `pub` → `public` 
 types a `public` declaration names become `public`), `pub default view X` → the named `public
 struct X` (2.0's only default export is a route's; the TS files under the working directory that
 import or `jest.mock` it take it by name), `${x}` → `\(x)`, `match … =>` → `switch …:`,
-enum cases → `case`, struct fields → `let` / `var` (a field with a default), and
+enum cases → `case`, `type X = T` → `typealias X = T`, struct fields → `let` / `var` (a field with
+a default), and
 `view X(p: T) { @state s = v; body { … } }` → `struct X: View { let p: T; @State private var s = v;
 var body: some View { … } }` (`@env` → `@Environment(…)`, `equal(a, b)` → `static func ==`). What
 2.0 cannot say mechanically stays 0.x, with a note: a view with `..Props`, an `effect`, an `@ref`,

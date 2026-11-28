@@ -65,7 +65,7 @@
     'class-name': {
       // `struct Post`, `class FeedModel`, `actor Counter`, `view Composer`, `import Bloom`.
       pattern:
-        /(\b(?:struct|enum|class|actor|protocol|extension|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
+        /(\b(?:struct|enum|class|actor|protocol|extension|typealias|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
       lookbehind: true,
     },
     'function-definition': {
@@ -105,7 +105,7 @@
       /\bactor(?=\s+$)/,
       /\b(?:get|set)\b(?=\s*(?:set\s*)?\})/,
       /\bextern\s+(?:module|native)\b/,
-      /\b(?:any|as|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|switch|task|throw|throws|try|type|var|view|where|while)\b/,
+      /\b(?:any|as|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
     ],
     boolean: /\b(?:true|false)\b/,
     nil: { pattern: /\bnone\b/, alias: 'constant' },
@@ -117,7 +117,8 @@
       /\b(?:0x[0-9A-Fa-f](?:_?[0-9A-Fa-f])*|[0-9](?:_?[0-9])*(?:\.[0-9](?:_?[0-9])*)?(?:[eE][+-]?[0-9]+)?)\b/,
     'class-name-reference': { pattern: /\b[A-Z]\w*/, alias: 'class-name' },
     function: /\b[a-z_]\w*(?=\s*\()/,
-    operator: /=>|->|\.\.<|\.\.\.|\.\.|\?\?|[!=]==|[!=<>]=|&&|\|\||[-+*/%]=?|[!?&|<>=\\]/,
+    operator:
+      /=>|->|\.\.<|\.\.\.|\.\.|\?\?|[!=]==|<<=?|>>=?|&[+\-*]|[&|^]=|[!=<>]=|&&|\|\||[-+*/%]=?|[!?&|<>=\\^~]/,
     punctuation: /[{}[\]();,.:]/,
   };
   interpolation.inside.rest = Prism.languages.bloom;

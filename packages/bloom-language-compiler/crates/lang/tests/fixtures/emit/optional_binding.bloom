@@ -1,7 +1,7 @@
 // A binding's getter may be the value or `none`, as SwiftUI's optional selection is (lang-mention-9's
 // optional-selection, Mention's ReplySettingsMenu): the setter says what a chosen value is, and
 // `.selection` takes `[T | undefined, (value: T) => void]`, `undefined` being no row chosen.
-public type ReplyPermission = "anyone" | "followers" | "nobody"
+public typealias ReplyPermission = "anyone" | "followers" | "nobody"
 
 public struct Rows: MenuContent {
   let anyone: Bool

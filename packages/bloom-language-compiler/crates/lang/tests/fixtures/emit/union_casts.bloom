@@ -2,7 +2,7 @@
 // A module constant's list of string literals keeps their union (TS's `as const` tab list).
 private let TABS = ["videos", "following", "live"]
 
-public type Tab = "videos" | "following" | "live"
+public typealias Tab = "videos" | "following" | "live"
 
 // `as?` tests membership: the value when it is one of the union's, else `none`.
 public func tab(_ raw: String) -> Tab { raw as? Tab ?? "videos" }

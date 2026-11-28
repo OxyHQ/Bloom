@@ -448,7 +448,7 @@ const RESERVED: &[&str] = &[
 ];
 
 fn js_name(name: &str) -> String {
-    if RESERVED.contains(&name) { format!("{name}_") } else { name.to_string() }
+    if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
 
 fn is_ident(name: &str) -> bool {
@@ -514,8 +514,68 @@ fn is_atom(expr: &Expr) -> bool {
     )
 }
 
+/// Whether `expr` is an `Int` bit or overflow operation (through parentheses).
+fn is_bit_tree(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Paren(inner) => is_bit_tree(inner),
+        ExprKind::Binary(op, ..) => bit_helper(*op).is_some(),
+        ExprKind::Unary(UnaryOp::BitNot, _) => true,
+        _ => false,
+    }
+}
+
+/// The 64-bit helper of an `Int` bit or overflow operator (`helper_text`).
+fn bit_helper(op: BinaryOp) -> Option<&'static str> {
+    Some(match op {
+        BinaryOp::BitAnd => "band",
+        BinaryOp::BitOr => "bor",
+        BinaryOp::BitXor => "bxor",
+        BinaryOp::Shl => "shl",
+        BinaryOp::Shr => "shr",
+        BinaryOp::WrapAdd => "wadd",
+        BinaryOp::WrapSub => "wsub",
+        BinaryOp::WrapMul => "wmul",
+        _ => return None,
+    })
+}
+
 fn helper_text(name: &str) -> &'static str {
     match name {
+        // `Int`'s 64-bit two's complement bit and overflow operators. JS's `&`, `|`, `^` are
+        // 32-bit: two 32-bit operands take them, any other through BigInt. A result is exact
+        // within ±(2^53 − 1), where an `Int` is exact on JS.
+        "band" => {
+            "function $band(a: number, b: number): number {\n  return (a | 0) === a && (b | 0) === b ? a & b : Number(BigInt.asIntN(64, BigInt(a) & BigInt(b)));\n}"
+        }
+        "bor" => {
+            "function $bor(a: number, b: number): number {\n  return (a | 0) === a && (b | 0) === b ? a | b : Number(BigInt.asIntN(64, BigInt(a) | BigInt(b)));\n}"
+        }
+        "bxor" => {
+            "function $bxor(a: number, b: number): number {\n  return (a | 0) === a && (b | 0) === b ? a ^ b : Number(BigInt.asIntN(64, BigInt(a) ^ BigInt(b)));\n}"
+        }
+        // Swift's smart shifts: a negative count shifts the other way; 64 or more shifts every bit out.
+        "shl" => {
+            "function $shl(a: number, n: number): number {\n  if (n < 0) return n <= -64 ? (a < 0 ? -1 : 0) : Math.floor(a / 2 ** -n);\n  if (n >= 64) return 0;\n  return Number(BigInt.asIntN(64, BigInt(a) << BigInt(n)));\n}"
+        }
+        "shr" => {
+            "function $shr(a: number, n: number): number {\n  if (n < 0) return n <= -64 ? 0 : Number(BigInt.asIntN(64, BigInt(a) << BigInt(-n)));\n  if (n >= 64) return a < 0 ? -1 : 0;\n  return Math.floor(a / 2 ** n);\n}"
+        }
+        // A BigInt tree's smart shifts (a count that is not a literal in 0..<64).
+        "bshl" => {
+            "function $bshl(a: bigint, n: number): bigint {\n  if (n < 0) return n <= -64 ? (a < 0n ? -1n : 0n) : a >> BigInt(-n);\n  return n >= 64 ? 0n : BigInt.asIntN(64, a << BigInt(n));\n}"
+        }
+        "bshr" => {
+            "function $bshr(a: bigint, n: number): bigint {\n  if (n < 0) return n <= -64 ? 0n : BigInt.asIntN(64, a << BigInt(-n));\n  return n >= 64 ? (a < 0n ? -1n : 0n) : a >> BigInt(n);\n}"
+        }
+        "wadd" => {
+            "function $wadd(a: number, b: number): number {\n  const sum = a + b;\n  return Number.isSafeInteger(sum) ? sum : Number(BigInt.asIntN(64, BigInt(a) + BigInt(b)));\n}"
+        }
+        "wsub" => {
+            "function $wsub(a: number, b: number): number {\n  const difference = a - b;\n  return Number.isSafeInteger(difference) ? difference : Number(BigInt.asIntN(64, BigInt(a) - BigInt(b)));\n}"
+        }
+        "wmul" => {
+            "function $wmul(a: number, b: number): number {\n  const product = a * b;\n  return Number.isSafeInteger(product) ? product : Number(BigInt.asIntN(64, BigInt(a) * BigInt(b)));\n}"
+        }
         // Swift's mutating members, on an array or a record nothing else holds (`crate::cow`):
         // each changes it in place and gives the member's result; an index out of range traps.
         "mutated" => {
@@ -692,7 +752,7 @@ impl<'a> Emitter<'a> {
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         for (module, names) in &self.type_imports {
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         out
@@ -801,10 +861,12 @@ impl<'a> Emitter<'a> {
                         } else {
                             ""
                         };
-                        if local.name == spec.name.name {
-                            format!("{kind}{}", spec.name.name)
+                        let (name, local) =
+                            (crate::nested::js(&spec.name.name), crate::nested::js(&local.name));
+                        if local == name {
+                            format!("{kind}{name}")
                         } else {
-                            format!("{kind}{} as {}", spec.name.name, local.name)
+                            format!("{kind}{name} as {local}")
                         }
                     })
                     .collect();
@@ -848,7 +910,7 @@ impl<'a> Emitter<'a> {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
             Ty::Option(t) => format!("{} | undefined", self.ts_operand(t)),
-            Ty::Any(def) => self.ck.defs[*def].name.clone(),
+            Ty::Any(def) => js_name(&self.ck.defs[*def].name),
             Ty::Result(a, b) => {
                 self.uses_result = true;
                 format!("$Result<{}, {}>", self.ts_type(a), self.ts_type(b))
@@ -867,12 +929,12 @@ impl<'a> Emitter<'a> {
                             .collect();
                         format!("{{ {} }}", fields.join("; "))
                     }
-                    Origin::Local => d.name.clone(),
+                    Origin::Local => js_name(&d.name),
                     Origin::Bloom { specifier } => {
                         if !self.ck.type_imports.contains(&d.name) {
                             self.type_imports.entry(specifier.clone()).or_default().insert(d.name.clone());
                         }
-                        d.name.clone()
+                        js_name(&d.name)
                     }
                     Origin::Ts { path } => {
                         if self.ck.type_imports.contains(&d.name) {
@@ -1076,7 +1138,7 @@ impl<'a> Emitter<'a> {
                 let generics = self.generics(&a.generics);
                 let ty = self.ck.type_exprs.get(&a.ty.span).cloned().unwrap_or(Ty::Unknown);
                 let text = self.ts_type(&ty);
-                Frag::at(item.span, format!("{export}type {}{generics} = {text};\n", a.name.name))
+                Frag::at(item.span, format!("{export}type {}{generics} = {text};\n", js_name(&a.name.name)))
             }
             // Lowered before checking (`crate::extensions::lower`, `crate::externs::lower`).
             ItemKind::Extension(_) | ItemKind::Extern(_) | ItemKind::Test(_) => Frag::default(),
@@ -1171,14 +1233,12 @@ impl<'a> Emitter<'a> {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Observable".into());
             }
             let extends = if observable { " extends Observable" } else { "" };
-            out.s(&format!("export interface {}{generics}{extends} {{\n", c.name.name));
+            let name = js_name(&c.name.name);
+            out.s(&format!("export interface {name}{generics}{extends} {{\n"));
             for field in d.fields() {
                 out.s(&format!("  {}: {};\n", prop_key(&field.name), self.ts_type(&field.ty)));
             }
-            out.s(&format!(
-                "}}\nexport declare const {}: new () => {}{generics};\n",
-                c.name.name, c.name.name
-            ));
+            out.s(&format!("}}\nexport declare const {name}: new () => {name}{generics};\n"));
             return out;
         }
         let extends = if observable {
@@ -1187,9 +1247,14 @@ impl<'a> Emitter<'a> {
         } else {
             ""
         };
-        out.s(&format!("{export}class {}{generics}{extends} {{\n", c.name.name));
+        out.s(&format!("{export}class {}{generics}{extends} {{\n", js_name(&c.name.name)));
         for field in d.fields() {
-            let ty = self.ts_type(&field.ty);
+            // An owned field (`crate::cow`) is written in place: TS's mutable array or record.
+            let ty = if self.cow.fields.contains(&(def, field.name.clone())) {
+                self.ts_mutable(&field.ty)
+            } else {
+                self.ts_type(&field.ty)
+            };
             match &field.default {
                 FieldDefault::Expr(id) => {
                     let value = self.default_expr(*id).unwrap_or_else(|| Frag::of("undefined"));
@@ -1211,7 +1276,8 @@ impl<'a> Emitter<'a> {
     /// taking `self` first) and of its existential (`P`, an `any P`).
     fn protocol_decl(&mut self, p: &ProtocolDecl, export: &str) -> Frag {
         let Some(def) = self.def_of(&p.name.name) else { return Frag::default() };
-        let mut out = Frag::at(p.name.span, format!("{export}interface {}$Witness<Self> {{\n", p.name.name));
+        let mut out =
+            Frag::at(p.name.span, format!("{export}interface {}$Witness<Self> {{\n", js_name(&p.name.name)));
         for requirement in self.ck.defs[def].requirements().to_vec() {
             let (params, ret) = match &requirement.ty {
                 Ty::Fn(f) => {
@@ -1237,7 +1303,8 @@ impl<'a> Emitter<'a> {
         }
         out.s(&format!(
             "}}\n{export}type {} = {{ readonly self: unknown; readonly w: {}$Witness<unknown> }};\n",
-            p.name.name, p.name.name
+            js_name(&p.name.name),
+            js_name(&p.name.name)
         ));
         out
     }
@@ -1256,7 +1323,7 @@ impl<'a> Emitter<'a> {
                     Witnessed::Field(field) => {
                         format!("{requirement}: (self: {ty}) => {}", member_path("self", field))
                     }
-                    Witnessed::Fn(func) => format!("{requirement}: {func}"),
+                    Witnessed::Fn(func) => format!("{requirement}: {}", js_name(func)),
                 })
                 .collect();
             out.s(&format!(
@@ -1382,7 +1449,7 @@ impl<'a> Emitter<'a> {
             let ty = self.ts_type(&field.ty);
             return Frag::at(
                 s.name.span,
-                format!("{export}type {}{} = {ty};\n", s.name.name, self.generics(&s.generics)),
+                format!("{export}type {}{} = {ty};\n", js_name(&s.name.name), self.generics(&s.generics)),
             );
         }
         let fields: Vec<String> =
@@ -1391,7 +1458,7 @@ impl<'a> Emitter<'a> {
             s.name.span,
             format!(
                 "{export}interface {}{} {{\n{}\n}}\n",
-                s.name.name,
+                js_name(&s.name.name),
                 self.generics(&s.generics),
                 fields.join("\n")
             ),
@@ -1403,7 +1470,7 @@ impl<'a> Emitter<'a> {
         let text = self.enum_type(def);
         Frag::at(
             e.name.span,
-            format!("{export}type {}{} = {text};\n", e.name.name, self.generics(&e.generics)),
+            format!("{export}type {}{} = {text};\n", js_name(&e.name.name), self.generics(&e.generics)),
         )
     }
 
@@ -2031,7 +2098,17 @@ impl<'a> Emitter<'a> {
             AssignOp::Add => Some("+"),
             AssignOp::Sub => Some("-"),
             AssignOp::Mul => Some("*"),
+            AssignOp::BitAnd => Some("&"),
+            AssignOp::BitOr => Some("|"),
+            AssignOp::BitXor => Some("^"),
+            AssignOp::Shl => Some("<<"),
+            AssignOp::Shr => Some(">>"),
         };
+        // `h ^= x`: through the 64-bit helper its operator is (`$bxor(h, x)`).
+        let bit_helper = a.op.binary().and_then(bit_helper);
+        if let Some(helper) = bit_helper {
+            self.helpers.insert(helper);
+        }
         // `xs += ys` of an array: a new one, `[...xs, ...ys]` (a literal's items in place).
         let list = op.is_some() && matches!(self.ck.types.get(&a.value.id), Some(Ty::List(_)));
         let awaited = expr_awaits(&a.value) && matches!(res, AssignRes::State { functional: true, .. });
@@ -2051,15 +2128,18 @@ impl<'a> Emitter<'a> {
             self.push_stmt(line);
             value = Frag::of(temp);
         }
-        // `xs += ys` on an owned `var` (`crate::cow`): appended in place.
-        let appended = list
-            && matches!(&res, AssignRes::Var { local, fields } if fields.is_empty() && self.cow.owned.contains(local));
+        // `xs += ys` on an owned `var` or class field (`crate::cow`): appended in place.
+        let owned_field =
+            list && matches!(res, AssignRes::Place { model: Some(false), .. }) && self.owned_field(&a.target);
+        let appended = owned_field
+            || list
+                && matches!(&res, AssignRes::Var { local, fields } if fields.is_empty() && self.cow.owned.contains(local));
         let literal = !awaited && matches!(a.value.kind, ExprKind::List(_));
         if appended {
-            let name = self.local_name(match &res {
-                AssignRes::Var { local, .. } => *local,
-                _ => unreachable!("an owned var"),
-            });
+            let name = match &res {
+                AssignRes::Var { local, .. } => self.local_name(*local),
+                _ => self.expr(&a.target).text,
+            };
             let line = if literal {
                 let mut line = Frag::at(span, format!("{name}.push("));
                 line.f(value).s(");");
@@ -2100,6 +2180,11 @@ impl<'a> Emitter<'a> {
                     let mut out = Frag::of("[...");
                     out.f(current).s(", ").f(value).s("]");
                     out
+                }
+                Some(_) if bit_helper.is_some() => {
+                    let mut out = Frag::of(format!("${}(", bit_helper.unwrap_or_default()));
+                    out.f(current).s(", ").f(value).s(")");
+                    if int_check { out.wrap("$int(", ")") } else { out }
                 }
                 Some(op) => {
                     let mut out = current;
@@ -2191,14 +2276,22 @@ impl<'a> Emitter<'a> {
                 let in_place = model.is_none()
                     && self.cow.owned.contains(&local)
                     && matches!(segs.first(), Some(Seg::Index(..)));
+                // An owned class field's element (`self.cache[k] = v`): written in place too.
+                let field_in_place = model == Some(false)
+                    && matches!(segs.get(1), Some(Seg::Index(..)))
+                    && matches!(&segs[0], Seg::Field(f) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
+                    Some(_) if field_in_place => (path(&path(&root, &segs[0]), &segs[1]), &segs[2..]),
                     Some(_) => (path(&root, &segs[0]), &segs[1..]),
                     None if in_place => (path(&root, &segs[0]), &segs[1..]),
                     None => (root.clone(), &segs[..]),
                 };
-                let written = match &segs[0] {
-                    Seg::Index(i, _) if in_place => format!("{root}[{i}]"),
+                let written = match (&segs[0], segs.get(1)) {
+                    (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
+                    (Seg::Field(_), Some(Seg::Index(i, _))) if field_in_place => {
+                        format!("{}[{i}]", path(&root, &segs[0]))
+                    }
                     _ => base.clone(),
                 };
                 let mut bases = vec![base.clone()];
@@ -2971,8 +3064,8 @@ impl<'a> Emitter<'a> {
             },
             // `.relative` where a `DateFormat` is expected: the struct's static member.
             ExprKind::ImplicitMember(name) => match self.ck.fields.get(&expr.id) {
-                Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{func}()")),
-                Some(FieldRes::Static(func)) => Frag::at(expr.span, func.to_string()),
+                Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{}()", js_name(func))),
+                Some(FieldRes::Static(func)) => Frag::at(expr.span, js_name(func)),
                 _ => Frag::of(string_literal(&name.name)),
             },
             ExprKind::Binding(path) => {
@@ -3124,6 +3217,12 @@ impl<'a> Emitter<'a> {
                     })
                     .collect();
                 if entries.is_empty() { Frag::of("{}") } else { Frag::join(entries, ", ").wrap("{ ", " }") }
+            }
+            // `~x`: `-x - 1`, the 64-bit inversion, exact for every `Int` JS holds.
+            ExprKind::Unary(UnaryOp::BitNot, operand) => {
+                let mut out = Frag::of("(-");
+                out.f(self.operand(operand)).s(" - 1)");
+                out
             }
             ExprKind::Unary(op, operand) => {
                 let mut out = Frag::of(if *op == UnaryOp::Not { "!" } else { "-" });
@@ -3331,6 +3430,34 @@ impl<'a> Emitter<'a> {
     }
 
     fn binary(&mut self, op: BinaryOp, lhs: &Expr, rhs: &Expr, expr: &Expr) -> Frag {
+        // A tree of them (`(h &* p) & mask`, `a << 24 | b`): one BigInt expression, 64-bit
+        // throughout, so only the result has to be within ±(2^53 − 1).
+        if bit_helper(op).is_some() && [lhs, rhs].iter().any(|side| is_bit_tree(side)) {
+            let tree = self.bit_tree(expr);
+            let mut out = Frag::of("Number(BigInt.asIntN(64, ");
+            out.f(tree).s("))");
+            if self.options.dev {
+                self.helpers.insert("int");
+                return out.wrap("$int(", ")");
+            }
+            return out;
+        }
+        // `a & b`, `a << n`, `a &+ b`: 64-bit, through a helper (JS's own operators are 32-bit).
+        if let Some(helper) = bit_helper(op) {
+            self.helpers.insert(helper);
+            let (left, right) = (self.expr(lhs), self.expr(rhs));
+            let mut out = Frag::of(format!("${helper}("));
+            out.f(left).s(", ").f(right).s(")");
+            // A shift or a wrapping result may leave ±(2^53 − 1), where an `Int` is exact on JS:
+            // a dev build traps it, as `+` does.
+            if self.options.dev
+                && matches!(op, BinaryOp::Shl | BinaryOp::WrapAdd | BinaryOp::WrapSub | BinaryOp::WrapMul)
+            {
+                self.helpers.insert("int");
+                return out.wrap("$int(", ")");
+            }
+            return out;
+        }
         // An `Int` is 64-bit, exact on the JS backend within ±(2^53 − 1): a dev build traps a
         // `+`, `-` or `*` whose result leaves that range, as Swift traps an overflow.
         if self.options.dev
@@ -3610,11 +3737,11 @@ impl<'a> Emitter<'a> {
             }
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
-                let mut out = Frag::of(func.to_string());
+                let mut out = Frag::of(js_name(&func));
                 out.f(object.wrap("(", ")"));
                 out
             }
-            Some(FieldRes::Static(func)) => Frag::of(func.to_string()),
+            Some(FieldRes::Static(func)) => Frag::of(js_name(&func)),
             Some(FieldRes::Witness { witness, member: name }) => match witness {
                 Some(w) => {
                     let mut out = Frag::of(member_path(&w, &name));
@@ -3626,7 +3753,7 @@ impl<'a> Emitter<'a> {
                     Frag::of(format!("{value}.w.{name}({value}.self)"))
                 }
             },
-            Some(FieldRes::StaticGet(func)) => Frag::of(format!("{func}()")),
+            Some(FieldRes::StaticGet(func)) => Frag::of(format!("{}()", js_name(&func))),
             Some(FieldRes::TaskCancelled) => {
                 Frag::of(self.signal.as_ref().map_or_else(|| "false".into(), |s| format!("{s}.aborted")))
             }
@@ -4049,8 +4176,14 @@ impl<'a> Emitter<'a> {
             }
             _ => None,
         };
-        if let Some(local) = owned {
-            let place = Frag::of(self.local_name(local));
+        let field = matches!(res, AssignRes::Place { model: Some(false), .. })
+            && matches!(&object.kind, ExprKind::Field(root, _) if matches!(root.kind, ExprKind::Name(_)))
+            && self.owned_field(object);
+        if owned.is_some() || field {
+            let place = match owned {
+                Some(local) => Frag::of(self.local_name(local)),
+                None => self.expr(object),
+            };
             let out = self.mutate_in_place(recv, name, place, args);
             // A member that gives nothing is `undefined` where its value is read (JS's `push`
             // gives the length).
@@ -4122,6 +4255,17 @@ impl<'a> Emitter<'a> {
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
     }
 
+    /// Whether `place` is an owned class field (`crate::cow`): `self.cache`.
+    fn owned_field(&self, place: &Expr) -> bool {
+        let ExprKind::Field(object, name) = &place.kind else { return false };
+        let ty = match (self.ck.types.get(&object.id), self.ck.names.get(&object.id)) {
+            (Some(ty), _) => Some(ty),
+            (None, Some(NameRes::Local(local))) => Some(&self.ck.locals[*local].ty),
+            _ => None,
+        };
+        self.cow.owns_field(ty, &name.name)
+    }
+
     /// A mutating member on `place`, an array or a record nothing else holds: changed in place,
     /// the member's result the expression's value.
     fn mutate_in_place(&mut self, recv: Recv, name: &'static str, place: Frag, args: Vec<Frag>) -> Frag {
@@ -4158,6 +4302,55 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ")).s(")");
                 out
             }
+        }
+    }
+
+    /// An `Int` bit-operation tree as one BigInt expression: its operators BigInt's, each
+    /// overflow operator wrapped to 64 bits, each other operand `BigInt(x)` (a literal `5n`).
+    fn bit_tree(&mut self, expr: &Expr) -> Frag {
+        let wrap = |inner: Frag| inner.wrap("BigInt.asIntN(64, ", ")");
+        match &expr.kind {
+            ExprKind::Paren(inner) => self.bit_tree(inner),
+            ExprKind::Unary(UnaryOp::BitNot, inner) => {
+                let mut out = Frag::of("(~");
+                out.f(self.bit_tree(inner)).s(")");
+                out
+            }
+            ExprKind::Binary(op, lhs, rhs) if bit_helper(*op).is_some() => {
+                let left = self.bit_tree(lhs);
+                // A shift's count: Swift's smart shift, through `$bshl`/`$bshr` unless it is a
+                // literal in 0..<64.
+                if matches!(op, BinaryOp::Shl | BinaryOp::Shr) {
+                    if let ExprKind::Int(n) = rhs.kind
+                        && (0..64).contains(&n)
+                    {
+                        let mut out = Frag::of("(");
+                        out.f(left).s(&format!(" {} {n}n)", op.text()));
+                        return if *op == BinaryOp::Shl { wrap(out) } else { out };
+                    }
+                    let helper = if *op == BinaryOp::Shl { "bshl" } else { "bshr" };
+                    self.helpers.insert(helper);
+                    let mut out = Frag::of(format!("${helper}("));
+                    out.f(left).s(", ").f(self.expr(rhs)).s(")");
+                    return out;
+                }
+                let right = self.bit_tree(rhs);
+                let symbol = match op {
+                    BinaryOp::WrapAdd => "+",
+                    BinaryOp::WrapSub => "-",
+                    BinaryOp::WrapMul => "*",
+                    other => other.text(),
+                };
+                let mut out = Frag::of("(");
+                out.f(left).s(&format!(" {symbol} ")).f(right).s(")");
+                if matches!(op, BinaryOp::WrapAdd | BinaryOp::WrapSub | BinaryOp::WrapMul) {
+                    wrap(out)
+                } else {
+                    out
+                }
+            }
+            ExprKind::Int(n) => Frag::of(format!("{n}n")),
+            _ => self.expr(expr).wrap("BigInt(", ")"),
         }
     }
 
@@ -4341,7 +4534,7 @@ impl<'a> Emitter<'a> {
                 self.task_signal_arg(expr, &rest, &mut values);
                 self.push_witnesses(expr, &order, &rest, &mut values);
                 values.insert(0, receiver);
-                let mut out = Frag::of(func.to_string());
+                let mut out = Frag::of(js_name(&func));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 self.guarded_call(expr, guard, out)
             }
@@ -5475,7 +5668,16 @@ impl Emitter<'_> {
         }
         let name = self.temp();
         let value = self.expr(expr);
-        let mut line = Frag::at(expr.span, format!("const {name} = "));
+        // `[:]`, `[]`: typed as what it is compared with, not TS's `{}` (which nothing indexes).
+        let empty = matches!(&expr.kind, ExprKind::Map(e) if e.is_empty())
+            || matches!(&expr.kind, ExprKind::List(e) if e.is_empty());
+        let annotation = if empty {
+            let ty = self.expr_ty(expr);
+            format!(": {}", self.ts_type(&ty))
+        } else {
+            String::new()
+        };
+        let mut line = Frag::at(expr.span, format!("const {name}{annotation} = "));
         line.f(value).s(";");
         self.push_stmt(line);
         name
@@ -7725,7 +7927,7 @@ impl<'a> Emitter<'a> {
                 if item.visibility.exported(self.options.modules) {
                     continue;
                 }
-                let name = item.kind.name().name.clone();
+                let name = js_name(&item.kind.name().name);
                 let declared = mentions(&private, &format!("interface {name}"))
                     || mentions(&private, &format!("type {name}"));
                 if declared || !(mentions(&out, &name) || mentions(&private, &name)) {

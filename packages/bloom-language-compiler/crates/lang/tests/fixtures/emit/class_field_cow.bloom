@@ -1,0 +1,45 @@
+// Copy-on-write for a class's `private var` of an array or a dictionary (the theme engine's
+// caches): written in place (`self.cache[k] = v`, `self.order.append(k)`), read in place where
+// nothing keeps it, copied where it escapes or is set from a shared value.
+public final class Palette {
+  private var cache: [String: Int] = [:]
+  private var order: [String] = []
+  private var seen: [String] = []
+  /// Not private: another file may hold its value, so it is rebuilt on a write.
+  public var log: [String] = []
+
+  public init(seen: [String]) {
+    self.seen = seen
+  }
+
+  public func tone(_ key: String) -> Int {
+    if let known = cache[key] { return known }
+    let value = key.count * 7
+    cache[key] = value
+    order.append(key)
+    if order.count > 4 {
+      let oldest = order.removeFirst()
+      cache.removeValue(forKey: oldest)
+    }
+    self.seen += [key]
+    log.append(key)
+    return value
+  }
+
+  /// An escaping read: a copy.
+  public func keys() -> [String] { order }
+
+  public func reset(_ from: [String]) {
+    order = from
+    cache = [:]
+  }
+
+  /// A loop over it: a copy, as any method it calls may write it.
+  public func total() -> Int {
+    var sum = 0
+    for key in order {
+      sum += tone(key)
+    }
+    return sum + (seen.contains("a") ? 1 : 0) + (cache == [:] ? 0 : 1)
+  }
+}
