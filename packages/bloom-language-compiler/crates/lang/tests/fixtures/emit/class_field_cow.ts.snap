@@ -1,0 +1,65 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {
+  const copy = (Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };
+  change(copy);
+  return copy as T;
+}
+function $removeFirst<T>(items: T[]): T {
+  if (items.length === 0) throw new RangeError("Can't remove the first element of an empty array");
+  return items.shift() as T;
+}
+function $removeValue<V>(map: Record<string, V>, key: string): V | undefined {
+  if (!Object.prototype.hasOwnProperty.call(map, key)) return undefined;
+  const value = map[key];
+  delete map[key];
+  return value;
+}
+
+export class Palette {
+  cache: Record<string, number> = {};
+  order: string[] = [];
+  seen: string[] = [];
+  log: readonly string[] = [];
+}
+
+export function Palette$$init(seen: readonly string[]): Palette {
+const self: Palette = new Palette();
+self.seen = [...seen];
+return self;
+}
+
+export function Palette$tone(self: Palette, key: string): number {
+const $t0 = self.cache[key];
+if ($t0 != null) {
+return $t0;
+}
+const value = $characterCount(key) * 7;
+self.cache[key] = value;
+self.order.push(key);
+if (self.order.length > 4) {
+const oldest = $removeFirst(self.order);
+$removeValue(self.cache, oldest);
+}
+self.seen.push(key);
+self.log = $mutated(self.log, ($copy) => $copy.push(key));
+return value;
+}
+
+export function Palette$keys(self: Palette): readonly string[] {
+return [...self.order];
+}
+
+export function Palette$reset(self: Palette, from: readonly string[]): void {
+self.order = [...from];
+self.cache = {};
+}
+
+export function Palette$total(self: Palette): number {
+let sum = 0;
+for (const key of [...self.order]) {
+sum = sum + (Palette$tone(self, key));
+}
+const $t1: Readonly<Record<string, number>> = {};
+return (sum + (self.seen.includes("a") ? 1 : 0)) + ((Object.keys(self.cache).length === Object.keys($t1).length && Object.entries(self.cache).every(([$k0, $x0]) => $k0 in $t1 && $x0 === $t1[$k0]!)) ? 0 : 1);
+}
+

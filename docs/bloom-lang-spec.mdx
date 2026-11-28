@@ -731,9 +731,15 @@ library member's receiver, `for x in xs` (copied first when the loop writes `xs`
 the function's own `return xs`. A write is never seen through another name: `let before = xs;
 xs[0] = 9` leaves `before` as it was. Only the top level is the `var`'s own: `grid[i][j] = v`
 writes `grid[i]` in place with a rebuilt row, so a row read earlier (`let row = grid[i]`) keeps
-its value. A closure that captures the `var` shares it, as Swift's capture does. Any other place
-(a `@State`, a struct's field, a class's field) is written with a changed copy. Kotlin and Swift
-have value semantics of their own.
+its value. A closure that captures the `var` shares it, as Swift's capture does. A class's
+`private var` of a `[T]` or a `[String: V]` that the file writes in place (`self.cache[k] = v`,
+`self.order.append(k)`, `self.seen += xs`) owns its storage the same way, by its class and name
+(an `@Observable` class's fields excepted: its store tells a change by a new value). `private`,
+every read of it is in its file: `self.cache[k]`, `.count`, a member that takes no closure and
+`==` read it in place; any other read (a result, an argument, a loop over it, a member taking a
+closure, since a method it calls may write it) is a copy, and so is a value it is set from that
+another name may hold. Any other place (a `@State`, a struct's field, a class's other fields) is
+written with a changed copy. Kotlin and Swift have value semantics of their own.
 
 `@Observable` makes the class a store with field-level subscriptions and no proxies: writes go
 through `$set(field, value)` (a write of the same value notifies nobody), and bloomc computes at
