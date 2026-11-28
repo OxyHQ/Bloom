@@ -15,3 +15,9 @@ section: Added
   classes hold snapshot state per field, and actors run on a serial dispatcher. Golden tests per
   construct, over the TypeScript emitter's own 2.0 fixtures, record what is not covered yet;
   `crates/native/scripts/compile-goldens.sh` compiles every golden with kotlinc.
+- `VirtualList`'s slots on Kotlin: `.headerContent(v)` and `.footerContent(v)` are the lazy
+  list's first and last items, `.emptyState(v)` stands in for no rows, and
+  `.onEndReached(action, threshold)` runs within `threshold` viewports of the end, once per
+  length of the list (FlashList's `ListHeaderComponent`, `ListFooterComponent`,
+  `ListEmptyComponent` and `onEndReached`). An island's screen header (a post, a profile) is the
+  list's header slot.
