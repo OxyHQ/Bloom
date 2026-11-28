@@ -23,3 +23,10 @@ private fun CardContent(label: String, modifier: Modifier = Modifier) {
 
 val Card = CardContent
 
+
+/** `{ label: String }` */
+@Immutable
+data class Record_label_a2f990(
+  val label: String,
+)
+

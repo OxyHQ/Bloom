@@ -15,6 +15,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/std/Builtins.kt", include_str!("../runtime/android/so/oxy/bloom/std/Builtins.kt")),
     ("so/oxy/bloom/std/InPlace.kt", include_str!("../runtime/android/so/oxy/bloom/std/InPlace.kt")),
     ("so/oxy/bloom/std/KeyPaths.kt", include_str!("../runtime/android/so/oxy/bloom/std/KeyPaths.kt")),
+    ("so/oxy/bloom/std/Tuples.kt", include_str!("../runtime/android/so/oxy/bloom/std/Tuples.kt")),
     (
         "so/oxy/bloom/std/LocalizationExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LocalizationExterns.kt"),
