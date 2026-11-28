@@ -175,6 +175,8 @@ struct Emitter<'a> {
     boxed_target: Option<String>,
     /// In a value type's `init` (a factory, `T__init_label…`): how it makes `self`.
     init_mode: Option<InitMode>,
+    /// The types a nested type is declared in, outermost first, qualified (`Locale`).
+    nest: Vec<String>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -346,6 +348,16 @@ impl<'a> Emitter<'a> {
             inout_boxes: HashMap::new(),
             boxed_target: None,
             init_mode: None,
+            nest: Vec::new(),
+        }
+    }
+
+    /// A type's name as the checker names it: within a nested declaration, qualified by the
+    /// types around it (`HourCycle` in `Locale` is `Locale.HourCycle`).
+    fn qualified(&self, ty: &str) -> String {
+        match self.nest.last() {
+            Some(outer) => format!("{outer}.{ty}"),
+            None => ty.to_string(),
         }
     }
 
@@ -1235,6 +1247,8 @@ impl<'a> Emitter<'a> {
     /// A type's members: its own, then every extension's in the program, in file order.
     fn members_of(&self, ty: &str, own: &[TypeMember]) -> Vec<TypeMember> {
         let mut all = own.to_vec();
+        // A nested type's extensions are keyed by its qualified name (`extension Clock.Cycle`).
+        let ty = &self.qualified(ty);
         for (_, body) in
             self.decls.extensions.get(ty).into_iter().flatten().filter(|(p, _)| *p == self.file.path)
         {
@@ -1261,7 +1275,8 @@ impl<'a> Emitter<'a> {
             {
                 let vis = Self::visibility(m.visibility);
                 let generics = self.owner_generics.clone();
-                let text = with_type_params(self.init_func(ty, f, vis, 0), &generics);
+                let owner = self.qualified(ty);
+                let text = with_type_params(self.init_func(&owner, f, vis, 0), &generics);
                 self.hoisted.push_str(&text);
             } else if m.modifiers.is_static {
                 let generics = self.owner_generics.clone();
@@ -1279,8 +1294,10 @@ impl<'a> Emitter<'a> {
     /// generic type takes the type's parameters as its own (`Array__decode<Element>`).
     fn static_member(&mut self, owner: &str, m: &TypeMember, generics: &[String]) -> String {
         let vis = Self::visibility(m.visibility);
+        let owner = &self.qualified(owner);
         let lowered = |member: &str| bloom_lang::backend::mangle(owner, member, true);
         match &m.kind {
+            TypeMemberKind::Type(_) => String::new(),
             TypeMemberKind::Func(f) if f.name.name == "==" => String::new(),
             TypeMemberKind::Func(f) => {
                 let mut f = f.clone();
@@ -1633,6 +1650,13 @@ impl<'a> Emitter<'a> {
                 self.unsupported(l.span, "a `let` in an extension of a type the program does not declare");
                 String::new()
             }
+            TypeMemberKind::Type(item) => {
+                self.unsupported(
+                    item.span,
+                    "a nested type in an extension of a type the program does not declare",
+                );
+                String::new()
+            }
         }
     }
 
@@ -1673,6 +1697,17 @@ impl<'a> Emitter<'a> {
                 let text = self.let_stmt(l, indent);
                 format!("{p}{vis}{}", text.trim_start())
             }
+            // A nested type (Swift's): a Kotlin nested class, so `Locale.HourCycle` names it as
+            // written. Its statics are hoisted under its qualified name (`Locale_HourCycle__…`).
+            TypeMemberKind::Type(item) => {
+                let outer = self.qualified(ty);
+                self.nest.push(outer);
+                let text = self.item(item);
+                self.nest.pop();
+                text.lines()
+                    .map(|l| if l.is_empty() { "\n".to_string() } else { format!("{p}{l}\n") })
+                    .collect()
+            }
             // `static let shared = …`: a companion object's property.
             TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v) } if m.modifiers.is_static => {
                 let kind = if *mutable { "var" } else { "val" };
@@ -1689,7 +1724,7 @@ impl<'a> Emitter<'a> {
         match &m.kind {
             TypeMemberKind::Func(f) => &f.name.name,
             TypeMemberKind::Computed { name, .. } | TypeMemberKind::Stored { name, .. } => &name.name,
-            TypeMemberKind::Let(_) => "",
+            TypeMemberKind::Let(_) | TypeMemberKind::Type(_) => "",
         }
     }
 

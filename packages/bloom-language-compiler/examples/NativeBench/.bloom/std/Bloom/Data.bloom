@@ -42,16 +42,16 @@ extern module "./models" {
 }
 
 /// The data layer's records of one `@Model` type.
-public type ModelHandle<T> = Foreign<"any">
+public typealias ModelHandle<T> = Foreign<"any">
 
 /// The data layer's server list.
-public type SourceHandle<T> = Foreign<"any">
+public typealias SourceHandle<T> = Foreign<"any">
 
 /// The data layer's mutation (its `action`).
-public type MutationHandle<A, R> = Foreign<"any">
+public typealias MutationHandle<A, R> = Foreign<"any">
 
 /// What `Realtime` listens on: a socket with `on(event, listener)` and `off` (socket.io's).
-public type EventSocket = Foreign<"import('@oxy.so/bloom-data').EventSocket">
+public typealias EventSocket = Foreign<"import('@oxy.so/bloom-data').EventSocket">
 
 /// A `@Query`'s order.
 public enum SortOrder {
