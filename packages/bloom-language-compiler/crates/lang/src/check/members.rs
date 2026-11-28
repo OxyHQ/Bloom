@@ -189,10 +189,11 @@ impl Checker<'_> {
         }
     }
 
-    /// A protocol's requirements, typed (`Self` is the conforming type, unknown here).
+    /// A protocol's requirements, typed. `Self` is the conforming type: `Ty::Param(SELF_PARAM)`,
+    /// which `requirement` reads as the receiver's type (`T` for a `T: P`).
     pub(super) fn protocol_requirements(&mut self, p: &ProtocolDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&p.name.name).cloned() else { return };
-        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Unknown));
+        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Param(SELF_PARAM, "Self".into())));
         let mut requirements = Vec::new();
         for requirement in &p.requirements {
             let (name, ty, method) = match requirement {
@@ -768,7 +769,14 @@ impl Checker<'_> {
             if let Some(requirement) = self.out.defs[protocol].requirements().iter().find(|r| r.name == name)
             {
                 let witness = param.as_ref().map(|p| witness_param(p, &self.out.defs[protocol].name));
-                return Some((witness, requirement.clone()));
+                // `Self` is the receiver's type: `T` for a `T: P`. Through an `any P` a `Self`
+                // result would be the opened type, re-packed: not typed yet (unknown).
+                let receiver = if param.is_some() { ty.clone() } else { Ty::Unknown };
+                let ty = crate::types::map_ty(&requirement.ty, &mut |t| match t {
+                    Ty::Param(SELF_PARAM, _) => Some(receiver.clone()),
+                    _ => None,
+                });
+                return Some((witness, RequirementDef { ty, ..requirement.clone() }));
             }
         }
         None
@@ -783,6 +791,11 @@ impl Checker<'_> {
             .then(|| witness_param(name, "Equatable"))
     }
 }
+
+/// A protocol requirement's `Self`, the conforming type: a type parameter of no definition's,
+/// read as the receiver's type where a requirement is (`Checker::requirement`), and written `Self`
+/// in the witness's TS type (`P$Witness<Self>`).
+pub const SELF_PARAM: u32 = u32::MAX;
 
 /// A literal's type, for a stored property written without one (`var isLoading = false`).
 fn literal_type(value: &Expr) -> Option<Ty> {

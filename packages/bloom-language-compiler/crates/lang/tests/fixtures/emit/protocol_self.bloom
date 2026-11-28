@@ -1,0 +1,22 @@
+// `Self` in a protocol: the conforming type, in a requirement (`func with(…) -> Self`) and in a
+// protocol extension's signature (`func doubled() -> Self`): `Size(…).doubled()` is a `Size`.
+public protocol Scaled {
+  var factor: Int { get }
+  func with(factor: Int) -> Self
+}
+
+extension Scaled {
+  public func doubled() -> Self { with(factor: factor * 2) }
+  public func same(_ other: Self) -> Bool { factor == other.factor }
+}
+
+public struct Size: Scaled {
+  public let factor: Int
+  public func with(factor: Int) -> Size { Size(factor: factor) }
+}
+
+public func use() -> Int {
+  let s = Size(factor: 2).doubled()
+  let t: Size = s
+  return t.factor + (s.same(t) ? 1 : 0)
+}

@@ -736,6 +736,12 @@ requirement is its default implementation: a conformer that has none gets it as 
 members only to a type that is both, and reads `Pinned`'s requirements too. A conformance's witness
 is offered with the type's other names, so another file or module that passes it imports it.
 
+`Self` in a protocol is the conforming type, in a requirement (`func with(factor: Int) -> Self`)
+and in an extension member's signature (`func doubled() -> Self`, `func same(_ other: Self) ->
+Bool`). On a `Size` the result is a `Size`, and on a `T: P` it is a `T` (the witness's TS type is
+`P$Witness<Self>`). Through an `any P`, a requirement's `Self` result is not typed yet (Swift
+opens and re-packs it).
+
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
 `item.w.title(item.self)`. A protocol written bare as a type (`Titled`) means `any Titled`.

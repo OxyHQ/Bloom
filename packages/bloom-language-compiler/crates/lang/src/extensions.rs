@@ -102,8 +102,48 @@ fn self_type(name: &Ident, written: &[Ident], local: Option<&[Ident]>) -> (TypeE
             } else {
                 written.to_vec()
             };
-            (named(&name.name, g.iter().map(param).collect(), span), g)
+            let mut ty = named(&name.name, g.iter().map(param).collect(), span);
+            // It may be a protocol's (declared in another file): marked, so `protocol_members`
+            // can read it back as the conforming type, `Self`.
+            if g.is_empty()
+                && let TypeKind::Named { split, .. } = &mut ty.kind
+            {
+                *split = vec![SELF_MARK];
+            }
+            (ty, g)
         }
+    }
+}
+
+/// Marks the extended type where lowering wrote it for `Self` (`TypeKind::Named.split`, which only
+/// the parser and formatter otherwise read): in a protocol's extension it is the conforming type.
+/// Inert anywhere else.
+const SELF_MARK: u32 = u32::MAX;
+
+/// A protocol extension member's types: each `Self` lowering wrote as `owner` (marked) is `Self`
+/// again, the conforming type it is generic over.
+fn restore_self(ty: &mut TypeExpr, owner: &str) {
+    match &mut ty.kind {
+        TypeKind::Named { name, args, split } => {
+            if name.name == owner && args.is_empty() && split.as_slice() == [SELF_MARK] {
+                name.name = "Self".into();
+                split.clear();
+                return;
+            }
+            args.iter_mut().for_each(|a| restore_self(a, owner));
+        }
+        TypeKind::List(t) | TypeKind::Optional(t) => restore_self(t, owner),
+        TypeKind::Map(k, v) => {
+            restore_self(k, owner);
+            restore_self(v, owner);
+        }
+        TypeKind::Tuple(ts) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| restore_self(t, owner)),
+        TypeKind::Fn { params, ret, .. } => {
+            params.iter_mut().for_each(|t| restore_self(t, owner));
+            restore_self(ret, owner);
+        }
+        TypeKind::Record(fields) => fields.iter_mut().for_each(|(_, t)| restore_self(t, owner)),
+        TypeKind::Strings(_) | TypeKind::Error => {}
     }
 }
 
@@ -707,6 +747,13 @@ pub fn protocol_members(file: &mut File, protocols: &std::collections::BTreeSet<
         let Some(first) = f.params.first_mut().filter(|p| p.name.name == "self") else { continue };
         let span = first.span;
         first.ty = named("Self", Vec::new(), span);
+        // `func doubled() -> Self`, `func same(_ other: Self)`: the conforming type, not `any P`.
+        for p in f.params.iter_mut().skip(1) {
+            restore_self(&mut p.ty, &owner);
+        }
+        if let Some(ret) = &mut f.ret {
+            restore_self(ret, &owner);
+        }
         f.generics.insert(0, Ident { name: "Self".into(), span });
         f.constraints.insert(0, (Ident { name: "Self".into(), span }, named(&owner, Vec::new(), span)));
     }
