@@ -43,6 +43,13 @@ RCT_EXPORT_METHOD(setProps:(NSString *)key json:(NSString *)json)
   [BloomIslandChannel setProps:key json:json];
 }
 
+// `prepare(key, island)`: Android composes a keyed island ahead of its host (a screen about to
+// be pushed), so the host draws it laid out at once (Bloom #1080). A no-op here until iOS wants
+// it: the host composes when it mounts, as before.
+RCT_EXPORT_METHOD(prepare:(NSString *)key island:(NSString *)island)
+{
+}
+
 RCT_EXPORT_METHOD(setTheme:(NSString *)key preset:(nullable NSString *)preset scheme:(nullable NSString *)scheme)
 {
   [BloomIslandChannel setTheme:key preset:preset scheme:scheme];
