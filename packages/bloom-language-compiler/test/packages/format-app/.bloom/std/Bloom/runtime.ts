@@ -921,11 +921,13 @@ export function localize(
   args: Readonly<Record<string, string>>,
   count: number | undefined,
   inLocale?: string,
+  defaultValue?: string,
 ): string {
   const locale = inLocale ?? preferredLocale();
   const found = lookup(key, locale);
   let text: string;
-  if (found === undefined) text = key;
+  // A key no catalog has: its default (filled as a catalog's string is), else the key itself.
+  if (found === undefined) text = defaultValue ?? key;
   else if (typeof found === 'string') text = found;
   else {
     // A count of exactly 0 takes a `zero` form where the catalog has one, in every language

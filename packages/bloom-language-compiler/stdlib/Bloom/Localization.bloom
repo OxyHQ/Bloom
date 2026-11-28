@@ -12,7 +12,13 @@
 //       "greeting": "Hello, {name}" }
 
 extern module "./runtime" {
-  private func localize(_ key: String, _ args: [String: String], _ count: Double?, _ locale: String?) -> String
+  private func localize(
+    _ key: String,
+    _ args: [String: String],
+    _ count: Double?,
+    _ locale: String?,
+    _ defaultValue: String?,
+  ) -> String
   private func useLocaleIdentifier() -> String
   private func registerCatalog(_ locale: String, _ catalog: JSONValue)
   private func setPreferredLocale(_ locale: String)
@@ -68,13 +74,16 @@ extension String {
   /// (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the
   /// catalogs. In a view, it is looked up in the `locale` the view read with
   /// `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view.
+  /// `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog
+  /// has shows, its `{name}`s and `{count}` filled; without one, the key itself.
   public static func localized(
     _ key: String,
     args: [String: String] = [:],
     count: Double? = none,
     locale: String? = none,
+    defaultValue: String? = none,
   ) -> String {
-    localize(key, args, count, locale)
+    localize(key, args, count, locale, defaultValue)
   }
 }
 

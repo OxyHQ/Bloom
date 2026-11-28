@@ -320,6 +320,31 @@ fn a_plural_count_is_a_double() {
     assert!(out.code.contains("String$$localized(\"feed.count\", undefined, n)"), "{}", out.code);
 }
 
+/// Swift's `String(localized:defaultValue:)` (i18next's `defaultValue`): a key no catalog has
+/// shows the default, so its absence warns (B0843) rather than fails; a known key is checked as
+/// any is.
+#[test]
+fn a_localized_string_with_a_default_value() {
+    let source = "public func tab() -> String {\n  String(localized: \"compose.scheduled.tab\", defaultValue: \"Scheduled\") + String(localized: \"feed.title\", defaultValue: \"Home\")\n}\n";
+    let en = r#"{ "feed.title": "Home" }"#;
+    let root = package(
+        "i18n-default",
+        &[("Resources/Localizable/en.json", en), ("Sources/Model/Tab.bloom", source)],
+    );
+    let path = root.join("Sources/Model/Tab.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let warnings: Vec<&str> = out.warnings.iter().map(|d| d.code).collect();
+    assert_eq!(warnings, ["B0843"]);
+    assert!(
+        out.code.contains(
+            "String$$localized(\"compose.scheduled.tab\", undefined, undefined, undefined, \"Scheduled\")"
+        ),
+        "{}",
+        out.code
+    );
+}
+
 #[test]
 fn localized_strings_are_checked_against_the_catalogs() {
     let en = r#"{ "feed.title": "Home", "feed.count": { "one": "{count} post", "other": "{count} posts" } }"#;
