@@ -139,7 +139,7 @@ impl Checker<'_> {
             if sealed {
                 class.sealed.push(name.name.clone());
             }
-            fields.push(FieldDef { name: name.name.clone(), ty, default, mutable: *mutable });
+            fields.push(FieldDef { name: name.name.clone(), ty, default, mutable: *mutable, null: false });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);

@@ -1582,7 +1582,7 @@ impl<'o> Checker<'o> {
                         } else {
                             FieldDefault::None
                         };
-                        FieldDef { name: name.name.clone(), ty, default, mutable: true }
+                        FieldDef { name: name.name.clone(), ty, default, mutable: true, null: false }
                     })
                     .collect();
                 self.record_type(fields)
@@ -1600,6 +1600,7 @@ impl<'o> Checker<'o> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect();
                 let ret = self.resolve_type(ret);
@@ -2230,7 +2231,7 @@ impl<'o> Checker<'o> {
                 None => FieldDefault::None,
             };
             let mutable = !lets.contains(&field.name.name.as_str());
-            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable });
+            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable, null: false });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
@@ -2297,6 +2298,7 @@ impl<'o> Checker<'o> {
                     optional: p.default.is_some(),
                     rest,
                     inout: p.inout,
+                    null: false,
                 }
             })
             .collect();
@@ -2674,7 +2676,7 @@ impl<'o> Checker<'o> {
                     (true, other) => Ty::Option(Box::new(other)),
                 };
                 let default = if p.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: p.name.unwrap_or_default(), ty, default, mutable: true }
+                FieldDef { name: p.name.unwrap_or_default(), ty, default, mutable: true, null: false }
             })
             .collect();
         let props = self.record_type(fields);
@@ -2832,6 +2834,7 @@ impl<'o> Checker<'o> {
                 optional: p.default.is_some(),
                 rest: false,
                 inout: false,
+                null: false,
             });
         }
         out
@@ -2856,6 +2859,7 @@ impl<'o> Checker<'o> {
                 optional: f.default != FieldDefault::None,
                 rest: false,
                 inout: false,
+                null: false,
             })
             .collect();
         Some((ty, props))
@@ -8716,6 +8720,7 @@ impl<'o> Checker<'o> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             });
             params.push((param, ty));
         }
@@ -8729,6 +8734,7 @@ impl<'o> Checker<'o> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             }];
         }
         // A closure TS calls whose type Bloom does not know (`.onPress { … }`): a last `if … else`

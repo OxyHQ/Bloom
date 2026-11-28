@@ -1,0 +1,8 @@
+// `none` crossing into a TS slot typed `T | null` (no `undefined`) is `null`, which a TS callee may
+// test with `=== null`; where TS allows `undefined` (`?:`, `| undefined`) it stays `undefined`.
+import { openMedia, openMaybe, show } from "@/navigation/media"
+
+public func open(_ id: String?) -> String {
+  let media: Foreign<"{ id: string }">? = none
+  return openMedia(none) + openMaybe(none) + openMedia(media) + show({ media: none, caption: none })
+}
