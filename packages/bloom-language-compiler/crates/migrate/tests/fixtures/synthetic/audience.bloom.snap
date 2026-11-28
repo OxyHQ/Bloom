@@ -1,7 +1,7 @@
 // `.selection([value, onValueChange])` of a prop pair is a `Binding(get:set:)`, and a function
 // typed `MenuView` returns a `View`.
 
-public type Audience = "public" | "direct"
+public typealias Audience = "public" | "direct"
 
 public func AudienceMenu(
   _ trigger: View,

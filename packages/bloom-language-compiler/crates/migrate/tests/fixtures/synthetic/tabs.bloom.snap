@@ -1,7 +1,7 @@
 // TS's `as const` tab lists: written inline in a view, a module constant of its own, which
 // keeps the literals' union; a module constant written `as const` stays itself.
 
-public type Tab = "videos" | "following"
+public typealias Tab = "videos" | "following"
 
 private let SIZES = ["sm", "md"]
 
