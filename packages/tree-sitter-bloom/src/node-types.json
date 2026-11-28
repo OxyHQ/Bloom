@@ -1006,6 +1006,10 @@
           "named": true
         },
         {
+          "type": "subscript_declaration",
+          "named": true
+        },
+        {
           "type": "typealias_declaration",
           "named": true
         }
@@ -1377,6 +1381,10 @@
         },
         {
           "type": "struct_declaration",
+          "named": true
+        },
+        {
+          "type": "subscript_declaration",
           "named": true
         },
         {
@@ -3531,6 +3539,10 @@
           "named": true
         },
         {
+          "type": "subscript_declaration",
+          "named": true
+        },
+        {
           "type": "typealias_declaration",
           "named": true
         }
@@ -3592,11 +3604,67 @@
     }
   },
   {
+    "type": "subscript_declaration",
+    "named": true,
+    "fields": {
+      "accessors": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "accessor_block",
+            "named": true
+          }
+        ]
+      },
+      "getter": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "parameters": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "parameters",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_type",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": false,
+      "types": [
+        {
+          "type": "modifiers",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "subscript_expression",
     "named": true,
     "fields": {
       "index": {
-        "multiple": false,
+        "multiple": true,
         "required": true,
         "types": [
           {
@@ -5039,6 +5107,10 @@
   },
   {
     "type": "struct",
+    "named": false
+  },
+  {
+    "type": "subscript",
     "named": false
   },
   {

@@ -824,7 +824,13 @@ impl Checker<'_> {
 
     /// `x.m(…)` with `m` an extension method of `x`'s type (`crate::extensions`), unless the
     /// type has a field, a built-in method or a modifier of that name.
-    fn extension_call(&mut self, expr: &Expr, call: &Call, recv: &Ty, member: &Ident) -> Option<Ty> {
+    pub(super) fn extension_call(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        recv: &Ty,
+        member: &Ident,
+    ) -> Option<Ty> {
         let shadowed = match recv {
             Ty::Adt(def, _) => self.out.defs[*def].fields().iter().any(|f| f.name == member.name),
             Ty::View(_) | Ty::Foreign(_) | Ty::Unknown => true,
@@ -1244,7 +1250,7 @@ impl Checker<'_> {
         shown
     }
 
-    fn overload_locals(&self, base: &str) -> Vec<LocalId> {
+    pub(super) fn overload_locals(&self, base: &str) -> Vec<LocalId> {
         let mut names: Vec<&String> = self
             .scopes
             .iter()

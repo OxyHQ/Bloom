@@ -129,6 +129,7 @@
   "set"
   "willSet"
   "didSet"
+  "subscript"
 ] @keyword
 
 [

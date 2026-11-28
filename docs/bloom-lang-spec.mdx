@@ -746,6 +746,14 @@ as `items.append(x)` included, except in the type's own `init` and in the observ
 property's setter (`T$set$count`), as a computed property's `set` does, so a struct's write runs on
 a copy that is written back to its place. A `let` has no observers (B0106).
 
+**Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
+getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
+r, c)`) and `grid[r, c] = v` writes it (`T$set$subscript(grid, r, c, v)`): a class's in place, a
+struct's on a copy written back to its place, as a computed property's `set`; `grid[r, c] += 1`
+reads first. Its parameters are positional unless written with a label. A type may have several,
+told apart by their parameters; assigning through one with no `set` is B0403, and an index with no
+subscript of its count is B0207. A view has no subscript (B0106).
+
 A member of an extension of a built-in type reads that type's own members on its implicit `self`,
 as Swift's do: `extension Array where Element == Int { func evens() -> [Int] { filter { $0 % 2 ==
 0 } } }`.

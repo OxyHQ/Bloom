@@ -1960,9 +1960,22 @@ impl<'a> Emitter<'a> {
                 // An owned `var`'s own storage, written in place: TS's mutable array or record.
                 let annotation = match (owned, annotation) {
                     (Some(local), _) => format!(": {}", self.ts_mutable(&self.ck.locals[local].ty.clone())),
-                    (None, annotation) => {
-                        annotation.map(|ty| format!(": {}", self.ts_type(&ty))).unwrap_or_default()
-                    }
+                    (None, Some(ty)) => format!(": {}", self.ts_type(&ty)),
+                    // A struct built here: its type, so a copy written back to the `var` later
+                    // (a setter's, a subscript's) fits it, `readonly` fields and all.
+                    (None, None) => match self.ck.types.get(&v.value.id).cloned() {
+                        Some(ty @ Ty::Adt(def, _))
+                            if matches!(self.ck.calls.get(&v.value.id), Some(CallRes::Struct(_)))
+                                && self.ck.defs[def].class.is_none()
+                                && matches!(
+                                    self.ck.defs[def].origin,
+                                    Origin::Local | Origin::Bloom { .. }
+                                ) =>
+                        {
+                            format!(": {}", self.ts_type(&ty))
+                        }
+                        _ => String::new(),
+                    },
                 };
                 let value = self.value_expr(&v.value);
                 let mut line =
@@ -2362,21 +2375,38 @@ impl<'a> Emitter<'a> {
             // Through a computed property's `set`: a class's is the call; a value type's writes
             // its place back with the copy the setter gives (`x = T$set$name(x, v)`).
             AssignRes::Setter { func, getter, place } => {
-                let ExprKind::Field(object, field) = &a.target.kind else { return };
+                // `x.name = v` (a computed or observed property), or `x[i, j] = v` (a subscript,
+                // its index the setter's and getter's arguments).
+                let (object, field, indices): (&Expr, Option<&Ident>, Vec<Frag>) = match &a.target.kind {
+                    ExprKind::Field(object, field) => (object, Some(field), Vec::new()),
+                    ExprKind::Index(object, index) => {
+                        let call = crate::check::subscript_call(object, index);
+                        let indices = call.args.iter().map(|arg| self.expr(&arg.value)).collect();
+                        (object, None, indices)
+                    }
+                    _ => return,
+                };
                 let receiver = self.expr(object);
+                let mut args = receiver.clone();
+                for index in &indices {
+                    args.s(", ").f(index.clone());
+                }
                 // A stored property with observers is read as the field; a computed one by its getter.
-                let stored = matches!(self.expr_ty(object), Ty::Adt(def, _)
-                    if self.ck.defs[def].fields().iter().any(|f| f.name == field.name));
-                let current = if stored {
-                    Frag::of(member_path(&receiver.text, &field.name))
-                } else {
-                    let mut current = Frag::of(format!("{}(", js_name(&getter)));
-                    current.f(receiver.clone()).s(")");
-                    current
+                let stored = field.is_some_and(|field| {
+                    matches!(self.expr_ty(object), Ty::Adt(def, _)
+                        if self.ck.defs[def].fields().iter().any(|f| f.name == field.name))
+                });
+                let current = match field {
+                    Some(field) if stored => Frag::of(member_path(&receiver.text, &field.name)),
+                    _ => {
+                        let mut current = Frag::of(format!("{}(", js_name(&getter)));
+                        current.f(args.clone()).s(")");
+                        current
+                    }
                 };
                 let new = combine(current, value);
                 let mut call = Frag::of(format!("{}(", js_name(&func)));
-                call.f(receiver).s(", ").f(new).s(")");
+                call.f(args).s(", ").f(new).s(")");
                 match place {
                     None => {
                         let mut line = Frag::at(span, "");
@@ -2385,7 +2415,7 @@ impl<'a> Emitter<'a> {
                     }
                     Some(place) => {
                         let target = AssignStmt {
-                            target: (**object).clone(),
+                            target: object.clone(),
                             op: AssignOp::Set,
                             value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
                             span: a.span,
@@ -3703,6 +3733,13 @@ impl<'a> Emitter<'a> {
                     out
                 }
             },
+            // `grid[r, c]` of a type with a `subscript`: `T$subscript(grid, r, c)`.
+            ExprKind::Index(object, index)
+                if matches!(self.ck.calls.get(&expr.id), Some(CallRes::Extension { .. })) =>
+            {
+                let call = crate::check::subscript_call(object, index);
+                self.call(expr, &call)
+            }
             // `table[k]` of a `[K: V]`: the `Map`'s value, or `undefined`.
             ExprKind::Index(object, index) if matches!(self.ck.types.get(&object.id), Some(Ty::Dict(..))) => {
                 let mut out = self.operand(object);

@@ -59,7 +59,7 @@ const c = Counter$$init();
 Counter$set$count(c, 5);
 Counter$set$count(c, c.count + (20));
 Counter$set$items(c, $mutated(c.items, ($copy) => $copy.push(3)));
-let g = { level: 0, changes: 0 };
+let g: Gauge = { level: 0, changes: 0 };
 g = Gauge$set$level(g, 2);
 g = Gauge$set$level(g, g.level + (1));
 return [c.count, c.log, g.changes, Array$evens([1, 2, 3, 4]).length + Array$total([1, 2])] as const;

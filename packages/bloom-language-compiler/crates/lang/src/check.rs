@@ -4442,7 +4442,7 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
-        if self.assign_setter(a) {
+        if self.assign_setter(a) || self.assign_subscript(a) {
             return;
         }
         if self.assign_key_path(a) {
@@ -6655,6 +6655,13 @@ impl<'o> Checker<'o> {
                         self.expr(index, Some(&key));
                         Ty::Option(value)
                     }
+                    // `grid[r, c]` of a type with a `subscript` (Swift's): its `T$subscript`.
+                    ref root @ Ty::Adt(..) if self.has_subscript(root) => {
+                        let call = subscript_call(object, index);
+                        let member = Ident { name: "subscript".into(), span: index.span };
+                        let root = root.clone();
+                        self.extension_call(expr, &call, &root, &member).unwrap_or(Ty::Unknown)
+                    }
                     // `prefs[key]`: a key path's field.
                     ref root @ (Ty::Adt(..) | Ty::Partial(_)) if self.is_struct(root) => {
                         let (base, partial) = match root {
@@ -8343,6 +8350,120 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether `ty` declares a `subscript` (one, or several told apart by their labels).
+    fn has_subscript(&self, ty: &Ty) -> bool {
+        if self.extension_fn(ty, "subscript", false).is_some() {
+            return true;
+        }
+        self.extension_owner(ty).is_some_and(|owner| {
+            !self.overload_locals(&crate::extensions::mangle(&owner, "subscript", false)).is_empty()
+        })
+    }
+
+    /// `grid[r, c] = v` (`+=`, …) of a type with a `subscript` (Swift's): its `T$set$subscript`,
+    /// as a computed property's `set` (`AssignRes::Setter`, the index its arguments).
+    fn assign_subscript(&mut self, a: &AssignStmt) -> bool {
+        let ExprKind::Index(object, index) = &a.target.kind else { return false };
+        let Some(Ty::Adt(def, _)) = self.peek_place(object) else { return false };
+        let owner = self.out.defs[def].name.clone();
+        let arity = subscript_call(object, index).args.len();
+        // Each by its arity, among subscripts told apart by their labels (`T$subscript$0$_`).
+        let getter = self.subscript_fn(&owner, "subscript", arity + 1);
+        let Some((func, local)) = self.subscript_fn(&owner, "set$subscript", arity + 2) else {
+            if getter.is_none() {
+                if !self.has_subscript(&Ty::Adt(def, Vec::new())) {
+                    return false;
+                }
+                self.expr(object, None);
+                self.expr(&a.value, None);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        index.span,
+                        format!("no `subscript` of `{owner}` takes {arity} argument(s)"),
+                    )
+                    .label("its subscripts take other arguments")
+                    .spec("5-values-functions-and-closures"),
+                );
+                return true;
+            }
+            self.expr(object, None);
+            self.expr(&a.value, None);
+            self.report(
+                Diagnostic::error("B0403", a.target.span, "cannot assign through a get-only `subscript`")
+                    .label("no `set`")
+                    .help("give it one: `subscript(…) -> T { get { … } set { … newValue … } }`")
+                    .spec("44-structs"),
+            );
+            return true;
+        };
+        let getter =
+            getter.map_or_else(|| crate::extensions::mangle(&owner, "subscript", false).into(), |(g, _)| g);
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return false };
+        let Some((this, rest)) = f.params.split_first() else { return false };
+        let Some((value, indices)) = rest.split_last() else { return false };
+        let class = self.out.defs[def].class.is_some();
+        let object_ty = self.expr(object, None);
+        if !self.unify(&this.ty, &object_ty) {
+            self.mismatch(object.span, &object_ty, &this.ty);
+        }
+        self.used(&func, index.span);
+        let call = subscript_call(object, index);
+        if call.args.len() != indices.len() {
+            self.report(
+                Diagnostic::error(
+                    "B0207",
+                    index.span,
+                    format!("this `subscript` takes {} argument(s), not {}", indices.len(), call.args.len()),
+                )
+                .label("the subscript's arguments")
+                .spec("5-values-functions-and-closures"),
+            );
+        }
+        for (arg, param) in call.args.iter().zip(indices) {
+            self.expr(&arg.value, Some(&param.ty));
+        }
+        let given = self.expr(&a.value, Some(&value.ty));
+        if !self.coerce(&given, &value.ty) {
+            self.mismatch(a.value.span, &given, &value.ty);
+        }
+        let place = if class {
+            None
+        } else {
+            // The value's own place, written back with the copy the setter gives.
+            let target = AssignStmt {
+                target: (**object).clone(),
+                op: AssignOp::Set,
+                value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                span: a.span,
+            };
+            self.mutating_receiver = Some(true);
+            self.assign(&target);
+            self.mutating_receiver = None;
+            match self.out.assigns.remove(&a.span) {
+                Some(res) => Some(Box::new(res)),
+                None => return true,
+            }
+        };
+        self.out.assigns.insert(a.span, AssignRes::Setter { func, getter, place });
+        true
+    }
+
+    /// `owner`'s subscript function `member` (`subscript`, `set$subscript`) taking `arity`
+    /// parameters, `self` included: the one of the name, or the overload of it.
+    fn subscript_fn(&self, owner: &str, member: &str, arity: usize) -> Option<(Rc<str>, LocalId)> {
+        let base = crate::extensions::mangle(owner, member, false);
+        let mut locals = self.overload_locals(&base);
+        locals.extend(self.lookup(&base));
+        locals.into_iter().find_map(|local| match &self.out.locals[local].ty {
+            Ty::Fn(f) if f.params.len() == arity => {
+                Some((self.out.locals[local].name.as_str().into(), local))
+            }
+            _ => None,
+        })
+    }
+
     /// `x.name = v` (`+=`, …) with `name` a computed property that has a `set` (Swift's).
     fn assign_setter(&mut self, a: &AssignStmt) -> bool {
         let ExprKind::Field(object, name) = &a.target.kind else { return false };
@@ -9795,6 +9916,31 @@ pub(crate) fn is_element(ty: &Ty) -> bool {
         Ty::Foreign(text) => text.starts_with("import(\"react\")."),
         Ty::Option(inner) => is_element(inner),
         _ => false,
+    }
+}
+
+/// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are
+/// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
+pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
+    let items = match &index.kind {
+        ExprKind::Tuple(items) => items.clone(),
+        _ => vec![index.clone()],
+    };
+    let member = Ident { name: "subscript".into(), span: index.span };
+    let callee = Expr {
+        id: ExprId(u32::MAX - 2),
+        kind: ExprKind::Field(Box::new(object.clone()), member),
+        span: object.span.to(index.span),
+    };
+    Call {
+        callee: Box::new(callee),
+        args: items
+            .into_iter()
+            .map(|value| Arg { label: None, spread: false, span: value.span, value })
+            .collect(),
+        parens: true,
+        trailing: None,
+        optional: false,
     }
 }
 

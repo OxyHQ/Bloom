@@ -297,6 +297,10 @@ pub enum TypeMemberKind {
     Computed { name: Ident, ty: TypeExpr, body: Block, setter: Option<Setter> },
     /// `func`, `static func ==`, `init(…)`.
     Func(FnDecl),
+    /// `subscript(row: Int, col: Int) -> Int { get { … } set { … } }` (Swift's): `x[r, c]` reads
+    /// it (`T$subscript`) and `x[r, c] = v` writes it (`T$set$subscript`). Its parameters are
+    /// positional unless written with a label.
+    Subscript { params: Vec<Param>, ret: TypeExpr, body: Block, setter: Option<Setter>, span: Span },
     /// `let { t } = useTranslation()`: a destructuring constant, per render (a view's).
     Let(LetStmt),
     /// `enum HourCycle { … }` inside `struct Locale` (Swift's nested type): a struct, enum, class,

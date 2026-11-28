@@ -65,6 +65,7 @@ export default function bloom(hljs) {
       'some',
       'static',
       'struct',
+      'subscript',
       'switch',
       'task',
       'throw',

@@ -567,6 +567,33 @@ impl<'a> Formatter<'a> {
                     text("}"),
                 ])
             }
+            // `subscript(i: Int) -> T { … }`, or with `get`/`set` one accessor per line.
+            TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                let head = concat(vec![
+                    text("subscript"),
+                    self.params(params),
+                    text(" -> "),
+                    self.ty(ret),
+                    text(" "),
+                ]);
+                match setter {
+                    None => concat(vec![head, self.block(body, Layout::Broken)]),
+                    Some(setter) => {
+                        let get = concat(vec![text("get "), self.block(body, Layout::Own)]);
+                        let param = setter.param.as_ref().map_or(String::new(), |p| format!("({})", p.name));
+                        let set =
+                            concat(vec![text(format!("set{param} ")), self.block(&setter.body, Layout::Own)]);
+                        let lines = concat(vec![get, hardline(), set]);
+                        concat(vec![
+                            head,
+                            text("{"),
+                            indent(concat(vec![hardline(), lines])),
+                            hardline(),
+                            text("}"),
+                        ])
+                    }
+                }
+            }
             TypeMemberKind::Func(f) if f.name.name == "init" => {
                 // `init?` (failable: the parser gave it `Self?`), its parameters, `throws`.
                 let mut parts =
@@ -1258,7 +1285,14 @@ impl<'a> Formatter<'a> {
                     }
                 }
                 Link::Index(index, optional) => {
-                    let index = self.expr(index);
+                    // `grid[r, c]`: a subscript's arguments (read as a tuple of them), unparenthesized.
+                    let index = match &index.kind {
+                        ExprKind::Tuple(items) => {
+                            let items = items.iter().map(|i| self.expr(i)).collect();
+                            join(items, || text(", "))
+                        }
+                        _ => self.expr(index),
+                    };
                     let open = if *optional { "?[" } else { "[" };
                     lines.last_mut().expect("head").extend([text(open), index, text("]")]);
                 }

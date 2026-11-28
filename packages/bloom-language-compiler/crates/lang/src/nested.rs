@@ -420,6 +420,14 @@ impl Qualify<'_> {
                 TypeMemberKind::Func(f) => self.func(f),
                 TypeMemberKind::Let(l) => self.let_stmt(l),
                 TypeMemberKind::Type(item) => self.item(item),
+                TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                    params.iter_mut().for_each(|p| self.param(p));
+                    self.ty(ret);
+                    self.block(body);
+                    if let Some(setter) = setter {
+                        self.block(&mut setter.body);
+                    }
+                }
             }
         }
     }
