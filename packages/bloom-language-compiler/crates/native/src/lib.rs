@@ -177,7 +177,52 @@ pub fn is_synthetic(span: Span) -> bool {
 
 /// A lowered static member's Kotlin name: `Post$$decode` is `Post__decode`.
 pub fn static_name(lowered: &str) -> String {
-    lowered.replace("$$", "__").replace('$', "_")
+    // A nested type's (`Locale.HourCycle$$init`): `Locale_HourCycle__init`.
+    lowered.replace("$$", "__").replace(['$', '.'], "_")
+}
+
+/// The members of a declaration as written (a struct's surface, an enum's, a class's body).
+fn written_members(item: &Item) -> &[TypeMember] {
+    match &item.kind {
+        ItemKind::Struct(s) => s.surface.as_ref().map_or(&[][..], |b| &b.members[..]),
+        ItemKind::Enum(e) => &e.members,
+        ItemKind::Class(c) => &c.body.members,
+        _ => &[],
+    }
+}
+
+/// Swift's nested types (`struct Locale { enum HourCycle { … } }`), each named as the checker
+/// names it (`Locale.HourCycle`), depth first.
+pub fn nested_items(items: &[Item]) -> Vec<Item> {
+    fn walk(prefix: &str, item: &Item, out: &mut Vec<Item>) {
+        for m in written_members(item) {
+            if let TypeMemberKind::Type(inner) = &m.kind {
+                let mut renamed = (**inner).clone();
+                let qualified = match &mut renamed.kind {
+                    ItemKind::Struct(StructDecl { name, .. })
+                    | ItemKind::Enum(EnumDecl { name, .. })
+                    | ItemKind::Class(ClassDecl { name, .. }) => {
+                        name.name = format!("{prefix}.{}", name.name);
+                        name.name.clone()
+                    }
+                    _ => continue,
+                };
+                walk(&qualified, inner, out);
+                out.push(renamed);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for item in items {
+        let name = match &item.kind {
+            ItemKind::Struct(StructDecl { name, .. })
+            | ItemKind::Enum(EnumDecl { name, .. })
+            | ItemKind::Class(ClassDecl { name, .. }) => &name.name,
+            _ => continue,
+        };
+        walk(name, item, &mut out);
+    }
+    out
 }
 
 /// A built-in type's `init` as the checker lowers it (`extensions::init_name`): `T$$init`, then
@@ -216,7 +261,10 @@ impl Decls {
     }
 
     fn collect(&mut self, file: &Ast, path: &Path) {
-        for item in &file.items {
+        // Nested types are declared under their qualified names (`Locale.HourCycle`).
+        let nested = nested_items(&file.items);
+        let all: Vec<&Item> = file.items.iter().chain(nested.iter()).collect();
+        for item in all.iter().copied() {
             if let ItemKind::Struct(StructDecl { name, .. })
             | ItemKind::Enum(EnumDecl { name, .. })
             | ItemKind::Class(ClassDecl { name, .. }) = &item.kind
@@ -224,7 +272,7 @@ impl Decls {
                 self.declared_in.insert(name.name.clone(), path.to_path_buf());
             }
         }
-        for item in &file.items {
+        for item in all.iter().copied() {
             match &item.kind {
                 ItemKind::Struct(s) => {
                     let fields = s
