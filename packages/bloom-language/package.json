@@ -42,6 +42,20 @@
         "default": "./lib/commonjs/router/index.js"
       }
     },
+    "./text": {
+      "react-native": {
+        "types": "./lib/typescript/module/text.d.ts",
+        "default": "./src/text.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/text.d.ts",
+        "default": "./lib/module/text.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/text.d.ts",
+        "default": "./lib/commonjs/text.js"
+      }
+    },
     "./screen-host": {
       "react-native": {
         "types": "./lib/typescript/module/screen-host.d.ts",

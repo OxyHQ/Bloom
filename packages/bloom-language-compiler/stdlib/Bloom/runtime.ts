@@ -9,7 +9,7 @@ import {
   characterOffset,
   characters as segment,
   utf16Offset,
-} from '@oxy.so/bloom-language';
+} from '@oxy.so/bloom-language/text';
 
 // ---- strings ----------------------------------------------------------------
 //

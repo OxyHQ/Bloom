@@ -3224,7 +3224,7 @@ impl<'a> Emitter<'a> {
             Some(FieldRes::Prop { recv, name: prop }) => match (recv, prop) {
                 // A string counts its characters (Swift's): `s.utf16.count` is JS's `length`.
                 (Recv::Str, "count") => {
-                    self.import_name(LANGUAGE, "characterCount as $characterCount");
+                    self.import_name("@oxy.so/bloom-language/text", "characterCount as $characterCount");
                     object.wrap("$characterCount(", ")")
                 }
                 (Recv::List, "count") => suffix(object, "length"),
@@ -4400,7 +4400,7 @@ impl<'a> Emitter<'a> {
             (Recv::Str, "contains") => call_on(object, "includes", args),
             // In characters, as `count` is (JS's `slice` on the `utf16` view).
             (Recv::Str, "slice") => {
-                self.import_name(LANGUAGE, "characterSlice as $characterSlice");
+                self.import_name("@oxy.so/bloom-language/text", "characterSlice as $characterSlice");
                 let mut values = vec![object];
                 values.extend(args);
                 let mut out = Frag::of("$characterSlice(");
