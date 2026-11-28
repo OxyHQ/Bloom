@@ -21,7 +21,7 @@ Implicit in every package file: nothing is imported to use them. The built-in
 members (`count`, `isEmpty`, `map`, `filter`, `contains`, `sorted`, `split`, …) are the
 compiler's; these extend them, statically dispatched (`crate::extensions`).
 
-### `type Character`
+### `typealias Character`
 
 One user-perceived character: an extended grapheme cluster, as a string.
 
@@ -400,7 +400,7 @@ Whether and how an hour shows its AM/PM (Swift's `Date.FormatStyle.Symbol.Hour.A
 
 ### `struct HourStyle: Equatable`
 
-How an hour is written (Swift's `Date.FormatStyle.Symbol.Hour`): its digits, and its AM/PM. The hour is in the locale's clock, as Swift's is ("6 PM" in English, "18" in Spanish); a style's `.locale(_:)` with an `HourCycle` chooses another.
+How an hour is written (Swift's `Date.FormatStyle.Symbol.Hour`): its digits, and its AM/PM. The hour is in the locale's clock, as Swift's is ("6 PM" in English, "18" in Spanish); a style's `.locale(_:)` with a `Locale.HourCycle` chooses another.
 
 - `static func defaultDigits(amPM: AMPMStyle) -> HourStyle`: "6 PM", or "18" in a 24-hour locale ("6" with `.omitted`).
 - `static func twoDigits(amPM: AMPMStyle) -> HourStyle`: "06 PM", or "18" in a 24-hour locale ("06" with `.omitted`).
@@ -601,7 +601,7 @@ or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?` and
 `[String: T]`. A case-only enum decodes from its case name. A value of the wrong type
 throws a `DecodingError` naming the type and the field.
 
-### `type JSONValue`
+### `typealias JSONValue`
 
 A JSON value as parsed: what the derived decoders read.
 
@@ -956,19 +956,19 @@ let upload = Task.run { signal in try await api.perform(.post, "media", json: bo
 upload.cancel()
 ```
 
-### `type TaskSignal`
+### `typealias TaskSignal`
 
 A cancellation signal: `Task.signal` in `.task { }`, or a `Task`'s own.
 
-### `type TaskHandle<T>`
+### `typealias TaskHandle<T>`
 
 The runtime's handle of a started task.
 
-### `type Pending<T>`
+### `typealias Pending<T>`
 
 A value not yet there.
 
-### `type Channel<T>`
+### `typealias Channel<T>`
 
 The runtime's broadcast channel.
 
@@ -1169,12 +1169,12 @@ A catalog maps keys to strings, or to plural forms by CLDR category:
 
 ### `struct Locale: Equatable`
 
-A language and region (`en`, `es-ES`, `pt-BR`), as BCP 47 writes it, and the clock its times are written in: the language's own (`none`), or an `HourCycle`.
+A language and region (`en`, `es-ES`, `pt-BR`), as BCP 47 writes it, and the clock its times are written in: the language's own (`none`), or a `Locale.HourCycle`.
 
 - `let identifier: String`
 - `let hourCycle: HourCycle?`
 
-### `enum HourCycle`
+### `enum Locale.HourCycle`
 
 The hours of a clock (Swift's `Locale.HourCycle`; Intl's `hourCycle`): `.oneToTwelve` is "6:30 PM" in every language, `.zeroToTwentyThree` "18:30".
 
@@ -1182,6 +1182,10 @@ The hours of a clock (Swift's `Locale.HourCycle`; Intl's `hourCycle`): `.oneToTw
 - `case oneToTwelve`: 1 to 12, with the AM/PM (Intl's `h12`).
 - `case zeroToTwentyThree`: 0 to 23 (Intl's `h23`).
 - `case oneToTwentyFour`: 1 to 24 (Intl's `h24`).
+
+### `typealias HourCycle`
+
+The name `Locale.HourCycle` had before types nested.
 
 ### `extension Locale`
 
@@ -1293,19 +1297,19 @@ its records changes, and only then. Records persist across launches: Android and
 copy them to SQLite in the background (`@oxy.so/bloom-data/sqlite` on `expo-sqlite`);
 the web and tests keep them in memory.
 
-### `type ModelHandle<T>`
+### `typealias ModelHandle<T>`
 
 The data layer's records of one `@Model` type.
 
-### `type SourceHandle<T>`
+### `typealias SourceHandle<T>`
 
 The data layer's server list.
 
-### `type MutationHandle<A, R>`
+### `typealias MutationHandle<A, R>`
 
 The data layer's mutation (its `action`).
 
-### `type EventSocket`
+### `typealias EventSocket`
 
 What `Realtime` listens on: a socket with `on(event, listener)` and `off` (socket.io's).
 

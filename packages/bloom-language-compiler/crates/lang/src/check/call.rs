@@ -125,6 +125,8 @@ impl Checker<'_> {
                     },
                 };
                 if let Some(local) = found {
+                    let declared = self.out.locals[local].name.clone();
+                    self.used_value(&declared, local, call.callee.span);
                     self.out.names.insert(call.callee.id, NameRes::Local(local));
                     let info = self.out.locals[local].clone();
                     self.out.types.insert(call.callee.id, info.ty.clone());
@@ -174,6 +176,10 @@ impl Checker<'_> {
                             }
                         }
                     };
+                }
+                // `Old(…)`, `Old.make()`: a use of the type.
+                if self.type_names.contains_key(name.as_str()) {
+                    self.used(name, call.callee.span);
                 }
                 match name.as_str() {
                     // `Task { … }` (2.0): starts the work and goes on, as 0.x `task { … }`.
@@ -818,6 +824,7 @@ impl Checker<'_> {
         let fn_ty = self.out.locals[local].ty.clone();
         let Ty::Fn(f) = self.instantiate(&fn_ty) else { return None };
         let (first, params) = f.params.split_first()?;
+        self.used(&func, member.span);
         if !self.unify(&first.ty, recv) {
             self.mismatch(member.span, recv, &first.ty);
         }
@@ -1182,6 +1189,7 @@ impl Checker<'_> {
         {
             let Some(local) = found else { return Some(Ty::Unknown) };
             let func: Rc<str> = self.out.locals[local].name.as_str().into();
+            self.used(&func, name.span);
             self.out.fields.insert(call.callee.id, FieldRes::Static(func));
             let ty = self.out.locals[local].ty.clone();
             return Some(self.instantiate(&ty));

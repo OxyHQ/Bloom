@@ -1,0 +1,288 @@
+// Nested types and `@available`: a type declared inside another is named by its path outside it
+// (`Locale.HourCycle`), and Swift's `typealias` keeps an old name. `bloom check` passes on it.
+public struct Clock {
+  public let cycle: Cycle
+
+  public enum Cycle {
+    case twelve
+    case twentyFour
+  }
+}
+
+extension Clock.Cycle {
+  public var short: Bool { self == .twelve }
+}
+
+@available(*, deprecated, renamed: "Clock.Cycle")
+public typealias Cycle = Clock.Cycle
+
+public func twelve() -> Clock.Cycle { Clock.Cycle.twelve }
+
+----------------------------------------------------
+[
+	[
+		"comment",
+		"// Nested types and `@available`: a type declared inside another is named by its path outside it"
+	],
+	[
+		"comment",
+		"// (`Locale.HourCycle`), and Swift's `typealias` keeps an old name. `bloom check` passes on it."
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Clock"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"cycle"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Cycle"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"enum"
+	],
+	[
+		"class-name",
+		"Cycle"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"case"
+	],
+	" twelve\n    ",
+	[
+		"keyword",
+		"case"
+	],
+	" twentyFour\n  ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"extension"
+	],
+	[
+		"class-name",
+		"Clock.Cycle"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"short"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Bool"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"self-keyword",
+		"self"
+	],
+	[
+		"operator",
+		"=="
+	],
+	[
+		"implicit-member",
+		".twelve"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"attribute",
+		"@available"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"operator",
+		"*"
+	],
+	[
+		"punctuation",
+		","
+	],
+	" deprecated",
+	[
+		"punctuation",
+		","
+	],
+	[
+		"argument-label",
+		"renamed"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"string-literal",
+		[
+			[
+				"string",
+				"\"Clock.Cycle\""
+			]
+		]
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"typealias"
+	],
+	[
+		"class-name",
+		"Cycle"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"class-name-reference",
+		"Cycle"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"func"
+	],
+	[
+		"function-definition",
+		"twelve"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"operator",
+		"->"
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"class-name-reference",
+		"Cycle"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"class-name-reference",
+		"Clock"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"class-name-reference",
+		"Cycle"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	"twelve ",
+	[
+		"punctuation",
+		"}"
+	]
+]

@@ -20,7 +20,7 @@
 // throws a `DecodingError` naming the type and the field.
 
 /// A JSON value as parsed: what the derived decoders read.
-public type JSONValue = Foreign<"unknown">
+public typealias JSONValue = Foreign<"unknown">
 
 extern module "./runtime" {
   private func parseJSON(_ text: String) -> JSONValue

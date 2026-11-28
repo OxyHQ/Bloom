@@ -17,6 +17,7 @@ pub fn lower(file: &mut File) {
             name,
             generics,
             ty: TypeExpr { kind: TypeKind::Composition(parts), .. },
+            ..
         }) if generics.is_empty() => {
             compositions.insert(name.name.clone(), parts.clone());
             false

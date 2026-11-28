@@ -1,6 +1,6 @@
 // Inline record types: structural, anywhere a type goes.
 
-type Point = { x: Int, y: Int }
+typealias Point = { x: Int, y: Int }
 
 struct Labelled {
   x: Int

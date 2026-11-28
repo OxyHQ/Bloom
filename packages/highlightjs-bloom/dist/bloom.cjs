@@ -85,6 +85,7 @@ var hljsGrammar = (() => {
         "throws",
         "try",
         "type",
+        "typealias",
         "var",
         "view",
         "where",
@@ -165,8 +166,8 @@ var hljsGrammar = (() => {
     const COMMENTS = [DOC_COMMENT, hljs.C_LINE_COMMENT_MODE, BLOCK_COMMENT];
     const DECLARATIONS = [
       {
-        // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `type Tab`.
-        match: [/\b(?:struct|enum|class|actor|protocol|extension|type)/, /\s+/, TYPE_NAME],
+        // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `typealias Tab`.
+        match: [/\b(?:struct|enum|class|actor|protocol|extension|typealias|type)/, /\s+/, TYPE_NAME],
         scope: { 1: "keyword", 3: "title.class" }
       },
       {

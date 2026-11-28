@@ -1,0 +1,19 @@
+<span class="hljs-comment">// Nested types and `@available`: a type declared inside another is named by its path outside it</span>
+<span class="hljs-comment">// (`Locale.HourCycle`), and Swift&#x27;s `typealias` keeps an old name. `bloom check` passes on it.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Clock</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> cycle: <span class="hljs-type">Cycle</span>
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">enum</span> <span class="hljs-title class_">Cycle</span> {
+    <span class="hljs-keyword">case</span> twelve
+    <span class="hljs-keyword">case</span> twentyFour
+  }
+}
+
+<span class="hljs-keyword">extension</span> <span class="hljs-title class_">Clock</span>.<span class="hljs-type">Cycle</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> short: <span class="hljs-type">Bool</span> { <span class="hljs-variable language_">self</span> <span class="hljs-operator">==</span> <span class="hljs-symbol">.twelve</span> }
+}
+
+<span class="hljs-meta">@available</span>(<span class="hljs-operator">*</span>, deprecated, renamed: <span class="hljs-string">&quot;Clock.Cycle&quot;</span>)
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">typealias</span> <span class="hljs-title class_">Cycle</span> <span class="hljs-operator">=</span> <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span>
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">twelve</span>() <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span> { <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span>.twelve }

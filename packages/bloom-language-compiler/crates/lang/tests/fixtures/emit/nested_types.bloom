@@ -1,0 +1,62 @@
+// Swift's nested types: declared inside a type (or an extension of it), named by their path
+// outside it (`Clock.Cycle`), unqualified inside it. In TS the path is written with `$`.
+public struct Clock: Equatable {
+  public let name: String
+  public let cycle: Cycle? = none
+
+  /// The hours of the clock.
+  public enum Cycle: Equatable {
+    case twelve
+    case twentyFour
+
+    public var hours: Int {
+      switch self {
+      case .twelve: 12
+      case .twentyFour: 24
+      }
+    }
+
+    /// A cycle's label, nested two deep: `Clock.Cycle.Label`.
+    public struct Label {
+      public let text: String
+    }
+
+    public func label() -> Label { Label(text: "\(self.hours)h") }
+  }
+
+  public func hours() -> Int { cycle?.hours ?? 24 }
+
+  public static func twelve(_ name: String) -> Clock { Clock(name: name, cycle: Cycle.twelve) }
+}
+
+extension Clock {
+  /// An extension's nested type, and its members' unqualified names.
+  public struct Face {
+    public let cycle: Cycle
+    public var digits: Int { cycle == .twelve ? 2 : 4 }
+  }
+
+  public func face() -> Face { Face(cycle: self.cycle ?? .twentyFour) }
+}
+
+extension Clock.Cycle {
+  public var isShort: Bool { self == .twelve }
+}
+
+/// The old name, kept for code that wrote it: a use warns (B0951), its fix-it the new name.
+@available(*, deprecated, renamed: "Clock.Cycle")
+public typealias Cycle = Clock.Cycle
+
+@available(*, deprecated, message: "read `hours()`")
+public func hourCount(_ clock: Clock) -> Int { clock.hours() }
+
+public func describe(_ clock: Clock) -> String {
+  let cycle: Clock.Cycle = clock.cycle ?? Clock.Cycle.twentyFour
+  let label: Clock.Cycle.Label = cycle.label()
+  let face = Clock.Face(cycle: cycle)
+  let old: Cycle = .twelve
+  let short = cycle.isShort ? "short" : "long"
+  return "\(clock.name) \(label.text) \(face.digits) \(short) \(old == cycle) \(hourCount(clock))"
+}
+
+public func cycles() -> [Clock.Cycle] { [.twelve, Clock.Cycle.twentyFour] }

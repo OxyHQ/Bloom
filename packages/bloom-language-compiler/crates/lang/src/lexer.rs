@@ -77,6 +77,7 @@ pub const CONTEXTUAL_KEYWORDS: &[&str] = &[
     "throw",
     "throws",
     "try",
+    "typealias",
 ];
 
 impl Kw {

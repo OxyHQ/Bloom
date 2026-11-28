@@ -1,0 +1,19 @@
+// Nested types and `@available`: a type declared inside another is named by its path outside it
+// (`Locale.HourCycle`), and Swift's `typealias` keeps an old name. `bloom check` passes on it.
+public struct Clock {
+  public let cycle: Cycle
+
+  public enum Cycle {
+    case twelve
+    case twentyFour
+  }
+}
+
+extension Clock.Cycle {
+  public var short: Bool { self == .twelve }
+}
+
+@available(*, deprecated, renamed: "Clock.Cycle")
+public typealias Cycle = Clock.Cycle
+
+public func twelve() -> Clock.Cycle { Clock.Cycle.twelve }

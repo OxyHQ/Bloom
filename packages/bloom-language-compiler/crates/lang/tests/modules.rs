@@ -519,3 +519,38 @@ fn foreign_types_stay_in_binding_modules() {
     assert_eq!(codes(&build(&root, "Sources/Feed/Raw.bloom", &Options::default())), ["B0822"]);
     assert!(build(&root, "Bindings/Sentry/Raw.bloom", &Options::default()).diagnostics.is_empty());
 }
+
+/// Swift's nested types across files and modules: `Clock.Cycle` from another module, `Cycle`
+/// unqualified in another file's `extension Clock`, and the standard library's
+/// `Locale.HourCycle` beside its deprecated old name.
+#[test]
+fn a_nested_type_is_named_by_its_path_across_files() {
+    let root = package(
+        "nested",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Clock.bloom",
+                "public struct Clock {\n  public let cycle: Cycle\n\n  public enum Cycle {\n    case twelve\n    case twentyFour\n  }\n}\n",
+            ),
+            (
+                "Sources/Feed/More.bloom",
+                "extension Clock {\n  public func isTwelve() -> Bool { self.cycle == Cycle.twelve }\n\n  public static func of(_ cycle: Cycle) -> Clock { Clock(cycle: cycle) }\n}\n",
+            ),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\npublic func make() -> Clock.Cycle { Clock.Cycle.twelve }\n\npublic func twelve() -> Bool { Clock.of(.twelve).isTwelve() }\n\npublic func locale() -> Locale {\n  let cycle: Locale.HourCycle = Locale.HourCycle.zeroToTwentyThree\n  let old: HourCycle = .oneToTwelve\n  return Locale(identifier: \"en\", hourCycle: cycle == old ? cycle : .oneToTwelve)\n}\n",
+            ),
+        ],
+    );
+    let more = build(&root, "Sources/Feed/More.bloom", &Options::default());
+    assert!(more.diagnostics.is_empty(), "{:?}", more.diagnostics);
+    assert!(more.code.contains("export function Clock$$of(cycle: Clock$Cycle): Clock"), "{}", more.code);
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("export function make(): Clock$Cycle"), "{}", app.code);
+    assert!(app.code.contains("Clock$isTwelve(Clock$$of(\"twelve\"))"), "{}", app.code);
+    let [old] = app.warnings.as_slice() else { panic!("one warning: {:?}", app.warnings) };
+    assert_eq!(old.code, "B0951");
+    assert_eq!(old.fix.as_ref().map(|(_, text)| text.as_str()), Some("Locale.HourCycle"));
+}

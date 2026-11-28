@@ -312,6 +312,10 @@ pub fn reference() -> String {
         let mut docs: Vec<String> = Vec::new();
         // The open `extension X` / `struct X` / `enum X` at column 0, and whether it is listed.
         let mut container: Option<bool> = None;
+        // Its name (a nested type's section is `Outer.Inner`), and a nested type's open body:
+        // the line that closes it.
+        let mut outer: Option<String> = None;
+        let mut nested_close: Option<String> = None;
         let mut i = 0;
         while i < lines.len() {
             let line = lines[i];
@@ -323,6 +327,13 @@ pub fn reference() -> String {
             }
             if line == "}" {
                 container = None;
+                outer = None;
+                nested_close = None;
+                docs.clear();
+                continue;
+            }
+            if nested_close.as_deref() == Some(line.trim_end()) {
+                nested_close = None;
                 docs.clear();
                 continue;
             }
@@ -354,7 +365,27 @@ pub fn reference() -> String {
             docs.clear();
             let opens = line.trim_end().ends_with('{') && !line.trim_end().ends_with("{ }");
             let is_type = top && (sig.starts_with("struct ") || sig.starts_with("enum ") || extension);
+            // A nested type: a section of its own, under its path (`enum Locale.HourCycle`).
+            let nested = ["struct ", "enum ", "class ", "typealias "]
+                .iter()
+                .find(|k| sig.starts_with(**k))
+                .filter(|_| !top && container == Some(true) && nested_close.is_none());
+            if let (Some(keyword), Some(owner)) = (nested, &outer) {
+                out.push_str(&format!("\n### `{keyword}{owner}.{}`\n\n", &sig[keyword.len()..]));
+                if !doc.is_empty() {
+                    out.push_str(&format!("{doc}\n\n"));
+                }
+                if opens && !line.trim_end().ends_with('}') {
+                    let indent = &line[..line.len() - trimmed.len()];
+                    nested_close = Some(format!("{indent}}}"));
+                }
+                continue;
+            }
             if is_type {
+                outer = sig
+                    .split_whitespace()
+                    .nth(1)
+                    .map(|n| n.split(['<', ':']).next().unwrap_or(n).to_string());
                 out.push_str(&format!("\n### `{sig}`\n\n"));
                 if !doc.is_empty() {
                     out.push_str(&format!("{doc}\n\n"));

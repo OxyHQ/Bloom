@@ -10,7 +10,7 @@ struct Section {
   let data: [String]
 }
 
-type Row = Foreign<"{ kind: string; title: string } | { kind: string; title: string; item: string; index: number }">
+typealias Row = Foreign<"{ kind: string; title: string } | { kind: string; title: string; item: string; index: number }">
 
 func rows(_ sections: [Section]) -> [Row] {
   let all = sections.flatMap { section in

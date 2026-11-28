@@ -3,9 +3,9 @@
 // member (lang-mention-10's union-eq-narrowing: Mention's appearance page, DraftsList).
 import { type DraftItem } from "@/types/draft-items"
 
-public type BloomMode = "light" | "dark" | "system" | "adaptive"
-public type ThemeMode = "system" | "light" | "dark"
-public type Shade = "light" | "dark"
+public typealias BloomMode = "light" | "dark" | "system" | "adaptive"
+public typealias ThemeMode = "system" | "light" | "dark"
+public typealias Shade = "light" | "dark"
 
 public func themeMode(_ mode: BloomMode) -> ThemeMode {
   mode == "adaptive" || mode == "system" ? "system" : mode

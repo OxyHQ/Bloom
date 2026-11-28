@@ -1,0 +1,22 @@
+export interface Clock {
+  readonly name: string;
+  readonly cycle?: Clock$Cycle | undefined;
+}
+export declare function Clock$hours(self: Clock): number;
+export declare function Clock$$twelve(name: string): Clock;
+export type Clock$Cycle = "twelve" | "twentyFour";
+export declare function Clock$Cycle$hours(self: Clock$Cycle): number;
+export declare function Clock$Cycle$label(self: Clock$Cycle): Clock$Cycle$Label;
+export interface Clock$Cycle$Label {
+  readonly text: string;
+}
+export declare function Clock$face(self: Clock): Clock$Face;
+export interface Clock$Face {
+  readonly cycle: Clock$Cycle;
+}
+export declare function Clock$Face$digits(self: Clock$Face): number;
+export declare function Clock$Cycle$isShort(self: Clock$Cycle): boolean;
+export type Cycle = Clock$Cycle;
+export declare function hourCount(clock: Clock): number;
+export declare function describe(clock: Clock): string;
+export declare function cycles(): readonly Clock$Cycle[];
