@@ -1,0 +1,287 @@
+// Bloom's colour engine, in Bloom: the Wu colour quantizer (src/theme/color-engine/quantizer-wu.ts,
+// Material Color Utilities' QuantizerWu). A 3-D histogram of the image in a 32³ RGB grid, its
+// cumulative moments, then the colour cube split greedily along the axis of greatest variance
+// until there are `maxColors` boxes; each box's mean colour is a representative. Deterministic.
+//
+// The TypeScript counts each colour first (quantizer-map.ts) and adds `count × channel` per
+// colour; this adds each opaque pixel's channels directly. The sums are the same integers either
+// way (exact in a double below 2⁵³), so the moments, and every double after them, are the
+// TypeScript's. The moments are `Double`s as the TypeScript's numbers are: `Int` would be exact
+// past 2⁵³ where the TypeScript rounds.
+//
+// The five grids are written in place (copy-on-write) while they are built, then bound to `let`s,
+// so the box arithmetic reads them without a copy.
+
+let WU_SIDE_LENGTH = 33
+let WU_TOTAL_SIZE = 35937
+
+/// A box of the colour cube: its corners in the grid and its volume.
+struct WuBox: Equatable {
+  var r0: Int = 0
+  var r1: Int = 0
+  var g0: Int = 0
+  var g1: Int = 0
+  var b0: Int = 0
+  var b1: Int = 0
+  var vol: Int = 0
+}
+
+enum WuDirection {
+  case red
+  case green
+  case blue
+}
+
+/// The image's cumulative moments: the weights, the three channels' sums and the squares' sum.
+struct WuMoments {
+  let weights: [Double]
+  let r: [Double]
+  let g: [Double]
+  let b: [Double]
+  let m2: [Double]
+}
+
+/// A cut: where along its direction, and the variance it leaves.
+struct WuCut {
+  let location: Int
+  let maximum: Double
+}
+
+/// The grid cell of an RGB position (each 0...32): the TypeScript's `getIndex`, its shifts as
+/// products.
+func wuIndex(_ r: Int, _ g: Int, _ b: Int) -> Int { r * 1024 + r * 64 + r + g * 32 + g + b }
+
+/// The histogram of the opaque pixels, and its cumulative moments.
+func wuMoments(_ pixels: [Int]) -> WuMoments {
+  var weights = Array(repeating: 0.0, count: WU_TOTAL_SIZE)
+  var momentsR = Array(repeating: 0.0, count: WU_TOTAL_SIZE)
+  var momentsG = Array(repeating: 0.0, count: WU_TOTAL_SIZE)
+  var momentsB = Array(repeating: 0.0, count: WU_TOTAL_SIZE)
+  var moments = Array(repeating: 0.0, count: WU_TOTAL_SIZE)
+  for pixel in pixels {
+    if alphaFromArgb(pixel) < 255 { continue }
+    let red = redFromArgb(pixel)
+    let green = greenFromArgb(pixel)
+    let blue = blueFromArgb(pixel)
+    // `(channel >> 3) + 1`: the channel's 32 levels, from 1.
+    let index = wuIndex(red / 8 + 1, green / 8 + 1, blue / 8 + 1)
+    weights[index] += 1.0
+    momentsR[index] += Double(red)
+    momentsG[index] += Double(green)
+    momentsB[index] += Double(blue)
+    moments[index] += Double(red * red + green * green + blue * blue)
+  }
+  // Cumulative moments.
+  for r in 1..<WU_SIDE_LENGTH {
+    var area = Array(repeating: 0.0, count: WU_SIDE_LENGTH)
+    var areaR = Array(repeating: 0.0, count: WU_SIDE_LENGTH)
+    var areaG = Array(repeating: 0.0, count: WU_SIDE_LENGTH)
+    var areaB = Array(repeating: 0.0, count: WU_SIDE_LENGTH)
+    var area2 = Array(repeating: 0.0, count: WU_SIDE_LENGTH)
+    for g in 1..<WU_SIDE_LENGTH {
+      var line = 0.0
+      var lineR = 0.0
+      var lineG = 0.0
+      var lineB = 0.0
+      var line2 = 0.0
+      for b in 1..<WU_SIDE_LENGTH {
+        let index = wuIndex(r, g, b)
+        line += weights[index]
+        lineR += momentsR[index]
+        lineG += momentsG[index]
+        lineB += momentsB[index]
+        line2 += moments[index]
+        area[b] += line
+        areaR[b] += lineR
+        areaG[b] += lineG
+        areaB[b] += lineB
+        area2[b] += line2
+        let prev = wuIndex(r - 1, g, b)
+        weights[index] = weights[prev] + area[b]
+        momentsR[index] = momentsR[prev] + areaR[b]
+        momentsG[index] = momentsG[prev] + areaG[b]
+        momentsB[index] = momentsB[prev] + areaB[b]
+        moments[index] = moments[prev] + area2[b]
+      }
+    }
+  }
+  return WuMoments(weights: weights, r: momentsR, g: momentsG, b: momentsB, m2: moments)
+}
+
+/// A moment's sum over `cube`.
+func wuVolume(_ cube: WuBox, _ moment: [Double]) -> Double {
+  moment[wuIndex(cube.r1, cube.g1, cube.b1)] - moment[wuIndex(cube.r1, cube.g1, cube.b0)] -
+    moment[wuIndex(cube.r1, cube.g0, cube.b1)] + moment[wuIndex(cube.r1, cube.g0, cube.b0)] -
+    moment[wuIndex(cube.r0, cube.g1, cube.b1)] + moment[wuIndex(cube.r0, cube.g1, cube.b0)] +
+    moment[wuIndex(cube.r0, cube.g0, cube.b1)] - moment[wuIndex(cube.r0, cube.g0, cube.b0)]
+}
+
+/// A moment's sum over the face of `cube` below its cut in `direction`.
+func wuBottom(_ cube: WuBox, _ direction: WuDirection, _ moment: [Double]) -> Double {
+  switch direction {
+  case .red:
+    return -moment[wuIndex(cube.r0, cube.g1, cube.b1)] + moment[wuIndex(cube.r0, cube.g1, cube.b0)] +
+      moment[wuIndex(cube.r0, cube.g0, cube.b1)] - moment[wuIndex(cube.r0, cube.g0, cube.b0)]
+  case .green:
+    return -moment[wuIndex(cube.r1, cube.g0, cube.b1)] + moment[wuIndex(cube.r1, cube.g0, cube.b0)] +
+      moment[wuIndex(cube.r0, cube.g0, cube.b1)] - moment[wuIndex(cube.r0, cube.g0, cube.b0)]
+  case .blue:
+    return -moment[wuIndex(cube.r1, cube.g1, cube.b0)] + moment[wuIndex(cube.r1, cube.g0, cube.b0)] +
+      moment[wuIndex(cube.r0, cube.g1, cube.b0)] - moment[wuIndex(cube.r0, cube.g0, cube.b0)]
+  }
+}
+
+/// A moment's sum over the face of `cube` at `position` in `direction`.
+func wuTop(_ cube: WuBox, _ direction: WuDirection, _ position: Int, _ moment: [Double]) -> Double {
+  switch direction {
+  case .red:
+    return moment[wuIndex(position, cube.g1, cube.b1)] - moment[wuIndex(position, cube.g1, cube.b0)] -
+      moment[wuIndex(position, cube.g0, cube.b1)] + moment[wuIndex(position, cube.g0, cube.b0)]
+  case .green:
+    return moment[wuIndex(cube.r1, position, cube.b1)] - moment[wuIndex(cube.r1, position, cube.b0)] -
+      moment[wuIndex(cube.r0, position, cube.b1)] + moment[wuIndex(cube.r0, position, cube.b0)]
+  case .blue:
+    return moment[wuIndex(cube.r1, cube.g1, position)] - moment[wuIndex(cube.r1, cube.g0, position)] -
+      moment[wuIndex(cube.r0, cube.g1, position)] + moment[wuIndex(cube.r0, cube.g0, position)]
+  }
+}
+
+/// The colours' spread in `cube`.
+func wuVariance(_ cube: WuBox, _ m: WuMoments) -> Double {
+  let dr = wuVolume(cube, m.r)
+  let dg = wuVolume(cube, m.g)
+  let db = wuVolume(cube, m.b)
+  let xx = wuVolume(cube, m.m2)
+  let hypotenuse = dr * dr + dg * dg + db * db
+  return xx - hypotenuse / wuVolume(cube, m.weights)
+}
+
+/// The best cut of `cube` in `direction`, between `first` and `last`.
+func wuMaximize(
+  _ cube: WuBox,
+  _ direction: WuDirection,
+  _ first: Int,
+  _ last: Int,
+  _ whole: [Double],
+  _ m: WuMoments,
+) -> WuCut {
+  let bottomR = wuBottom(cube, direction, m.r)
+  let bottomG = wuBottom(cube, direction, m.g)
+  let bottomB = wuBottom(cube, direction, m.b)
+  let bottomW = wuBottom(cube, direction, m.weights)
+  var max = 0.0
+  var cut = 0 - 1
+  var i = first
+  while i < last {
+    var halfR = bottomR + wuTop(cube, direction, i, m.r)
+    var halfG = bottomG + wuTop(cube, direction, i, m.g)
+    var halfB = bottomB + wuTop(cube, direction, i, m.b)
+    var halfW = bottomW + wuTop(cube, direction, i, m.weights)
+    if halfW != 0.0 {
+      var temp = (halfR * halfR + halfG * halfG + halfB * halfB) / halfW
+      halfR = whole[0] - halfR
+      halfG = whole[1] - halfG
+      halfB = whole[2] - halfB
+      halfW = whole[3] - halfW
+      if halfW != 0.0 {
+        temp += (halfR * halfR + halfG * halfG + halfB * halfB) / halfW
+        if temp > max {
+          max = temp
+          cut = i
+        }
+      }
+    }
+    i += 1
+  }
+  return WuCut(location: cut, maximum: max)
+}
+
+/// `one` cut in two along its best axis: the two boxes, or none when it cannot be cut.
+func wuCut(_ one: WuBox, _ m: WuMoments) -> (WuBox, WuBox)? {
+  let whole = [wuVolume(one, m.r), wuVolume(one, m.g), wuVolume(one, m.b), wuVolume(one, m.weights)]
+  let maxR = wuMaximize(one, WuDirection.red, one.r0 + 1, one.r1, whole, m)
+  let maxG = wuMaximize(one, WuDirection.green, one.g0 + 1, one.g1, whole, m)
+  let maxB = wuMaximize(one, WuDirection.blue, one.b0 + 1, one.b1, whole, m)
+  var direction = WuDirection.blue
+  if maxR.maximum >= maxG.maximum && maxR.maximum >= maxB.maximum {
+    if maxR.location < 0 { return none }
+    direction = WuDirection.red
+  } else if maxG.maximum >= maxR.maximum && maxG.maximum >= maxB.maximum {
+    direction = WuDirection.green
+  }
+  var a = one
+  var b = WuBox(r1: one.r1, g1: one.g1, b1: one.b1)
+  switch direction {
+  case .red:
+    a.r1 = maxR.location
+    b.r0 = a.r1
+    b.g0 = a.g0
+    b.b0 = a.b0
+  case .green:
+    a.g1 = maxG.location
+    b.r0 = a.r0
+    b.g0 = a.g1
+    b.b0 = a.b0
+  case .blue:
+    a.b1 = maxB.location
+    b.r0 = a.r0
+    b.g0 = a.g0
+    b.b0 = a.b1
+  }
+  a.vol = (a.r1 - a.r0) * (a.g1 - a.g0) * (a.b1 - a.b0)
+  b.vol = (b.r1 - b.r0) * (b.g1 - b.g0) * (b.b1 - b.b0)
+  return (a, b)
+}
+
+/// Wu-quantizes `pixels` (ARGB; the not fully opaque are left out) into at most `maxColors`
+/// representative colours, as the TypeScript's `quantizeWu`.
+public func quantizeWu(_ pixels: [Int], _ maxColors: Int) -> [Int] {
+  let m = wuMoments(pixels)
+  var cubes = Array(repeating: WuBox(), count: maxColors)
+  var volumeVariance = Array(repeating: 0.0, count: maxColors)
+  cubes[0] = WuBox(r1: WU_SIDE_LENGTH - 1, g1: WU_SIDE_LENGTH - 1, b1: WU_SIDE_LENGTH - 1)
+  var generatedColorCount = maxColors
+  var next = 0
+  var i = 1
+  while i < maxColors {
+    if let pair = wuCut(cubes[next], m) {
+      let a = pair.0
+      let b = pair.1
+      cubes[next] = a
+      cubes[i] = b
+      volumeVariance[next] = a.vol > 1 ? wuVariance(a, m) : 0.0
+      volumeVariance[i] = b.vol > 1 ? wuVariance(b, m) : 0.0
+    } else {
+      volumeVariance[next] = 0.0
+      i -= 1
+    }
+    next = 0
+    var temp = volumeVariance[0]
+    var j = 1
+    while j <= i {
+      if volumeVariance[j] > temp {
+        temp = volumeVariance[j]
+        next = j
+      }
+      j += 1
+    }
+    if temp <= 0.0 {
+      generatedColorCount = i + 1
+      break
+    }
+    i += 1
+  }
+  // Each box's mean colour.
+  var colors: [Int] = []
+  for k in 0..<generatedColorCount {
+    let cube = cubes[k]
+    let weight = wuVolume(cube, m.weights)
+    if weight > 0.0 {
+      let r = Int(round(wuVolume(cube, m.r) / weight))
+      let g = Int(round(wuVolume(cube, m.g) / weight))
+      let b = Int(round(wuVolume(cube, m.b) / weight))
+      colors.append(4278190080 + (r % 256) * 65536 + (g % 256) * 256 + b % 256)
+    }
+  }
+  return colors
+}
