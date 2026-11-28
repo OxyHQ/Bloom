@@ -1,0 +1,31 @@
+// `.alignSelf(…)`: a child's own cross alignment in its stack. In a row, `.stretch` makes a
+// child as tall as the row its siblings make (a thread's line down the avatar's column, to the
+// row's bottom), as React Native's `alignSelf: 'stretch'` does.
+
+let LINE = 2.0
+let AVATAR = 36.0
+
+public struct ThreadRow: View {
+  let name: String
+  let text: String
+  let continues: Bool
+
+  var body: some View {
+    HStack(alignment: .top, spacing: .md) {
+      VStack(spacing: .none) {
+        Avatar("", { name: name }).size(.lg)
+        if continues {
+          VStack(spacing: .none) {}.frame(width: LINE).grow().background(.border)
+        }
+      }
+      .frame(width: AVATAR)
+      .alignSelf(.stretch)
+      VStack(alignment: .leading, spacing: .xs) {
+        Text(name).weight(.bold)
+        Text(text)
+      }
+      .grow()
+      Text("⋯").alignSelf(.center)
+    }
+  }
+}
