@@ -79,6 +79,14 @@ fun Long.clamp(lo: Long, hi: Long): Long = coerceIn(lo, hi)
 
 fun Double.clamp(lo: Double, hi: Double): Double = coerceIn(lo, hi)
 
+// ---- Ranges ------------------------------------------------------------------------------
+
+/** Swift's `ClosedRange.lowerBound` (`0...3` is Kotlin's `0L..3L`). */
+val <T : Comparable<T>> ClosedRange<T>.lowerBound: T get() = start
+
+/** Swift's `ClosedRange.upperBound`. */
+val <T : Comparable<T>> ClosedRange<T>.upperBound: T get() = endInclusive
+
 // ---- Lists -------------------------------------------------------------------------------
 
 private fun sliceBounds(size: Int, start: Long, end: Long): Pair<Int, Int> {
@@ -111,6 +119,12 @@ fun <T> List<T>.removing(at: Long): List<T> =
   if (at in 0 until size) ArrayList(this).also { it.removeAt(at.toInt()) } else this
 
 // ---- Dictionaries and sets ---------------------------------------------------------------
+
+/** `Map()`, `Map<K, V>()`: an empty map (JavaScript's `new Map`), insertion-ordered. */
+fun <K, V> Map(): Map<K, V> = LinkedHashMap()
+
+/** `Map(entries)`. */
+fun <K, V> Map(entries: List<Pair<K, V>>): Map<K, V> = LinkedHashMap<K, V>().also { m -> entries.forEach { m[it.first] = it.second } }
 
 fun <K, V> Map<K, V>.setting(key: K, value: V): Map<K, V> {
   @Suppress("UNCHECKED_CAST")
