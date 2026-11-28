@@ -1,11 +1,15 @@
 // The image pipeline of the kotlin-compose backend (ADR 0003): what BloomImage's Kotlin
 // does over Fresco for React Native, here with no image library: HTTP into a disk cache,
-// decoded off the main thread at the drawn size (`inSampleSize`), into a memory cache of
-// decoded bitmaps. A production backend would take Coil (or Bloom's own pipeline); the bench
+// decoded off the main thread at the drawn size (`inSampleSize`, then scaled by the decoder to
+// cover the view exactly), into a memory cache of decoded bitmaps. The cache is the app's second
+// beside React Native's (Fresco, expo-image's Glide), so it is small (24 MB at most, about
+// Glide's own default) and gives way when the system asks (`onTrimMemory`). A production backend would take Coil (or Bloom's own pipeline); the bench
 // keeps the APK free of it to measure Compose itself.
 package so.oxy.bloom.ui
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
@@ -46,9 +50,33 @@ object ImagePipeline {
     Log.i("Bloom", "BLOOM_BENCH island-first-image")
   }
 
-  private val maxBytes = (Runtime.getRuntime().maxMemory() / 4).coerceAtMost(96L * 1024 * 1024).toInt()
+  private val maxBytes = (Runtime.getRuntime().maxMemory() / 8).coerceAtMost(24L * 1024 * 1024).toInt()
   private val memory = object : LruCache<String, ImageBitmap>(maxBytes) {
     override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4
+  }
+
+  /** The cache gives way when the system asks: half when the app is hidden or memory runs low, all when it is in the background or memory is critical. */
+  @Volatile private var trimming = false
+
+  private fun watchMemory(context: Context) {
+    if (trimming) return
+    trimming = true
+    context.applicationContext.registerComponentCallbacks(
+      object : ComponentCallbacks2 {
+        override fun onTrimMemory(level: Int) {
+          @Suppress("DEPRECATION")
+          when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND || level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> memory.evictAll()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> memory.trimToSize(memory.maxSize() / 2)
+          }
+        }
+
+        override fun onConfigurationChanged(newConfig: Configuration) {}
+
+        @Deprecated("onTrimMemory covers it")
+        override fun onLowMemory() = memory.evictAll()
+      }
+    )
   }
   private val inflight = HashMap<String, Deferred<ImageBitmap?>>()
 
@@ -70,6 +98,7 @@ object ImagePipeline {
     val key = "$url@${bucket(w)}x${bucket(h)}"
     memory.get(key)?.let { return it }
     val app = context.applicationContext
+    watchMemory(app)
     val work = synchronized(inflight) {
       inflight.getOrPut(key) {
         scope.async {
@@ -113,14 +142,31 @@ object ImagePipeline {
       instanceFollowRedirects = true
     }
 
+  /**
+   * Decoded to cover `w`×`h` and no larger (never scaled up): `inSampleSize` takes it down by
+   * halves, and the decoder's own scaling (`inDensity` → `inTargetDensity`) the rest of the way,
+   * with no second bitmap. A picture at twice the view's size per side is a quarter of the bytes.
+   */
   private fun decode(data: ByteArray, w: Int, h: Int): ImageBitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+    val sw = bounds.outWidth
+    val sh = bounds.outHeight
+    if (sw <= 0 || sh <= 0) return null
+    val scale = maxOf(w.toDouble() / sw, h.toDouble() / sh).coerceAtMost(1.0)
+    val tw = maxOf(1, Math.round(sw * scale).toInt())
+    val th = maxOf(1, Math.round(sh * scale).toInt())
     var sample = 1
-    while (bounds.outWidth / (sample * 2) >= w && bounds.outHeight / (sample * 2) >= h) sample *= 2
+    while (sw / (sample * 2) >= tw && sh / (sample * 2) >= th) sample *= 2
     val options = BitmapFactory.Options().apply {
       inSampleSize = sample
       inPreferredConfig = Bitmap.Config.ARGB_8888
+      val sampled = sw / sample
+      if (sampled > tw) {
+        inScaled = true
+        inDensity = sampled
+        inTargetDensity = tw
+      }
     }
     val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
     bitmap.prepareToDraw()
