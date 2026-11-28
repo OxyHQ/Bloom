@@ -318,6 +318,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "borderWidth") => "BorderWidth",
         (_, "borderEdge") => "BorderEdge",
         (_, "axis") => "Axis",
+        (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
     }
 }
@@ -2759,6 +2760,7 @@ impl<'a> Emitter<'a> {
                     ("corner", _) => "corner",
                     ("padding", _) => "spacing",
                     ("background", _) => "background",
+                    ("alignSelf", _) => "alignSelf",
                     _ => "value",
                 };
                 let value = self.token_or_expr(node, param, &a.value);
