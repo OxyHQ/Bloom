@@ -1,0 +1,18 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export type Rows = ({ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] });
+
+export function count(rows: ({ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] })): number {
+if (rows.kind === "sources") {
+let n = 0;
+for (const [i, s] of rows.sources.entries()) {
+n = n + (i + $characterCount(s));
+}
+return n;
+} else if (rows.kind === "lane") {
+return $characterCount(rows.id);
+} else {
+return 0;
+}
+}
+

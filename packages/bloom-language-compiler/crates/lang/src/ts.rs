@@ -242,6 +242,59 @@ fn cached<T: Clone>(
     Some(value)
 }
 
+/// The name a `Foreign<"…">` type's text is declared by in its virtual file (`foreign_literal`).
+pub const FOREIGN_LITERAL: &str = "$Foreign";
+
+/// A `Foreign<"…">` type's text as the TS type it is, when it is a discriminated union naming no
+/// other type (`{ kind: 'a'; … } | { kind: 'b'; … }`, over primitives, literals, arrays and
+/// tuples): read as a file declaring it, `export type $Foreign = …`, it maps as the same union in a
+/// `.ts` file does, so a `switch` on its tag narrows it. Anything else stays foreign (TS's to check).
+pub fn foreign_literal(text: &str) -> Option<Rc<TsFile>> {
+    fn closed(ty: &TsType) -> bool {
+        match ty {
+            TsType::Ref(..)
+            | TsType::Query(_)
+            | TsType::Returns(_)
+            | TsType::Index(..)
+            | TsType::Element(_) => false,
+            TsType::Fn(_) | TsType::Intersection(_) | TsType::Other => false,
+            TsType::Array(t) => closed(t),
+            TsType::Tuple(ts) | TsType::Union(ts) => ts.iter().all(closed),
+            TsType::Object(members) => members.iter().all(|m| closed(&m.ty)),
+            _ => true,
+        }
+    }
+    let source = format!("export type {FOREIGN_LITERAL} = {text};");
+    // A path of its own per text: a mapped type is cached by its file and name.
+    let hash = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = rustc_hash::FxHasher::default();
+        text.hash(&mut hasher);
+        hasher.finish()
+    };
+    let file = summarise(Path::new(&format!("foreign-{hash:016x}.ts")), &source);
+    let Some(TsDecl::Alias { params, ty }) = file.decls.get(FOREIGN_LITERAL) else { return None };
+    // Two or more object types, each with one string-literal field of the same name: the tag.
+    let tagged = match ty {
+        TsType::Union(members) if members.len() >= 2 => {
+            let tags = |m: &TsType| -> Vec<String> {
+                match m {
+                    TsType::Object(fields) => fields
+                        .iter()
+                        .filter(|f| !f.optional && matches!(f.ty, TsType::StrLit(_)))
+                        .map(|f| f.name.clone())
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            };
+            let first = tags(&members[0]);
+            first.iter().any(|tag| members.iter().all(|m| tags(m).contains(tag)))
+        }
+        _ => false,
+    };
+    (params.is_empty() && tagged && closed(ty)).then(|| Rc::new(file))
+}
+
 /// Reads and summarises a TS file (cached while it is unchanged on disk); a
 /// `.bloom` module is not one (see [`bloom_export`]).
 pub fn read(path: &Path) -> Option<Rc<TsFile>> {
