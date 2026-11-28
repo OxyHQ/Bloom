@@ -244,6 +244,10 @@ pub const THEME_ENGINE: &[(&str, &str)] = &[
         include_str!("../runtime/android/bloom/bloomthemeengine/colorengine/PresetLabels.generated.kt"),
     ),
     (
+        "bloom/bloomthemeengine/colorengine/QuantizerWu.kt",
+        include_str!("../runtime/android/bloom/bloomthemeengine/colorengine/QuantizerWu.kt"),
+    ),
+    (
         "bloom/bloomthemeengine/colorengine/SchemeVariants.kt",
         include_str!("../runtime/android/bloom/bloomthemeengine/colorengine/SchemeVariants.kt"),
     ),
