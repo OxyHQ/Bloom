@@ -209,9 +209,35 @@ object BloomIslands {
 
   fun slot(key: String): IslandSlot = synchronized(slots) { slots.getOrPut(key) { IslandSlot(key) } }
 
+  /**
+   * How many keyed compositions are kept with no host showing them (a screen popped, or under
+   * the one pushed over it), besides those a host shows. A keyed island per screen (a post's,
+   * `post:<id>`) would otherwise keep every composition it ever drew.
+   */
+  const val PARKED = 4
+  /** The keyed compositions no host shows, the longest parked first (main thread only). */
+  private val parked = LinkedHashSet<IslandSlot>()
+
+  /** [slot] lost its last host: kept, and the longest parked beyond [PARKED] gives up its composition. */
+  internal fun park(slot: IslandSlot) {
+    parked.remove(slot)
+    parked.add(slot)
+    while (parked.size > PARKED) {
+      val oldest = parked.first()
+      parked.remove(oldest)
+      oldest.release()
+    }
+  }
+
+  /** [slot] is shown again. */
+  internal fun unpark(slot: IslandSlot) {
+    parked.remove(slot)
+  }
+
   /** The React instance went away (a reload): every keyed composition is disposed. */
   internal fun reset() {
     val gone = synchronized(slots) { slots.values.toList().also { slots.clear() } }
+    Handler(Looper.getMainLooper()).post { parked.clear() }
     Handler(Looper.getMainLooper()).post { gone.forEach { it.dispose() } }
   }
 
@@ -268,6 +294,7 @@ class IslandSlot(val key: String?) {
   fun attach(host: BloomIslandView) {
     hosts.remove(host)
     hosts.add(host)
+    if (key != null) BloomIslands.unpark(this)
     val compose =
       view
         ?: ComposeView(host.context).also {
@@ -290,8 +317,19 @@ class IslandSlot(val key: String?) {
     Handler(Looper.getMainLooper()).post {
       val compose = view ?: return@post
       if (compose.parent !== host || host.isAttachedToWindow) return@post
-      hosts.lastOrNull { it.isAttachedToWindow }?.adopt(compose)
+      val next = hosts.lastOrNull { it.isAttachedToWindow }
+      if (next != null) next.adopt(compose) else BloomIslands.park(this)
     }
+  }
+
+  /**
+   * The composition goes (parked too long); what it draws stays, so a host attached later
+   * composes it again from its props (its scroll position is not kept).
+   */
+  internal fun release() {
+    if (hosts.any { it.isAttachedToWindow }) return
+    view?.let { (it.parent as? ViewGroup)?.removeView(it); it.disposeComposition() }
+    view = null
   }
 
   internal fun dispose() {
@@ -716,7 +754,15 @@ mod tests {
             ),
             "{text}"
         );
-        assert!(text.contains("hosts.lastOrNull { it.isAttachedToWindow }?.adopt(compose)"), "{text}");
+        assert!(
+            text.contains("if (next != null) next.adopt(compose) else BloomIslands.park(this)"),
+            "{text}"
+        );
+        // A keyed composition no host shows is parked; past the bound, the longest parked is
+        // released (its props kept, so a host attached later composes it again).
+        assert!(text.contains("const val PARKED = 4"), "{text}");
+        assert!(text.contains("oldest.release()"), "{text}");
+        assert!(text.contains("if (key != null) BloomIslands.unpark(this)"), "{text}");
         assert!(text.contains("const val EVENT = \"BloomIslandEvent\""), "{text}");
         assert!(text.contains("target.emitDeviceEvent(EVENT, data)"), "{text}");
         assert!(!text.contains("__PACKAGE__"), "{text}");
