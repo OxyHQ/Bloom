@@ -18,12 +18,10 @@ public struct Thread: View {
 
   func loadParent(_ parentId: String) async {
     // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-    switch await revalidate(parentId) {
-    case let .ok(fresh):
+    do {
+      let fresh = try await revalidate(parentId)
       parents = [..parents, fresh?.parentId ?? parentId]
-    case .err(_):
-      break
-    }
+    } catch {}
   }
   let heading = ids.enumerated().all({ (index, part) in part.count > index }) ? "Thread" : "Replies"
   func title() -> String { "\(heading) (\(parents.count))" }
