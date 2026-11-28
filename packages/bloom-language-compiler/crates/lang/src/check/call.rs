@@ -2001,6 +2001,7 @@ impl Checker<'_> {
                         ty,
                         default: FieldDefault::None,
                         mutable: true,
+                        null: false,
                     });
                 }
                 RecordEntry::Spread(value) => {
@@ -2019,6 +2020,7 @@ impl Checker<'_> {
                                     ty,
                                     default: FieldDefault::None,
                                     mutable: true,
+                                    null: false,
                                 });
                             }
                         }
@@ -2417,6 +2419,7 @@ impl Checker<'_> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             }],
             ret: Ty::Unit,
             is_async: false,
@@ -2646,6 +2649,7 @@ impl Checker<'_> {
             optional: false,
             rest: false,
             inout: false,
+            null: false,
         };
         let params = match (enumerated, row.params.len()) {
             (true, 2) => vec![param(Ty::Int), param(item)],
@@ -2702,8 +2706,20 @@ impl Checker<'_> {
         let item = self.resolve(&item);
         let name = format!("VirtualListRow<{}>", self.show(&item).trim_matches('`'));
         let fields = vec![
-            FieldDef { name: "item".into(), ty: item, default: FieldDefault::None, mutable: true },
-            FieldDef { name: "index".into(), ty: Ty::Int, default: FieldDefault::None, mutable: true },
+            FieldDef {
+                name: "item".into(),
+                ty: item,
+                default: FieldDefault::None,
+                mutable: true,
+                null: false,
+            },
+            FieldDef {
+                name: "index".into(),
+                ty: Ty::Int,
+                default: FieldDefault::None,
+                mutable: true,
+                null: false,
+            },
         ];
         let row = self.object_type(&name, fields);
         Some(Ty::Fn(Rc::new(FnTy {
@@ -2715,6 +2731,7 @@ impl Checker<'_> {
                 optional: false,
                 rest: false,
                 inout: false,
+                null: false,
             }],
             // `VirtualListRowFn<T>` gives a `Child`, which may be nothing: a row may be `none`
             // (Swift's `Optional<View>` is a view), `if item == "tabs" { stickyTabs } else { … }`
@@ -2790,7 +2807,7 @@ impl Checker<'_> {
                 };
                 let ty = if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty };
                 let default = if optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: key.to_string(), ty, default, mutable: true }
+                FieldDef { name: key.to_string(), ty, default, mutable: true, null: false }
             })
             .collect();
         let ty = self.object_type(object, fields);
@@ -3679,6 +3696,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect();
                 let handler = Ty::Fn(Rc::new(FnTy {
@@ -3910,6 +3928,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect(),
                 ret,
@@ -4065,6 +4084,7 @@ impl Checker<'_> {
                         optional: false,
                         rest: false,
                         inout: false,
+                        null: false,
                     })
                     .collect(),
                 ret,

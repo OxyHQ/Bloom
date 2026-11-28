@@ -4705,11 +4705,21 @@ impl<'a> Emitter<'a> {
     }
 
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
+        // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
+        let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
+            Ty::Fn(f) if f.ts => f.params.iter().map(|p| p.null).collect(),
+            _ => Vec::new(),
+        };
         let mut values: Vec<Frag> = order
             .iter()
-            .map(|slot| match slot {
+            .enumerate()
+            .map(|(slot_index, slot)| match slot {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
+                }
+                Some(i) if nulls.get(slot_index).copied().unwrap_or(false) => {
+                    let value = &call.args[*i].value;
+                    self.null_for_none(value)
                 }
                 Some(i) => self.expr(&call.args[*i].value),
                 None => Frag::of("undefined"),
@@ -4732,6 +4742,20 @@ impl<'a> Emitter<'a> {
             }
         }
         values
+    }
+
+    /// `value` where TS takes `T | null` and no `undefined`: `none` is `null`, an optional
+    /// `x ?? null`.
+    fn null_for_none(&mut self, value: &Expr) -> Frag {
+        if matches!(value.kind, ExprKind::None) {
+            return Frag::at(value.span, "null");
+        }
+        let out = self.expr(value);
+        if matches!(self.ck.types.get(&value.id), Some(Ty::Option(_))) {
+            out.wrap("(", " ?? null)")
+        } else {
+            out
+        }
     }
 
     fn call(&mut self, expr: &Expr, call: &Call) -> Frag {
@@ -4894,8 +4918,24 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Ts => {
-                let mut values: Vec<Frag> =
-                    call.args.iter().filter(|a| a.label.is_none()).map(|a| self.spread_arg(a)).collect();
+                // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
+                let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
+                    Ty::Fn(f) => f.params.iter().map(|p| p.null).collect(),
+                    _ => Vec::new(),
+                };
+                let mut values: Vec<Frag> = call
+                    .args
+                    .iter()
+                    .filter(|a| a.label.is_none())
+                    .enumerate()
+                    .map(|(i, a)| {
+                        if !a.spread && nulls.get(i).copied().unwrap_or(false) {
+                            self.null_for_none(&a.value)
+                        } else {
+                            self.spread_arg(a)
+                        }
+                    })
+                    .collect();
                 let named: Vec<Frag> = call
                     .args
                     .iter()
@@ -5460,7 +5500,9 @@ impl<'a> Emitter<'a> {
                 }
                 let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
                 let saved = if literal { self.field_value.replace(arg.value.id) } else { self.field_value };
-                let value = self.expr(&arg.value);
+                // A TS field typed `T | null` (no `undefined`): `none` crosses as `null`.
+                let null = fields.iter().any(|f| f.name == label.name && f.null);
+                let value = if null { self.null_for_none(&arg.value) } else { self.expr(&arg.value) };
                 self.field_value = saved;
                 entry.f(value);
                 entries.push(entry);

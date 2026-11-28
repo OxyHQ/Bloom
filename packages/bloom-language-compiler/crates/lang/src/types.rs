@@ -104,6 +104,8 @@ pub struct ParamTy {
     pub rest: bool,
     /// Swift's `inout`: the argument is a place (`&x`), written back when the call returns.
     pub inout: bool,
+    /// A TS parameter typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
+    pub null: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -149,6 +151,8 @@ pub struct FieldDef {
     /// `WritableKeyPath`. A struct's `let` is set once, when the struct is made (Kotlin's `val`).
     /// A TS object type's and a record's fields are `var`s.
     pub mutable: bool,
+    /// A TS field typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
+    pub null: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -310,6 +314,7 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
                     optional: p.optional,
                     rest: p.rest,
                     inout: p.inout,
+                    null: p.null,
                 })
                 .collect(),
             ret: map_ty(&fn_ty.ret, f),
