@@ -985,6 +985,10 @@ impl<'a> Emitter<'a> {
             Ty::Tuple(items) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
+            // TS's `void | Promise<void>`: a callback that may finish later.
+            Ty::Option(t) if matches!(&**t, Ty::Promise(v) if **v == Ty::Unit) => {
+                "Promise<void> | void".into()
+            }
             Ty::Option(t) => format!("{} | undefined", self.ts_operand(t)),
             Ty::Any(def) => js_name(&self.ck.defs[*def].name),
             Ty::Result(a, b) => {

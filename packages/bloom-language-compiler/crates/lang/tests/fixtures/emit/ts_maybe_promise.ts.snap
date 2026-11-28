@@ -1,0 +1,15 @@
+import { type Load, maybeName } from "@/navigation/loads";
+
+export async function open(onLoad: (id: string) => Promise<void> | void, id: string): Promise<string> {
+try {
+await (onLoad(id));
+const name = await (maybeName(id));
+return name ?? "none";
+} catch ($error) {
+const error = $error as Error;
+{
+return "failed";
+}
+}
+}
+
