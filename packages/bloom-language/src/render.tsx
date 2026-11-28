@@ -4272,6 +4272,12 @@ export function toElement(node: Child, key?: string | number): ReactElement {
   }
   if (isNode(node) && hostViews(node) && readsOf(node) === 0)
     return renderBody(node, ROOT_ENV, ROOT_ENV.animation, NO_PALETTE, key) as ReactElement;
+  // An element embedded as it is (`Embed(<X />)`, no modifier): the element itself, as the TS
+  // that hands it on wrote it, with no language root around it.
+  if (isNode(node) && node.kind === 'embed' && node.modifiers.length === 0) {
+    const { content } = node.props as { content: unknown };
+    if (isValidElement(content)) return key === undefined ? content : cloneElement(content, { key });
+  }
   return draw(LanguageRoot, { node, key });
 }
 
