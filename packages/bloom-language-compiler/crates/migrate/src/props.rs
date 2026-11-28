@@ -59,6 +59,30 @@ pub fn view_modifier_module(from: &str, specifier: &str, name: &str) -> Option<S
     None
 }
 
+/// Whether `specifier` (from `from`) names a module already migrated to Bloom (`./X.bloom`, no
+/// TS file beside it) that exports `name` (2.0 exports a default by its name).
+pub fn bloom_exports(from: &Path, specifier: &str, name: &str) -> bool {
+    let bare = specifier.strip_suffix(".bloom").unwrap_or(specifier);
+    let base = if bare.starts_with("./") || bare.starts_with("../") {
+        let Some(dir) = from.parent() else { return false };
+        dir.join(bare)
+    } else {
+        let Some(base) = alias(from, bare) else { return false };
+        base
+    };
+    let with = |ext: &str| PathBuf::from(format!("{}.{ext}", base.to_string_lossy()));
+    if with("ts").is_file() || with("tsx").is_file() {
+        return false;
+    }
+    let Ok(text) = std::fs::read_to_string(with("bloom")) else { return false };
+    ["public struct ", "public func ", "public let ", "public var ", "public enum ", "public class "]
+        .iter()
+        .any(|kind| {
+            text.match_indices(&format!("{kind}{name}"))
+                .any(|(at, m)| text[at + m.len()..].starts_with(|c: char| !(c.is_alphanumeric() || c == '_')))
+        })
+}
+
 /// The file a relative specifier names (`./types` → `./types.ts`).
 fn resolve(from: &Path, specifier: &str) -> Option<PathBuf> {
     let base = if specifier.starts_with("./") || specifier.starts_with("../") {
