@@ -20,6 +20,7 @@ use crate::ts;
 use crate::types::*;
 use crate::ui;
 
+pub(crate) use call::method_names;
 pub use exhaust::Pat;
 pub use members::{Bound, Conformance, Read, WitnessArg, Witnessed, witness_param};
 
@@ -8346,11 +8347,17 @@ impl<'o> Checker<'o> {
     fn assign_setter(&mut self, a: &AssignStmt) -> bool {
         let ExprKind::Field(object, name) = &a.target.kind else { return false };
         let Some(Ty::Adt(def, _)) = self.peek_place(object) else { return false };
-        if self.out.defs[def].fields().iter().any(|f| f.name == name.name) {
-            return false;
-        }
         let owner = self.out.defs[def].name.clone();
         let func = crate::extensions::mangle(&owner, &format!("set${}", name.name), false);
+        // A stored property with observers (`didSet`) is set through its setter, but in the
+        // setter itself and in the type's `init` (Swift's: no observer runs there).
+        if self.out.defs[def].fields().iter().any(|f| f.name == name.name) {
+            let init = crate::extensions::mangle(&owner, "init", true);
+            let inside = self.member_fn.as_deref().is_some_and(|f| f == func || f.starts_with(&init));
+            if inside || self.lookup(&func).is_none() {
+                return false;
+            }
+        }
         let getter = crate::extensions::mangle(&owner, &name.name, false);
         let Some(local) = self.lookup(&func) else {
             // A get-only computed property (Swift's: no `set`).

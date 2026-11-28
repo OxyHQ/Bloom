@@ -379,8 +379,11 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
             continue;
         };
         for member in &c.body.members {
-            let TypeMemberKind::Stored { mutable: true, name, value, .. } = &member.kind else { continue };
-            if member.modifiers.is_static || member.visibility != Visibility::Private {
+            let TypeMemberKind::Stored { mutable: true, name, value, observers, .. } = &member.kind else {
+                continue;
+            };
+            // An observed field is written through its setter, never in place.
+            if member.modifiers.is_static || member.visibility != Visibility::Private || observers.is_some() {
                 continue;
             }
             let typed = ck.defs[def]

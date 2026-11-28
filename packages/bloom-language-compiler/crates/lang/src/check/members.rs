@@ -99,7 +99,7 @@ impl Checker<'_> {
         let mut fields: Vec<FieldDef> = Vec::new();
         let mut class = self.out.defs[def].class.clone().unwrap_or_default();
         for member in &c.body.members {
-            let TypeMemberKind::Stored { mutable, name, ty, value } = &member.kind else { continue };
+            let TypeMemberKind::Stored { mutable, name, ty, value, .. } = &member.kind else { continue };
             if member.modifiers.is_static {
                 continue;
             }

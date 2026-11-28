@@ -208,6 +208,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "didSet"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "effect"
           },
           "named": true,
@@ -407,6 +416,15 @@
           "content": {
             "type": "STRING",
             "value": "typealias"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "willSet"
           },
           "named": true,
           "value": "identifier"
@@ -505,6 +523,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "didSet"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "effect"
           },
           "named": true,
@@ -704,6 +731,15 @@
           "content": {
             "type": "STRING",
             "value": "typealias"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "willSet"
           },
           "named": true,
           "value": "identifier"
@@ -1045,6 +1081,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "didSet"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "do"
           },
           "named": true,
@@ -1307,6 +1352,15 @@
           "content": {
             "type": "STRING",
             "value": "where"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "willSet"
           },
           "named": true,
           "value": "identifier"
@@ -2055,8 +2109,32 @@
                           "type": "SYMBOL",
                           "name": "_expression"
                         }
+                      },
+                      {
+                        "type": "CHOICE",
+                        "members": [
+                          {
+                            "type": "FIELD",
+                            "name": "accessors",
+                            "content": {
+                              "type": "SYMBOL",
+                              "name": "accessor_block"
+                            }
+                          },
+                          {
+                            "type": "BLANK"
+                          }
+                        ]
                       }
                     ]
+                  },
+                  {
+                    "type": "FIELD",
+                    "name": "accessors",
+                    "content": {
+                      "type": "SYMBOL",
+                      "name": "accessor_block"
+                    }
                   },
                   {
                     "type": "FIELD",
@@ -2075,6 +2153,97 @@
           }
         ]
       }
+    },
+    "accessor_block": {
+      "type": "PREC_DYNAMIC",
+      "value": 1,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "STRING",
+            "value": "{"
+          },
+          {
+            "type": "REPEAT1",
+            "content": {
+              "type": "SYMBOL",
+              "name": "accessor"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": "}"
+          }
+        ]
+      }
+    },
+    "accessor": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "FIELD",
+          "name": "kind",
+          "content": {
+            "type": "CHOICE",
+            "members": [
+              {
+                "type": "STRING",
+                "value": "get"
+              },
+              {
+                "type": "STRING",
+                "value": "set"
+              },
+              {
+                "type": "STRING",
+                "value": "willSet"
+              },
+              {
+                "type": "STRING",
+                "value": "didSet"
+              }
+            ]
+          }
+        },
+        {
+          "type": "CHOICE",
+          "members": [
+            {
+              "type": "SEQ",
+              "members": [
+                {
+                  "type": "STRING",
+                  "value": "("
+                },
+                {
+                  "type": "FIELD",
+                  "name": "parameter",
+                  "content": {
+                    "type": "SYMBOL",
+                    "name": "identifier"
+                  }
+                },
+                {
+                  "type": "STRING",
+                  "value": ")"
+                }
+              ]
+            },
+            {
+              "type": "BLANK"
+            }
+          ]
+        },
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block"
+          }
+        }
+      ]
     },
     "_destructuring_member": {
       "type": "SEQ",
@@ -9863,6 +10032,10 @@
     [
       "block",
       "closure_expression"
+    ],
+    [
+      "_name",
+      "accessor"
     ],
     [
       "_case_name",

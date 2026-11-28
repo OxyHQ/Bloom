@@ -90,6 +90,7 @@ const CONTEXTUAL_KEYWORDS = [
   'catch',
   'class',
   'continue',
+  'didSet',
   'do',
   'effect',
   'equal',
@@ -120,6 +121,7 @@ const CONTEXTUAL_KEYWORDS = [
   'try',
   'typealias',
   'where',
+  'willSet',
 ];
 
 export default grammar({
@@ -154,6 +156,9 @@ export default grammar({
     [$._closure_parameter, $._expression],
     // `{ }` after an expression in a member's getter: a block or a trailing closure.
     [$.block, $.closure_expression],
+    // `var x: T { get { … } }`, `var n = 0 { didSet { … } }`: accessors, or a getter (a block,
+    // or a trailing closure on the value) whose first statement calls `get` with a closure.
+    [$._name, $.accessor],
     // `case private(x)` (a case named so) or `private(set) var …`; `case init(x)` or `init(…) {`.
     [$._case_name, $.visibility_modifier],
     [$._case_name, $.init_declaration],
@@ -318,8 +323,29 @@ export default grammar({
           choice('let', 'var'),
           field('name', $._label_name),
           optional(seq(':', field('type', $._type))),
-          optional(choice(seq('=', field('value', $._expression)), field('getter', $.block))),
+          optional(
+            choice(
+              seq(
+                '=',
+                field('value', $._expression),
+                // `var count = 0 { didSet { … } }`: a stored property's observers.
+                optional(field('accessors', $.accessor_block)),
+              ),
+              field('accessors', $.accessor_block),
+              field('getter', $.block),
+            ),
+          ),
         ),
+      ),
+
+    /** `{ get { … } set(v) { … } }`, `{ willSet { … } didSet(old) { … } }` (Swift's accessors). */
+    accessor_block: ($) => prec.dynamic(1, seq('{', repeat1($.accessor), '}')),
+
+    accessor: ($) =>
+      seq(
+        field('kind', choice('get', 'set', 'willSet', 'didSet')),
+        optional(seq('(', field('parameter', $.identifier), ')')),
+        field('body', $.block),
       ),
 
     /** `let { a, b } = useThing()` among a type's members (a view's). */
