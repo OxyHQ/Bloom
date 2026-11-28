@@ -8,7 +8,7 @@
  */
 
 import spec from '../packages/bloom-language/spec/language.json';
-import { APP_COLOR_NAMES } from '../src/theme/color-presets';
+import { APP_COLOR_NAMES, APP_COLOR_PRESETS } from '../src/theme/color-presets';
 import { getResolvedTokens } from '../src/theme/token-registry';
 import { resolvedColorToHex } from '../src/design-tokens/tokens-json';
 import { NATIVE_SURFACE_EDGE } from '../src/surface/native-edge';
@@ -261,7 +261,7 @@ export function renderBloomThemeKotlin(): string {
     ...fields.map((f, i) => `  val ${f}: Color get() = Color(argb[${i}])`),
     '',
     '  /**',
-    "   * This palette with some colours replaced, by field name (`background`): a theme resolved",
+    '   * This palette with some colours replaced, by field name (`background`): a theme resolved',
     "   * elsewhere, such as React Native's for an island (`useColorTokens()`'s names). An unknown name",
     '   * is ignored.',
     '   */',
@@ -274,8 +274,11 @@ export function renderBloomThemeKotlin(): string {
     '    return BloomPalette(next)',
     '  }',
     '',
+    "  /** A field's colour as ARGB, by name (`background`); none for an unknown name. */",
+    '  fun argbOf(name: String): Long? = FIELDS.indexOf(name).takeIf { it >= 0 }?.let { argb[it] }',
+    '',
     '  companion object {',
-    '    /** The fields, in the order of the palette\'s values. */',
+    "    /** The fields, in the order of the palette's values. */",
     `    val FIELDS: List<String> = listOf(${fields.map((f) => `"${f}"`).join(', ')})`,
     '  }',
     '}',
@@ -301,6 +304,9 @@ export function renderBloomThemeKotlin(): string {
   }
   const lookup = [
     '/** Every preset Bloom ships, light and dark, as the colour engine resolves them. */',
+    "/** A preset's seed: its hex, its scheme variant's name and its pinned accents' hexes. */",
+    'data class PresetSeed(val hex: String, val variant: String, val secondary: String?, val tertiary: String?)',
+    '',
     'object BloomPresets {',
     `  val names: List<String> = listOf(${APP_COLOR_NAMES.map((n) => `"${n}"`).join(', ')})`,
     '',
@@ -311,6 +317,20 @@ export function renderBloomThemeKotlin(): string {
     '      else -> return null',
     '    }',
     '    return BloomPalette(values)',
+    '  }',
+    '',
+    '  /**',
+    "   * The seed `preset` derives from (its hex, variant and pinned accents), for Bloom's colour",
+    '   * engine on the device; none for an unknown preset or one with hand-authored tokens (a drawn',
+    '   * scheme, not a derivation).',
+    '   */',
+    '  fun seed(preset: String): PresetSeed? = when (preset) {',
+    ...APP_COLOR_NAMES.filter((n) => APP_COLOR_PRESETS[n].tokens === undefined).map((n) => {
+      const p = APP_COLOR_PRESETS[n];
+      const q = (v: string | undefined) => (v === undefined ? 'null' : `"${v}"`);
+      return `    "${n}" -> PresetSeed("${p.hex}", "${p.variant}", ${q(p.secondaryHex)}, ${q(p.tertiaryHex)})`;
+    }),
+    '    else -> null',
     '  }',
     '',
     functions.join('\n\n'),
