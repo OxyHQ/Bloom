@@ -102,7 +102,8 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
                 }
                 "defaultValue" => {}
                 "count" => out.push_str(&format!(", count: {}", slice(value.span))),
-                _ => args.push(format!("\"{name}\": \"\\({})\"", slice(value.span))),
+                // One line: an interpolation does not span lines (a multi-line date chain).
+                _ => args.push(format!("\"{name}\": \"\\({})\"", one_line(slice(value.span)))),
             }
         }
         if !args.is_empty() {
@@ -165,4 +166,27 @@ fn default_value_supported() -> bool {
                 })
         })
     })
+}
+
+/// `text` with each line break (and the indentation after it) as one space.
+fn one_line(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut lines = text.lines();
+    if let Some(first) = lines.next() {
+        out.push_str(first.trim_end());
+    }
+    for line in lines {
+        let line = line.trim();
+        if !(out.ends_with('(')
+            || out.ends_with('[')
+            || line.starts_with(')')
+            || line.starts_with(']')
+            || line.starts_with('.')
+            || line.is_empty())
+        {
+            out.push(' ');
+        }
+        out.push_str(line);
+    }
+    out
 }
