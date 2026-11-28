@@ -22,8 +22,12 @@ pub enum Ty {
     /// both directions, as Swift's `Date` bridges to `NSDate`.
     Date,
     List(Box<Ty>),
-    /// `[String: V]`.
+    /// `[String: V]`: a JS object (a `Record`).
     Map(Box<Ty>),
+    /// `[K: V]` with a key other than `String` (Swift's `Dictionary<K: Hashable, V>`): a JS `Map`
+    /// (`Int`, `Bool` and fieldless-enum keys), or the runtime's `KeyedMap` (a `Map` keyed by a
+    /// structural hash: `Double`, struct, payload-enum and generic keys).
+    Dict(Box<Ty>, Box<Ty>),
     /// `Map<K, V>`: a JS `Map`, keyed by any value.
     JsMap(Box<Ty>, Box<Ty>),
     /// `Set<T>`: a JS `Set`.
@@ -204,6 +208,9 @@ pub struct Def {
     /// A struct whose own body declares an `init` (Swift's rule): it has no memberwise init, so
     /// `P(x: 1)` is that `init`'s, or an error. An `init` in an extension keeps the memberwise one.
     pub own_init: bool,
+    /// Declared `Hashable` (its own body, or an extension): a dictionary's key or a set's
+    /// element, hashed structurally as its `==` compares.
+    pub hashable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -271,6 +278,10 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
         Ty::JsMap(k, v) => {
             let k = go(k);
             Ty::JsMap(k, go(v))
+        }
+        Ty::Dict(k, v) => {
+            let k = go(k);
+            Ty::Dict(k, go(v))
         }
         Ty::Option(t) => Ty::Option(go(t)),
         Ty::Partial(t) => Ty::Partial(go(t)),
@@ -347,6 +358,7 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
         Ty::Date => f.write_str("Date"),
         Ty::List(t) => write!(f, "[{}]", Display { ty: t, defs }),
         Ty::Map(t) => write!(f, "[String: {}]", Display { ty: t, defs }),
+        Ty::Dict(k, v) => write!(f, "[{}: {}]", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::JsMap(k, v) => write!(f, "Map<{}, {}>", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::Set(t) => write!(f, "Set<{}>", Display { ty: t, defs }),
         Ty::Tuple(items) if items.is_empty() => f.write_str("Unit"),

@@ -158,6 +158,7 @@ fn bloom_type(ty: &Ty, defs: &[crate::types::Def], used: &mut BTreeSet<usize>) -
         Ty::Foreign(text) => format!("Foreign<\"{}\">", text.replace('"', "'")),
         Ty::List(t) => format!("[{}]", bloom_type(t, defs, used)),
         Ty::Map(t) => format!("[String: {}]", bloom_type(t, defs, used)),
+        Ty::Dict(k, v) => format!("[{}: {}]", bloom_type(k, defs, used), bloom_type(v, defs, used)),
         Ty::Option(t) if matches!(**t, Ty::Fn(_)) => format!("({})?", bloom_type(t, defs, used)),
         Ty::Option(t) => format!("{}?", bloom_type(t, defs, used)),
         Ty::Result(a, b) => format!("Result<{}, {}>", bloom_type(a, defs, used), bloom_type(b, defs, used)),

@@ -316,5 +316,8 @@ export {
   characterOffset,
   characters,
   characterSlice,
+  hashKey,
+  KeyedMap,
+  KeyedSet,
   utf16Offset,
 } from './text';

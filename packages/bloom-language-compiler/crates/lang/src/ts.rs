@@ -2092,6 +2092,7 @@ impl Mapper<'_> {
                     class: None,
                     tagged: None,
                     own_init: false,
+                    hashable: false,
                 });
                 let ty = Ty::Adt(id, Vec::new());
                 if args.is_empty() {
@@ -2218,6 +2219,7 @@ impl Mapper<'_> {
             class: None,
             tagged: Some(Rc::new(Tagged { tag, members: tagged })),
             own_init: false,
+            hashable: false,
         });
         Some(Ty::Adt(id, Vec::new()))
     }
@@ -2267,6 +2269,7 @@ impl Mapper<'_> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         Ty::Adt(id, Vec::new())
     }
@@ -2292,6 +2295,7 @@ impl Mapper<'_> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         let fields = self.fields(file, members, scope, path, depth);
         self.defs[id].kind = DefKind::Struct(fields);

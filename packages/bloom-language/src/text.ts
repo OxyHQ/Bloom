@@ -198,3 +198,176 @@ export function characterSlice(s: string, start: number, end?: number): string {
   const to = end === undefined ? count : clamp(end);
   return from >= to ? '' : s.slice(at[from], at[to]);
 }
+
+/**
+ * Swift's `Hashable`, for a dictionary's key or a set's element that is not a string, an `Int` or
+ * a `Bool` (`[Point: Int]`, `Set<Tab>`, `[Double: Int]`). It gives a value's canonical text: two
+ * values have the same text exactly when Bloom's `==` finds them equal. A struct compares field
+ * by field (an absent optional is `none`), an enum case by its tag and payload, an array in
+ * order, a dictionary and a set whatever their order, a `Date` by its instant. A class instance
+ * is itself (its identity). As Swift's `Double`, `-0.0` is `0.0`, and `NaN` equals nothing, not
+ * even itself: each `NaN` is a key of its own that no lookup finds.
+ */
+let nanKeys = 0;
+let identityCount = 0;
+const identities = new WeakMap<object, number>();
+
+export function hashKey(value: unknown): string {
+  switch (typeof value) {
+    case 'undefined':
+      return 'u';
+    case 'boolean':
+      return value ? 't' : 'f';
+    case 'number':
+      if (Number.isNaN(value)) return `N${nanKeys++}`;
+      return `n${value === 0 ? 0 : value}`;
+    case 'string':
+      return JSON.stringify(value);
+    case 'bigint':
+      return `b${value}`;
+    case 'object': {
+      if (value === null) return 'u';
+      if (value instanceof Date) return `d${value.getTime()}`;
+      if (Array.isArray(value)) return `[${value.map(hashKey).join(',')}]`;
+      if (value instanceof Map) {
+        const entries = [...value].map(([k, v]) => `${hashKey(k)}:${hashKey(v)}`).sort();
+        return `M{${entries.join(',')}}`;
+      }
+      if (value instanceof Set) return `S{${[...value].map(hashKey).sort().join(',')}}`;
+      const proto = Object.getPrototypeOf(value);
+      if (proto === Object.prototype || proto === null) {
+        const fields = Object.keys(value)
+          .filter((k) => (value as Record<string, unknown>)[k] !== undefined)
+          .sort()
+          .map((k) => `${JSON.stringify(k)}:${hashKey((value as Record<string, unknown>)[k])}`);
+        return `{${fields.join(',')}}`;
+      }
+      return `o${identity(value)}`;
+    }
+    default:
+      return `o${identity(value as object)}`;
+  }
+}
+
+function identity(value: object): number {
+  const known = identities.get(value);
+  if (known !== undefined) return known;
+  identityCount += 1;
+  identities.set(value, identityCount);
+  return identityCount;
+}
+
+/**
+ * Swift's `Dictionary<Key: Hashable, Value>` for a key hashed by {@link hashKey}: a JS `Map` (it
+ * is one, for TS and for `instanceof`) whose keys are equal as Bloom's `==` finds them, in the
+ * order they were first set. `new KeyedMap(entries)` copies another map's entries.
+ */
+export class KeyedMap<K, V> extends Map<K, V> {
+  private readonly table = new Map<string, [K, V]>();
+
+  constructor(entries?: Iterable<readonly [K, V]> | null) {
+    super();
+    if (entries) for (const [key, value] of entries) this.set(key, value);
+  }
+
+  override get size(): number {
+    return this.table.size;
+  }
+
+  override get(key: K): V | undefined {
+    return this.table.get(hashKey(key))?.[1];
+  }
+
+  override has(key: K): boolean {
+    return this.table.has(hashKey(key));
+  }
+
+  override set(key: K, value: V): this {
+    const hash = hashKey(key);
+    const entry = this.table.get(hash);
+    if (entry) entry[1] = value;
+    else this.table.set(hash, [key, value]);
+    return this;
+  }
+
+  override delete(key: K): boolean {
+    return this.table.delete(hashKey(key));
+  }
+
+  override clear(): void {
+    this.table.clear();
+  }
+
+  override forEach(each: (value: V, key: K, map: Map<K, V>) => void, self?: unknown): void {
+    for (const [key, value] of this.table.values()) each.call(self, value, key, this);
+  }
+
+  override *entries(): MapIterator<[K, V]> {
+    for (const [key, value] of this.table.values()) yield [key, value];
+  }
+
+  override *keys(): MapIterator<K> {
+    for (const [key] of this.table.values()) yield key;
+  }
+
+  override *values(): MapIterator<V> {
+    for (const [, value] of this.table.values()) yield value;
+  }
+
+  override [Symbol.iterator](): MapIterator<[K, V]> {
+    return this.entries();
+  }
+}
+
+/** Swift's `Set<Element: Hashable>` for an element hashed by {@link hashKey}: a JS `Set` (it is
+ * one) whose elements are equal as Bloom's `==` finds them, in the order they were inserted. */
+export class KeyedSet<T> extends Set<T> {
+  private readonly table = new Map<string, T>();
+
+  constructor(values?: Iterable<T> | null) {
+    super();
+    if (values) for (const value of values) this.add(value);
+  }
+
+  override get size(): number {
+    return this.table.size;
+  }
+
+  override has(value: T): boolean {
+    return this.table.has(hashKey(value));
+  }
+
+  override add(value: T): this {
+    const hash = hashKey(value);
+    if (!this.table.has(hash)) this.table.set(hash, value);
+    return this;
+  }
+
+  override delete(value: T): boolean {
+    return this.table.delete(hashKey(value));
+  }
+
+  override clear(): void {
+    this.table.clear();
+  }
+
+  override forEach(each: (value: T, again: T, set: Set<T>) => void, self?: unknown): void {
+    for (const value of this.table.values()) each.call(self, value, value, this);
+  }
+
+  override *values(): SetIterator<T> {
+    yield* this.table.values();
+  }
+
+  override keys(): SetIterator<T> {
+    return this.values();
+  }
+
+  override *entries(): SetIterator<[T, T]> {
+    for (const value of this.table.values()) yield [value, value];
+  }
+
+  override [Symbol.iterator](): SetIterator<T> {
+    return this.values();
+  }
+}

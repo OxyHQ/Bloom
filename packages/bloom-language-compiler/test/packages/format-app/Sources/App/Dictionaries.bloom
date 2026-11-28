@@ -1,0 +1,59 @@
+// Swift's `Dictionary<Key: Hashable, Value>` and `Set<Element: Hashable>` at run time.
+
+struct Cell: Hashable {
+  let x: Int
+  let y: Int
+}
+
+enum Shape: Hashable {
+  case dot
+  case box(Int)
+}
+
+/// A struct key found by its fields; a payload-enum key by its case and payload.
+public func cells() -> (String, Int, Bool, Int) {
+  var grid: [Cell: String] = [:]
+  grid[Cell(x: 1, y: 2)] = "a"
+  grid[Cell(x: 1, y: 2)] = "b"
+  let shapes: [Shape: Int] = [.dot: 1, .box(3): 9]
+  let set: Set<Cell> = Set([Cell(x: 0, y: 0), Cell(x: 0, y: 0)])
+  return (grid[Cell(x: 1, y: 2)] ?? "", grid.count, set.contains(Cell(x: 0, y: 0)), shapes[.box(3)] ?? 0)
+}
+
+/// `Double` keys as Swift's: `-0.0` is `0.0`, and `NaN` is found by nothing.
+public func doubles() -> (Int, Int, Bool) {
+  var table: [Double: Int] = [:]
+  table[-0.0] = 1
+  table[Double.nan] = 2
+  table[Double.nan] = 3
+  return (table[0.0] ?? 0, table.count, table[Double.nan] == none)
+}
+
+/// A dictionary shared before it changes keeps its value.
+public func shared() -> (Int, Int) {
+  var mine: [Int: Int] = [1: 1]
+  let before = mine
+  mine[2] = 2
+  return (before.count, mine.count)
+}
+
+final class ToneTable {
+  private var cache: [Double: Int] = [:]
+
+  func tone(_ t: Double) -> Int {
+    if let known = cache[t] { return known }
+    let value = Int(t)
+    cache[t] = value
+    return value
+  }
+}
+
+/// The theme engine's cache: `n` writes to a class's private `[Double: Int]`, in place.
+public func tones(_ n: Int) -> Int {
+  let table = ToneTable()
+  var total = 0
+  for i in 0..<n {
+    total += table.tone(Double(i) + 0.5)
+  }
+  return total
+}

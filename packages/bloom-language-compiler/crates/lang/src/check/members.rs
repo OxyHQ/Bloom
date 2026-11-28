@@ -273,6 +273,41 @@ impl Checker<'_> {
                 {
                     let shown = self.show(&part);
                     missing(self, format!("`==`: {shown} cannot be compared"));
+                    return;
+                }
+                // Hashed as `==` compares it, member by member (Swift's synthesized
+                // `hash(into:)`): each stored property and payload is `Hashable` too.
+                if protocol.name == "Hashable" {
+                    if d.class.is_some() {
+                        self.report(
+                            Diagnostic::error(
+                                "B0231",
+                                protocol.span,
+                                format!(
+                                    "`{}` is a class: `Hashable` is synthesized for a struct or an enum",
+                                    d.name
+                                ),
+                            )
+                            .label("a reference type")
+                            .help("key the dictionary by a value that identifies it (`id`)")
+                            .spec("48-protocols"),
+                        );
+                        return;
+                    }
+                    let parts: Vec<Ty> = match &d.kind {
+                        DefKind::Struct(fields) => fields.iter().map(|f| f.ty.clone()).collect(),
+                        DefKind::Enum(variants) => {
+                            variants.iter().flat_map(|v| v.payload.iter().map(|(_, t)| t.clone())).collect()
+                        }
+                        DefKind::Protocol(_) => Vec::new(),
+                    };
+                    for part in parts {
+                        if let Err(inner) = self.hashable(&part) {
+                            let shown = self.show(&inner);
+                            missing(self, format!("`hash(into:)`: {shown} is not `Hashable`"));
+                            return;
+                        }
+                    }
                 }
                 return;
             }

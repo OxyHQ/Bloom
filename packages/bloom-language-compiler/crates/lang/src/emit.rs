@@ -588,7 +588,20 @@ fn helper_text(name: &str) -> &'static str {
         // Swift's mutating members, on an array or a record nothing else holds (`crate::cow`):
         // each changes it in place and gives the member's result; an index out of range traps.
         "mutated" => {
-            "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+            "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+        }
+        // Swift's `Dictionary<K, V>` (`[K: V]`, a `Map` or a `KeyedMap`): a copy of the same class.
+        "mapCopy" => {
+            "function $mapCopy<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {\n  return new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n}"
+        }
+        "mapWith" => {
+            "function $mapWith<K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> {\n  const copy = new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n  copy.set(key, value);\n  return copy;\n}"
+        }
+        "mapRemove" => {
+            "function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {\n  const value = map.get(key);\n  map.delete(key);\n  return value;\n}"
+        }
+        "mapUpdate" => {
+            "function $mapUpdate<K, V>(map: Map<K, V>, value: V, key: K): V | undefined {\n  const old = map.get(key);\n  map.set(key, value);\n  return old;\n}"
         }
         "appendAll" => {
             "function $appendAll<T>(items: T[], more: readonly T[]): void {\n  for (const item of more) items.push(item);\n}"
@@ -672,7 +685,10 @@ fn helper_text(name: &str) -> &'static str {
             "function $mapDeleting<K, V>(map: ReadonlyMap<K, V>, key: K): ReadonlyMap<K, V> {\n  const copy = new Map(map);\n  copy.delete(key);\n  return copy;\n}"
         }
         "setDeleting" => {
-            "function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new Set(set);\n  copy.delete(value);\n  return copy;\n}"
+            "function $setDeleting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n  copy.delete(value);\n  return copy;\n}"
+        }
+        "setInserting" => {
+            "function $setInserting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {\n  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n  copy.add(value);\n  return copy;\n}"
         }
         "without" => {
             "function $without<V>(map: Readonly<Record<string, V>>, key: string): Readonly<Record<string, V>> {\n  const { [key]: _, ...rest } = map;\n  return rest;\n}"
@@ -893,6 +909,7 @@ impl<'a> Emitter<'a> {
         match ty {
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
+            Ty::Dict(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
             other => self.ts_type(other),
         }
     }
@@ -913,7 +930,9 @@ impl<'a> Emitter<'a> {
             Ty::Date => "Date".into(),
             Ty::List(t) => format!("readonly {}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Readonly<Record<string, {}>>", self.ts_type(v)),
-            Ty::JsMap(k, v) => format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v)),
+            Ty::JsMap(k, v) | Ty::Dict(k, v) => {
+                format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v))
+            }
             Ty::Set(t) => format!("ReadonlySet<{}>", self.ts_type(t)),
             Ty::Tuple(items) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
@@ -2242,6 +2261,8 @@ impl<'a> Emitter<'a> {
                     Field(String),
                     /// An element: its index (or key), and whether it is a dictionary's.
                     Index(String, bool),
+                    /// A `[K: V]`'s value by its key: a `Map`'s `get`/`set`.
+                    Key(String),
                 }
                 let mut parts = Vec::new();
                 let mut target = &a.target;
@@ -2259,13 +2280,35 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 parts.reverse();
+                // The type at each segment, from the root's: what tells a `[K: V]`'s key.
+                let mut at_ty = self.ck.locals[local].ty.clone();
                 let segs: Vec<Seg> = parts
                     .into_iter()
                     .map(|(index, field)| match (index, field) {
                         (Some(index), _) => {
-                            Seg::Index(self.path_or_temp(index), self.ck.map_writes.contains(&index.id))
+                            let dict = matches!(at_ty, Ty::Dict(..));
+                            at_ty = match std::mem::replace(&mut at_ty, Ty::Unknown) {
+                                Ty::List(t) | Ty::Map(t) | Ty::Dict(_, t) => *t,
+                                _ => Ty::Unknown,
+                            };
+                            let key = self.path_or_temp(index);
+                            if dict {
+                                Seg::Key(key)
+                            } else {
+                                Seg::Index(key, self.ck.map_writes.contains(&index.id))
+                            }
                         }
-                        (_, Some(field)) => Seg::Field(field),
+                        (_, Some(field)) => {
+                            at_ty = match &at_ty {
+                                Ty::Adt(def, args) => self.ck.defs[*def]
+                                    .fields()
+                                    .iter()
+                                    .find(|f| f.name == field)
+                                    .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
+                                _ => Ty::Unknown,
+                            };
+                            Seg::Field(field)
+                        }
                         _ => unreachable!(),
                     })
                     .collect();
@@ -2274,6 +2317,7 @@ impl<'a> Emitter<'a> {
                     Seg::Field(f) => member_path(base, f),
                     // The element is there (Swift traps when it is not): TS reads it non-null.
                     Seg::Index(i, _) => format!("{base}[{i}]!"),
+                    Seg::Key(k) => format!("{base}.get({k})!"),
                 };
                 let mut current = root.clone();
                 for seg in &segs {
@@ -2284,10 +2328,10 @@ impl<'a> Emitter<'a> {
                 // rebuilt.
                 let in_place = model.is_none()
                     && self.cow.owned.contains(&local)
-                    && matches!(segs.first(), Some(Seg::Index(..)));
+                    && matches!(segs.first(), Some(Seg::Index(..) | Seg::Key(_)));
                 // An owned class field's element (`self.cache[k] = v`): written in place too.
                 let field_in_place = model == Some(false)
-                    && matches!(segs.get(1), Some(Seg::Index(..)))
+                    && matches!(segs.get(1), Some(Seg::Index(..) | Seg::Key(_)))
                     && matches!(&segs[0], Seg::Field(f) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
@@ -2296,10 +2340,21 @@ impl<'a> Emitter<'a> {
                     None if in_place => (path(&root, &segs[0]), &segs[1..]),
                     None => (root.clone(), &segs[..]),
                 };
+                // Written in place: the element (`xs[i] = …`), or a dictionary's key through its
+                // `set` (`table.set(k, …)`).
+                let mut set_key: Option<String> = None;
                 let written = match (&segs[0], segs.get(1)) {
                     (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
+                    (Seg::Key(k), _) if in_place => {
+                        set_key = Some(format!("{root}.set({k}, "));
+                        String::new()
+                    }
                     (Seg::Field(_), Some(Seg::Index(i, _))) if field_in_place => {
                         format!("{}[{i}]", path(&root, &segs[0]))
+                    }
+                    (Seg::Field(_), Some(Seg::Key(k))) if field_in_place => {
+                        set_key = Some(format!("{}.set({k}, ", path(&root, &segs[0])));
+                        String::new()
                     }
                     _ => base.clone(),
                 };
@@ -2328,12 +2383,23 @@ impl<'a> Emitter<'a> {
                             out.f(built).s(")");
                             out
                         }
+                        Seg::Key(k) => {
+                            self.helpers.insert("mapWith");
+                            let mut out = Frag::of(format!("$mapWith({at}, {k}, "));
+                            out.f(built).s(")");
+                            out
+                        }
                     };
                 }
                 let mut line = match (model, raw) {
                     (Some(_), false) => {
                         let Seg::Field(field) = &segs[0] else { unreachable!("a model's field") };
                         let mut line = Frag::at(span, format!("{root}.$set({}, ", string_literal(field)));
+                        line.f(built).s(")");
+                        line
+                    }
+                    _ if set_key.is_some() => {
+                        let mut line = Frag::at(span, set_key.clone().unwrap_or_default());
                         line.f(built).s(")");
                         line
                     }
@@ -2912,6 +2978,10 @@ impl<'a> Emitter<'a> {
         if self.cow.copies.contains(&expr.id) {
             out = match self.ck.types.get(&expr.id) {
                 Some(Ty::Map(_)) => out.wrap("({ ...", " })"),
+                Some(Ty::Dict(..)) => {
+                    self.helpers.insert("mapCopy");
+                    out.wrap("$mapCopy(", ")")
+                }
                 _ => out.wrap("[...", "]"),
             };
         }
@@ -3208,6 +3278,26 @@ impl<'a> Emitter<'a> {
                     }
                 }
             },
+            // `[1: "a"]`, `[p: 2]`: a `Map` (a `KeyedMap` for a key hashed by value).
+            ExprKind::Map(entries) if matches!(self.ck.types.get(&expr.id), Some(Ty::Dict(..))) => {
+                let Some(Ty::Dict(key, value)) = self.ck.types.get(&expr.id).cloned() else { unreachable!() };
+                let class = self.map_class(&key);
+                let mut out =
+                    Frag::of(format!("new {class}<{}, {}>(", self.ts_type(&key), self.ts_type(&value)));
+                if !entries.is_empty() {
+                    let entries: Vec<Frag> = entries
+                        .iter()
+                        .map(|(k, v)| {
+                            let mut entry = Frag::of("[");
+                            entry.f(self.expr(k)).s(", ").f(self.expr(v)).s("]");
+                            entry
+                        })
+                        .collect();
+                    out.f(Frag::join(entries, ", ").wrap("[", "]"));
+                }
+                out.s(")");
+                out
+            }
             ExprKind::Map(entries) => {
                 let entries: Vec<Frag> = entries
                     .iter()
@@ -3360,6 +3450,13 @@ impl<'a> Emitter<'a> {
             ExprKind::KeyPathIndex(object, key) => {
                 let mut out = self.operand(object);
                 out.s("[").f(self.expr(key)).s("]");
+                out
+            }
+            // `table[k]` of a `[K: V]`: the `Map`'s value, or `undefined`.
+            ExprKind::Index(object, index) if matches!(self.ck.types.get(&object.id), Some(Ty::Dict(..))) => {
+                let mut out = self.operand(object);
+                out.s(if self.guarded.contains(&object.id) { "?.get(" } else { ".get(" });
+                out.f(self.expr(index)).s(")");
                 out
             }
             ExprKind::Index(object, index) => {
@@ -3793,9 +3890,11 @@ impl<'a> Emitter<'a> {
                 (Recv::Map, "keys") => object.wrap("Object.keys(", ")"),
                 (Recv::Map, "values") => object.wrap("Object.values(", ")"),
                 (Recv::Map, "entries") => object.wrap("Object.entries(", ")"),
-                (Recv::JsMap | Recv::Set, "count") => suffix(object, "size"),
-                (Recv::JsMap | Recv::Set, "isEmpty") => suffix(object, "size").wrap("(", " === 0)"),
-                (Recv::JsMap | Recv::Set, "keys" | "values" | "entries") => {
+                (Recv::JsMap | Recv::Set | Recv::Dict, "count") => suffix(object, "size"),
+                (Recv::JsMap | Recv::Set | Recv::Dict, "isEmpty") => {
+                    suffix(object, "size").wrap("(", " === 0)")
+                }
+                (Recv::JsMap | Recv::Set | Recv::Dict, "keys" | "values" | "entries") => {
                     object.wrap("[...", &format!(".{prop}()]"))
                 }
                 (Recv::Result, _) => suffix(object, "ok"),
@@ -4233,8 +4332,15 @@ impl<'a> Emitter<'a> {
                 Frag::of(temp)
             })
             .collect();
+        if recv == Recv::Dict {
+            self.helpers.insert("mapCopy");
+        }
         let copy = |place: Frag| -> Frag {
-            if recv == Recv::Map { place.wrap("{ ...", " }") } else { place.wrap("[...", "]") }
+            match recv {
+                Recv::Map => place.wrap("{ ...", " }"),
+                Recv::Dict => place.wrap("$mapCopy(", ")"),
+                _ => place.wrap("[...", "]"),
+            }
         };
         let result = if unit {
             None
@@ -4264,6 +4370,35 @@ impl<'a> Emitter<'a> {
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
     }
 
+    /// The class of a `[K: V]` (and of a `Set<K>`): a JS `Map`/`Set` for a key JS compares as
+    /// Bloom does (an `Int`, a `Bool`, a fieldless enum's string, a TS value), else the runtime's
+    /// `KeyedMap`/`KeyedSet`, which hashes the key by value (`hashKey`).
+    fn keyed(&self, key: &Ty) -> bool {
+        match key {
+            Ty::Int | Ty::Bool | Ty::Str | Ty::Strings(_) | Ty::Foreign(_) => false,
+            Ty::Adt(def, _) => !(self.ck.defs[*def].is_fieldless() || self.ck.defs[*def].class.is_some()),
+            _ => true,
+        }
+    }
+
+    fn map_class(&mut self, key: &Ty) -> &'static str {
+        if self.keyed(key) {
+            self.import_text("KeyedMap as $KeyedMap");
+            "$KeyedMap"
+        } else {
+            "Map"
+        }
+    }
+
+    fn set_class(&mut self, element: &Ty) -> &'static str {
+        if self.keyed(element) {
+            self.import_text("KeyedSet as $KeyedSet");
+            "$KeyedSet"
+        } else {
+            "Set"
+        }
+    }
+
     /// Whether `place` is an owned class field (`crate::cow`): `self.cache`.
     fn owned_field(&self, place: &Expr) -> bool {
         let ExprKind::Field(object, name) = &place.kind else { return false };
@@ -4287,6 +4422,16 @@ impl<'a> Emitter<'a> {
             (Recv::List, "append") => method("push", place, args),
             (Recv::List, "popLast") => method("pop", place, args),
             (Recv::List, "reverse") => method("reverse", place, args),
+            (Recv::Dict, "removeAll") => method("clear", place, args),
+            (Recv::Dict, "removeValue" | "updateValue") => {
+                let helper = if name == "removeValue" { "mapRemove" } else { "mapUpdate" };
+                self.helpers.insert(helper);
+                let mut values = vec![place];
+                values.extend(args);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(Frag::join(values, ", ")).s(")");
+                out
+            }
             (_, name) => {
                 let helper = match (recv, name) {
                     (Recv::List, "appendContentsOf") => "appendAll",
@@ -4610,7 +4755,10 @@ impl<'a> Emitter<'a> {
             CallRes::Collection(ty) => {
                 let types = match &ty {
                     Ty::JsMap(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
-                    Ty::Set(t) => format!("Set<{}>", self.ts_type(t)),
+                    Ty::Set(t) => {
+                        let class = self.set_class(t);
+                        format!("{class}<{}>", self.ts_type(t))
+                    }
                     _ => "Map".into(),
                 };
                 let mut out = Frag::at(call.callee.span, format!("new {types}("));
@@ -5407,10 +5555,11 @@ impl<'a> Emitter<'a> {
                 out.s(".set").f(Frag::join(args, ", ").wrap("(", ")"));
                 out
             }
+            // A copy of the same class (a `KeyedSet` stays one).
             (Recv::Set, "inserting") => {
-                let mut out = object.wrap("new Set(", ")");
-                out.s(".add").f(Frag::join(args, ", ").wrap("(", ")"));
-                out
+                let mut values = vec![object];
+                values.extend(args);
+                helper(self, "setInserting", values)
             }
             (Recv::JsMap | Recv::Set, _) => {
                 let mut values = vec![object];
@@ -5510,7 +5659,7 @@ impl<'a> Emitter<'a> {
                     };
                     if matches!(iter_ty, Ty::Map(_)) {
                         iter = iter.wrap("Object.entries(", ")");
-                    } else if matches!(iter_ty, Ty::JsMap(..) | Ty::Set(_)) {
+                    } else if matches!(iter_ty, Ty::JsMap(..) | Ty::Set(_) | Ty::Dict(..)) {
                         // A builder `for` maps over an array.
                         iter = iter.wrap("[...", "]");
                     }
@@ -5680,14 +5829,20 @@ impl Emitter<'_> {
         // `[:]`, `[]`: typed as what it is compared with, not TS's `{}` (which nothing indexes).
         let empty = matches!(&expr.kind, ExprKind::Map(e) if e.is_empty())
             || matches!(&expr.kind, ExprKind::List(e) if e.is_empty());
-        let annotation = if empty {
-            let ty = self.expr_ty(expr);
-            format!(": {}", self.ts_type(&ty))
-        } else {
-            String::new()
-        };
+        // A payload enum's case (`.dot`): typed as the enum, not its literal (which TS narrows
+        // to `never` where the comparison tests `.tag`).
+        let case = matches!(
+            self.ck.types.get(&expr.id),
+            Some(Ty::Adt(def, _)) if matches!(self.ck.defs[*def].kind, DefKind::Enum(_)) && !self.ck.defs[*def].is_fieldless()
+        );
+        let ty = self.expr_ty(expr);
+        let annotation = if empty { format!(": {}", self.ts_type(&ty)) } else { String::new() };
         let mut line = Frag::at(expr.span, format!("const {name}{annotation} = "));
-        line.f(value).s(";");
+        line.f(value);
+        if case {
+            line.s(&format!(" as {}", self.ts_type(&ty)));
+        }
+        line.s(";");
         self.push_stmt(line);
         name
     }
@@ -5810,6 +5965,13 @@ impl Emitter<'_> {
                 format!(
                     "Object.keys({a}).length === Object.keys({b}).length && Object.entries({a}).every(([{k}, {x}]) => {k} in {b} && {inner})"
                 )
+            }
+            // Swift's `Dictionary ==`: the same keys (as each map finds them), each with an equal value.
+            Ty::Dict(_, value) => {
+                let (x, k) = (format!("$x{}", self.eq_vars), format!("$k{}", self.eq_vars));
+                self.eq_vars += 1;
+                let inner = self.equal(&x, &format!("{b}.get({k})!"), value, seen);
+                format!("{a}.size === {b}.size && [...{a}].every(([{k}, {x}]) => {b}.has({k}) && {inner})")
             }
             Ty::Result(ok, err) => {
                 let ok = self.equal(&format!("{a}.value"), &format!("{b}.value"), ok, seen);

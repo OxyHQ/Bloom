@@ -3933,6 +3933,19 @@ impl Checker<'_> {
                     _ => return None,
                 }
             }
+            Ty::Dict(key, value) => {
+                let (k, v) = ((**key).clone(), (**value).clone());
+                match (name.name.as_str(), labels.as_slice(), trailing) {
+                    ("removeValue", [Some("forKey")], false) => {
+                        (Recv::Dict, "removeValue", vec![k], Ty::Option(Box::new(v)))
+                    }
+                    ("updateValue", [None, Some("forKey")], false) => {
+                        (Recv::Dict, "updateValue", vec![v.clone(), k], Ty::Option(Box::new(v)))
+                    }
+                    ("removeAll", [], false) => (Recv::Dict, "removeAll", vec![], Ty::Unit),
+                    _ => return None,
+                }
+            }
             _ => return None,
         };
         // `xs.sort()`: a `Comparable` element's natural order, as `sorted()`'s.
