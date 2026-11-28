@@ -3,7 +3,8 @@
 //! | TS (react-i18next) | Bloom 2.0 |
 //! |---|---|
 //! | `const { t } = useTranslation()` | (gone: localization is the standard library's) |
-//! | `t("feed.empty")`, `t("k", { defaultValue: "…" })` | `String(localized: "feed.empty")` (the catalog holds the text) |
+//! | `t("feed.empty")` | `String(localized: "feed.empty")` (the catalog holds the text) |
+//! | `t("k", { defaultValue: "…" })`, `t("k", "…")` | `String(localized: "k", defaultValue: "…")` (Swift's: the catalog's, else the default, else the key) |
 //! | `t("k", { count: n })` | `String(localized: "k", count: n)` |
 //! | `t("k", { name: x })` | `String(localized: "k", args: ["name": "\(x)"])` |
 //!
@@ -71,8 +72,10 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
         for option in options {
             match (&option.label, &option.value.kind) {
                 (Some(label), _) => fields.push((label.name.as_str(), &option.value)),
-                // `t("k", "Default")`: i18next's default text, which the catalog holds.
-                (None, ExprKind::Str { .. }) if !option.spread => {}
+                // `t("k", "Default")`: i18next's default text.
+                (None, ExprKind::Str { .. }) if !option.spread => {
+                    fields.push(("defaultValue", &option.value))
+                }
                 (None, ExprKind::Record(entries)) if !option.spread => {
                     for entry in entries {
                         match entry {
@@ -86,15 +89,26 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
         }
         let mut out = format!("String(localized: {}", slice(key.value.span));
         let mut args = Vec::new();
+        let mut default = None;
         for (name, value) in fields {
             match name {
-                "defaultValue" => {}
+                // Kept as TS wrote it (a test's i18next mock shows it); i18next's `{{name}}` is `{name}`.
+                "defaultValue" => {
+                    if let ExprKind::Str { .. } = &value.kind
+                        && default_value_supported()
+                    {
+                        default = Some(slice(value.span).replace("{{", "{").replace("}}", "}"));
+                    }
+                }
                 "count" => out.push_str(&format!(", count: {}", slice(value.span))),
                 _ => args.push(format!("\"{name}\": \"\\({})\"", slice(value.span))),
             }
         }
         if !args.is_empty() {
             out.push_str(&format!(", args: [{}]", args.join(", ")));
+        }
+        if let Some(default) = default {
+            out.push_str(&format!(", defaultValue: {default}"));
         }
         out.push(')');
         edits.insert(e.span.start as usize, (e.span.end as usize, out));
@@ -136,4 +150,18 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
             + "\n";
     }
     Some(out)
+}
+
+/// Whether this stdlib's `String.localized` takes a `defaultValue:` (Swift's
+/// `String(localized:defaultValue:)`); before it, the default is dropped (the catalog holds it).
+fn default_value_supported() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        bloom_lang::stdlib::SOURCES.iter().any(|(name, text)| {
+            *name == "Localization.bloom"
+                && text.split("public static func localized(").nth(1).is_some_and(|sig| {
+                    sig.split(") -> String").next().is_some_and(|params| params.contains("defaultValue:"))
+                })
+        })
+    })
 }

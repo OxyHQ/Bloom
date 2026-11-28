@@ -2670,6 +2670,14 @@ impl Tr<'_> {
         };
         self.scope = saved;
         self.loop_return = loop_return;
+        // `({ pageParam }) => f(pageParam)`: the destructuring `let`s come first, so the value the
+        // arrow gave is returned (a closure returns its expression only when it is alone).
+        let body = match arrow.get_expression() {
+            Some(e) if !prelude.is_empty() && !self.is_view(e) && returns_its_expression(&body) => {
+                format!("return {body}")
+            }
+            _ => body,
+        };
         let body = if prelude.is_empty() { body } else { format!("{}\n{body}", prelude.join("\n")) };
         match params {
             params if !params.is_empty() => format!("{{ {params} in\n{body}\n}}"),
@@ -2758,6 +2766,17 @@ impl Tr<'_> {
         let name = self.bind(&id.name, id.span);
         format!("..{name}: {ty}")
     }
+}
+
+/// Whether an expression-bodied arrow's lowered text is one expression (`f(x)`, `a ? b : c`), which
+/// `return` can give, rather than the statements a statement form became (`if c { … }`, `task { … }`).
+fn returns_its_expression(body: &str) -> bool {
+    let first = body.split(|c: char| !(c.is_alphanumeric() || c == '_')).next().unwrap_or_default();
+    !body.trim().is_empty()
+        && !body.contains('\n')
+        && !["if", "let", "var", "task", "for", "while", "switch", "match", "do", "guard", "return", "throw"]
+            .contains(&first)
+        && !body.contains(" = ")
 }
 
 /// Whether a list of statements returns UI from every `return` with a value.
