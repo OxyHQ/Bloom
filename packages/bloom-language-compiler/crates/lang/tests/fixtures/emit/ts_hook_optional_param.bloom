@@ -1,0 +1,10 @@
+// A TS hook's inferred result keeps its optional parameter's `undefined`: `onPress ?? (href ?
+// f : undefined)` is `(() -> Unit)?`, so the guard on it stays (Mention's SuggestedProfileCard).
+import { useOptionalPress } from "@/hooks/optional-press"
+
+public struct Tile: View {
+  let onPress: (() -> Unit)? = none
+  let { press } = useOptionalPress(onPress)
+
+  var body: some View { Text(press ? "link" : "inert") }
+}
