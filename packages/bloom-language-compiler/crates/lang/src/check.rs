@@ -7840,6 +7840,19 @@ impl<'o> Checker<'o> {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
                 Ty::Result(t, Box::new(Ty::JsError))
             }
+            // An optional TS promise: TS's `void | Promise<void>` (a callback that may finish
+            // later) or `Promise<T> | undefined`. JS awaits either, so the call is awaited and
+            // a rejection reaches the `catch`; the result is `T?` (`Unit` for `void`).
+            Ty::Option(inner) if matches!(self.resolve(&inner), Ty::Promise(_)) => {
+                let Ty::Promise(t) = self.resolve(&inner) else { unreachable!() };
+                self.out.awaits.insert(expr.id, AwaitRes::Ts);
+                let value = match self.resolve(&t) {
+                    Ty::Unit => Ty::Unit,
+                    Ty::Option(t) => Ty::Option(t),
+                    t => Ty::Option(Box::new(t)),
+                };
+                Ty::Result(Box::new(value), Box::new(Ty::JsError))
+            }
             Ty::Foreign(text) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
                 Ty::Result(Box::new(foreign_of(&text, |t| format!("Awaited<{t}>"))), Box::new(Ty::JsError))
