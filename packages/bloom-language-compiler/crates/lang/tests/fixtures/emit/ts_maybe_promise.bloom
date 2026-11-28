@@ -1,0 +1,13 @@
+// A TS function returning `void | Promise<void>` (or `Promise<T> | undefined`) is awaited as JS
+// awaits it: the call is waited for, and a rejection reaches the `catch`.
+import { type Load, maybeName } from "@/navigation/loads"
+
+public func open(_ onLoad: Load, _ id: String) async -> String {
+  do {
+    try await onLoad(id)
+    let name = try await maybeName(id)
+    return name ?? "none"
+  } catch {
+    return "failed"
+  }
+}
