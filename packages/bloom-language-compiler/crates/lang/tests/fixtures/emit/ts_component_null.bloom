@@ -1,0 +1,7 @@
+// A TS component that draws nothing (expo-router's `Redirect(props): null`) is drawn as an
+// element, never called: its hooks are its own render's (Mention's mention.bloom).
+import { Redirect } from "@/navigation/redirect"
+
+public struct ZzGo: View {
+  var body: some View { Redirect(href: "/x") }
+}
