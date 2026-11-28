@@ -653,7 +653,8 @@ export default grammar({
     guard_statement: ($) =>
       seq(
         'guard',
-        field('condition', choice($._expression, $.optional_binding)),
+        // Swift's condition list: `guard let a = x, let b = a.y, b > 0 else { … }`.
+        commaSep1(field('condition', choice($._expression, $.optional_binding))),
         'else',
         field('body', $.block),
       ),
@@ -807,9 +808,12 @@ export default grammar({
       prec.right(
         seq(
           'if',
-          field(
-            'condition',
-            choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+          // Swift's condition list: `if let a = x, let b = a.y, b > 0 { … }`.
+          commaSep1(
+            field(
+              'condition',
+              choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+            ),
           ),
           field('consequence', $.block),
           optional(seq('else', field('alternative', choice($.if_expression, $.block)))),

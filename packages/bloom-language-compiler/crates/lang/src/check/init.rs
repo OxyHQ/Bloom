@@ -161,8 +161,11 @@ impl Flow {
     }
 
     fn cond(&mut self, cond: &Cond, set: &Set) {
-        match cond {
-            Cond::Expr(e) | Cond::Let(_, e) => self.reads(e, set),
+        for clause in cond.clauses() {
+            match clause {
+                Cond::Expr(e) | Cond::Let(_, e) => self.reads(e, set),
+                Cond::List(_) => {}
+            }
         }
     }
 

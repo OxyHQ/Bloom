@@ -918,11 +918,14 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             walk_block(&fs.body, f);
         }
         StmtKind::Guard(g) => {
-            match &g.cond {
-                Cond::Expr(e) => walk_expr(e, f),
-                Cond::Let(p, e) => {
-                    walk_pattern(p, f);
-                    walk_expr(e, f);
+            for clause in g.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
                 }
             }
             walk_block(&g.otherwise, f);
@@ -1052,11 +1055,14 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
 }
 
 fn walk_if<'a>(i: &'a IfExpr, f: &mut dyn FnMut(Node<'a>)) {
-    match &i.cond {
-        Cond::Expr(e) => walk_expr(e, f),
-        Cond::Let(p, e) => {
-            walk_pattern(p, f);
-            walk_expr(e, f);
+    for clause in i.cond.clauses() {
+        match clause {
+            Cond::Expr(e) => walk_expr(e, f),
+            Cond::Let(p, e) => {
+                walk_pattern(p, f);
+                walk_expr(e, f);
+            }
+            Cond::List(_) => {}
         }
     }
     walk_block(&i.then, f);

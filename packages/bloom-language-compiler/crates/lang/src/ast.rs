@@ -985,6 +985,27 @@ pub enum Cond {
     Expr(Box<Expr>),
     /// `let pattern = value`
     Let(Pattern, Box<Expr>),
+    /// `let a = x, let b = a.y, b > 0` (Swift's condition list): each clause holds in turn, and
+    /// each one's bindings are in scope for the clauses after it and the block. Two or more
+    /// clauses, none of them a list.
+    List(Vec<Cond>),
+}
+
+impl Cond {
+    /// Its clauses in order: itself, or a list's (`Cond::List`).
+    pub fn clauses(&self) -> &[Cond] {
+        match self {
+            Cond::List(clauses) => clauses,
+            _ => std::slice::from_ref(self),
+        }
+    }
+
+    pub fn clauses_mut(&mut self) -> &mut [Cond] {
+        match self {
+            Cond::List(clauses) => clauses,
+            _ => std::slice::from_mut(self),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]

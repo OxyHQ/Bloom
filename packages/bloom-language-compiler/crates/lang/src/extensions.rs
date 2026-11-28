@@ -1060,11 +1060,14 @@ fn walk_block(block: &mut Block, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn Fn
 }
 
 fn walk_cond(cond: &mut Cond, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
-    match cond {
-        Cond::Expr(e) => walk_expr(e, f, bind),
-        Cond::Let(pattern, e) => {
-            names(pattern, bind);
-            walk_expr(e, f, bind);
+    for clause in cond.clauses_mut() {
+        match clause {
+            Cond::Expr(e) => walk_expr(e, f, bind),
+            Cond::Let(pattern, e) => {
+                names(pattern, bind);
+                walk_expr(e, f, bind);
+            }
+            Cond::List(_) => {}
         }
     }
 }

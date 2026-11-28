@@ -1,0 +1,6 @@
+export interface User {
+  readonly name: string | undefined;
+  readonly age: number;
+}
+export declare function greet(user: User | undefined | null, id: string): string;
+export declare function first(ids: readonly string[]): number;

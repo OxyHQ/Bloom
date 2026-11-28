@@ -499,11 +499,14 @@ impl Qualify<'_> {
     }
 
     fn cond(&mut self, cond: &mut Cond) {
-        match cond {
-            Cond::Expr(e) => self.expr(e),
-            Cond::Let(p, e) => {
-                self.pattern(p);
-                self.expr(e);
+        for clause in cond.clauses_mut() {
+            match clause {
+                Cond::Expr(e) => self.expr(e),
+                Cond::Let(p, e) => {
+                    self.pattern(p);
+                    self.expr(e);
+                }
+                Cond::List(_) => {}
             }
         }
     }
