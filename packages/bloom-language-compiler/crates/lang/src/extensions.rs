@@ -65,7 +65,10 @@ pub fn demangle(name: &str) -> Option<(&str, &str, bool)> {
 }
 
 fn named(name: &str, args: Vec<TypeExpr>, span: Span) -> TypeExpr {
-    TypeExpr { kind: TypeKind::Named { name: Ident { name: name.into(), span }, args }, span }
+    TypeExpr {
+        kind: TypeKind::Named { name: Ident { name: name.into(), span }, args, split: Vec::new() },
+        span,
+    }
 }
 
 /// `self`'s type, and the type parameters it brings.
@@ -107,7 +110,7 @@ fn self_type(name: &Ident, written: &[Ident], local: Option<&[Ident]>) -> (TypeE
 /// `Self` in `ty`, as the extended type.
 fn replace_self(ty: &mut TypeExpr, with: &TypeExpr) {
     match &mut ty.kind {
-        TypeKind::Named { name, args } => {
+        TypeKind::Named { name, args, .. } => {
             if name.name == "Self" && args.is_empty() {
                 *ty = with.clone();
                 return;
@@ -928,7 +931,10 @@ fn all_cases(e: &EnumDecl, item: &Item, ids: &mut Ids, out: &mut Vec<Item>) {
             Expr { id: ids.next(), kind: ExprKind::Field(Box::new(ty), v.name.clone()), span: v.name.span }
         })
         .collect();
-    let element = TypeExpr { kind: TypeKind::Named { name: e.name.clone(), args: Vec::new() }, span };
+    let element = TypeExpr {
+        kind: TypeKind::Named { name: e.name.clone(), args: Vec::new(), split: Vec::new() },
+        span,
+    };
     out.push(Item {
         visibility: item.visibility,
         modifiers: Modifiers::default(),

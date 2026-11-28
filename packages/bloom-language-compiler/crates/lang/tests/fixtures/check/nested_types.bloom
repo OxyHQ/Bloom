@@ -2,8 +2,14 @@
 public struct Box<T> {
   public let value: T
 
-  public struct Tag {
-    public let name: String
+  // A nested type sees its owner's `T`: its own parameters are named apart.
+  public struct Pair<T> {
+    public let first: T
+  }
+
+  // Swift's rule: a protocol is not nested in a generic type.
+  public protocol Tagged {
+    var tag: String { get }
   }
 }
 

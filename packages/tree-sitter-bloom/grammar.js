@@ -938,13 +938,20 @@ export default grammar({
     /** `Named & Counted`: a value of a type conforming to both. */
     composition_type: ($) => prec.left(-1, seq($._type, '&', $._type)),
 
-    /** `Post`, `Result<T, E>`, a nested type's path `Locale.HourCycle`. */
+    /** `Post`, `Result<T, E>`, a nested type's path `Locale.HourCycle`, and one nested in a
+     * generic type with its owner's arguments, `Paged<Int>.Page`. */
     user_type: ($) =>
       prec.right(
         seq(
           field('name', $._type_name),
-          repeat(seq(token.immediate('.'), field('name', $._type_name))),
           optional(field('arguments', $.type_arguments)),
+          repeat(
+            seq(
+              token.immediate('.'),
+              field('name', $._type_name),
+              optional(field('arguments', $.type_arguments)),
+            ),
+          ),
         ),
       ),
 

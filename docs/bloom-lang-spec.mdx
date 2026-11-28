@@ -142,11 +142,12 @@ while         = "while" expr_no_trailing block ;
 for           = "for" pattern "in" expr_no_trailing block ;
 
 type          = base_type [ "?" ] ;
-base_type     = TYPE_NAME [ "<" type { "," type } ">" ]
+base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Paged<Int>.Page (4.1a) *)
               | "[" type "]"                       (* List<T> *)
               | "[" type ":" type "]"              (* Map<K, V> *)
               | "(" type "," type { "," type } ")" (* tuple *)
               | [ "async" ] "(" [ type { "," type } ] ")" "->" type ;
+type_args     = "<" type { "," type } ">" ;
 
 expr          = if_expr | match_expr | closure | binary ;
 if_expr       = "if" cond block [ "else" ( if_expr | block ) ] ;
@@ -237,8 +238,16 @@ view or `extension`, as in Swift. Outside it is named by its path, in types and 
 `extension Locale.HourCycle { … }`. Inside its parent (the parent's members, its nested types, and
 an `extension` of the parent in any file) the unqualified name is the nested type, innermost first,
 before a top-level type of that name. A nested type and a member of one name are a redeclaration
-(B0217). A type nested in a generic type is an error for now (B0106): Swift's capture of the
-parent's type parameters is a later step.
+(B0217).
+
+A type nested in a generic type captures the parent's type parameters, as in Swift. Inside
+`struct Paged<T>`, `Page` is `Paged<T>.Page` and sees `T`. Outside, it is named with the parent's
+arguments, `Paged<Int>.Page` (a call too: `Paged<Int>.Page(items: [1])`), or with none where they
+are inferred (`Paged.Page(items: [1])`). It is hoisted as `Paged.Page<T>`, the parent's parameters
+first and then its own, so `Paged<Int>.Pair<String>` is `Paged.Pair<Int, String>`. Its own
+parameters are named apart from the parent's (B0217). A protocol is not nested in a generic type
+(B0106, Swift's rule), and a type nested in an `extension` of a generic type is not supported yet
+(B0106).
 
 Each one is hoisted before checking to a type of its own named by its path (`crate::nested`): its
 members lower as any type's (`Locale.HourCycle$label`), and every backend sees an ordinary

@@ -1646,7 +1646,7 @@ impl<'o> Checker<'o> {
                 }
                 Ty::Option(Box::new(inner_ty))
             }
-            TypeKind::Named { name, args } => self.named_type(name, args, te.span),
+            TypeKind::Named { name, args, .. } => self.named_type(name, args, te.span),
         }
     }
 

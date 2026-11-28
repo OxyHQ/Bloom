@@ -1505,7 +1505,7 @@ impl<'a> Formatter<'a> {
 
     fn ty(&mut self, t: &TypeExpr) -> Doc {
         // `any P`: an existential, read as `any` applied to `P`.
-        if let TypeKind::Named { name, args } = &t.kind
+        if let TypeKind::Named { name, args, .. } = &t.kind
             && name.name == "any"
             && let [inner] = args.as_slice()
         {
@@ -1521,8 +1521,24 @@ impl<'a> Formatter<'a> {
             return concat(vec![text(word), self.ty(&inner)]);
         }
         match &t.kind {
-            TypeKind::Named { name, args } if args.is_empty() => text(name.name.clone()),
-            TypeKind::Named { name, args } => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => text(name.name.clone()),
+            // `Paged<Int>.Page`: each name of the path with the arguments written after it.
+            TypeKind::Named { name, args, split } if !split.is_empty() => {
+                let mut parts = Vec::new();
+                let mut rest = args.iter();
+                for (index, (segment, count)) in name.name.split('.').zip(split).enumerate() {
+                    if index > 0 {
+                        parts.push(text("."));
+                    }
+                    parts.push(text(segment.to_string()));
+                    if *count > 0 {
+                        let written = rest.by_ref().take(*count as usize).map(|a| self.ty(a)).collect();
+                        parts.extend([text("<"), join(written, || text(", ")), text(">")]);
+                    }
+                }
+                concat(parts)
+            }
+            TypeKind::Named { name, args, .. } => {
                 let args = args.iter().map(|a| self.ty(a)).collect();
                 concat(vec![text(name.name.clone()), text("<"), join(args, || text(", ")), text(">")])
             }

@@ -56,7 +56,9 @@ fn spread(parts: &[TypeExpr], compositions: &HashMap<String, Vec<TypeExpr>>) -> 
     let mut out = Vec::new();
     for part in parts {
         match &part.kind {
-            TypeKind::Named { name, args } if args.is_empty() && compositions.contains_key(&name.name) => {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && compositions.contains_key(&name.name) =>
+            {
                 out.extend(compositions[&name.name].iter().cloned());
             }
             _ => out.push(part.clone()),
@@ -69,7 +71,9 @@ fn expand(constraints: &mut Vec<(Ident, TypeExpr)>, compositions: &HashMap<Strin
     let mut out = Vec::with_capacity(constraints.len());
     for (param, bound) in constraints.drain(..) {
         match &bound.kind {
-            TypeKind::Named { name, args } if args.is_empty() && compositions.contains_key(&name.name) => {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && compositions.contains_key(&name.name) =>
+            {
                 for part in &compositions[&name.name] {
                     // Each protocol where the alias was named, so a diagnostic points there.
                     out.push((param.clone(), TypeExpr { kind: part.kind.clone(), span: bound.span }));
