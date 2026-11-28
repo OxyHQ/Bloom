@@ -19,3 +19,7 @@ section: Added
   (`:oxy.so-bloom-lens-engine`) instead of the engine's sources the native backend writes, so the
   engine is in the app once. A bloom-lens older than its engine project is an error that says to
   update it.
+- A keyed island no host shows (its screen popped, or under the one pushed over it) is parked;
+  past four parked, the longest parked gives up its composition and keeps its props, so a host
+  attached later composes it again. A screen's island per key (`post:<id>`) no longer keeps every
+  composition it drew.
