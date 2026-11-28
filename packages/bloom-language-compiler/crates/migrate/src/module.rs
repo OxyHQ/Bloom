@@ -3266,7 +3266,8 @@ pub fn js_options_supported() -> bool {
     })
 }
 
-/// Every read of `name` in `body` is `name.field` (not computed, not written, not handed on).
+/// Every read of `name` in `body` is `name.field` or a destructure `const { a } = name` (not
+/// computed, not written, not handed on).
 fn only_member_reads(body: &oxc_ast::ast::FunctionBody, name: &str) -> bool {
     use oxc_ast_visit::Visit;
     struct Reads<'n> {
@@ -3288,6 +3289,17 @@ fn only_member_reads(body: &oxc_ast::ast::FunctionBody, name: &str) -> bool {
                 self.members += 1;
             }
             oxc_ast_visit::walk::walk_static_member_expression(self, m);
+        }
+        // `const { a, b } = name`: the fields read by name, as `name.a` is.
+        fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
+            if let Some(Expression::Identifier(id)) = &d.init
+                && id.name == self.name
+                && let BindingPattern::ObjectPattern(p) = &d.id
+                && p.rest.is_none()
+            {
+                self.members += 1;
+            }
+            oxc_ast_visit::walk::walk_variable_declarator(self, d);
         }
         fn visit_simple_assignment_target(&mut self, t: &oxc_ast::ast::SimpleAssignmentTarget<'a>) {
             if let oxc_ast::ast::SimpleAssignmentTarget::StaticMemberExpression(m) = t
