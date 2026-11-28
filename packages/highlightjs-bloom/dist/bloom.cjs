@@ -232,11 +232,14 @@ var hljsGrammar = (() => {
       variants: [
         // `\Post.title`, `\Post.author.name`: its root is a type.
         {
-          match: [/\\/, TYPE_NAME, /(?:\.[A-Za-z_][A-Za-z0-9_]*)+/],
+          match: [/\\/, TYPE_NAME, /\.[A-Za-z_][A-Za-z0-9_]*(?:\??\.[A-Za-z_][A-Za-z0-9_]*)*/],
           scope: { 1: "operator", 2: "type", 3: "property" }
         },
-        // `\.likes`, `\.author.name`.
-        { match: [/\\/, /(?:\.[A-Za-z_][A-Za-z0-9_]*)+/], scope: { 1: "operator", 2: "property" } }
+        // `\.likes`, `\.author.name`, `\.editor?.name`.
+        {
+          match: [/\\/, /\.[A-Za-z_][A-Za-z0-9_]*(?:\??\.[A-Za-z_][A-Za-z0-9_]*)*/],
+          scope: { 1: "operator", 2: "property" }
+        }
       ]
     };
     const CLOSURE_ARGUMENT = { scope: "variable.language", match: /\$[0-9]+\b/ };

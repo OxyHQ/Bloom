@@ -1,0 +1,39 @@
+// Nested key paths (Swift's): `\.a.b.c`, writable through stored `var`s, read through optionals
+// with `?.`, and a key path where a function is expected (`map(\.title)`, SE-0249).
+public struct Author {
+  public var name: String
+  public var handle: String? = none
+}
+
+public struct Post {
+  public var title: String
+  public var author: Author
+  public var editor: Author? = none
+}
+
+public func names(_ posts: [Post]) -> [String] { posts.map(\.author.name) }
+
+public func titles(_ posts: [Post]) -> [String] { posts.map(\.title) }
+
+public func editors(_ posts: [Post]) -> [String?] { posts.map(\.editor?.name) }
+
+public func read(_ post: Post) -> String {
+  let name = post[keyPath: \.author.name]
+  let editor = post[keyPath: \Post.editor?.handle] ?? "-"
+  return "\(name) \(editor)"
+}
+
+public func get<V>(_ post: Post, _ key: KeyPath<Post, V>) -> V { post[keyPath: key] }
+
+public func rename(_ post: Post, _ key: WritableKeyPath<Post, String>, to name: String) -> Post {
+  var next = post
+  next[keyPath: key] = name
+  return next
+}
+
+public func renamed(_ post: Post) -> Post {
+  var next = post
+  next[keyPath: \.author.name] = "Ada"
+  next[keyPath: \.author.name] += "!"
+  return rename(next, \.author.name, to: get(next, \.author.name))
+}

@@ -1,0 +1,64 @@
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
+  if (typeof key === "string") return (value as Record<string, V>)[key] as V;
+  let at: unknown = value;
+  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];
+  return at as V;
+}
+function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown): S {
+  const path = typeof key === "string" ? [key] : key;
+  const set = (at: unknown, i: number): unknown => {
+    if (i === path.length) return next;
+    if (at == null) return at;
+    const k = path[i]!;
+    return { ...(at as object), [k]: set((at as Record<string, unknown>)[k], i + 1) };
+  };
+  return set(value, 0) as S;
+}
+
+export interface Author {
+  readonly name: string;
+  readonly handle?: string | undefined;
+}
+
+export interface Post {
+  readonly title: string;
+  readonly author: Author;
+  readonly editor?: Author | undefined;
+}
+
+export function names(posts: readonly Post[]): readonly string[] {
+return posts.map(($r) => $r.author.name);
+}
+
+export function titles(posts: readonly Post[]): readonly string[] {
+return posts.map(($r) => $r.title);
+}
+
+export function editors(posts: readonly Post[]): readonly (string | undefined)[] {
+return posts.map(($r) => $r.editor?.name);
+}
+
+export function read(post: Post): string {
+const name = post.author.name;
+const editor = (post.editor?.handle) ?? "-";
+return `${name} ${editor}`;
+}
+
+export function get<V>(post: Post, key: $KeyPath<Post, V>): V {
+return $keyPath<V>(post, key);
+}
+
+export function rename(post: Post, key: $KeyPath<Post, string>, name: string): Post {
+let next = post;
+next = $keyPathSet(next, key, name);
+return next;
+}
+
+export function renamed(post: Post): Post {
+let next = post;
+next = $keyPathSet(next, ["author", "name"] as const, "Ada");
+next = $keyPathSet(next, ["author", "name"] as const, $keyPath<string>(next, ["author", "name"] as const) + ("!"));
+return rename(next, ["author", "name"] as const, get(next, ["author", "name"] as const));
+}
+

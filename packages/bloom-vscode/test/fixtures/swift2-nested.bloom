@@ -23,3 +23,13 @@ public typealias Cycle = Clock.Cycle
 //               ^^^^^ entity.name.type.typealias.bloom
 
 public func twelve() -> Clock.Cycle { Clock.Cycle.twelve }
+
+public struct Owner {
+  public let clock: Clock
+  public let spare: Clock? = none
+}
+
+/// Nested key paths: through optionals, and as functions.
+public func cycles(_ owners: [Owner]) -> [Clock.Cycle?] { owners.map(\.spare?.cycle) }
+//                                                                   ^ keyword.operator.key-path.bloom
+//                                                                     ^^^^^ variable.other.property.bloom

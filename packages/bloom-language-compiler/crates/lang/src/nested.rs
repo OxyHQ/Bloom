@@ -494,7 +494,7 @@ impl Qualify<'_> {
                     *name = path;
                 }
             }
-            ExprKind::KeyPath { root, path } => {
+            ExprKind::KeyPath { root, path, chained } => {
                 if let Some(r) = root {
                     self.ident(r);
                     // `\Locale.HourCycle.x`: the root is the nested type.
@@ -503,6 +503,7 @@ impl Qualify<'_> {
                         && self.known.contains(&format!("{}.{}", r.name, next.name))
                     {
                         let next = path.remove(0);
+                        chained.remove(0);
                         r.name = format!("{}.{}", r.name, next.name);
                         r.span = r.span.to(next.span);
                     }

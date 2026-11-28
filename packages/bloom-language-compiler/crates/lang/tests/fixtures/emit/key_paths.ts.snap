@@ -2,7 +2,23 @@
 import { c as $c } from "react/compiler-runtime";
 import { Button, Text, view } from "@oxy.so/bloom-language";
 import { useState } from "react";
-type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S];
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
+function $keyPath<V>(value: unknown, key: string | readonly string[]): V {
+  if (typeof key === "string") return (value as Record<string, V>)[key] as V;
+  let at: unknown = value;
+  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];
+  return at as V;
+}
+function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown): S {
+  const path = typeof key === "string" ? [key] : key;
+  const set = (at: unknown, i: number): unknown => {
+    if (i === path.length) return next;
+    if (at == null) return at;
+    const k = path[i]!;
+    return { ...(at as object), [k]: set((at as Record<string, unknown>)[k], i + 1) };
+  };
+  return set(value, 0) as S;
+}
 
 export interface Prefs {
   readonly hideLikes: boolean;
@@ -11,12 +27,12 @@ export interface Prefs {
 }
 
 export function read(p: Prefs, key: $KeyPath<Prefs, boolean>): boolean {
-return p[key];
+return $keyPath<boolean>(p, key);
 }
 
 export function toggled(p: Prefs, key: $KeyPath<Prefs, boolean>): Prefs {
 let next = p;
-next = ({ ...next, [key]: !(p[key]) } as typeof next);
+next = $keyPathSet(next, key, !($keyPath<boolean>(p, key)));
 return next;
 }
 
@@ -36,13 +52,13 @@ export interface Counts {
 
 export function bumped(c: Counts, key: $KeyPath<Counts, number>): Counts {
 let next = c;
-next = ({ ...next, [key]: next[key] + (1) } as typeof next);
+next = $keyPathSet(next, key, $keyPath<number>(next, key) + (1));
 next = ({ ...next, ["title"]: next["title"] + ("!") } as typeof next);
 return next;
 }
 
 export function identity(c: Counts): string {
-return c["id"];
+return c.id;
 }
 
 const $view0 = Button(Text("Likes"));
@@ -54,7 +70,7 @@ const [counts, setCounts] = useState<Counts>(() => ({ likes: 0, title: "", id: "
 let flip: (key: $KeyPath<Prefs, boolean>) => void;
 if ($[0] !== prefs) {
 flip = (key: $KeyPath<Prefs, boolean>): void => {
-setPrefs((prefs) => ({ ...prefs, [key]: !(prefs[key]) } as typeof prefs));
+setPrefs((prefs) => $keyPathSet(prefs, key, !($keyPath<boolean>(prefs, key))));
 };
 $[0] = prefs;
 $[1] = flip;
@@ -64,7 +80,7 @@ flip = $[1];
 let bump: (key: $KeyPath<Counts, number>) => void;
 if ($[2] !== counts) {
 bump = (key: $KeyPath<Counts, number>): void => {
-setCounts((counts) => ({ ...counts, [key]: counts[key] + (2) } as typeof counts));
+setCounts((counts) => $keyPathSet(counts, key, $keyPath<number>(counts, key) + (2)));
 };
 $[2] = counts;
 $[3] = bump;

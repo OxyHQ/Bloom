@@ -17,3 +17,11 @@
 <span class="hljs-keyword">public</span> <span class="hljs-keyword">typealias</span> <span class="hljs-title class_">Cycle</span> <span class="hljs-operator">=</span> <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span>
 
 <span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">twelve</span>() <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span> { <span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span>.twelve }
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Owner</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> clock: <span class="hljs-type">Clock</span>
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> spare: <span class="hljs-type">Clock</span><span class="hljs-operator">?</span> <span class="hljs-operator">=</span> <span class="hljs-literal">none</span>
+}
+
+<span class="hljs-comment">/// Nested key paths: through optionals, and as functions.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">cycles</span>(_ owners: [<span class="hljs-type">Owner</span>]) <span class="hljs-operator">-&gt;</span> [<span class="hljs-type">Clock</span>.<span class="hljs-type">Cycle</span><span class="hljs-operator">?</span>] { owners.<span class="hljs-title function_ invoke__">map</span>(<span class="hljs-operator">\</span><span class="hljs-property">.spare?.cycle</span>) }

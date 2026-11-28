@@ -52,14 +52,14 @@
     attribute: { pattern: /@[A-Za-z_]\w*/, alias: 'atrule' },
     // A test macro: `#expect(…)`.
     macro: { pattern: /#[A-Za-z_]\w*/, alias: 'property' },
-    // A key path: `\.likes`, `\Post.title`, `\Post.author.name`; its root is a type.
+    // A key path: `\.likes`, `\Post.title`, `\Post.author.name`, `\.editor?.name`; its root is a type.
     'key-path': {
-      pattern: /\\(?:[A-Z]\w*)?(?:\.[A-Za-z_]\w*)+/,
+      pattern: /\\(?:[A-Z]\w*)?\.[A-Za-z_]\w*(?:\??\.[A-Za-z_]\w*)*/,
       alias: 'property',
       inside: {
         operator: /^\\/,
         'class-name': /^[A-Z]\w*/,
-        punctuation: /\./,
+        punctuation: /\??\./,
       },
     },
     'class-name': {

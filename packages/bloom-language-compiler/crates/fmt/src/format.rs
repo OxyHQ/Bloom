@@ -983,11 +983,15 @@ impl<'a> Formatter<'a> {
             ExprKind::Binding(path) => {
                 text(format!("${}", path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")))
             }
-            ExprKind::KeyPath { root, path } => text(format!(
-                "\\{}.{}",
-                root.as_ref().map_or("", |r| r.name.as_str()),
-                path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".")
-            )),
+            // `\Post.title`, `\.author?.name`.
+            ExprKind::KeyPath { root, path, chained } => {
+                let mut out = format!("\\{}", root.as_ref().map_or("", |r| r.name.as_str()));
+                for (index, segment) in path.iter().enumerate() {
+                    out.push_str(if chained.get(index).copied().unwrap_or(false) { "?." } else { "." });
+                    out.push_str(&segment.name);
+                }
+                text(out)
+            }
             ExprKind::TypeApply { name, args } => {
                 let args = args.iter().map(|a| self.ty(a)).collect();
                 concat(vec![text(name.name.clone()), text("<"), join(args, || text(", ")), text(">")])

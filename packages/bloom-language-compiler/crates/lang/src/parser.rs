@@ -3763,13 +3763,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                     _ => None,
                 };
                 let mut path = Vec::new();
+                let mut chained = Vec::new();
                 loop {
-                    if !self.at(P::Dot) || (!path.is_empty() || root.is_some()) && self.token().space_before {
+                    // `\.author.name`, `\.author?.name` (after the first segment).
+                    let optional = !path.is_empty() && self.at(P::QuestionDot);
+                    if !(self.at(P::Dot) || optional)
+                        || (!path.is_empty() || root.is_some()) && self.token().space_before
+                    {
                         break;
                     }
                     self.bump();
                     path.push(self.ident("a field (`\\.likes`)"));
-                    if !matches!(self.tok(), Tok::P(P::Dot)) {
+                    chained.push(optional);
+                    if !matches!(self.tok(), Tok::P(P::Dot | P::QuestionDot)) {
                         break;
                     }
                 }
@@ -3777,7 +3783,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     self.unexpected("`.field` after `\\` (`\\.likes`, `\\Prefs.likes`)");
                 }
                 let span = start.to(Span::new(self.prev_end(), self.prev_end()));
-                self.expr_node(ExprKind::KeyPath { root, path }, span)
+                self.expr_node(ExprKind::KeyPath { root, path, chained }, span)
             }
             // `$0`: a closure's shorthand parameter.
             Tok::P(P::Dollar)

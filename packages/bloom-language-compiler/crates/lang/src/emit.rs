@@ -25,7 +25,9 @@ pub const ROUTER: &str = "@oxy.so/bloom-language/router";
 pub const DATA: &str = "@oxy.so/bloom-data";
 
 /// `KeyPath<S, V>` in TS: the names of `S`'s fields whose type is `V`.
-const KEY_PATH: &str = "type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S];\n";
+/// A nested key path (`\\.author.name`) is its fields' names, in order.
+const KEY_PATH: &str =
+    "type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];\n";
 
 pub struct Emitted {
     pub code: String,
@@ -456,6 +458,33 @@ const RESERVED: &[&str] = &[
     "Infinity",
 ];
 
+/// A key path's chain read from `base` (`base.author?.name`).
+fn key_path_chain(base: &str, path: &[Ident], chained: &[bool]) -> String {
+    let mut out = base.to_string();
+    for (index, segment) in path.iter().enumerate() {
+        out = if chained.get(index).copied().unwrap_or(false) {
+            format!("{out}?.{}", segment.name)
+        } else if base.is_empty() && index == 0 {
+            format!(".{}", segment.name)
+        } else {
+            member_path(&out, &segment.name)
+        };
+    }
+    out
+}
+
+/// A key path's value at run time: its field's name, or a nested key path's names.
+fn key_path_names(path: &[Ident], chained: &[bool]) -> String {
+    match path {
+        [one] if !chained.first().copied().unwrap_or(false) => string_literal(&one.name),
+        [] => "undefined".into(),
+        _ => format!(
+            "[{}] as const",
+            path.iter().map(|p| string_literal(&p.name)).collect::<Vec<_>>().join(", ")
+        ),
+    }
+}
+
 fn js_name(name: &str) -> String {
     if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
@@ -589,6 +618,16 @@ fn helper_text(name: &str) -> &'static str {
         // each changes it in place and gives the member's result; an index out of range traps.
         "mutated" => {
             "function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {\n  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };\n  change(copy);\n  return copy as T;\n}"
+        }
+        // A key path's value read through its names (one, or a nested key path's), `none` past a
+        // `none` (`\\.author?.name`).
+        "keyPath" => {
+            "function $keyPath<V>(value: unknown, key: string | readonly string[]): V {\n  if (typeof key === \"string\") return (value as Record<string, V>)[key] as V;\n  let at: unknown = value;\n  for (const k of key) at = at == null ? undefined : (at as Record<string, unknown>)[k];\n  return at as V;\n}"
+        }
+        // A copy with the field a key path names set, each level it crosses rebuilt; a `none`
+        // on the way is left as it is (Swift's write through `?.`).
+        "keyPathSet" => {
+            "function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown): S {\n  const path = typeof key === \"string\" ? [key] : key;\n  const set = (at: unknown, i: number): unknown => {\n    if (i === path.length) return next;\n    if (at == null) return at;\n    const k = path[i]!;\n    return { ...(at as object), [k]: set((at as Record<string, unknown>)[k], i + 1) };\n  };\n  return set(value, 0) as S;\n}"
         }
         // Swift's `Dictionary<K, V>` (`[K: V]`, a `Map` or a `KeyedMap`): a copy of the same class.
         "mapCopy" => {
@@ -2229,13 +2268,33 @@ impl<'a> Emitter<'a> {
                 let ExprKind::KeyPathIndex(_, key) = &a.target.kind else { return };
                 let name = self.local_name(local);
                 let key_frag = self.expr(key);
+                // One field written by its name (`\\.likes`); any other key path (nested, or a
+                // value that may be one) through `$keyPathSet`, rebuilding each level it crosses.
+                let single = matches!(&key.kind, ExprKind::KeyPath { path, chained, .. } if path.len() == 1 && !chained[0]);
                 // `next[keyPath: key] += v`: the field it replaces, combined (a state's from its
                 // updater's own argument, which has the state's name).
-                let mut current = Frag::of(name.clone());
-                current.s("[").f(self.expr(key)).s("]");
+                let current = if single {
+                    let mut current = Frag::of(name.clone());
+                    current.s("[").f(self.expr(key)).s("]");
+                    current
+                } else {
+                    self.helpers.insert("keyPath");
+                    let ty = self.ck.types.get(&a.value.id).cloned().unwrap_or(Ty::Unknown);
+                    let mut current = Frag::of(format!("$keyPath<{}>({name}, ", self.ts_type(&ty)));
+                    current.f(self.expr(key)).s(")");
+                    current
+                };
                 let value = combine(current, value);
-                let mut copy = Frag::of(format!("({{ ...{name}, ["));
-                copy.f(key_frag).s("]: ").f(value).s(&format!(" }} as typeof {name})"));
+                let copy = if single {
+                    let mut copy = Frag::of(format!("({{ ...{name}, ["));
+                    copy.f(key_frag).s("]: ").f(value).s(&format!(" }} as typeof {name})"));
+                    copy
+                } else {
+                    self.helpers.insert("keyPathSet");
+                    let mut copy = Frag::of(format!("$keyPathSet({name}, "));
+                    copy.f(key_frag).s(", ").f(value).s(")");
+                    copy
+                };
                 let line = if state {
                     let setter = self.setter(local);
                     let mut line = Frag::at(span, format!("{setter}(({name}) => "));
@@ -3174,9 +3233,12 @@ impl<'a> Emitter<'a> {
                 out
             }
             ExprKind::TypeApply { .. } => Frag::of("undefined"),
-            ExprKind::KeyPath { path, .. } => {
-                Frag::of(path.first().map_or_else(|| "undefined".into(), |f| string_literal(&f.name)))
+            // `posts.map(\\.title)`: the key path as a function, `($r) => $r.title`.
+            ExprKind::KeyPath { path, chained, .. } if self.ck.key_path_fns.contains(&expr.id) => {
+                Frag::of(format!("($r) => {}", key_path_chain("$r", path, chained)))
             }
+            // A field's name; a nested key path its fields' names (`["author", "name"] as const`).
+            ExprKind::KeyPath { path, chained, .. } => Frag::of(key_path_names(path, chained)),
             ExprKind::Paren(inner) => self.expr(inner).wrap("(", ")"),
             ExprKind::Tuple(items) if items.is_empty() => Frag::of("undefined"),
             ExprKind::Tuple(items) => {
@@ -3446,17 +3508,41 @@ impl<'a> Emitter<'a> {
                     out
                 }
             }
-            // `x[keyPath: key]`: a key path is its field's name, so the field is `x[key]`.
-            ExprKind::KeyPathIndex(object, key) => {
-                let mut out = self.operand(object);
-                out.s("[").f(self.expr(key)).s("]");
-                out
-            }
+            // `x[keyPath: \\.a?.b]`: the chain itself; `x[keyPath: key]` through the names `key`
+            // holds (one, or a nested key path's).
+            ExprKind::KeyPathIndex(object, key) => match &key.kind {
+                ExprKind::KeyPath { path, chained, .. } if !self.ck.key_path_fns.contains(&key.id) => {
+                    let base = self.operand(object);
+                    let mut out = Frag::default();
+                    out.f(base);
+                    let chain = key_path_chain("", path, chained);
+                    out.s(&chain);
+                    out
+                }
+                _ => {
+                    self.helpers.insert("keyPath");
+                    let ty = self.expr_ty(expr);
+                    let mut out = Frag::of(format!("$keyPath<{}>(", self.ts_type(&ty)));
+                    out.f(self.expr(object)).s(", ").f(self.expr(key)).s(")");
+                    out
+                }
+            },
             // `table[k]` of a `[K: V]`: the `Map`'s value, or `undefined`.
             ExprKind::Index(object, index) if matches!(self.ck.types.get(&object.id), Some(Ty::Dict(..))) => {
                 let mut out = self.operand(object);
                 out.s(if self.guarded.contains(&object.id) { "?.get(" } else { ".get(" });
                 out.f(self.expr(index)).s(")");
+                out
+            }
+            // `prefs[key]` with `key` a key path of the struct: read through its names.
+            ExprKind::Index(object, index)
+                if matches!(self.ck.types.get(&index.id), Some(Ty::KeyPath(..)))
+                    && !matches!(index.kind, ExprKind::KeyPath { .. }) =>
+            {
+                self.helpers.insert("keyPath");
+                let ty = self.expr_ty(expr);
+                let mut out = Frag::of(format!("$keyPath<{}>(", self.ts_type(&ty)));
+                out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
                 out
             }
             ExprKind::Index(object, index) => {
@@ -4776,11 +4862,17 @@ impl<'a> Emitter<'a> {
                     let ExprKind::Field(object, _) = &call.callee.kind else { unreachable!() };
                     out.s("...").f(self.operand(object)).s(", ");
                 }
-                out.s("[")
-                    .f(self.expr(&call.args[0].value))
-                    .s("]: ")
-                    .f(self.expr(&call.args[1].value))
-                    .s(" }");
+                // A one-field key path's name (`Extract`: TS's `$KeyPath` admits a nested one's
+                // names too).
+                let key = self.expr(&call.args[0].value);
+                let cast = format!(" as Extract<typeof {}, string>", key.text);
+                out.s("[");
+                if is_ident(&key.text) {
+                    out.f(key).s(&cast);
+                } else {
+                    out.f(key);
+                }
+                out.s("]: ").f(self.expr(&call.args[1].value)).s(" }");
                 out
             }
             CallRes::With(def) => {

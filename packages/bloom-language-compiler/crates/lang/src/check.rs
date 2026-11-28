@@ -322,6 +322,8 @@ pub struct CheckResult {
     /// A mutating member's call ([`CallRes::Mutating`]), by the call's id: how its receiver, a
     /// place, is written back, as `assigns` says for an assignment to it.
     pub mutations: HashMap<ExprId, AssignRes>,
+    /// Key path literals used as functions (`posts.map(\.title)`): each one is `(S) -> V`.
+    pub key_path_fns: HashSet<ExprId>,
     /// `&x` passed to an `inout` parameter, by the `&x`'s id: how the place `x` is written back
     /// when the call returns, as `assigns` says for an assignment to it.
     pub inouts: HashMap<ExprId, AssignRes>,
@@ -2952,7 +2954,7 @@ impl<'o> Checker<'o> {
                 Member::State(state) => {
                     let declared = state.ty.as_ref().map(|t| self.resolve_type(t));
                     let ty = match (&state.attr, &state.value.kind) {
-                        (StateAttr::Env, ExprKind::KeyPath { root: None, path }) if path.len() == 1 => {
+                        (StateAttr::Env, ExprKind::KeyPath { root: None, path, .. }) if path.len() == 1 => {
                             self.environment_key(state, &path[0], declared.clone())
                         }
                         _ => Ty::Unknown,
@@ -4228,8 +4230,29 @@ impl<'o> Checker<'o> {
         // Swift's rule: only a `WritableKeyPath` writes; a `KeyPath` (or one of a `let`) reads.
         if let Some(Ty::KeyPath(root, value, false)) = self.out.types.get(&key.id).map(|t| self.resolve(t)) {
             let shown = self.show(&Ty::KeyPath(root.clone(), value.clone(), false));
+            // The segment that does not write: the first one that is not a struct's stored `var`.
             let field = match &key.kind {
-                ExprKind::KeyPath { path, .. } => path.first().map(|f| f.name.clone()),
+                ExprKind::KeyPath { path, .. } => {
+                    let mut at = self.resolve(&root);
+                    let mut found = path.last().map(|f| f.name.clone());
+                    for segment in path {
+                        if let Ty::Option(inner) = at {
+                            at = self.resolve(&inner);
+                        }
+                        let Ty::Adt(def, args) = &at else { break };
+                        let Some(f) =
+                            self.out.defs[*def].fields().iter().find(|f| f.name == segment.name).cloned()
+                        else {
+                            break;
+                        };
+                        if !f.mutable || self.out.defs[*def].class.is_some() {
+                            found = Some(segment.name.clone());
+                            break;
+                        }
+                        at = self.resolve(&substitute(&f.ty, args));
+                    }
+                    found
+                }
                 _ => None,
             };
             let help = match &field {
@@ -5865,8 +5888,8 @@ impl<'o> Checker<'o> {
             ExprKind::Name(name) => self.name(expr, name),
             ExprKind::ImplicitMember(name) => self.implicit_member(expr, name, expected_resolved.as_ref()),
             ExprKind::Binding(path) => self.binding(expr, path),
-            ExprKind::KeyPath { root, path } => {
-                self.key_path(expr, root.as_ref(), path, expected_resolved.as_ref())
+            ExprKind::KeyPath { root, path, chained } => {
+                self.key_path(expr, root.as_ref(), path, chained, expected_resolved.as_ref())
             }
             ExprKind::TypeApply { name, .. } => {
                 self.report(
@@ -6884,13 +6907,28 @@ impl<'o> Checker<'o> {
     }
 
     /// `\.field` (its struct from the expected `KeyPath<S, V>`) or `\S.field`.
-    fn key_path(&mut self, expr: &Expr, root: Option<&Ident>, path: &[Ident], expected: Option<&Ty>) -> Ty {
+    /// `\.field`, `\.a.b`, `\.a?.b` (its root from the expected `KeyPath<S, V>`) or `\S.field`.
+    /// Where a function is expected (`posts.map(\.title)`, Swift's SE-0249), the key path is
+    /// one: `(S) -> V`.
+    fn key_path(
+        &mut self,
+        expr: &Expr,
+        root: Option<&Ident>,
+        path: &[Ident],
+        chained: &[bool],
+        expected: Option<&Ty>,
+    ) -> Ty {
+        let as_fn = match expected {
+            Some(Ty::Fn(f)) if f.params.len() == 1 => Some(f.clone()),
+            _ => None,
+        };
         let expected_root = match expected {
             Some(Ty::KeyPath(root, ..)) => Some(self.resolve(root)),
             Some(Ty::Option(inner)) => match self.resolve(inner) {
                 Ty::KeyPath(root, ..) => Some(self.resolve(&root)),
                 _ => None,
             },
+            Some(Ty::Fn(f)) if f.params.len() == 1 => Some(self.resolve(&f.params[0].ty)),
             _ => None,
         };
         let root_ty = match root {
@@ -6927,24 +6965,91 @@ impl<'o> Checker<'o> {
                 }
             },
         };
-        let Some(field) = path.first() else { return Ty::Unknown };
-        if let Some(extra) = path.get(1) {
-            self.report(
-                Diagnostic::error("B0221", extra.span, "a key path names one field")
-                    .label("a nested field")
-                    .help("take the key path of the inner struct, and read it from the field")
-                    .spec("44-structs"),
-            );
-        }
-        let Ty::Adt(def, args) = &root_ty else { return Ty::Unknown };
-        let Some(f) = self.out.defs[*def].fields().iter().find(|f| f.name == field.name).cloned() else {
-            self.unknown_field(field, &root_ty);
+        if path.is_empty() {
             return Ty::Unknown;
-        };
+        }
+        // Each segment a field of the struct (or class) before it; `?.` reads through an optional,
+        // and makes the whole value optional (Swift's `\.author?.name: KeyPath<Post, String?>`).
+        // Writable when every segment is a struct's stored `var` (a class's field is written in
+        // place, not through a value's copy).
+        let mut ty = root_ty.clone();
+        let mut writable = true;
+        let mut optional = false;
+        for (index, field) in path.iter().enumerate() {
+            let through = chained.get(index).copied().unwrap_or(false);
+            let mut at = self.resolve(&ty);
+            match (&at, through) {
+                (Ty::Option(inner), true) => {
+                    optional = true;
+                    at = self.resolve(inner);
+                }
+                (Ty::Unknown, _) => return Ty::Unknown,
+                (Ty::Option(_), false) => {
+                    let shown = self.show(&at);
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            field.span,
+                            format!("`.{}` reads {shown}, an optional: write `?.{}`", field.name, field.name),
+                        )
+                        .label("may be `none`")
+                        .fix(Span::new(field.span.start - 1, field.span.start), "?.")
+                        .spec("45-enums-option-and-result"),
+                    );
+                    return Ty::Unknown;
+                }
+                (_, true) => {
+                    let shown = self.show(&at);
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            field.span,
+                            format!("`?.` reads an optional, and this is {shown}"),
+                        )
+                        .label("never `none`")
+                        .fix(Span::new(field.span.start - 2, field.span.start), ".")
+                        .spec("45-enums-option-and-result"),
+                    );
+                    return Ty::Unknown;
+                }
+                _ => {}
+            }
+            let Ty::Adt(def, args) = &at else {
+                let shown = self.show(&at);
+                self.report(
+                    Diagnostic::error(
+                        "B0204",
+                        field.span,
+                        format!("a key path reads a struct's field, and this is {shown}"),
+                    )
+                    .label("not a struct")
+                    .spec("44-structs"),
+                );
+                return Ty::Unknown;
+            };
+            let Some(f) = self.out.defs[*def].fields().iter().find(|f| f.name == field.name).cloned() else {
+                self.unknown_field(field, &at);
+                return Ty::Unknown;
+            };
+            writable &= f.mutable && self.out.defs[*def].class.is_none();
+            ty = substitute(&f.ty, args);
+        }
         self.out.fields.insert(expr.id, FieldRes::Field);
-        // A stored `var` of a struct (not a class: its fields are written in place) writes too.
-        let writable = f.mutable && self.out.defs[*def].class.is_none();
-        Ty::KeyPath(Box::new(root_ty.clone()), Box::new(substitute(&f.ty, args)), writable)
+        let value = match (optional, self.resolve(&ty)) {
+            (true, Ty::Option(_)) | (false, _) => ty,
+            (true, _) => Ty::Option(Box::new(ty)),
+        };
+        if let Some(f) = as_fn {
+            self.out.key_path_fns.insert(expr.id);
+            return Ty::Fn(Rc::new(FnTy {
+                params: vec![ParamTy { ty: root_ty, ..f.params[0].clone() }],
+                ret: value,
+                is_async: false,
+                throws: false,
+                ..(*f).clone()
+            }));
+        }
+        Ty::KeyPath(Box::new(root_ty), Box::new(value), writable)
     }
 
     fn binding(&mut self, expr: &Expr, path: &[Ident]) -> Ty {
