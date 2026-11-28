@@ -12,6 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import bloom.bloomthemeengine.colorengine.SchemeVariant
 import bloom.bloomthemeengine.colorengine.SeedThemeOptions
 import bloom.bloomthemeengine.colorengine.seedTokens
 import androidx.compose.ui.graphics.Color
@@ -95,11 +96,18 @@ fun BloomThemeProvider(
  * A seed's palette colours by field name (`--primary-foreground` → `primaryForeground`), from the
  * colour engine's `seedTokens` (`packages/bloom-theme-engine`, `SeedTheme.bloom`).
  */
-fun seedPaletteColors(seed: String, dark: Boolean, secondarySeed: String? = null, tertiarySeed: String? = null): Map<String, Long> {
+fun seedPaletteColors(
+  seed: String,
+  dark: Boolean,
+  secondarySeed: String? = null,
+  tertiarySeed: String? = null,
+  variant: SchemeVariant? = null,
+): Map<String, Long> {
   val tokens: Map<String, String> = seedTokens(
     SeedThemeOptions(
       seed = seed,
       isDark = dark,
+      variant = variant,
       secondarySeed = secondarySeed,
       tertiarySeed = tertiarySeed,
     ),
