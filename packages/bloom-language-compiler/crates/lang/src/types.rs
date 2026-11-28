@@ -88,6 +88,9 @@ pub struct FnTy {
     /// or a TS interface): each one's type (`Ty::Param`, then what a call instantiates it with)
     /// and the shape it has. Structural, so a call passes nothing for them.
     pub shapes: Vec<(Ty, Ty)>,
+    /// A TS function whose result is typed `T | null` (no `undefined`): a Bloom closure or
+    /// function given for it returns `none` as `null`.
+    pub ret_null: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -325,6 +328,7 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
             throws: fn_ty.throws,
             bounds: fn_ty.bounds.iter().map(|(t, p)| (map_ty(t, f), p.clone())).collect(),
             shapes: fn_ty.shapes.iter().map(|(t, s)| (map_ty(t, f), map_ty(s, f))).collect(),
+            ret_null: fn_ty.ret_null,
         })),
         other => other.clone(),
     }

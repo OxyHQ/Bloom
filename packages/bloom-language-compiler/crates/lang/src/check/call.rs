@@ -57,6 +57,7 @@ impl Checker<'_> {
                 throws: false,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }));
             let ty = self.expr(&call.callee, Some(&fn_ty));
             return self.value_call(expr, call, &ty);
@@ -2429,6 +2430,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }));
         let labels: Vec<Option<&str>> =
             call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
@@ -2679,6 +2681,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }));
         self.closure(row, Some(&expected), false);
         self.out.row_closures.insert(row.span, enumerated);
@@ -2744,6 +2747,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         })))
     }
 
@@ -2801,6 +2805,7 @@ impl Checker<'_> {
                         throws: false,
                         bounds: Vec::new(),
                         shapes: Vec::new(),
+                        ret_null: false,
                     })),
                     "value" => Ty::Unknown,
                     set => Ty::Strings(ui::str_set(set)),
@@ -2864,7 +2869,13 @@ impl Checker<'_> {
         self.builder(&closure.body);
         self.out.closures.insert(
             closure.span,
-            ClosureInfo { params: Vec::new(), is_async: false, ret: Ty::View(None), builder: true },
+            ClosureInfo {
+                params: Vec::new(),
+                is_async: false,
+                ret: Ty::View(None),
+                builder: true,
+                null_ret: false,
+            },
         );
     }
 
@@ -2992,6 +3003,7 @@ impl Checker<'_> {
                                 is_async: false,
                                 ret: Ty::View(None),
                                 builder: true,
+                                null_ret: false,
                             },
                         );
                     } else {
@@ -3613,6 +3625,7 @@ impl Checker<'_> {
                         throws: false,
                         bounds: Vec::new(),
                         shapes: Vec::new(),
+                        ret_null: false,
                     }))),
                     false,
                 );
@@ -3709,6 +3722,7 @@ impl Checker<'_> {
                     throws: false,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }));
                 self.closure(trailing, Some(&handler), false);
             }
@@ -3939,6 +3953,7 @@ impl Checker<'_> {
                 throws: false,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }))
         };
         let (recv_kind, canonical, params, ret): (Recv, &'static str, Vec<Ty>, Ty) = match recv {
@@ -4096,6 +4111,7 @@ impl Checker<'_> {
                 throws: true,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }))
         };
         let opt = |t: Ty| Ty::Option(Box::new(t));

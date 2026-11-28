@@ -1,0 +1,19 @@
+import { choose, present } from "@/navigation/media";
+
+function named(key: string): string | undefined {
+return (key === "first") ? "First" : undefined;
+}
+
+export function pickers(names: Readonly<Record<string, string>>): string {
+const a = choose((key: string) => (((key.length === 0) ? undefined : names[key]) ?? null));
+const b = choose((key: string) => {
+if ((key.length === 0)) {
+return null;
+}
+return (names[key] ?? null);
+});
+const c = choose(((...$a) => (named)(...$a) ?? null));
+const d = present({ pick: (key: string) => null, label: (key: string) => undefined });
+return ((a + b) + c) + d;
+}
+

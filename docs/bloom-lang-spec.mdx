@@ -519,7 +519,11 @@ whose parameter is typed where the expected one is a TS value (`bans.map(renderB
 function's TS type when TS's is written out). Nothing crosses unchecked: Bloom code
 is checked by bloomc, and every crossing by `tsc`.
 
-**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code never makes a `null`. A TS
+**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code makes a `null` only where it
+crosses out into a TS slot typed `T | null` that admits no `undefined` (not `?:`, `| undefined`,
+`| void`, `any` or `unknown`): a TS function's parameter, a TS object type's field, and the result
+of a Bloom closure or function given for a TS callback typed `=> T | null`. There `none` is written
+`null` and an optional `x` is `x ?? null`, since the TS side may test `=== null`. A TS
 value typed `T | null` (or `T | null | undefined`) crosses in as `T?`, and every test of an
 optional is loose: `if let`, `x == none`, `case .some`, `?`, `!`, `??` and optional equality
 compile to `!= null` / `== null`, so a TS `null` is `none` at run time. Where such a value goes
@@ -1620,7 +1624,8 @@ the `effect` member, `@ref`, `equal(old, new)` and `..Props`.
 5. Derived values are `let` members; handlers are `fn` members or closures. Never memoise by hand.
 6. No null: `T?`, `none`, `??`, `?.`, `if let`. No exceptions: `Result`, `?`, `match`.
 7. `match` arms start with `case`; an enum case at the start of a line is `Type.case`.
-8. Awaiting a TS promise gives `Result<T, Error>`.
+8. Awaiting a TS promise gives `Result<T, Error>`. An optional one (TS's `void | Promise<void>`, read
+   `Promise<Unit>?`, or `Promise<T> | undefined`) is awaited as JS awaits it, giving `T?` (`Unit`).
 9. TS: `import { x } from "pkg"`; hooks (`useX`) only as view members; TS components are nodes
    with named-argument props; named arguments to a TS function become one options object; a TS
    value goes straight into any typed position (tsc checks it there).
