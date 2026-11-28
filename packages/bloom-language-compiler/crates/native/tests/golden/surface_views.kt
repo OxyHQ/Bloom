@@ -69,3 +69,12 @@ fun FeedScreen(modifier: Modifier = Modifier) {
   }
 }
 
+
+/** `{ post: Post, dense?: Bool?, onLike: () -> Unit }` */
+@Immutable
+data class Record_post_dense_onLike_160230(
+  val post: Post,
+  val dense: Boolean? = null,
+  val onLike: Any?,
+)
+

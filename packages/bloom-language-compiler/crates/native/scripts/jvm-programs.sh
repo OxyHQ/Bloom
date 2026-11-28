@@ -21,11 +21,11 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 STD="$HERE/runtime/android/so/oxy/bloom/std"
 status=0
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   "$BLOOM_NATIVE" emit --target kotlin-compose "$HERE/tests/jvm/$dir" --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
-    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" \
+    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
 done

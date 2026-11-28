@@ -1,0 +1,7 @@
+// Records on the JVM: the emit fixtures record_types, record_spread_override and record_key_index,
+// run by tests/jvm/RecordsConformance.kt.
+let package = Package(
+  name: "RecordsJvm",
+  platforms: [.android(26)],
+  targets: [.module("Records")]
+)

@@ -20,3 +20,12 @@ fun PostRow(post: Post, seen: Long, compact: Boolean = false, modifier: Modifier
   Text("${post.id}: ${post.likes} (${seen})", modifier = modifier.bloomPadding((if (compact) 4L else 8L)))
 }
 
+
+/** `{ post: Post, seen: Int, compact?: Bool? }` */
+@Immutable
+data class Record_post_seen_compact_512f1c(
+  val post: Post,
+  val seen: Long,
+  val compact: Boolean? = null,
+)
+

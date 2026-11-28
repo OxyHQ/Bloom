@@ -82,13 +82,26 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         if m.std { "so.oxy.bloom.std".to_string() } else { package_of(&program.name, &m.name) }
     };
     let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
+    // Each package's record shapes, once (the std's modules share one package).
+    let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
     for module in &program.modules {
         let package = package_for(module);
         let island = program.islands.contains(&module.name).then_some(module.name.as_str());
+        let done = records_done.entry(package.clone()).or_default();
+        let mut records = String::new();
         for file in &module.files {
+            let e = Emitter::new(&program.decls, file);
+            records.push_str(&e.record_classes(done));
+        }
+        for (i, file) in module.files.iter().enumerate() {
             let mut e = Emitter::new(&program.decls, file);
             e.island = island;
-            let text = e.file(&package, &packages);
+            let mut text = e.file(&package, &packages);
+            // The module's record shapes go in its first file.
+            if i == 0 && !records.is_empty() {
+                text.push('\n');
+                text.push_str(&records);
+            }
             problems.extend(e.problems);
             let stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
             let dir: PathBuf = package.split('.').collect();
@@ -372,6 +385,180 @@ impl<'a> Emitter<'a> {
             write = format!("{base}.copy({} = {write})", names[depth]);
         }
         format!("WritableKeyPath<{root}, {value}>(\"{name}\", {read}, {{ o, v -> {write} }})")
+    }
+
+    /// The Kotlin class of a record shape (`Origin::Record`'s def, named by its fields:
+    /// `{ x: Int, y: Int }`): its fields' names and a hash of the whole shape, so two shapes with
+    /// the same names and other types are two classes.
+    fn record_class(name: &str) -> String {
+        let mut hash: u32 = 0x811c_9dc5;
+        for b in name.bytes() {
+            hash = (hash ^ u32::from(b)).wrapping_mul(16_777_619);
+        }
+        let fields: String = name
+            .trim_matches(|c| c == '{' || c == '}' || c == ' ')
+            .split(", ")
+            .filter_map(|f| f.split(':').next())
+            .map(|f| {
+                f.trim_end_matches('?').chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()
+            })
+            .filter(|f| !f.is_empty())
+            .take(4)
+            .collect::<Vec<_>>()
+            .join("_");
+        format!("Record_{fields}_{:06x}", hash & 0xff_ffff)
+    }
+
+    /// Whether `def` is a record shape (a record literal's or an inline record type's).
+    fn is_record(&self, def: bloom_lang::backend::DefId) -> bool {
+        self.file.checked.defs.get(def).is_some_and(|d| d.origin == bloom_lang::backend::Origin::Record)
+    }
+
+    /// This file's record shapes not yet in `done`, as data classes (a field that may be absent,
+    /// `FieldDefault::Undefined`, defaults to null).
+    fn record_classes(&self, done: &mut std::collections::HashSet<String>) -> String {
+        let mut out = String::new();
+        for def in &self.file.checked.defs {
+            if def.origin != bloom_lang::backend::Origin::Record || !def.generics.is_empty() {
+                continue;
+            }
+            let class = Self::record_class(&def.name);
+            if !done.insert(class.clone()) {
+                continue;
+            }
+            let fields: Vec<String> = def
+                .fields()
+                .iter()
+                .map(|f| {
+                    let mut ty = self.kty(&f.ty).unwrap_or_else(|| "Any?".into());
+                    let absent = f.default == bloom_lang::backend::FieldDefault::Undefined;
+                    if absent && !ty.ends_with('?') {
+                        ty = if ty.contains("->") { format!("({ty})?") } else { format!("{ty}?") };
+                    }
+                    let default = if absent { " = null" } else { "" };
+                    format!("  val {}: {ty}{default},\n", ident(&f.name))
+                })
+                .collect();
+            let _ = write!(
+                out,
+                "/** `{}` */\n@Immutable\ndata class {class}(\n{})\n\n",
+                def.name,
+                fields.concat()
+            );
+        }
+        out
+    }
+
+    /// The record shape an inline record type names (`{ title: String, subtitle: String? }`): the
+    /// checker's def with those fields, in order (by their Kotlin types too, when names repeat).
+    fn record_type(&mut self, fields: &[(Ident, TypeExpr)]) -> Option<String> {
+        let names: Vec<&str> = fields.iter().map(|(n, _)| n.name.as_str()).collect();
+        let candidates: Vec<(String, Vec<Ty>)> = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .filter(|d| d.origin == bloom_lang::backend::Origin::Record)
+            .filter(|d| d.fields().iter().map(|f| f.name.as_str()).eq(names.iter().copied()))
+            .map(|d| (d.name.clone(), d.fields().iter().map(|f| f.ty.clone()).collect()))
+            .collect();
+        if candidates.len() <= 1 {
+            return candidates.first().map(|(n, _)| Self::record_class(n));
+        }
+        let wanted: Vec<String> = fields.iter().map(|(_, t)| self.ty(t)).collect();
+        candidates
+            .iter()
+            .find(|(_, tys)| {
+                tys.iter().zip(&wanted).all(|(t, w)| {
+                    self.kty(t).is_some_and(|k| k.trim_end_matches('?') == w.trim_end_matches('?'))
+                })
+            })
+            .map(|(n, _)| Self::record_class(n))
+    }
+
+    /// A record literal (`{ a: 1, ..b }`), as the type the checker gave it: a declared struct's
+    /// constructor, or a record shape's class, with named arguments; spreading a value of the
+    /// same struct is its `copy`, of another its fields.
+    fn record_literal(&mut self, e: &Expr, entries: &[RecordEntry]) -> String {
+        let Some(Ty::Adt(def, _)) = self.ty_of(e).cloned() else {
+            return self.unsupported(e.span, "a record literal of this type");
+        };
+        let Some(d) = self.file.checked.defs.get(def).cloned() else {
+            return self.unsupported(e.span, "a record literal of this type");
+        };
+        let class = if d.origin == bloom_lang::backend::Origin::Record {
+            Self::record_class(&d.name)
+        } else {
+            d.name.clone()
+        };
+        let given: Vec<(String, String)> = entries
+            .iter()
+            .filter_map(|en| match en {
+                RecordEntry::Field { key, value } => Some((key.name.clone(), value)),
+                RecordEntry::Spread(_) => None,
+            })
+            .map(|(k, v)| (k, self.expr(v)))
+            .collect();
+        let spreads: Vec<&Expr> = entries
+            .iter()
+            .filter_map(|en| match en {
+                RecordEntry::Spread(v) => Some(v),
+                RecordEntry::Field { .. } => None,
+            })
+            .collect();
+        let named = |pairs: &[(String, String)]| -> String {
+            pairs.iter().map(|(k, v)| format!("{} = {v}", ident(k))).collect::<Vec<_>>().join(", ")
+        };
+        match spreads.as_slice() {
+            [] => format!("{class}({})", named(&given)),
+            [spread] => {
+                let same = matches!(self.ty_of(spread), Some(Ty::Adt(sd, _)) if *sd == def);
+                let s = self.expr(spread);
+                if same {
+                    return format!("{s}.copy({})", named(&given));
+                }
+                // Another type's fields, then the written ones over them.
+                let theirs: Vec<String> = match self.ty_of(spread) {
+                    Some(Ty::Adt(sd, _)) => self
+                        .file
+                        .checked
+                        .defs
+                        .get(*sd)
+                        .map(|x| x.fields().iter().map(|f| f.name.clone()).collect())
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                self.fresh += 1;
+                let tmp = format!("spread{}", self.fresh);
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                for f in d.fields() {
+                    if let Some((_, v)) = given.iter().rev().find(|(k, _)| *k == f.name) {
+                        pairs.push((f.name.clone(), v.clone()));
+                    } else if theirs.contains(&f.name) {
+                        pairs.push((f.name.clone(), format!("{tmp}.{}", ident(&f.name))));
+                    }
+                }
+                format!("run {{ val {tmp} = {s}; {class}({}) }}", named(&pairs))
+            }
+            _ => self.unsupported(e.span, "a record literal with more than one spread"),
+        }
+    }
+
+    /// A struct passed where a record shape with fewer fields is wanted (the checker's `widened`):
+    /// the record of its fields.
+    fn widened(&mut self, value: String, target: &Ty) -> String {
+        let Ty::Adt(def, _) = target else { return value };
+        let Some(d) =
+            self.file.checked.defs.get(*def).filter(|d| d.origin == bloom_lang::backend::Origin::Record)
+        else {
+            return value;
+        };
+        let class = Self::record_class(&d.name);
+        self.fresh += 1;
+        let w = format!("wide{}", self.fresh);
+        let fields: Vec<String> =
+            d.fields().iter().map(|f| format!("{n} = {w}.{n}", n = ident(&f.name))).collect();
+        format!("run {{ val {w} = {value}; {class}({}) }}", fields.join(", "))
     }
 
     /// The value an `init` gives at a `return` (or its end).
@@ -687,8 +874,18 @@ impl<'a> Emitter<'a> {
                     self.kty(&items[2])?
                 )
             }
+            // Kotlin's tuples stop at `Triple`: the runtime's `Tuple4` … `Tuple8` go on.
+            Ty::Tuple(items) if (4..=8).contains(&items.len()) => {
+                let items: Option<Vec<String>> = items.iter().map(|t| self.kty(t)).collect();
+                format!("Tuple{}<{}>", items.as_ref()?.len(), items?.join(", "))
+            }
+            // A TS literal union (`"a" | "b"`): its values are strings.
+            Ty::Strings(set) if !set.token => "String".into(),
             Ty::Param(_, name) => name.to_string(),
             Ty::Foreign(_) => "Any?".into(),
+            Ty::Adt(id, _) if self.is_record(*id) => {
+                Self::record_class(&self.file.checked.defs.get(*id)?.name)
+            }
             Ty::Adt(id, args) => {
                 let def = self.file.checked.defs.get(*id)?;
                 if args.is_empty() {
@@ -969,6 +1166,16 @@ impl<'a> Emitter<'a> {
             TypeKind::Tuple(items) if items.len() == 3 => {
                 format!("Triple<{}, {}, {}>", self.ty(&items[0]), self.ty(&items[1]), self.ty(&items[2]))
             }
+            TypeKind::Tuple(items) if (4..=8).contains(&items.len()) => {
+                let items: Vec<String> = items.iter().map(|t| self.ty(t)).collect();
+                format!("Tuple{}<{}>", items.len(), items.join(", "))
+            }
+            // `"a" | "b"`: a string that is one of them (the checker holds which).
+            TypeKind::Strings(_) => "String".into(),
+            TypeKind::Record(fields) => match self.record_type(fields) {
+                Some(class) => class,
+                None => self.unsupported(t.span, "this record type"),
+            },
             _ => self.unsupported(t.span, "this type"),
         }
     }
@@ -2763,8 +2970,19 @@ impl<'a> Emitter<'a> {
         let mut out = Vec::new();
         let mut named = false;
         let mut at = 0usize;
-        for a in &call.args {
+        // The callee's parameter types, for a struct passed where a record shape is wanted.
+        let callee_params: Vec<Ty> = match self.ty_of(&call.callee) {
+            Some(Ty::Fn(f)) => f.params.iter().map(|p| p.ty.clone()).collect(),
+            _ => Vec::new(),
+        };
+        for (k, a) in call.args.iter().enumerate() {
             let value = self.expr(&a.value);
+            let value = match callee_params.get(k) {
+                Some(target) if self.file.checked.widened.contains(&a.value.id) => {
+                    self.widened(value, target)
+                }
+                _ => value,
+            };
             let label = a.label.as_ref().map(|l| l.name.clone());
             match params {
                 Some(params) => {
@@ -3078,6 +3296,33 @@ impl<'a> Emitter<'a> {
                     self.expr(&items[2])
                 )
             }
+            ExprKind::Tuple(items) if (4..=8).contains(&items.len()) => {
+                let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                format!("Tuple{}({})", items.len(), items.join(", "))
+            }
+            // `x as? T` / `x as! T`: a literal union's is a membership test (`as!` is the value
+            // itself, as a release build's TypeScript is); any other type's, Kotlin's cast.
+            ExprKind::CastAs(value, ty, forced) => {
+                let union = match self.ty_of(e) {
+                    Some(Ty::Strings(set)) => Some(set.clone()),
+                    Some(Ty::Option(inner)) => match inner.as_ref() {
+                        Ty::Strings(set) => Some(set.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let v = self.expr(value);
+                match (union, forced) {
+                    (Some(_), true) if matches!(self.ty_of(value), Some(Ty::Str | Ty::Strings(_))) => v,
+                    (Some(_), true) => format!("({v} as String)"),
+                    (Some(set), false) => {
+                        let values: Vec<String> = set.values.iter().map(|x| format!("{x:?}")).collect();
+                        format!("({v} as? String)?.takeIf {{ it in setOf({}) }}", values.join(", "))
+                    }
+                    (None, true) => format!("({v} as {})", self.ty(ty)),
+                    (None, false) => format!("({v} as? {})", self.ty(ty)),
+                }
+            }
             // `[..a, x]`: a list built from its parts.
             ExprKind::List(items) if items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) => {
                 let parts: Vec<String> = items
@@ -3145,6 +3390,23 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Field(base, field) => self.field(e, base, field),
             ExprKind::OptField(base, field) => format!("{}?.{}", self.expr(base), kw(&field.name)),
+            // A record indexed by a union of its keys (TS's `T[K]`): the field the key names.
+            ExprKind::Index(base, index)
+                if let Some(Ty::Adt(def, _)) = self.ty_of(base).cloned()
+                    && self.is_record(def)
+                    && matches!(self.ty_of(index), Some(Ty::Strings(_))) =>
+            {
+                let fields: Vec<String> =
+                    self.file.checked.defs[def].fields().iter().map(|f| f.name.clone()).collect();
+                let (b, i) = (self.expr(base), self.expr(index));
+                self.fresh += 1;
+                let r = format!("rec{}", self.fresh);
+                let arms: Vec<String> = fields.iter().map(|f| format!("{f:?} -> {r}.{}", ident(f))).collect();
+                format!(
+                    "run {{ val {r} = {b}; when ({i}) {{ {}; else -> error(\"no field \" + {i}) }} }}",
+                    arms.join("; ")
+                )
+            }
             ExprKind::Index(base, index) => format!("{}[{}]", self.expr(base), self.expr(index)),
             ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
                 self.inout_call(e, call)
@@ -3172,7 +3434,7 @@ impl<'a> Emitter<'a> {
                 let body = self.block(&block.stmts, 2, Mode::Unit);
                 format!("scope.launch {{\n{body}  }}")
             }
-            ExprKind::Record(_) => self.unsupported(e.span, "a record literal"),
+            ExprKind::Record(entries) => self.record_literal(e, entries),
             ExprKind::KeyPath { path, .. } => self.key_path(e, path),
             // `root[keyPath: k]`: the key path reads it.
             ExprKind::KeyPathIndex(object, key) => format!("{}.get({})", self.expr(key), self.expr(object)),
@@ -3250,7 +3512,10 @@ impl<'a> Emitter<'a> {
             // `t.0`: a `Pair`'s or `Triple`'s component.
             Some(FieldRes::Index(i)) => {
                 let b = self.expr(base);
-                let name = ["first", "second", "third"].get(*i).copied().unwrap_or("first");
+                let name = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+                    .get(*i)
+                    .copied()
+                    .unwrap_or("first");
                 return format!("{b}.{name}");
             }
             _ => {}
@@ -3514,6 +3779,14 @@ fn literal_int(e: &Expr) -> Option<i64> {
         ExprKind::Paren(inner) => literal_int(inner),
         _ => None,
     }
+}
+
+/// A field's name as a Kotlin identifier: a keyword or a name that is not one (`aria-label`, a
+/// quoted record key) in backticks.
+fn ident(name: &str) -> String {
+    let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if plain { kw(name) } else { format!("`{name}`") }
 }
 
 /// A Kotlin list or map type as its mutable form (`List<Long>` is `MutableList<Long>`).
