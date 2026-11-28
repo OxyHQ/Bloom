@@ -3041,8 +3041,18 @@ impl<'a> Emitter<'a> {
             match params {
                 Some(params) => {
                     // The first parameter from here on with this label (Swift's order).
-                    let found =
-                        params.iter().enumerate().skip(at).find(|(_, p)| p.label == label).map(|(i, _)| i);
+                    // A view's props have no labels of their own: an argument's label is a prop's
+                    // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
+                    let found = params
+                        .iter()
+                        .enumerate()
+                        .skip(at)
+                        .find(|(_, p)| p.label == label)
+                        .or_else(|| {
+                            let l = label.as_deref()?;
+                            params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
+                        })
+                        .map(|(i, _)| i);
                     match found {
                         Some(i) if !named && i == at => {
                             out.push(value);
