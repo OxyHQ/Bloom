@@ -30,3 +30,6 @@ section: Added
 - `VirtualList(people) { person in … }` and `VirtualList(people.enumerated()) { i, person in … }`
   on Kotlin: Swift's trailing row is handed the runtime's row, its item (and index) bound to the
   closure's names.
+- The Kotlin runtime's images decode to cover their view and no larger (`inSampleSize`, then the
+  decoder's own scaling), into a memory cache of at most 24 MB (it was up to 96 MB, beside React
+  Native's own caches) that gives way on `onTrimMemory`.
