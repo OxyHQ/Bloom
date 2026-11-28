@@ -91,7 +91,7 @@ pub fn exposed(file: &File, source: &str) -> Vec<String> {
 
 fn names<'a>(ty: &'a TypeExpr, f: &mut impl FnMut(&'a Ident)) {
     match &ty.kind {
-        TypeKind::Named { name, args } => {
+        TypeKind::Named { name, args, .. } => {
             f(name);
             args.iter().for_each(|arg| names(arg, f));
         }

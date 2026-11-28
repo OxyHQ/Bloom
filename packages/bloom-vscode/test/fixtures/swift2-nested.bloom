@@ -33,3 +33,15 @@ public struct Owner {
 public func cycles(_ owners: [Owner]) -> [Clock.Cycle?] { owners.map(\.spare?.cycle) }
 //                                                                   ^ keyword.operator.key-path.bloom
 //                                                                     ^^^^^ variable.other.property.bloom
+
+/// A type nested in a generic type captures its parameters: outside it, `Paged<Int>.Page`.
+public struct Paged<T> {
+  public struct Page {
+    public let items: [T]
+  }
+
+  public let pages: [Page]
+}
+
+public func firstPage(_ paged: Paged<Int>) -> Paged<Int>.Page? { paged.pages.first }
+//                                                       ^^^^ entity.name.type.bloom

@@ -475,7 +475,7 @@ impl Checker<'_> {
             }
             ExprKind::TypeApply { name, args } if matches!(name.name.as_str(), "Map" | "Set") => {
                 let ty = self.resolve_type(&TypeExpr {
-                    kind: TypeKind::Named { name: name.clone(), args: args.clone() },
+                    kind: TypeKind::Named { name: name.clone(), args: args.clone(), split: Vec::new() },
                     span: call.callee.span,
                 });
                 self.collection(expr, call, name.name == "Map", Some(ty), expected)

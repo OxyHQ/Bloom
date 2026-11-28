@@ -67,25 +67,53 @@ fn members(item: &Item) -> Option<&Vec<TypeMember>> {
     }
 }
 
-/// The type's name its nested types are under, whether it is generic, and its members.
-fn owner_mut(item: &mut Item) -> Option<(String, bool, &mut Vec<TypeMember>)> {
+/// What a type's nested types are under: its name, its type parameters (which a nested type
+/// captures, Swift's), and its members. An extension of a generic type gives `None` for the
+/// parameters: they are not written there, and a nested type there is not supported yet.
+type Owner<'a> = (String, Option<Vec<Ident>>, &'a mut Vec<TypeMember>);
+
+fn owner_mut(item: &mut Item) -> Option<Owner<'_>> {
     match &mut item.kind {
         ItemKind::Struct(s) => {
-            let generic = !s.generics.is_empty();
-            s.surface.as_mut().map(|b| (s.name.name.clone(), generic, &mut b.members))
+            let generics = Some(s.generics.clone());
+            s.surface.as_mut().map(|b| (s.name.name.clone(), generics, &mut b.members))
         }
         ItemKind::View(v) => {
-            let generic = !v.generics.is_empty();
-            v.surface.as_mut().map(|b| (v.name.name.clone(), generic, &mut b.members))
+            let generics = Some(v.generics.clone());
+            v.surface.as_mut().map(|b| (v.name.name.clone(), generics, &mut b.members))
         }
-        ItemKind::Enum(e) => Some((e.name.name.clone(), !e.generics.is_empty(), &mut e.members)),
-        ItemKind::Class(c) => Some((c.name.name.clone(), !c.generics.is_empty(), &mut c.body.members)),
+        ItemKind::Enum(e) => Some((e.name.name.clone(), Some(e.generics.clone()), &mut e.members)),
+        ItemKind::Class(c) => Some((c.name.name.clone(), Some(c.generics.clone()), &mut c.body.members)),
         ItemKind::Extension(x) => {
             let key = crate::extensions::key(&x.name.name).to_string();
             let generic = !x.generics.is_empty() || GENERIC_BUILTINS.contains(&key.as_str());
-            Some((key, generic, &mut x.body.members))
+            Some((key, (!generic).then(Vec::new), &mut x.body.members))
         }
         _ => None,
+    }
+}
+
+/// A type declaration's type parameters, which a nested one's are prefixed with.
+fn generics_mut(kind: &mut ItemKind) -> Option<&mut Vec<Ident>> {
+    match kind {
+        ItemKind::Struct(s) => Some(&mut s.generics),
+        ItemKind::Enum(e) => Some(&mut e.generics),
+        ItemKind::Class(c) => Some(&mut c.generics),
+        ItemKind::Alias(a) => Some(&mut a.generics),
+        ItemKind::View(v) => Some(&mut v.generics),
+        _ => None,
+    }
+}
+
+/// A type declaration's type parameters (none for one that takes none).
+fn generics_of(kind: &ItemKind) -> &[Ident] {
+    match kind {
+        ItemKind::Struct(s) => &s.generics,
+        ItemKind::Enum(e) => &e.generics,
+        ItemKind::Class(c) => &c.generics,
+        ItemKind::Alias(a) => &a.generics,
+        ItemKind::View(v) => &v.generics,
+        _ => &[],
     }
 }
 
@@ -111,7 +139,7 @@ fn member_name(member: &TypeMember) -> Option<&Ident> {
 }
 
 fn extract(item: &mut Item, out: &mut Vec<Item>, diagnostics: &mut Vec<Diagnostic>) {
-    let Some((owner, generic, members)) = owner_mut(item) else { return };
+    let Some((owner, owner_generics, members)) = owner_mut(item) else { return };
     if !members.iter().any(|m| matches!(m.kind, TypeMemberKind::Type(_))) {
         return;
     }
@@ -124,19 +152,57 @@ fn extract(item: &mut Item, out: &mut Vec<Item>, diagnostics: &mut Vec<Diagnosti
         let TypeMemberKind::Type(mut nested) = member.kind else { continue };
         let Some(name) = name_mut(&mut nested.kind) else { continue };
         let short = name.name.clone();
-        if generic {
-            diagnostics.push(
-                Diagnostic::error(
-                    "B0106",
-                    name.span,
-                    format!("`{short}` is nested in `{owner}`, which is generic"),
-                )
-                .label("a type nested in a generic type is not supported yet")
-                .help(format!("declare `{short}` outside `{owner}`"))
-                .spec("41-the-types"),
-            );
-            continue;
+        let span = name.span;
+        // A type nested in a generic type captures its parameters (Swift's): `Paged<T>.Page` is
+        // `Paged.Page<T>`, the owner's parameters first. A protocol cannot be nested there
+        // (Swift's rule), and an extension of a generic type does not write them.
+        let captured = match &owner_generics {
+            Some(g) if g.is_empty() => None,
+            Some(g) if !matches!(nested.kind, ItemKind::Protocol(_)) => Some(g.clone()),
+            _ => {
+                let (label, help) = if matches!(nested.kind, ItemKind::Protocol(_)) {
+                    (
+                        "a protocol cannot be nested in a generic type",
+                        format!("declare `{short}` outside `{owner}`"),
+                    )
+                } else {
+                    (
+                        "a type nested in an extension of a generic type is not supported yet",
+                        format!("declare `{short}` in `{owner}` itself, or outside it"),
+                    )
+                };
+                diagnostics.push(
+                    Diagnostic::error(
+                        "B0106",
+                        span,
+                        format!("`{short}` is nested in `{owner}`, which is generic"),
+                    )
+                    .label(label)
+                    .help(help)
+                    .spec("41-the-types"),
+                );
+                continue;
+            }
+        };
+        if let Some(captured) = captured
+            && let Some(generics) = generics_mut(&mut nested.kind)
+        {
+            if let Some(clash) = generics.iter().find(|g| captured.iter().any(|c| c.name == g.name)) {
+                diagnostics.push(
+                    Diagnostic::error(
+                        "B0217",
+                        clash.span,
+                        format!("`{}` is already `{owner}`'s type parameter", clash.name),
+                    )
+                    .label("a nested type sees its owner's type parameters")
+                    .help("rename it")
+                    .spec("46-generics"),
+                );
+                continue;
+            }
+            generics.splice(0..0, captured);
         }
+        let Some(name) = name_mut(&mut nested.kind) else { continue };
         if taken.contains(&short) || seen.contains(&short) {
             diagnostics.push(
                 Diagnostic::error("B0217", name.span, format!("`{owner}` declares `{short}` twice"))
@@ -188,9 +254,26 @@ pub fn qualify(file: &mut File) {
     if known.is_empty() {
         return;
     }
+    // A nested type's parameters its owner gives it (`Paged.Page` takes `Paged`'s `T` first):
+    // written for it where it is named unqualified, inside the owner, as Swift reads `Page`
+    // there as `Paged<T>.Page`.
+    let generics: std::collections::BTreeMap<&str, &[Ident]> = file
+        .items
+        .iter()
+        .filter(|i| type_item(i))
+        .map(|i| (i.kind.name().name.as_str(), generics_of(&i.kind)))
+        .collect();
+    let captured: std::collections::BTreeMap<String, Vec<String>> = known
+        .iter()
+        .filter_map(|path| {
+            let (parent, _) = path.rsplit_once('.')?;
+            let owner = generics.get(parent).filter(|g| !g.is_empty())?;
+            Some((path.clone(), owner.iter().map(|g| g.name.clone()).collect()))
+        })
+        .collect();
     for item in &mut file.items {
         let chain = scope_of(item);
-        let mut q = Qualify { known: &known, chain };
+        let mut q = Qualify { known: &known, captured: &captured, chain };
         q.item(item);
     }
 }
@@ -220,6 +303,8 @@ fn scope_of(item: &Item) -> Vec<String> {
 
 struct Qualify<'k> {
     known: &'k BTreeSet<String>,
+    /// Each nested type's owner's type parameters (`Paged.Page`: `T`).
+    captured: &'k std::collections::BTreeMap<String, Vec<String>>,
     chain: Vec<String>,
 }
 
@@ -360,9 +445,25 @@ impl Qualify<'_> {
 
     fn ty(&mut self, ty: &mut TypeExpr) {
         match &mut ty.kind {
-            TypeKind::Named { name, args } => {
-                self.ident(name);
+            TypeKind::Named { name, args, split } => {
                 args.iter_mut().for_each(|a| self.ty(a));
+                if let Some(path) = self.resolve(&name.name) {
+                    // `Page` inside `Paged<T>`: `Paged<T>.Page`, the owner's `T` given.
+                    if split.is_empty()
+                        && let Some(captured) = self.captured.get(&path)
+                    {
+                        let given = captured.iter().map(|g| TypeExpr {
+                            kind: TypeKind::Named {
+                                name: Ident { name: g.clone(), span: name.span },
+                                args: Vec::new(),
+                                split: Vec::new(),
+                            },
+                            span: name.span,
+                        });
+                        args.splice(0..0, given);
+                    }
+                    name.name = path;
+                }
             }
             TypeKind::List(t) | TypeKind::Optional(t) => self.ty(t),
             TypeKind::Map(k, v) => {
@@ -539,6 +640,13 @@ impl Qualify<'_> {
                     let path = format!("{base}.{}", member.name);
                     if self.known.contains(&path) {
                         expr.kind = ExprKind::Name(path);
+                    }
+                } else if let ExprKind::TypeApply { name, args } = &object.kind {
+                    // `Paged<String>.Page(…)`: the nested type, given its owner's arguments.
+                    let path = format!("{}.{}", name.name, member.name);
+                    if self.known.contains(&path) {
+                        let name = Ident { name: path, span: name.span.to(member.span) };
+                        expr.kind = ExprKind::TypeApply { name, args: args.clone() };
                     }
                 }
             }

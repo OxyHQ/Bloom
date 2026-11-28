@@ -273,7 +273,7 @@ impl Module {
 
 fn type_of(t: &TypeExpr) -> Result<Type, String> {
     Ok(match &t.kind {
-        TypeKind::Named { name, args } if args.is_empty() => match name.name.as_str() {
+        TypeKind::Named { name, args, .. } if args.is_empty() => match name.name.as_str() {
             "String" => Type::String,
             "Bool" => Type::Bool,
             "Int" => Type::Int,
@@ -304,7 +304,7 @@ fn extern_name(item: &Item, fallback: &str) -> String {
 
 /// Whether `t` is `View` (or `some View`): the function is a native view.
 fn is_view(t: &TypeExpr) -> bool {
-    matches!(&t.kind, TypeKind::Named { name, args } if args.is_empty() && name.name == "View")
+    matches!(&t.kind, TypeKind::Named { name, args, .. } if args.is_empty() && name.name == "View")
 }
 
 fn literal(e: &Expr) -> Option<Literal> {
@@ -330,7 +330,7 @@ fn event_of(t: &TypeExpr) -> Option<Result<Vec<(String, Type)>, String>> {
         _ => t,
     };
     let TypeKind::Fn { params, ret, is_async, .. } = &t.kind else { return None };
-    let void = matches!(&ret.kind, TypeKind::Named { name, args } if args.is_empty() && name.name == "Void")
+    let void = matches!(&ret.kind, TypeKind::Named { name, args, .. } if args.is_empty() && name.name == "Void")
         || matches!(&ret.kind, TypeKind::Tuple(items) if items.is_empty());
     if *is_async || !void {
         return Some(Err("an event is a closure that returns `Void`".into()));
@@ -451,7 +451,7 @@ fn is_remover(t: &TypeExpr) -> bool {
     let TypeKind::Fn { params, ret, is_async, .. } = &t.kind else { return false };
     !*is_async
         && params.is_empty()
-        && (matches!(&ret.kind, TypeKind::Named { name, args } if args.is_empty() && name.name == "Void")
+        && (matches!(&ret.kind, TypeKind::Named { name, args, .. } if args.is_empty() && name.name == "Void")
             || matches!(&ret.kind, TypeKind::Tuple(items) if items.is_empty()))
 }
 

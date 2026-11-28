@@ -125,3 +125,34 @@ public type NamedCounted = Named & Counted
         (type_identifier))
       (user_type
         (type_identifier)))))
+
+================================================================================
+A type nested in a generic type, with its owner's arguments
+================================================================================
+
+let page: Paged<Int>.Page = Paged<Int>.Page(items: [1])
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (property_declaration
+    (identifier)
+    (user_type
+      (type_identifier)
+      (type_arguments
+        (user_type
+          (type_identifier)))
+      (type_identifier))
+    (call_expression
+      (navigation_expression
+        (type_application
+          (type_identifier)
+          (type_arguments
+            (user_type
+              (type_identifier))))
+        (identifier))
+      (value_arguments
+        (value_argument
+          (identifier)
+          (array_literal
+            (integer_literal)))))))

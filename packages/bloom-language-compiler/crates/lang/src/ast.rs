@@ -194,7 +194,7 @@ pub struct ProtocolDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Requirement {
     Property { name: Ident, ty: TypeExpr, settable: bool, is_static: bool, span: Span },
-    Func { decl: FnDecl, is_static: bool },
+    Func { decl: Box<FnDecl>, is_static: bool },
 }
 
 impl Requirement {
@@ -1055,6 +1055,11 @@ pub enum TypeKind {
     Named {
         name: Ident,
         args: Vec<TypeExpr>,
+        /// A nested type's path with arguments before its last name (Swift's
+        /// `Paged<Int>.Page<String>`): how many of `args` each name of the path was written with,
+        /// in order. Empty when all are written after the last name (`Paged.Page<Int, String>`
+        /// is the same type: a nested type takes its owners' parameters first).
+        split: Vec<u32>,
     },
     List(Box<TypeExpr>),
     Map(Box<TypeExpr>, Box<TypeExpr>),

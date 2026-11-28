@@ -34,7 +34,7 @@ fn is_unique(attrs: &[Attr]) -> bool {
 }
 
 fn is_string(ty: &TypeExpr) -> bool {
-    matches!(&ty.kind, TypeKind::Named { name, args } if name.name == "String" && args.is_empty())
+    matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
 
 fn error(span: Span, ty: &str, what: &str, label: &str) -> Diagnostic {

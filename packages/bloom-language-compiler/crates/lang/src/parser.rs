@@ -982,6 +982,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             kind: TypeKind::Named {
                                 name: Ident { name: "Self".into(), span: at },
                                 args: Vec::new(),
+                                split: Vec::new(),
                             },
                             span: at,
                         })),
@@ -1216,7 +1217,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                             spread: false,
                             whole: None,
                             inout: false,
-                            ty: TypeExpr { kind: TypeKind::Named { name: binding, args: vec![ty] }, span },
+                            ty: TypeExpr {
+                                kind: TypeKind::Named { name: binding, args: vec![ty], split: Vec::new() },
+                                span,
+                            },
                             default: None,
                             span: member.span,
                         });
@@ -1723,7 +1727,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     }
                     Tok::Ident(w) if w == "func" => {
                         let decl = self.fn_signature_decl();
-                        requirements.push(Requirement::Func { decl, is_static });
+                        requirements.push(Requirement::Func { decl: Box::new(decl), is_static });
                     }
                     _ => {
                         let found = describe(self.tok());
@@ -2329,6 +2333,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     kind: TypeKind::Named {
                         name: Ident { name: "any".into(), span: keyword },
                         args: vec![inner],
+                        split: Vec::new(),
                     },
                     span,
                 }
@@ -2340,21 +2345,47 @@ impl<'s, 'i> Parser<'s, 'i> {
                 inner
             }
             Tok::Ident(_) => {
-                let name = self.type_name("a type");
+                let mut name = self.type_name("a type");
                 let mut args = Vec::new();
-                if self.at(P::Lt) && !self.token().space_before {
-                    self.bump();
-                    loop {
-                        args.push(self.type_expr());
-                        if !self.eat(P::Comma) {
-                            break;
+                // Each name of the path and the arguments written after it (Swift's
+                // `Paged<Int>.Page`, a type nested in a generic type).
+                let mut split: Vec<u32> = Vec::new();
+                loop {
+                    let before = args.len();
+                    if self.at(P::Lt) && !self.token().space_before {
+                        self.bump();
+                        loop {
+                            args.push(self.type_expr());
+                            if !self.eat(P::Comma) {
+                                break;
+                            }
                         }
+                        self.expect(P::Gt, "`>` to close the type arguments");
                     }
-                    self.expect(P::Gt, "`>` to close the type arguments");
+                    let segments = name.name.matches('.').count() + 1;
+                    split.resize(segments - 1, 0);
+                    split.push((args.len() - before) as u32);
+                    if args.len() > before
+                        && self.at(P::Dot)
+                        && !self.token().space_before
+                        && matches!(self.nth(1), Tok::Ident(n) if is_upper(n))
+                        && !self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].space_before
+                    {
+                        self.bump();
+                        let part = self.type_name("a type");
+                        name.name = format!("{}.{}", name.name, part.name);
+                        name.span = name.span.to(part.span);
+                        continue;
+                    }
+                    break;
+                }
+                // All of them after the last name: the plain form, no split to keep.
+                if split[..split.len() - 1].iter().all(|&n| n == 0) {
+                    split.clear();
                 }
                 TypeExpr {
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
-                    kind: TypeKind::Named { name, args },
+                    kind: TypeKind::Named { name, args, split },
                 }
             }
             Tok::P(P::LBracket) => {

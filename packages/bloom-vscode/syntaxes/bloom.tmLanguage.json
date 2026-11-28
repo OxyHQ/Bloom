@@ -428,6 +428,14 @@
           }
         },
         {
+          "comment": "A type nested in a generic type, after its owner's arguments: `Paged<Int>.Page`.",
+          "match": "(?<=>)(\\.)([A-Z][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "punctuation.accessor.bloom" },
+            "2": { "name": "entity.name.type.bloom" }
+          }
+        },
+        {
           "match": "(\\??\\.)([a-zA-Z_][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "punctuation.accessor.bloom" },
