@@ -17,5 +17,5 @@ public func nodes(_ seen: Set<Node>) -> Int { seen.count }
 
 public func generic<K: Hashable>(_ table: [K: Int]) -> Int { table.count }
 
-/// A literal keyed by strings is a `Map` here; a `[String: V]` (a JS object) is not one yet.
+/// A literal keyed by strings is a `Map` here, and a `[String: V]` (a JS object) is bridged to one.
 public func strings(_ names: [String: Int]) -> Int { generic(["a": 1]) + generic(names) }

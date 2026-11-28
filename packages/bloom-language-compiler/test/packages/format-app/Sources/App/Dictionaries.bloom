@@ -57,3 +57,26 @@ public func tones(_ n: Int) -> Int {
   }
   return total
 }
+
+func valueFor<K: Hashable, V>(_ table: [K: V], _ key: K) -> V? { table[key] }
+
+func onlyKey<K: Hashable, V>(_ table: [K: V], _ key: K) -> [K: V] {
+  var out: [K: V] = [:]
+  if let value = table[key] {
+    out[key] = value
+  }
+  return out
+}
+
+func addOne<K: Hashable>(_ table: inout [K: Int], _ key: K) { table[key] = (table[key] ?? 0) + 1 }
+
+/// A `[String: V]` (a JS object) given to a generic `[K: V]`, its result taken back as one, and
+/// passed `inout`.
+public func stringKeys() -> (Int, [String: Int], [String: Int]) {
+  let names: [String: Int] = ["a": 1, "b": 2]
+  var counts: [String: Int] = ["a": 1]
+  addOne(&counts, "a")
+  addOne(&counts, "c")
+  let kept: [String: Int] = onlyKey(names, "b")
+  return (valueFor(names, "b") ?? 0, kept, counts)
+}

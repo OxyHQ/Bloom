@@ -1,0 +1,2 @@
+export declare function use(names: Readonly<Record<string, number>>, other: Readonly<Record<string, number>> | undefined | null): Readonly<Record<string, number>>;
+export declare function counted(names: Readonly<Record<string, number>>): Readonly<Record<string, number>>;

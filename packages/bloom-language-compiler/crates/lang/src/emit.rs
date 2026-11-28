@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::Options;
 use crate::ast::*;
 use crate::check::{
-    AssignRes, AwaitRes, Bound, CallRes, CheckResult, FieldRes, LocalId, LocalKind, NameRes, Recv, TryRes,
-    WitnessArg, Witnessed, plain_text,
+    AssignRes, AwaitRes, Bound, CallRes, CheckResult, DictBridge, FieldRes, LocalId, LocalKind, NameRes,
+    Recv, TryRes, WitnessArg, Witnessed, plain_text,
 };
 use crate::diagnostic::Diagnostic;
 use crate::sourcemap::Mappings;
@@ -3112,6 +3112,26 @@ impl<'a> Emitter<'a> {
                 _ => out.wrap("[...", "]"),
             };
         }
+        // A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map`: a copy in
+        // the other representation (it is a value).
+        if let Some(bridge) = self.ck.dict_bridges.get(&expr.id).copied() {
+            let (convert, optional) = match bridge {
+                DictBridge::ToDict { optional } => ("new Map(Object.entries(", optional),
+                DictBridge::ToRecord { optional } => ("Object.fromEntries((", optional),
+            };
+            out = if !optional {
+                out.wrap(convert, "))")
+            } else if is_path_text(&out.text) {
+                let text = out.text.clone();
+                Frag::of(format!("({text} == null ? undefined : {convert}{text})))"))
+            } else {
+                let name = self.temp();
+                let mut stmt = Frag::of(format!("const {name} = "));
+                stmt.f(out).s(";");
+                self.push_stmt(stmt);
+                Frag::of(format!("({name} == null ? undefined : {convert}{name})))"))
+            };
+        }
         // A Bloom view where TS takes a React element.
         if self.ck.elements.contains(&expr.id) && self.hoisting != Some(expr.id) {
             self.import_name(LANGUAGE, "toElement");
@@ -4837,8 +4857,12 @@ impl<'a> Emitter<'a> {
         let single = unit && inout_args.len() == 1;
         for (k, arg) in inout_args.iter().enumerate() {
             let ExprKind::InOut(place) = &arg.kind else { continue };
-            let back =
+            let mut back =
                 if single { temp.clone() } else { format!("{temp}[{}]", if unit { k } else { k + 1 }) };
+            // A `[String: V]` passed to a generic `[K: V]` as a `Map` comes back as one.
+            if self.ck.dict_bridges.contains_key(&arg.id) {
+                back = format!("Object.fromEntries({back})");
+            }
             let res = self.ck.inouts[&arg.id].clone();
             let target = AssignStmt {
                 target: (**place).clone(),
