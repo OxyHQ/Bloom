@@ -1,7 +1,6 @@
 package so.oxy.bloom.ui
 
 import android.util.Log
-import bloom.bloomthemeengine.colorengine.SchemeVariant
 
 /**
  * The proof that Bloom's colour engine, written in Bloom and run on the device, gives the theme
@@ -26,9 +25,8 @@ object ThemeProof {
   /** The check's line (public for a JVM test). */
   fun line(name: String, dark: Boolean, colors: Map<String, Long>): String {
     val seed = BloomPresets.seed(name) ?: return "BLOOM_THEME_PROOF preset=$name dark=$dark no-seed"
-    val variant = SchemeVariant.entries.firstOrNull { it.name == seed.variant }
     val start = System.nanoTime()
-    val engine = seedPaletteColors(seed.hex, dark, seed.secondary, seed.tertiary, variant)
+    val engine = EngineThemes.palette(name, dark) ?: return "BLOOM_THEME_PROOF preset=$name dark=$dark no-seed"
     val ms = (System.nanoTime() - start) / 1_000_000
     val fields = BloomPalette.FIELDS
     val static = BloomPresets.palette(name, dark)
