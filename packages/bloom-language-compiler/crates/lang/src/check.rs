@@ -281,6 +281,18 @@ pub enum AwaitRes {
     Ts,
 }
 
+/// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
+/// object (`Ty::Map`), and the `Map` a generic `[K: V]` holds (`Ty::Dict` with `K` a `String`).
+/// Both are Swift's one `Dictionary<String, V>`, a value, so the crossing copies. Natively there
+/// is one representation and nothing to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DictBridge {
+    /// An object given for a generic `[K: V]`: `new Map(Object.entries(x))`.
+    ToDict { optional: bool },
+    /// A generic `[K: V]` with `K` a `String` given for a `[String: V]`: `Object.fromEntries(x)`.
+    ToRecord { optional: bool },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TryRes {
     Result,
@@ -376,6 +388,8 @@ pub struct CheckResult {
     pub async_lets: HashSet<LocalId>,
     pub tries: HashMap<ExprId, TryRes>,
     pub closures: HashMap<Span, ClosureInfo>,
+    /// A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map` (`DictBridge`).
+    pub dict_bridges: HashMap<ExprId, DictBridge>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -4536,11 +4550,18 @@ impl<'o> Checker<'o> {
             );
             return ty;
         }
-        // Swift's `inout` is invariant: the place holds exactly the parameter's type.
+        // Swift's `inout` is invariant: the place holds exactly the parameter's type. A
+        // `[String: V]` place given for a generic `[K: V]` is passed as a `Map` and written back
+        // as an object (`DictBridge`).
         if let Some(want) = expected
             && !self.unify(&ty, want)
         {
-            self.mismatch(place.span, &ty, want);
+            match self.dict_bridge(&ty, want) {
+                Some(bridge @ DictBridge::ToDict { optional: false }) => {
+                    self.out.dict_bridges.insert(expr.id, bridge);
+                }
+                _ => self.mismatch(place.span, &ty, want),
+            }
         }
         let target = AssignStmt {
             target: place.clone(),
@@ -5739,6 +5760,12 @@ impl<'o> Checker<'o> {
                     self.out.foreign_checks.insert(expr.id, check);
                     return expected;
                 }
+                // `[String: V]` given for a generic `[K: V]`, or the other way: one Swift type in
+                // two representations, bridged.
+                if let Some(bridge) = self.dict_bridge(&ty, expected) {
+                    self.out.dict_bridges.insert(expr.id, bridge);
+                    return expected.clone();
+                }
                 if !self.coerce(&ty, expected) {
                     self.mismatch(expr.span, &ty, expected);
                     return Ty::Unknown;
@@ -5755,6 +5782,40 @@ impl<'o> Checker<'o> {
                 if matches!(self.resolve(&ty), Ty::Never) { ty } else { expected.clone() }
             }
             None => ty,
+        }
+    }
+
+    /// Whether `actual` crosses into `expected` as a `[String: V]` in its other representation:
+    /// a JS object for a generic `[K: V]` (binding `K` to `String`), or a `[K: V]` whose `K` is a
+    /// `String` for a `[String: V]`. Each optional too (`[String: V]?`).
+    fn dict_bridge(&mut self, actual: &Ty, expected: &Ty) -> Option<DictBridge> {
+        let (actual, expected) = (self.resolve(actual), self.resolve(expected));
+        let (actual, expected, optional) = match (&actual, &expected) {
+            (Ty::Option(a), Ty::Option(e)) => (self.resolve(a), self.resolve(e), true),
+            (_, Ty::Option(e)) => (actual.clone(), self.resolve(e), false),
+            _ => (actual, expected, false),
+        };
+        let stringy = |ty: &Ty| matches!(ty, Ty::Str | Ty::Strings(_));
+        match (&actual, &expected) {
+            (Ty::Map(value), Ty::Dict(key, want)) => {
+                let key = self.resolve(key);
+                if !(matches!(key, Ty::Var(_)) || stringy(&key)) {
+                    return None;
+                }
+                let (value, want) = ((**value).clone(), (**want).clone());
+                if !self.coerce(&value, &want) {
+                    return None;
+                }
+                if matches!(key, Ty::Var(_)) {
+                    self.unify(&key, &Ty::Str);
+                }
+                Some(DictBridge::ToDict { optional })
+            }
+            (Ty::Dict(key, value), Ty::Map(want)) if stringy(&self.resolve(key)) => {
+                let (value, want) = ((**value).clone(), (**want).clone());
+                self.coerce(&value, &want).then_some(DictBridge::ToRecord { optional })
+            }
+            _ => None,
         }
     }
 

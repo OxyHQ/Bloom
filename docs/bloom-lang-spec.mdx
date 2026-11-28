@@ -703,8 +703,11 @@ language's `text.ts`, a `Map` subclass), keyed by `hashKey`, a canonical text eq
 `==` is: a struct by its fields in any order (an absent optional is `none`), an enum by its tag and
 payload, an array in order, a dictionary or set in any order, a `Date` by its instant. As Swift's
 `Double`, `-0.0` is `0.0`, and `NaN` is a key of its own each time that no lookup finds. A `Set` of
-such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) takes a `Map`
-(a literal is one), not a `[String: V]` (a JS object) yet.
+such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) holds a `Map`.
+A `[String: V]` (a JS object) given for one is bridged, as it is one Swift type, a value: it crosses
+as a copy (`new Map(Object.entries(x))`), and a `[K: V]` whose `K` is `String` given back for a
+`[String: V]` crosses as `Object.fromEntries(x)`. That includes an optional and an `inout` argument,
+which is written back as an object.
 
 **Computed properties with `get` and `set`** (Swift's): `var full: String { get { … } set(value) {
 … } }` (`set { … }` names the new value `newValue`). `x.full = v` calls the setter: a class's sets
