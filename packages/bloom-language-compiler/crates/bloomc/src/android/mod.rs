@@ -738,9 +738,14 @@ fn write_gradle(package: &Package, inputs: &GradleInputs) -> Result<(), String> 
     write(
         &android.join("build.gradle"),
         &format!(
-            "{header}buildscript {{\n  ext {{\n    buildToolsVersion = {bt}\n    minSdkVersion = {min_sdk}\n    compileSdkVersion = {csdk}\n    targetSdkVersion = {tsdk}\n    ndkVersion = {ndk}\n    kotlinVersion = {kotlin}\n  }}\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n  dependencies {{\n    classpath('com.android.tools.build:gradle')\n    classpath('com.facebook.react:react-native-gradle-plugin')\n    classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')\n  }}\n}}\n\nallprojects {{\n  repositories {{\n    google()\n    mavenCentral()\n{jitpack}  }}\n}}\n\n{expo_root}apply plugin: \"com.facebook.react.rootproject\"\n",
+            "{header}buildscript {{\n  ext {{\n    buildToolsVersion = {bt}\n    minSdkVersion = {min_sdk}\n    compileSdkVersion = {csdk}\n    targetSdkVersion = {tsdk}\n    ndkVersion = {ndk}\n    kotlinVersion = {kotlin}\n  }}\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n  dependencies {{\n    classpath('com.android.tools.build:gradle')\n    classpath('com.facebook.react:react-native-gradle-plugin')\n    classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')\n{gms}  }}\n}}\n\nallprojects {{\n  repositories {{\n    google()\n    mavenCentral()\n{jitpack}  }}\n}}\n\n{expo_root}apply plugin: \"com.facebook.react.rootproject\"\n",
             // The stopgaps build with Expo's root project plugin (their KSP and Kotlin versions,
             // Expo's version catalog) and the repositories Expo's template lists.
+            gms = if inputs.overrides.google_services.is_some() {
+                "    classpath('com.google.gms:google-services:4.4.4')\n"
+            } else {
+                ""
+            },
             jitpack = if inputs.expo.is_some() { "    maven { url 'https://www.jitpack.io' }\n" } else { "" },
             expo_root = if inputs.expo.is_some() { "apply plugin: \"expo-root-project\"\n" } else { "" },
             bt = quote(&get("buildTools", "36.0.0")),
@@ -866,7 +871,12 @@ dependencies {{
   implementation("com.facebook.react:react-android")
   implementation("com.facebook.react:hermes-android")
 }}
-{res}{app_gradle}"#,
+{res}{app_gradle}{firebase}"#,
+            firebase = if inputs.overrides.google_services.is_some() {
+                "\n// The app's Firebase config (google-services.json in the `adopt:` overrides).\napply plugin: \"com.google.gms.google-services\"\n"
+            } else {
+                ""
+            },
             res = inputs
                 .overrides
                 .res
@@ -897,6 +907,16 @@ dependencies {{
             inputs.overrides.proguard.as_deref().unwrap_or_default()
         ),
     )?;
+    // Google's services plugin reads the Firebase config beside the app module's build file.
+    let firebase = android.join("app/google-services.json");
+    match &inputs.overrides.google_services {
+        Some(from) => {
+            std::fs::copy(from, &firebase).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+        None => {
+            let _ = std::fs::remove_file(&firebase);
+        }
+    }
     let kotlin_dir = android.join("app/src/main/java").join(id.replace('.', "/"));
     let expo = inputs.expo.is_some();
     write(
