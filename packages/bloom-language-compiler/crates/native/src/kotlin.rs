@@ -2952,6 +2952,33 @@ impl<'a> Emitter<'a> {
                 let content = self.view_closure(c, indent);
                 format!("{p}NavigationStack({}) {content}\n", args.join(", "))
             }
+            // Swift's trailing row (`VirtualList(people) { person in … }`, and with
+            // `.enumerated()` `{ i, person in … }`): the runtime's row is handed
+            // `VirtualListRow(item, index)`, its fields bound to the closure's names.
+            ("VirtualList", Some(c)) if c.params.len() <= 2 => {
+                let names: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+                if names.len() == 2
+                    && let Some(first) = args.first_mut()
+                    && let Some(base) = first.strip_suffix(".enumerated()")
+                {
+                    *first = base.to_string();
+                }
+                let inner = pad(indent + 1);
+                let mut bind = String::new();
+                match names.as_slice() {
+                    [item] => bind.push_str(&format!("{inner}val {item} = row__.item\n")),
+                    [index, item] => {
+                        bind.push_str(&format!("{inner}val {index} = row__.index\n"));
+                        bind.push_str(&format!("{inner}val {item} = row__.item\n"));
+                    }
+                    _ => {}
+                }
+                self.scopes.push("other");
+                let body = self.view_block(&c.body, indent + 1, None);
+                self.scopes.pop();
+                args.insert(1.min(args.len()), format!("row = {{ row__ ->\n{bind}{body}{p}}}"));
+                format!("{p}VirtualList({})\n", args.join(", "))
+            }
             (_, Some(c)) => {
                 // A column in a row whose child fills its width (`.frame(width: .full)`: a tab's
                 // underline): React Native's column is as wide as its content there, and the
