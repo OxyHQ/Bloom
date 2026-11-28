@@ -1361,6 +1361,11 @@ impl<'a> Formatter<'a> {
             Cond::Let(pattern, value) => {
                 concat(vec![text("let "), self.pattern(pattern), text(" = "), self.expr(value)])
             }
+            // `let a = x, let b = a.y, b > 0`: Swift's condition list, as written.
+            Cond::List(clauses) => {
+                let clauses = clauses.iter().map(|c| self.cond(c)).collect();
+                join(clauses, || text(", "))
+            }
         }
     }
 

@@ -131,8 +131,11 @@ impl Walker<'_> {
                 self.stmts(&f.body.stmts);
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.expr(e),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) => self.expr(e),
+                        Cond::List(_) => {}
+                    }
                 }
                 self.stmts(&g.otherwise.stmts);
             }
@@ -248,9 +251,12 @@ impl Walker<'_> {
     }
 
     fn if_expr(&mut self, i: &IfExpr) {
-        match &i.cond {
-            Cond::Expr(e) => self.expr(e),
-            Cond::Let(_, e) => self.expr(e),
+        for clause in i.cond.clauses() {
+            match clause {
+                Cond::Expr(e) => self.expr(e),
+                Cond::Let(_, e) => self.expr(e),
+                Cond::List(_) => {}
+            }
         }
         self.block_or_builder(&i.then.stmts);
         match i.otherwise.as_deref() {

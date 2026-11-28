@@ -150,7 +150,8 @@ base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Page
 type_args     = "<" type { "," type } ">" ;
 
 expr          = if_expr | match_expr | closure | binary ;
-if_expr       = "if" cond block [ "else" ( if_expr | block ) ] ;
+if_expr       = "if" conds block [ "else" ( if_expr | block ) ] ;
+conds         = cond { "," cond } ;                 (* Swift's condition list *)
 cond          = expr_no_trailing | "let" pattern "=" expr_no_trailing
               | "let" IDENT ;                       (* `if let x`: `if let x = x` *)
 match_expr    = "match" expr_no_trailing "{" { "case" pattern [ "if" expr ] "=>" ( block | expr ) NL } "}" ;
@@ -959,6 +960,11 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   is in scope after it. The same ends a path anywhere a value is expected: a function or closure
   whose last statement is one, or a `do`/`catch` whose body and catches each end with one, needs
   no value after it. It compiles to `if (!(cond)) { … }`.
+- A condition is a list, as in Swift: `if let user = user, let name = user.name, user.age > 2 {
+  … }`, and the same in `else if` and `guard … , … else`. Each clause holds in turn. What one
+  binds or narrows is in scope for the clauses after it and for the block (for `guard`, after
+  it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&`
+  chain, and a value read more than once is a temp set inside it (`($t1 = lookup(id)) != null`).
 - An `enum` may write Swift's `case` before its cases (`case loading, failed(Error)`).
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);

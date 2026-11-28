@@ -533,8 +533,11 @@ impl Lowering<'_> {
             }
             ExprKind::List(xs) | ExprKind::Tuple(xs) => xs.iter_mut().for_each(|x| self.expr(x)),
             ExprKind::If(i) => {
-                match &mut i.cond {
-                    Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                for clause in i.cond.clauses_mut() {
+                    match clause {
+                        Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                        Cond::List(_) => {}
+                    }
                 }
                 self.stmts(&mut i.then.stmts);
                 match i.otherwise.as_deref_mut() {

@@ -2656,6 +2656,18 @@ impl<'a> Emitter<'a> {
     /// A condition's test; the names an `if let` binds become aliases of their paths.
     fn condition(&mut self, cond: &Cond) -> Frag {
         match cond {
+            // Swift's condition list: one `&&` chain. A clause after the first is evaluated only
+            // when the ones before it hold: its subject is a path read in place, or a temp set in
+            // the chain (`($t1 = f(a)) != null`), and anything it would compute beforehand is
+            // computed in the chain too (`lazy_clause`).
+            Cond::List(clauses) => {
+                let mut parts = Vec::new();
+                for (index, clause) in clauses.iter().enumerate() {
+                    let part = if index == 0 { self.condition(clause) } else { self.lazy_clause(clause) };
+                    parts.push(part.wrap("(", ")"));
+                }
+                Frag::join(parts, " && ")
+            }
             Cond::Expr(expr) => self.expr(expr),
             Cond::Let(pattern, value) => {
                 let subject = self.subject(value, &[pattern]);
@@ -2669,6 +2681,62 @@ impl<'a> Emitter<'a> {
                 Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
             }
         }
+    }
+
+    /// A condition list's later clause, evaluated in its place in the `&&` chain, never before
+    /// the clauses ahead of it hold.
+    fn lazy_clause(&mut self, clause: &Cond) -> Frag {
+        match clause {
+            Cond::Let(pattern, value)
+                if !(is_path(value)
+                    && !matches!(value.kind, ExprKind::Call(_))
+                    && !self.var_rooted(value)) =>
+            {
+                let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                let name = self.temp();
+                let ts = self.ts_type(&value_ty);
+                self.push_stmt(Frag::of(format!("let {name}: {ts};")));
+                let assigned = self.in_place(value);
+                let mut set = Frag::of(format!("({name} = "));
+                set.f(assigned).s(")");
+                if let (PatternKind::Bind(bound), Ty::Option(_)) = (&pattern.kind, &value_ty) {
+                    self.alias(bound, &name);
+                    set.s(" != null");
+                    return set;
+                }
+                let tests = self.pattern_test(pattern, &name);
+                let tests = if tests.is_empty() { "true".to_string() } else { tests.join(" && ") };
+                set.wrap("(", &format!(", {tests})"))
+            }
+            Cond::Let(..) => self.lazy(|e| e.condition(clause)),
+            Cond::Expr(expr) => self.lazy(|e| e.expr(expr)),
+            Cond::List(_) => self.condition(clause),
+        }
+    }
+
+    /// `value` computed where it is read: what it would compute first (statements it pushes)
+    /// is computed with it, in a function called there.
+    fn in_place(&mut self, value: &Expr) -> Frag {
+        self.lazy(|e| e.expr(value))
+    }
+
+    fn lazy(&mut self, emit: impl FnOnce(&mut Self) -> Frag) -> Frag {
+        self.bufs.push(Vec::new());
+        let value = emit(self);
+        let before = self.bufs.pop().expect("the clause");
+        if before.is_empty() {
+            return value;
+        }
+        let awaits = before.iter().any(|f| f.text.contains("await ")) || value.text.contains("await ");
+        let mut out = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
+        for line in before {
+            out.f(line).s("\n");
+        }
+        out.s("return ").f(value).s(";\n})())");
+        if awaits {
+            out.s(")");
+        }
+        out
     }
 
     /// The type of what `expr` evaluates to.
@@ -6463,9 +6531,14 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => visit(e),
         StmtKind::While(w) => visit(&w.cond),
         StmtKind::For(f) => visit(&f.iter),
-        StmtKind::Guard(g) => match &g.cond {
-            Cond::Expr(e) | Cond::Let(_, e) => visit(e),
-        },
+        StmtKind::Guard(g) => {
+            for clause in g.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) | Cond::Let(_, e) => visit(e),
+                    Cond::List(_) => {}
+                }
+            }
+        }
         StmtKind::Break(_) | StmtKind::Continue(_) => {}
         StmtKind::Throw(e) => visit(e),
         StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) => {}
@@ -6495,7 +6568,7 @@ fn expr_awaits(expr: &Expr) -> bool {
         ExprKind::Ternary(a, b, c) => expr_awaits(a) || expr_awaits(b) || expr_awaits(c),
         ExprKind::Call(call) => expr_awaits(&call.callee) || call.args.iter().any(|a| expr_awaits(&a.value)),
         ExprKind::If(i) => {
-            matches!(&i.cond, Cond::Expr(e) | Cond::Let(_, e) if expr_awaits(e))
+            i.cond.clauses().iter().any(|c| matches!(c, Cond::Expr(e) | Cond::Let(_, e) if expr_awaits(e)))
                 || i.then.stmts.iter().any(stmt_awaits)
         }
         ExprKind::Match(m) => expr_awaits(&m.scrutinee),
@@ -6588,8 +6661,11 @@ impl<'a> Emitter<'a> {
                 f.body.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                        Cond::List(_) => {}
+                    }
                 }
                 g.otherwise.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
@@ -6759,8 +6835,11 @@ impl<'a> Emitter<'a> {
             ExprKind::Closure(c) => c.body.iter().for_each(|s| self.stmt_deps(s, out)),
             ExprKind::Task(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             ExprKind::If(i) => {
-                match &i.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                for clause in i.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                        Cond::List(_) => {}
+                    }
                 }
                 i.then.stmts.iter().for_each(|s| self.stmt_deps(s, out));
                 match i.otherwise.as_deref() {

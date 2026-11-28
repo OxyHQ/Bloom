@@ -5346,6 +5346,8 @@ impl<'o> Checker<'o> {
 
     fn cond(&mut self, cond: &Cond) {
         match cond {
+            // Each clause in turn: its bindings and narrowing hold for the ones after it.
+            Cond::List(clauses) => clauses.iter().for_each(|c| self.cond(c)),
             Cond::Expr(expr) => {
                 self.expr(expr, Some(&Ty::Bool));
                 // `if x is T { … }`: `x` is a `T` in the block.
@@ -9643,11 +9645,14 @@ fn walk_pattern(pattern: &Pattern, f: &mut dyn FnMut(&str, ExprId)) {
 }
 
 fn walk_if(i: &IfExpr, f: &mut dyn FnMut(&str, ExprId)) {
-    match &i.cond {
-        Cond::Expr(e) => walk_names(e, f),
-        Cond::Let(p, e) => {
-            walk_pattern(p, f);
-            walk_names(e, f);
+    for clause in i.cond.clauses() {
+        match clause {
+            Cond::Expr(e) => walk_names(e, f),
+            Cond::Let(p, e) => {
+                walk_pattern(p, f);
+                walk_names(e, f);
+            }
+            Cond::List(_) => {}
         }
     }
     walk_stmts(&i.then.stmts, f);
@@ -9676,8 +9681,11 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
                 walk_stmts(&w.body.stmts, f);
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => walk_names(e, f),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) => walk_names(e, f),
+                        Cond::List(_) => {}
+                    }
                 }
                 walk_stmts(&g.otherwise.stmts, f);
             }

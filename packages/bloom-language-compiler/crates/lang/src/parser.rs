@@ -2638,13 +2638,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             // `guard let x = v else { return }`, `guard ok else { … }` (2.0).
             Tok::Ident(word) if word == "guard" && self.statement_word() => {
                 self.bump();
-                let cond = if self.eat_kw(Kw::Let) {
-                    let pattern = self.pattern();
-                    let value = self.let_value(&pattern, "`=` and the value to unwrap");
-                    Cond::Let(pattern, Box::new(value))
-                } else {
-                    Cond::Expr(Box::new(self.expr(Ctx::Head)))
-                };
+                let cond = self.condition_list("`=` and the value to unwrap");
                 if !self.eat_kw(Kw::Else) {
                     self.unexpected("`else` and the block that leaves (`guard … else { return }`)");
                 }
@@ -3673,15 +3667,35 @@ impl<'s, 'i> Parser<'s, 'i> {
         self.expr(Ctx::Head)
     }
 
-    fn if_expr(&mut self) -> Expr {
-        let start = self.bump();
-        let cond = if self.eat_kw(Kw::Let) {
+    /// One clause of a condition: `let pattern = value`, or a `Bool`.
+    fn condition(&mut self, expected: &str) -> Cond {
+        if self.eat_kw(Kw::Let) {
             let pattern = self.pattern();
-            let value = self.let_value(&pattern, "`=` and the value to match");
+            let value = self.let_value(&pattern, expected);
             Cond::Let(pattern, Box::new(value))
         } else {
             Cond::Expr(Box::new(self.expr(Ctx::Head)))
-        };
+        }
+    }
+
+    /// An `if`'s, `guard`'s or `while`'s condition: one clause, or Swift's list of them
+    /// (`let a = x, let b = a.y, b > 0`).
+    fn condition_list(&mut self, expected: &str) -> Cond {
+        let first = self.condition(expected);
+        if !self.at(P::Comma) {
+            return first;
+        }
+        let mut clauses = vec![first];
+        while self.eat(P::Comma) {
+            self.skip_newlines();
+            clauses.push(self.condition(expected));
+        }
+        Cond::List(clauses)
+    }
+
+    fn if_expr(&mut self) -> Expr {
+        let start = self.bump();
+        let cond = self.condition_list("`=` and the value to match");
         let then = self.block();
         let otherwise = if self.next_line_is(Kw::Else) {
             self.skip_newlines();
