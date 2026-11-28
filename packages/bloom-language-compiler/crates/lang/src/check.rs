@@ -1687,6 +1687,22 @@ impl<'o> Checker<'o> {
             && let [TypeExpr { kind: TypeKind::Strings(texts), .. }] = args
             && let [text] = texts.as_slice()
         {
+            // A discriminated union written out (`{ kind: 'a'; … } | { kind: 'b'; … }`): the TS
+            // type it is, as a `.ts` file's would be (its fields typed, a `switch` on its tag).
+            if let Some(file) = ts::foreign_literal(text) {
+                let mut mapper = ts::Mapper {
+                    defs: &mut self.out.defs,
+                    options: self.options,
+                    named: &mut self.ts_named,
+                    reads: &mut self.out.dependencies,
+                    module: None,
+                    from: Some(&self.path),
+                };
+                let path = format!("({text})");
+                if let Some(ty) = mapper.export(&file, ts::FOREIGN_LITERAL, &path, 0).and_then(|m| m.ty) {
+                    return ty;
+                }
+            }
             return Ty::Foreign(text.as_str().into());
         }
         // `any P`: a value of some type conforming to `P`, with its witness.
