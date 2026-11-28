@@ -66,8 +66,8 @@ fn app(name: &str) -> Vec<(String, String)> {
 import {kit}
 
 /// The app's root view: `bloom build` starts here.
-public view App {{
-  body {{
+public struct App: View {{
+  public var body: some View {{
     VStack {{
       Text(greeting(name: "{name}"))
     }}
