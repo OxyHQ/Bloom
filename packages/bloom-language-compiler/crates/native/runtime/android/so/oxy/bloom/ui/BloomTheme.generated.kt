@@ -414,6 +414,9 @@ class BloomPalette(private val argb: LongArray) {
     return BloomPalette(next)
   }
 
+  /** A field's colour as ARGB, by name (`background`); none for an unknown name. */
+  fun argbOf(name: String): Long? = FIELDS.indexOf(name).takeIf { it >= 0 }?.let { argb[it] }
+
   companion object {
     /** The fields, in the order of the palette's values. */
     val FIELDS: List<String> = listOf("accent", "accentForeground", "background", "border", "card", "cardForeground", "chart1", "chart1Active", "chart2", "chart2Active", "chart3", "chart3Active", "chart4", "chart4Active", "chart5", "chart5Active", "chart6", "chart6Active", "chart7", "chart7Active", "chart8", "chart8Active", "chart9", "chart9Active", "contentArea", "destructive", "error", "errorForeground", "errorSubtle", "errorText", "faintForeground", "foreground", "info", "infoForeground", "infoSubtle", "infoText", "input", "muted", "mutedForeground", "popover", "popoverForeground", "primary", "primaryForeground", "primarySubtle", "primaryText", "ring", "secondary", "secondaryForeground", "secondarySubtle", "secondaryText", "sidebar", "sidebarAccent", "sidebarAccentForeground", "sidebarBorder", "sidebarForeground", "sidebarPrimary", "sidebarPrimaryForeground", "sidebarRing", "success", "successForeground", "successSubtle", "successText", "surface", "surfaceForeground", "tertiary", "tertiaryForeground", "tertiarySubtle", "tertiaryText", "vivid", "vividForeground", "warning", "warningForeground", "warningSubtle", "warningText")
@@ -421,6 +424,9 @@ class BloomPalette(private val argb: LongArray) {
 }
 
 /** Every preset Bloom ships, light and dark, as the colour engine resolves them. */
+/** A preset's seed: its hex, its scheme variant's name and its pinned accents' hexes. */
+data class PresetSeed(val hex: String, val variant: String, val secondary: String?, val tertiary: String?)
+
 object BloomPresets {
   val names: List<String> = listOf("teal", "blue", "green", "yellow", "red", "purple", "pink", "sky", "orange", "mint", "oxy", "faircoin", "pumpkin", "gray", "brown", "peach", "rose", "mono", "grove", "ember", "merlot", "cobalt", "jade", "pine", "olive", "lagoon", "navy", "azure", "violet", "lavender", "plum", "cherry", "chocolate", "graphite", "forest-fire", "malachite-rush", "moss-voltage", "viridian-orbit", "acid-canopy", "pacific-flare", "reef-pulse", "electric-tide", "arctic-signal", "ultramarine-gold", "midnight-citrus", "persimmon-wave", "solar-flux", "paprika-current", "crimson-spark", "flamenco-sun", "saffron-depth", "clay-current", "bronze-neon", "copper-field", "umber-signal", "amethyst-current", "ruby-current", "orchid-flare", "garnet-acid", "indigo-ember", "raspberry-gold", "ink-orange", "charcoal-lime", "pewter-current", "gemies")
 
@@ -495,6 +501,79 @@ object BloomPresets {
       else -> return null
     }
     return BloomPalette(values)
+  }
+
+  /**
+   * The seed `preset` derives from (its hex, variant and pinned accents), for Bloom's colour
+   * engine on the device; none for an unknown preset or one with hand-authored tokens (a drawn
+   * scheme, not a derivation).
+   */
+  fun seed(preset: String): PresetSeed? = when (preset) {
+    "teal" -> PresetSeed("#005c67", "vivid", null, null)
+    "blue" -> PresetSeed("#1d9bf0", "vivid", null, null)
+    "green" -> PresetSeed("#10b981", "vivid", null, null)
+    "yellow" -> PresetSeed("#ffd400", "vivid", null, null)
+    "red" -> PresetSeed("#ef4444", "vivid", null, null)
+    "purple" -> PresetSeed("#b866ff", "vivid", null, null)
+    "pink" -> PresetSeed("#f91880", "vivid", null, null)
+    "sky" -> PresetSeed("#03a9f4", "vivid", null, null)
+    "orange" -> PresetSeed("#ff7a00", "vivid", null, null)
+    "mint" -> PresetSeed("#14b8a6", "vivid", null, null)
+    "faircoin" -> PresetSeed("#9ffb50", "vivid", null, null)
+    "pumpkin" -> PresetSeed("#ff9800", "vivid", null, null)
+    "gray" -> PresetSeed("#607d8b", "vivid", null, null)
+    "brown" -> PresetSeed("#813519", "vivid", null, null)
+    "peach" -> PresetSeed("#ffb28d", "vivid", null, null)
+    "rose" -> PresetSeed("#fcaffe", "vivid", null, null)
+    "mono" -> PresetSeed("#000000", "monochrome", null, null)
+    "grove" -> PresetSeed("#087a3e", "vivid", null, "#ffb000")
+    "ember" -> PresetSeed("#b52f0c", "vivid", null, "#ffb000")
+    "merlot" -> PresetSeed("#a5003c", "vivid", null, "#ff542e")
+    "cobalt" -> PresetSeed("#154fd7", "vivid", null, "#ffd000")
+    "jade" -> PresetSeed("#007a4b", "vivid", null, "#ff5e00")
+    "pine" -> PresetSeed("#135c2d", "vivid", null, "#f0005a")
+    "olive" -> PresetSeed("#5f6400", "vivid", null, "#7c25e8")
+    "lagoon" -> PresetSeed("#00706d", "vivid", null, "#ff4935")
+    "navy" -> PresetSeed("#0b2c72", "vivid", null, "#ff6b20")
+    "azure" -> PresetSeed("#006a94", "vivid", null, "#e82e12")
+    "violet" -> PresetSeed("#7227c4", "vivid", null, "#78c900")
+    "lavender" -> PresetSeed("#5c3db5", "vivid", null, "#d98900")
+    "plum" -> PresetSeed("#8d075f", "vivid", null, "#00aeb8")
+    "cherry" -> PresetSeed("#b00038", "vivid", null, "#2979e8")
+    "chocolate" -> PresetSeed("#7a2a00", "vivid", null, "#00aabe")
+    "graphite" -> PresetSeed("#272b28", "vivid", null, "#78c900")
+    "forest-fire" -> PresetSeed("#075c35", "vivid", "#9a153d", "#ffb400")
+    "malachite-rush" -> PresetSeed("#008a55", "vivid", "#b74b12", "#1e55e6")
+    "moss-voltage" -> PresetSeed("#556b0b", "vivid", "#006f7a", "#c000be")
+    "viridian-orbit" -> PresetSeed("#006b57", "vivid", "#6a1fd2", "#ff8a00")
+    "acid-canopy" -> PresetSeed("#5c7f00", "vivid", "#0047d9", "#e500a4")
+    "pacific-flare" -> PresetSeed("#006487", "vivid", "#c76b00", "#4c34e8")
+    "reef-pulse" -> PresetSeed("#007d8a", "vivid", "#ef6c00", "#d80073")
+    "electric-tide" -> PresetSeed("#005be7", "vivid", "#6b20c8", "#76c900")
+    "arctic-signal" -> PresetSeed("#0089a8", "vivid", "#123a78", "#d6008f")
+    "ultramarine-gold" -> PresetSeed("#273bc6", "vivid", "#a83b13", "#f5b700")
+    "midnight-citrus" -> PresetSeed("#29267d", "vivid", "#00867a", "#ff7200")
+    "persimmon-wave" -> PresetSeed("#c83a12", "vivid", "#003f75", "#f5cf00")
+    "solar-flux" -> PresetSeed("#d95800", "vivid", "#b00078", "#008ca5")
+    "paprika-current" -> PresetSeed("#a83216", "vivid", "#657000", "#00a1a8")
+    "crimson-spark" -> PresetSeed("#b70d36", "vivid", "#007a83", "#9bd300")
+    "flamenco-sun" -> PresetSeed("#d51f2d", "vivid", "#007663", "#ffc000")
+    "saffron-depth" -> PresetSeed("#a86400", "vivid", "#67145d", "#165dd8")
+    "clay-current" -> PresetSeed("#9a3f1d", "vivid", "#b56a00", "#c900a5")
+    "bronze-neon" -> PresetSeed("#875000", "vivid", "#17603a", "#df007e")
+    "copper-field" -> PresetSeed("#a94d12", "vivid", "#00734f", "#2354d8")
+    "umber-signal" -> PresetSeed("#693916", "vivid", "#00889b", "#f3b300")
+    "amethyst-current" -> PresetSeed("#6d1db8", "vivid", "#b87500", "#00a85a")
+    "ruby-current" -> PresetSeed("#a90032", "vivid", "#6632b5", "#00a99d")
+    "orchid-flare" -> PresetSeed("#a70086", "vivid", "#d45a00", "#00a6b8")
+    "garnet-acid" -> PresetSeed("#7d1538", "vivid", "#2839a8", "#88c900")
+    "indigo-ember" -> PresetSeed("#4130a8", "vivid", "#a54216", "#00a58c")
+    "raspberry-gold" -> PresetSeed("#b00063", "vivid", "#b98600", "#195fe8")
+    "ink-orange" -> PresetSeed("#202f44", "vivid", "#7d3fb2", "#f25b16")
+    "charcoal-lime" -> PresetSeed("#303a35", "vivid", "#205bd2", "#86ce00")
+    "pewter-current" -> PresetSeed("#47515b", "vivid", "#6b27b6", "#00a88f")
+    "gemies" -> PresetSeed("#1dfc00", "vivid", null, null)
+    else -> null
   }
 
   /** `teal`. */
