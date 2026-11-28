@@ -6875,8 +6875,11 @@ impl<'a> Emitter<'a> {
                 let info = &self.ck.locals[*local];
                 let defined = match info.kind {
                     LocalKind::Import { .. } | LocalKind::Component { .. } | LocalKind::ModuleFn => true,
+                    // The file's own, declared above: an imported view or constant may not be
+                    // there yet when the module loads (an import cycle, a `jest.mock` without it),
+                    // so a tree calling it is built where it is drawn.
                     LocalKind::ModuleConst | LocalKind::View => {
-                        !self.own_items.contains(&info.name) || info.span.start < self.item_start
+                        self.own_items.contains(&info.name) && info.span.start < self.item_start
                     }
                     _ => false,
                 };
