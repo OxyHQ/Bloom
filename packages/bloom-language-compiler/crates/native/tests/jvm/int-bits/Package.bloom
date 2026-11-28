@@ -1,0 +1,7 @@
+// Int's bit and overflow operators on the JVM: test/packages/format-app's IntBits.bloom (the
+// TypeScript backend's test), run by tests/jvm/IntBitsConformance.kt against 64-bit Long results.
+let package = Package(
+  name: "IntBitsJvm",
+  platforms: [.android(26)],
+  targets: [.module("IntBits")]
+)

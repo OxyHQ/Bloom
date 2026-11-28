@@ -112,3 +112,19 @@ fun Float(x: Long): Double = x.toDouble()
 fun Float(x: Double): Double = x
 fun Double(x: Long): Double = x.toDouble()
 fun Double(x: Double): Double = x
+
+/** Swift's smart `<<`: a negative count shifts right, and a count of 64 or more gives 0. */
+fun bloomShl(x: Long, n: Long): Long = when {
+  n >= 64 -> 0L
+  n >= 0 -> x shl n.toInt()
+  n <= -64 -> if (x < 0) -1L else 0L
+  else -> x shr (-n).toInt()
+}
+
+/** Swift's smart `>>` (arithmetic): a negative count shifts left, and 64 or more gives 0 or -1. */
+fun bloomShr(x: Long, n: Long): Long = when {
+  n >= 64 -> if (x < 0) -1L else 0L
+  n >= 0 -> x shr n.toInt()
+  n <= -64 -> 0L
+  else -> x shl (-n).toInt()
+}
