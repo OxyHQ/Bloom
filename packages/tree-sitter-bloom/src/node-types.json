@@ -4298,7 +4298,7 @@
     "fields": {
       "constraint": {
         "multiple": true,
-        "required": true,
+        "required": false,
         "types": [
           {
             "type": "_type",
@@ -4312,6 +4312,16 @@
         "types": [
           {
             "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "_type",
             "named": true
           }
         ]

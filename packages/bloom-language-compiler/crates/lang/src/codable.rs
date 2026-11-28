@@ -268,6 +268,7 @@ impl Gen {
                 name: Ident { name, span },
                 generics: Vec::new(),
                 constraints: Vec::new(),
+                same_types: Vec::new(),
                 params,
                 throws: throws.then_some(Throws { span, ty: None }),
                 ret: Some(ret),

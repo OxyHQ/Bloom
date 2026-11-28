@@ -493,11 +493,15 @@ export default grammar({
         seq(
           'where',
           commaSep1(
-            seq(
-              field('name', $._type_name),
-              ':',
-              field('constraint', $._type),
-              repeat(seq('&', field('constraint', $._type))),
+            choice(
+              seq(
+                field('name', $._type_name),
+                ':',
+                field('constraint', $._type),
+                repeat(seq('&', field('constraint', $._type))),
+              ),
+              // Swift's same-type requirement: `where Element == String`, `U == T`.
+              seq(field('name', $._type_name), '==', field('type', $._type)),
             ),
           ),
         ),

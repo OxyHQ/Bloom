@@ -1,0 +1,4 @@
+export declare function Array$shout(self: readonly string[]): string;
+export declare function Array$countOf<Element>(self: readonly Element[], x: Element, $w_Element_Equatable: (a: Element, b: Element) => boolean): number;
+export declare function pair<T>(a: T, b: T): readonly T[];
+export declare function use(): number;
