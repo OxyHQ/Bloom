@@ -63,7 +63,7 @@ impl Reader {
     ) -> Option<TsType> {
         let mut env = outer.clone();
         for param in &params.items {
-            let ty = param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+            let ty = self.param_ty(param);
             bind(&mut env, &param.pattern, ty);
         }
         let ret = match body {
@@ -71,6 +71,17 @@ impl Reader {
             expression => self.expr(expression.to_expression(), &env),
         };
         Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret })
+    }
+
+    /// A parameter's type in the body: `onPress?: () => void` is `(() => void) | undefined` there
+    /// (an optional one without a default may be absent).
+    fn param_ty(&self, param: &oxc_ast::ast::FormalParameter) -> TsType {
+        let ty = param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+        if param.optional && param.initializer.is_none() && !matches!(ty, TsType::Other) {
+            join(vec![ty, TsType::Undefined])
+        } else {
+            ty
+        }
     }
 
     fn block_returns(&self, body: &FunctionBody, env: &mut Env) -> TsType {
@@ -203,8 +214,7 @@ impl Reader {
         if function.ret.is_none() {
             let mut inner = env.clone();
             for param in &params.items {
-                let ty =
-                    param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+                let ty = self.param_ty(param);
                 bind(&mut inner, &param.pattern, ty);
             }
             let ret = self.block_returns(body, &mut inner);
