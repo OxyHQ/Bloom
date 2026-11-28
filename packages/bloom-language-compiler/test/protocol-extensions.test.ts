@@ -5,7 +5,7 @@
 export {};
 
 const m = require('./packages/format-app/Sources/App/ProtocolExtensions.bloom') as {
-  run: () => string[];
+  runProtocolExtensions: () => string[];
 };
 
 it('dispatches over the conforming type', () => {
