@@ -155,7 +155,7 @@ fun huePeak(hue: Double): HuePeak {
   val palette = tonalPaletteFromHueAndChroma(hue, 200.0)
   var bestTone = 50.0
   var bestChroma = -1.0
-  for (tone in 30L .. 92L) {
+  for (tone in 30L..92L) {
     val chroma = hctFromInt(palette.tone(tone.toDouble())).chroma
     if (chroma > bestChroma) {
       bestChroma = chroma
@@ -187,7 +187,7 @@ fun vividHueNear(hue: Double): Double {
   val baseChroma = peakChroma(hue)
   var bestHue = hue
   var bestChroma = baseChroma
-  for (delta in (0L - VIVID_SNAP_WINDOW) .. VIVID_SNAP_WINDOW) {
+  for (delta in (0L - VIVID_SNAP_WINDOW)..VIVID_SNAP_WINDOW) {
     val candidate = ((hue + delta.toDouble()) % 360.0 + 360.0) % 360.0
     val chroma = peakChroma(candidate)
     if (chroma > bestChroma) {
