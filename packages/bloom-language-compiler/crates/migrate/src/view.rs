@@ -13,6 +13,13 @@ use oxc_ast::ast::{
 };
 use std::collections::HashSet;
 
+/// A TS call awaited outside a `try` (`const x = await tsCall()`): the rest of the block in a
+/// `do { let x = try await … } catch {}`, as for a local `async throws` function, rather than a
+/// `match` on its settlement. The same text holds once the callee is migrated (Bloom's `async
+/// throws`), which a `match` on a `Result` does not (written together: ScheduledPostPreview). A
+/// block that gives a value, or a closure's (TS may take it as a `Promise`), keeps the `match`.
+const DO_FOR_TS_AWAITS: bool = true;
+
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{LogicalOperator, UnaryOperator};
 
@@ -2393,6 +2400,7 @@ impl Tr<'_> {
                 && let Some(start @ (AwaitStart::Let(..) | AwaitStart::Pattern(..))) =
                     awaited_start(statement)
                 && !self.awaits_bloom(start.value())
+                && !(DO_FOR_TS_AWAITS && !tail && self.closures == 0)
             {
                 let awaited = self.head_expr(start.value());
                 let (bound, destructure) = match start {
@@ -2415,7 +2423,12 @@ impl Tr<'_> {
                 && !self.in_do
                 && let Some(start @ (AwaitStart::Let(..) | AwaitStart::Pattern(..) | AwaitStart::Expr(..))) =
                     awaited_start(statement)
-                && self.awaits_throwing(start.value())
+                && (self.awaits_throwing(start.value())
+                    || DO_FOR_TS_AWAITS
+                        && !tail
+                        && self.closures == 0
+                        && matches!(start, AwaitStart::Let(..) | AwaitStart::Pattern(..))
+                        && !self.awaits_bloom(start.value()))
             {
                 let in_do = std::mem::replace(&mut self.in_do, true);
                 let rest = self.block_stmts(&statements[i..], end, false);

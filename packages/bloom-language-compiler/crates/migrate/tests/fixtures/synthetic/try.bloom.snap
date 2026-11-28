@@ -13,13 +13,10 @@ private func resolveUrl(_ id: String) async -> String {
 /// Outside a `try`, a rejection stops the block; a global regex is the stdlib `Regex`.
 private func warm(_ id: String) async {
   // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-  switch await load(id) {
-  case let .ok(value):
-    let { data } = value
+  do {
+    let { data } = try await load(id)
     saveLogger.debug(data.url.trimmed())
-  case .err(_):
-    break
-  }
+  } catch {}
 }
 
 private func confirmUnsave(_ id: String) async {
