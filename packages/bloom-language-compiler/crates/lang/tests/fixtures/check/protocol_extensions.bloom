@@ -1,0 +1,24 @@
+// A protocol extension's member is a conforming type's: not another's, and a constrained one
+// (`where Self: Pinned`) only a type's that meets it. A requirement with no default is still owed.
+public protocol Titled {
+  var title: String { get }
+  func badge() -> String
+}
+
+public protocol Pinned {
+  var pinned: Bool { get }
+}
+
+extension Titled where Self: Pinned {
+  public func marker() -> String { pinned ? "pin" : title }
+}
+
+public struct Note: Titled {
+  public let title: String
+}
+
+public struct Plain {
+  public let title: String
+}
+
+public func use(_ note: Note, _ plain: Plain) -> String { note.marker() + plain.badge() }

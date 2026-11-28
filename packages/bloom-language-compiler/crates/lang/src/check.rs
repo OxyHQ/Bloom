@@ -324,6 +324,9 @@ pub struct CheckResult {
     pub mutations: HashMap<ExprId, AssignRes>,
     /// Key path literals used as functions (`posts.map(\.title)`): each one is `(S) -> V`.
     pub key_path_fns: HashSet<ExprId>,
+    /// An `any P` receiver of a protocol extension's member, opened: the call passes its value
+    /// (`item.self`) and its witness (`item.w`, [`WitnessArg::Opened`]).
+    pub opened: HashSet<ExprId>,
     /// `&x` passed to an `inout` parameter, by the `&x`'s id: how the place `x` is written back
     /// when the call returns, as `assigns` says for an assignment to it.
     pub inouts: HashMap<ExprId, AssignRes>,
@@ -3531,6 +3534,18 @@ impl<'o> Checker<'o> {
             }
         }
         let _ = first;
+        // Its conformances' witnesses (`Post$$Titled`): values an importer's generic call, or a
+        // protocol extension's member, passes.
+        for (witness, protocol, visibility) in crate::extensions::witnesses(file) {
+            let is_protocol = matches!(
+                self.type_names.get(&protocol),
+                Some(TypeName::Def(d)) if matches!(self.out.defs[*d].kind, DefKind::Protocol(_))
+            );
+            if is_protocol && visibility.exported(self.options.modules) {
+                let name = Ident { name: witness, span: Span::new(0, 0) };
+                self.declare(&name, Ty::Foreign("".into()), LocalKind::ModuleConst);
+            }
+        }
         for item in &file.items {
             if !item.visibility.exported(self.options.modules) {
                 continue;
@@ -8295,6 +8310,28 @@ impl<'o> Checker<'o> {
         Some(f.ret.clone())
     }
 
+    /// `x.p` with `p` a computed property of a protocol extension `x`'s type conforms to.
+    fn protocol_property(&mut self, expr: &Expr, ty: &Ty, name: &Ident) -> Option<Ty> {
+        let (func, local) = self.protocol_member(ty, &name.name)?;
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return None };
+        if f.params.len() != 1 {
+            return None;
+        }
+        if !self.unify(&f.params[0].ty, ty) {
+            self.mismatch(name.span, ty, &f.params[0].ty);
+        }
+        self.used(&func, name.span);
+        self.witnesses_of(expr, name.span, &f);
+        if matches!(self.resolve(ty), Ty::Any(_))
+            && let ExprKind::Field(object, _) = &expr.kind
+        {
+            self.out.opened.insert(object.id);
+        }
+        self.out.fields.insert(expr.id, FieldRes::Extension(func));
+        Some(f.ret.clone())
+    }
+
     /// `value.name` on a value of type `ty`.
     fn member(&mut self, expr: &Expr, ty: &Ty, name: &Ident, object_span: Span) -> Ty {
         let mut resolved = self.resolve(ty);
@@ -8336,6 +8373,14 @@ impl<'o> Checker<'o> {
         {
             self.out.fields.insert(expr.id, FieldRes::Witness { witness, member: name.name.clone() });
             return requirement.ty;
+        }
+        // A protocol extension's computed property (`var shout: String { … }`), for a type that
+        // conforms: `Titled$shout(x, Post$$Titled)`.
+        if !builtin
+            && !field
+            && let Some(ty) = self.protocol_property(expr, &resolved, name)
+        {
+            return ty;
         }
         // `item.postId` where `item: T` and `T: ProfileGridEntry`: the shape's field, read
         // from the value itself.

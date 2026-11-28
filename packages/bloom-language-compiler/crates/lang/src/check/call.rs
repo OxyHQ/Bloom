@@ -686,6 +686,11 @@ impl Checker<'_> {
                 .insert(expr.id, CallRes::Witness { witness, member: member.name.clone(), order, rest });
             return if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() };
         }
+        // A protocol extension's member (Swift's static dispatch), for a type that conforms and
+        // has no member of the name itself: `Titled$shout(post, Post$$Titled)`.
+        if let Some((func, local)) = self.protocol_member(recv, &member.name) {
+            return self.protocol_member_call(expr, call, recv, member, func, local);
+        }
         match recv {
             Ty::View(kind) if !optional => self.modifier(expr, call, *kind, member, recv, task_allowed),
             Ty::Adt(def, targs)
@@ -734,6 +739,36 @@ impl Checker<'_> {
             }
             _ => self.method_call(expr, call, recv, member),
         }
+    }
+
+    fn protocol_member_call(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        recv: &Ty,
+        member: &Ident,
+        func: Rc<str>,
+        local: LocalId,
+    ) -> Ty {
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return Ty::Unknown };
+        let Some((first, params)) = f.params.split_first() else { return Ty::Unknown };
+        self.used(&func, member.span);
+        if !self.unify(&first.ty, recv) {
+            self.mismatch(member.span, recv, &first.ty);
+        }
+        self.throwing_call(expr.span, &f);
+        self.witnesses_of(expr, member.span, &f);
+        let rest = FnTy { params: params.to_vec(), ..(*f).clone() };
+        let (order, rest_args) = self.bloom_args(call, &rest, false);
+        self.task_signal(expr, &rest.params, &order);
+        if matches!(self.resolve(recv), Ty::Any(_))
+            && let ExprKind::Field(object, _) = &call.callee.kind
+        {
+            self.out.opened.insert(object.id);
+        }
+        self.out.calls.insert(expr.id, CallRes::Extension { func, order, rest: rest_args });
+        if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() }
     }
 
     fn environment_key_value(&mut self, expr: &Expr, call: &Call) -> Ty {

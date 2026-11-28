@@ -1,0 +1,46 @@
+// Swift's protocol extensions: members every conforming type gets, statically dispatched over the
+// conforming type (`Titled$shout(post, Post$$Titled)`). A requirement's default implementation
+// stands in for a conformer that has none; the conformer's own member wins.
+public protocol Titled {
+  var title: String { get }
+  func badge() -> String
+}
+
+extension Titled {
+  /// A default implementation of a requirement.
+  public func badge() -> String { "[\(title)]" }
+
+  /// A member no conformer declares.
+  public func shout() -> String { title.uppercased() }
+
+  public var length: Int { title.count }
+}
+
+public protocol Pinned {
+  var pinned: Bool { get }
+}
+
+extension Titled where Self: Pinned {
+  /// Only for a type that is both.
+  public func marker() -> String { pinned ? "📌 \(title)" : title }
+}
+
+public struct Post: Titled, Pinned {
+  public let title: String
+  public let pinned: Bool
+}
+
+public struct Note: Titled {
+  public let title: String
+
+  /// The conformer's own: it wins over the default.
+  public func badge() -> String { "note" }
+}
+
+public func describe(_ post: Post, _ note: Note) -> String {
+  "\(post.shout()) \(post.badge()) \(note.badge()) \(note.length) \(post.marker())"
+}
+
+public func generic<T: Titled>(_ item: T) -> String { item.shout() + item.badge() }
+
+public func existential(_ item: any Titled) -> String { "\(item.shout()) \(item.length)" }

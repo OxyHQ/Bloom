@@ -371,6 +371,25 @@ impl<'a> Formatter<'a> {
                 let keyword = if c.mutable { "var " } else { "let " };
                 self.binding_decl(keyword, text(c.name.name.clone()), c.ty.as_ref(), &c.value)
             }
+            ItemKind::Extension(e) if !e.constraints.is_empty() => {
+                // `extension Titled where Self: Pinned`, after its conformances.
+                let mut parts = vec![text(" where ")];
+                for (index, (name, ty)) in e.constraints.iter().enumerate() {
+                    if index > 0 {
+                        parts.push(text(", "));
+                    }
+                    parts.push(text(format!("{}: ", name.name)));
+                    parts.push(self.ty(ty));
+                }
+                self.type_body_where(
+                    "extension ",
+                    &e.name,
+                    generics(&e.generics),
+                    &e.body,
+                    concat(parts),
+                    item.span,
+                )
+            }
             ItemKind::Extension(e) => self.type_body("extension ", &e.name, &e.generics, &e.body, item.span),
             ItemKind::Class(c) => {
                 let keyword = if c.actor { "actor " } else { "class " };
@@ -460,8 +479,20 @@ impl<'a> Formatter<'a> {
         body: &TypeBody,
         span: Span,
     ) -> Doc {
+        self.type_body_where(keyword, name, g, body, Doc::Nil, span)
+    }
+
+    fn type_body_where(
+        &mut self,
+        keyword: &'static str,
+        name: &Ident,
+        g: Doc,
+        body: &TypeBody,
+        clause: Doc,
+        span: Span,
+    ) -> Doc {
         let conformances = self.conformances(&body.conformances);
-        let head = concat(vec![text(keyword), text(name.name.clone()), g, conformances, text(" ")]);
+        let head = concat(vec![text(keyword), text(name.name.clone()), g, conformances, clause, text(" ")]);
         let members = self.lines(&body.members, |m| m.span, Self::type_member);
         concat(vec![head, self.braced(members, span.end)])
     }

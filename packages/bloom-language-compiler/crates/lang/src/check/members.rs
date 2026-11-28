@@ -52,6 +52,9 @@ pub enum WitnessArg {
     Equal(Ty),
     /// A codec: `T$$self`, or a generic type's `T$$codec(…)` of its arguments' codecs.
     Codec(String),
+    /// An `any P`'s own witness (`item.w`), its value opened (`item.self`) for a protocol
+    /// extension's member (`crate::extensions::protocol_members`).
+    Opened,
 }
 
 /// How a conforming type meets one requirement.
@@ -61,6 +64,9 @@ pub enum Witnessed {
     Field(String),
     /// A computed property or a method: its lowered function.
     Fn(String),
+    /// A protocol extension's default implementation (`Titled$badge<Self: Titled>`), called with
+    /// this conformance's own witness.
+    Default(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -325,8 +331,13 @@ impl Checker<'_> {
         };
         let mut members = Vec::new();
         for requirement in &requirements {
+            // The conformer's own member wins; else the protocol extension's default.
+            let default = crate::extensions::mangle(&protocol.name, &requirement.name, false);
             match self.member_of(def, &requirement.name) {
                 Some(witness) => members.push((requirement.name.clone(), witness)),
+                None if self.lookup(&default).is_some() => {
+                    members.push((requirement.name.clone(), Witnessed::Default(default)));
+                }
                 None => {
                     let what = if requirement.method {
                         format!("`func {}`", requirement.name)
@@ -342,6 +353,82 @@ impl Checker<'_> {
             }
         }
         self.out.conformances.push(super::Conformance { def, protocol: proto, members, exported });
+    }
+
+    /// Whether `ty` conforms to the protocol `protocol` (by name): a conformance this file
+    /// declares or one in scope (`T$$P`), a type parameter constrained to it, an `any P`.
+    pub(super) fn conforms(&self, ty: &Ty, protocol: &str) -> bool {
+        match self.resolve(ty) {
+            Ty::Adt(def, _) => {
+                let name = &self.out.defs[def].name;
+                self.out
+                    .conformances
+                    .iter()
+                    .any(|c| c.def == def && self.out.defs[c.protocol].name == protocol)
+                    || self.lookup(&crate::extensions::mangle(name, protocol, true)).is_some()
+            }
+            Ty::Param(_, name) => self
+                .bounds_in_scope
+                .iter()
+                .any(|(n, b)| n == &*name && matches!(b, Bound::Protocol(p) if &**p == protocol)),
+            Ty::Any(def) => self.out.defs[def].name == protocol,
+            _ => false,
+        }
+    }
+
+    /// The protocol extension member `name` of `ty` (`Titled$shout`, Swift's static dispatch):
+    /// of a protocol it conforms to, whose extension's other constraints (`where Self: Q`) it
+    /// meets. The function's name and its local.
+    pub(super) fn protocol_member(&self, ty: &Ty, name: &str) -> Option<(Rc<str>, super::LocalId)> {
+        let protocols: Vec<String> = match self.resolve(ty) {
+            Ty::Any(def) => vec![self.out.defs[def].name.clone()],
+            Ty::Param(_, param) => self
+                .bounds_in_scope
+                .iter()
+                .filter(|(n, _)| n == &*param)
+                .filter_map(|(_, b)| match b {
+                    Bound::Protocol(p) => Some(p.to_string()),
+                    _ => None,
+                })
+                .collect(),
+            // The protocols whose extension member `name` is in scope (`Titled$shout`, imported
+            // where `.shout` is written, the protocol's name never), that the type conforms to.
+            Ty::Adt(def, _) => {
+                let own = &self.out.defs[def].name;
+                let mut found: Vec<String> = self.scopes[0]
+                    .keys()
+                    .filter_map(|key| match crate::extensions::demangle(key) {
+                        Some((owner, member, false)) if member == name && owner != own => {
+                            Some(owner.to_string())
+                        }
+                        _ => None,
+                    })
+                    .filter(|p| self.conforms(ty, p))
+                    .collect();
+                found.sort();
+                found.dedup();
+                found
+            }
+            _ => return None,
+        };
+        for protocol in protocols {
+            let func = crate::extensions::mangle(&protocol, name, false);
+            let Some(local) = self.lookup(&func) else { continue };
+            // `where Self: Q`: each other bound on `Self` (the first type parameter) holds.
+            if let Ty::Fn(f) = &self.out.locals[local].ty {
+                let meets = f.bounds.iter().all(|(t, p)| {
+                    !matches!(t, Ty::Param(0, _))
+                        || **p == *protocol
+                        || self.conforms(ty, p)
+                        || matches!(&**p, "Equatable" | "Hashable" | "Comparable" | "Codable")
+                });
+                if !meets {
+                    continue;
+                }
+            }
+            return Some((func.into(), local));
+        }
+        None
     }
 
     /// How `def` provides the member `name`: a field, or a lowered computed property or method.
@@ -601,6 +688,10 @@ impl Checker<'_> {
                     return refuse(self, &ty, Some(help));
                 }
                 Some(WitnessArg::Conformance { ty: d.name.clone(), protocol: name.to_string() })
+            }
+            // An `any P` given to a protocol extension's member: its own witness.
+            (Bound::Protocol(name), Ty::Any(def)) if self.out.defs[*def].name == **name => {
+                Some(WitnessArg::Opened)
             }
             (Bound::Protocol(_), _) => refuse(self, &ty, None),
         }

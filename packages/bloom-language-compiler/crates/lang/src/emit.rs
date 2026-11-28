@@ -255,6 +255,8 @@ struct Emitter<'a> {
     body_span: Option<Span>,
     /// Where the item being emitted starts: a module constant before it is defined.
     item_start: u32,
+    /// The `any P` an opened protocol extension call reads (`WitnessArg::Opened` is its `.w`).
+    opened_receiver: Option<String>,
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
@@ -334,6 +336,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         scope: None,
         body_span: None,
         item_start: 0,
+        opened_receiver: None,
         own_items: file
             .items
             .iter()
@@ -903,10 +906,12 @@ impl<'a> Emitter<'a> {
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
                         // A codec offered for a witness is kept only where one is passed.
-                        let codec = matches!(
-                            crate::extensions::demangle(name),
-                            Some((_, "self" | "codec" | "init", true))
-                        );
+                        let codec = match crate::extensions::demangle(name) {
+                            Some((_, "self" | "codec" | "init", true)) => true,
+                            // A conformance's witness (`Post$$Titled`): where a call passes it.
+                            Some((_, member, true)) => member.starts_with(|c: char| c.is_ascii_uppercase()),
+                            _ => false,
+                        };
                         !name.contains('$')
                             || used.contains(name)
                             || named.contains(name)
@@ -1391,6 +1396,24 @@ impl<'a> Emitter<'a> {
                         format!("{requirement}: (self: {ty}) => {}", member_path("self", field))
                     }
                     Witnessed::Fn(func) => format!("{requirement}: {}", js_name(func)),
+                    // The protocol extension's default, given this conformance's own witness.
+                    Witnessed::Default(func) => {
+                        let arity = self.ck.defs[c.protocol]
+                            .requirements()
+                            .iter()
+                            .find(|r| &r.name == requirement)
+                            .map_or(0, |r| match &r.ty {
+                                Ty::Fn(f) if r.method => f.params.len(),
+                                _ => 0,
+                            });
+                        let params: Vec<String> = (0..arity).map(|i| format!("p{i}")).collect();
+                        let typed: String = params.iter().map(|p| format!(", {p}: never")).collect();
+                        let passed: String = params.iter().map(|p| format!(", {p}")).collect();
+                        format!(
+                            "{requirement}: (self: {ty}{typed}) => {}(self{passed}, {name})",
+                            js_name(func)
+                        )
+                    }
                 })
                 .collect();
             out.s(&format!(
@@ -1429,6 +1452,8 @@ impl<'a> Emitter<'a> {
             WitnessArg::Codec(text) => text.clone(),
             WitnessArg::Param(name) => name.clone(),
             WitnessArg::Equal(ty) => self.eq_helper(ty),
+            // The opened `any P`'s own witness (its receiver, read once, in `opened_receiver`).
+            WitnessArg::Opened => format!("{}.w", self.opened_receiver.clone().unwrap_or_default()),
         }
     }
 
@@ -3895,6 +3920,23 @@ impl<'a> Emitter<'a> {
                 | FieldRes::TaskCancellation,
             ) => Frag::default(),
             Some(FieldRes::Witness { witness: None, .. }) => Frag::of(self.path_or_temp(object)),
+            // A protocol extension's property: `Titled$shout(x, Post$$Titled)`, an `any P` opened.
+            Some(FieldRes::Extension(func)) if self.ck.witness_args.contains_key(&expr.id) => {
+                let func = func.clone();
+                let receiver = if self.ck.opened.contains(&object.id) {
+                    let r = self.path_or_temp(object);
+                    self.opened_receiver = Some(r.clone());
+                    Frag::of(format!("{r}.self"))
+                } else {
+                    self.expr(object)
+                };
+                let mut values = vec![receiver];
+                self.push_witnesses(expr, &[], &[], &mut values);
+                self.opened_receiver = None;
+                let mut out = Frag::of(js_name(&func));
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                return out;
+            }
             Some(FieldRes::Extension(_) | FieldRes::Witness { .. }) => self.expr(object),
             _ => self.operand(object),
         };
@@ -4766,13 +4808,25 @@ impl<'a> Emitter<'a> {
                 // `x?.m(…)`: an extension is a function of `x`, so `x` is read once, and the
                 // call (its arguments too, as `?.` would) runs only when it is not `none`.
                 let guard = self.receiver_guard(call);
+                // An `any P` given to a protocol extension's member: its value and its witness.
+                let opened = self.ck.opened.contains(&object.id);
                 let receiver = match &guard {
+                    Some(name) if opened => {
+                        self.opened_receiver = Some(name.clone());
+                        Frag::of(format!("{name}.self"))
+                    }
                     Some(name) => Frag::of(name.clone()),
+                    None if opened => {
+                        let r = self.path_or_temp(object);
+                        self.opened_receiver = Some(r.clone());
+                        Frag::of(format!("{r}.self"))
+                    }
                     None => self.expr(object),
                 };
                 let mut values = self.ordered_args(call, &order, &rest);
                 self.task_signal_arg(expr, &rest, &mut values);
                 self.push_witnesses(expr, &order, &rest, &mut values);
+                self.opened_receiver = None;
                 values.insert(0, receiver);
                 let mut out = Frag::of(js_name(&func));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
