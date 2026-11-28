@@ -36,3 +36,11 @@ inline fun RowPeople(people: List<Person>, modifier: Modifier = Modifier) {
   }, modifier = modifier)
 }
 
+
+/** `VirtualListRow<Person>` */
+@Immutable
+data class Record_VirtualListRowPerson_8ef78d(
+  val item: Person,
+  val index: Long,
+)
+
