@@ -123,8 +123,58 @@ import so.oxy.bloom.ui.DEFAULT_PRESET
 class BloomIslandPackage : ReactPackage {{
   override fun createNativeModules(reactContext: ReactApplicationContext): List<NativeModule> = emptyList()
 
-  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<out View, *>> =
-    listOf(BloomIslandViewManager())
+  override fun createViewManagers(reactContext: ReactApplicationContext): List<ViewManager<out View, *>> {{
+    IslandWarmup.start(reactContext.applicationContext)
+    return listOf(BloomIslandViewManager())
+  }}
+}}
+
+/**
+ * Warms what an island's first frame needs while React Native starts and the app fetches its
+ * data, on a background thread, once per process: Compose's and the runtime's classes loaded
+ * and verified (not initialized), Bloom's sans face read from the app's assets (Android caches
+ * the typeface), and the JSON parser run once.
+ */
+object IslandWarmup {{
+  @Volatile private var started = false
+
+  private val CLASSES = listOf(
+    "androidx.compose.runtime.Recomposer",
+    "androidx.compose.runtime.ComposerImpl",
+    "androidx.compose.runtime.snapshots.SnapshotKt",
+    "androidx.compose.ui.platform.AndroidComposeView",
+    "androidx.compose.ui.platform.ComposeView",
+    "androidx.compose.ui.platform.WrappedComposition",
+    "androidx.compose.ui.node.LayoutNode",
+    "androidx.compose.ui.node.NodeCoordinator",
+    "androidx.compose.ui.node.MeasureAndLayoutDelegate",
+    "androidx.compose.ui.graphics.AndroidCanvas",
+    "androidx.compose.ui.text.AndroidParagraph",
+    "androidx.compose.ui.text.android.TextLayout",
+    "androidx.compose.ui.text.font.FontFamilyResolverImpl",
+    "androidx.compose.foundation.lazy.LazyListKt",
+    "androidx.compose.foundation.lazy.LazyListState",
+    "androidx.compose.foundation.lazy.layout.LazyLayoutKt",
+    "androidx.compose.foundation.text.BasicTextKt",
+    "androidx.compose.foundation.text.modifiers.TextStringSimpleNode",
+    "androidx.compose.foundation.layout.RowColumnMeasurePolicyKt",
+    "androidx.compose.foundation.ClickableKt",
+    "so.oxy.bloom.ui.ViewsKt",
+    "so.oxy.bloom.ui.ImagePipeline",
+    "so.oxy.bloom.std.ExternsKt",
+  )
+
+  fun start(context: android.content.Context) {{
+    if (started) return
+    started = true
+    Thread({{
+      val loader = IslandWarmup::class.java.classLoader
+      for (name in CLASSES) runCatching {{ Class.forName(name, false, loader) }}
+      runCatching {{ android.graphics.Typeface.createFromAsset(context.assets, "fonts/Inter.ttf") }}
+      runCatching {{ so.oxy.bloom.std.JSON__parse("{{\"posts\":[{{\"id\":\"a\",\"n\":1.5,\"b\":true,\"x\":null}}]}}") }}
+      BenchMarks.once("island-warm")
+    }}, "bloom-island-warmup").apply {{ priority = Thread.NORM_PRIORITY - 1 }}.start()
+  }}
 }}
 
 /**
@@ -150,12 +200,14 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
 
   override fun onAttachedToWindow() {{
     super.onAttachedToWindow()
+    BenchMarks.once("island-attached")
     if (compose.parent == null) addView(compose, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
     post(measureAndLayout)
   }}
 
   @Composable
   private fun IslandContent() {{
+    BenchMarks.once("island-composed")
     val entry = island?.let {{ IslandRegistry.islands[it] }} ?: return
     val dark = themeDark ?: isSystemInDarkTheme()
     BloomThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark) {{ entry(props, ::send) }}
@@ -199,11 +251,23 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
   }}
 }}
 
+/** Bench marks (local M1 instrumentation): each named moment logged once per process. */
+object BenchMarks {{
+  private val seen = HashSet<String>()
+
+  fun once(name: String) {{
+    if (seen.add(name)) android.util.Log.i("Bloom", "BLOOM_BENCH $name")
+  }}
+}}
+
 /** `BloomIsland`: its props are `island` (the registry's name) and `props` (JSON). */
 class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {{
   override fun getName(): String = NAME
 
-  override fun createViewInstance(context: ThemedReactContext): BloomIslandView = BloomIslandView(context)
+  override fun createViewInstance(context: ThemedReactContext): BloomIslandView {{
+    BenchMarks.once("island-view-created")
+    return BloomIslandView(context)
+  }}
 
   @ReactProp(name = "island")
   fun setIsland(view: BloomIslandView, island: String?) {{
@@ -212,6 +276,7 @@ class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {{
 
   @ReactProp(name = "props")
   fun setProps(view: BloomIslandView, props: String?) {{
+    if ((props?.length ?: 0) > 64) BenchMarks.once("island-props-native")
     view.props = props ?: "{{}}"
   }}
 
