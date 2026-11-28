@@ -1,0 +1,11 @@
+import { Embed, inlineView } from "@oxy.so/bloom-language";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { ComponentProps } from "react";
+import { Redirect } from "@/navigation/redirect";
+
+const $view0 = Embed($jsx(Redirect, { href: "/x" } satisfies ComponentProps<typeof Redirect>));
+export const ZzGo = inlineView(function ZzGo() {
+"use no memo";
+return $view0;
+});
+

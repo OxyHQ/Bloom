@@ -2824,6 +2824,7 @@ impl Checker<'_> {
             named: &mut self.ts_named,
             reads: &mut self.out.dependencies,
             module: None,
+            from: Some(&self.path),
         };
         mapper.export(file, name, &format!("{ns}.{name}"), 0)?.component
     }
