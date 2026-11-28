@@ -1,0 +1,15 @@
+import Bloom
+import Feed
+
+/// The feed, drawn natively: the React Native screen hands it the posts and hears its likes.
+public struct FeedIsland: View {
+  let posts: [PostData]
+  let onLike: (String) -> Void
+
+  var body: some View {
+    VirtualList(posts, { row in
+      PostRow(post: row.item.post, onLike: { p in onLike(p.id) })
+    })
+    .onAppear { print("BENCH island-shown") }
+  }
+}

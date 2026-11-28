@@ -1,6 +1,6 @@
 // Bloom (UI): a Compose island in a React Native screen (ADR 0003).
 //
-//     Island("FeedIsland", props: JSON.encode(FeedProps.self, props)) { name, payload in
+//     Island("FeedIsland", json: JSON.encode(FeedProps.self, props)) { name, payload in
 //       if name == "onIntent" { handle(try JSON.decode(FeedIntent.self, from: payload)) }
 //     }
 //
@@ -23,17 +23,17 @@ extern native "BloomIsland" {
   ) -> View
 }
 
-/// The island `name` (a module marked `native: .island`), drawn from `props` (JSON), its
-/// events to `onEvent` as `(prop name, value as JSON)`.
+/// The island `name` (a module marked `native: .island`), drawn from its props as one JSON
+/// object (`json`), its events to `onEvent` as `(prop name, value as JSON)`.
 public struct Island: View {
   let name: String
-  let props: String
-  let onEvent: ((String, String) -> Void)? = none
+  let json: String
+  var onEvent: ((String, String) -> Void)? = none
 
   var body: some View {
     islandView(
       island: name,
-      props: props,
+      props: json,
       onIslandEvent: { event in
         if let handle = onEvent { handle(event.name, event.payload) }
       },

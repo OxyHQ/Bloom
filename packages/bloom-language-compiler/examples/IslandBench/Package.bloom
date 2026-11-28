@@ -1,0 +1,17 @@
+// A Compose island in a React Native app (ADR 0003, M1's first step): the bench's feed rows
+// drawn natively by the island `FeedIsland` inside an RN screen, with its likes sent back as
+// intents. `bloom build android` compiles `FeedIsland` with the native backend into the
+// generated `:bloom-islands` library; the rest is React Native over Hermes.
+let package = Package(
+  name: "IslandBench",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  app: App(id: "so.bloom.islandbench", version: "0.1.0", build: 1, displayName: "Island Bench"),
+  targets: [
+    .app("IslandBench", dependencies: ["Feed", "FeedIsland"]),
+    .module("Feed"),
+    .module("FeedIsland", dependencies: ["Feed"], native: .island),
+  ]
+)

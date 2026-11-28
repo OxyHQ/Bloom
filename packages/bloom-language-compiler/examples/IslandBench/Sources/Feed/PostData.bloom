@@ -1,0 +1,61 @@
+// What crosses into the island: a post as JSON (`Codable`), flattened from `Post` (an enum with
+// payloads does not derive `Codable`).
+
+public struct AuthorData: Codable, Equatable {
+  public let name: String
+  public let handle: String
+  public let avatar: String
+  public var isVerified: Bool = false
+}
+
+public struct PostData: Codable, Identifiable, Equatable {
+  public let id: String
+  public let author: AuthorData
+  public let text: String
+  public let imageURL: String?
+  public var aspect: Double = 1.0
+  public let minutesAgo: Int
+  public var replies: Int = 0
+  public var reposts: Int = 0
+  public var likes: Int = 0
+  public var isLiked: Bool = false
+}
+
+/// The island's props, as one JSON object.
+public struct FeedIslandProps: Codable, Equatable {
+  public let posts: [PostData]
+}
+
+extension PostData {
+  /// The row's post.
+  public var post: Post {
+    let a = self.author
+    let author = Author(name: a.name, handle: a.handle, avatar: a.avatar, isVerified: a.isVerified)
+    let kind: PostKind = self.imageURL.map { PostKind.image(url: $0, aspect: self.aspect) } ?? PostKind.text
+    return Post(
+      id: self.id,
+      author: author,
+      text: self.text,
+      kind: kind,
+      minutesAgo: self.minutesAgo,
+      replies: self.replies,
+      reposts: self.reposts,
+      likes: self.likes,
+      isLiked: self.isLiked,
+    )
+  }
+}
+
+extension Post {
+  /// The post as the island takes it.
+  public var data: PostData {
+    let a = self.author
+    let author = AuthorData(name: a.name, handle: a.handle, avatar: a.avatar, isVerified: a.isVerified)
+    switch self.kind {
+    case .text:
+      return PostData(id: self.id, author: author, text: self.text, imageURL: none, minutesAgo: self.minutesAgo, replies: self.replies, reposts: self.reposts, likes: self.likes, isLiked: self.isLiked)
+    case .image(let url, let aspect):
+      return PostData(id: self.id, author: author, text: self.text, imageURL: url, aspect: aspect, minutesAgo: self.minutesAgo, replies: self.replies, reposts: self.reposts, likes: self.likes, isLiked: self.isLiked)
+    }
+  }
+}

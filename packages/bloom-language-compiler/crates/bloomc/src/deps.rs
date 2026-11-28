@@ -192,10 +192,16 @@ pub(crate) fn pack_link(name: &str, dir: &Path, out: &Path) -> Result<PathBuf, S
     let bytes = std::fs::read(&packed).map_err(|e| format!("{}: {e}", packed.display()))?;
     let slug: String = name.chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     let tarball = out.join(format!("{slug}-{:016x}.tgz", crate::build::hash(&[&bytes]) as u64));
-    // Only the current pack of each link is kept.
+    // Only the current pack of each link is kept: `<slug>-<16 hex digits>.tgz` exactly, so
+    // `@oxy.so/bloom-language`'s never takes `@oxy.so/bloom-language-compiler`'s.
+    let is_pack_of_this_link = |name: &str| {
+        name.strip_prefix(&format!("{slug}-"))
+            .and_then(|rest| rest.strip_suffix(".tgz"))
+            .is_some_and(|hash| hash.len() == 16 && hash.chars().all(|c| c.is_ascii_hexdigit()))
+    };
     for old in std::fs::read_dir(out).into_iter().flatten().flatten() {
         let old = old.path();
-        let stale = old.file_name().is_some_and(|n| n.to_string_lossy().starts_with(&format!("{slug}-")));
+        let stale = old.file_name().is_some_and(|n| is_pack_of_this_link(&n.to_string_lossy()));
         if stale && old != tarball {
             let _ = std::fs::remove_file(&old);
         }

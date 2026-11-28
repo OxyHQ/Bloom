@@ -1,0 +1,30 @@
+import Bloom
+import Feed
+
+/// A React Native screen hosting the `FeedIsland` island: the posts and the likes live here, in
+/// React Native, and the island draws them and reports each like.
+public struct App: View {
+  @State private var posts: [Post] = fixturePosts(500)
+
+  func like(_ id: String) {
+    posts = posts.updating(where: { $0.id == id }, { $0.liked(!$0.isLiked) })
+  }
+
+  var body: some View {
+    let liked = posts.filter { $0.isLiked }.count
+    VStack(spacing: .none) {
+      Text("React Native: \(liked) liked").font(.headline).padding(.all, .md)
+      Island(
+        name: "FeedIsland",
+        json: JSON.encode(FeedIslandProps.self, FeedIslandProps(posts: posts.map { $0.data })),
+        onEvent: { name, payload in
+          if name == "onLike" {
+            if let id = try? JSON.decode(String.self, from: payload) { like(id) }
+          }
+        },
+      )
+      .grow()
+    }
+    .grow()
+  }
+}
