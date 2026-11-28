@@ -25,3 +25,5 @@ section: Added
   it as tall as its siblings make the row (React Native's `alignSelf: 'stretch'`), so a thread's
   line runs down the avatar's column to the row's bottom. The runtime has the thread glyphs
   `cornerDownRight`, `global` and `lock`.
+- A view's call that skips a defaulted prop passes the props after it by name on Kotlin
+  (`FeedRow(post:, onIntent:)` past `thread`), where it passed them by position.
