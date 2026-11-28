@@ -405,6 +405,19 @@ class IslandSlot(val key: String?) {
     }
   }
 
+  /**
+   * [host] was destroyed (its screen popped): a keyed island no other host shows releases its
+   * composition at once, as React Native frees a popped screen's views, and keeps its props. A
+   * host only hidden (a screen under the one pushed over it) is parked instead (`detach`).
+   */
+  internal fun drop(host: BloomIslandView) {
+    hosts.remove(host)
+    if (key == null || hosts.isNotEmpty()) return
+    BloomIslands.unpark(this)
+    // After React Native's removal pass (the view tree is not changed while it removes).
+    Handler(Looper.getMainLooper()).post { if (hosts.isEmpty()) release() }
+  }
+
   /** Prepared and never adopted: its composition goes, its props stay. */
   internal fun unprepare() {
     if (!shown()) release()
@@ -534,6 +547,11 @@ class BloomIslandView(private val reactContext: ThemedReactContext) : FrameLayou
     if (isAttachedToWindow) post(measureAndLayout)
   }
 
+  /** React Native destroyed this host: its keyed island goes with it when no other host shows it. */
+  internal fun dropped() {
+    slot.drop(this)
+  }
+
   internal fun send(name: String, payload: String) {
     val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(reactContext, id) ?: return
     val data =
@@ -566,6 +584,12 @@ class BloomIslandViewManager : SimpleViewManager<BloomIslandView>() {
   override fun getName(): String = NAME
 
   override fun createViewInstance(context: ThemedReactContext): BloomIslandView = BloomIslandView(context)
+
+  /** React Native destroyed the host (its screen popped, its list unmounted), not only hid it. */
+  override fun onDropViewInstance(view: BloomIslandView) {
+    super.onDropViewInstance(view)
+    view.dropped()
+  }
 
   @ReactProp(name = "island")
   fun setIsland(view: BloomIslandView, island: String?) {
@@ -837,6 +861,9 @@ mod tests {
         assert!(MODULE_SPEC.contains("prepare(key: string, island: string): void;"), "{MODULE_SPEC}");
         assert!(text.contains("override fun prepare(key: String, island: String)"), "{text}");
         assert!(text.contains("const val PREPARED = 2"), "{text}");
+        // A destroyed host's keyed island goes with it, as React Native frees a popped screen.
+        assert!(text.contains("override fun onDropViewInstance(view: BloomIslandView)"), "{text}");
+        assert!(text.contains("Handler(Looper.getMainLooper()).post { if (hosts.isEmpty()) release() }"), "{text}");
         assert!(text.contains("const val PREPARED_FOR_MS = 5000L"), "{text}");
         assert!(text.contains("BloomIslands.adopted(this)"), "{text}");
         assert!(MODULE_SPEC.contains("TurboModuleRegistry.get<Spec>('BloomIslands')"), "{MODULE_SPEC}");
