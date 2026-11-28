@@ -948,11 +948,14 @@ impl<'s> Tr<'s> {
                     if !imports.order.contains(&source) {
                         imports.order.push(source.clone());
                     }
-                    imports.names.entry(source.clone()).or_default().push((
-                        local,
-                        "default".into(),
-                        type_only,
-                    ));
+                    // A module already migrated (`X.bloom`) exports its default by name.
+                    let imported =
+                        if crate::props::bloom_exports(std::path::Path::new(&self.path), &source, &local) {
+                            local.clone()
+                        } else {
+                            "default".into()
+                        };
+                    imports.names.entry(source.clone()).or_default().push((local, imported, type_only));
                 }
                 ImportDeclarationSpecifier::ImportNamespaceSpecifier(s) => {
                     let local = s.local.name.to_string();
