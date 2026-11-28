@@ -21,3 +21,7 @@ section: Added
   length of the list (FlashList's `ListHeaderComponent`, `ListFooterComponent`,
   `ListEmptyComponent` and `onEndReached`). An island's screen header (a post, a profile) is the
   list's header slot.
+- `.alignSelf(…)` on Kotlin: a child's own cross alignment in its stack; in a row `.stretch` makes
+  it as tall as its siblings make the row (React Native's `alignSelf: 'stretch'`), so a thread's
+  line runs down the avatar's column to the row's bottom. The runtime has the thread glyphs
+  `cornerDownRight`, `global` and `lock`.

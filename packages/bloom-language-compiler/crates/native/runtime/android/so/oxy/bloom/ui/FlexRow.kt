@@ -25,6 +25,8 @@ internal class FlexItem(
   var shrink: Float = 0f,
   var align: Alignment.Vertical? = null,
   var alignX: Alignment.Horizontal? = null,
+  /** `.alignSelf(.stretch)` in a row: as tall as the row (Yoga's `alignSelf: 'stretch'`). */
+  var stretch: Boolean = false,
   /** What a container knows its child by (a tab's value). */
   var tag: Any? = null,
 ) {
@@ -52,6 +54,26 @@ object FlexRowScope : RowScope {
 
   override fun Modifier.alignBy(alignmentLineBlock: (Measured) -> Int): Modifier = this
 }
+
+/** `.alignSelf(…)`'s values: the child's own cross alignment in its stack (React Native's `alignSelf`). */
+enum class SelfAlign { start, center, end, stretch, baseline }
+
+/**
+ * `.alignSelf(…)`: the child's own cross alignment, over its stack's. In a row, `.stretch` makes
+ * it as tall as the row (the row's other children decide its height); in a column a child fills
+ * the width already, and `.start`, `.center` and `.end` place it across.
+ */
+fun Modifier.bloomAlignSelf(value: SelfAlign): Modifier = this.then(
+  FlexData {
+    when (value) {
+      SelfAlign.stretch -> stretch = true
+      SelfAlign.start -> { align = Alignment.Top; alignX = Alignment.Start }
+      SelfAlign.center -> { align = Alignment.CenterVertically; alignX = Alignment.CenterHorizontally }
+      SelfAlign.end -> { align = Alignment.Bottom; alignX = Alignment.End }
+      SelfAlign.baseline -> {}
+    }
+  }
+)
 
 /** In a [FlexRow]: gives way when the row is too narrow, by `factor` times its width (flex-shrink). */
 fun Modifier.flexShrink(factor: Float): Modifier = this.then(FlexData { shrink = factor })
@@ -85,7 +107,7 @@ fun FlexRow(
     var accX = 0f
     val unroundedW = FloatArray(measurables.size)
     val unroundedH = FloatArray(measurables.size)
-    val measureAt = { i: Int, c: Constraints ->
+    val measureNow = { i: Int, c: Constraints ->
       val m = measurables[i]
       val g = (m.parentData as? FlexItem)?.grid
       g?.reset(cx0, cy0, ax0, ay0)
@@ -93,6 +115,18 @@ fun FlexRow(
       unroundedW[i] = g?.uw?.takeUnless { it.isNaN() } ?: p.width.toFloat()
       unroundedH[i] = g?.uh?.takeUnless { it.isNaN() } ?: p.height.toFloat()
       p
+    }
+    // A stretched child (`.alignSelf(.stretch)`) is measured last, at the row's height (a
+    // measurable is measured once a pass): until then it holds a width, its intrinsic width
+    // within the room it is given.
+    val pendingW = IntArray(measurables.size) { -1 }
+    val stretched = measurables.map { (it.parentData as? FlexItem)?.stretch == true }
+    val measureAt = { i: Int, c: Constraints ->
+      if (stretched[i]) {
+        val w = if (c.minWidth == c.maxWidth) c.maxWidth else measurables[i].maxIntrinsicWidth(Constraints.Infinity).coerceIn(c.minWidth, c.maxWidth)
+        pendingW[i] = w
+        null
+      } else measureNow(i, c)
     }
     val n = measurables.size
     val items = measurables.map { (it.parentData as? FlexItem) ?: FlexItem() }
@@ -107,7 +141,7 @@ fun FlexRow(
       if (items[i].weight > 0f || items[i].shrink > 0f) continue
       val p = measureAt(i, child((max - used).coerceAtLeast(0)))
       placeables[i] = p
-      used += p.width
+      used += p?.width ?: pendingW[i]
     }
     // The shrinking children: their width, less their share of what does not fit.
     val shrinking = (0 until n).filter { items[it].weight == 0f && items[it].shrink > 0f }
@@ -139,7 +173,7 @@ fun FlexRow(
       for (i in shrinking) {
         val p = measureAt(i, child(target[i].coerceAtLeast(0)))
         placeables[i] = p
-        used += p.width
+        used += p?.width ?: pendingW[i]
       }
     }
     // The growing children: the room left, by weight.
@@ -154,7 +188,21 @@ fun FlexRow(
         val c = if (items[i].fill) Constraints(share, share, 0, constraints.maxHeight) else child(share)
         val p = measureAt(i, c)
         placeables[i] = p
-        used += p.width
+        used += p?.width ?: pendingW[i]
+      }
+    }
+    // The stretched children, at the height the others give the row (their own least height
+    // when every child stretches).
+    if (stretched.any { it }) {
+      val others = (0 until n).filter { !stretched[it] }
+      val tall = maxOf(
+        others.maxOfOrNull { placeables[it]?.height ?: 0 } ?: 0,
+        others.maxOfOrNull { gridRound(cy0 + unroundedH[it]).toInt() } ?: 0,
+        if (others.isEmpty()) (0 until n).maxOf { measurables[it].minIntrinsicHeight(pendingW[it]) } else 0,
+      ).coerceIn(constraints.minHeight, constraints.maxHeight)
+      for (i in 0 until n) {
+        if (!stretched[i]) continue
+        placeables[i] = measureNow(i, Constraints.fixed(pendingW[i].coerceAtLeast(0), tall))
       }
     }
     // On the grid: each child at its unrounded start rounded; the row as wide as its unrounded
