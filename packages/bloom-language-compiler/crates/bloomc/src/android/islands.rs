@@ -179,6 +179,9 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
     slot.themePreset = preset
     slot.themeColors = parseThemeColors(colors)
     slot.themeDark = darkOf(scheme)
+    // The colour engine against React Native's resolved theme (ADR 0003): a log line per preset
+    // and scheme, off the main thread.
+    darkOf(scheme)?.let { so.oxy.bloom.ui.ThemeProof.check(preset, it, slot.themeColors) }
   }
 
   override fun invalidate() {
