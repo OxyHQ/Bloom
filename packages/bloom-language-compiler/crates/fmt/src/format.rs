@@ -516,12 +516,28 @@ impl<'a> Formatter<'a> {
                 }
                 concat(parts)
             }
-            TypeMemberKind::Computed { name, ty, body } => concat(vec![
+            TypeMemberKind::Computed { name, ty, body, setter: None } => concat(vec![
                 text(format!("var {}: ", name.name)),
                 self.ty(ty),
                 text(" "),
                 self.block(body, Layout::Broken),
             ]),
+            // `var x: T { get { … } set(v) { … } }`, one accessor per line.
+            TypeMemberKind::Computed { name, ty, body, setter: Some(setter) } => {
+                let get = concat(vec![text("get "), self.block(body, Layout::Own)]);
+                let param = setter.param.as_ref().map_or(String::new(), |p| format!("({})", p.name));
+                let set = concat(vec![text(format!("set{param} ")), self.block(&setter.body, Layout::Own)]);
+                let lines = concat(vec![get, hardline(), set]);
+                concat(vec![
+                    text(format!("var {}: ", name.name)),
+                    self.ty(ty),
+                    text(" "),
+                    text("{"),
+                    indent(concat(vec![hardline(), lines])),
+                    hardline(),
+                    text("}"),
+                ])
+            }
             TypeMemberKind::Func(f) if f.name.name == "init" => {
                 // `init?` (failable: the parser gave it `Self?`), its parameters, `throws`.
                 let mut parts =

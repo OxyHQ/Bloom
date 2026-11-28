@@ -264,6 +264,14 @@ pub enum AssignRes {
         local: LocalId,
         state: bool,
     },
+    /// `x.name = v` through a computed property's `set` (`func`, `T$set$name`); `x.name += v`
+    /// reads its `get` (`getter`). A class's is a call; a value type's (`place`, how `x` itself
+    /// is written) writes back `x = T$set$name(x, v)`, as a mutating member does.
+    Setter {
+        func: Rc<str>,
+        getter: Rc<str>,
+        place: Option<Box<AssignRes>>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -4330,6 +4338,9 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
+        if self.assign_setter(a) {
+            return;
+        }
         if self.assign_key_path(a) {
             return;
         }
@@ -8147,6 +8158,92 @@ impl<'o> Checker<'o> {
         self.out.fields.insert(expr.id, FieldRes::EnumCase(def, index));
         let args = if args.is_empty() { d.generics.iter().map(|_| self.fresh()).collect() } else { args };
         Ty::Adt(def, args)
+    }
+
+    /// The type of a place's value without checking it (a local, then its fields): what tells a
+    /// computed property's `set` before the place is checked once.
+    fn peek_place(&self, expr: &Expr) -> Option<Ty> {
+        match &expr.kind {
+            ExprKind::Name(name) => self.lookup(name).map(|l| self.resolve(&self.out.locals[l].ty)),
+            ExprKind::Field(inner, name) => match self.peek_place(inner)? {
+                Ty::Adt(def, args) => self.out.defs[def]
+                    .fields()
+                    .iter()
+                    .find(|f| f.name == name.name)
+                    .map(|f| self.resolve(&substitute(&f.ty, &args))),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    /// `x.name = v` (`+=`, …) with `name` a computed property that has a `set` (Swift's).
+    fn assign_setter(&mut self, a: &AssignStmt) -> bool {
+        let ExprKind::Field(object, name) = &a.target.kind else { return false };
+        let Some(Ty::Adt(def, _)) = self.peek_place(object) else { return false };
+        if self.out.defs[def].fields().iter().any(|f| f.name == name.name) {
+            return false;
+        }
+        let owner = self.out.defs[def].name.clone();
+        let func = crate::extensions::mangle(&owner, &format!("set${}", name.name), false);
+        let getter = crate::extensions::mangle(&owner, &name.name, false);
+        let Some(local) = self.lookup(&func) else {
+            // A get-only computed property (Swift's: no `set`).
+            if self.lookup(&getter).is_some() {
+                self.expr(object, None);
+                self.expr(&a.value, None);
+                self.report(
+                    Diagnostic::error(
+                        "B0403",
+                        name.span,
+                        format!("cannot assign to `{}`: it is a get-only computed property", name.name),
+                    )
+                    .label("no `set`")
+                    .help(format!(
+                        "give it one: `var {}: T {{ get {{ … }} set {{ … newValue … }} }}`",
+                        name.name
+                    ))
+                    .spec("44-structs"),
+                );
+                return true;
+            }
+            return false;
+        };
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return false };
+        let [this, value] = f.params.as_slice() else { return false };
+        let class = self.out.defs[def].class.is_some();
+        let object_ty = self.expr(object, None);
+        if !self.unify(&this.ty, &object_ty) {
+            self.mismatch(object.span, &object_ty, &this.ty);
+        }
+        self.used(&func, name.span);
+        let given = self.expr(&a.value, Some(&value.ty));
+        if !self.coerce(&given, &value.ty) {
+            self.mismatch(a.value.span, &given, &value.ty);
+        }
+        let place = if class {
+            None
+        } else {
+            // The value's own place, written back with the copy the setter gives.
+            let target = AssignStmt {
+                target: (**object).clone(),
+                op: AssignOp::Set,
+                value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                span: a.span,
+            };
+            self.mutating_receiver = Some(true);
+            self.assign(&target);
+            self.mutating_receiver = None;
+            match self.out.assigns.remove(&a.span) {
+                Some(res) => Some(Box::new(res)),
+                None => return true,
+            }
+        };
+        self.out
+            .assigns
+            .insert(a.span, AssignRes::Setter { func: func.into(), getter: getter.into(), place });
+        true
     }
 
     /// The type an extension of `ty` is keyed by (`crate::extensions`).

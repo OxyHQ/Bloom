@@ -1,0 +1,18 @@
+// A computed property is set only through its `set`, and a value type's only on a `var` place.
+public struct Name {
+  public var first: String
+
+  public var shout: String { first.uppercased() }
+
+  public var full: String {
+    get { first }
+    set { first = newValue }
+  }
+}
+
+public func bad(_ name: Name) -> Name {
+  var next = name
+  next.shout = "X"
+  name.full = "Y"
+  return next
+}

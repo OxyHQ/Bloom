@@ -1,0 +1,43 @@
+// Swift's computed properties with `get` and `set`: a struct's setter changes a copy that is
+// written back to the place (`p = Name$set$full(p, v)`, value semantics); a class's sets its
+// fields in place. `x.full += v` reads the getter first.
+public struct Name {
+  public var first: String
+  public var last: String
+
+  public var full: String {
+    get { "\(first) \(last)" }
+    set(value) {
+      let parts = value.split(" ")
+      first = parts.first ?? ""
+      last = parts.last ?? ""
+    }
+  }
+
+  public var initial: String {
+    get { first }
+    set { first = newValue + "." }
+  }
+}
+
+public final class Counter {
+  private var raw: Int = 0
+
+  public var count: Int {
+    get { raw }
+    set { raw = newValue < 0 ? 0 : newValue }
+  }
+}
+
+public func rename(_ name: Name) -> Name {
+  var next = name
+  next.full = "Ada Lovelace"
+  next.initial += "!"
+  return next
+}
+
+public func bump(_ counter: Counter) -> Int {
+  counter.count = 5
+  counter.count += 1
+  return counter.count
+}

@@ -2332,6 +2332,34 @@ impl<'a> Emitter<'a> {
                 };
                 self.push_stmt(line);
             }
+            // Through a computed property's `set`: a class's is the call; a value type's writes
+            // its place back with the copy the setter gives (`x = T$set$name(x, v)`).
+            AssignRes::Setter { func, getter, place } => {
+                let ExprKind::Field(object, _) = &a.target.kind else { return };
+                let receiver = self.expr(object);
+                let mut current = Frag::of(format!("{}(", js_name(&getter)));
+                current.f(receiver.clone()).s(")");
+                let new = combine(current, value);
+                let mut call = Frag::of(format!("{}(", js_name(&func)));
+                call.f(receiver).s(", ").f(new).s(")");
+                match place {
+                    None => {
+                        let mut line = Frag::at(span, "");
+                        line.f(call).s(";");
+                        self.push_stmt(line);
+                    }
+                    Some(place) => {
+                        let target = AssignStmt {
+                            target: (**object).clone(),
+                            op: AssignOp::Set,
+                            value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                            span: a.span,
+                        };
+                        self.assign_override = Some((*place, call));
+                        self.assign(&target, span);
+                    }
+                }
+            }
             AssignRes::Bound { local } => {
                 let name = self.local_name(local);
                 let new = combine(Frag::of(format!("{name}[0]")), value);

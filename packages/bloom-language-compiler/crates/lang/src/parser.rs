@@ -952,8 +952,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let name = self.name_or_keyword("the property's name");
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
                 if let Some(ty) = ty.clone().filter(|_| mutable && self.at(P::LBrace)) {
-                    let body = self.block();
-                    TypeMemberKind::Computed { name, ty, body }
+                    let (body, setter) = self.accessors();
+                    TypeMemberKind::Computed { name, ty, body, setter }
                 } else {
                     let value = if self.eat(P::Eq) { Some(self.expr(Ctx::Normal)) } else { None };
                     TypeMemberKind::Stored { mutable, name, ty, value }
@@ -1008,6 +1008,57 @@ impl<'s, 'i> Parser<'s, 'i> {
             kind,
             span: start.to(Span::new(self.prev_end(), self.prev_end())),
         })
+    }
+
+    /// A computed property's body: one getter block, or Swift's `{ get { … } set(v) { … } }`.
+    fn accessors(&mut self) -> (Block, Option<Setter>) {
+        let mut at = 1;
+        while matches!(self.nth(at), Tok::Newline) {
+            at += 1;
+        }
+        let accessor = matches!(self.nth(at), Tok::Ident(w) if w == "get" || w == "set")
+            && matches!(self.nth(at + 1), Tok::P(P::LBrace | P::LParen));
+        if !accessor {
+            return (self.block(), None);
+        }
+        let open = self.bump();
+        let mut getter: Option<Block> = None;
+        let mut setter: Option<Setter> = None;
+        loop {
+            self.skip_newlines();
+            match self.tok().clone() {
+                Tok::Ident(w) if w == "get" && getter.is_none() => {
+                    self.bump();
+                    getter = Some(self.block());
+                }
+                Tok::Ident(w) if w == "set" && setter.is_none() => {
+                    let start = self.bump();
+                    let param = if self.at(P::LParen) {
+                        let open = self.bump();
+                        let name = self.ident("the new value's name");
+                        self.expect_close(P::RParen, open);
+                        Some(name)
+                    } else {
+                        None
+                    };
+                    let body = self.block();
+                    let span = start.to(body.span);
+                    setter = Some(Setter { param, body, span });
+                }
+                _ => break,
+            }
+        }
+        self.expect_close(P::RBrace, open);
+        let getter = getter.unwrap_or_else(|| {
+            let span = Span::new(open.start, self.prev_end());
+            self.error(
+                Diagnostic::error("B0101", span, "a computed property with a `set` has a `get`")
+                    .label("expected `get { … }`")
+                    .spec("44-structs"),
+            );
+            Block { stmts: Vec::new(), span }
+        });
+        (getter, setter)
     }
 
     fn nested_type(
