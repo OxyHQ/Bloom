@@ -359,7 +359,7 @@ impl<'a> Formatter<'a> {
             ItemKind::Struct(s) => self.struct_decl(s, item.span),
             ItemKind::Enum(e) => self.enum_decl(e, item.span),
             ItemKind::Alias(a) => concat(vec![
-                text("type "),
+                text(if a.typealias || self.migrating_now() { "typealias " } else { "type " }),
                 text(a.name.name.clone()),
                 generics(&a.generics),
                 text(" = "),
@@ -467,6 +467,10 @@ impl<'a> Formatter<'a> {
     }
 
     fn type_member(&mut self, member: &TypeMember) -> Doc {
+        // A nested type is an item of its own, its modifiers its own.
+        if let TypeMemberKind::Type(item) = &member.kind {
+            return self.item(item);
+        }
         let modifiers = self.modifiers(member.visibility, &member.modifiers, true);
         let kind = match &member.kind {
             TypeMemberKind::Stored { mutable, name, ty, value } => {
@@ -487,14 +491,25 @@ impl<'a> Formatter<'a> {
                 text(" "),
                 self.block(body, Layout::Broken),
             ]),
-            TypeMemberKind::Func(f) if f.name.name == "init" => concat(vec![
-                text("init"),
-                self.params(&f.params),
-                text(" "),
-                self.block(&f.body, Layout::Own),
-            ]),
+            TypeMemberKind::Func(f) if f.name.name == "init" => {
+                // `init?` (failable: the parser gave it `Self?`), its parameters, `throws`.
+                let mut parts =
+                    vec![text(if f.ret.is_some() { "init?" } else { "init" }), self.params(&f.params)];
+                if let Some(throws) = &f.throws {
+                    parts.push(text(" throws"));
+                    if let Some(ty) = &throws.ty {
+                        parts.push(text("("));
+                        parts.push(self.ty(ty));
+                        parts.push(text(")"));
+                    }
+                }
+                parts.push(text(" "));
+                parts.push(self.block(&f.body, Layout::Own));
+                concat(parts)
+            }
             TypeMemberKind::Func(f) => self.fn_decl(f),
             TypeMemberKind::Let(l) => self.let_stmt(l),
+            TypeMemberKind::Type(_) => unreachable!("printed as an item above"),
         };
         // An attribute with arguments on a property stays on its line (`@Environment(\.x) var`).
         concat(vec![modifiers, kind])
@@ -638,7 +653,8 @@ impl<'a> Formatter<'a> {
                 } else if unlabelled.contains(&param.span) {
                     name = format!("_ {name}");
                 }
-                let mut parts = vec![text(name), text(": "), this.ty(&param.ty)];
+                let mut parts =
+                    vec![text(name), text(if param.inout { ": inout " } else { ": " }), this.ty(&param.ty)];
                 if let Some(default) = &param.default {
                     parts.push(text(" = "));
                     parts.push(this.expr(default));
@@ -1015,9 +1031,15 @@ impl<'a> Formatter<'a> {
                 });
                 entries.wrap("{", line, "}")
             }
-            ExprKind::Unary(op, inner) => {
-                concat(vec![text(if *op == UnaryOp::Not { "!" } else { "-" }), self.expr(inner)])
-            }
+            ExprKind::Unary(op, inner) => concat(vec![
+                text(match op {
+                    UnaryOp::Not => "!",
+                    UnaryOp::Neg => "-",
+                    UnaryOp::BitNot => "~",
+                }),
+                self.expr(inner),
+            ]),
+            ExprKind::InOut(inner) => concat(vec![text("&"), self.expr(inner)]),
             ExprKind::Binary(op, ..) => self.binary(e, *op),
             ExprKind::Ternary(c, a, b) => {
                 concat(vec![self.expr(c), text(" ? "), self.expr(a), text(" : "), self.expr(b)])

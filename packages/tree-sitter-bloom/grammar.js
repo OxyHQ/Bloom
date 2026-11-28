@@ -26,8 +26,9 @@ const PREC = {
   range: 7,
   additive: 8,
   multiplicative: 9,
-  prefix: 10,
-  postfix: 11,
+  shift: 10,
+  prefix: 11,
+  postfix: 12,
 };
 
 /** Words the lexer reserves (`Kw` in lexer.rs). */
@@ -117,6 +118,7 @@ const CONTEXTUAL_KEYWORDS = [
   'throw',
   'throws',
   'try',
+  'typealias',
   'where',
 ];
 
@@ -300,6 +302,12 @@ export default grammar({
         $.function_declaration,
         $.init_declaration,
         alias($._destructuring_member, $.let_declaration),
+        // A nested type (Swift's): `Locale.HourCycle` outside its parent.
+        $.struct_declaration,
+        $.enum_declaration,
+        $.class_declaration,
+        $.protocol_declaration,
+        $.typealias_declaration,
       ),
 
     /** `let x: T = v`, `public private(set) var x = v`, `var body: some View { … }`. */
@@ -328,6 +336,8 @@ export default grammar({
       seq(
         optional($.modifiers),
         'init',
+        // `init?(…)`: Swift's failable init.
+        optional(field('failable', '?')),
         field('parameters', $.parameters),
         optional('async'),
         optional($.throws_clause),
@@ -378,6 +388,8 @@ export default grammar({
         optional($.modifiers),
         'extension',
         field('name', $._type_name),
+        // `extension Locale.HourCycle`: a nested type's path.
+        repeat(seq('.', field('name', $._type_name))),
         optional(field('type_parameters', $.type_parameters)),
         optional($.inheritance_clause),
         optional($.where_clause),
@@ -415,10 +427,11 @@ export default grammar({
 
     accessors: (_) => seq('{', repeat(choice('get', 'set')), '}'),
 
+    /** `typealias X = T` (Swift's), or 0.x's `type X = T` (deprecated, B0951). */
     typealias_declaration: ($) =>
       seq(
         optional($.modifiers),
-        'type',
+        choice('typealias', 'type'),
         field('name', $._type_name),
         optional(field('type_parameters', $.type_parameters)),
         '=',
@@ -450,7 +463,7 @@ export default grammar({
 
     parameters: ($) => seq('(', optional(seq(commaSep1($.parameter), optional(','))), ')'),
 
-    /** `p: T = v`, `to target: Point` (a label, then the name), `..xs: [T]`, `..Props`. */
+    /** `p: T = v`, `to target: Point` (a label, then the name), `_ xs: inout [T]`, `..xs: [T]`, `..Props`. */
     parameter: ($) =>
       choice(
         seq('..', field('type', $.user_type)),
@@ -459,6 +472,7 @@ export default grammar({
           optional(field('label', $._label_name)),
           field('name', $._name),
           ':',
+          optional(field('inout', 'inout')),
           field('type', $._type),
           optional(seq('=', field('default', $._expression))),
         ),
@@ -615,7 +629,7 @@ export default grammar({
     assignment: ($) =>
       seq(
         field('target', $._expression),
-        field('operator', choice('=', '+=', '-=', '*=')),
+        field('operator', choice('=', '+=', '-=', '*=', '&=', '|=', '^=', '<<=', '>>=')),
         field('value', $._expression),
       ),
 
@@ -917,8 +931,15 @@ export default grammar({
     /** `Named & Counted`: a value of a type conforming to both. */
     composition_type: ($) => prec.left(-1, seq($._type, '&', $._type)),
 
+    /** `Post`, `Result<T, E>`, a nested type's path `Locale.HourCycle`. */
     user_type: ($) =>
-      prec.right(seq(field('name', $._type_name), optional(field('arguments', $.type_arguments)))),
+      prec.right(
+        seq(
+          field('name', $._type_name),
+          repeat(seq(token.immediate('.'), field('name', $._type_name))),
+          optional(field('arguments', $.type_arguments)),
+        ),
+      ),
 
     type_arguments: ($) => seq('<', commaSep1($._type), '>'),
 
@@ -1093,8 +1114,10 @@ function expressionFamily(head) {
     [`${p}binary_expression`]: ($) =>
       choice(
         ...[
-          [PREC.multiplicative, choice('*', '/', '%')],
-          [PREC.additive, choice('+', '-')],
+          // Swift's: `<<`/`>>` above multiplication, `&`/`&*` with it, `|`/`^`/`&+`/`&-` with `+`.
+          [PREC.shift, choice('<<', '>>')],
+          [PREC.multiplicative, choice('*', '/', '%', '&', '&*')],
+          [PREC.additive, choice('+', '-', '|', '^', '&+', '&-')],
           [PREC.range, choice('..<', '...')],
           [PREC.comparison, choice('<', '<=', '>', '>=')],
           [PREC.equality, choice('==', '!=', '===', '!==')],
@@ -1133,7 +1156,11 @@ function expressionFamily(head) {
       ),
 
     [`${p}prefix_expression`]: ($) =>
-      prec.right(PREC.prefix, seq(field('operator', choice('!', '-')), field('operand', expr($)))),
+      // `&x`: a place passed to an `inout` parameter; `~x`: an `Int`'s bits inverted.
+      prec.right(
+        PREC.prefix,
+        seq(field('operator', choice('!', '-', '~', '&')), field('operand', expr($))),
+      ),
 
     /** `try f()`, `try? f()`, `try! f()`. */
     [`${p}try_expression`]: ($) =>

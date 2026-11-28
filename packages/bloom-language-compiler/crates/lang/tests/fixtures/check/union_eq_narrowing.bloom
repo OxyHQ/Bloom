@@ -1,5 +1,5 @@
-public type Mode = "light" | "dark" | "system"
-public type Shade = "light" | "dark"
+public typealias Mode = "light" | "dark" | "system"
+public typealias Shade = "light" | "dark"
 
 // Either of two names tested: neither is narrowed where the test holds.
 public func mixed(_ a: Mode, _ b: Mode) -> Shade {

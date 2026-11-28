@@ -1154,6 +1154,9 @@ pub struct Mapper<'m> {
     /// types are named `import("specifier").Name` where nothing else names them (a generic's
     /// type argument, `UseBoundStore<TrendsState>`).
     pub module: Option<(PathBuf, String)>,
+    /// The `.bloom` file being compiled: a TS type that names a `.bloom` module's own type
+    /// (`import type { Row } from './Row.bloom'`) is that Bloom type, imported from here.
+    pub from: Option<&'m Path>,
 }
 
 /// The type parameters in scope while mapping a generic declaration.
@@ -1239,6 +1242,13 @@ impl Mapper<'_> {
                 value: Some(self.use_translation(file, path, depth)),
                 ..Mapped::default()
             });
+        }
+        // The language's node types (`ScrollViewNode`): a view of that kind (see `reference`).
+        if file.path.to_string_lossy().contains("bloom-language")
+            && let Some(constructor) = local.strip_suffix("Node")
+            && let Some(node) = crate::ui::node_by_constructor(constructor)
+        {
+            return Some(Mapped { ty: Some(Ty::View(Some(node.kind))), ..Mapped::default() });
         }
         self.local(file, &local, path, depth)
     }
@@ -1589,6 +1599,7 @@ impl Mapper<'_> {
                 ty,
                 optional: param.optional,
                 rest: param.rest,
+                inout: false,
             });
         }
         // A constrained type parameter (`<Style extends DefaultStyle>(updater: () => Style)`): the
@@ -1643,6 +1654,7 @@ impl Mapper<'_> {
             is_async: false,
             generics,
             ts: true,
+            options: false,
             throws: false,
             bounds: Vec::new(),
             shapes,
@@ -1717,9 +1729,11 @@ impl Mapper<'_> {
                 Ty::List(element) => *element,
                 _ => Ty::Foreign(path.into()),
             },
-            TsType::Null | TsType::Any | TsType::Unknown | TsType::Intersection(_) | TsType::Other => {
-                Ty::Foreign(path.into())
-            }
+            // `Req & { signal?: AbortSignal }` of object types: one record of every member's
+            // fields (the first member's where two name one), so a labelled call's arguments,
+            // and the literals in them, are checked against each field's type.
+            TsType::Intersection(items) => self.intersection(file, items, scope, path, depth),
+            TsType::Null | TsType::Any | TsType::Unknown | TsType::Other => Ty::Foreign(path.into()),
         }
     }
 
@@ -1762,7 +1776,10 @@ impl Mapper<'_> {
         if matches!(&inner, Ty::Foreign(_)) && !crate::check::is_element(&inner) {
             return Ty::Foreign(path.into());
         }
-        if nullable { Ty::Option(Box::new(inner)) } else { inner }
+        // `T | undefined` of a `T` that is optional already (`c ? undefined : server`, `server`
+        // a `ReturnType` that may be `undefined`): TS's `undefined | undefined` is one, so one
+        // optional.
+        if nullable && !matches!(inner, Ty::Option(_)) { Ty::Option(Box::new(inner)) } else { inner }
     }
 
     fn reference(
@@ -1828,6 +1845,13 @@ impl Mapper<'_> {
         if matches!(name, "ViewNode" | "AnyView") {
             return Ty::View(None);
         }
+        // A node's own type (`ScrollViewNode`, what `ScrollView(…)` returns): a view of that kind,
+        // which takes its modifiers, as SwiftUI's `ScrollView<Content>` is its own view type.
+        if let Some(constructor) = name.strip_suffix("Node")
+            && let Some(node) = crate::ui::node_by_constructor(constructor)
+        {
+            return Ty::View(Some(node.kind));
+        }
         if file.decls.contains_key(name) {
             let mapped: Vec<Ty> =
                 args.iter().map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth)).collect();
@@ -1841,6 +1865,25 @@ impl Mapper<'_> {
                 args.iter().map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth)).collect();
             let (target, local) = local;
             return self.named(&target, &local, &mapped, path, depth + 1);
+        }
+        // `import type { Row } from './Row.bloom'` in a TS file: the Bloom module's own type.
+        if let Some((specifier, imported)) = file.imports.get(name).cloned()
+            && let Some(from) = self.from
+            && let Some(module) = resolve(&file.path, &specifier, self.options)
+            && module.extension().is_some_and(|e| e == "bloom")
+        {
+            let named = crate::modules::relative_specifier(from.parent().unwrap_or(Path::new(".")), &module);
+            if let Some((def, generics)) =
+                crate::check::bloom_type(self.defs, &module, &named, &imported, self.options)
+                && generics == args.len()
+            {
+                self.reads.insert(module);
+                let mapped: Vec<Ty> = args
+                    .iter()
+                    .map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth))
+                    .collect();
+                return Ty::Adt(def, mapped);
+            }
         }
         Ty::Foreign(path.into())
     }
@@ -2048,6 +2091,7 @@ impl Mapper<'_> {
                     origin: Origin::Ts { path: path.to_string() },
                     class: None,
                     tagged: None,
+                    own_init: false,
                 });
                 let ty = Ty::Adt(id, Vec::new());
                 if args.is_empty() {
@@ -2145,6 +2189,7 @@ impl Mapper<'_> {
             name: tag.clone(),
             ty: Ty::Strings(Rc::new(StrSet { name, values, token: false })),
             default: FieldDefault::None,
+            mutable: true,
         }];
         // A field every member has, with one type, is the union's too (`block.domain`), as TS
         // reads it without narrowing.
@@ -2172,8 +2217,58 @@ impl Mapper<'_> {
             origin: Origin::Ts { path: path.to_string() },
             class: None,
             tagged: Some(Rc::new(Tagged { tag, members: tagged })),
+            own_init: false,
         });
         Some(Ty::Adt(id, Vec::new()))
+    }
+
+    /// An intersection of object types as one record of their fields; `Foreign` when a member
+    /// is anything else (a type parameter, a function, a primitive).
+    fn intersection(
+        &mut self,
+        file: &Rc<TsFile>,
+        items: &[TsType],
+        scope: &Scope,
+        path: &str,
+        depth: usize,
+    ) -> Ty {
+        // Only an inline object or a named, non-generic type is flattened: a generic's props
+        // (`Parameters<typeof VirtualList>[0]`) type their fields by a type parameter TS infers at
+        // the use, which only TS can check.
+        let flat = |item: &TsType| match item {
+            TsType::Object(_) => true,
+            TsType::Ref(_, args) => args.is_empty(),
+            _ => false,
+        };
+        if depth > 8 || !items.iter().all(flat) {
+            return Ty::Foreign(path.into());
+        }
+        let mut fields: Vec<FieldDef> = Vec::new();
+        for item in items {
+            let Ty::Adt(def, args) = self.ty(file, item, scope, path, depth + 1) else {
+                return Ty::Foreign(path.into());
+            };
+            let DefKind::Struct(own) = &self.defs[def].kind else { return Ty::Foreign(path.into()) };
+            if !args.is_empty() || self.defs[def].class.is_some() {
+                return Ty::Foreign(path.into());
+            }
+            for field in own.clone() {
+                if !fields.iter().any(|f| f.name == field.name) {
+                    fields.push(field);
+                }
+            }
+        }
+        let id = self.defs.len();
+        self.defs.push(Def {
+            name: "{…}".to_string(),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Ts { path: path.to_string() },
+            class: None,
+            tagged: None,
+            own_init: false,
+        });
+        Ty::Adt(id, Vec::new())
     }
 
     fn object(
@@ -2196,6 +2291,7 @@ impl Mapper<'_> {
             origin: Origin::Ts { path: path.to_string() },
             class: None,
             tagged: None,
+            own_init: false,
         });
         let fields = self.fields(file, members, scope, path, depth);
         self.defs[id].kind = DefKind::Struct(fields);
@@ -2245,7 +2341,7 @@ impl Mapper<'_> {
                     ty = Ty::Option(Box::new(ty));
                 }
                 let default = if member.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: member.name.clone(), ty, default }
+                FieldDef { name: member.name.clone(), ty, default, mutable: true }
             })
             .collect()
     }
@@ -2295,10 +2391,16 @@ fn has_ref_prop(props: &TsType) -> bool {
 fn returns_element(function: &TsFn) -> bool {
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
+        // A component that draws nothing (expo-router's `Redirect(props): null`).
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
         _ => false,
     }
 }
@@ -2309,10 +2411,18 @@ fn is_component_fn(file: &TsFile, name: &str, function: &TsFn) -> bool {
     }
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
+        // `function Redirect(props: RedirectProps): null` (expo-router): a component that draws
+        // nothing, its work done in its own hooks. Called as a function, those hooks would run in
+        // the caller's render.
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
         // An unannotated `.tsx` function is a component, unless what it returns is an
         // embedded-language view's node (or nothing): `return AccountBadgeMarker(props)` with
         // `AccountBadgeMarker = view(…)`. That is a node factory, called as TS calls it.

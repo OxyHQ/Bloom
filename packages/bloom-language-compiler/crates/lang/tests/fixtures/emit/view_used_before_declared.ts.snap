@@ -1,0 +1,16 @@
+import { Embed, Text, inlineView } from "@oxy.so/bloom-language";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { ComponentProps } from "react";
+import { Activity } from "react";
+
+export const ZzOuter = inlineView(function ZzOuter() {
+"use no memo";
+return Embed(($render) => $jsx(Activity, { mode: "visible", children: $render(ZzInner()) } satisfies ComponentProps<typeof Activity>));
+});
+
+const $view0 = Text("inner");
+const ZzInner = inlineView(function ZzInner() {
+"use no memo";
+return $view0;
+});
+

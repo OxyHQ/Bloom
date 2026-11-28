@@ -35,6 +35,8 @@ struct Parser<'s, 'i> {
     shorthand: Vec<u32>,
     /// The 0.x forms 2.0 retires, each with where it first appears and how often.
     deprecated: Vec<(Deprecated, Span, u32)>,
+    /// Reading an attribute's arguments: `*` is one (`@available(*, deprecated)`).
+    in_attribute: bool,
     /// Inside `extern module "…" { … }`: functions have no body, constants no value.
     in_extern: bool,
 }
@@ -128,6 +130,7 @@ fn is_decl_word(word: &str) -> bool {
             | "class"
             | "actor"
             | "protocol"
+            | "typealias"
             | "extension"
             | "static"
             | "final"
@@ -139,6 +142,11 @@ fn is_decl_word(word: &str) -> bool {
             | "mutating"
             | "init"
     )
+}
+
+/// A contextual word that starts a type's declaration (`struct`, `enum` and `type` are keywords).
+fn is_type_decl_word(word: &str) -> bool {
+    matches!(word, "class" | "actor" | "protocol" | "typealias")
 }
 
 fn is_upper(name: &str) -> bool {
@@ -157,6 +165,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             sub_comments: Vec::new(),
             shorthand: Vec::new(),
             deprecated: Vec::new(),
+            in_attribute: false,
             in_extern: false,
         }
     }
@@ -458,6 +467,23 @@ impl<'s, 'i> Parser<'s, 'i> {
         Ident { name: String::new(), span: Span::new(self.prev_end(), self.prev_end()) }
     }
 
+    /// A type's name, qualified when nested (`Locale.HourCycle`): its parts joined by `.`, its
+    /// span all of them.
+    fn type_name(&mut self, what: &str) -> Ident {
+        let mut name = self.ident(what);
+        while self.at(P::Dot)
+            && !self.token().space_before
+            && matches!(self.nth(1), Tok::Ident(n) if is_upper(n))
+            && !self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].space_before
+        {
+            self.bump();
+            let part = self.ident(what);
+            name.name = format!("{}.{}", name.name, part.name);
+            name.span = name.span.to(part.span);
+        }
+        name
+    }
+
     /// A name where keywords are names too: argument labels, members after `.`.
     /// A name that may be a keyword which never starts an expression (`type`, `body`,
     /// `view`, `screen`, `layout`, `from`): a TS API's prop or field keeps its name.
@@ -598,11 +624,15 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || n == "extern") => {
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "available")) =>
+                {
                     let start = self.bump();
                     let name = self.ident("an attribute");
                     let args = if self.at(P::LParen) && !self.token().space_before {
-                        self.args().0
+                        self.in_attribute = true;
+                        let args = self.args().0;
+                        self.in_attribute = false;
+                        args
                     } else {
                         Vec::new()
                     };
@@ -666,27 +696,16 @@ impl<'s, 'i> Parser<'s, 'i> {
         let start = self.span();
         let (visibility, modifiers) = self.modifiers();
         let kind = match self.tok() {
-            Tok::Kw(Kw::Struct) => self.struct_item(),
-            Tok::Kw(Kw::Enum) => ItemKind::Enum(self.enum_decl()),
-            Tok::Kw(Kw::Type) => ItemKind::Alias(self.alias_decl()),
+            Tok::Kw(Kw::Struct | Kw::Enum | Kw::Type) => self.type_decl()?,
+            Tok::Ident(word) if is_type_decl_word(word) && matches!(self.nth(1), Tok::Ident(_)) => {
+                let observable = modifiers.attrs.iter().any(|a| a.name.name == "Observable");
+                self.type_decl_observable(observable)?
+            }
             Tok::Kw(Kw::Fn | Kw::Async) => ItemKind::Fn(self.fn_decl()),
             Tok::Ident(word) if word == "func" => ItemKind::Fn(self.fn_decl()),
             Tok::Ident(word) if word == "extern" && !self.in_extern => ItemKind::Extern(self.extern_decl()),
             Tok::Ident(word) if word == "extension" && matches!(self.nth(1), Tok::Ident(_)) => {
                 ItemKind::Extension(self.extension_decl())
-            }
-            Tok::Ident(word) if word == "class" && matches!(self.nth(1), Tok::Ident(_)) => {
-                let observable = modifiers.attrs.iter().any(|a| a.name.name == "Observable");
-                ItemKind::Class(self.class_decl(observable))
-            }
-            // `actor Name { … }`: a class whose methods are serialised (see `extensions`).
-            Tok::Ident(word) if word == "actor" && matches!(self.nth(1), Tok::Ident(_)) => {
-                let mut actor = self.class_decl(false);
-                actor.actor = true;
-                ItemKind::Class(actor)
-            }
-            Tok::Ident(word) if word == "protocol" && matches!(self.nth(1), Tok::Ident(_)) => {
-                ItemKind::Protocol(self.protocol_decl())
             }
             Tok::Ident(word) if word == "test" && *self.nth(1) == Tok::P(P::LParen) => {
                 ItemKind::Test(self.test_decl())
@@ -733,6 +752,44 @@ impl<'s, 'i> Parser<'s, 'i> {
             modifiers,
             kind,
             span: start.to(Span::new(self.prev_end(), self.prev_end())),
+        })
+    }
+
+    /// A type's declaration: `struct`, `enum`, `class`, `actor`, `protocol`, `typealias` (and
+    /// 0.x's `type`), at the top level or nested in another type (`TypeMemberKind::Type`).
+    fn type_decl(&mut self) -> Option<ItemKind> {
+        self.type_decl_observable(false)
+    }
+
+    fn type_decl_observable(&mut self, observable: bool) -> Option<ItemKind> {
+        Some(match self.tok().clone() {
+            Tok::Kw(Kw::Struct) => self.struct_item(),
+            Tok::Kw(Kw::Enum) => ItemKind::Enum(self.enum_decl()),
+            // `type X = T` (0.x): Swift spells it `typealias`.
+            Tok::Kw(Kw::Type) => {
+                let span = self.span();
+                self.diagnostics.push(
+                    Diagnostic::warning("B0951", span, "`type` is deprecated: write `typealias`")
+                        .label("Swift's spelling of an alias is `typealias`")
+                        .help("write `typealias X = T` (`bloom fmt --fix` rewrites it)")
+                        .fix(span, "typealias")
+                        .spec("41-the-types"),
+                );
+                ItemKind::Alias(self.alias_decl())
+            }
+            Tok::Ident(word) => match word.as_str() {
+                "typealias" => ItemKind::Alias(self.alias_decl()),
+                "class" => ItemKind::Class(self.class_decl(observable)),
+                // `actor Name { … }`: a class whose methods are serialised (see `extensions`).
+                "actor" => {
+                    let mut actor = self.class_decl(false);
+                    actor.actor = true;
+                    ItemKind::Class(actor)
+                }
+                "protocol" => ItemKind::Protocol(self.protocol_decl()),
+                _ => return None,
+            },
+            _ => return None,
         })
     }
 
@@ -847,8 +904,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     .spec("44-structs"),
                 ),
                 // Methods and computed properties are lowered to functions with the
-                // struct's own (`crate::extensions`).
-                TypeMemberKind::Func(_) | TypeMemberKind::Computed { .. } => {}
+                // struct's own, nested types to items of their own (`crate::extensions`).
+                TypeMemberKind::Func(_) | TypeMemberKind::Computed { .. } | TypeMemberKind::Type(_) => {}
                 TypeMemberKind::Let(l) => self.error(
                     Diagnostic::error("B0106", l.span, "a struct's stored properties are named")
                         .label("a destructuring `let` is a view's, computed each render")
@@ -881,6 +938,11 @@ impl<'s, 'i> Parser<'s, 'i> {
         let start = self.span();
         let (visibility, modifiers) = self.modifiers();
         let kind = match self.tok() {
+            // A nested type (`struct Locale { enum HourCycle { … } }`), Swift's: `Locale.HourCycle`.
+            Tok::Kw(Kw::Struct | Kw::Enum | Kw::Type) => self.nested_type(start, visibility, &modifiers)?,
+            Tok::Ident(word) if is_type_decl_word(word) && matches!(self.nth(1), Tok::Ident(_)) => {
+                self.nested_type(start, visibility, &modifiers)?
+            }
             Tok::Kw(Kw::Let) if matches!(self.nth(1), Tok::P(P::LBrace | P::LParen)) => {
                 TypeMemberKind::Let(self.let_stmt())
             }
@@ -899,9 +961,11 @@ impl<'s, 'i> Parser<'s, 'i> {
             }
             Tok::Kw(Kw::Fn | Kw::Async) => TypeMemberKind::Func(self.fn_decl()),
             Tok::Ident(word) if word == "func" => TypeMemberKind::Func(self.fn_decl()),
-            Tok::Ident(word) if word == "init" && matches!(self.nth(1), Tok::P(P::LParen)) => {
+            // `init?(…)` (Swift's failable init): it gives `Self?`, `return none` failing.
+            Tok::Ident(word) if word == "init" && matches!(self.nth(1), Tok::P(P::LParen | P::Question)) => {
                 let init_start = self.span();
                 let name = self.ident("`init`");
+                let failable = self.at(P::Question).then(|| self.bump());
                 let params = self.params();
                 let throws = self.throws_clause();
                 let body = self.block();
@@ -913,7 +977,16 @@ impl<'s, 'i> Parser<'s, 'i> {
                     constraints: Vec::new(),
                     params,
                     throws,
-                    ret: None,
+                    ret: failable.map(|at| TypeExpr {
+                        kind: TypeKind::Optional(Box::new(TypeExpr {
+                            kind: TypeKind::Named {
+                                name: Ident { name: "Self".into(), span: at },
+                                args: Vec::new(),
+                            },
+                            span: at,
+                        })),
+                        span: at,
+                    }),
                     span: init_start.to(body.span),
                     body,
                 })
@@ -935,6 +1008,18 @@ impl<'s, 'i> Parser<'s, 'i> {
             kind,
             span: start.to(Span::new(self.prev_end(), self.prev_end())),
         })
+    }
+
+    fn nested_type(
+        &mut self,
+        start: Span,
+        visibility: Visibility,
+        modifiers: &Modifiers,
+    ) -> Option<TypeMemberKind> {
+        let observable = modifiers.attrs.iter().any(|a| a.name.name == "Observable");
+        let kind = self.type_decl_observable(observable)?;
+        let span = start.to(Span::new(self.prev_end(), self.prev_end()));
+        Some(TypeMemberKind::Type(Box::new(Item { visibility, modifiers: modifiers.clone(), kind, span })))
     }
 
     /// `@Query(…) var x`: a view member reading the data layer (`stdlib/Bloom/Data.bloom`).
@@ -1079,6 +1164,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             rest: false,
                             spread: false,
                             whole: None,
+                            inout: false,
                             ty: TypeExpr { kind: TypeKind::Named { name: binding, args: vec![ty] }, span },
                             default: None,
                             span: member.span,
@@ -1136,6 +1222,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             rest: false,
                             spread: false,
                             whole: None,
+                            inout: false,
                             ty,
                             default: default.clone(),
                             span: member.span,
@@ -1197,6 +1284,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 TypeMemberKind::Func(f) => members.push(Member::Fn(f.clone())),
                 TypeMemberKind::Let(l) => members.push(Member::Let(l.clone())),
+                // Hoisted before checking (`crate::extensions`), read from `surface`.
+                TypeMemberKind::Type(_) => {}
             }
         }
         let (body_keyword, mut body) = body.unwrap_or_else(|| {
@@ -1386,6 +1475,7 @@ impl<'s, 'i> Parser<'s, 'i> {
     }
 
     fn alias_decl(&mut self) -> AliasDecl {
+        let typealias = matches!(self.tok(), Tok::Ident(w) if w == "typealias");
         self.bump();
         let name = self.ident("the type's name");
         let generics = self.generics();
@@ -1398,9 +1488,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 parts.push(self.base_type());
             }
             let span = parts[0].span.to(parts.last().expect("two parts").span);
-            return AliasDecl { name, generics, ty: TypeExpr { kind: TypeKind::Composition(parts), span } };
+            return AliasDecl {
+                typealias,
+                name,
+                generics,
+                ty: TypeExpr { kind: TypeKind::Composition(parts), span },
+            };
         }
-        AliasDecl { name, generics, ty }
+        AliasDecl { typealias, name, generics, ty }
     }
 
     fn const_decl(&mut self) -> ConstDecl {
@@ -1426,7 +1521,7 @@ impl<'s, 'i> Parser<'s, 'i> {
     /// `extension Name[<T>][: P] { members }`.
     fn extension_decl(&mut self) -> ExtensionDecl {
         self.bump();
-        let name = self.ident("the extended type's name");
+        let name = self.type_name("the extended type's name");
         let generics = self.generics();
         let conformances = self.conformances();
         let mut members = Vec::new();
@@ -1476,9 +1571,10 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn member_ahead(&self) -> bool {
         match self.tok() {
             Tok::P(P::At) => true,
-            Tok::Kw(Kw::Let | Kw::Var | Kw::Fn | Kw::Async) => true,
+            Tok::Kw(Kw::Let | Kw::Var | Kw::Fn | Kw::Async | Kw::Struct | Kw::Enum | Kw::Type) => true,
             Tok::Ident(w) => {
                 matches!(w.as_str(), "func" | "init")
+                    || is_type_decl_word(w) && matches!(self.nth(1), Tok::Ident(_))
                     || (visibility_word(w).is_some() || w == "static") && self.modifier_follows()
             }
             _ => false,
@@ -1867,6 +1963,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     rest: false,
                     spread: true,
                     whole: None,
+                    inout: false,
                     ty,
                     default: None,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
@@ -1902,6 +1999,15 @@ impl<'s, 'i> Parser<'s, 'i> {
             } else {
                 self.bump();
             }
+            // `_ xs: inout [Int]` (Swift's): the caller's place, written back.
+            let inout = matches!(self.tok(), Tok::Ident(word) if word == "inout")
+                && !matches!(
+                    self.nth(1),
+                    Tok::P(P::Comma | P::RParen | P::Eq | P::Lt | P::Dot | P::Question)
+                );
+            if inout {
+                self.bump();
+            }
             let ty = self.type_expr();
             let default = if self.eat(P::Eq) { Some(self.expr(Ctx::Normal)) } else { None };
             // `..props: Props`, a named type and not a list: the props spread, their whole named.
@@ -1913,6 +2019,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     rest: false,
                     spread: true,
                     whole: Some(name),
+                    inout: false,
                     ty,
                     default,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
@@ -1928,6 +2035,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 rest,
                 spread: false,
                 whole: None,
+                inout,
                 ty,
                 default,
                 span: start.to(Span::new(self.prev_end(), self.prev_end())),
@@ -2180,7 +2288,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 inner
             }
             Tok::Ident(_) => {
-                let name = self.ident("a type");
+                let name = self.type_name("a type");
                 let mut args = Vec::new();
                 if self.at(P::Lt) && !self.token().space_before {
                     self.bump();
@@ -2504,16 +2612,23 @@ impl<'s, 'i> Parser<'s, 'i> {
             }
             _ => {
                 let expr = self.expr(Ctx::Normal);
-                let op = match self.tok() {
-                    Tok::P(P::Eq) => Some(AssignOp::Set),
-                    Tok::P(P::PlusEq) => Some(AssignOp::Add),
-                    Tok::P(P::MinusEq) => Some(AssignOp::Sub),
-                    Tok::P(P::StarEq) => Some(AssignOp::Mul),
-                    _ => None,
+                let (op, width) = match (self.tok(), self.nth(1)) {
+                    (Tok::P(P::Eq), _) => (Some(AssignOp::Set), 1),
+                    (Tok::P(P::PlusEq), _) => (Some(AssignOp::Add), 1),
+                    (Tok::P(P::MinusEq), _) => (Some(AssignOp::Sub), 1),
+                    (Tok::P(P::StarEq), _) => (Some(AssignOp::Mul), 1),
+                    (Tok::P(P::AmpEq), _) => (Some(AssignOp::BitAnd), 1),
+                    (Tok::P(P::PipeEq), _) => (Some(AssignOp::BitOr), 1),
+                    (Tok::P(P::CaretEq), _) => (Some(AssignOp::BitXor), 1),
+                    (Tok::P(P::Lt), Tok::P(P::Le)) if self.joined() => (Some(AssignOp::Shl), 2),
+                    (Tok::P(P::Gt), Tok::P(P::Ge)) if self.joined() => (Some(AssignOp::Shr), 2),
+                    _ => (None, 0),
                 };
                 match op {
                     Some(op) => {
-                        self.bump();
+                        for _ in 0..width {
+                            self.bump();
+                        }
                         if !is_place(&expr) {
                             self.error(
                                 Diagnostic::error(
@@ -2547,8 +2662,18 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn statement_word(&self) -> bool {
         !matches!(
             self.nth(1),
-            Tok::P(P::Eq | P::Dot | P::LParen | P::PlusEq | P::MinusEq | P::StarEq | P::QuestionDot)
-                | Tok::Newline
+            Tok::P(
+                P::Eq
+                    | P::Dot
+                    | P::LParen
+                    | P::PlusEq
+                    | P::MinusEq
+                    | P::StarEq
+                    | P::AmpEq
+                    | P::PipeEq
+                    | P::CaretEq
+                    | P::QuestionDot
+            ) | Tok::Newline
                 | Tok::Eof
         )
     }
@@ -2717,8 +2842,32 @@ impl<'s, 'i> Parser<'s, 'i> {
         if self.at(P::Dot) { self.postfix_loop(expr, ctx, None) } else { expr }
     }
 
+    /// Whether the token after this one starts where this one ends (`>>`, `<<=`).
+    fn joined(&self) -> bool {
+        self.tokens.get(self.pos + 1).is_some_and(|next| next.span.start == self.token().span.end)
+    }
+
+    /// A binary operator here, and how many tokens it is (`<<` and `>>` are two `<`s or `>`s
+    /// against each other, so a type's `Array<Array<Int>>` still closes).
+    fn binary_op2(&self) -> Option<(BinaryOp, usize)> {
+        match (self.tok(), self.nth(1)) {
+            (Tok::P(P::Lt), Tok::P(P::Lt)) if self.joined() => return Some((BinaryOp::Shl, 2)),
+            (Tok::P(P::Gt), Tok::P(P::Gt)) if self.joined() => return Some((BinaryOp::Shr, 2)),
+            // `<<=` and `>>=` are assignments, never a comparison.
+            (Tok::P(P::Lt), Tok::P(P::Le)) | (Tok::P(P::Gt), Tok::P(P::Ge)) if self.joined() => return None,
+            _ => {}
+        }
+        self.binary_op().map(|op| (op, 1))
+    }
+
     fn binary_op(&self) -> Option<BinaryOp> {
         Some(match self.tok() {
+            Tok::P(P::Amp) => BinaryOp::BitAnd,
+            Tok::P(P::Pipe) => BinaryOp::BitOr,
+            Tok::P(P::Caret) => BinaryOp::BitXor,
+            Tok::P(P::AmpPlus) => BinaryOp::WrapAdd,
+            Tok::P(P::AmpMinus) => BinaryOp::WrapSub,
+            Tok::P(P::AmpStar) => BinaryOp::WrapMul,
             Tok::P(P::Star) => BinaryOp::Mul,
             Tok::P(P::Slash) => BinaryOp::Div,
             Tok::P(P::Percent) => BinaryOp::Rem,
@@ -2765,12 +2914,15 @@ impl<'s, 'i> Parser<'s, 'i> {
                 lhs = self.expr_node(ExprKind::CastAs(Box::new(lhs), ty, forced), span);
                 continue;
             }
-            let Some(op) = self.binary_op() else { break };
+            let Some((op, width)) = self.binary_op2() else { break };
             let prec = op.precedence();
             if prec < min {
                 break;
             }
-            let op_span = self.bump();
+            let mut op_span = self.bump();
+            if width == 2 {
+                op_span = op_span.to(self.bump());
+            }
             let rhs =
                 if op == BinaryOp::Default { self.binary(prec, ctx) } else { self.binary(prec + 1, ctx) };
             // Comparisons do not chain: `a < b < c` says nothing clear.
@@ -2838,6 +2990,20 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let operand = self.unary(ctx);
                 let span = start.to(operand.span);
                 self.expr_node(ExprKind::Unary(UnaryOp::Neg, Box::new(operand)), span)
+            }
+            // `~x`: an `Int`'s bits inverted.
+            Tok::P(P::Tilde) => {
+                self.bump();
+                let operand = self.unary(ctx);
+                let span = start.to(operand.span);
+                self.expr_node(ExprKind::Unary(UnaryOp::BitNot, Box::new(operand)), span)
+            }
+            // `&x` (Swift's): a place passed to an `inout` parameter.
+            Tok::P(P::Amp) => {
+                self.bump();
+                let operand = self.unary(ctx);
+                let span = start.to(operand.span);
+                self.expr_node(ExprKind::InOut(Box::new(operand)), span)
             }
             // `try f()`, `try? f()`, `try! f()` (2.0).
             Tok::Ident(word) if word == "try" && self.try_ahead() => {
@@ -3183,9 +3349,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                 } else {
                     None
                 };
-                let value = match self.operator_function() {
-                    Some(value) => value,
-                    None => self.expr(Ctx::Normal),
+                // `@available(*, deprecated)`: `*` (every platform) as an argument of its own.
+                let star = label.is_none()
+                    && self.in_attribute
+                    && self.at(P::Star)
+                    && matches!(self.nth(1), Tok::P(P::Comma | P::RParen));
+                let value = if star {
+                    let span = self.bump();
+                    self.expr_node(ExprKind::Name("*".into()), span)
+                } else {
+                    match self.operator_function() {
+                        Some(value) => value,
+                        None => self.expr(Ctx::Normal),
+                    }
                 };
                 args.push(Arg { label, spread: false, span: start.to(value.span), value });
             }

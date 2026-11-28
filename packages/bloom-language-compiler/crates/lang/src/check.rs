@@ -5,6 +5,7 @@
 
 pub(crate) mod call;
 mod exhaust;
+mod init;
 mod members;
 
 use rustc_hash::{FxHashMap as HashMap, FxHashSet as HashSet};
@@ -96,6 +97,18 @@ pub enum CallRes {
     Regex,
     /// `Array(xs)`: a new array of a range's, a list's or a set's elements.
     ArrayOf,
+    /// `Array(repeating: v, count: n)` (Swift's): `n` copies of `v`, which is evaluated once.
+    ArrayRepeating,
+    /// Swift's mutating members of an array or a dictionary on a `var` place (`xs.append(v)`,
+    /// `xs.remove(at: i)`, `table.removeValue(forKey: k)`): `name` is the member's canonical
+    /// name (`append`, `appendContentsOf`, `insert`, `removeAt`, `removeFirst`, `removeLast`,
+    /// `removeFirstN`, `removeLastN`, `popLast`, `removeAll`, `removeAllWhere`, `swapAt`,
+    /// `sort`, `sortBy`, `reverse`, `removeValue`, `updateValue`). How the place is written is
+    /// [`CheckResult::mutations`]'s, as an assignment's is `assigns`'.
+    Mutating {
+        recv: Recv,
+        name: &'static str,
+    },
     /// `catching { … }`: the block's value, or what it threw, as a `Result`.
     Catching,
     /// `Int(s)` / `Float(s)`.
@@ -304,6 +317,12 @@ pub struct CheckResult {
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
     pub assigns: HashMap<Span, AssignRes>,
+    /// A mutating member's call ([`CallRes::Mutating`]), by the call's id: how its receiver, a
+    /// place, is written back, as `assigns` says for an assignment to it.
+    pub mutations: HashMap<ExprId, AssignRes>,
+    /// `&x` passed to an `inout` parameter, by the `&x`'s id: how the place `x` is written back
+    /// when the call returns, as `assigns` says for an assignment to it.
+    pub inouts: HashMap<ExprId, AssignRes>,
     /// JS classes imported from "js": a call of one is `new`.
     pub constructors: HashSet<LocalId>,
     /// `x is T`: the type tested.
@@ -574,6 +593,12 @@ pub struct Checker<'o> {
     hook_allowed: bool,
     /// The `struct X: ViewModifier`s in scope, by name: whether each keeps state.
     modifier_decls: HashMap<String, bool>,
+    /// The `@available(*, deprecated|unavailable)` declarations in scope, by the name they are
+    /// declared or imported as (a type's, a module value's, a member's lowered function's).
+    available: HashMap<String, Rc<crate::available::Availability>>,
+    /// The file's own declarations that are deprecated or unavailable: a use inside one is not
+    /// reported (Swift's rule).
+    available_spans: Vec<Span>,
     /// Checking a view's `body` directly (not a member, a closure or a `for` row): the first
     /// local the body declares. A stateful modifier is applied only here, reading what is
     /// declared before it.
@@ -683,6 +708,14 @@ pub struct Checker<'o> {
     pending_shapes: Vec<PendingShape>,
     /// Inside a class's `init`: its fields are set directly, its `let`s too.
     in_init: bool,
+    /// Checking a mutating member's receiver (`xs.append(v)`, `Some(true)`) or an `inout`
+    /// argument (`&xs`, `Some(false)`) as the place it writes.
+    mutating_receiver: Option<bool>,
+    /// `&x` arguments an `inout` parameter takes (by id); `&` anywhere else is B0406.
+    inout_allowed: HashSet<ExprId>,
+    /// The frame of the `init` being checked, and whether it is failable (`init?`): its `return`
+    /// gives no value (`return none` fails an `init?`).
+    init_frame: Option<(usize, bool)>,
     /// `EnvironmentKey(…, default: v)` calls → `v`'s type, and the module constants that
     /// hold one → that type: what a key of this file holds.
     env_values: HashMap<ExprId, Ty>,
@@ -761,6 +794,8 @@ impl<'o> Checker<'o> {
             pending: HashMap::default(),
             hook_allowed: false,
             modifier_decls: HashMap::default(),
+            available: HashMap::default(),
+            available_spans: Vec::new(),
             modifier_site: None,
             modifier_arg: None,
             error_classes: HashMap::default(),
@@ -803,6 +838,9 @@ impl<'o> Checker<'o> {
             claim_only: HashSet::default(),
             pending_shapes: Vec::new(),
             in_init: false,
+            mutating_receiver: None,
+            inout_allowed: HashSet::default(),
+            init_frame: None,
             env_values: HashMap::default(),
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
@@ -978,6 +1016,14 @@ impl<'o> Checker<'o> {
 
     /// One `.bloom` declaration reached through two imports (a module's own and another
     /// module's signature that names it): each import numbers its types anew.
+    /// Where each of an imported module's `defs` is here: the def already here that is the same
+    /// declaration ([`Self::same_declaration`]'s rule, a TS or record type by its name and
+    /// origin), else a new one. A def read whole fills in one here that was read by its name
+    /// only (an import cycle's [`shell_signatures`]).
+    fn import_defs(&mut self, defs: &[Def]) -> Vec<DefId> {
+        import_defs_into(&mut self.out.defs, defs)
+    }
+
     fn same_declaration(&self, a: DefId, b: DefId) -> bool {
         let (x, y) = (&self.out.defs[a], &self.out.defs[b]);
         let bloom = |o: &Origin| matches!(o, Origin::Bloom { .. } | Origin::Local);
@@ -1011,9 +1057,12 @@ impl<'o> Checker<'o> {
             | (Ty::Async(x), Ty::Async(y))
             | (Ty::Promise(x), Ty::Promise(y))
             | (Ty::Binding(x), Ty::Binding(y)) => self.unify(x, y),
-            (Ty::Result(a1, b1), Ty::Result(a2, b2))
-            | (Ty::KeyPath(a1, b1), Ty::KeyPath(a2, b2))
-            | (Ty::JsMap(a1, b1), Ty::JsMap(a2, b2)) => self.unify(a1, a2) && self.unify(b1, b2),
+            (Ty::Result(a1, b1), Ty::Result(a2, b2)) | (Ty::JsMap(a1, b1), Ty::JsMap(a2, b2)) => {
+                self.unify(a1, a2) && self.unify(b1, b2)
+            }
+            (Ty::KeyPath(a1, b1, w1), Ty::KeyPath(a2, b2, w2)) => {
+                w1 == w2 && self.unify(a1, a2) && self.unify(b1, b2)
+            }
             (Ty::Tuple(x), Ty::Tuple(y)) => {
                 x.len() == y.len() && x.iter().zip(y).all(|(x, y)| self.unify(x, y))
             }
@@ -1069,6 +1118,7 @@ impl<'o> Checker<'o> {
             origin: Origin::Record,
             class: None,
             tagged: None,
+            own_init: false,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name, def);
@@ -1087,6 +1137,7 @@ impl<'o> Checker<'o> {
             origin: Origin::Record,
             class: None,
             tagged: None,
+            own_init: false,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name.to_string(), def);
@@ -1289,6 +1340,11 @@ impl<'o> Checker<'o> {
             (Ty::List(x), Ty::List(y)) => self.coerce(x, y),
             // A TS promise is covariant (`Promise<Unit>` where TS takes `Promise<unknown>`).
             (Ty::Promise(x), Ty::Promise(y)) => self.coerce(x, y),
+            // Swift's `WritableKeyPath<S, V>` is a `KeyPath<S, V>`; never the other way.
+            (Ty::KeyPath(a1, b1, w1), Ty::KeyPath(a2, b2, w2)) if *w1 || !*w2 => {
+                let (a1, b1, a2, b2) = (a1.clone(), b1.clone(), a2.clone(), b2.clone());
+                self.unify(&a1, &a2) && self.unify(&b1, &b2)
+            }
             (Ty::Fn(f), Ty::Fn(g)) => {
                 if f.params.len() > g.params.len() && f.params[g.params.len()..].iter().any(|p| !p.optional) {
                     return false;
@@ -1510,7 +1566,7 @@ impl<'o> Checker<'o> {
                         } else {
                             FieldDefault::None
                         };
-                        FieldDef { name: name.name.clone(), ty, default }
+                        FieldDef { name: name.name.clone(), ty, default, mutable: true }
                     })
                     .collect();
                 self.record_type(fields)
@@ -1527,6 +1583,7 @@ impl<'o> Checker<'o> {
                         ty: self.resolve_type(p),
                         optional: false,
                         rest: false,
+                        inout: false,
                     })
                     .collect();
                 let ret = self.resolve_type(ret);
@@ -1536,6 +1593,7 @@ impl<'o> Checker<'o> {
                     is_async: *is_async,
                     generics: 0,
                     ts: false,
+                    options: false,
                     throws: *throws,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
@@ -1664,9 +1722,9 @@ impl<'o> Checker<'o> {
                     Ty::Unknown
                 };
             }
-            // `WritableKeyPath<T, V>` is a key path that writes too: a struct's stored fields are
-            // its own to write in a `var` copy (value semantics), so it is `KeyPath<T, V>`.
+            // Swift's `WritableKeyPath<T, V>`: a `KeyPath<T, V>` that writes too, of a stored `var`.
             "KeyPath" | "WritableKeyPath" => {
+                let writable = name.name == "WritableKeyPath";
                 if !arity(self, 2) {
                     return Ty::Unknown;
                 }
@@ -1674,11 +1732,11 @@ impl<'o> Checker<'o> {
                 let value = self.resolve_type(&args[1]);
                 return match &root {
                     Ty::Adt(def, _) if matches!(self.out.defs[*def].kind, DefKind::Struct(_)) => {
-                        Ty::KeyPath(Box::new(root), Box::new(value))
+                        Ty::KeyPath(Box::new(root), Box::new(value), writable)
                     }
                     // A generic function's `KeyPath<T, V>`: each call's `T` is a struct, which
                     // the key path written at the call is checked against.
-                    Ty::Param(..) => Ty::KeyPath(Box::new(root), Box::new(value)),
+                    Ty::Param(..) => Ty::KeyPath(Box::new(root), Box::new(value), writable),
                     Ty::Unknown => Ty::Unknown,
                     _ => {
                         self.report(
@@ -1721,6 +1779,7 @@ impl<'o> Checker<'o> {
             _ => {}
         }
         if let Some(found) = self.type_names.get(&name.name).cloned() {
+            self.used(&name.name, name.span);
             return match found {
                 // A protocol written as a type is its existential (`any P`).
                 TypeName::Def(def) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => Ty::Any(def),
@@ -1785,6 +1844,7 @@ impl<'o> Checker<'o> {
         for import in &file.imports {
             self.import(import);
         }
+        self.availabilities(file, true);
         // Types first (so fields can name any of them), then their bodies.
         let mut pending = Vec::new();
         let no_generics: Vec<Ident> = Vec::new();
@@ -1821,6 +1881,7 @@ impl<'o> Checker<'o> {
                 origin: Origin::Local,
                 class,
                 tagged: None,
+                own_init: own_init(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -1855,6 +1916,7 @@ impl<'o> Checker<'o> {
             let local = match &item.kind {
                 ItemKind::Fn(f) => {
                     let ty = self.fn_signature(f);
+                    let ty = self.js_options(item, ty, true);
                     if let Ty::Fn(fn_ty) = &ty
                         && !fn_ty.bounds.is_empty()
                     {
@@ -2063,6 +2125,18 @@ impl<'o> Checker<'o> {
         let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { return };
         self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
+        // Its `let`s, as written Swift's way (2.0); a 0.x struct's fields are `var`s.
+        let lets: Vec<&str> = s.surface.as_ref().map_or_else(Vec::new, |body| {
+            body.members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { mutable: false, name, .. } if !m.modifiers.is_static => {
+                        Some(name.name.as_str())
+                    }
+                    _ => None,
+                })
+                .collect()
+        });
         for field in &s.fields {
             if fields.iter().any(|f| f.name == field.name.name) {
                 self.duplicate(&field.name);
@@ -2072,7 +2146,8 @@ impl<'o> Checker<'o> {
                 Some(expr) => FieldDefault::Expr(expr.id),
                 None => FieldDefault::None,
             };
-            fields.push(FieldDef { name: field.name.name.clone(), ty, default });
+            let mutable = !lets.contains(&field.name.name.as_str());
+            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
@@ -2131,7 +2206,15 @@ impl<'o> Checker<'o> {
                     (Some(label), _) => (true, false, Some(label.name.clone())),
                     (None, func) => (func && !rest, false, Some(p.name.name.clone())),
                 };
-                ParamTy { labelled, positional, name, ty, optional: p.default.is_some(), rest }
+                ParamTy {
+                    labelled,
+                    positional,
+                    name,
+                    ty,
+                    optional: p.default.is_some(),
+                    rest,
+                    inout: p.inout,
+                }
             })
             .collect();
         let ret = match &f.ret {
@@ -2169,10 +2252,60 @@ impl<'o> Checker<'o> {
             is_async: f.is_async,
             generics: f.generics.len() as u32,
             ts: false,
+            options: false,
             throws: f.throws.is_some(),
             bounds,
             shapes,
         }))
+    }
+
+    /// `@jsOptions func f(tab: Tab, isWeb: Bool = false)`: called with labels in Bloom and with
+    /// one object of them in TS (`f({ tab, isWeb })`), so TS callers of a function migrated from
+    /// an options-object signature keep their calls. Every parameter is labelled (its label is
+    /// the field) and none is a rest; a type's member keeps the positional ABI. `report`: this
+    /// file's own declaration (another file's is reported there).
+    fn js_options(&mut self, item: &Item, ty: Ty, report: bool) -> Ty {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsOptions") else { return ty };
+        let (ItemKind::Fn(f), Ty::Fn(fn_ty)) = (&item.kind, &ty) else { return ty };
+        let mut fits = true;
+        if crate::extensions::demangle(&f.name.name).is_some() {
+            fits = false;
+            if report {
+                self.report(
+                    Diagnostic::error("B0106", attr.span, "`@jsOptions` is for a free function")
+                        .label("a type's member")
+                        .help("move it out of the type, or remove `@jsOptions`")
+                        .spec("10-modules-and-interop"),
+                );
+            }
+        } else {
+            for (param, param_ty) in f.params.iter().zip(&fn_ty.params) {
+                let why = if param_ty.positional {
+                    "`_` has no field name"
+                } else if param.rest || param_ty.rest {
+                    "a rest parameter has no field"
+                } else {
+                    continue;
+                };
+                fits = false;
+                if report {
+                    self.report(
+                        Diagnostic::error(
+                            "B0106",
+                            param.span,
+                            format!("a `@jsOptions` function's parameters are its object's fields: {why}"),
+                        )
+                        .label("not a field")
+                        .help(format!("label it: `{}: …`", param.name.name))
+                        .spec("10-modules-and-interop"),
+                    );
+                }
+            }
+        }
+        if !fits {
+            return ty;
+        }
+        Ty::Fn(Rc::new(FnTy { options: true, ..(**fn_ty).clone() }))
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
@@ -2342,14 +2475,23 @@ impl<'o> Checker<'o> {
             &mut self.member_fn,
             crate::extensions::demangle(&f.name.name).map(|_| f.name.name.clone()),
         );
-        // A class's `init` makes `self`; a built-in type's gives the value its body ends with.
-        let init = f.name.name.ends_with("$$init")
-            && !crate::extensions::demangle(&f.name.name)
-                .is_some_and(|(owner, _, _)| crate::extensions::BUILTIN.contains(&owner));
+        // An `init` makes `self` (Swift's): a class's is the new object, whose fields it sets; a
+        // value type's (a struct, an enum, a built-in type) is a `var` it sets field by field or
+        // whole (`self = …`). It returns nothing: `self` is what the call gives (`none` from a
+        // failable `init?` that `return none`s).
+        let init = crate::extensions::is_init(&f.name.name);
         let outer_init = std::mem::replace(&mut self.in_init, init);
+        let failable = init && matches!(fn_ty.ret, Ty::Option(_));
+        let outer_init_frame =
+            std::mem::replace(&mut self.init_frame, init.then(|| (self.frames.len() - 1, failable)));
         if init {
-            let self_ty = fn_ty.ret.clone();
-            self.declare(&Ident { name: "self".into(), span: f.name.span }, self_ty, LocalKind::Let);
+            let self_ty = match &fn_ty.ret {
+                Ty::Option(inner) => (**inner).clone(),
+                other => other.clone(),
+            };
+            let class = matches!(&self_ty, Ty::Adt(def, _) if self.out.defs[*def].class.is_some());
+            let kind = if class { LocalKind::Let } else { LocalKind::Var };
+            self.declare(&Ident { name: "self".into(), span: f.name.span }, self_ty, kind);
             self.frames.last_mut().expect("a frame").ret = Ty::Unit;
         }
         // A generic view's member also sees the view's own bounds (its witnesses are props).
@@ -2376,7 +2518,25 @@ impl<'o> Checker<'o> {
                 self.rest_param(param, ty, index + 1 == f.params.len());
             }
             let local_ty = if ty.rest { Ty::List(Box::new(ty.ty.clone())) } else { ty.ty.clone() };
-            params.push(self.declare(&param.name, local_ty, LocalKind::Param));
+            // An `inout` parameter is the function's `var`, written back when it returns.
+            if param.inout {
+                params.push(self.declare(&param.name, local_ty, LocalKind::Var));
+                self.capturable.insert(param.name.span);
+                if f.is_async {
+                    self.report(
+                        Diagnostic::error(
+                            "B0406",
+                            param.name.span,
+                            format!("`{}` is `inout`, and an `async` function takes none", param.name.name),
+                        )
+                        .label("`inout` in an `async` function")
+                        .help("return the new value instead, and assign it where it is called")
+                        .spec("5-values-functions-and-closures"),
+                    );
+                }
+            } else {
+                params.push(self.declare(&param.name, local_ty, LocalKind::Param));
+            }
         }
         self.out.fn_params.insert(f.span, params);
         let ret = if init { Ty::Unit } else { fn_ty.ret.clone() };
@@ -2385,6 +2545,10 @@ impl<'o> Checker<'o> {
         let frame = is_hook_name(&f.name.name).then_some(self.frames.len() - 1);
         let outer_frame = std::mem::replace(&mut self.hook_frame, frame);
         self.block(&f.body, Some(&ret));
+        if init {
+            self.init_flow(f, &fn_ty.ret, failable);
+        }
+        self.init_frame = outer_init_frame;
         self.hook_body = outer_hook;
         self.hook_frame = outer_frame;
         self.frames.pop();
@@ -2427,7 +2591,7 @@ impl<'o> Checker<'o> {
                     (true, other) => Ty::Option(Box::new(other)),
                 };
                 let default = if p.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: p.name.unwrap_or_default(), ty, default }
+                FieldDef { name: p.name.unwrap_or_default(), ty, default, mutable: true }
             })
             .collect();
         let props = self.record_type(fields);
@@ -2555,6 +2719,7 @@ impl<'o> Checker<'o> {
             is_async: false,
             generics: v.generics.len() as u32,
             ts: false,
+            options: false,
             throws: false,
             bounds,
             shapes,
@@ -2583,6 +2748,7 @@ impl<'o> Checker<'o> {
                 ty: self.resolve_type(&p.ty),
                 optional: p.default.is_some(),
                 rest: false,
+                inout: false,
             });
         }
         out
@@ -2606,6 +2772,7 @@ impl<'o> Checker<'o> {
                 ty: substitute(&f.ty, &targs),
                 optional: f.default != FieldDefault::None,
                 rest: false,
+                inout: false,
             })
             .collect();
         Some((ty, props))
@@ -2796,6 +2963,7 @@ impl<'o> Checker<'o> {
                     is_async: false,
                     generics: 0,
                     ts: false,
+                    options: false,
                     throws: false,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
@@ -2985,6 +3153,7 @@ impl<'o> Checker<'o> {
                                 named: &mut self.ts_named,
                                 reads: &mut self.out.dependencies,
                                 module: Some((file.path.clone(), specifier.to_string())),
+                                from: Some(&self.path),
                             };
                             let mapped = mapper.export(file, &spec.name.name, &local.name, 0);
                             if mapped.is_none()
@@ -3078,20 +3247,34 @@ impl<'o> Checker<'o> {
             );
             return;
         };
-        // Its types are numbered from 0 there: after this module's here.
-        let offset = self.out.defs.len();
-        self.out.defs.extend(module.defs.iter().map(|d| shift_def(d, offset)));
-        self.out.transparent.extend(module.transparent.iter().map(|d| d + offset));
+        // Its types are numbered from 0 there. Each is one already here when it is the same
+        // declaration (read through another import, or this file's own read back through an
+        // import cycle), else it is added: so a type is one def however many imports bring it,
+        // and the defs a module carries grow with its types, not with its import graph.
+        let map = self.import_defs(&module.defs);
+        for (index, def) in module.defs.iter().enumerate() {
+            // The module's own types are imported from here, by this import's specifier (what
+            // it read through its own imports is named relative to it).
+            if matches!(&def.origin, Origin::Bloom { specifier: own } if own == specifier)
+                && matches!(self.out.defs[map[index]].origin, Origin::Bloom { .. })
+            {
+                self.out.defs[map[index]].origin = def.origin.clone();
+            }
+        }
+        self.out.transparent.extend(module.transparent.iter().map(|d| map[*d]));
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
         for (name, local, spec_span) in names {
+            if let Some(availability) = module.available.get(&name.name) {
+                self.available.insert(local.name.clone(), availability.clone());
+            }
             if let Some(def) = module.types.get(&name.name) {
-                self.type_names.insert(local.name.clone(), TypeName::Def(def + offset));
+                self.type_names.insert(local.name.clone(), TypeName::Def(map[*def]));
                 self.out.type_imports.push(local.name.clone());
                 self.out.type_only_imports.insert(*spec_span);
                 continue;
             }
             if let Some((ty, n)) = module.aliases.get(&name.name) {
-                self.type_names.insert(local.name.clone(), TypeName::Alias(shift(ty, offset), *n));
+                self.type_names.insert(local.name.clone(), TypeName::Alias(remap(ty, &map), *n));
                 self.out.type_imports.push(local.name.clone());
                 self.out.type_only_imports.insert(*spec_span);
                 continue;
@@ -3102,7 +3285,7 @@ impl<'o> Checker<'o> {
                     if let Some(&stateful) = module.modifiers.get(&name.name) {
                         self.modifier_decls.insert(local.name.clone(), stateful);
                     }
-                    self.declare_unique(local, shift(ty, offset), kind.clone());
+                    self.declare_unique(local, remap(ty, &map), kind.clone());
                 }
                 None => {
                     self.report(
@@ -3165,6 +3348,45 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// The `@available` of `file`'s declarations, by name (`report`: its errors are this file's).
+    fn availabilities(&mut self, file: &File, report: bool) {
+        for item in &file.items {
+            match crate::available::of(&item.modifiers.attrs) {
+                Some(Ok(availability)) => {
+                    self.available.insert(item.kind.name().name.clone(), Rc::new(availability));
+                    self.available_spans.push(item.span);
+                }
+                Some(Err(diagnostic)) if report => self.report(diagnostic),
+                _ => {}
+            }
+        }
+    }
+
+    /// A use, at `span`, of the declaration in scope as `name`: B0951 when it is deprecated,
+    /// B0952 when unavailable, with its rename as the fix-it.
+    pub(super) fn used(&mut self, name: &str, span: Span) {
+        let Some(availability) = self.available.get(name).cloned() else { return };
+        if self.available_spans.iter().any(|s| s.start <= span.start && span.end <= s.end) {
+            return;
+        }
+        let shown = if crate::extensions::overload_base(name).is_some() {
+            crate::extensions::overload_display(name)
+        } else {
+            crate::extensions::demangle(name)
+                .map_or(name, |(_, member, _)| member.strip_prefix("get$").unwrap_or(member))
+                .to_string()
+        };
+        self.report(availability.diagnostic(&shown, span));
+    }
+
+    /// A module value `name` resolved to `local`: a use of its declaration (not of a local that
+    /// shadows it).
+    pub(super) fn used_value(&mut self, name: &str, local: LocalId, span: Span) {
+        if !self.available.is_empty() && self.scopes[0].get(name) == Some(&local) {
+            self.used(name, span);
+        }
+    }
+
     /// Another module's `pub` types and signatures, for an import.
     fn declare_signatures(&mut self, file: &File, specifier: &str) {
         // Its imports name the types its signatures use: `.bloom` ones too (their
@@ -3172,6 +3394,7 @@ impl<'o> Checker<'o> {
         for import in &file.imports {
             self.import(import);
         }
+        self.availabilities(file, false);
         let first = self.out.defs.len();
         let no_generics: Vec<Ident> = Vec::new();
         for item in &file.items {
@@ -3194,6 +3417,7 @@ impl<'o> Checker<'o> {
                 origin: Origin::Bloom { specifier: specifier.to_string() },
                 class,
                 tagged: None,
+                own_init: own_init(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -3240,6 +3464,7 @@ impl<'o> Checker<'o> {
             match &item.kind {
                 ItemKind::Fn(f) => {
                     let ty = self.fn_signature(f);
+                    let ty = self.js_options(item, ty, false);
                     self.declare(&f.name, ty, LocalKind::ModuleFn);
                 }
                 ItemKind::View(v)
@@ -3477,6 +3702,33 @@ impl<'o> Checker<'o> {
                         .help("return before the `defer`, or put the rest in an `if`")
                         .spec("8-effects-tasks-and-concurrency"),
                 );
+            }
+            // `return` in an `init` ends it with `self`; `return none` fails an `init?`.
+            StmtKind::Return(value)
+                if self.init_frame.is_some_and(|(frame, _)| frame + 1 == self.frames.len()) =>
+            {
+                let failable = self.init_frame.is_some_and(|(_, failable)| failable);
+                match value {
+                    Some(none) if failable && matches!(none.kind, ExprKind::None) => {}
+                    Some(value) => {
+                        self.expr(value, None);
+                        self.report(
+                            Diagnostic::error(
+                                "B0201",
+                                value.span,
+                                "an `init` sets `self`: its `return` gives no value",
+                            )
+                            .label("a value")
+                            .help(if failable {
+                                "set `self = …` and `return`, or `return none` to fail"
+                            } else {
+                                "set `self = …` (or its fields), then `return`"
+                            })
+                            .spec("44-structs"),
+                        );
+                    }
+                    None => {}
+                }
             }
             StmtKind::Return(value) => {
                 let ret = self.frames.last().expect("a frame").ret.clone();
@@ -3740,6 +3992,9 @@ impl<'o> Checker<'o> {
                                 && let Some((class_def, class)) = &class
                             {
                                 self.model_write(*class_def, class, field, name == "self");
+                            } else {
+                                let f = f.clone();
+                                self.struct_let_write(def, &f, field.span, index == 0 && name == "self");
                             }
                             found
                         }
@@ -3780,7 +4035,12 @@ impl<'o> Checker<'o> {
             }
             op => {
                 let value = self.expr(&a.value, Some(&ty));
-                let numeric = matches!(self.resolve(&ty), Ty::Int | Ty::Float | Ty::Unknown);
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&ty), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&ty), Ty::Int | Ty::Float | Ty::Unknown)
+                };
                 // `s += "x"` of a string, and Swift's `xs += [x]` of an array.
                 let text = op == AssignOp::Add && matches!(self.resolve(&ty), Ty::Str | Ty::List(_));
                 if !numeric && !text {
@@ -3805,6 +4065,21 @@ impl<'o> Checker<'o> {
         };
         self.out.assigns.insert(a.span, res);
         true
+    }
+
+    /// A write to a struct's stored `let` (Swift's): set once, when the struct is made, so only
+    /// its own `init` assigns it (`self.id = id`). A class's fields are `model_write`'s.
+    fn struct_let_write(&mut self, def: DefId, field: &FieldDef, span: Span, through_self: bool) {
+        if field.mutable || self.out.defs[def].class.is_some() || (self.in_init && through_self) {
+            return;
+        }
+        let owner = self.out.defs[def].name.clone();
+        self.report(
+            Diagnostic::error("B0403", span, format!("cannot assign to `{}`: it is a `let`", field.name))
+                .label(format!("a `let` of `{owner}`, set once when it is made"))
+                .help(format!("declare it `var {}`, or make a new `{owner}` with the value", field.name))
+                .spec("44-structs"),
+        );
     }
 
     /// A write to a class's field: a `let` only in its `init`, a `private(set)` only in
@@ -3852,7 +4127,6 @@ impl<'o> Checker<'o> {
             self.expr(&a.value, Some(&field));
             return true;
         };
-        let _ = key;
         let Some(local) = self.lookup(name) else {
             self.expr(&a.value, Some(&field));
             return true;
@@ -3874,18 +4148,64 @@ impl<'o> Checker<'o> {
         } else if info.kind == LocalKind::Var && info.frame != self.frames.len() - 1 {
             self.var_captured(&info, a.target.span);
         }
-        if a.op != AssignOp::Set {
+        // Swift's rule: only a `WritableKeyPath` writes; a `KeyPath` (or one of a `let`) reads.
+        if let Some(Ty::KeyPath(root, value, false)) = self.out.types.get(&key.id).map(|t| self.resolve(t)) {
+            let shown = self.show(&Ty::KeyPath(root.clone(), value.clone(), false));
+            let field = match &key.kind {
+                ExprKind::KeyPath { path, .. } => path.first().map(|f| f.name.clone()),
+                _ => None,
+            };
+            let help = match &field {
+                Some(field) => {
+                    format!("declare it `var {field}`; a `let` is set once, when the struct is made")
+                }
+                None => format!(
+                    "take a `WritableKeyPath<{}, {}>`",
+                    self.show(&root).trim_matches('`'),
+                    self.show(&value).trim_matches('`')
+                ),
+            };
             self.report(
                 Diagnostic::error(
-                    "B0201",
-                    a.span,
-                    format!("`{}` through a key path is not supported", a.op.text()),
+                    "B0403",
+                    key.span,
+                    format!("cannot assign through {shown}: it is read-only"),
                 )
-                .label("write `x[keyPath: k] = x[keyPath: k] + v`")
+                .label(match &field {
+                    Some(field) => format!("`{field}` is a `let`"),
+                    None => "a `KeyPath` reads; a `WritableKeyPath` writes".to_string(),
+                })
+                .help(help)
                 .spec("44-structs"),
             );
         }
-        self.expr(&a.value, Some(&field));
+        match a.op {
+            AssignOp::Set => {
+                self.expr(&a.value, Some(&field));
+            }
+            // `next[keyPath: key] += 1`, as on any place.
+            op => {
+                let value = self.expr(&a.value, Some(&field));
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&field), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&field), Ty::Int | Ty::Float | Ty::Unknown)
+                };
+                let text = op == AssignOp::Add && matches!(self.resolve(&field), Ty::Str | Ty::List(_));
+                if !numeric && !text {
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            a.span,
+                            format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
+                        )
+                        .label("not a number")
+                        .spec("61-precedence-high-to-low"),
+                    );
+                }
+            }
+        }
         let state = info.kind == LocalKind::State;
         if state {
             self.frames.last_mut().expect("a frame").written.insert(local);
@@ -3966,7 +4286,11 @@ impl<'o> Checker<'o> {
                 Diagnostic::error(
                     "B0403",
                     a.target.span,
-                    format!("cannot assign to `{name}`: it is immutable"),
+                    match self.mutating_receiver {
+                        Some(true) => format!("cannot use a mutating member on `{name}`: it is immutable"),
+                        Some(false) => format!("cannot pass `{name}` as `inout`: it is immutable"),
+                        None => format!("cannot assign to `{name}`: it is immutable"),
+                    },
                 )
                 .label("immutable")
                 .with_label(info.span, "declared here")
@@ -3980,11 +4304,15 @@ impl<'o> Checker<'o> {
         // The place's type, field by field.
         let place_ty = {
             let mut ty = info.ty.clone();
-            for field in &fields {
+            for (index, field) in fields.iter().enumerate() {
                 ty = match self.resolve(&ty) {
                     Ty::Adt(def, args) => match self.out.defs[def].fields().iter().find(|f| f.name == *field)
                     {
-                        Some(f) => substitute(&f.ty, &args),
+                        Some(f) => {
+                            let f = f.clone();
+                            self.struct_let_write(def, &f, a.target.span, index == 0 && name == "self");
+                            substitute(&f.ty, &args)
+                        }
                         None => {
                             self.expr(&a.target, None);
                             Ty::Unknown
@@ -4023,7 +4351,12 @@ impl<'o> Checker<'o> {
             }
             op => {
                 let value = self.expr(&a.value, Some(&place_ty));
-                let numeric = matches!(self.resolve(&place_ty), Ty::Int | Ty::Float | Ty::Unknown);
+                // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
+                let numeric = if op.is_bitwise() {
+                    matches!(self.resolve(&place_ty), Ty::Int | Ty::Unknown)
+                } else {
+                    matches!(self.resolve(&place_ty), Ty::Int | Ty::Float | Ty::Unknown)
+                };
                 // `s += "x"` of a string, and Swift's `xs += [x]` of an array.
                 let text = op == AssignOp::Add && matches!(self.resolve(&place_ty), Ty::Str | Ty::List(_));
                 if !numeric && !text {
@@ -4047,6 +4380,55 @@ impl<'o> Checker<'o> {
             AssignRes::Var { local, fields }
         };
         self.out.assigns.insert(a.span, res);
+    }
+
+    /// `&x`, an `inout` parameter's argument: a place of exactly the parameter's type, written
+    /// back when the call returns (`CheckResult::inouts`).
+    fn inout_arg(&mut self, expr: &Expr, place: &Expr, expected: Option<&Ty>) -> Ty {
+        let ty = self.expr(place, None);
+        if !self.inout_allowed.remove(&expr.id) {
+            self.report(
+                Diagnostic::error(
+                    "B0406",
+                    expr.span,
+                    "`&` passes a place to an `inout` parameter, and this is none",
+                )
+                .label("not an `inout` parameter's argument")
+                .help("pass the value itself, without `&`")
+                .fix(Span::new(expr.span.start, place.span.start), "")
+                .spec("5-values-functions-and-closures"),
+            );
+            return ty;
+        }
+        // Swift's `inout` is invariant: the place holds exactly the parameter's type.
+        if let Some(want) = expected
+            && !self.unify(&ty, want)
+        {
+            self.mismatch(place.span, &ty, want);
+        }
+        let target = AssignStmt {
+            target: place.clone(),
+            op: AssignOp::Set,
+            value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: place.span },
+            span: expr.span,
+        };
+        self.mutating_receiver = Some(false);
+        self.assign(&target);
+        self.mutating_receiver = None;
+        match self.out.assigns.remove(&expr.span) {
+            Some(res) => {
+                self.out.inouts.insert(expr.id, res);
+            }
+            None => {
+                self.report(
+                    Diagnostic::error("B0403", place.span, "an `inout` argument is a `var`'s place")
+                        .label("not a `var`")
+                        .help("copy it into a `var` first: `var next = …`, then pass `&next`")
+                        .spec("43-soundness-rules"),
+                );
+            }
+        }
+        ty
     }
 
     /// A ref is read and written in handlers, effects and tasks; while the view draws
@@ -5384,6 +5766,7 @@ impl<'o> Checker<'o> {
         }
         match &expr.kind {
             ExprKind::Error => Ty::Unknown,
+            ExprKind::InOut(place) => self.inout_arg(expr, place, expected),
             ExprKind::Int(_) => match expected_resolved {
                 // A literal is as polymorphic as the type it is written for.
                 Some(Ty::Float) => Ty::Float,
@@ -5621,6 +6004,17 @@ impl<'o> Checker<'o> {
                 UnaryOp::Not => {
                     self.expr(operand, Some(&Ty::Bool));
                     Ty::Bool
+                }
+                UnaryOp::BitNot => {
+                    let ty = self.expr(operand, Some(&Ty::Int));
+                    match self.resolve(&ty) {
+                        Ty::Int | Ty::Unknown | Ty::Never => {}
+                        Ty::Var(_) => {
+                            self.unify(&ty, &Ty::Int);
+                        }
+                        other => self.operand_error(operand.span, "`~`", &other),
+                    }
+                    Ty::Int
                 }
                 UnaryOp::Neg => {
                     // A number, whatever optional is expected of the negation (`x ?? -1`).
@@ -5914,7 +6308,7 @@ impl<'o> Checker<'o> {
             ExprKind::KeyPathIndex(object, key) => {
                 let root = self.expr(object, None);
                 let value = self.fresh();
-                let want = Ty::KeyPath(Box::new(root), Box::new(value.clone()));
+                let want = Ty::KeyPath(Box::new(root), Box::new(value.clone()), false);
                 let given = self.expr(key, Some(&want));
                 if !self.coerce(&given, &want) {
                     self.mismatch(key.span, &given, &want);
@@ -5948,7 +6342,7 @@ impl<'o> Checker<'o> {
                             other => (other.clone(), false),
                         };
                         let value = self.fresh();
-                        let key = Ty::KeyPath(Box::new(base.clone()), Box::new(value.clone()));
+                        let key = Ty::KeyPath(Box::new(base.clone()), Box::new(value.clone()), false);
                         match &index.kind {
                             ExprKind::KeyPath { .. } => {
                                 self.expr(index, Some(&key));
@@ -6163,6 +6557,7 @@ impl<'o> Checker<'o> {
 
     fn name(&mut self, expr: &Expr, name: &str) -> Ty {
         if let Some(local) = self.lookup(name) {
+            self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
             if self.out.async_lets.contains(&local) {
                 self.report(
@@ -6373,9 +6768,9 @@ impl<'o> Checker<'o> {
     /// `\.field` (its struct from the expected `KeyPath<S, V>`) or `\S.field`.
     fn key_path(&mut self, expr: &Expr, root: Option<&Ident>, path: &[Ident], expected: Option<&Ty>) -> Ty {
         let expected_root = match expected {
-            Some(Ty::KeyPath(root, _)) => Some(self.resolve(root)),
+            Some(Ty::KeyPath(root, ..)) => Some(self.resolve(root)),
             Some(Ty::Option(inner)) => match self.resolve(inner) {
-                Ty::KeyPath(root, _) => Some(self.resolve(&root)),
+                Ty::KeyPath(root, ..) => Some(self.resolve(&root)),
                 _ => None,
             },
             _ => None,
@@ -6429,7 +6824,9 @@ impl<'o> Checker<'o> {
             return Ty::Unknown;
         };
         self.out.fields.insert(expr.id, FieldRes::Field);
-        Ty::KeyPath(Box::new(root_ty.clone()), Box::new(substitute(&f.ty, args)))
+        // A stored `var` of a struct (not a class: its fields are written in place) writes too.
+        let writable = f.mutable && self.out.defs[*def].class.is_none();
+        Ty::KeyPath(Box::new(root_ty.clone()), Box::new(substitute(&f.ty, args)), writable)
     }
 
     fn binding(&mut self, expr: &Expr, path: &[Ident]) -> Ty {
@@ -6859,6 +7256,27 @@ impl<'o> Checker<'o> {
                 let hint = if matches!(left, Ty::Strings(_)) { Ty::Str } else { left };
                 self.expr(rhs, Some(&hint));
                 Ty::Bool
+            }
+            // `a & b`, `a << n`, `a &+ b` (Swift's): `Int`s only, an `Int` out.
+            BinaryOp::BitAnd
+            | BinaryOp::BitOr
+            | BinaryOp::BitXor
+            | BinaryOp::Shl
+            | BinaryOp::Shr
+            | BinaryOp::WrapAdd
+            | BinaryOp::WrapSub
+            | BinaryOp::WrapMul => {
+                for side in [lhs, rhs] {
+                    let ty = self.expr(side, Some(&Ty::Int));
+                    match self.resolve(&ty) {
+                        Ty::Int | Ty::Unknown | Ty::Never => {}
+                        Ty::Var(_) => {
+                            self.unify(&ty, &Ty::Int);
+                        }
+                        other => self.operand_error(side.span, &format!("`{}`", op.text()), &other),
+                    }
+                }
+                Ty::Int
             }
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
                 let left = self.expr(lhs, expected.filter(|e| matches!(e, Ty::Int | Ty::Float)));
@@ -7307,6 +7725,9 @@ impl<'o> Checker<'o> {
         if let ExprKind::Name(type_name) = &object.kind
             && self.lookup(type_name).is_none()
         {
+            if self.type_names.contains_key(type_name) {
+                self.used(type_name, object.span);
+            }
             if type_name == "Task" && matches!(name.name.as_str(), "signal" | "isCancelled" | "cancellation")
             {
                 if !self.frames.iter().any(|f| f.task) {
@@ -7622,12 +8043,14 @@ impl<'o> Checker<'o> {
         if let Some(local) = self.lookup(&getter) {
             let ty = self.out.locals[local].ty.clone();
             if let Ty::Fn(f) = self.instantiate(&ty) {
+                self.used(&getter, name.span);
                 self.out.fields.insert(expr.id, FieldRes::StaticGet(getter.into()));
                 return Some(f.ret.clone());
             }
         }
         let func = crate::extensions::mangle(owner, &name.name, true);
         let local = self.lookup(&func)?;
+        self.used(&func, name.span);
         self.out.fields.insert(expr.id, FieldRes::Static(func.into()));
         let ty = self.out.locals[local].ty.clone();
         Some(self.instantiate(&ty))
@@ -7644,6 +8067,7 @@ impl<'o> Checker<'o> {
         if !self.unify(&f.params[0].ty, ty) {
             self.mismatch(name.span, ty, &f.params[0].ty);
         }
+        self.used(&func, name.span);
         self.out.fields.insert(expr.id, FieldRes::Extension(func));
         Some(f.ret.clone())
     }
@@ -7921,6 +8345,7 @@ impl<'o> Checker<'o> {
                 ty: ty.clone(),
                 optional: false,
                 rest: false,
+                inout: false,
             });
             params.push((param, ty));
         }
@@ -7933,6 +8358,7 @@ impl<'o> Checker<'o> {
                 ty: tuple,
                 optional: false,
                 rest: false,
+                inout: false,
             }];
         }
         // A closure TS calls whose type Bloom does not know (`.onPress { … }`): a last `if … else`
@@ -8047,6 +8473,7 @@ impl<'o> Checker<'o> {
             is_async,
             generics: 0,
             ts: false,
+            options: false,
             // A closure whose `try` or `throw` nothing in it catches throws (Swift's inference),
             // where a throwing function, or any, is expected. Where TS or a Bloom function expects
             // one that does not throw it is typed so, as before (its error reaches the caller as
@@ -8097,6 +8524,8 @@ struct Signatures {
     transparent: HashSet<DefId>,
     /// Its `struct X: ViewModifier`s: whether each keeps state.
     modifiers: HashMap<String, bool>,
+    /// Its `@available` declarations, by name.
+    available: HashMap<String, Rc<crate::available::Availability>>,
     files: Vec<(PathBuf, ts::Stamp)>,
     checked: std::cell::Cell<u64>,
 }
@@ -8105,6 +8534,9 @@ thread_local! {
     /// The `.bloom` modules whose signatures are being read (an import cycle stops there).
     static READING: std::cell::RefCell<std::collections::BTreeSet<PathBuf>> =
         const { std::cell::RefCell::new(std::collections::BTreeSet::new()) };
+    /// Reading a module's signatures inside an import cycle: what it imports is read as
+    /// [`shell_signatures`], its types' names, so the read ends.
+    static SHELLS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Marks a module's signatures as read when dropped.
@@ -8144,18 +8576,28 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         sig.checked.set(epoch);
         return Some(sig);
     }
-    if READING.with(|r| r.borrow().contains(path)) {
-        return None;
+    if SHELLS.with(std::cell::Cell::get) {
+        return shell_signatures(path, specifier, options);
     }
+    // An import cycle (two files of a module naming each other's types, `ToneDeltaPair`'s
+    // `roleA: ColorRole` in one and `ColorRole` in the other): the module is read again, its
+    // own types whole and what it imports as their names only, so each type is the module's own
+    // whatever order the files are read in. Never cached: only the read that started the cycle
+    // is.
+    let cycle = READING.with(|r| r.borrow().contains(path));
     let source = std::fs::read_to_string(path).ok()?;
-    READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));
-    let _reading = Reading(path.to_path_buf());
+    if !cycle {
+        READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));
+    }
+    let _reading = (!cycle).then(|| Reading(path.to_path_buf()));
     let (mut file, _, _) = crate::parser::parse(&source);
     crate::extensions::lower(&mut file);
+    let outer_shells = SHELLS.with(|s| s.replace(cycle));
     // Its module imports, as the names its signatures use (`crate::modules`).
     crate::modules::prepare(&mut file, &source, &path.to_string_lossy(), options);
     let mut sub = Checker::new(&source, &path.to_string_lossy(), options);
     sub.declare_signatures(&file, specifier);
+    SHELLS.with(|s| s.set(outer_shells));
     let types = sub
         .type_names
         .iter()
@@ -8193,11 +8635,65 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         values,
         transparent: std::mem::take(&mut sub.out.transparent),
         modifiers: std::mem::take(&mut sub.modifier_decls),
+        available: std::mem::take(&mut sub.available),
         files: files.collect(),
         checked: std::cell::Cell::new(epoch),
     });
-    MODULES.with(|m| m.borrow_mut().insert(key, sig.clone()));
+    if !cycle {
+        MODULES.with(|m| m.borrow_mut().insert(key, sig.clone()));
+    }
     Some(sig)
+}
+
+/// A module's exported types by name alone (their kind and type parameters, no fields, cases
+/// or values): what a module read inside an import cycle sees of what it imports. A type is
+/// the same declaration as the whole one by its name ([`Checker::same_declaration`]).
+fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Signatures>> {
+    let source = std::fs::read_to_string(path).ok()?;
+    let (mut file, _, _) = crate::parser::parse(&source);
+    crate::extensions::lower(&mut file);
+    let mut defs = Vec::new();
+    let mut types = HashMap::default();
+    let mut transparent = HashSet::default();
+    for item in &file.items {
+        if !item.visibility.exported(options.modules) {
+            continue;
+        }
+        let (name, generics, kind) = match &item.kind {
+            ItemKind::Struct(s) => (&s.name, &s.generics, DefKind::Struct(Vec::new())),
+            ItemKind::Enum(e) => (&e.name, &e.generics, DefKind::Enum(Vec::new())),
+            ItemKind::Class(c) => (&c.name, &c.generics, DefKind::Struct(Vec::new())),
+            ItemKind::Protocol(p) => (&p.name, &Vec::new(), DefKind::Protocol(Vec::new())),
+            _ => continue,
+        };
+        if is_transparent(item) {
+            transparent.insert(defs.len());
+        }
+        types.insert(name.name.clone(), defs.len());
+        defs.push(Def {
+            name: name.name.clone(),
+            generics: generics.iter().map(|g| g.name.clone()).collect(),
+            kind,
+            origin: Origin::Bloom { specifier: specifier.to_string() },
+            class: match &item.kind {
+                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                _ => None,
+            },
+            tagged: None,
+            own_init: own_init(item),
+        });
+    }
+    Some(Rc::new(Signatures {
+        defs,
+        types,
+        aliases: HashMap::default(),
+        values: HashMap::default(),
+        transparent,
+        modifiers: HashMap::default(),
+        available: HashMap::default(),
+        files: vec![(path.to_path_buf(), ts::stamp(path).unwrap_or((None, 0)))],
+        checked: std::cell::Cell::new(ts::epoch()),
+    }))
 }
 
 /// What other files see of the `.bloom` file `file` (at `path`, its module imports
@@ -8344,40 +8840,47 @@ fn zonk_kind(checker: &Checker, kind: &DefKind) -> DefKind {
     }
 }
 
-/// `ty` with every struct and enum renumbered by `offset`.
-fn shift(ty: &Ty, offset: usize) -> Ty {
-    if offset == 0 {
-        return ty.clone();
+/// Whether a def has no fields, cases or requirements (as an import cycle's shell has).
+fn empty_kind(kind: &DefKind) -> bool {
+    match kind {
+        DefKind::Struct(fields) => fields.is_empty(),
+        DefKind::Enum(variants) => variants.is_empty(),
+        DefKind::Protocol(requirements) => requirements.is_empty(),
     }
+}
+
+/// `ty` with every struct and enum renumbered by `map` (an imported module's numbering to this
+/// one's).
+fn remap(ty: &Ty, map: &[DefId]) -> Ty {
     map_ty(ty, &mut |t| match t {
-        Ty::Adt(def, args) => Some(Ty::Adt(def + offset, args.iter().map(|a| shift(a, offset)).collect())),
-        Ty::Any(def) => Some(Ty::Any(def + offset)),
+        Ty::Adt(def, args) => Some(Ty::Adt(map[*def], args.iter().map(|a| remap(a, map)).collect())),
+        Ty::Any(def) => Some(Ty::Any(map[*def])),
         _ => None,
     })
 }
 
-fn shift_def(def: &Def, offset: usize) -> Def {
+fn remap_def(def: &Def, map: &[DefId]) -> Def {
     let kind = match &def.kind {
-        DefKind::Struct(fields) => DefKind::Struct(
-            fields.iter().map(|f| FieldDef { ty: shift(&f.ty, offset), ..f.clone() }).collect(),
-        ),
+        DefKind::Struct(fields) => {
+            DefKind::Struct(fields.iter().map(|f| FieldDef { ty: remap(&f.ty, map), ..f.clone() }).collect())
+        }
         DefKind::Enum(variants) => DefKind::Enum(
             variants
                 .iter()
                 .map(|v| VariantDef {
-                    payload: v.payload.iter().map(|(n, t)| (n.clone(), shift(t, offset))).collect(),
+                    payload: v.payload.iter().map(|(n, t)| (n.clone(), remap(t, map))).collect(),
                     ..v.clone()
                 })
                 .collect(),
         ),
         DefKind::Protocol(requirements) => DefKind::Protocol(
-            requirements.iter().map(|r| RequirementDef { ty: shift(&r.ty, offset), ..r.clone() }).collect(),
+            requirements.iter().map(|r| RequirementDef { ty: remap(&r.ty, map), ..r.clone() }).collect(),
         ),
     };
     let tagged = def.tagged.as_ref().map(|t| {
         Rc::new(Tagged {
             tag: t.tag.clone(),
-            members: t.members.iter().map(|(v, ty)| (v.clone(), shift(ty, offset))).collect(),
+            members: t.members.iter().map(|(v, ty)| (v.clone(), remap(ty, map))).collect(),
         })
     });
     Def { kind, tagged, ..def.clone() }
@@ -8603,6 +9106,7 @@ pub fn walk_names(expr: &Expr, f: &mut dyn FnMut(&str, ExprId)) {
         | ExprKind::Await(e)
         | ExprKind::Try(e)
         | ExprKind::Force(e)
+        | ExprKind::InOut(e)
         | ExprKind::Throwing(_, e)
         | ExprKind::Field(e, _)
         | ExprKind::OptField(e, _) => walk_names(e, f),
@@ -8947,4 +9451,80 @@ fn literal_text(expr: &Expr) -> Option<String> {
         ExprKind::Unary(UnaryOp::Neg, inner) => format!("-{}", literal_text(inner)?),
         _ => return None,
     })
+}
+
+/// Whether a struct's own body declares an `init` (it has no memberwise init then).
+fn own_init(item: &Item) -> bool {
+    let ItemKind::Struct(s) = &item.kind else { return false };
+    s.surface.as_ref().is_some_and(|body| {
+        body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
+    })
+}
+
+/// `defs` (another module's types, numbered from 0 there) as defs of `here`: each one already
+/// there when it is the same declaration, else added. The map from theirs to ours.
+fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
+    let key = |d: &Def| -> (String, String) {
+        let origin = match &d.origin {
+            Origin::Bloom { .. } | Origin::Local => "bloom".to_string(),
+            other => format!("{other:?}"),
+        };
+        (
+            format!(
+                "{}/{}/{:?}/{}",
+                d.name,
+                d.generics.len(),
+                std::mem::discriminant(&d.kind),
+                d.class.is_some()
+            ),
+            origin,
+        )
+    };
+    let mut here: HashMap<(String, String), DefId> = HashMap::default();
+    for (id, d) in here_defs.iter().enumerate() {
+        here.entry(key(d)).or_insert(id);
+    }
+    let mut next = here_defs.len();
+    let mut map = Vec::with_capacity(defs.len());
+    let mut added = Vec::new();
+    for (index, d) in defs.iter().enumerate() {
+        match here.get(&key(d)) {
+            Some(&id) => map.push(id),
+            None => {
+                here.insert(key(d), next);
+                map.push(next);
+                added.push(index);
+                next += 1;
+            }
+        }
+    }
+    for index in added {
+        let def = remap_def(&defs[index], &map);
+        here_defs.push(def);
+    }
+    for (index, d) in defs.iter().enumerate() {
+        let id = map[index];
+        if empty_kind(&here_defs[id].kind) && !empty_kind(&d.kind) {
+            let whole = remap_def(d, &map);
+            here_defs[id].kind = whole.kind;
+            here_defs[id].tagged = whole.tagged;
+        }
+    }
+    map
+}
+
+/// The type `name` of the `.bloom` module at `path` (imported as `specifier` from the file being
+/// compiled), as a def of `defs`, and how many type parameters it takes: what a TS type naming
+/// it (`import type { Row } from './Row.bloom'`) is.
+pub(crate) fn bloom_type(
+    defs: &mut Vec<Def>,
+    path: &Path,
+    specifier: &str,
+    name: &str,
+    options: &Options,
+) -> Option<(DefId, usize)> {
+    let module = signatures(path, specifier, options)?;
+    let def = *module.types.get(name)?;
+    let map = import_defs_into(defs, &module.defs);
+    Some((map[def], module.defs[def].generics.len()))
 }

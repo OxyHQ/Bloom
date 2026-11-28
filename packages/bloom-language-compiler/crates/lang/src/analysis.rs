@@ -846,6 +846,7 @@ fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
                 }
             }
             TypeMemberKind::Let(l) => walk_let(l, f),
+            TypeMemberKind::Type(item) => walk_item(item, f),
         }
     }
 }
@@ -994,6 +995,7 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
         | ExprKind::Await(a)
         | ExprKind::Try(a)
         | ExprKind::Force(a)
+        | ExprKind::InOut(a)
         | ExprKind::Throwing(_, a)
         | ExprKind::Field(a, _)
         | ExprKind::OptField(a, _) => walk_expr(a, f),

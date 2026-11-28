@@ -10,6 +10,7 @@
 
 pub mod analysis;
 pub mod ast;
+mod available;
 pub mod backend;
 pub mod bindgen;
 pub mod bloomui;
@@ -17,6 +18,7 @@ mod chains;
 mod check;
 mod codable;
 mod composition;
+mod cow;
 pub mod diagnostic;
 mod emit;
 mod extensions;
@@ -29,6 +31,7 @@ mod memo;
 mod model;
 pub mod modules;
 pub mod native;
+pub mod nested;
 pub mod package;
 mod parser;
 mod routes;
@@ -161,7 +164,7 @@ pub fn interface(source: &str, filename: &str, options: &Options) -> String {
 pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
     ts::next_epoch();
     codable::reset();
-    let (mut file, syntax) = lowered(source);
+    let (mut file, syntax, lowering) = lowered(source);
     let resolution = modules::prepare(&mut file, source, filename, options);
     let module_options = for_module(&resolution, options);
     let options = module_options.as_ref().unwrap_or(options);
@@ -170,6 +173,7 @@ pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
     let at = absolute.as_ref().map(|p| p.to_string_lossy().into_owned());
     let at = at.as_deref().unwrap_or(filename);
     let (mut result, expected, path) = check::check_recording(&file, source, at, options);
+    result.diagnostics.extend(lowering);
     rules(&file, source, &mut result);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut result.diagnostics));
     resolved(resolution, &mut errors, &mut warnings, &mut result.dependencies, options);
@@ -252,7 +256,7 @@ pub(crate) struct Front {
 pub(crate) fn check_source(source: &str, filename: &str, options: &Options, spans: bool) -> Front {
     ts::next_epoch();
     codable::reset();
-    let (mut file, syntax) = lowered(source);
+    let (mut file, syntax, lowering) = lowered(source);
     let resolution = modules::prepare(&mut file, source, filename, options);
     let module_options = for_module(&resolution, options);
     let effective = module_options.as_ref().unwrap_or(options);
@@ -264,6 +268,7 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
     } else {
         check::check_for_emit(&file, source, &at, effective)
     };
+    checked.diagnostics.extend(lowering);
     rules(&file, source, &mut checked);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut checked.diagnostics));
     resolved(resolution, &mut errors, &mut warnings, &mut checked.dependencies, effective);
@@ -285,13 +290,14 @@ pub(crate) fn render_all(
     }
 }
 
-/// `source` parsed, with its 2.0 type members lowered for the checker (`extensions`).
-fn lowered(source: &str) -> (Ast, Vec<Diagnostic>) {
+/// `source` parsed, with its 2.0 type members lowered for the checker (`extensions`): its
+/// syntax errors, and what lowering found (nested types', reported beside the checker's).
+fn lowered(source: &str) -> (Ast, Vec<Diagnostic>, Vec<Diagnostic>) {
     let (mut file, _, syntax) = parser::parse(source);
-    extensions::lower(&mut file);
+    let lowering = extensions::lower(&mut file);
     memo::lower(&mut file);
     composition::lower(&mut file);
-    (file, syntax)
+    (file, syntax, lowering)
 }
 
 /// The chain rules (glass, toolbars, labels, choices), once the module checks:

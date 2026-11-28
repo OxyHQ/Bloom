@@ -177,6 +177,9 @@ pub fn clear() {
 #[derive(Debug, Default)]
 pub struct Summary {
     pub items: Vec<(String, Access, Span)>,
+    /// The instance member names of each type it declares or extends: what another file's
+    /// `extension` of the type reads with an implicit `self`.
+    pub members: Vec<(String, Vec<String>)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -190,16 +193,19 @@ pub fn summary(path: &Path) -> Rc<Summary> {
     let source = std::fs::read_to_string(path).unwrap_or_default();
     let (mut file, _, _) = crate::parser::parse(&source);
     crate::externs::lower(&mut file);
+    crate::nested::hoist(&mut file);
+    let members = crate::extensions::member_names(&file);
     // Its members as the functions other files call (`T$m`).
     crate::extensions::lower(&mut file);
     crate::codable::lower(&mut file, &mut Vec::new());
-    let summary = Rc::new(summarize(&file));
+    let summary = Rc::new(Summary { members, ..summarize(&file) });
     SUMMARIES.with(|s| s.borrow_mut().insert(path.to_path_buf(), (stamp, summary.clone())));
     summary
 }
 
 fn summarize(file: &File) -> Summary {
     Summary {
+        members: Vec::new(),
         items: file
             .items
             .iter()
@@ -237,6 +243,13 @@ enum Hidden {
 /// Rewrites `file`'s module imports (see the module docs) and checks its
 /// string imports. Without a package above `filename`, does nothing.
 pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
+    let out = prepare_imports(file, source, filename, options);
+    // Its names against the nested types it can now see (`Locale.HourCycle`).
+    crate::nested::qualify(file);
+    out
+}
+
+fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
     let mut out = Resolution { diagnostics: crate::externs::lower(file), ..Resolution::default() };
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
     derived.extend(crate::model::query_names(file));
@@ -264,6 +277,7 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
                 }
             }
         }
+        foreign_self(file, &offered, &mut derived);
         import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
         return out;
     }
@@ -310,6 +324,39 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
     for import in std::mem::take(&mut file.imports) {
         if let ImportKind::Module(segments) = &import.kind {
             written.push(ModuleImport { segments: segments.clone(), span: import.span });
+            continue;
+        }
+        // `import { type ListCardData } from "@/components/ListCard"` of a file of this module
+        // (a TS import the codemod kept, written before that file was Bloom too): its names are
+        // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
+        // which would hide them.
+        if let Some(sibling) = own_file_import(&import, &path, options)
+            && graph.files(index).iter().any(|f| same_file(f, &sibling))
+        {
+            // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
+            // a renaming is the only way to rename, so the renamed names stay, imported from the
+            // `.bloom` file itself (`./ListCard.bloom`); the others are in scope already.
+            if let ImportKind::Named(specs) = &import.kind
+                && specs.iter().any(|spec| spec.alias.is_some())
+            {
+                let renamed: Vec<ImportSpec> =
+                    specs.iter().filter(|spec| spec.alias.is_some()).cloned().collect();
+                let mut kept_import = import.clone();
+                kept_import.kind = ImportKind::Named(renamed);
+                kept_import.source = relative_specifier(&dir, &sibling);
+                kept.push(kept_import);
+                continue;
+            }
+            out.diagnostics.push(
+                Diagnostic::warning(
+                    "B0901",
+                    import.source_span,
+                    format!("\"{}\" is a file of this module: its names are in scope", import.source),
+                )
+                .label("remove this import")
+                .help("a module's files see each other's declarations without importing them")
+                .toolchain(SPEC),
+            );
             continue;
         }
         let bloom_file = import.source.ends_with(".bloom") || import.source == crate::testing::RUNTIME;
@@ -447,6 +494,7 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
         });
     }
 
+    foreign_self(file, &offered, &mut derived);
     import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
     // Two files of a module declaring one name. A `private` declaration is its file's only,
     // as TS's file scope is: it shadows a sibling's internal or public name inside this file
@@ -478,6 +526,65 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
     }
     out.hidden = hidden;
     out
+}
+
+/// Implicit `self` in the file's extensions of types declared in other files (`crate::extensions`
+/// rewrote only the members it could see): their members, from the files that offer the type
+/// and its extensions, and each member method the rewrite names imported as if written.
+fn foreign_self(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>, derived: &mut BTreeSet<String>) {
+    use crate::ast::ItemKind;
+    let declared: BTreeSet<&str> = file
+        .items
+        .iter()
+        .filter(|i| {
+            matches!(i.kind, ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::View(_))
+        })
+        .map(|i| i.kind.name().name.as_str())
+        .collect();
+    let mut owners: BTreeSet<String> = BTreeSet::new();
+    for item in &file.items {
+        if let ItemKind::Fn(f) = &item.kind
+            && let Some((owner, _, false)) = crate::extensions::demangle(&f.name.name)
+            && f.params.first().is_some_and(|p| p.name.name == "self")
+            && !declared.contains(owner)
+            && offered.contains_key(owner)
+        {
+            owners.insert(owner.to_string());
+        }
+    }
+    if owners.is_empty() {
+        return;
+    }
+    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o {
+                files.insert(file);
+            }
+        }
+    }
+    let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for path in files {
+        for (owner, names) in &summary(path).members {
+            if owners.contains(owner) {
+                members.entry(owner.clone()).or_default().extend(names.iter().cloned());
+            }
+        }
+    }
+    // This file's own extension members of the type.
+    for item in &file.items {
+        if let Some((owner, member, false)) = crate::extensions::demangle(&item.kind.name().name)
+            && owners.contains(owner)
+        {
+            let member = crate::extensions::overload_base(member).unwrap_or(member);
+            members.entry(owner.to_string()).or_default().insert(member.to_string());
+        }
+    }
+    let members: Vec<(String, Vec<String>)> =
+        members.into_iter().map(|(owner, names)| (owner, names.into_iter().collect())).collect();
+    for (owner, member) in crate::extensions::foreign_implicit_self(file, &members) {
+        derived.insert(crate::extensions::mangle(&owner, &member, false));
+    }
 }
 
 /// The embedded language's names a package file uses as BloomUI's, without an import.
@@ -539,6 +646,28 @@ fn import_uses(
             && let Some(span) = members.get(member)
         {
             uses.push((name.clone(), *span));
+        }
+    }
+    // A nested type (`Locale.HourCycle`), where its parent is used and its own name is written
+    // (`Locale.HourCycle`, or `HourCycle` alone in an `extension Locale`), parents first.
+    for _ in 0..4 {
+        let used: BTreeSet<String> = uses.iter().map(|(n, _)| n.clone()).collect();
+        let mut added = false;
+        for name in offered.keys() {
+            if used.contains(name) || own.contains(name) || name.contains('$') {
+                continue;
+            }
+            let Some((parent, short)) = name.rsplit_once('.') else { continue };
+            if !(used.contains(parent) || own.contains(parent)) {
+                continue;
+            }
+            if let Some(span) = members.get(short).or_else(|| called.get(short)) {
+                uses.push((name.clone(), *span));
+                added = true;
+            }
+        }
+        if !added {
+            break;
         }
     }
     // A generic call's codec witness names a type's codec the source never writes
@@ -1042,6 +1171,23 @@ fn display(path: &Path, root: &Path) -> String {
 /// A built-in type whose codec a `<T: Codable>` call may pass without naming it.
 fn builtin_codec(owner: &str) -> Option<()> {
     matches!(owner, "String" | "Int" | "Double" | "Bool" | "Array" | "Optional" | "Dictionary").then_some(())
+}
+
+/// The `.bloom` file a TS-style import names (`"@/zz/Card"` or `"./Card"`, no extension,
+/// resolved through the `paths` map as `Card.bloom`), when it names one; `None` for an import
+/// that renames a name (`{ Card as C }`), which only an import can do.
+fn own_file_import(import: &Import, from: &Path, options: &Options) -> Option<PathBuf> {
+    let ImportKind::Named(_) = &import.kind else { return None };
+    let source = import.source.as_str();
+    if source.ends_with(".bloom") || Path::new(source).extension().is_some() || source.is_empty() {
+        return None;
+    }
+    let found = crate::ts::resolve(from, &format!("{source}.bloom"), options)?;
+    (found.extension().is_some_and(|e| e == "bloom") && found.is_file()).then_some(found)
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
 }
 
 #[cfg(test)]
