@@ -27,3 +27,6 @@ section: Added
   to be pushed), in an invisible layer of the activity's window, so the host that attaches next
   draws it at once, laid out. At most two are prepared (the oldest is released), and one no host
   adopts within five seconds is released; its props stay. iOS has it as a no-op for now.
+- A keyed island whose last host React Native destroys (its screen popped) releases its
+  composition at once and keeps its props, as React Native frees a popped screen's views; a host
+  only hidden (a screen under the one pushed over it) parks it as before.
