@@ -91,3 +91,18 @@ it('writes inout places back', () => {
   ).inouts;
   expect(inouts()).toEqual([[7, 7, 7], 7, 3, 21, [9, 9], [4, 0, 4, 0, 1]]);
 });
+
+it("writes a class's private cache in place", () => {
+  const { cached } = require('./packages/format-app/Sources/App/InPlace.bloom') as {
+    cached: (n: number) => [string[], number, number];
+  };
+  const start = performance.now();
+  const [before, count, total] = cached(20000);
+  const elapsed = performance.now() - start;
+  expect(before).toEqual(['ok']);
+  expect(count).toBe(20001);
+  expect(count).toBeGreaterThan(0);
+  expect(total).toBeGreaterThan(0);
+  // Rebuilding the dictionary and the array on each write is quadratic: 20,000 took 44 s in Node.
+  expect(elapsed).toBeLessThan(500);
+});

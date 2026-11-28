@@ -1,0 +1,12 @@
+export interface Palette {
+  cache: Readonly<Record<string, number>>;
+  order: readonly string[];
+  seen: readonly string[];
+  log: readonly string[];
+}
+export declare const Palette: new () => Palette;
+export declare function Palette$$init(seen: readonly string[]): Palette;
+export declare function Palette$tone(self: Palette, key: string): number;
+export declare function Palette$keys(self: Palette): readonly string[];
+export declare function Palette$reset(self: Palette, from: readonly string[]): void;
+export declare function Palette$total(self: Palette): number;

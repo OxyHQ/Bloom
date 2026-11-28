@@ -154,3 +154,35 @@ public func inouts() -> ([Int], Int, Int, Int, [Int], [Int]) {
   ys.append(1)
   return (xs, last, n, a * 10 + b, bag.items, echoed + ys)
 }
+
+/// A class's private cache (the theme engine's): its dictionary and its order written in place,
+/// a read that escapes a copy, so what `keys()` gave never changes.
+final class ToneCache {
+  private var cache: [String: Int] = [:]
+  private var order: [String] = []
+
+  func tone(_ key: String) -> Int {
+    if let known = cache[key] { return known }
+    let value = key.count
+    cache[key] = value
+    order.append(key)
+    return value
+  }
+
+  func keys() -> [String] { order }
+
+  func count() -> Int { cache.count }
+}
+
+/// `n` distinct keys cached, and the keys read before the last one.
+public func cached(_ n: Int) -> ([String], Int, Int) {
+  let cache = ToneCache()
+  var total = 0
+  for i in 0..<n {
+    total += cache.tone("k\(i)")
+  }
+  let before = cache.keys()
+  total += cache.tone("last")
+  total += cache.tone("k0")
+  return (before.count == n ? ["ok"] : before, cache.count(), total)
+}

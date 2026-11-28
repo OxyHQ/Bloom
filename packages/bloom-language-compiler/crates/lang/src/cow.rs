@@ -14,6 +14,13 @@
 //!   member's receiver, `for x in xs` (when the loop does not write it), a comparison, and the
 //!   function's own `return xs` (the `var` dies there).
 //!
+//! A class's `private var` holding an array or a dictionary is owned the same way (the theme
+//! engine's caches, `self.cache[k] = v`), by its class and name: written in place, copied where
+//! it escapes or is set from a shared value, read in place where nothing can keep it. `private`,
+//! so every read of it is in this file. Any method may write it, so a loop over it, or a member
+//! taking a closure, reads a copy. An `@Observable` class's fields are not owned: its store tells
+//! a change by a new value.
+//!
 //! Only the top level is shared-free: an element write rebuilds the levels below it
 //! (`grid[i][j] = v` is `grid[i] = $at(grid[i], j, v)`), so an element read out earlier
 //! (`let row = grid[i]`) never changes. Kotlin and Swift have value semantics of their own and
@@ -24,7 +31,7 @@ use std::collections::{HashMap, HashSet};
 use crate::analysis::{Node, walk_file};
 use crate::ast::*;
 use crate::check::{AssignRes, CallRes, CheckResult, FieldRes, LocalId, LocalKind, NameRes, Recv};
-use crate::types::Ty;
+use crate::types::{DefId, Ty};
 
 #[derive(Debug, Default)]
 pub struct Cow {
@@ -33,6 +40,17 @@ pub struct Cow {
     /// Expressions whose value is copied (`[...xs]`, `{ ...table }`): an owned `var`'s escaping
     /// read, or the shared value an owned `var` is set from.
     pub copies: HashSet<ExprId>,
+    /// The class fields that own their storage (a `private var` of an array or a dictionary),
+    /// by class and name: written in place.
+    pub fields: HashSet<(DefId, String)>,
+}
+
+impl Cow {
+    /// Whether `object.name` (`object` of type `ty`) is an owned class field.
+    pub fn owns_field(&self, ty: Option<&Ty>, name: &str) -> bool {
+        !self.fields.is_empty()
+            && matches!(ty, Some(Ty::Adt(def, _)) if self.fields.contains(&(*def, name.to_string())))
+    }
 }
 
 /// What one owned candidate's writes look like.
@@ -45,6 +63,12 @@ struct Writes {
 }
 
 pub fn analyze(file: &File, ck: &CheckResult) -> Cow {
+    let mut out = analyze_vars(file, ck);
+    fields(file, ck, &mut out);
+    out
+}
+
+fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
     // Each `var` by its name's span (what a `Local`'s span is).
     let mut declared: HashMap<Span, LocalId> = HashMap::new();
     for (id, local) in ck.locals.iter().enumerate() {
@@ -185,31 +209,6 @@ pub fn analyze(file: &File, ck: &CheckResult) -> Cow {
         let w = &writes[&local];
         !w.captured && !w.sites.iter().any(|s| inside(span, *s))
     };
-    // A value an owned `var` may be set from without a copy: one nothing else holds, typed
-    // mutable in TS.
-    fn fresh(e: &Expr, ck: &CheckResult) -> bool {
-        match &e.kind {
-            ExprKind::List(_) | ExprKind::Map(_) => true,
-            ExprKind::Paren(inner) => fresh(inner, ck),
-            ExprKind::Ternary(_, a, b) => fresh(a, ck) && fresh(b, ck),
-            ExprKind::Call(_) => match ck.calls.get(&e.id) {
-                Some(CallRes::ArrayRepeating) => true,
-                Some(CallRes::Method { recv: Recv::List, name }) => matches!(
-                    *name,
-                    "map"
-                        | "filter"
-                        | "flatMap"
-                        | "slice"
-                        | "prefix"
-                        | "dropFirst"
-                        | "reversed"
-                        | "enumerated"
-                ),
-                _ => false,
-            },
-            _ => false,
-        }
-    }
     walk_file(file, &mut |node| match node {
         Node::Expr(e) => {
             if let Some(local) = owned_name(e) {
@@ -342,7 +341,214 @@ pub fn analyze(file: &File, ck: &CheckResult) -> Cow {
             copies.insert(id);
         }
     }
-    Cow { owned, copies }
+    Cow { owned, copies, fields: HashSet::new() }
+}
+
+/// A value an owned place may be set from without a copy: one nothing else holds, typed mutable
+/// in TS.
+fn fresh(e: &Expr, ck: &CheckResult) -> bool {
+    match &e.kind {
+        ExprKind::List(_) | ExprKind::Map(_) => true,
+        ExprKind::Paren(inner) => fresh(inner, ck),
+        ExprKind::Ternary(_, a, b) => fresh(a, ck) && fresh(b, ck),
+        ExprKind::Call(_) => match ck.calls.get(&e.id) {
+            Some(CallRes::ArrayRepeating) => true,
+            Some(CallRes::Method { recv: Recv::List, name }) => matches!(
+                *name,
+                "map" | "filter" | "flatMap" | "slice" | "prefix" | "dropFirst" | "reversed" | "enumerated"
+            ),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// The owned class fields (see the module's docs), and the reads and sets of them that copy.
+fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
+    // Each candidate: a non-observable class's `private var` of an array or a dictionary, and
+    // its default when one is written.
+    let mut candidates: HashSet<(DefId, String)> = HashSet::new();
+    let mut defaults: Vec<((DefId, String), &Expr)> = Vec::new();
+    for item in &file.items {
+        let ItemKind::Class(c) = &item.kind else { continue };
+        let Some(def) = ck.defs.iter().position(|d| {
+            d.name == c.name.name
+                && d.origin == crate::types::Origin::Local
+                && d.class.as_ref().is_some_and(|class| !class.observable)
+        }) else {
+            continue;
+        };
+        for member in &c.body.members {
+            let TypeMemberKind::Stored { mutable: true, name, value, .. } = &member.kind else { continue };
+            if member.modifiers.is_static || member.visibility != Visibility::Private {
+                continue;
+            }
+            let typed = ck.defs[def]
+                .fields()
+                .iter()
+                .any(|f| f.name == name.name && matches!(f.ty, Ty::List(_) | Ty::Map(_)));
+            if typed {
+                candidates.insert((def, name.name.clone()));
+                if let Some(value) = value {
+                    defaults.push(((def, name.name.clone()), value));
+                }
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return;
+    }
+    // `object.f` of a candidate field (`self.cache`, `other.cache`), read or written (a written
+    // place's fields are not resolved as reads: its root's type says the class).
+    let field_of = |e: &Expr| -> Option<(DefId, String)> {
+        let ExprKind::Field(object, name) = &e.kind else { return None };
+        let ty = match (ck.types.get(&object.id), &object.kind, ck.names.get(&object.id)) {
+            (Some(ty), ..) => ty,
+            (None, ExprKind::Name(_), Some(NameRes::Local(local))) => &ck.locals[*local].ty,
+            _ => return None,
+        };
+        let read = matches!(ck.fields.get(&e.id), Some(FieldRes::Field) | None);
+        let Ty::Adt(def, _) = ty else { return None };
+        let key = (*def, name.name.clone());
+        (read && candidates.contains(&key)).then_some(key)
+    };
+    // A place written in place: `x.f[k]…` (an element of the field, the levels below rebuilt).
+    let element_of = |target: &Expr| -> Option<(DefId, String)> {
+        let mut node = target;
+        let mut above_is_index = false;
+        loop {
+            if let Some(key) = field_of(node) {
+                let ExprKind::Field(object, _) = &node.kind else { return None };
+                return (above_is_index && matches!(object.kind, ExprKind::Name(_))).then_some(key);
+            }
+            match &node.kind {
+                ExprKind::Index(inner, _) => {
+                    above_is_index = true;
+                    node = inner;
+                }
+                ExprKind::Field(inner, _) => {
+                    above_is_index = false;
+                    node = inner;
+                }
+                _ => return None,
+            }
+        }
+    };
+    let mut written: HashSet<(DefId, String)> = HashSet::new();
+    walk_file(file, &mut |node| match node {
+        Node::Expr(e) => {
+            if let ExprKind::Call(call) = &e.kind
+                && let Some(CallRes::Mutating { .. }) = ck.calls.get(&e.id)
+                && let ExprKind::Field(object, _) = &call.callee.kind
+                && let Some(key) = field_of(object)
+                && let ExprKind::Field(root, _) = &object.kind
+                && matches!(root.kind, ExprKind::Name(_))
+            {
+                written.insert(key);
+            }
+        }
+        Node::Stmt(stmt) => {
+            if let StmtKind::Assign(a) = &stmt.kind
+                && matches!(ck.assigns.get(&a.span), Some(AssignRes::Place { model: Some(false), .. }))
+            {
+                if let Some(key) = element_of(&a.target) {
+                    written.insert(key);
+                } else if a.op == AssignOp::Add
+                    && let Some(key) = field_of(&a.target)
+                    && matches!(ck.types.get(&a.value.id), Some(Ty::List(_)))
+                {
+                    // `self.items += ys`: appended in place.
+                    written.insert(key);
+                }
+            }
+        }
+        _ => {}
+    });
+    if written.is_empty() {
+        return;
+    }
+    let owned = |e: &Expr| field_of(e).filter(|key| written.contains(key));
+    let mut reads: Vec<ExprId> = Vec::new();
+    let mut in_place: HashSet<ExprId> = HashSet::new();
+    walk_file(file, &mut |node| match node {
+        Node::Expr(e) => {
+            if owned(e).is_some() {
+                reads.push(e.id);
+            }
+            match &e.kind {
+                ExprKind::Index(object, _) if owned(object).is_some() => {
+                    in_place.insert(object.id);
+                }
+                ExprKind::Field(object, _)
+                    if owned(object).is_some() && matches!(ck.fields.get(&e.id), Some(FieldRes::Prop { .. })) =>
+                {
+                    in_place.insert(object.id);
+                }
+                ExprKind::Binary(BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Add, a, b) => {
+                    for side in [a, b] {
+                        if owned(side).is_some() {
+                            in_place.insert(side.id);
+                        }
+                    }
+                }
+                ExprKind::Call(call) => {
+                    let ExprKind::Field(object, _) = &call.callee.kind else { return };
+                    if owned(object).is_none() {
+                        return;
+                    }
+                    let closures = call.trailing.is_some()
+                        || call.args.iter().any(|a| matches!(a.value.kind, ExprKind::Closure(_)));
+                    match ck.calls.get(&e.id) {
+                        Some(CallRes::Mutating { .. }) => {
+                            in_place.insert(object.id);
+                        }
+                        // A member that reads it and keeps nothing, with nothing of its own to
+                        // run meanwhile.
+                        Some(CallRes::Method { .. }) if !closures => {
+                            in_place.insert(object.id);
+                        }
+                        _ => {}
+                    }
+                }
+                _ => {}
+            }
+        }
+        Node::Stmt(stmt) => {
+            if let StmtKind::Assign(a) = &stmt.kind {
+                // The written place is not a read.
+                let mut root = &a.target;
+                loop {
+                    if owned(root).is_some() {
+                        in_place.insert(root.id);
+                    }
+                    match &root.kind {
+                        ExprKind::Field(inner, _) | ExprKind::Index(inner, _) => root = inner,
+                        _ => break,
+                    }
+                }
+                // Set from a value something else may hold: a copy of it.
+                if a.op == AssignOp::Set
+                    && owned(&a.target).is_some()
+                    && !fresh(&a.value, ck)
+                    && owned(&a.value).is_none()
+                {
+                    out.copies.insert(a.value.id);
+                }
+            }
+        }
+        _ => {}
+    });
+    for (key, value) in defaults {
+        if written.contains(&key) && !fresh(value, ck) {
+            out.copies.insert(value.id);
+        }
+    }
+    for id in reads {
+        if !in_place.contains(&id) {
+            out.copies.insert(id);
+        }
+    }
+    out.fields = written;
 }
 
 /// Every function declaration of the file: its functions, its types' methods and its views'.

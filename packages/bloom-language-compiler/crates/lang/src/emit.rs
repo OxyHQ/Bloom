@@ -1249,7 +1249,12 @@ impl<'a> Emitter<'a> {
         };
         out.s(&format!("{export}class {}{generics}{extends} {{\n", js_name(&c.name.name)));
         for field in d.fields() {
-            let ty = self.ts_type(&field.ty);
+            // An owned field (`crate::cow`) is written in place: TS's mutable array or record.
+            let ty = if self.cow.fields.contains(&(def, field.name.clone())) {
+                self.ts_mutable(&field.ty)
+            } else {
+                self.ts_type(&field.ty)
+            };
             match &field.default {
                 FieldDefault::Expr(id) => {
                     let value = self.default_expr(*id).unwrap_or_else(|| Frag::of("undefined"));
@@ -2123,15 +2128,19 @@ impl<'a> Emitter<'a> {
             self.push_stmt(line);
             value = Frag::of(temp);
         }
-        // `xs += ys` on an owned `var` (`crate::cow`): appended in place.
-        let appended = list
-            && matches!(&res, AssignRes::Var { local, fields } if fields.is_empty() && self.cow.owned.contains(local));
+        // `xs += ys` on an owned `var` or class field (`crate::cow`): appended in place.
+        let owned_field = list
+            && matches!(res, AssignRes::Place { model: Some(false), .. })
+            && self.owned_field(&a.target);
+        let appended = owned_field
+            || list
+                && matches!(&res, AssignRes::Var { local, fields } if fields.is_empty() && self.cow.owned.contains(local));
         let literal = !awaited && matches!(a.value.kind, ExprKind::List(_));
         if appended {
-            let name = self.local_name(match &res {
-                AssignRes::Var { local, .. } => *local,
-                _ => unreachable!("an owned var"),
-            });
+            let name = match &res {
+                AssignRes::Var { local, .. } => self.local_name(*local),
+                _ => self.expr(&a.target).text,
+            };
             let line = if literal {
                 let mut line = Frag::at(span, format!("{name}.push("));
                 line.f(value).s(");");
@@ -2268,14 +2277,22 @@ impl<'a> Emitter<'a> {
                 let in_place = model.is_none()
                     && self.cow.owned.contains(&local)
                     && matches!(segs.first(), Some(Seg::Index(..)));
+                // An owned class field's element (`self.cache[k] = v`): written in place too.
+                let field_in_place = model == Some(false)
+                    && matches!(segs.get(1), Some(Seg::Index(..)))
+                    && matches!(&segs[0], Seg::Field(f) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
+                    Some(_) if field_in_place => (path(&path(&root, &segs[0]), &segs[1]), &segs[2..]),
                     Some(_) => (path(&root, &segs[0]), &segs[1..]),
                     None if in_place => (path(&root, &segs[0]), &segs[1..]),
                     None => (root.clone(), &segs[..]),
                 };
-                let written = match &segs[0] {
-                    Seg::Index(i, _) if in_place => format!("{root}[{i}]"),
+                let written = match (&segs[0], segs.get(1)) {
+                    (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
+                    (Seg::Field(_), Some(Seg::Index(i, _))) if field_in_place => {
+                        format!("{}[{i}]", path(&root, &segs[0]))
+                    }
                     _ => base.clone(),
                 };
                 let mut bases = vec![base.clone()];
@@ -4160,8 +4177,14 @@ impl<'a> Emitter<'a> {
             }
             _ => None,
         };
-        if let Some(local) = owned {
-            let place = Frag::of(self.local_name(local));
+        let field = matches!(res, AssignRes::Place { model: Some(false), .. })
+            && matches!(&object.kind, ExprKind::Field(root, _) if matches!(root.kind, ExprKind::Name(_)))
+            && self.owned_field(object);
+        if owned.is_some() || field {
+            let place = match owned {
+                Some(local) => Frag::of(self.local_name(local)),
+                None => self.expr(object),
+            };
             let out = self.mutate_in_place(recv, name, place, args);
             // A member that gives nothing is `undefined` where its value is read (JS's `push`
             // gives the length).
@@ -4231,6 +4254,17 @@ impl<'a> Emitter<'a> {
         self.assign_override = Some((res, value));
         self.assign(&target, expr.span);
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
+    }
+
+    /// Whether `place` is an owned class field (`crate::cow`): `self.cache`.
+    fn owned_field(&self, place: &Expr) -> bool {
+        let ExprKind::Field(object, name) = &place.kind else { return false };
+        let ty = match (self.ck.types.get(&object.id), self.ck.names.get(&object.id)) {
+            (Some(ty), _) => Some(ty),
+            (None, Some(NameRes::Local(local))) => Some(&self.ck.locals[*local].ty),
+            _ => None,
+        };
+        self.cow.owns_field(ty, &name.name)
     }
 
     /// A mutating member on `place`, an array or a record nothing else holds: changed in place,
@@ -5635,7 +5669,16 @@ impl Emitter<'_> {
         }
         let name = self.temp();
         let value = self.expr(expr);
-        let mut line = Frag::at(expr.span, format!("const {name} = "));
+        // `[:]`, `[]`: typed as what it is compared with, not TS's `{}` (which nothing indexes).
+        let empty = matches!(&expr.kind, ExprKind::Map(e) if e.is_empty())
+            || matches!(&expr.kind, ExprKind::List(e) if e.is_empty());
+        let annotation = if empty {
+            let ty = self.expr_ty(expr);
+            format!(": {}", self.ts_type(&ty))
+        } else {
+            String::new()
+        };
+        let mut line = Frag::at(expr.span, format!("const {name}{annotation} = "));
         line.f(value).s(";");
         self.push_stmt(line);
         name
