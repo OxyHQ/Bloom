@@ -1,0 +1,20 @@
+// A Bloom callback whose result crosses into a TS `=> T | null` (no `undefined`) returns `none` as
+// `null`, a closure and a function value alike; where TS allows `undefined` it stays `undefined`.
+import { choose, present } from "@/navigation/media"
+
+func named(_ key: String) -> String? {
+  return key == "first" ? "First" : none
+}
+
+public func pickers(_ names: [String: String]) -> String {
+  let a = choose { key in key.isEmpty ? none : names[key] }
+  let b = choose { key in
+    if key.isEmpty {
+      return none
+    }
+    return names[key]
+  }
+  let c = choose(named)
+  let d = present({ pick: { key in none }, label: { key in none } })
+  return a + b + c + d
+}

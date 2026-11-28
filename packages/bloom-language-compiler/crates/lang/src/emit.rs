@@ -238,6 +238,9 @@ struct Emitter<'a> {
     options_fn: bool,
     /// Emitting an `init`'s own body (not a closure in it): `return` gives `self`.
     in_init: bool,
+    /// Emitting the body of a closure given for a TS `=> T | null` (`ClosureInfo.null_ret`): a
+    /// result of `none` crosses as `null`.
+    null_ret: bool,
     /// Emitting a function's result (its expression body, a `return`, its last line), through
     /// parentheses and a ternary's branches: an absent view there crosses as `null`, which a TS
     /// render callback's `ReactElement | null` takes; anywhere else as `undefined`.
@@ -328,6 +331,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         range_index: false,
         options_fn: false,
         in_init: false,
+        null_ret: false,
         result_position: false,
         int_checked: None,
         guarded: HashSet::default(),
@@ -1592,6 +1596,13 @@ impl<'a> Emitter<'a> {
 
     /// `function name(params): Ret { body }`; `name`: a closure's own name (a handler).
     fn function(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
+        let outer = std::mem::replace(&mut self.null_ret, false);
+        let out = self.function_inner(f, as_arrow);
+        self.null_ret = outer;
+        out
+    }
+
+    fn function_inner(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
         let params = self.ck.fn_params.get(&f.span).cloned().unwrap_or_default();
         let mut list = Vec::new();
         let mut inouts: Vec<(String, Ty)> = Vec::new();
@@ -1853,7 +1864,7 @@ impl<'a> Emitter<'a> {
             }
             (_, Tail::Return) => {
                 let outer = std::mem::replace(&mut self.result_position, true);
-                let mut value = self.expr(expr);
+                let mut value = if self.null_ret { self.null_for_none(expr) } else { self.expr(expr) };
                 self.result_position = outer;
                 if self.inout_ret.is_some() {
                     value = self.inout_result(Some(value));
@@ -4209,7 +4220,10 @@ impl<'a> Emitter<'a> {
     fn closure(&mut self, c: &Closure) -> Frag {
         let outer_init = std::mem::replace(&mut self.in_init, false);
         let outer_inout = self.inout_ret.take();
+        let null_ret = self.ck.closures.get(&c.span).is_some_and(|i| i.null_ret);
+        let outer_null = std::mem::replace(&mut self.null_ret, null_ret);
         let out = self.closure_inner(c);
+        self.null_ret = outer_null;
         self.in_init = outer_init;
         self.inout_ret = outer_inout;
         out
@@ -4320,7 +4334,11 @@ impl<'a> Emitter<'a> {
             {
                 self.bufs.push(Vec::new());
                 let outer = std::mem::replace(&mut self.result_position, true);
-                let value = self.expr(e);
+                let value = if self.null_ret && matches!(tail, Tail::Return) {
+                    self.null_for_none(e)
+                } else {
+                    self.expr(e)
+                };
                 self.result_position = outer;
                 let stmts = self.bufs.pop().expect("the closure");
                 if stmts.is_empty() {
@@ -4705,9 +4723,10 @@ impl<'a> Emitter<'a> {
     }
 
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
-        // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
-        let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
-            Ty::Fn(f) if f.ts => f.params.iter().map(|p| p.null).collect(),
+        // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
+        // crosses as `null`.
+        let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
+            Ty::Fn(f) if f.ts => f.params.clone(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order
@@ -4717,11 +4736,10 @@ impl<'a> Emitter<'a> {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
                 }
-                Some(i) if nulls.get(slot_index).copied().unwrap_or(false) => {
-                    let value = &call.args[*i].value;
-                    self.null_for_none(value)
-                }
-                Some(i) => self.expr(&call.args[*i].value),
+                Some(i) => match slots.get(slot_index) {
+                    Some(p) => self.ts_slot(&call.args[*i].value, p.null, &p.ty),
+                    None => self.expr(&call.args[*i].value),
+                },
                 None => Frag::of("undefined"),
             })
             .collect();
@@ -4744,6 +4762,31 @@ impl<'a> Emitter<'a> {
         values
     }
 
+    /// `value` given for a TS slot: `null` where it is typed `T | null` (no `undefined`). A Bloom
+    /// function given for a callback typed `=> T | null` (`FnTy.ret_null`) is wrapped so that
+    /// its `none` crosses as `null`; a closure does that itself (`ClosureInfo.null_ret`).
+    fn ts_slot(&mut self, value: &Expr, null: bool, slot: &Ty) -> Frag {
+        if null {
+            return self.null_for_none(value);
+        }
+        let callback_null = match slot {
+            Ty::Fn(f) => f.ret_null,
+            Ty::Option(inner) => matches!(&**inner, Ty::Fn(f) if f.ret_null),
+            _ => false,
+        };
+        if callback_null
+            && !matches!(value.kind, ExprKind::Closure(_))
+            && let Some(Ty::Fn(given)) = self.ck.types.get(&value.id)
+            && !given.ts
+            && !given.is_async
+            && matches!(given.ret, Ty::Option(_))
+        {
+            let f = self.expr(value);
+            return f.wrap("((...$a) => (", ")(...$a) ?? null)");
+        }
+        self.expr(value)
+    }
+
     /// `value` where TS takes `T | null` and no `undefined`: `none` is `null`, an optional
     /// `x ?? null`.
     fn null_for_none(&mut self, value: &Expr) -> Frag {
@@ -4751,10 +4794,18 @@ impl<'a> Emitter<'a> {
             return Frag::at(value.span, "null");
         }
         let out = self.expr(value);
-        if matches!(self.ck.types.get(&value.id), Some(Ty::Option(_))) {
-            out.wrap("(", " ?? null)")
-        } else {
-            out
+        match self.ck.types.get(&value.id) {
+            // An absent view or element already crosses as `null` where a result is
+            // (`result_position`).
+            Some(Ty::Option(inner))
+                if (matches!(**inner, Ty::View(_)) || crate::check::is_element(inner))
+                    && self.result_position =>
+            {
+                out
+            }
+            Some(Ty::Option(_)) if is_simple_operand(&out.text) => out.wrap("(", " ?? null)"),
+            Some(Ty::Option(_)) => out.wrap("((", ") ?? null)"),
+            _ => out,
         }
     }
 
@@ -4918,9 +4969,10 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Ts => {
-                // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
-                let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
-                    Ty::Fn(f) => f.params.iter().map(|p| p.null).collect(),
+                // A TS parameter typed `T | null` (no `undefined`), or a callback giving one:
+                // `none` crosses as `null`.
+                let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
+                    Ty::Fn(f) => f.params.clone(),
                     _ => Vec::new(),
                 };
                 let mut values: Vec<Frag> = call
@@ -4928,12 +4980,9 @@ impl<'a> Emitter<'a> {
                     .iter()
                     .filter(|a| a.label.is_none())
                     .enumerate()
-                    .map(|(i, a)| {
-                        if !a.spread && nulls.get(i).copied().unwrap_or(false) {
-                            self.null_for_none(&a.value)
-                        } else {
-                            self.spread_arg(a)
-                        }
+                    .map(|(i, a)| match slots.get(i) {
+                        Some(p) if !a.spread && !p.rest => self.ts_slot(&a.value, p.null, &p.ty),
+                        _ => self.spread_arg(a),
                     })
                     .collect();
                 let named: Vec<Frag> = call
@@ -5500,9 +5549,15 @@ impl<'a> Emitter<'a> {
                 }
                 let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
                 let saved = if literal { self.field_value.replace(arg.value.id) } else { self.field_value };
-                // A TS field typed `T | null` (no `undefined`): `none` crosses as `null`.
-                let null = fields.iter().any(|f| f.name == label.name && f.null);
-                let value = if null { self.null_for_none(&arg.value) } else { self.expr(&arg.value) };
+                // A TS field typed `T | null` (no `undefined`), or a callback giving one: `none`
+                // crosses as `null`.
+                let value = match fields.iter().find(|f| f.name == label.name) {
+                    Some(f) => {
+                        let (null, ty) = (f.null, f.ty.clone());
+                        self.ts_slot(&arg.value, null, &ty)
+                    }
+                    None => self.expr(&arg.value),
+                };
                 self.field_value = saved;
                 entry.f(value);
                 entries.push(entry);
@@ -8500,4 +8555,35 @@ fn ts_atomic(text: &str) -> bool {
         i += 1;
     }
     true
+}
+
+/// Whether emitted TS `text` is one operand that `?? null` can follow without parentheses: a
+/// name, a member chain or a call, with no operator outside brackets or strings.
+fn is_simple_operand(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if let Some(q) = quote {
+            if c == b'\\' {
+                i += 1;
+            } else if c == q {
+                quote = None;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' | b'`' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                _ if depth > 0 => {}
+                b'?' if bytes.get(i + 1) == Some(&b'.') => {}
+                c if c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c == b'.' => {}
+                _ => return false,
+            }
+        }
+        i += 1;
+    }
+    !text.is_empty() && quote.is_none()
 }

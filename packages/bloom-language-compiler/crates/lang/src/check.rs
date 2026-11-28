@@ -296,6 +296,8 @@ pub struct ClosureInfo {
     pub ret: Ty,
     /// A builder: each line is a child.
     pub builder: bool,
+    /// Given for a TS callback typed `=> T | null` (`FnTy.ret_null`): it returns `none` as `null`.
+    pub null_ret: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1614,6 +1616,7 @@ impl<'o> Checker<'o> {
                     throws: *throws,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }))
             }
             TypeKind::Optional(inner) => {
@@ -2341,6 +2344,7 @@ impl<'o> Checker<'o> {
             throws: f.throws.is_some(),
             bounds,
             shapes,
+            ret_null: false,
         }))
     }
 
@@ -2808,6 +2812,7 @@ impl<'o> Checker<'o> {
             throws: false,
             bounds,
             shapes,
+            ret_null: false,
         }))
     }
 
@@ -3054,6 +3059,7 @@ impl<'o> Checker<'o> {
                     throws: false,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }));
                 self.block(&v.body, Some(&Ty::Map(Box::new(action))));
             }
@@ -8657,7 +8663,13 @@ impl<'o> Checker<'o> {
             self.builder(&c.body);
             self.out.closures.insert(
                 c.span,
-                ClosureInfo { params: Vec::new(), is_async: false, ret: Ty::View(None), builder: true },
+                ClosureInfo {
+                    params: Vec::new(),
+                    is_async: false,
+                    ret: Ty::View(None),
+                    builder: true,
+                    null_ret: false,
+                },
             );
             return Ty::Fn(f.clone());
         }
@@ -8837,7 +8849,8 @@ impl<'o> Checker<'o> {
         // A closure where a Bloom `async` function is expected is one, `await` or not (Swift's):
         // the call site gets its promise.
         let is_async = frame.is_async || expected_fn.as_ref().is_some_and(|f| f.is_async && !f.ts);
-        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false };
+        let null_ret = expected_fn.as_ref().is_some_and(|f| f.ret_null);
+        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false, null_ret };
         self.out.closures.insert(c.span, info);
         let throws = escaped && expected_fn.as_ref().is_none_or(|f| f.throws);
         if throws {
@@ -8857,6 +8870,7 @@ impl<'o> Checker<'o> {
             throws,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }))
     }
 }
