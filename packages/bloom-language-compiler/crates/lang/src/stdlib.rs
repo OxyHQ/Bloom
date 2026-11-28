@@ -25,6 +25,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("HTTP.bloom", include_str!("../../../stdlib/Bloom/HTTP.bloom")),
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
     ("Image.bloom", include_str!("../../../stdlib/Bloom/Image.bloom")),
+    ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
