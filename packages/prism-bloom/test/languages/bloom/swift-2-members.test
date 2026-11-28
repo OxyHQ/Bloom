@@ -31,6 +31,18 @@ public func visited(_ accounts: [Account], _ key: WritableKeyPath<Account, Int>)
   return [next, Account(name: next[keyPath: read])]
 }
 
+public struct Reading {
+  let value: Double
+  public init?(text: String) {
+    guard let v = Double(text) else { return none }
+    self.value = v
+  }
+}
+
+func fill(_ grid: inout [Int], with v: Int) {
+  grid.append(v)
+}
+
 ----------------------------------------------------
 [
 	[
@@ -972,6 +984,226 @@ public func visited(_ accounts: [Account], _ key: WritableKeyPath<Account, Int>)
 	[
 		"punctuation",
 		"]"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Reading"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"value"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Double"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"init"
+	],
+	[
+		"operator",
+		"?"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"argument-label",
+		"text"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"String"
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"guard"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	" v ",
+	[
+		"operator",
+		"="
+	],
+	[
+		"class-name-reference",
+		"Double"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"text",
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"keyword",
+		"else"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"return"
+	],
+	[
+		"nil",
+		"none"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"self-keyword",
+		"self"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	"value ",
+	[
+		"operator",
+		"="
+	],
+	" v\n  ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"func"
+	],
+	[
+		"function-definition",
+		"fill"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"_ ",
+	[
+		"argument-label",
+		"grid"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"keyword",
+		"inout"
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"punctuation",
+		","
+	],
+	" with ",
+	[
+		"argument-label",
+		"v"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	"\n  grid",
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"function",
+		"append"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"v",
+	[
+		"punctuation",
+		")"
 	],
 	[
 		"punctuation",

@@ -510,12 +510,22 @@ impl<'a> Formatter<'a> {
                 text(" "),
                 self.block(body, Layout::Broken),
             ]),
-            TypeMemberKind::Func(f) if f.name.name == "init" => concat(vec![
-                text("init"),
-                self.params(&f.params),
-                text(" "),
-                self.block(&f.body, Layout::Own),
-            ]),
+            TypeMemberKind::Func(f) if f.name.name == "init" => {
+                // `init?` (failable: the parser gave it `Self?`), its parameters, `throws`.
+                let mut parts =
+                    vec![text(if f.ret.is_some() { "init?" } else { "init" }), self.params(&f.params)];
+                if let Some(throws) = &f.throws {
+                    parts.push(text(" throws"));
+                    if let Some(ty) = &throws.ty {
+                        parts.push(text("("));
+                        parts.push(self.ty(ty));
+                        parts.push(text(")"));
+                    }
+                }
+                parts.push(text(" "));
+                parts.push(self.block(&f.body, Layout::Own));
+                concat(parts)
+            }
             TypeMemberKind::Func(f) => self.fn_decl(f),
             TypeMemberKind::Let(l) => self.let_stmt(l),
         };
@@ -666,7 +676,8 @@ impl<'a> Formatter<'a> {
                 } else if unlabelled.contains(&param.span) {
                     name = format!("_ {name}");
                 }
-                let mut parts = vec![text(name), text(": "), this.ty(&param.ty)];
+                let mut parts =
+                    vec![text(name), text(if param.inout { ": inout " } else { ": " }), this.ty(&param.ty)];
                 if let Some(default) = &param.default {
                     parts.push(text(" = "));
                     parts.push(this.expr(default));
@@ -1078,6 +1089,7 @@ impl<'a> Formatter<'a> {
             ExprKind::Unary(op, inner) => {
                 concat(vec![text(if *op == UnaryOp::Not { "!" } else { "-" }), self.expr(inner)])
             }
+            ExprKind::InOut(inner) => concat(vec![text("&"), self.expr(inner)]),
             ExprKind::Binary(op, ..) => self.binary(e, *op),
             ExprKind::Ternary(c, a, b) => {
                 concat(vec![self.expr(c), text(" ? "), self.expr(a), text(" : "), self.expr(b)])
