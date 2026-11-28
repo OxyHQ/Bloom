@@ -16,7 +16,8 @@ ALIASES = {"verified": "verifiedBadge", "verifiedFill": "verifiedBadgeFill"}
 NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFill",
          "verifiedBadgeFill", "moreFill", "repeat2", "sendPlane", "volumeMute", "volumeUp",
          "play", "playFill", "home", "homeFill", "settings", "settingsFill",
-         "fediverse", "pencil", "megaphone", "camera", "mediaAttachment"]
+         "fediverse", "pencil", "megaphone", "camera", "mediaAttachment",
+         "cornerDownRight", "global", "lock"]
 
 def component(name):
     name = ALIASES.get(name, name)
