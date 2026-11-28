@@ -1197,7 +1197,7 @@ The name `Locale.HourCycle` had before types nested.
 
 ### `extension String`
 
-- `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view.
+- `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none, defaultValue: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view. `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog has shows, its `{name}`s and `{count}` filled; without one, the key itself.
 
 ### `func useLocalization() -> String`
 
