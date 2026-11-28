@@ -2391,10 +2391,16 @@ fn has_ref_prop(props: &TsType) -> bool {
 fn returns_element(function: &TsFn) -> bool {
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
+        // A component that draws nothing (expo-router's `Redirect(props): null`).
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
         _ => false,
     }
 }
@@ -2405,10 +2411,18 @@ fn is_component_fn(file: &TsFile, name: &str, function: &TsFn) -> bool {
     }
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
+        // `function Redirect(props: RedirectProps): null` (expo-router): a component that draws
+        // nothing, its work done in its own hooks. Called as a function, those hooks would run in
+        // the caller's render.
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
         // An unannotated `.tsx` function is a component, unless what it returns is an
         // embedded-language view's node (or nothing): `return AccountBadgeMarker(props)` with
         // `AccountBadgeMarker = view(…)`. That is a node factory, called as TS calls it.
