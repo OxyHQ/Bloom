@@ -246,6 +246,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             };
             f.name = Ident { name, span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
+            f.constraints.extend(owner.constraints.iter().cloned());
             for p in &mut f.params {
                 replace_self(&mut p.ty, &owner.self_ty);
             }
@@ -877,6 +878,22 @@ fn lower_members(file: &mut File) {
             _ => None,
         })
         .collect();
+    let local_constraints: Vec<(String, Vec<(Ident, TypeExpr)>)> = file
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::Struct(s) if !s.constraints.is_empty() => {
+                Some((s.name.name.clone(), s.constraints.clone()))
+            }
+            ItemKind::Enum(e) if !e.constraints.is_empty() => {
+                Some((e.name.name.clone(), e.constraints.clone()))
+            }
+            ItemKind::Class(c) if !c.constraints.is_empty() => {
+                Some((c.name.name.clone(), c.constraints.clone()))
+            }
+            _ => None,
+        })
+        .collect();
     // A class declared here: an `extension` of it adds members, its `init` makes `self`.
     let classes: Vec<String> = file
         .items
@@ -928,8 +945,21 @@ fn lower_members(file: &mut File) {
             span: item.modifiers.visibility_span.unwrap_or(name.span),
             name,
             members: &members_with_constraints,
+            // A constrained struct's (`struct Cache<K: Hashable, V>`) members, and an extension's
+            // of it in this file, are constrained as it is; an extension adds its `where`.
             constraints: match &item.kind {
-                ItemKind::Extension(x) => x.constraints.clone(),
+                ItemKind::Extension(x) => {
+                    let mut all = local_constraints
+                        .iter()
+                        .find(|(n, _)| *n == name.name)
+                        .map(|(_, c)| c.clone())
+                        .unwrap_or_default();
+                    all.extend(x.constraints.iter().cloned());
+                    all
+                }
+                ItemKind::Struct(s) => s.constraints.clone(),
+                ItemKind::Enum(e) => e.constraints.clone(),
+                ItemKind::Class(c) => c.constraints.clone(),
                 _ => Vec::new(),
             },
             value_init: BUILTIN.contains(&key(&name.name))

@@ -346,8 +346,9 @@ impl<'a> Formatter<'a> {
             self.modifiers(item.visibility, &item.modifiers, false),
         ]);
         let kind = match &item.kind {
-            ItemKind::Struct(StructDecl { name, generics: g, surface: Some(body), .. }) => {
-                self.type_body("struct ", name, g, body, item.span)
+            ItemKind::Struct(StructDecl { name, generics: g, constraints, surface: Some(body), .. }) => {
+                let g = self.constrained_generics(g, constraints);
+                self.type_body_with("struct ", name, g, body, item.span)
             }
             ItemKind::View(ViewDecl { name, generics: g, constraints, surface: Some(body), .. }) => {
                 let g = self.constrained_generics(g, constraints);
@@ -393,7 +394,8 @@ impl<'a> Formatter<'a> {
             ItemKind::Extension(e) => self.type_body("extension ", &e.name, &e.generics, &e.body, item.span),
             ItemKind::Class(c) => {
                 let keyword = if c.actor { "actor " } else { "class " };
-                self.type_body(keyword, &c.name, &c.generics, &c.body, item.span)
+                let g = self.constrained_generics(&c.generics, &c.constraints);
+                self.type_body_with(keyword, &c.name, g, &c.body, item.span)
             }
             ItemKind::Protocol(p) => self.protocol_decl(p, item.span),
             // A binding module's declarations stay as written (they are curated by hand).
@@ -436,7 +438,8 @@ impl<'a> Formatter<'a> {
     }
 
     fn struct_decl(&mut self, s: &StructDecl, span: Span) -> Doc {
-        let head = concat(vec![text("struct "), text(s.name.name.clone()), generics(&s.generics), text(" ")]);
+        let g = self.constrained_generics(&s.generics, &s.constraints);
+        let head = concat(vec![text("struct "), text(s.name.name.clone()), g, text(" ")]);
         let fields = self.lines(
             &s.fields,
             |f| f.span,
@@ -567,7 +570,7 @@ impl<'a> Formatter<'a> {
         let head = concat(vec![
             text("enum "),
             text(e.name.name.clone()),
-            generics(&e.generics),
+            self.constrained_generics(&e.generics, &e.constraints),
             conformances,
             text(" "),
         ]);

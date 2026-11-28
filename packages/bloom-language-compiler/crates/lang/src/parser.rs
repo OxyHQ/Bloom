@@ -854,8 +854,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             self.expect_close(P::RBrace, open);
         }
         if members.is_empty() && conformances.is_empty() {
-            self.unconstrained(&constraints);
-            return ItemKind::Struct(StructDecl { name, generics, fields, surface: None });
+            return ItemKind::Struct(StructDecl { name, generics, constraints, fields, surface: None });
         }
         let surface = TypeBody {
             conformances,
@@ -880,7 +879,6 @@ impl<'s, 'i> Parser<'s, 'i> {
             view.constraints = constraints;
             return ItemKind::View(view);
         }
-        self.unconstrained(&constraints);
         // A data struct: its stored properties are its fields. A `static let` is the type's,
         // not a field (`crate::extensions` lowers it to `T$$name`), so never a constructor
         // argument nor a Codable key.
@@ -913,23 +911,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 ),
             }
         }
-        ItemKind::Struct(StructDecl { name, generics, fields, surface: Some(Box::new(surface)) })
-    }
-
-    /// A data struct's type parameters are not constrained (a view's are).
-    fn unconstrained(&mut self, constraints: &[(Ident, TypeExpr)]) {
-        if let Some((param, ty)) = constraints.first() {
-            self.error(
-                Diagnostic::error(
-                    "B0106",
-                    param.span.to(ty.span),
-                    "a struct's type parameters take no constraints",
-                )
-                .label("only a view's (`struct X<T: P>: View`) and a function's are constrained")
-                .help(format!("write `<{}>`, and constrain the functions that need it", param.name))
-                .spec("46-generics"),
-            );
-        }
+        ItemKind::Struct(StructDecl { name, generics, constraints, fields, surface: Some(Box::new(surface)) })
     }
 
     /// A 2.0 member: `[@Attr] [modifiers] let|var name[: T][ = v]`, `var name: T { … }`, or a
@@ -1443,8 +1425,9 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn enum_decl(&mut self) -> EnumDecl {
         self.bump();
         let name = self.ident("the enum's name");
-        let generics = self.generics();
+        let (generics, mut constraints) = self.constrained_generics();
         let conformances = self.conformances();
+        constraints.extend(self.where_clause());
         let mut variants = Vec::new();
         let mut members = Vec::new();
         let mut swift = false;
@@ -1512,7 +1495,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             }
             self.expect_close(P::RBrace, open);
         }
-        EnumDecl { name, generics, conformances, variants, swift, members }
+        EnumDecl { name, generics, constraints, conformances, variants, swift, members }
     }
 
     /// `: View, Equatable`: the protocols a type conforms to (2.0).
@@ -1641,8 +1624,9 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn class_decl(&mut self, observable: bool) -> ClassDecl {
         self.bump();
         let name = self.ident("the class's name");
-        let generics = self.generics();
+        let (generics, mut constraints) = self.constrained_generics();
         let conformances = self.conformances();
+        constraints.extend(self.where_clause());
         let mut members = Vec::new();
         let body_start = self.span();
         if let Some(open) = self.expect(P::LBrace, "`{` and the class's members") {
@@ -1679,7 +1663,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             members,
             span: body_start.to(Span::new(self.prev_end(), self.prev_end())),
         };
-        ClassDecl { name, generics, observable, actor: false, body }
+        ClassDecl { name, generics, constraints, observable, actor: false, body }
     }
 
     /// `protocol Name[: Q] { var x: T { get [set] }; func f(…) -> R }`.

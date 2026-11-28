@@ -574,6 +574,10 @@ enum Breakable {
 /// where it is, and the constrained type parameters in scope there.
 type PendingWitnesses = (ExprId, Vec<(Ty, Rc<str>)>, Span, Vec<(String, Bound)>);
 
+/// A constrained type's argument waiting for its check (`Checker::type_bound`): it, the
+/// protocol, where, and the bounds in scope there.
+type PendingTypeBound = (Ty, String, Span, Vec<(String, Bound)>);
+
 /// A shape-bounded type argument waiting for its check: it, its shape, where, and the shapes
 /// in scope there.
 type PendingShape = (Ty, Ty, Span, Vec<(String, Ty)>);
@@ -754,6 +758,12 @@ pub struct Checker<'o> {
     /// Generic calls whose witnesses are found once their type arguments are known: the
     /// call, its type arguments, its constraints, where, and the bounds in scope there.
     pending_witnesses: Vec<PendingWitnesses>,
+    /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
+    /// index and protocol, by its def. A type naming it with arguments is checked against them.
+    type_bounds: HashMap<DefId, Vec<(usize, String)>>,
+    /// Each type argument waiting for that check (when every conformance is known): it, the
+    /// protocol, where, and the bounds in scope there.
+    pending_type_bounds: Vec<PendingTypeBound>,
     /// When analysing for an editor: each checked expression's expected type.
     pub expected: Option<Vec<(Span, Ty)>>,
     /// Whether every typed span is kept (for hover and analysis; a compile does not read them).
@@ -875,6 +885,8 @@ impl<'o> Checker<'o> {
             env_values: HashMap::default(),
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
+            type_bounds: HashMap::default(),
+            pending_type_bounds: Vec::new(),
             expected: None,
             spans: true,
         }
@@ -1824,7 +1836,17 @@ impl<'o> Checker<'o> {
                     if !arity(self, want) {
                         return Ty::Unknown;
                     }
-                    let args = args.iter().map(|a| self.resolve_type(a)).collect();
+                    let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                    // `Cache<Key, Int>`: each argument meets its parameter's constraint, checked
+                    // once every conformance is known.
+                    if let Some(bounds) = self.type_bounds.get(&def).cloned() {
+                        for (index, protocol) in bounds {
+                            if let Some(arg) = args.get(index) {
+                                let scope = self.bounds_in_scope.clone();
+                                self.pending_type_bounds.push((arg.clone(), protocol, span, scope));
+                            }
+                        }
+                    }
                     Ty::Adt(def, args)
                 }
                 TypeName::Alias(ty, want) => {
@@ -2119,6 +2141,11 @@ impl<'o> Checker<'o> {
             }
         }
         self.observed();
+        for (ty, protocol, span, scope) in std::mem::take(&mut self.pending_type_bounds) {
+            let outer = std::mem::replace(&mut self.bounds_in_scope, scope);
+            self.type_bound(&ty, &protocol, span);
+            self.bounds_in_scope = outer;
+        }
         for (id, bounds, span, scope) in std::mem::take(&mut self.pending_witnesses) {
             let outer = std::mem::replace(&mut self.bounds_in_scope, scope);
             let witnesses = bounds
@@ -2224,6 +2251,7 @@ impl<'o> Checker<'o> {
 
     fn struct_fields(&mut self, s: &StructDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { return };
+        self.record_type_bounds(def, &s.generics, &s.constraints);
         self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
         // Its `let`s, as written Swift's way (2.0); a 0.x struct's fields are `var`s.
@@ -2266,8 +2294,31 @@ impl<'o> Checker<'o> {
         self.generics.clear();
     }
 
+    /// A constrained type's parameters (`struct Cache<K: Hashable, V>`), for `type_bound`.
+    pub(super) fn record_type_bounds(
+        &mut self,
+        def: DefId,
+        generics: &[Ident],
+        constraints: &[(Ident, TypeExpr)],
+    ) {
+        // A constraint names one of the type's own parameters (B0202), as a function's does.
+        self.bounds(generics, constraints);
+        let bounds: Vec<(usize, String)> = constraints
+            .iter()
+            .filter_map(|(param, protocol)| {
+                let index = generics.iter().position(|g| g.name == param.name)?;
+                let TypeKind::Named { name, .. } = &protocol.kind else { return None };
+                Some((index, name.name.clone()))
+            })
+            .collect();
+        if !bounds.is_empty() {
+            self.type_bounds.insert(def, bounds);
+        }
+    }
+
     fn enum_variants(&mut self, e: &EnumDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
+        self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
         let mut variants: Vec<VariantDef> = Vec::new();
         for variant in &e.variants {

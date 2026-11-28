@@ -1,0 +1,57 @@
+// Swift's constrained generic types: `struct Cache<K: Hashable, V>`, `where T: Equatable`, a class's
+// and an enum's. Their members (and an extension in the file) are constrained as the type is.
+public struct Cache<K: Hashable, V> {
+  public var table: [K: V] = [:]
+
+  public func get(_ key: K) -> V? { table[key] }
+
+  public func has(_ key: K) -> Bool { get(key) != none }
+}
+
+extension Cache {
+  public func count() -> Int { table.count }
+}
+
+public struct Tagged<T: Equatable> {
+  public let value: T
+
+  public func same(_ other: T) -> Bool { value == other }
+}
+
+public func use() -> Int {
+  let cache = Cache<String, Int>(table: ["a": 1])
+  let tagged = Tagged(value: 3)
+  return (cache.get("a") ?? 0) + cache.count() + (cache.has("b") ? 1 : 0) + (tagged.same(3) ? 1 : 0)
+}
+
+public final class Store<T: Equatable> {
+  public var value: T
+
+  public init(_ value: T) { self.value = value }
+
+  public func set(_ next: T) -> Bool {
+    if next == value { return false }
+    value = next
+    return true
+  }
+}
+
+public enum Change<T: Equatable> {
+  case same
+  case changed(T)
+
+  public func isTo(_ v: T) -> Bool {
+    switch self {
+    case .same:
+      return false
+    case let .changed(t):
+      return t == v
+    }
+  }
+}
+
+public func store() -> Bool {
+  let s = Store(1)
+  let c: Change<Int> = .changed(2)
+  return s.set(2) && c.isTo(2)
+}
