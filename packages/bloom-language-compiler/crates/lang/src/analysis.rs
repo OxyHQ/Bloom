@@ -208,10 +208,17 @@ impl Analysis {
                     ty: None,
                 }));
             }
-            Ty::Str | Ty::Strings(_) | Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Set(_) => {
+            Ty::Str
+            | Ty::Strings(_)
+            | Ty::List(_)
+            | Ty::Map(_)
+            | Ty::JsMap(..)
+            | Ty::Dict(..)
+            | Ty::Set(_) => {
                 let props: &[&str] = match ty {
                     Ty::List(_) => &["count", "isEmpty", "first", "last"],
                     Ty::Map(_) | Ty::JsMap(..) => &["count", "isEmpty", "keys", "values", "entries"],
+                    Ty::Dict(..) => &["count", "isEmpty", "keys", "values"],
                     Ty::Set(_) => &["count", "isEmpty", "values"],
                     _ => &["count", "isEmpty"],
                 };

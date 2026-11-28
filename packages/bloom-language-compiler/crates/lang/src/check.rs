@@ -190,6 +190,8 @@ pub enum Recv {
     List,
     Map,
     JsMap,
+    /// `[K: V]` with a non-`String` key: a JS `Map` (or the runtime's `KeyedMap`).
+    Dict,
     Set,
     Option,
     Result,
@@ -1057,9 +1059,9 @@ impl<'o> Checker<'o> {
             | (Ty::Async(x), Ty::Async(y))
             | (Ty::Promise(x), Ty::Promise(y))
             | (Ty::Binding(x), Ty::Binding(y)) => self.unify(x, y),
-            (Ty::Result(a1, b1), Ty::Result(a2, b2)) | (Ty::JsMap(a1, b1), Ty::JsMap(a2, b2)) => {
-                self.unify(a1, a2) && self.unify(b1, b2)
-            }
+            (Ty::Result(a1, b1), Ty::Result(a2, b2))
+            | (Ty::JsMap(a1, b1), Ty::JsMap(a2, b2))
+            | (Ty::Dict(a1, b1), Ty::Dict(a2, b2)) => self.unify(a1, a2) && self.unify(b1, b2),
             (Ty::KeyPath(a1, b1, w1), Ty::KeyPath(a2, b2, w2)) => {
                 w1 == w2 && self.unify(a1, a2) && self.unify(b1, b2)
             }
@@ -1119,6 +1121,7 @@ impl<'o> Checker<'o> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name, def);
@@ -1138,6 +1141,7 @@ impl<'o> Checker<'o> {
             class: None,
             tagged: None,
             own_init: false,
+            hashable: false,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name.to_string(), def);
@@ -1265,6 +1269,10 @@ impl<'o> Checker<'o> {
             // An `Int` widens to `Float` (both are JS numbers; spec 4.2). Never the other way.
             (Ty::Int, Ty::Float) => true,
             (Ty::Map(x), Ty::Map(y)) => self.coerce(x, y),
+            (Ty::Dict(k1, x), Ty::Dict(k2, y)) => {
+                let (k1, k2, x, y) = ((**k1).clone(), (**k2).clone(), (**x).clone(), (**y).clone());
+                self.unify(&k1, &k2) && self.coerce(&x, &y)
+            }
             // A record, or a TS object type, is a dictionary of its fields when each fits.
             (Ty::Adt(def, args), Ty::Map(value))
                 if matches!(self.out.defs[*def].origin, Origin::Record | Origin::Ts { .. })
@@ -1532,19 +1540,14 @@ impl<'o> Checker<'o> {
             TypeKind::List(t) => Ty::List(Box::new(self.resolve_type(t))),
             TypeKind::Map(k, v) => {
                 let key = self.resolve_type(k);
-                if !matches!(key, Ty::Str | Ty::Unknown) {
-                    self.report(
-                        Diagnostic::error(
-                            "B0204",
-                            k.span,
-                            format!("a map's keys are strings in phase 0, not {}", self.show(&key)),
-                        )
-                        .label("not a `String` key")
-                        .help("key it by a string (`[String: V]`), or keep a list of pairs")
-                        .spec("41-the-types"),
-                    );
+                let value = self.resolve_type(v);
+                // `[String: V]` (and a literal union's) is a JS object; any other `Hashable` key
+                // is Swift's `Dictionary<K, V>`, a JS `Map`.
+                if matches!(key, Ty::Str | Ty::Strings(_) | Ty::Unknown) {
+                    return Ty::Map(Box::new(value));
                 }
-                Ty::Map(Box::new(self.resolve_type(v)))
+                self.require_hashable(&key, k.span, "a dictionary's key");
+                Ty::Dict(Box::new(key), Box::new(value))
             }
             TypeKind::Strings(values) => {
                 let name = values.iter().map(|v| format!("{v:?}")).collect::<Vec<_>>().join(" | ");
@@ -1695,7 +1698,9 @@ impl<'o> Checker<'o> {
             }
             "Set" => {
                 return if arity(self, 1) {
-                    Ty::Set(Box::new(self.resolve_type(&args[0])))
+                    let element = self.resolve_type(&args[0]);
+                    self.require_hashable(&element, args[0].span, "a set's element");
+                    Ty::Set(Box::new(element))
                 } else {
                     Ty::Unknown
                 };
@@ -1838,6 +1843,69 @@ impl<'o> Checker<'o> {
         Ty::Unknown
     }
 
+    /// Whether a value of `ty` is a dictionary's key or a set's element (Swift's `Hashable`):
+    /// the built-in values, a fieldless enum, a type declared `Hashable`, and an optional, an
+    /// array, a set or a dictionary of them. The part that is not, when one is not.
+    pub(super) fn hashable(&self, ty: &Ty) -> Result<(), Ty> {
+        match self.resolve(ty) {
+            Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Strings(_) | Ty::Date => Ok(()),
+            Ty::Foreign(_) | Ty::Unknown | Ty::Var(_) | Ty::Never => Ok(()),
+            // A type parameter: its constraint says (`<K: Hashable>`), checked where it is bound.
+            Ty::Param(..) => Ok(()),
+            Ty::Option(t) | Ty::List(t) | Ty::Set(t) | Ty::Map(t) => self.hashable(&t),
+            Ty::Dict(k, v) => self.hashable(&k).and_then(|()| self.hashable(&v)),
+            Ty::Adt(def, args) => {
+                let d = &self.out.defs[def];
+                if d.is_fieldless() || d.hashable && d.class.is_none() {
+                    return args.iter().try_for_each(|a| self.hashable(a));
+                }
+                Err(Ty::Adt(def, args))
+            }
+            other => Err(other),
+        }
+    }
+
+    /// `ty` is `Hashable` where `what` needs it (B0232).
+    pub(super) fn require_hashable(&mut self, ty: &Ty, span: Span, what: &str) {
+        if let Err(part) = self.hashable(ty) {
+            let shown = self.show(&part);
+            let help = match &part {
+                Ty::Adt(def, _) if self.out.defs[*def].class.is_none() => {
+                    format!("declare it `Hashable`: `struct {}: Hashable`", self.out.defs[*def].name)
+                }
+                _ => "a key or an element is a value that hashes: a number, a string, a `Hashable` struct or enum".to_string(),
+            };
+            self.report(
+                Diagnostic::error("B0232", span, format!("{what} is `Hashable`, and {shown} is not"))
+                    .label("not `Hashable`")
+                    .help(help)
+                    .spec("48-protocols"),
+            );
+        }
+    }
+
+    /// Marks the `Hashable` types of `file` (its own declarations and their extensions').
+    fn mark_hashable(&mut self, file: &File) {
+        let hashable = |conformances: &[TypeExpr]| {
+            conformances
+                .iter()
+                .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Hashable"))
+        };
+        for item in &file.items {
+            let (name, yes) = match &item.kind {
+                ItemKind::Struct(s) => {
+                    (&s.name, s.surface.as_ref().is_some_and(|b| hashable(&b.conformances)))
+                }
+                ItemKind::Enum(e) => (&e.name, hashable(&e.conformances)),
+                ItemKind::Extension(x) => (&x.name, hashable(&x.body.conformances)),
+                _ => continue,
+            };
+            if yes && let Some(TypeName::Def(def)) = self.type_names.get(&name.name).cloned() {
+                self.out.defs[def].hashable = true;
+            }
+        }
+    }
+
     // ---- the module -----------------------------------------------------
 
     fn module(&mut self, file: &File) {
@@ -1882,6 +1950,7 @@ impl<'o> Checker<'o> {
                 class,
                 tagged: None,
                 own_init: own_init(item),
+                hashable: false,
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -1897,6 +1966,7 @@ impl<'o> Checker<'o> {
                 self.type_names.insert(alias.name.name.clone(), TypeName::Alias(ty, alias.generics.len()));
             }
         }
+        self.mark_hashable(file);
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
@@ -3418,12 +3488,14 @@ impl<'o> Checker<'o> {
                 class,
                 tagged: None,
                 own_init: own_init(item),
+                hashable: false,
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
             }
             self.type_names.insert(name.name.clone(), TypeName::Def(def));
         }
+        self.mark_hashable(file);
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => {
@@ -3887,7 +3959,7 @@ impl<'o> Checker<'o> {
         match self.resolve(&ty) {
             Ty::List(elem) => *elem,
             Ty::Map(value) => Ty::Tuple(vec![Ty::Str, *value]),
-            Ty::JsMap(key, value) => Ty::Tuple(vec![*key, *value]),
+            Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::Tuple(vec![*key, *value]),
             Ty::Set(elem) => *elem,
             Ty::Unknown => Ty::Unknown,
             // A TS iterable: its items are TS's too.
@@ -4010,6 +4082,11 @@ impl<'o> Checker<'o> {
                 }
                 (Seg::Index(i), Ty::Map(value)) => {
                     self.expr(i, Some(&Ty::Str));
+                    self.out.map_writes.insert(i.id);
+                    *value
+                }
+                (Seg::Index(i), Ty::Dict(key, value)) => {
+                    self.expr(i, Some(&key));
                     self.out.map_writes.insert(i.id);
                     *value
                 }
@@ -5990,15 +6067,48 @@ impl<'o> Checker<'o> {
                 self.expr(inner, None)
             }
             ExprKind::Map(entries) => {
+                // `[1: "a"]`, `[p: 2]` (Swift's `Dictionary<K, V>`): keyed by what is expected, or
+                // by the first key; `["a": 1]` and `[:]` with nothing expected are `[String: V]`.
+                let key = match &expected_resolved {
+                    Some(Ty::Dict(key, _)) => Some((**key).clone()),
+                    Some(Ty::Map(_)) => None,
+                    _ => match entries.first() {
+                        Some((first, _)) if !matches!(first.kind, ExprKind::Str { .. }) => {
+                            let ty = self.expr(first, None);
+                            match self.resolve(&ty) {
+                                Ty::Str | Ty::Strings(_) | Ty::Unknown => None,
+                                other => Some(other),
+                            }
+                        }
+                        _ => None,
+                    },
+                };
                 let value = match &expected_resolved {
-                    Some(Ty::Map(value)) => (**value).clone(),
+                    Some(Ty::Map(value) | Ty::Dict(_, value)) => (**value).clone(),
                     _ => self.fresh(),
                 };
-                for (key, item) in entries {
-                    self.expr(key, Some(&Ty::Str));
+                for (index, (k, item)) in entries.iter().enumerate() {
+                    match &key {
+                        // The first key, read already to key the literal.
+                        Some(_) if index == 0 && !matches!(expected_resolved, Some(Ty::Dict(..))) => {}
+                        Some(key) => {
+                            self.expr(k, Some(key));
+                        }
+                        None => {
+                            self.expr(k, Some(&Ty::Str));
+                        }
+                    }
                     self.expr(item, Some(&value));
                 }
-                Ty::Map(Box::new(value))
+                match key {
+                    Some(key) => {
+                        if let Some((first, _)) = entries.first() {
+                            self.require_hashable(&key, first.span, "a dictionary's key");
+                        }
+                        Ty::Dict(Box::new(key), Box::new(value))
+                    }
+                    None => Ty::Map(Box::new(value)),
+                }
             }
             ExprKind::Unary(op, operand) => match op {
                 UnaryOp::Not => {
@@ -6277,6 +6387,10 @@ impl<'o> Checker<'o> {
                         self.expr(index, Some(&Ty::Str));
                         self.rechain(expr, Ty::Option(value))
                     }
+                    Some(Ty::Dict(key, value)) => {
+                        self.expr(index, Some(&key));
+                        self.rechain(expr, Ty::Option(value))
+                    }
                     Some(Ty::Foreign(text)) => {
                         self.boundary(index, None);
                         foreign_of(&text, |t| format!("{t}[number]"))
@@ -6333,6 +6447,10 @@ impl<'o> Checker<'o> {
                     }
                     Ty::Map(value) => {
                         self.expr(index, Some(&Ty::Str));
+                        Ty::Option(value)
+                    }
+                    Ty::Dict(key, value) => {
+                        self.expr(index, Some(&key));
                         Ty::Option(value)
                     }
                     // `prefs[key]`: a key path's field.
@@ -7919,7 +8037,7 @@ impl<'o> Checker<'o> {
             Ty::Float => "Double".into(),
             Ty::Bool => "Bool".into(),
             Ty::List(_) => "Array".into(),
-            Ty::Map(_) => "Dictionary".into(),
+            Ty::Map(_) | Ty::Dict(..) => "Dictionary".into(),
             Ty::Set(_) => "Set".into(),
             Ty::Option(_) => "Optional".into(),
             Ty::Result(..) => "Result".into(),
@@ -8092,6 +8210,7 @@ impl<'o> Checker<'o> {
                 "count" | "isEmpty"
             ) | (Ty::List(_), "first" | "last")
                 | (Ty::Map(_) | Ty::JsMap(..), "keys" | "values" | "entries")
+                | (Ty::Dict(..), "count" | "isEmpty" | "keys" | "values")
                 | (Ty::Set(_), "values")
                 | (Ty::Result(..), "isOk")
                 | (Ty::JsError, "message" | "name")
@@ -8174,6 +8293,10 @@ impl<'o> Checker<'o> {
             (Ty::Map(_), "isEmpty") => prop(self, Recv::Map, "isEmpty", Ty::Bool),
             (Ty::Map(_), "keys") => prop(self, Recv::Map, "keys", Ty::List(Box::new(Ty::Str))),
             (Ty::Map(value), "values") => prop(self, Recv::Map, "values", Ty::List(value.clone())),
+            (Ty::Dict(..), "count") => prop(self, Recv::Dict, "count", Ty::Int),
+            (Ty::Dict(..), "isEmpty") => prop(self, Recv::Dict, "isEmpty", Ty::Bool),
+            (Ty::Dict(key, _), "keys") => prop(self, Recv::Dict, "keys", Ty::List(key.clone())),
+            (Ty::Dict(_, value), "values") => prop(self, Recv::Dict, "values", Ty::List(value.clone())),
             (Ty::Map(value), "entries") => prop(
                 self,
                 Recv::Map,
@@ -8681,6 +8804,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             },
             tagged: None,
             own_init: own_init(item),
+            hashable: false,
         });
     }
     Some(Rc::new(Signatures {
@@ -8999,6 +9123,7 @@ fn equality_in(defs: &[Def], ty: &Ty, seen: &mut Vec<DefId>) -> Equality {
         Ty::Partial(inner) => equality_in(defs, inner, seen),
         Ty::Tuple(items) => all(&mut items.iter().cloned(), seen),
         Ty::List(t) | Ty::Map(t) => all(&mut std::iter::once((**t).clone()), seen),
+        Ty::Dict(k, v) => all(&mut [(**k).clone(), (**v).clone()].into_iter(), seen),
         Ty::Result(a, b) => all(&mut [(**a).clone(), (**b).clone()].into_iter(), seen),
         Ty::Fn(_)
         | Ty::View(_)

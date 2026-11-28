@@ -72,7 +72,7 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
     // Each `var` by its name's span (what a `Local`'s span is).
     let mut declared: HashMap<Span, LocalId> = HashMap::new();
     for (id, local) in ck.locals.iter().enumerate() {
-        if local.kind == LocalKind::Var && matches!(local.ty, Ty::List(_) | Ty::Map(_)) {
+        if local.kind == LocalKind::Var && matches!(local.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..)) {
             declared.insert(local.span, id);
         }
     }
@@ -234,7 +234,7 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
                 }
                 ExprKind::Binary(op, a, b)
                     if matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Add)
-                        && matches!(ck.types.get(&a.id), Some(Ty::List(_) | Ty::Map(_))) =>
+                        && matches!(ck.types.get(&a.id), Some(Ty::List(_) | Ty::Map(_) | Ty::Dict(..))) =>
                 {
                     for side in [a, b] {
                         if owned_name(side).is_some() {
@@ -386,7 +386,7 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
             let typed = ck.defs[def]
                 .fields()
                 .iter()
-                .any(|f| f.name == name.name && matches!(f.ty, Ty::List(_) | Ty::Map(_)));
+                .any(|f| f.name == name.name && matches!(f.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..)));
             if typed {
                 candidates.insert((def, name.name.clone()));
                 if let Some(value) = value {
