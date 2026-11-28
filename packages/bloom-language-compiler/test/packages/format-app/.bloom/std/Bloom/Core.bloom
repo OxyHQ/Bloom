@@ -327,6 +327,11 @@ public func concat<T>(_ a: [T], _ b: [T]) -> [T] { [..a, ..b] }
 /// `from`, `from + by`, … up to and not including `to` (`by` may be negative).
 public func stride(from: Int, to: Int, by: Int = 1) -> [Int] { arrayOfRange(from, to, by) }
 
+/// `from`, `from + by`, … up to and including `through` (`by` may be negative).
+public func stride(from: Int, through: Int, by: Int = 1) -> [Int] {
+  arrayOfRange(from, by > 0 ? through + 1 : through - 1, by)
+}
+
 /// `0..<n`.
 public func range(_ n: Int) -> [Int] { arrayOfRange(0, n, 1) }
 

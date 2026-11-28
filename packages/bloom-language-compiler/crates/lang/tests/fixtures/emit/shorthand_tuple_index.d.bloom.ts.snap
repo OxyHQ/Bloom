@@ -1,0 +1,1 @@
+export declare function sums(pairs: readonly (readonly [number, number])[]): readonly number[];
