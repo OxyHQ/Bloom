@@ -1,6 +1,6 @@
 // Early returns become the body's `if`/`else`; truthiness is spelled out.
 
-public type Tone = "calm" | "loud"
+public typealias Tone = "calm" | "loud"
 
 /// A badge: nothing without a title.
 public struct Badge: View {

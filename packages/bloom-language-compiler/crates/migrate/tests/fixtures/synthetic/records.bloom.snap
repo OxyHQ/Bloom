@@ -1,7 +1,7 @@
 // Object literals are records, inline object types record types, and
 // string-literal unions stay unions.
 
-private type Size = "sm" | "lg"
+private typealias Size = "sm" | "lg"
 
 private func describe(_ item: { name: String, size: Size? }) -> { label: String, wide: Bool } {
   let base = { label: item.name, wide: false }
