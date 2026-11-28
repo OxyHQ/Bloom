@@ -1,0 +1,30 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export type Load = { readonly kind: "loading" } | { readonly kind: "ready"; readonly _0: number } | { readonly kind: "failed"; readonly message: string };
+
+export function describe(load: Load, all: readonly Load[]): number {
+let total = 0;
+if ((load.kind === "ready") && (load._0 > 1)) {
+total = total + (load._0);
+}
+if (load.kind === "failed") {
+total = total + ($characterCount(load.message));
+}
+for (const $t0 of all) {
+if (!($t0.kind === "ready")) continue;
+{
+total = total + ($t0._0);
+}
+}
+for (const $t1 of all) {
+if (!($t1.kind === "failed" && (($t1.message.length === 0) === false))) continue;
+{
+total = total + (1);
+}
+}
+if (!(load.kind === "loading")) {
+return total;
+}
+return -1;
+}
+

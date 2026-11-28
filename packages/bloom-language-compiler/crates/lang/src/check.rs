@@ -4004,7 +4004,17 @@ impl<'o> Checker<'o> {
             StmtKind::For(f) => {
                 let elem = self.iterable(&f.iter);
                 self.push();
-                self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
+                if f.case {
+                    // `for case let .item(x) in items`: an element that does not match is skipped.
+                    let mut locals = Vec::new();
+                    self.bind(&f.pattern, &elem, &LocalKind::Let, &mut locals);
+                } else {
+                    self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
+                }
+                // `for x in xs where cond`: an element is skipped unless `cond` holds.
+                if let Some(filter) = &f.filter {
+                    self.expr(filter, Some(&Ty::Bool));
+                }
                 self.breakables
                     .push((self.frames.len(), Breakable::Loop(f.label.as_ref().map(|l| l.name.clone()))));
                 self.stmts(&f.body.stmts, Some(&Ty::Unit), f.body.span);
@@ -4752,6 +4762,14 @@ impl<'o> Checker<'o> {
             StmtKind::Let(_) => self.stmt(stmt),
             StmtKind::Expr(expr) => self.child(expr),
             StmtKind::For(f) => {
+                if f.case || f.filter.is_some() {
+                    self.report(
+                        Diagnostic::error("B0106", f.pattern.span, "a view's `for` takes each element")
+                            .label("`for case` and `where` are a statement's, not a builder's yet")
+                            .help("filter the list first: `ForEach(items.filter { … })`, or `if case` inside")
+                            .spec("71-a-view"),
+                    );
+                }
                 let elem = self.iterable(&f.iter);
                 self.push();
                 self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
@@ -5513,6 +5531,13 @@ impl<'o> Checker<'o> {
                 let mut locals = Vec::new();
                 self.bind(pattern, &bound, &LocalKind::Let, &mut locals);
                 // The value it unwraps, for the emitter.
+                self.out.pattern_tys.insert(value.span, ty);
+            }
+            // `case .ready(let x) = load`: the value matched as it is (a bare name binds it whole).
+            Cond::Case(pattern, value) => {
+                let ty = self.expr(value, None);
+                let mut locals = Vec::new();
+                self.bind(pattern, &ty, &LocalKind::Let, &mut locals);
                 self.out.pattern_tys.insert(value.span, ty);
             }
         }
@@ -9895,7 +9920,7 @@ fn walk_if(i: &IfExpr, f: &mut dyn FnMut(&str, ExprId)) {
     for clause in i.cond.clauses() {
         match clause {
             Cond::Expr(e) => walk_names(e, f),
-            Cond::Let(p, e) => {
+            Cond::Let(p, e) | Cond::Case(p, e) => {
                 walk_pattern(p, f);
                 walk_names(e, f);
             }
@@ -9930,7 +9955,7 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             StmtKind::Guard(g) => {
                 for clause in g.cond.clauses() {
                     match clause {
-                        Cond::Expr(e) | Cond::Let(_, e) => walk_names(e, f),
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => walk_names(e, f),
                         Cond::List(_) => {}
                     }
                 }

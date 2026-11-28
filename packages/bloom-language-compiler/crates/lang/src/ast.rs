@@ -712,6 +712,10 @@ pub struct WhileStmt {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ForStmt {
     pub pattern: Pattern,
+    /// `for case let .item(x) in items` (Swift's): an element that does not match is skipped.
+    pub case: bool,
+    /// `for x in xs where x > 0` (Swift's): an element is skipped unless it holds.
+    pub filter: Option<Expr>,
     pub iter: Expr,
     pub body: Block,
     /// `outer: for …` (2.0): the name `break outer` and `continue outer` give.
@@ -1020,6 +1024,9 @@ pub enum Cond {
     Expr(Box<Expr>),
     /// `let pattern = value`
     Let(Pattern, Box<Expr>),
+    /// `case pattern = value` (Swift's `if case .ready(let x) = load`): the value matches the
+    /// pattern, a bare name binding it whole (no unwrap, unlike `let`).
+    Case(Pattern, Box<Expr>),
     /// `let a = x, let b = a.y, b > 0` (Swift's condition list): each clause holds in turn, and
     /// each one's bindings are in scope for the clauses after it and the block. Two or more
     /// clauses, none of them a list.
@@ -1045,14 +1052,14 @@ impl Cond {
     /// Each clause's expression (a `Bool`, or the value a `let` matches), in order.
     pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
         self.clauses().iter().filter_map(|c| match c {
-            Cond::Expr(e) | Cond::Let(_, e) => Some(&**e),
+            Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => Some(&**e),
             Cond::List(_) => None,
         })
     }
 
     pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
         self.clauses_mut().iter_mut().filter_map(|c| match c {
-            Cond::Expr(e) | Cond::Let(_, e) => Some(&mut **e),
+            Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => Some(&mut **e),
             Cond::List(_) => None,
         })
     }

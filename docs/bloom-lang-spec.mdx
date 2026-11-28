@@ -139,7 +139,7 @@ var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
 while         = "while" conds block ;             (* `while let x = next()` *)
-for           = "for" pattern "in" expr_no_trailing block ;
+for           = "for" [ "case" ] pattern "in" expr_no_trailing [ "where" expr_no_trailing ] block ;
 
 type          = base_type [ "?" ] ;
 base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Paged<Int>.Page (4.1a) *)
@@ -153,6 +153,7 @@ expr          = if_expr | match_expr | closure | binary ;
 if_expr       = "if" conds block [ "else" ( if_expr | block ) ] ;
 conds         = cond { "," cond } ;                 (* Swift's condition list *)
 cond          = expr_no_trailing | "let" pattern "=" expr_no_trailing
+              | "case" pattern "=" expr_no_trailing  (* `if case .ready(let x) = load` *)
               | "let" IDENT ;                       (* `if let x`: `if let x = x` *)
 match_expr    = "match" expr_no_trailing "{" { "case" pattern [ "if" expr ] "=>" ( block | expr ) NL } "}" ;
                 (* after "=>", "{" always opens a block; "{}" is the empty block, of type Unit;
@@ -1007,6 +1008,11 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   binds or narrows is in scope for the clauses after it and for the block (for `guard`, after
   it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&`
   chain, and a value read more than once is a temp set inside it (`($t1 = lookup(id)) != null`).
+- `case pattern = value` is a clause too (Swift's `if case`, `guard case`, `while case`): `if case
+  let .ready(n) = load, n > 1 { … }`. It matches the value against the pattern, a bare name binding
+  it whole (no unwrap, unlike `let`), and needs no exhaustiveness. `for case let .ready(n) in all`
+  skips each element that does not match, and `for x in xs where x > 0` each one the condition
+  rejects. In a view's builder `for` takes every element (B0106): filter the list first.
 - An `enum` may write Swift's `case` before its cases (`case loading, failed(Error)`).
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);

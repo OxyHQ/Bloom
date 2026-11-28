@@ -510,7 +510,7 @@ impl Qualify<'_> {
         for clause in cond.clauses_mut() {
             match clause {
                 Cond::Expr(e) => self.expr(e),
-                Cond::Let(p, e) => {
+                Cond::Let(p, e) | Cond::Case(p, e) => {
                     self.pattern(p);
                     self.expr(e);
                 }

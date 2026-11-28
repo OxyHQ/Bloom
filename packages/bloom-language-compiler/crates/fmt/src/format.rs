@@ -1023,10 +1023,18 @@ impl<'a> Formatter<'a> {
             ]),
             StmtKind::For(f) => concat(vec![
                 text(label_text(f.label.as_ref())),
-                text("for "),
+                text(match (f.case, binds(&f.pattern)) {
+                    (true, true) => "for case let ",
+                    (true, false) => "for case ",
+                    (false, _) => "for ",
+                }),
                 self.pattern(&f.pattern),
                 text(" in "),
                 self.expr(&f.iter),
+                match &f.filter {
+                    Some(filter) => concat(vec![text(" where "), self.expr(filter)]),
+                    None => Doc::Nil,
+                },
                 text(" "),
                 self.block(&f.body, Layout::Own),
             ]),
@@ -1430,6 +1438,13 @@ impl<'a> Formatter<'a> {
             Cond::Let(pattern, value) => {
                 concat(vec![text("let "), self.pattern(pattern), text(" = "), self.expr(value)])
             }
+            // `case let .ready(n) = load`, as a `switch`'s case binds.
+            Cond::Case(pattern, value) => concat(vec![
+                text(if binds(pattern) { "case let " } else { "case " }),
+                self.pattern(pattern),
+                text(" = "),
+                self.expr(value),
+            ]),
             // `let a = x, let b = a.y, b > 0`: Swift's condition list, as written.
             Cond::List(clauses) => {
                 let clauses = clauses.iter().map(|c| self.cond(c)).collect();

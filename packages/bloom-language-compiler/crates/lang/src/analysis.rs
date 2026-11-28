@@ -920,7 +920,7 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             for clause in w.cond.clauses() {
                 match clause {
                     Cond::Expr(e) => walk_expr(e, f),
-                    Cond::Let(p, e) => {
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
                         walk_pattern(p, f);
                         walk_expr(e, f);
                     }
@@ -938,7 +938,7 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             for clause in g.cond.clauses() {
                 match clause {
                     Cond::Expr(e) => walk_expr(e, f),
-                    Cond::Let(p, e) => {
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
                         walk_pattern(p, f);
                         walk_expr(e, f);
                     }
@@ -1075,7 +1075,7 @@ fn walk_if<'a>(i: &'a IfExpr, f: &mut dyn FnMut(Node<'a>)) {
     for clause in i.cond.clauses() {
         match clause {
             Cond::Expr(e) => walk_expr(e, f),
-            Cond::Let(p, e) => {
+            Cond::Let(p, e) | Cond::Case(p, e) => {
                 walk_pattern(p, f);
                 walk_expr(e, f);
             }

@@ -1,0 +1,17 @@
+// A view's `for` takes each element: `for case` and `where` are a statement's (B0106).
+public enum Item {
+  case row(String)
+  case gap
+}
+
+public struct List: View {
+  let items: [Item]
+
+  var body: some View {
+    VStack {
+      for case let .row(title) in items {
+        Text(title)
+      }
+    }
+  }
+}

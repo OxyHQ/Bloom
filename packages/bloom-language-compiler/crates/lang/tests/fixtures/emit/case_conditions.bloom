@@ -1,0 +1,17 @@
+// Swift's `if case`, `guard case` and `for case … where`: a value matched against a pattern (a bare
+// name binds it whole), and a loop that skips the elements that do not match.
+public enum Load {
+  case loading
+  case ready(Int)
+  case failed(message: String)
+}
+
+public func describe(_ load: Load, _ all: [Load]) -> Int {
+  var total = 0
+  if case let .ready(n) = load, n > 1 { total += n }
+  if case let .failed(message) = load { total += message.count }
+  for case let .ready(n) in all { total += n }
+  for case let .failed(message) in all where message.isEmpty == false { total += 1 }
+  guard case .loading = load else { return total }
+  return -1
+}

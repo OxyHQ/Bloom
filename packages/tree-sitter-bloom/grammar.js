@@ -689,7 +689,11 @@ export default grammar({
         commaSep1(
           field(
             'condition',
-            choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+            choice(
+              $._head_expression,
+              alias($._head_optional_binding, $.optional_binding),
+              $.case_condition,
+            ),
           ),
         ),
         field('body', $.block),
@@ -698,9 +702,13 @@ export default grammar({
     for_statement: ($) =>
       seq(
         'for',
+        // `for case let .item(x) in items`: an element that does not match is skipped.
+        optional('case'),
         field('pattern', $._pattern),
         'in',
         field('value', $._head_expression),
+        // `for x in xs where x > 0`.
+        optional(seq('where', field('filter', $._head_expression))),
         field('body', $.block),
       ),
 
@@ -709,7 +717,7 @@ export default grammar({
       seq(
         'guard',
         // Swift's condition list: `guard let a = x, let b = a.y, b > 0 else { … }`.
-        commaSep1(field('condition', choice($._expression, $.optional_binding))),
+        commaSep1(field('condition', choice($._expression, $.optional_binding, $.case_condition))),
         'else',
         field('body', $.block),
       ),
@@ -867,7 +875,11 @@ export default grammar({
           commaSep1(
             field(
               'condition',
-              choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+              choice(
+              $._head_expression,
+              alias($._head_optional_binding, $.optional_binding),
+              $.case_condition,
+            ),
             ),
           ),
           field('consequence', $.block),
@@ -881,6 +893,10 @@ export default grammar({
         seq('let', field('pattern', $._pattern), '=', field('value', $._expression)),
         seq('let', field('pattern', $.identifier)),
       ),
+
+    /** `case .ready(let x) = load` (Swift's): a pattern the value matches. */
+    case_condition: ($) =>
+      seq('case', field('pattern', $._pattern), '=', field('value', $._head_expression)),
 
     _head_optional_binding: ($) =>
       choice(

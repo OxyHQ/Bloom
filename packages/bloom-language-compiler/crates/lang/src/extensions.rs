@@ -1263,7 +1263,7 @@ fn walk_cond(cond: &mut Cond, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
     for clause in cond.clauses_mut() {
         match clause {
             Cond::Expr(e) => walk_expr(e, f, bind),
-            Cond::Let(pattern, e) => {
+            Cond::Let(pattern, e) | Cond::Case(pattern, e) => {
                 names(pattern, bind);
                 walk_expr(e, f, bind);
             }

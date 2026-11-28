@@ -2768,13 +2768,18 @@ impl<'s, 'i> Parser<'s, 'i> {
             }
             Tok::Kw(Kw::For) => {
                 self.bump();
+                let case = self.eat_kw(Kw::Case);
                 let pattern = self.pattern();
                 if !self.eat_kw(Kw::In) {
                     self.unexpected("`in` (`for item in items { … }`)");
                 }
                 let iter = self.expr(Ctx::Head);
+                let filter = matches!(self.tok(), Tok::Ident(w) if w == "where").then(|| {
+                    self.bump();
+                    self.expr(Ctx::Head)
+                });
                 let body = self.block();
-                StmtKind::For(ForStmt { pattern, iter, body, label: None })
+                StmtKind::For(ForStmt { pattern, case, filter, iter, body, label: None })
             }
             _ => {
                 let expr = self.expr(Ctx::Normal);
@@ -3769,6 +3774,12 @@ impl<'s, 'i> Parser<'s, 'i> {
 
     /// One clause of a condition: `let pattern = value`, or a `Bool`.
     fn condition(&mut self, expected: &str) -> Cond {
+        // `case .ready(let x) = load` (Swift's): a pattern the value matches.
+        if self.eat_kw(Kw::Case) {
+            let pattern = self.pattern();
+            self.expect(P::Eq, "`=` and the value to match");
+            return Cond::Case(pattern, Box::new(self.expr(Ctx::Head)));
+        }
         if self.eat_kw(Kw::Let) {
             let pattern = self.pattern();
             let value = self.let_value(&pattern, expected);

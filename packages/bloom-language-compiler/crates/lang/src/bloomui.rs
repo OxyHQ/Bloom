@@ -535,7 +535,7 @@ impl Lowering<'_> {
             ExprKind::If(i) => {
                 for clause in i.cond.clauses_mut() {
                     match clause {
-                        Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                        Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
                         Cond::List(_) => {}
                     }
                 }
@@ -608,7 +608,10 @@ fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
         None => Pattern { kind: PatternKind::Wildcard, span: fresh(span) },
     };
     let body = Block { stmts: closure.body, span: closure.span };
-    Stmt { kind: StmtKind::For(ForStmt { pattern, iter: items, body, label: None }), span }
+    Stmt {
+        kind: StmtKind::For(ForStmt { pattern, case: false, filter: None, iter: items, body, label: None }),
+        span,
+    }
 }
 
 /// Lowers `file`'s BloomUI names in place; returns the standard library names it introduced.

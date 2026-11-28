@@ -2037,7 +2037,11 @@ impl<'a> Emitter<'a> {
                 self.push_stmt(line);
             }
             // `for i in a..<b`: a counting loop, no array.
-            StmtKind::For(f) if let Some((lo, hi, closed)) = range_of(&f.iter) => {
+            StmtKind::For(f)
+                if !f.case
+                    && f.filter.is_none()
+                    && let Some((lo, hi, closed)) = range_of(&f.iter) =>
+            {
                 let target = match self.binding_target(&f.pattern) {
                     t if t == "_" => self.temp(),
                     t => t,
@@ -2078,11 +2082,34 @@ impl<'a> Emitter<'a> {
                 if matches!(iter_ty, Ty::Map(_)) {
                     iter = iter.wrap("Object.entries(", ")");
                 }
-                let target = self.binding_target(&f.pattern);
+                // `for case let .item(x) in items`: each element in a name, skipped unless it
+                // matches (its tests set the names it binds first).
+                let (target, mut skip) = if f.case {
+                    let name = self.temp();
+                    let tests = self.pattern_test(&f.pattern, &name);
+                    (name, (!tests.is_empty()).then(|| tests.join(" && ")))
+                } else {
+                    (self.binding_target(&f.pattern), None)
+                };
+                // `where cond`: read with the element's names, at the top of each turn.
+                if let Some(filter) = &f.filter {
+                    let cond = self.lazy(|e| e.expr(filter)).text;
+                    skip = Some(match skip {
+                        Some(tests) => format!("{tests} && ({cond})"),
+                        None => cond,
+                    });
+                }
                 let body = self.block_body(&f.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(f.label.as_ref()));
                 line.s(&format!("for (const {target} of "));
-                line.f(iter).s(") ").f(body);
+                match skip {
+                    Some(tests) => {
+                        line.f(iter).s(&format!(") {{\nif (!({tests})) continue;\n")).f(body).s("\n}");
+                    }
+                    None => {
+                        line.f(iter).s(") ").f(body);
+                    }
+                }
                 self.push_stmt(line);
             }
             StmtKind::Expr(expr) => self.tail_expr(expr, &Tail::Discard),
@@ -2749,6 +2776,16 @@ impl<'a> Emitter<'a> {
                 let tests = self.pattern_test(pattern, &subject);
                 Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
             }
+            // `case .ready(let x) = load`: its pattern's tests (a bare name matches anything).
+            Cond::Case(pattern, value) => {
+                let subject = self.subject(value, &[pattern]);
+                if let PatternKind::Bind(name) = &pattern.kind {
+                    self.alias(name, &subject);
+                    return Frag::of("true");
+                }
+                let tests = self.pattern_test(pattern, &subject);
+                Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
+            }
         }
     }
 
@@ -2756,11 +2793,13 @@ impl<'a> Emitter<'a> {
     /// the clauses ahead of it hold.
     fn lazy_clause(&mut self, clause: &Cond) -> Frag {
         match clause {
-            Cond::Let(pattern, value)
+            Cond::Let(pattern, value) | Cond::Case(pattern, value)
                 if !(is_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
                     && !self.var_rooted(value)) =>
             {
+                // `let x = v` unwraps; `case x = v` binds it whole.
+                let unwraps = matches!(clause, Cond::Let(..));
                 let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
                 let name = self.temp();
                 let ts = self.ts_type(&value_ty);
@@ -2768,7 +2807,7 @@ impl<'a> Emitter<'a> {
                 let assigned = self.in_place(value);
                 let mut set = Frag::of(format!("({name} = "));
                 set.f(assigned).s(")");
-                if let (PatternKind::Bind(bound), Ty::Option(_)) = (&pattern.kind, &value_ty) {
+                if let (true, PatternKind::Bind(bound), Ty::Option(_)) = (unwraps, &pattern.kind, &value_ty) {
                     self.alias(bound, &name);
                     set.s(" != null");
                     return set;
@@ -2777,7 +2816,7 @@ impl<'a> Emitter<'a> {
                 let tests = if tests.is_empty() { "true".to_string() } else { tests.join(" && ") };
                 set.wrap("(", &format!(", {tests})"))
             }
-            Cond::Let(..) => self.lazy(|e| e.condition(clause)),
+            Cond::Let(..) | Cond::Case(..) => self.lazy(|e| e.condition(clause)),
             Cond::Expr(expr) => self.lazy(|e| e.expr(expr)),
             Cond::List(_) => self.condition(clause),
         }
@@ -6616,7 +6655,7 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
         StmtKind::Guard(g) => {
             for clause in g.cond.clauses() {
                 match clause {
-                    Cond::Expr(e) | Cond::Let(_, e) => visit(e),
+                    Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => visit(e),
                     Cond::List(_) => {}
                 }
             }
@@ -6650,7 +6689,10 @@ fn expr_awaits(expr: &Expr) -> bool {
         ExprKind::Ternary(a, b, c) => expr_awaits(a) || expr_awaits(b) || expr_awaits(c),
         ExprKind::Call(call) => expr_awaits(&call.callee) || call.args.iter().any(|a| expr_awaits(&a.value)),
         ExprKind::If(i) => {
-            i.cond.clauses().iter().any(|c| matches!(c, Cond::Expr(e) | Cond::Let(_, e) if expr_awaits(e)))
+            i.cond
+                .clauses()
+                .iter()
+                .any(|c| matches!(c, Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) if expr_awaits(e)))
                 || i.then.stmts.iter().any(stmt_awaits)
         }
         ExprKind::Match(m) => expr_awaits(&m.scrutinee),
@@ -6745,7 +6787,7 @@ impl<'a> Emitter<'a> {
             StmtKind::Guard(g) => {
                 for clause in g.cond.clauses() {
                     match clause {
-                        Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.collect(e, out),
                         Cond::List(_) => {}
                     }
                 }
@@ -6919,7 +6961,7 @@ impl<'a> Emitter<'a> {
             ExprKind::If(i) => {
                 for clause in i.cond.clauses() {
                     match clause {
-                        Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.collect(e, out),
                         Cond::List(_) => {}
                     }
                 }

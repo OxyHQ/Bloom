@@ -1,0 +1,2 @@
+export type Load = { readonly kind: "loading" } | { readonly kind: "ready"; readonly _0: number } | { readonly kind: "failed"; readonly message: string };
+export declare function describe(load: Load, all: readonly Load[]): number;

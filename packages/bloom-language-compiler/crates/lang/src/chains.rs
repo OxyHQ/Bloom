@@ -133,7 +133,7 @@ impl Walker<'_> {
             StmtKind::Guard(g) => {
                 for clause in g.cond.clauses() {
                     match clause {
-                        Cond::Expr(e) | Cond::Let(_, e) => self.expr(e),
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.expr(e),
                         Cond::List(_) => {}
                     }
                 }
@@ -254,7 +254,7 @@ impl Walker<'_> {
         for clause in i.cond.clauses() {
             match clause {
                 Cond::Expr(e) => self.expr(e),
-                Cond::Let(_, e) => self.expr(e),
+                Cond::Let(_, e) | Cond::Case(_, e) => self.expr(e),
                 Cond::List(_) => {}
             }
         }

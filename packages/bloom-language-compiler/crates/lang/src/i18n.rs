@@ -405,7 +405,7 @@ impl Lowering<'_> {
     fn if_expr(&mut self, i: &mut IfExpr) {
         for clause in i.cond.clauses_mut() {
             match clause {
-                Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
                 Cond::List(_) => {}
             }
         }
@@ -442,7 +442,7 @@ impl Lowering<'_> {
                 StmtKind::Guard(g) => {
                     for clause in g.cond.clauses_mut() {
                         match clause {
-                            Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                            Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
                             Cond::List(_) => {}
                         }
                     }
