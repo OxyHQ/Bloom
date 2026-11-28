@@ -177,6 +177,9 @@ pub fn clear() {
 #[derive(Debug, Default)]
 pub struct Summary {
     pub items: Vec<(String, Access, Span)>,
+    /// The instance member names of each type it declares or extends: what another file's
+    /// `extension` of the type reads with an implicit `self`.
+    pub members: Vec<(String, Vec<String>)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -190,16 +193,19 @@ pub fn summary(path: &Path) -> Rc<Summary> {
     let source = std::fs::read_to_string(path).unwrap_or_default();
     let (mut file, _, _) = crate::parser::parse(&source);
     crate::externs::lower(&mut file);
+    crate::nested::hoist(&mut file);
+    let members = crate::extensions::member_names(&file);
     // Its members as the functions other files call (`T$m`).
     crate::extensions::lower(&mut file);
     crate::codable::lower(&mut file, &mut Vec::new());
-    let summary = Rc::new(summarize(&file));
+    let summary = Rc::new(Summary { members, ..summarize(&file) });
     SUMMARIES.with(|s| s.borrow_mut().insert(path.to_path_buf(), (stamp, summary.clone())));
     summary
 }
 
 fn summarize(file: &File) -> Summary {
     Summary {
+        members: Vec::new(),
         items: file
             .items
             .iter()
@@ -271,6 +277,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                 }
             }
         }
+        foreign_self(file, &offered, &mut derived);
         import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
         return out;
     }
@@ -487,6 +494,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         });
     }
 
+    foreign_self(file, &offered, &mut derived);
     import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
     // Two files of a module declaring one name. A `private` declaration is its file's only,
     // as TS's file scope is: it shadows a sibling's internal or public name inside this file
@@ -518,6 +526,65 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
     out.hidden = hidden;
     out
+}
+
+/// Implicit `self` in the file's extensions of types declared in other files (`crate::extensions`
+/// rewrote only the members it could see): their members, from the files that offer the type
+/// and its extensions, and each member method the rewrite names imported as if written.
+fn foreign_self(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>, derived: &mut BTreeSet<String>) {
+    use crate::ast::ItemKind;
+    let declared: BTreeSet<&str> = file
+        .items
+        .iter()
+        .filter(|i| {
+            matches!(i.kind, ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::View(_))
+        })
+        .map(|i| i.kind.name().name.as_str())
+        .collect();
+    let mut owners: BTreeSet<String> = BTreeSet::new();
+    for item in &file.items {
+        if let ItemKind::Fn(f) = &item.kind
+            && let Some((owner, _, false)) = crate::extensions::demangle(&f.name.name)
+            && f.params.first().is_some_and(|p| p.name.name == "self")
+            && !declared.contains(owner)
+            && offered.contains_key(owner)
+        {
+            owners.insert(owner.to_string());
+        }
+    }
+    if owners.is_empty() {
+        return;
+    }
+    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o {
+                files.insert(file);
+            }
+        }
+    }
+    let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for path in files {
+        for (owner, names) in &summary(path).members {
+            if owners.contains(owner) {
+                members.entry(owner.clone()).or_default().extend(names.iter().cloned());
+            }
+        }
+    }
+    // This file's own extension members of the type.
+    for item in &file.items {
+        if let Some((owner, member, false)) = crate::extensions::demangle(&item.kind.name().name)
+            && owners.contains(owner)
+        {
+            let member = crate::extensions::overload_base(member).unwrap_or(member);
+            members.entry(owner.to_string()).or_default().insert(member.to_string());
+        }
+    }
+    let members: Vec<(String, Vec<String>)> =
+        members.into_iter().map(|(owner, names)| (owner, names.into_iter().collect())).collect();
+    for (owner, member) in crate::extensions::foreign_implicit_self(file, &members) {
+        derived.insert(crate::extensions::mangle(&owner, &member, false));
+    }
 }
 
 /// The embedded language's names a package file uses as BloomUI's, without an import.

@@ -2129,9 +2129,8 @@ impl<'a> Emitter<'a> {
             value = Frag::of(temp);
         }
         // `xs += ys` on an owned `var` or class field (`crate::cow`): appended in place.
-        let owned_field = list
-            && matches!(res, AssignRes::Place { model: Some(false), .. })
-            && self.owned_field(&a.target);
+        let owned_field =
+            list && matches!(res, AssignRes::Place { model: Some(false), .. }) && self.owned_field(&a.target);
         let appended = owned_field
             || list
                 && matches!(&res, AssignRes::Var { local, fields } if fields.is_empty() && self.cow.owned.contains(local));

@@ -524,7 +524,7 @@ fn foreign_types_stay_in_binding_modules() {
 /// unqualified in another file's `extension Clock`, and the standard library's
 /// `Locale.HourCycle` beside its deprecated old name.
 #[test]
-fn a_nested_type_is_named_by_its_path_across_files() {
+fn a_nested_type_is_named_by_its_path_across_files_and_self_is_implicit() {
     let root = package(
         "nested",
         &[
@@ -535,7 +535,11 @@ fn a_nested_type_is_named_by_its_path_across_files() {
             ),
             (
                 "Sources/Feed/More.bloom",
-                "extension Clock {\n  public func isTwelve() -> Bool { self.cycle == Cycle.twelve }\n\n  public static func of(_ cycle: Cycle) -> Clock { Clock(cycle: cycle) }\n}\n",
+                "extension Clock {\n  public func isTwelve() -> Bool { cycle == Cycle.twelve }\n\n  public func flipped() -> Clock { Clock.of(isTwelve() ? .twentyFour : .twelve) }\n\n  public static func of(_ cycle: Cycle) -> Clock { Clock(cycle: cycle) }\n}\n",
+            ),
+            (
+                "Sources/Feed/Label.bloom",
+                "extension Clock {\n  public func label() -> String { isTwelve() && cycle == .twelve ? \"12h\" : \"24h\" }\n}\n",
             ),
             (
                 "Sources/Demo/App.bloom",
@@ -546,6 +550,10 @@ fn a_nested_type_is_named_by_its_path_across_files() {
     let more = build(&root, "Sources/Feed/More.bloom", &Options::default());
     assert!(more.diagnostics.is_empty(), "{:?}", more.diagnostics);
     assert!(more.code.contains("export function Clock$$of(cycle: Clock$Cycle): Clock"), "{}", more.code);
+    // Implicit `self` in an extension of a type another file declares and extends.
+    let label = build(&root, "Sources/Feed/Label.bloom", &Options::default());
+    assert!(label.diagnostics.is_empty(), "{:?}", label.diagnostics);
+    assert!(label.code.contains("Clock$isTwelve(self) && (self.cycle === (\"twelve\"))"), "{}", label.code);
     let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
     assert!(app.code.contains("export function make(): Clock$Cycle"), "{}", app.code);
