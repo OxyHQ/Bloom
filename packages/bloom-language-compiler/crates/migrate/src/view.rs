@@ -2199,7 +2199,15 @@ impl Tr<'_> {
                 let pattern = self.record_pattern(pattern);
                 prelude.push(format!("let {pattern} = {name}"));
                 prelude.append(&mut self.pattern_defaults);
-                out.push(format!("{name}: {ty}"));
+                // `{ isThread }: { isThread?: boolean } = {}`: a call may leave the record out.
+                let default = match &param.initializer {
+                    Some(value) if matches!(&**value, Expression::ObjectExpression(o) if o.properties.is_empty()) => {
+                        " = {}".to_string()
+                    }
+                    Some(value) => format!(" = {}", self.expr(value)),
+                    None => String::new(),
+                };
+                out.push(format!("{name}: {ty}{default}"));
                 continue;
             }
             let BindingPattern::BindingIdentifier(id) = &param.pattern else {

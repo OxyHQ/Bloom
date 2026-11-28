@@ -394,6 +394,29 @@ pub(crate) fn rewrite_importers(
             })
         })
         .collect();
+    // Every `struct X: Screen` of a module is a component too, imported by name or not.
+    let screen_names: Vec<Vec<String>> = migrated
+        .iter()
+        .map(|(p, _)| {
+            let bloom = std::fs::read_to_string(root.join(p.with_extension("bloom"))).unwrap_or_default();
+            bloom
+                .match_indices("struct ")
+                .filter_map(|(at, _)| {
+                    let rest = &bloom[at + "struct ".len()..];
+                    let name: String =
+                        rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    let after = rest[name.len()..].trim_start();
+                    let after = match after.strip_prefix('<') {
+                        Some(generic) => generic.split_once('>').map_or("", |(_, a)| a).trim_start(),
+                        None => after,
+                    };
+                    (!name.is_empty()
+                        && after.strip_prefix(':').is_some_and(|a| a.trim_start().starts_with("Screen")))
+                    .then_some(name)
+                })
+                .collect()
+        })
+        .collect();
     // A module with a platform fork beside it (`ProfileHoverCard/index.tsx` and `index.web.tsx`)
     // keeps its importers' bare path: Metro and Jest resolve the platform's file first and `.bloom`
     // after, so `X.bloom` would draw this module on every platform.
@@ -598,6 +621,15 @@ pub(crate) fn rewrite_importers(
                 } else {
                     imported_names(statement)
                 };
+                for part in statement.split(['{', '}', ',']) {
+                    let (imported, local) = match part.trim().split_once(" as ") {
+                        Some((a, b)) => (a.trim(), b.trim()),
+                        None => (part.trim(), part.trim()),
+                    };
+                    if screen_names[index].iter().any(|n| n == imported) {
+                        names.retain(|n| n != local);
+                    }
+                }
                 if screens[index] {
                     let local = match name {
                         Some(name) => statement
@@ -861,11 +893,43 @@ fn mock_views(call: &str, views: &[String]) -> Option<String> {
     }
     let fields: Vec<String> = mocked.iter().map(|v| format!("{v}: asView(mod.{v})")).collect();
     let names: Vec<String> = mocked.iter().map(|v| format!("`{v}`")).collect();
-    Some(format!(
-        ", () => {{\n  // {}: the migrated module's view(s); each mocked component is drawn as the view's node.\n  // The language is read when a view is drawn, not here: a factory runs mid-import.\n  const mod = ({factory})() as Record<string, unknown>;\n  // A mock that was a view already (a node factory) is kept; a component's element is embedded.\n  const asView = (c: unknown) =>\n    typeof c === 'function' || typeof c === 'string' || (typeof c === 'object' && c !== null && '$$typeof' in c)\n      ? (props: object) => {{\n          const {{ Embed }} = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');\n          const {{ createElement, isValidElement }} = jest.requireActual<typeof import('react')>('react');\n          const component = typeof c !== 'function' || Boolean((c as {{ prototype?: {{ isReactComponent?: unknown }} }}).prototype?.isReactComponent);\n          const out = component ? createElement(c as never, props) : (c as typeof Function.prototype)(props);\n          return isValidElement(out) || out == null || typeof out === 'string' ? Embed(out as never) : out;\n        }}\n      : c;\n  return {{ ...mod, {} }};\n}}",
-        names.join(", "),
-        fields.join(", ")
-    ))
+    // A function mock is drawn as its own element, so its hooks run while React draws it (a
+    // call when the view is made ran them outside any render), and its state is kept between
+    // draws (one element type per mock). A node it gives (a mock that was a view already) is drawn.
+    let template = r#", () => {
+  // @NAMES@: the migrated module's view(s); each mocked component is drawn as the view's node.
+  // The language is read when a view is drawn, not here: a factory runs mid-import.
+  const mod = (@FACTORY@)() as Record<string, unknown>;
+  // A mocked component is drawn as an element (its hooks run in React's draw); a node it gives
+  // (a mock that was a view already) is drawn as that node.
+  const asView = (c: unknown) => {
+    if (!(typeof c === 'function' || typeof c === 'string' || (typeof c === 'object' && c !== null && '$$typeof' in c))) return c;
+    const component = typeof c !== 'function' || Boolean((c as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent);
+    const Drawn = component
+      ? c
+      : Object.assign(
+          (props: object) => {
+            const { toElement } = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');
+            const { isValidElement } = jest.requireActual<typeof import('react')>('react');
+            const out = (c as (props: object) => unknown)(props);
+            return isValidElement(out) || out == null || typeof out === 'string' ? out : toElement(out as never);
+          },
+          { displayName: (c as { displayName?: string; name?: string }).displayName ?? (c as { name?: string }).name },
+        );
+    return (props: object) => {
+      const { Embed } = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');
+      const { createElement } = jest.requireActual<typeof import('react')>('react');
+      return Embed(createElement(Drawn as never, props));
+    };
+  };
+  return { ...mod, @FIELDS@ };
+}"#;
+    Some(
+        template
+            .replace("@NAMES@", &names.join(", "))
+            .replace("@FIELDS@", &fields.join(", "))
+            .replace("@FACTORY@", factory),
+    )
 }
 
 /// `.bloom` modules that import a migrated file's default export (`import { default as X }
