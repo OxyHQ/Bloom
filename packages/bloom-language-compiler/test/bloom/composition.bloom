@@ -5,7 +5,7 @@ public protocol Named {
 public protocol Counted {
   var count: Int { get }
 }
-public type NamedCounted = Named & Counted
+public typealias NamedCounted = Named & Counted
 public struct Tag: Named, Counted {
   let name: String
   let count: Int

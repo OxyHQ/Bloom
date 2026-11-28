@@ -1,0 +1,63 @@
+
+export interface Clock {
+  readonly name: string;
+  readonly cycle?: Clock$Cycle | undefined;
+}
+
+export function Clock$hours(self: Clock): number {
+return (self.cycle == null ? undefined : Clock$Cycle$hours(self.cycle)) ?? 24;
+}
+
+export function Clock$$twelve(name: string): Clock {
+return { name: name, cycle: "twelve" };
+}
+
+export type Clock$Cycle = "twelve" | "twentyFour";
+
+export function Clock$Cycle$hours(self: Clock$Cycle): number {
+return ((self === "twelve") ? 12 : 24);
+}
+
+export function Clock$Cycle$label(self: Clock$Cycle): Clock$Cycle$Label {
+return { text: `${Clock$Cycle$hours(self)}h` };
+}
+
+export interface Clock$Cycle$Label {
+  readonly text: string;
+}
+
+export function Clock$face(self: Clock): Clock$Face {
+return { cycle: self.cycle ?? ("twentyFour") };
+}
+
+export interface Clock$Face {
+  readonly cycle: Clock$Cycle;
+}
+
+export function Clock$Face$digits(self: Clock$Face): number {
+return (self.cycle === ("twelve")) ? 2 : 4;
+}
+
+export function Clock$Cycle$isShort(self: Clock$Cycle): boolean {
+return self === ("twelve");
+}
+
+export type Cycle = Clock$Cycle;
+
+export function hourCount(clock: Clock): number {
+return Clock$hours(clock);
+}
+
+export function describe(clock: Clock): string {
+const cycle: Clock$Cycle = clock.cycle ?? "twentyFour";
+const label: Clock$Cycle$Label = Clock$Cycle$label(cycle);
+const face = { cycle: cycle };
+const old: Clock$Cycle = "twelve";
+const short = Clock$Cycle$isShort(cycle) ? "short" : "long";
+return `${clock.name} ${label.text} ${Clock$Face$digits(face)} ${short} ${old === cycle} ${hourCount(clock)}`;
+}
+
+export function cycles(): readonly Clock$Cycle[] {
+return ["twelve", "twentyFour"];
+}
+

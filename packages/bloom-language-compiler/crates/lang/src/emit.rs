@@ -448,7 +448,7 @@ const RESERVED: &[&str] = &[
 ];
 
 fn js_name(name: &str) -> String {
-    if RESERVED.contains(&name) { format!("{name}_") } else { name.to_string() }
+    if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
 
 fn is_ident(name: &str) -> bool {
@@ -752,7 +752,7 @@ impl<'a> Emitter<'a> {
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         for (module, names) in &self.type_imports {
-            let names: Vec<&str> = names.iter().map(String::as_str).collect();
+            let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         out
@@ -861,10 +861,12 @@ impl<'a> Emitter<'a> {
                         } else {
                             ""
                         };
-                        if local.name == spec.name.name {
-                            format!("{kind}{}", spec.name.name)
+                        let (name, local) =
+                            (crate::nested::js(&spec.name.name), crate::nested::js(&local.name));
+                        if local == name {
+                            format!("{kind}{name}")
                         } else {
-                            format!("{kind}{} as {}", spec.name.name, local.name)
+                            format!("{kind}{name} as {local}")
                         }
                     })
                     .collect();
@@ -908,7 +910,7 @@ impl<'a> Emitter<'a> {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
             Ty::Option(t) => format!("{} | undefined", self.ts_operand(t)),
-            Ty::Any(def) => self.ck.defs[*def].name.clone(),
+            Ty::Any(def) => js_name(&self.ck.defs[*def].name),
             Ty::Result(a, b) => {
                 self.uses_result = true;
                 format!("$Result<{}, {}>", self.ts_type(a), self.ts_type(b))
@@ -927,12 +929,12 @@ impl<'a> Emitter<'a> {
                             .collect();
                         format!("{{ {} }}", fields.join("; "))
                     }
-                    Origin::Local => d.name.clone(),
+                    Origin::Local => js_name(&d.name),
                     Origin::Bloom { specifier } => {
                         if !self.ck.type_imports.contains(&d.name) {
                             self.type_imports.entry(specifier.clone()).or_default().insert(d.name.clone());
                         }
-                        d.name.clone()
+                        js_name(&d.name)
                     }
                     Origin::Ts { path } => {
                         if self.ck.type_imports.contains(&d.name) {
@@ -1136,7 +1138,7 @@ impl<'a> Emitter<'a> {
                 let generics = self.generics(&a.generics);
                 let ty = self.ck.type_exprs.get(&a.ty.span).cloned().unwrap_or(Ty::Unknown);
                 let text = self.ts_type(&ty);
-                Frag::at(item.span, format!("{export}type {}{generics} = {text};\n", a.name.name))
+                Frag::at(item.span, format!("{export}type {}{generics} = {text};\n", js_name(&a.name.name)))
             }
             // Lowered before checking (`crate::extensions::lower`, `crate::externs::lower`).
             ItemKind::Extension(_) | ItemKind::Extern(_) | ItemKind::Test(_) => Frag::default(),
@@ -1231,14 +1233,12 @@ impl<'a> Emitter<'a> {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Observable".into());
             }
             let extends = if observable { " extends Observable" } else { "" };
-            out.s(&format!("export interface {}{generics}{extends} {{\n", c.name.name));
+            let name = js_name(&c.name.name);
+            out.s(&format!("export interface {name}{generics}{extends} {{\n"));
             for field in d.fields() {
                 out.s(&format!("  {}: {};\n", prop_key(&field.name), self.ts_type(&field.ty)));
             }
-            out.s(&format!(
-                "}}\nexport declare const {}: new () => {}{generics};\n",
-                c.name.name, c.name.name
-            ));
+            out.s(&format!("}}\nexport declare const {name}: new () => {name}{generics};\n"));
             return out;
         }
         let extends = if observable {
@@ -1247,7 +1247,7 @@ impl<'a> Emitter<'a> {
         } else {
             ""
         };
-        out.s(&format!("{export}class {}{generics}{extends} {{\n", c.name.name));
+        out.s(&format!("{export}class {}{generics}{extends} {{\n", js_name(&c.name.name)));
         for field in d.fields() {
             let ty = self.ts_type(&field.ty);
             match &field.default {
@@ -1271,7 +1271,8 @@ impl<'a> Emitter<'a> {
     /// taking `self` first) and of its existential (`P`, an `any P`).
     fn protocol_decl(&mut self, p: &ProtocolDecl, export: &str) -> Frag {
         let Some(def) = self.def_of(&p.name.name) else { return Frag::default() };
-        let mut out = Frag::at(p.name.span, format!("{export}interface {}$Witness<Self> {{\n", p.name.name));
+        let mut out =
+            Frag::at(p.name.span, format!("{export}interface {}$Witness<Self> {{\n", js_name(&p.name.name)));
         for requirement in self.ck.defs[def].requirements().to_vec() {
             let (params, ret) = match &requirement.ty {
                 Ty::Fn(f) => {
@@ -1297,7 +1298,8 @@ impl<'a> Emitter<'a> {
         }
         out.s(&format!(
             "}}\n{export}type {} = {{ readonly self: unknown; readonly w: {}$Witness<unknown> }};\n",
-            p.name.name, p.name.name
+            js_name(&p.name.name),
+            js_name(&p.name.name)
         ));
         out
     }
@@ -1316,7 +1318,7 @@ impl<'a> Emitter<'a> {
                     Witnessed::Field(field) => {
                         format!("{requirement}: (self: {ty}) => {}", member_path("self", field))
                     }
-                    Witnessed::Fn(func) => format!("{requirement}: {func}"),
+                    Witnessed::Fn(func) => format!("{requirement}: {}", js_name(func)),
                 })
                 .collect();
             out.s(&format!(
@@ -1442,7 +1444,7 @@ impl<'a> Emitter<'a> {
             let ty = self.ts_type(&field.ty);
             return Frag::at(
                 s.name.span,
-                format!("{export}type {}{} = {ty};\n", s.name.name, self.generics(&s.generics)),
+                format!("{export}type {}{} = {ty};\n", js_name(&s.name.name), self.generics(&s.generics)),
             );
         }
         let fields: Vec<String> =
@@ -1451,7 +1453,7 @@ impl<'a> Emitter<'a> {
             s.name.span,
             format!(
                 "{export}interface {}{} {{\n{}\n}}\n",
-                s.name.name,
+                js_name(&s.name.name),
                 self.generics(&s.generics),
                 fields.join("\n")
             ),
@@ -1463,7 +1465,7 @@ impl<'a> Emitter<'a> {
         let text = self.enum_type(def);
         Frag::at(
             e.name.span,
-            format!("{export}type {}{} = {text};\n", e.name.name, self.generics(&e.generics)),
+            format!("{export}type {}{} = {text};\n", js_name(&e.name.name), self.generics(&e.generics)),
         )
     }
 
@@ -3046,8 +3048,8 @@ impl<'a> Emitter<'a> {
             },
             // `.relative` where a `DateFormat` is expected: the struct's static member.
             ExprKind::ImplicitMember(name) => match self.ck.fields.get(&expr.id) {
-                Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{func}()")),
-                Some(FieldRes::Static(func)) => Frag::at(expr.span, func.to_string()),
+                Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{}()", js_name(func))),
+                Some(FieldRes::Static(func)) => Frag::at(expr.span, js_name(func)),
                 _ => Frag::of(string_literal(&name.name)),
             },
             ExprKind::Binding(path) => {
@@ -3719,11 +3721,11 @@ impl<'a> Emitter<'a> {
             }
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
-                let mut out = Frag::of(func.to_string());
+                let mut out = Frag::of(js_name(&func));
                 out.f(object.wrap("(", ")"));
                 out
             }
-            Some(FieldRes::Static(func)) => Frag::of(func.to_string()),
+            Some(FieldRes::Static(func)) => Frag::of(js_name(&func)),
             Some(FieldRes::Witness { witness, member: name }) => match witness {
                 Some(w) => {
                     let mut out = Frag::of(member_path(&w, &name));
@@ -3735,7 +3737,7 @@ impl<'a> Emitter<'a> {
                     Frag::of(format!("{value}.w.{name}({value}.self)"))
                 }
             },
-            Some(FieldRes::StaticGet(func)) => Frag::of(format!("{func}()")),
+            Some(FieldRes::StaticGet(func)) => Frag::of(format!("{}()", js_name(&func))),
             Some(FieldRes::TaskCancelled) => {
                 Frag::of(self.signal.as_ref().map_or_else(|| "false".into(), |s| format!("{s}.aborted")))
             }
@@ -4499,7 +4501,7 @@ impl<'a> Emitter<'a> {
                 self.task_signal_arg(expr, &rest, &mut values);
                 self.push_witnesses(expr, &order, &rest, &mut values);
                 values.insert(0, receiver);
-                let mut out = Frag::of(func.to_string());
+                let mut out = Frag::of(js_name(&func));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 self.guarded_call(expr, guard, out)
             }
@@ -7883,7 +7885,7 @@ impl<'a> Emitter<'a> {
                 if item.visibility.exported(self.options.modules) {
                     continue;
                 }
-                let name = item.kind.name().name.clone();
+                let name = js_name(&item.kind.name().name);
                 let declared = mentions(&private, &format!("interface {name}"))
                     || mentions(&private, &format!("type {name}"));
                 if declared || !(mentions(&out, &name) || mentions(&private, &name)) {

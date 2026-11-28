@@ -2,7 +2,7 @@
 // A module constant's literal list is frozen, and keeps its union.
 private let TABS = ["videos", "following"]
 
-public type Tab = "videos" | "following"
+public typealias Tab = "videos" | "following"
 
 public func forced(_ raw: String) -> Tab { raw as! Tab }
 

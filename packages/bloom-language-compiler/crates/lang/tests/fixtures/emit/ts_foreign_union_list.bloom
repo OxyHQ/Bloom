@@ -3,10 +3,10 @@
 // tsc parse (Mention's Profile/types `ProfileTab`).
 public let NAMES = ["a", "b"]
 
-public type Tab = Foreign<"(typeof NAMES)[number] | 'shop'">
+public typealias Tab = Foreign<"(typeof NAMES)[number] | 'shop'">
 
 public func tabs() -> [Tab] { [] }
 
-public type Keys = Foreign<"keyof typeof NAMES">
+public typealias Keys = Foreign<"keyof typeof NAMES">
 
 public func keys() -> [Keys] { [] }

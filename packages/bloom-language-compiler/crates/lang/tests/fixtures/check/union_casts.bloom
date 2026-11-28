@@ -1,4 +1,4 @@
-type Tab = "videos" | "following"
+typealias Tab = "videos" | "following"
 
 // A cast to a literal union tests a string.
 func count(_ n: Int) -> Tab? { n as? Tab }

@@ -109,11 +109,14 @@ class         = { "@" TYPE_NAME } [ "final" ] "class" TYPE_NAME [ generics ] [ c
                 "{" { member NL } "}" ;
 protocol      = "protocol" TYPE_NAME [ conforms ] "{" { requirement NL } "}" ;
 requirement   = [ "static" ] "var" IDENT ":" type "{" "get" [ "set" ] "}" | [ "static" ] func_sig ;
-extension     = "extension" TYPE_NAME [ generics ] [ conforms ] "{" { member NL } "}" ;
+extension     = "extension" TYPE_PATH [ generics ] [ conforms ] "{" { member NL } "}" ;
 conforms      = ":" type { "," type } ;
 member        = { attr } [ visibility ] [ "static" ] ( ( "let" | "var" ) IDENT [ ":" type ] [ "=" expr ]
-              | "var" IDENT ":" type block | func | "init" params block ) ;
-alias         = "type" TYPE_NAME [ generics ] "=" type ;
+              | "var" IDENT ":" type block | func | "init" params block
+              | struct | enum | class | protocol | alias ) ;   (* a nested type (4.1a) *)
+alias         = ( "typealias" | "type" ) TYPE_NAME [ generics ] "=" type ;   (* `type`: 0.x, B0951 *)
+TYPE_PATH     = TYPE_NAME { "." TYPE_NAME } ;   (* `Locale.HourCycle`; no space around the "." *)
+attr          = "@" NAME [ "(" args ")" ]       (* `@available(*, deprecated, renamed: "X")` (13) *)
 generics      = "<" TYPE_NAME { "," TYPE_NAME } ">" ;
 
 fn            = [ "async" ] "fn" IDENT [ generics ] "(" [ params ] ")" [ "->" type ] block ;
@@ -224,6 +227,23 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Foreign` | a TS value Bloom could not type (4.6) | as is | the TS type |
 
 `T??` is rejected (B0203): an optional is never nested, so `undefined` alone can represent it.
+
+### 4.1a Nested types (2.0)
+
+A `struct`, `enum`, `class`, `protocol` or `typealias` may be declared inside a struct, enum, class,
+view or `extension`, as in Swift. Outside it is named by its path, in types and in expressions:
+`let c: Locale.HourCycle = .oneToTwelve`, `Locale.HourCycle.oneToTwelve`, `Outer.Inner(x: 1)`,
+`extension Locale.HourCycle { … }`. Inside its parent (the parent's members, its nested types, and
+an `extension` of the parent in any file) the unqualified name is the nested type, innermost first,
+before a top-level type of that name. A nested type and a member of one name are a redeclaration
+(B0217). A type nested in a generic type is an error for now (B0106): Swift's capture of the
+parent's type parameters is a later step.
+
+Each one is hoisted before checking to a type of its own named by its path (`crate::nested`): its
+members lower as any type's (`Locale.HourCycle$label`), and every backend sees an ordinary
+definition whose name contains `.`. TS writes the path with `$` (`export type Locale$HourCycle =
+…`). The standard library's `Locale.HourCycle` is the first: its old top-level name is a
+`@available(*, deprecated, renamed: "Locale.HourCycle") typealias`.
 
 ### 4.2 Inference
 
@@ -447,7 +467,7 @@ other arguments, so `T` is what a typed argument says (a TS literal union) and t
 checked against it; alone, they make it a `String`.
 
 A type parameter may be constrained (2.0): `func firstIndex<T: Equatable>(_ xs: [T], of x: T)`,
-`<T: Titled & Equatable>`, `where T: Titled & Equatable`, or a module's `type TitledValue =
+`<T: Titled & Equatable>`, `where T: Titled & Equatable`, or a module's `typealias TitledValue =
 Titled & Equatable` named in one (`<T: TitledValue>`): a composition is one constraint per
 protocol, and only a constraint (B0232 as a value's type; `any P & Q` is not yet). Inside the function, a `T: P` value reads `P`'s
 requirements (section 4.8) and a `T: Equatable` value compares with `==`. Dispatch is static:
@@ -882,7 +902,7 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   `catch let e as HTTPError { … e.response.status … }` runs for an `HTTPError` only (one
   `HTTPClient` threw, or a TS client's, as Axios throws it), and `error as? HTTPError` is the
   `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A cast to a string
-  literal union tests membership: `raw as? Tab` (with `type Tab = "videos" | "following"`) is
+  literal union tests membership: `raw as? Tab` (with `typealias Tab = "videos" | "following"`) is
   `raw` when it is one of `Tab`'s values and `none` otherwise (`raw === "videos" || raw ===
   "following" ? raw : undefined`, `raw` read once); its subject is a `String`, a `String?`,
   another literal union or a TS value. `raw as! Tab` is the `Tab` itself: a dev build traps
@@ -1495,7 +1515,11 @@ help: did you mean `"md"`?
 ```
 
 Code ranges: B01xx syntax, B02xx types, B03xx patterns, B04xx state and effects, B05xx UI
-(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. Assigned so far include B0201
+(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. A declaration marked `@available(*, deprecated)` warns where
+it is used (B0951), one marked `@available(*, unavailable)` is an error there (B0952); each takes
+`message: "…"` and `renamed: "NewName"`, whose rename is the fix-it the editor's quick fix and
+`bloom fmt --fix` apply (a use inside a deprecated declaration is not reported, Swift's rule). 0.x's
+`type X = T` is B0951 too, its fix-it `typealias`. Assigned so far include B0201
 (mismatched type, with the annotation to write), B0203 (nested optional), B0210 (structural
 `==`), B0223/B0224 (a throwing call without `try` / a `try` nothing catches), B0225 (a warning: a `??`
 the `try?` before it covers, which never falls back), B0231 (a
@@ -1525,7 +1549,8 @@ Formatting is idempotent and preserves comments.
 `fn` → `func` (a parameter a call in the file labels keeps its label, the others become `_ name`,
 and a positional argument to a labelled one gets the label), `pub` → `public` (and the file's
 types a `public` declaration names become `public`), `${x}` → `\(x)`, `match … =>` → `switch …:`,
-enum cases → `case`, struct fields → `let` / `var` (a field with a default), and
+enum cases → `case`, `type X = T` → `typealias X = T`, struct fields → `let` / `var` (a field with
+a default), and
 `view X(p: T) { @state s = v; body { … } }` → `struct X: View { let p: T; @State private var s = v;
 var body: some View { … } }` (`@env` → `@Environment(…)`, `equal(a, b)` → `static func ==`). What
 2.0 cannot say mechanically stays 0.x, with a note: a view with `..Props`, an `effect`, an `@ref`,

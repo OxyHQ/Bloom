@@ -4,7 +4,7 @@
 //! bloom new <name> [--template app|module]
 //! bloom init --adopt
 //! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
-//! bloom fmt [--check] [--jobs N] [paths…]
+//! bloom fmt [--check] [--fix] [--jobs N] [paths…]
 //! bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
 //! bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
 //! bloom test [filter]
@@ -48,7 +48,7 @@ const USAGE: &str = "usage:
   bloom new <name> [--template app|module]
   bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
-  bloom fmt [--check] [--jobs N] [paths…]
+  bloom fmt [--check] [--fix] [--jobs N] [paths…]
   bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom test [filter]
@@ -66,6 +66,8 @@ struct Args {
     out: Option<PathBuf>,
     jobs: Option<usize>,
     check: bool,
+    /// `fmt --fix`: apply the fix-its of deprecations first.
+    fix: bool,
     no_cache: bool,
     dev: bool,
     release: bool,
@@ -99,6 +101,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = raw.next() {
         match arg.as_str() {
             "--check" => args.check = true,
+            "--fix" => args.fix = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
             "--release" => args.release = true,
@@ -190,9 +193,11 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => build::check(&args.paths, jobs, args.allow_ts_imports),
         },
         "fmt" => match project::find(&args.paths)? {
-            Some(package) if args.paths.is_empty() => build::fmt(&package.source_dirs(), args.check, jobs),
+            Some(package) if args.paths.is_empty() => {
+                build::fmt(&package.source_dirs(), args.check, args.fix, jobs)
+            }
             _ if args.paths.is_empty() => Err("fmt takes paths outside a package".into()),
-            _ => build::fmt(&args.paths, args.check, jobs),
+            _ => build::fmt(&args.paths, args.check, args.fix, jobs),
         },
         "build" => match (args.paths.as_slice(), &args.out) {
             // `bloomc build <dir> --out <dir>`: the 0.x file build.

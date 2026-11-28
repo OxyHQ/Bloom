@@ -237,6 +237,13 @@ enum Hidden {
 /// Rewrites `file`'s module imports (see the module docs) and checks its
 /// string imports. Without a package above `filename`, does nothing.
 pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
+    let out = prepare_imports(file, source, filename, options);
+    // Its names against the nested types it can now see (`Locale.HourCycle`).
+    crate::nested::qualify(file);
+    out
+}
+
+fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
     let mut out = Resolution { diagnostics: crate::externs::lower(file), ..Resolution::default() };
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
     derived.extend(crate::model::query_names(file));
@@ -572,6 +579,28 @@ fn import_uses(
             && let Some(span) = members.get(member)
         {
             uses.push((name.clone(), *span));
+        }
+    }
+    // A nested type (`Locale.HourCycle`), where its parent is used and its own name is written
+    // (`Locale.HourCycle`, or `HourCycle` alone in an `extension Locale`), parents first.
+    for _ in 0..4 {
+        let used: BTreeSet<String> = uses.iter().map(|(n, _)| n.clone()).collect();
+        let mut added = false;
+        for name in offered.keys() {
+            if used.contains(name) || own.contains(name) || name.contains('$') {
+                continue;
+            }
+            let Some((parent, short)) = name.rsplit_once('.') else { continue };
+            if !(used.contains(parent) || own.contains(parent)) {
+                continue;
+            }
+            if let Some(span) = members.get(short).or_else(|| called.get(short)) {
+                uses.push((name.clone(), *span));
+                added = true;
+            }
+        }
+        if !added {
+            break;
         }
     }
     // A generic call's codec witness names a type's codec the source never writes

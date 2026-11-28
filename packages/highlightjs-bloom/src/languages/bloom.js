@@ -71,6 +71,7 @@ export default function bloom(hljs) {
       'throws',
       'try',
       'type',
+      'typealias',
       'var',
       'view',
       'where',
@@ -157,8 +158,8 @@ export default function bloom(hljs) {
 
   const DECLARATIONS = [
     {
-      // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `type Tab`.
-      match: [/\b(?:struct|enum|class|actor|protocol|extension|type)/, /\s+/, TYPE_NAME],
+      // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `typealias Tab`.
+      match: [/\b(?:struct|enum|class|actor|protocol|extension|typealias|type)/, /\s+/, TYPE_NAME],
       scope: { 1: 'keyword', 3: 'title.class' },
     },
     {

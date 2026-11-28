@@ -25,16 +25,16 @@ extern module "./runtime" {
 }
 
 /// A cancellation signal: `Task.signal` in `.task { }`, or a `Task`'s own.
-public type TaskSignal = Foreign<"AbortSignal">
+public typealias TaskSignal = Foreign<"AbortSignal">
 
 /// The runtime's handle of a started task.
-public type TaskHandle<T> = Foreign<"any">
+public typealias TaskHandle<T> = Foreign<"any">
 
 /// A value not yet there.
-public type Pending<T> = Foreign<"Promise<any>">
+public typealias Pending<T> = Foreign<"Promise<any>">
 
 /// The runtime's broadcast channel.
-public type Channel<T> = Foreign<"any">
+public typealias Channel<T> = Foreign<"any">
 
 /// Waits `duration`; throws a cancellation when `cancellation` fires first.
 public func sleep(for duration: Duration, cancellation: TaskSignal? = none) async throws {

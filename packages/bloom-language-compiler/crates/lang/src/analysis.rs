@@ -846,6 +846,7 @@ fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
                 }
             }
             TypeMemberKind::Let(l) => walk_let(l, f),
+            TypeMemberKind::Type(item) => walk_item(item, f),
         }
     }
 }

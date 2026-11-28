@@ -1,6 +1,6 @@
 // String-literal unions are closed and matched exhaustively.
 
-type Tone = "calm" | "loud"
+typealias Tone = "calm" | "loud"
 
 fn volume(tone: Tone) -> Int {
   match tone {

@@ -21,24 +21,28 @@ extern module "./runtime" {
 }
 
 /// A language and region (`en`, `es-ES`, `pt-BR`), as BCP 47 writes it, and the clock its times
-/// are written in: the language's own (`none`), or an `HourCycle`.
+/// are written in: the language's own (`none`), or a `Locale.HourCycle`.
 public struct Locale: Equatable {
   public let identifier: String
   public let hourCycle: HourCycle? = none
+
+  /// The hours of a clock (Swift's `Locale.HourCycle`; Intl's `hourCycle`): `.oneToTwelve` is
+  /// "6:30 PM" in every language, `.zeroToTwentyThree` "18:30".
+  public enum HourCycle {
+    /// 0 to 11, with the AM/PM (Intl's `h11`).
+    case zeroToEleven
+    /// 1 to 12, with the AM/PM (Intl's `h12`).
+    case oneToTwelve
+    /// 0 to 23 (Intl's `h23`).
+    case zeroToTwentyThree
+    /// 1 to 24 (Intl's `h24`).
+    case oneToTwentyFour
+  }
 }
 
-/// The hours of a clock (Swift's `Locale.HourCycle`; Intl's `hourCycle`): `.oneToTwelve` is
-/// "6:30 PM" in every language, `.zeroToTwentyThree` "18:30".
-public enum HourCycle {
-  /// 0 to 11, with the AM/PM (Intl's `h11`).
-  case zeroToEleven
-  /// 1 to 12, with the AM/PM (Intl's `h12`).
-  case oneToTwelve
-  /// 0 to 23 (Intl's `h23`).
-  case zeroToTwentyThree
-  /// 1 to 24 (Intl's `h24`).
-  case oneToTwentyFour
-}
+/// The name `Locale.HourCycle` had before types nested.
+@available(*, deprecated, renamed: "Locale.HourCycle")
+public typealias HourCycle = Locale.HourCycle
 
 extension Locale {
   /// The locale strings are shown in: the one set with `Locale.prefer`, else the device's.

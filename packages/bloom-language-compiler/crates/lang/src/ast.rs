@@ -281,6 +281,10 @@ pub enum TypeMemberKind {
     Func(FnDecl),
     /// `let { t } = useTranslation()`: a destructuring constant, per render (a view's).
     Let(LetStmt),
+    /// `enum HourCycle { … }` inside `struct Locale` (Swift's nested type): a struct, enum, class,
+    /// protocol or `typealias` named `Locale.HourCycle` outside it. Hoisted before checking
+    /// (`crate::extensions::lower`) to a top-level item of that name.
+    Type(Box<Item>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -321,6 +325,8 @@ pub struct Payload {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AliasDecl {
+    /// Written `typealias` (Swift's); `false` for 0.x's `type`, deprecated (B0951).
+    pub typealias: bool,
     pub name: Ident,
     pub generics: Vec<Ident>,
     pub ty: TypeExpr,

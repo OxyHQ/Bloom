@@ -275,7 +275,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 span: member.span,
             })
         }
-        TypeMemberKind::Stored { .. } | TypeMemberKind::Let(_) => return,
+        TypeMemberKind::Stored { .. } | TypeMemberKind::Let(_) | TypeMemberKind::Type(_) => return,
     };
     let _ = owner.name;
     out.push(Item { visibility, modifiers, kind, span: member.span });
@@ -544,9 +544,12 @@ fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 
 /// Lowers `file`'s extensions, and the members of its structs, enums and classes, in place;
 /// then names each overload by its labels ([`overloads`]).
-pub fn lower(file: &mut File) {
+/// Its nested types are hoisted first (`crate::nested`): their errors are what it returns.
+pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
+    let diagnostics = crate::nested::hoist(file);
     lower_members(file);
     overloads(file);
+    diagnostics
 }
 
 /// The marker between an overloaded function's name and its labels (`describe$0$count`). No
