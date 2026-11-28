@@ -1410,6 +1410,12 @@ inherit as in the embedded language.
 
 ## 8. Effects, tasks and concurrency
 
+**`await` covers what follows it** (Swift's). At an expression's start, `await` covers the operators
+to its right: `await one() + two() * 3` awaits both calls, each where it is (`(await one()) +
+((await two()) * 3)`). To the right of an operator it covers its operand only (`1 + (await two())`).
+An `await` covering no async call is B0215. A TS promise is still awaited one by one, as each gives
+a `Result`.
+
 **Sync throws.** `catching { … }` runs its block and gives `Result<T, Error>`: the last line's
 value is `.ok`, and what TS code in it throws synchronously (`URL(link)`, `JSON.parse(s)`) is
 `.err`. It is emitted as an inline `try`/`catch`, with no helper; the block cannot `return`, and

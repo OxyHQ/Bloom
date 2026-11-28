@@ -3276,7 +3276,12 @@ impl<'a> Emitter<'a> {
         }
         let result = self.result_position;
         self.result_position = result && matches!(expr.kind, ExprKind::Paren(_) | ExprKind::Ternary(..));
-        out.f(self.expr_inner(expr));
+        // `await a() + b()`: each async call the `await` covers is awaited where it is.
+        if self.ck.implicit_awaits.contains(&expr.id) {
+            out.f(self.expr_inner(expr).wrap("(await ", ")"));
+        } else {
+            out.f(self.expr_inner(expr));
+        }
         self.result_position = result;
         // An owned `var`'s read that escapes, or the shared value one is set from: a copy, so a
         // write in place is never seen through another name (`crate::cow`).
@@ -3689,6 +3694,8 @@ impl<'a> Emitter<'a> {
                 };
                 Frag::join(items, ", ").wrap("(await Promise.all([", "]))")
             }
+            // `await a() + b()`: the operand, its calls awaited each (`implicit_awaits`).
+            ExprKind::Await(inner) if self.ck.covering_awaits.contains(&expr.id) => self.expr(inner),
             ExprKind::Await(inner) => match self.ck.awaits.get(&expr.id) {
                 // A `Result` that escapes (bound, passed, returned): built in place.
                 Some(AwaitRes::Ts) => {

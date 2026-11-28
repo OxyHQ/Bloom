@@ -36,6 +36,9 @@ struct Parser<'s, 'i> {
     sub_comments: Vec<Comment>,
     /// Per closure being read, how many `$0`, `$1`… shorthand parameters it uses.
     shorthand: Vec<u32>,
+    /// The operand being read starts an expression (no operator to its left): there `await`
+    /// covers the operators to its right too, Swift's `await a() + b()`.
+    leading: bool,
     /// The 0.x forms 2.0 retires, each with where it first appears and how often.
     deprecated: Vec<(Deprecated, Span, u32)>,
     /// Reading an attribute's arguments: `*` is one (`@available(*, deprecated)`).
@@ -168,6 +171,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             panicking: false,
             sub_comments: Vec::new(),
             shorthand: Vec::new(),
+            leading: false,
             deprecated: Vec::new(),
             in_attribute: false,
             in_extern: false,
@@ -3070,7 +3074,14 @@ impl<'s, 'i> Parser<'s, 'i> {
     }
 
     fn binary(&mut self, min: u8, ctx: Ctx) -> Expr {
-        let mut lhs = self.unary(ctx);
+        let outer = std::mem::replace(&mut self.leading, min == 0);
+        let lhs = self.unary(ctx);
+        self.leading = outer;
+        self.binary_from(lhs, min, ctx)
+    }
+
+    /// The operators after `lhs` whose precedence is at least `min`, and their operands.
+    fn binary_from(&mut self, mut lhs: Expr, min: u8, ctx: Ctx) -> Expr {
         loop {
             // `x is T`, at the comparisons' level.
             if min <= BinaryOp::Eq.precedence() && matches!(self.tok(), Tok::Ident(word) if word == "is") {
@@ -3193,6 +3204,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.expr_node(ExprKind::Throwing(kind, Box::new(operand)), span)
             }
             Tok::Kw(Kw::Await) => {
+                let leading = std::mem::replace(&mut self.leading, false);
                 self.bump();
                 let primary = self.primary(ctx);
                 let operand = self.postfix_loop(primary, ctx, Some(start));
@@ -3200,6 +3212,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     // `await f()?` is `(await f())?`: the await was applied inside the chain.
                     return operand;
                 }
+                // `await a() + b()` (Swift's): at an expression's start, `await` covers the
+                // operators to its right, each async call among them awaited.
+                let operand = if leading && self.binary_op2().is_some() {
+                    self.binary_from(operand, 0, ctx)
+                } else {
+                    operand
+                };
                 let span = start.to(operand.span);
                 self.expr_node(ExprKind::Await(Box::new(operand)), span)
             }

@@ -383,6 +383,11 @@ pub struct CheckResult {
     /// fn's span).
     pub fn_rets: HashMap<Span, Ty>,
     pub awaits: HashMap<ExprId, AwaitRes>,
+    /// A Bloom async call under an `await` that covers more than it (Swift's `await a() + b()`):
+    /// awaited where it is.
+    pub implicit_awaits: HashSet<ExprId>,
+    /// An `await` that covers such calls (its own operand is no promise): its operand as it is.
+    pub covering_awaits: HashSet<ExprId>,
     /// `await (a, b)` of `async let`s: every one awaited together (`Promise.all`).
     pub await_all: HashSet<ExprId>,
     /// The `async let` locals (each holds its call's promise).
@@ -759,6 +764,8 @@ pub struct Checker<'o> {
     /// Generic calls whose witnesses are found once their type arguments are known: the
     /// call, its type arguments, its constraints, where, and the bounds in scope there.
     pending_witnesses: Vec<PendingWitnesses>,
+    /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
+    covering: u32,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
     /// index and protocol, by its def. A type naming it with arguments is checked against them.
     type_bounds: HashMap<DefId, Vec<(usize, String)>>,
@@ -886,6 +893,7 @@ impl<'o> Checker<'o> {
             env_values: HashMap::default(),
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
+            covering: 0,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
             expected: None,
@@ -5813,6 +5821,14 @@ impl<'o> Checker<'o> {
             recorded.push((expr.span, expected.clone()));
         }
         let mut ty = self.infer(expr, expected);
+        // `await a() + b()`: each Bloom async call the `await` covers is awaited where it is.
+        if self.covering > 0
+            && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_))
+            && let Ty::Async(inner) = self.resolve(&ty)
+        {
+            self.out.implicit_awaits.insert(expr.id);
+            ty = *inner;
+        }
         // A function value that does not await, where a Bloom `async` one is expected
         // (`let load: () async -> Int = count`): the emitter wraps it in an `async` function.
         if !matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Paren(_))
@@ -8026,6 +8042,39 @@ impl<'o> Checker<'o> {
     }
 
     fn await_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
+        // `await a() + b()`: an operand that is no call of its own covers the calls in it.
+        let mut core = inner;
+        while let ExprKind::Paren(e) = &core.kind {
+            core = e;
+        }
+        if matches!(core.kind, ExprKind::Binary(..)) {
+            let frame = self.frames.last_mut().expect("a frame");
+            if frame.closure {
+                frame.is_async = true;
+            } else if !frame.is_async {
+                self.report(
+                    Diagnostic::error("B0215", expr.span, "`await` is only allowed in an async function")
+                        .label("this function is not async")
+                        .help("mark the function `async fn`, or await in a closure (`.onPress { await … }`)")
+                        .spec("8-effects-tasks-and-concurrency"),
+                );
+            }
+            let before = self.out.implicit_awaits.len();
+            self.covering += 1;
+            let ty = self.expr(inner, None);
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+            self.report(
+                Diagnostic::error("B0215", inner.span, "`await` waits for an async call, and this has none")
+                    .label("nothing to wait for")
+                    .help("remove `await`")
+                    .spec("8-effects-tasks-and-concurrency"),
+            );
+            return ty;
+        }
         if let Some(ty) = self.await_pending(expr, inner) {
             let frame = self.frames.last_mut().expect("a frame");
             if frame.closure {
