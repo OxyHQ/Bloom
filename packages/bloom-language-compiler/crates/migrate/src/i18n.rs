@@ -93,13 +93,14 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
         for (name, value) in fields {
             match name {
                 // Kept as TS wrote it (a test's i18next mock shows it); i18next's `{{name}}` is `{name}`.
-                "defaultValue" => {
-                    if let ExprKind::Str { .. } = &value.kind
-                        && default_value_supported()
-                    {
-                        default = Some(slice(value.span).replace("{{", "{").replace("}}", "}"));
-                    }
+                "defaultValue" if default_value_supported() => {
+                    default = Some(match &value.kind {
+                        ExprKind::Str { .. } => slice(value.span).replace("{{", "{").replace("}}", "}"),
+                        // A computed default (`REASON_DEFAULTS[reason] ?? reason`), as it is.
+                        _ => slice(value.span).to_string(),
+                    });
                 }
+                "defaultValue" => {}
                 "count" => out.push_str(&format!(", count: {}", slice(value.span))),
                 _ => args.push(format!("\"{name}\": \"\\({})\"", slice(value.span))),
             }
