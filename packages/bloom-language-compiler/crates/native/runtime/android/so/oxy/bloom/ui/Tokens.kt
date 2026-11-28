@@ -93,6 +93,52 @@ fun BloomThemeProvider(
 
 
 /**
+ * An island's theme from Bloom's colour engine (ADR 0003): the preset's palette derived on the
+ * device from its seed (`EngineThemes`), the host's colours only for what a palette does not hold
+ * (an avatar's tints, `backing`). A preset with hand-authored tokens has no seed and keeps the
+ * host's colours. `ThemeProof` holds the derived palette equal to React Native's on the device.
+ */
+@Composable
+fun BloomEngineThemeProvider(
+  preset: String = DEFAULT_PRESET,
+  dark: Boolean = isSystemInDarkTheme(),
+  hostColors: Map<String, Long>? = null,
+  content: @Composable () -> Unit,
+) {
+  val engine = remember(preset, dark) { EngineThemes.palette(preset, dark) }
+  if (engine == null) {
+    BloomThemeProvider(preset = preset, dark = dark, colors = hostColors, content = content)
+    return
+  }
+  val colors = remember(engine, hostColors) {
+    val extras = hostColors?.filterKeys { it !in BloomPalette.FIELDS }.orEmpty()
+    engine + extras
+  }
+  BloomThemeProvider(preset = preset, dark = dark, colors = colors, content = content)
+}
+
+/** Each preset's palette as Bloom's colour engine derives it on the device, solved once. */
+object EngineThemes {
+  private val solved = HashMap<String, Map<String, Long>>()
+
+  /** The palette of `preset` in a scheme, by field name; none for a preset with no seed. */
+  fun palette(preset: String, dark: Boolean): Map<String, Long>? {
+    val key = "$preset/$dark"
+    synchronized(solved) { solved[key]?.let { return it } }
+    val seed = BloomPresets.seed(preset) ?: return null
+    val variant = SchemeVariant.entries.firstOrNull { it.name == seed.variant }
+    val colors = seedPaletteColors(seed.hex, dark, seed.secondary, seed.tertiary, variant)
+    synchronized(solved) { solved[key] = colors }
+    return colors
+  }
+
+  /** Solves `preset` off the main thread, so a composition finds it ready. */
+  fun warm(preset: String, dark: Boolean) {
+    Thread({ palette(preset, dark) }, "bloom-engine-theme").start()
+  }
+}
+
+/**
  * A seed's palette colours by field name (`--primary-foreground` → `primaryForeground`), from the
  * colour engine's `seedTokens` (`packages/bloom-theme-engine`, `SeedTheme.bloom`).
  */
