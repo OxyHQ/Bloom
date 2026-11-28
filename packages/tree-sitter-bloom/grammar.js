@@ -878,10 +878,10 @@ export default grammar({
             field(
               'condition',
               choice(
-              $._head_expression,
-              alias($._head_optional_binding, $.optional_binding),
-              $.case_condition,
-            ),
+                $._head_expression,
+                alias($._head_optional_binding, $.optional_binding),
+                $.case_condition,
+              ),
             ),
           ),
           field('consequence', $.block),
