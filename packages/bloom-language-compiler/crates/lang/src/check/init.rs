@@ -99,7 +99,7 @@ impl Flow {
                 let _ = self.block(&g.otherwise.stmts, set.clone());
             }
             StmtKind::While(w) => {
-                self.reads(&w.cond, set);
+                self.cond(&w.cond, set);
                 let _ = self.block(&w.body.stmts, set.clone());
             }
             StmtKind::For(f) => {

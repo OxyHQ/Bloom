@@ -1,0 +1,7 @@
+export interface Queue {
+  items: readonly number[];
+}
+export declare const Queue: new () => Queue;
+export declare function Queue$$init(items: readonly number[]): Queue;
+export declare function Queue$next(self: Queue): number | undefined;
+export declare function drain(queue: Queue): number;

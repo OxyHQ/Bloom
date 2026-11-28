@@ -3876,11 +3876,14 @@ impl<'o> Checker<'o> {
                 }
             }
             StmtKind::While(w) => {
-                self.expr(&w.cond, Some(&Ty::Bool));
+                // `while let x = next()`: what it binds is the loop's.
+                self.push();
+                self.cond(&w.cond);
                 self.breakables
                     .push((self.frames.len(), Breakable::Loop(w.label.as_ref().map(|l| l.name.clone()))));
                 self.block(&w.body, Some(&Ty::Unit));
                 self.breakables.pop();
+                self.pop();
             }
             StmtKind::For(f) => {
                 let elem = self.iterable(&f.iter);
@@ -9677,7 +9680,7 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
             StmtKind::Defer(block) => walk_stmts(&block.stmts, f),
             StmtKind::While(w) => {
-                walk_names(&w.cond, f);
+                w.cond.exprs().for_each(|e| walk_names(e, f));
                 walk_stmts(&w.body.stmts, f);
             }
             StmtKind::Guard(g) => {

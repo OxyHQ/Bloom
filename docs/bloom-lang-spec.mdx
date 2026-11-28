@@ -138,7 +138,7 @@ let_stmt      = "let" pattern [ ":" type ] "=" expr ;
 var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
-while         = "while" expr_no_trailing block ;
+while         = "while" conds block ;             (* `while let x = next()` *)
 for           = "for" pattern "in" expr_no_trailing block ;
 
 type          = base_type [ "?" ] ;
@@ -961,7 +961,8 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   whose last statement is one, or a `do`/`catch` whose body and catches each end with one, needs
   no value after it. It compiles to `if (!(cond)) { … }`.
 - A condition is a list, as in Swift: `if let user = user, let name = user.name, user.age > 2 {
-  … }`, and the same in `else if` and `guard … , … else`. Each clause holds in turn. What one
+  … }`, and the same in `else if`, `guard … , … else` and `while` (`while let item = queue.next(),
+  item < 10 { … }`, tested at the top of each turn). Each clause holds in turn. What one
   binds or narrows is in scope for the clauses after it and for the block (for `guard`, after
   it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&`
   chain, and a value read more than once is a temp set inside it (`($t1 = lookup(id)) != null`).

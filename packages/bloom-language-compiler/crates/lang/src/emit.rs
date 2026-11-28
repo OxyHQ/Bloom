@@ -1986,10 +1986,22 @@ impl<'a> Emitter<'a> {
                 None => self.push_stmt(Frag::at(stmt.span, "return;")),
             },
             StmtKind::While(w) => {
-                let cond = self.expr(&w.cond);
+                self.bufs.push(Vec::new());
+                let cond = self.condition(&w.cond);
+                let before = self.bufs.pop().expect("the condition");
                 let body = self.block_body(&w.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(w.label.as_ref()));
-                line.s("while (").f(cond).s(") ").f(body);
+                if before.is_empty() && matches!(w.cond, Cond::Expr(_)) {
+                    line.s("while (").f(cond).s(") ").f(body);
+                } else {
+                    // `while let x = next()`: the condition, with what it computes first, at the
+                    // top of each turn.
+                    line.s("while (true) {\n");
+                    for l in before {
+                        line.f(l).s("\n");
+                    }
+                    line.s("if (!(").f(cond).s(")) break;\n").f(body).s("\n}");
+                }
                 self.push_stmt(line);
             }
             // `for i in a..<b`: a counting loop, no array.
@@ -6529,7 +6541,7 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
         StmtKind::Var(v) => visit(&v.value),
         StmtKind::Assign(a) => visit(&a.value),
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => visit(e),
-        StmtKind::While(w) => visit(&w.cond),
+        StmtKind::While(w) => w.cond.exprs().for_each(&mut visit),
         StmtKind::For(f) => visit(&f.iter),
         StmtKind::Guard(g) => {
             for clause in g.cond.clauses() {
@@ -6653,7 +6665,7 @@ impl<'a> Emitter<'a> {
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
             StmtKind::Defer(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::While(w) => {
-                self.collect(&w.cond, out);
+                w.cond.exprs().for_each(|e| self.collect(e, out));
                 w.body.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
             StmtKind::For(f) => {

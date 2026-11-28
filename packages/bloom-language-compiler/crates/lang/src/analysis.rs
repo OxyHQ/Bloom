@@ -909,7 +909,16 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
         }
         StmtKind::Defer(b) => walk_block(b, f),
         StmtKind::While(w) => {
-            walk_expr(&w.cond, f);
+            for clause in w.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
+                }
+            }
             walk_block(&w.body, f);
         }
         StmtKind::For(fs) => {
