@@ -1,0 +1,7 @@
+// Swift's key paths on the JVM: the emit fixture key_paths.bloom's functions (without its view),
+// run by tests/jvm/KeyPathsConformance.kt.
+let package = Package(
+  name: "KeyPathsJvm",
+  platforms: [.android(26)],
+  targets: [.module("KeyPaths")]
+)
