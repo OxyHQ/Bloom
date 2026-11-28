@@ -268,12 +268,18 @@ pub fn write_library(build: &Path, package: &Package) -> Result<Option<autolink:
         .arg("--out")
         .arg(&kotlin)
         .output()
-        .map_err(|e| {
-            format!(
-                "the native backend ({}) is needed for the islands {}: {e}; set BLOOM_NATIVE to it",
+        .map_err(|e| match std::env::var_os("BLOOM_NATIVE") {
+            Some(_) => format!(
+                "the native backend BLOOM_NATIVE names ({}) could not run for the islands {}: {e}",
                 bin.display(),
                 islands.join(", ")
-            )
+            ),
+            // Not beside bloomc, and the PATH lookup failed (whatever its error): say what is missing.
+            None => format!(
+                "the islands {} need the native backend, bloom-native, which was not found beside bloomc or on PATH \
+                 (this release does not ship it yet): set BLOOM_NATIVE to a bloom-native binary",
+                islands.join(", ")
+            ),
         })?;
     if !output.status.success() {
         return Err(format!(

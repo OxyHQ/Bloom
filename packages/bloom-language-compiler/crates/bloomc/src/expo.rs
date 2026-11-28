@@ -291,7 +291,7 @@ pub(crate) fn shown_rel(package: &Package, path: &Path) -> String {
     path.strip_prefix(&package.root).unwrap_or(path).display().to_string()
 }
 
-/// The app target's root view: a `public view App` in the app target's files.
+/// The app target's root view: a `public struct App: View` (or 0.x `public view App`) in the app target's files.
 pub(crate) fn entry(package: &Package) -> Result<(PathBuf, String), String> {
     let app = package
         .targets_of(|k| matches!(k, TargetKind::App))
@@ -309,7 +309,9 @@ pub(crate) fn entry(package: &Package) -> Result<(PathBuf, String), String> {
             }
         }
     }
-    Err(format!("the app target `{name}` has no root view: declare `public view App` in Sources/{name}/"))
+    Err(format!(
+        "the app target `{name}` has no root view: declare `public struct App: View` in Sources/{name}/"
+    ))
 }
 
 /// Writes `.bloom/build/`: everything the platform tools read (Expo's, for the web, tests
