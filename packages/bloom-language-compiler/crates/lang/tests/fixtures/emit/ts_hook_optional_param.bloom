@@ -6,5 +6,5 @@ public struct Tile: View {
   let onPress: (() -> Unit)? = none
   let { press } = useOptionalPress(onPress)
 
-  var body: some View { Text(press ? "link" : "inert") }
+  var body: some View { Button(Text(press != none ? "link" : "inert")).onPress(press ?? {}) }
 }

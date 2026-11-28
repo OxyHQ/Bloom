@@ -1,8 +1,10 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Text, view } from "@oxy.so/bloom-language";
+import { Button, Text, view } from "@oxy.so/bloom-language";
 import { useOptionalPress } from "@/hooks/optional-press";
 
+const $fn0 = () => {
+};
 export const Tile = view(function Tile() {
 "use no memo";
 const $ = $c(2);
@@ -10,7 +12,7 @@ const onPress: (() => void) | undefined = undefined;
 const { press } = useOptionalPress(onPress);
 let $t0;
 if ($[0] !== press) {
-$t0 = Text((press satisfies boolean) ? "link" : "inert");
+$t0 = Button(Text((press != null) ? "link" : "inert")).onPress(press ?? ($fn0));
 $[0] = press;
 $[1] = $t0;
 } else {
