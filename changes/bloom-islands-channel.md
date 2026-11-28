@@ -19,3 +19,11 @@ section: Added
   (`:oxy.so-bloom-lens-engine`) instead of the engine's sources the native backend writes, so the
   engine is in the app once. A bloom-lens older than its engine project is an error that says to
   update it.
+- A keyed island no host shows (its screen popped, or under the one pushed over it) is parked;
+  past four parked, the longest parked gives up its composition and keeps its props, so a host
+  attached later composes it again. A screen's island per key (`post:<id>`) no longer keeps every
+  composition it drew.
+- `BloomIslands.prepare(key, island)` composes a keyed island ahead of its host (a screen about
+  to be pushed), in an invisible layer of the activity's window, so the host that attaches next
+  draws it at once, laid out. At most two are prepared (the oldest is released), and one no host
+  adopts within five seconds is released; its props stay. iOS has it as a no-op for now.
