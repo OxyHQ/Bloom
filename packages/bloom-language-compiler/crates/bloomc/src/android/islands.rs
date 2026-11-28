@@ -174,6 +174,10 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
     BloomIslands.slot(key).props = json
   }
 
+  override fun prepare(key: String, island: String) {
+    BloomIslands.prepare(key, island)
+  }
+
   override fun setTheme(key: String, preset: String?, scheme: String?, colors: String?) {
     val slot = BloomIslands.slot(key)
     slot.themePreset = preset
@@ -228,10 +232,68 @@ object BloomIslands {
     parked.remove(slot)
   }
 
+  /** How many keyed islands are composed ahead of their host at once, and for how long. */
+  const val PREPARED = 2
+  const val PREPARED_FOR_MS = 5000L
+  /** The keyed islands composed ahead and not adopted yet, the oldest first (main thread only). */
+  private val prepared = LinkedHashSet<IslandSlot>()
+  /** Where they compose: an invisible layer over the activity's content, the window's size. */
+  private var stage: WeakReference<FrameLayout>? = null
+  private val main = Handler(Looper.getMainLooper())
+
+  /**
+   * `prepare(key, island)`: composes the key's island ahead of its host (a screen about to be
+   * pushed), in an invisible layer of the activity's window, so the host that attaches next
+   * draws it at once, laid out. Bounded: [PREPARED] at a time (the oldest is released), and one
+   * no host adopts within [PREPARED_FOR_MS] is released (its props kept).
+   */
+  internal fun prepare(key: String, island: String) {
+    val slot = slot(key)
+    main.post {
+      if (slot.island != island) slot.island = island
+      if (slot.shown()) return@post
+      val layer = stageOf(context?.get()?.currentActivity ?: return@post) ?: return@post
+      slot.composeIn(layer)
+      prepared.remove(slot)
+      prepared.add(slot)
+      while (prepared.size > PREPARED) {
+        val oldest = prepared.first()
+        prepared.remove(oldest)
+        oldest.unprepare()
+      }
+      main.postDelayed({ if (prepared.remove(slot)) slot.unprepare() }, PREPARED_FOR_MS)
+    }
+  }
+
+  /** [slot]'s host attached: it is no longer waiting for one. */
+  internal fun adopted(slot: IslandSlot) {
+    prepared.remove(slot)
+  }
+
+  private fun stageOf(activity: android.app.Activity): FrameLayout? {
+    stage?.get()?.takeIf { it.isAttachedToWindow && it.context === activity }?.let { return it }
+    val decor = activity.window?.decorView as? ViewGroup ?: return null
+    val layer =
+      FrameLayout(activity).apply {
+        visibility = View.INVISIBLE
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        isClickable = false
+        isFocusable = false
+      }
+    decor.addView(layer, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+    stage = WeakReference(layer)
+    return layer
+  }
+
   /** The React instance went away (a reload): every keyed composition is disposed. */
   internal fun reset() {
     val gone = synchronized(slots) { slots.values.toList().also { slots.clear() } }
-    Handler(Looper.getMainLooper()).post { parked.clear() }
+    Handler(Looper.getMainLooper()).post {
+      parked.clear()
+      prepared.clear()
+      stage?.get()?.let { (it.parent as? ViewGroup)?.removeView(it) }
+      stage = null
+    }
     Handler(Looper.getMainLooper()).post { gone.forEach { it.dispose() } }
   }
 
@@ -288,7 +350,10 @@ class IslandSlot(val key: String?) {
   fun attach(host: BloomIslandView) {
     hosts.remove(host)
     hosts.add(host)
-    if (key != null) BloomIslands.unpark(this)
+    if (key != null) {
+      BloomIslands.unpark(this)
+      BloomIslands.adopted(this)
+    }
     val compose =
       view
         ?: ComposeView(host.context).also {
@@ -314,6 +379,29 @@ class IslandSlot(val key: String?) {
       val next = hosts.lastOrNull { it.isAttachedToWindow }
       if (next != null) next.adopt(compose) else BloomIslands.park(this)
     }
+  }
+
+  /** A host shows this island. */
+  internal fun shown(): Boolean = hosts.any { it.isAttachedToWindow }
+
+  /** Composed ahead in [layer] (`prepare`), until a host adopts it. */
+  internal fun composeIn(layer: FrameLayout) {
+    val compose =
+      view
+        ?: ComposeView(layer.context).also {
+          it.setViewCompositionStrategy(KeepComposition)
+          it.setContent { Content() }
+          view = it
+        }
+    if (compose.parent !== layer) {
+      (compose.parent as? ViewGroup)?.removeView(compose)
+      layer.addView(compose, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+    }
+  }
+
+  /** Prepared and never adopted: its composition goes, its props stay. */
+  internal fun unprepare() {
+    if (!shown()) release()
   }
 
   /**
@@ -518,6 +606,7 @@ import { TurboModuleRegistry } from 'react-native';
 
 export interface Spec extends TurboModule {
   setProps(key: string, json: string): void;
+  prepare(key: string, island: string): void;
   setTheme(key: string, preset: string | null, scheme: string | null, colors: string | null): void;
 }
 
@@ -741,6 +830,12 @@ mod tests {
             "{text}"
         );
         assert!(MODULE_SPEC.contains("setProps(key: string, json: string): void;"), "{MODULE_SPEC}");
+        // `prepare`: composed ahead of the host, bounded in number and in time.
+        assert!(MODULE_SPEC.contains("prepare(key: string, island: string): void;"), "{MODULE_SPEC}");
+        assert!(text.contains("override fun prepare(key: String, island: String)"), "{text}");
+        assert!(text.contains("const val PREPARED = 2"), "{text}");
+        assert!(text.contains("const val PREPARED_FOR_MS = 5000L"), "{text}");
+        assert!(text.contains("BloomIslands.adopted(this)"), "{text}");
         assert!(MODULE_SPEC.contains("TurboModuleRegistry.get<Spec>('BloomIslands')"), "{MODULE_SPEC}");
         // The host: a key shares one composition, kept for the React instance, adopted by the host
         // attached last; its intents are device events.
@@ -759,7 +854,7 @@ mod tests {
         // released (its props kept, so a host attached later composes it again).
         assert!(text.contains("const val PARKED = 4"), "{text}");
         assert!(text.contains("oldest.release()"), "{text}");
-        assert!(text.contains("if (key != null) BloomIslands.unpark(this)"), "{text}");
+        assert!(text.contains("      BloomIslands.unpark(this)\n      BloomIslands.adopted(this)"), "{text}");
         assert!(text.contains("const val EVENT = \"BloomIslandEvent\""), "{text}");
         assert!(text.contains("target.emitDeviceEvent(EVENT, data)"), "{text}");
         assert!(!text.contains("__PACKAGE__"), "{text}");

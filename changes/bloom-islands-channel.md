@@ -23,3 +23,7 @@ section: Added
   past four parked, the longest parked gives up its composition and keeps its props, so a host
   attached later composes it again. A screen's island per key (`post:<id>`) no longer keeps every
   composition it drew.
+- `BloomIslands.prepare(key, island)` composes a keyed island ahead of its host (a screen about
+  to be pushed), in an invisible layer of the activity's window, so the host that attaches next
+  draws it at once, laid out. At most two are prepared (the oldest is released), and one no host
+  adopts within five seconds is released; its props stay. iOS has it as a no-op for now.
