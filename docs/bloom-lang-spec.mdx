@@ -380,9 +380,16 @@ expected) or `\Prefs.hideLikes`. The key path of a stored `var` is a `WritableKe
 Swift's subtype of `KeyPath<Prefs, Bool>`, which fits wherever a `KeyPath` is expected; a `let`'s
 (and a class's field's) is a `KeyPath`, which reads only. `p[keyPath: key]` reads the field, and
 `next[keyPath: key] = v` (or `+=`, as on any place) on a `var` or a `@State` writes a copy with it
-(value semantics) through a `WritableKeyPath`; through a `KeyPath` it is B0403. In TS a key path is its field's name, of the
-type `$KeyPath<Prefs, boolean>` (the keys whose value is a `boolean`): the read is `p[key]` and the
-write `next = { ...next, [key]: v }`.
+(value semantics) through a `WritableKeyPath`; through a `KeyPath` it is B0403. A key path may be
+nested, `\.author.name`, and read through optionals, `\.editor?.name` (a `KeyPath<Post, String?>`:
+a `none` on the way gives `none`; `.` through an optional or `?.` through a value is B0201). It
+writes when every segment is a struct's stored `var` (B0403 names the one that is not), and a write
+through a `none` changes nothing. Where a function is expected, a key path is one (Swift's SE-0249):
+`posts.map(\.author.name)` is `posts.map { $0.author.name }`. In TS a key path is its field's name,
+of the type `$KeyPath<Prefs, boolean>` (the keys whose value is a `boolean`, or a nested key path's
+names, `["author", "name"]`): a literal reads as its chain (`p.author?.name`), a key path value
+through `$keyPath(p, key)`, and a write is `$keyPathSet(next, key, v)`, a copy with each level it
+crosses rebuilt (`{ ...next, [key]: v }` for one literal field).
 
 **`@Transparent` structs** (Rust's `#[repr(transparent)]`, a Swift tagged type):
 

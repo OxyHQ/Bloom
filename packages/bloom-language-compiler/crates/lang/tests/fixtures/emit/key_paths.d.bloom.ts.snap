@@ -1,5 +1,5 @@
 import type { ComposedView } from "@oxy.so/bloom-language";
-type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S];
+type $KeyPath<S, V> = { [K in keyof S]-?: S[K] extends V ? K : never }[keyof S] | readonly string[];
 export interface Prefs {
   readonly hideLikes: boolean;
   readonly hideReplies: boolean;

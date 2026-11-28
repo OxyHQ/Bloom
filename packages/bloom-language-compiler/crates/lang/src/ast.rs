@@ -817,6 +817,8 @@ pub enum ExprKind {
     KeyPath {
         root: Option<Ident>,
         path: Vec<Ident>,
+        /// Each segment read through `?.` (`\.author?.name`: `[false, true]`), as long as `path`.
+        chained: Vec<bool>,
     },
     /// `Partial<Prefs>`, `Load<Int>`: a type applied, as a callee.
     TypeApply {
