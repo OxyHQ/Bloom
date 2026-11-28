@@ -357,6 +357,10 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     None
                 } else if source[..start].ends_with("await ") {
                     Some((start - "await ".len(), start - "await ".len(), "try ".to_string()))
+                } else if source[..start].ends_with("return ") {
+                    // A closure that returned TS's promise (`({ pageParam }) => f(pageParam)`)
+                    // returns its value from an async closure: the same promise to TS.
+                    Some((start, start, "try await ".to_string()))
                 } else {
                     Some((start, end, format!("task {{\ntry await {text}\n}}")))
                 }
