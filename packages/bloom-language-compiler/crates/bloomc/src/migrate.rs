@@ -916,10 +916,14 @@ fn mock_views(call: &str, views: &[String]) -> Option<String> {
           },
           { displayName: (c as { displayName?: string; name?: string }).displayName ?? (c as { name?: string }).name },
         );
-    return (props: object) => {
-      const { Embed } = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');
+    return (props?: object) => {
+      const { Embed, isNode, toElement } = jest.requireActual<typeof import('@oxy.so/bloom-language')>('@oxy.so/bloom-language');
       const { createElement } = jest.requireActual<typeof import('react')>('react');
-      return Embed(createElement(Drawn as never, props));
+      // A node handed in a prop (the view's children) is the element the TS component took.
+      const element = (v: unknown): unknown =>
+        isNode(v) ? toElement(v) : Array.isArray(v) ? v.map((x, i) => (isNode(x) ? toElement(x, i) : x)) : v;
+      const given = Object.fromEntries(Object.entries(props ?? {}).map(([k, v]) => [k, element(v)]));
+      return Embed(createElement(Drawn as never, given));
     };
   };
   return { ...mod, @FIELDS@ };
@@ -1000,13 +1004,70 @@ fn rewrite_bloom_importers(
                 rewritten
             })
             .collect();
+        let mut text = lines.concat();
+        if let Some(named) = required_defaults_by_name(&text, dir, root, migrated, stems) {
+            text = named;
+            changed = true;
+        }
         if changed {
-            std::fs::write(&file, lines.concat()).map_err(|e| format!("{}: {e}", file.display()))?;
+            std::fs::write(&file, text).map_err(|e| format!("{}: {e}", file.display()))?;
             let shown = file.strip_prefix(root).unwrap_or(&file).display().to_string();
             notes.push(format!("{shown}: imports the migrated default export(s) by name"));
         }
     }
     Ok(notes)
+}
+
+/// `require("./X").default` of a migrated module: 2.0 exports its default by name, so the
+/// read is `require("./X").Name` (a build-time gate's `__DEV__ ? require(…).default : none`).
+fn required_defaults_by_name(
+    source: &str,
+    dir: &Path,
+    root: &Path,
+    migrated: &[(PathBuf, Option<String>)],
+    stems: &[PathBuf],
+) -> Option<String> {
+    let mut out = String::with_capacity(source.len());
+    let mut rest = source;
+    let mut changed = false;
+    while let Some(at) = rest.find("require(") {
+        let after = &rest[at + "require(".len()..];
+        let head = after.trim_start();
+        let quote = head.chars().next().filter(|c| *c == '"' || *c == '\'');
+        let parsed = quote.and_then(|q| {
+            let spec = head[1..].split(q).next()?;
+            let tail = head[1 + spec.len() + 1..].trim_start().strip_prefix(')')?;
+            let tail_start = after.len() - tail.len();
+            tail.trim_start()
+                .strip_prefix(".default")
+                .filter(|t| !t.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+                .map(|t| (spec, tail_start, tail.len() - t.len()))
+        });
+        let Some((spec, tail_start, taken)) = parsed else {
+            out.push_str(&rest[..at + "require(".len()]);
+            rest = after;
+            continue;
+        };
+        let bare = spec.strip_suffix(".bloom").unwrap_or(spec);
+        let target = if bare.starts_with('.') {
+            Some(normalize(&dir.join(bare)))
+        } else {
+            bare.strip_prefix("@/").map(|s| normalize(&root.join(s)))
+        };
+        let name =
+            target.and_then(|t| stems.iter().position(|s| *s == t)).and_then(|i| migrated[i].1.as_deref());
+        let Some(name) = name else {
+            out.push_str(&rest[..at + "require(".len()]);
+            rest = after;
+            continue;
+        };
+        out.push_str(&rest[..at + "require(".len() + tail_start]);
+        out.push_str(&format!(".{name}"));
+        rest = &after[tail_start + taken..];
+        changed = true;
+    }
+    out.push_str(rest);
+    changed.then_some(out)
 }
 
 /// `jest.mock(spec, () => () => …)`: the module mocked as a function, TS's default export with
