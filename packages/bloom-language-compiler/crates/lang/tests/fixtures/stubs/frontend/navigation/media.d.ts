@@ -6,3 +6,9 @@ export interface MediaSlot {
   caption?: string | null;
 }
 export declare function show(slot: MediaSlot): string;
+export interface Picker {
+  pick: (key: string) => string | null;
+  label?: (key: string) => string | undefined;
+}
+export declare function choose(pick: (key: string) => string | null): string;
+export declare function present(picker: Picker): string;
