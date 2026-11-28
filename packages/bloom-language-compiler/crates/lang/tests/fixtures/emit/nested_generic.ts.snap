@@ -10,10 +10,10 @@ return self.pages[0];
 export function Paged$step<T>(self: Paged<T>, i: number): Paged$Step<T> {
 if (self.pages[0] != null) {
 if (self.pages[0].items[0] != null) {
-return (i > 0) ? { tag: "next" as const, _0: self.pages[0].items[0] } : ("done");
+return (i > 0) ? { kind: "next" as const, _0: self.pages[0].items[0] } : ({ kind: "done" as const });
 }
 }
-return "done";
+return { kind: "done" as const };
 }
 
 export interface Paged$Page<T> {
@@ -21,13 +21,13 @@ export interface Paged$Page<T> {
   readonly number: number;
 }
 
-export type Paged$Step<T> = { readonly tag: "next"; readonly _0: T } | "done";
+export type Paged$Step<T> = { readonly kind: "next"; readonly _0: T } | { readonly kind: "done" };
 
 export function make(): Paged$Page<string> {
 const paged = { pages: [{ items: ["a"], number: 1 }] };
 const page: Paged$Page<string> = Paged$first(paged) ?? { items: [], number: 0 };
 const $t0 = Paged$step(paged, 1);
-if (typeof $t0 === "object" && $t0.tag === "next") {
+if ($t0.kind === "next") {
 return { items: [$t0._0], number: page.number };
 } else {
 return page;

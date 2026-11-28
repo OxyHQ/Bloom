@@ -8,7 +8,7 @@ interface Point {
   readonly y: number;
 }
 
-type Shape = "empty" | { readonly tag: "circle"; readonly center: Point; readonly radius: number } | { readonly tag: "polygon"; readonly _0: readonly Point[] };
+type Shape = { readonly kind: "empty" } | { readonly kind: "circle"; readonly center: Point; readonly radius: number } | { readonly kind: "polygon"; readonly _0: readonly Point[] };
 
 interface Tree {
   readonly label: string;
@@ -24,7 +24,7 @@ return !(a.x === b.x && a.y === b.y);
 }
 
 function sameShape(a: Shape, b: Shape): boolean {
-return a === b || typeof a === "object" && typeof b === "object" && (a.tag === "circle" && b.tag === "circle" ? a.center.x === b.center.x && a.center.y === b.center.y && a.radius === b.radius : a.tag === "polygon" && b.tag === "polygon" ? a._0.length === b._0.length && a._0.every(($x0, $i0) => $x0.x === b._0[$i0]!.x && $x0.y === b._0[$i0]!.y) : false);
+return a === b || (a.kind === "empty" && b.kind === "empty" ? true : a.kind === "circle" && b.kind === "circle" ? a.center.x === b.center.x && a.center.y === b.center.y && a.radius === b.radius : a.kind === "polygon" && b.kind === "polygon" ? a._0.length === b._0.length && a._0.every(($x0, $i0) => $x0.x === b._0[$i0]!.x && $x0.y === b._0[$i0]!.y) : false);
 }
 
 function sameMaybe(a: Point | undefined, b: Point | undefined): boolean {

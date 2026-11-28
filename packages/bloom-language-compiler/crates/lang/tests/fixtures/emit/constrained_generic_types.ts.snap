@@ -53,10 +53,10 @@ self.value = next;
 return true;
 }
 
-export type Change<T> = "same" | { readonly tag: "changed"; readonly _0: T };
+export type Change<T> = { readonly kind: "same" } | { readonly kind: "changed"; readonly _0: T };
 
 export function Change$isTo<T>(self: Change<T>, v: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean {
-if (self === "same") {
+if (self.kind === "same") {
 return false;
 } else {
 return $w_T_Equatable(self._0, v);
@@ -65,7 +65,7 @@ return $w_T_Equatable(self._0, v);
 
 export function store(): boolean {
 const s = Store$$init(1, $eq1);
-const c: Change<number> = { tag: "changed" as const, _0: 2 };
+const c: Change<number> = { kind: "changed" as const, _0: 2 };
 return Store$set(s, 2, $eq1) && Change$isTo(c, 2, $eq1);
 }
 

@@ -1164,6 +1164,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            js_tag: None,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name, def);
@@ -1184,6 +1185,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            js_tag: None,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name.to_string(), def);
@@ -2021,6 +2023,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -2348,6 +2351,25 @@ impl<'o> Checker<'o> {
                 .map(|p| (p.name.as_ref().map(|n| n.name.clone()), self.resolve_type(&p.ty)))
                 .collect();
             variants.push(VariantDef { name: variant.name.name.clone(), payload });
+        }
+        // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
+        // label may be the tag's field.
+        if e.variants.iter().any(|v| !v.payload.is_empty()) {
+            let tag = self.out.defs[def].js_tag.clone().unwrap_or_else(|| "kind".into());
+            for payload in e.variants.iter().flat_map(|v| &v.payload) {
+                if let Some(name) = payload.name.as_ref().filter(|n| *n.name == *tag) {
+                    self.report(
+                        Diagnostic::error(
+                            "B0217",
+                            name.span,
+                            format!("`{tag}` is this enum's tag in TS, and a payload's label here"),
+                        )
+                        .label("the TS union's tag field")
+                        .help(format!("rename the label, or tag the enum by another field: `@jsTag(\"type\") enum {} {{ … }}`", e.name.name))
+                        .spec("45-enums-option-and-result"),
+                    );
+                }
+            }
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
@@ -3619,6 +3641,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -9371,6 +9394,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             tagged: None,
             own_init: own_init(item),
             hashable: false,
+            js_tag: None,
         });
     }
     Some(Rc::new(Signatures {
@@ -9932,6 +9956,17 @@ pub(crate) fn is_element(ty: &Ty) -> bool {
         Ty::Foreign(text) => text.starts_with("import(\"react\")."),
         Ty::Option(inner) => is_element(inner),
         _ => false,
+    }
+}
+
+/// An enum's `@jsTag("type")`: the field its TS discriminated union is tagged by (else `kind`).
+fn js_tag_of(item: &Item) -> Option<Rc<str>> {
+    let attr = item.modifiers.attrs.iter().find(|a| a.name.name == "jsTag")?;
+    match &attr.args.first()?.value.kind {
+        ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+            Some(plain_text(parts).into())
+        }
+        _ => None,
     }
 }
 

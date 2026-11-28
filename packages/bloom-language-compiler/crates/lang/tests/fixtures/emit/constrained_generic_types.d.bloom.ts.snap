@@ -15,6 +15,6 @@ export interface Store<T> {
 export declare const Store: new () => Store<T>;
 export declare function Store$$init<T>(value: T, $w_T_Equatable: (a: T, b: T) => boolean): Store<T>;
 export declare function Store$set<T>(self: Store<T>, next: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean;
-export type Change<T> = "same" | { readonly tag: "changed"; readonly _0: T };
+export type Change<T> = { readonly kind: "same" } | { readonly kind: "changed"; readonly _0: T };
 export declare function Change$isTo<T>(self: Change<T>, v: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean;
 export declare function store(): boolean;

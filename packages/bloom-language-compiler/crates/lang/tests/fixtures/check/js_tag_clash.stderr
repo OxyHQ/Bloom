@@ -1,0 +1,17 @@
+error[B0217]: `kind` is this enum's tag in TS, and a payload's label here
+ --> check/js_tag_clash.bloom:3:13
+  |
+3 |   case item(kind: String)
+  |             ^^^^ the TS union's tag field
+  |
+help: rename the label, or tag the enum by another field: `@jsTag("type") enum Clash { … }`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0217]: `variant` is this enum's tag in TS, and a payload's label here
+ --> check/js_tag_clash.bloom:9:14
+  |
+9 |   case shape(variant: String)
+  |              ^^^^^^^ the TS union's tag field
+  |
+help: rename the label, or tag the enum by another field: `@jsTag("type") enum Typed { … }`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result

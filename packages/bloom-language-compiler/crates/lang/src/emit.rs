@@ -1574,28 +1574,47 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// An enum's representation: a string per fieldless case, `{ tag, … }` per payload case.
+    /// An enum's representation: an enum of plain cases is a union of their names (TS's string
+    /// union); one with payloads is TS's discriminated union, `{ kind: "lane"; post: P } | { kind:
+    /// "empty" }`, tagged by `kind` or its `@jsTag`.
     fn enum_type(&mut self, def: DefId) -> String {
         let variants = self.ck.defs[def].variants().to_vec();
         if variants.is_empty() {
             return "never".into();
         }
+        let tag = prop_key(&self.enum_tag(def));
+        let plain = self.ck.defs[def].is_fieldless();
         variants
             .iter()
             .map(|v| {
-                if v.payload.is_empty() {
-                    string_literal(&v.name)
-                } else {
-                    let fields: Vec<String> = (0..v.payload.len())
-                        .map(|i| {
-                            format!("readonly {}: {}", prop_key(&v.key(i)), self.ts_type(&v.payload[i].1))
-                        })
-                        .collect();
-                    format!("{{ readonly tag: {}; {} }}", string_literal(&v.name), fields.join("; "))
+                if plain {
+                    return string_literal(&v.name);
                 }
+                let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
+                fields.extend(
+                    (0..v.payload.len()).map(|i| {
+                        format!("readonly {}: {}", prop_key(&v.key(i)), self.ts_type(&v.payload[i].1))
+                    }),
+                );
+                format!("{{ {} }}", fields.join("; "))
             })
             .collect::<Vec<_>>()
             .join(" | ")
+    }
+
+    /// The field a Bloom enum with payloads is tagged by in TS: its `@jsTag`, else `kind`.
+    fn enum_tag(&self, def: DefId) -> String {
+        self.ck.defs[def].js_tag.as_deref().unwrap_or("kind").to_string()
+    }
+
+    /// A payload-less case as a value: its name in an enum of plain cases, `{ kind: "empty" }` in
+    /// one with payloads.
+    fn plain_case(&self, def: DefId, name: &str) -> String {
+        if self.ck.defs[def].is_fieldless() {
+            string_literal(name)
+        } else {
+            format!("{{ {}: {} as const }}", prop_key(&self.enum_tag(def)), string_literal(name))
+        }
     }
 
     /// `function name(params): Ret { body }`; `name`: a closure's own name (a handler).
@@ -2974,13 +2993,15 @@ impl<'a> Emitter<'a> {
                         let Some(variant) = d.variants().iter().find(|v| v.name == case).cloned() else {
                             return tests;
                         };
-                        if variant.payload.is_empty() {
+                        if d.is_fieldless() {
                             tests.push(format!("{subject} === {}", string_literal(case)));
                         } else {
-                            if !d.is_fieldless() && d.variants().iter().any(|v| v.payload.is_empty()) {
-                                tests.push(format!("typeof {subject} === \"object\""));
-                            }
-                            tests.push(format!("{subject}.tag === {}", string_literal(case)));
+                            let tag = self.enum_tag(*def);
+                            tests.push(format!(
+                                "{} === {}",
+                                member_path(subject, &tag),
+                                string_literal(case)
+                            ));
                             for index in 0..variant.payload.len() {
                                 sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
                             }
@@ -3410,7 +3431,13 @@ impl<'a> Emitter<'a> {
             ExprKind::ImplicitMember(name) => match self.ck.fields.get(&expr.id) {
                 Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{}()", js_name(func))),
                 Some(FieldRes::Static(func)) => Frag::at(expr.span, js_name(func)),
-                _ => Frag::of(string_literal(&name.name)),
+                // `.empty` of an enum with payloads: `{ kind: "empty" }`; else its name.
+                _ => match self.ck.types.get(&expr.id) {
+                    Some(Ty::Adt(def, _)) if matches!(self.ck.defs[*def].kind, DefKind::Enum(_)) => {
+                        Frag::of(self.plain_case(*def, &name.name))
+                    }
+                    _ => Frag::of(string_literal(&name.name)),
+                },
             },
             ExprKind::Binding(path) => {
                 let Some((local, fields)) = self.ck.bindings.get(&expr.id).cloned() else {
@@ -4155,7 +4182,8 @@ impl<'a> Emitter<'a> {
         };
         match res {
             Some(FieldRes::EnumCase(def, index)) => {
-                Frag::of(string_literal(&self.ck.defs[def].variants()[index].name))
+                let name = self.ck.defs[def].variants()[index].name.clone();
+                Frag::of(self.plain_case(def, &name))
             }
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
@@ -5220,7 +5248,8 @@ impl<'a> Emitter<'a> {
             }
             CallRes::EnumCase(def, index) => {
                 let variant = self.ck.defs[def].variants()[index].clone();
-                let mut out = Frag::of(format!("{{ tag: {} as const", string_literal(&variant.name)));
+                let tag = prop_key(&self.enum_tag(def));
+                let mut out = Frag::of(format!("{{ {tag}: {} as const", string_literal(&variant.name)));
                 for (position, arg) in call.args.iter().enumerate() {
                     let slot = match &arg.label {
                         Some(label) => variant
@@ -6342,16 +6371,15 @@ impl Emitter<'_> {
                         and(parts)
                     }
                     DefKind::Protocol(_) => "false".into(),
+                    // An enum of plain cases: their names.
+                    DefKind::Enum(_) if d.is_fieldless() => format!("{a} === {b}"),
                     DefKind::Enum(variants) => {
-                        // The same case (`tag`), then its payload; a fieldless case is its string.
+                        // The same case (its tag), then its payload.
+                        let field = self.enum_tag(*def);
+                        let (ta, tb) = (member_path(a, &field), member_path(b, &field));
                         let mut out = format!("{a} === {b} || ");
-                        if variants.iter().any(|v| v.payload.is_empty()) {
-                            out.push_str(&format!(
-                                "typeof {a} === \"object\" && typeof {b} === \"object\" && "
-                            ));
-                        }
                         let mut arms = String::new();
-                        for variant in variants.iter().filter(|v| !v.payload.is_empty()) {
+                        for variant in variants.iter() {
                             let tag = string_literal(&variant.name);
                             let parts = (0..variant.payload.len())
                                 .map(|i| {
@@ -6364,10 +6392,7 @@ impl Emitter<'_> {
                                     )
                                 })
                                 .collect();
-                            arms.push_str(&format!(
-                                "{a}.tag === {tag} && {b}.tag === {tag} ? {} : ",
-                                and(parts)
-                            ));
+                            arms.push_str(&format!("{ta} === {tag} && {tb} === {tag} ? {} : ", and(parts)));
                         }
                         out.push_str(&format!("({arms}false)"));
                         out

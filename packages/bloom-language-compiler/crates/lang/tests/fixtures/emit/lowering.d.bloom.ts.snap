@@ -1,5 +1,5 @@
 import type { ComposedView } from "@oxy.so/bloom-language";
-type Load = "idle" | { readonly tag: "ready"; readonly count: number };
+type Load = { readonly kind: "idle" } | { readonly kind: "ready"; readonly count: number };
 export interface CounterProps {
   readonly load: Load;
   readonly label: string | undefined | null;

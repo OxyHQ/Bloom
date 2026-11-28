@@ -218,6 +218,9 @@ pub struct Def {
     /// Declared `Hashable` (its own body, or an extension): a dictionary's key or a set's
     /// element, hashed structurally as its `==` compares.
     pub hashable: bool,
+    /// A Bloom enum with payloads, in TS a discriminated union: the tag field (`@jsTag("type")`;
+    /// `None` is `kind`). Natively it is a plain enum and this is unused.
+    pub js_tag: Option<std::rc::Rc<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

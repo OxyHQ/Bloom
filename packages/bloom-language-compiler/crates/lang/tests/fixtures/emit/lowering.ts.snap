@@ -6,7 +6,7 @@ function $unwrapOr<T, E>(result: $Result<T, E>, fallback: T): T {
   return result.ok ? result.value : fallback;
 }
 
-type Load = "idle" | { readonly tag: "ready"; readonly count: number };
+type Load = { readonly kind: "idle" } | { readonly kind: "ready"; readonly count: number };
 
 async function describe(id: string): Promise<string> {
 let $t0!: number;
@@ -101,7 +101,7 @@ $t9 = Text(shown);
 $t9 = null;
 }
 let $t10: Child;
-if (load === "idle") {
+if (load.kind === "idle") {
 $t10 = $view0;
 } else {
 const line = `${load.count} items`;

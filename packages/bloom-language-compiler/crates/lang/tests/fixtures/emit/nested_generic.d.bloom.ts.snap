@@ -7,5 +7,5 @@ export interface Paged$Page<T> {
   readonly items: readonly T[];
   readonly number: number;
 }
-export type Paged$Step<T> = { readonly tag: "next"; readonly _0: T } | "done";
+export type Paged$Step<T> = { readonly kind: "next"; readonly _0: T } | { readonly kind: "done" };
 export declare function make(): Paged$Page<string>;
