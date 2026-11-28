@@ -129,7 +129,16 @@ function chromeOf(root: Child, back: (() => void) | undefined): ScreenChrome {
   if (!isNode(root)) return chrome;
   const values = withBranchChrome(root, valuesOf(root));
   chrome.values = values;
-  for (const modifier of root.modifiers) {
+  // The drawn branch's own chrome modifiers too (a root `Group`'s), after the root's.
+  const branch = root.kind === 'group' ? drawnBranch(root) : undefined;
+  const branchChrome = (branch?.modifiers ?? []).filter(
+    (modifier) =>
+      (modifier.kind === 'footer' && !root.modifiers.some((m) => m.kind === 'footer')) ||
+      (modifier.kind === 'floatingAction' &&
+        !root.modifiers.some((m) => m.kind === 'floatingAction')) ||
+      modifier.kind === 'sheet',
+  );
+  for (const modifier of [...root.modifiers, ...branchChrome]) {
     if (modifier.kind === 'sheet') chrome.sheets.push(modifier);
     else if (modifier.kind === 'footer') chrome.footer = modifier;
     else if (modifier.kind === 'floatingAction') chrome.action = modifier;
