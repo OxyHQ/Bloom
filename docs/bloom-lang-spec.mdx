@@ -702,6 +702,13 @@ payload, an array in order, a dictionary or set in any order, a `Date` by its in
 such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) takes a `Map`
 (a literal is one), not a `[String: V]` (a JS object) yet.
 
+**Computed properties with `get` and `set`** (Swift's): `var full: String { get { … } set(value) {
+… } }` (`set { … }` names the new value `newValue`). `x.full = v` calls the setter: a class's sets
+its fields in place (`T$set$full(x, v)`), a value type's runs on a copy and the copy is written
+back to the place, `x = T$set$full(x, v)` (Swift's mutating setter), so it needs a `var` place
+(B0403), as a mutating member does. `x.full += v` reads the getter first. Assigning a computed
+property with no `set` is B0403.
+
 **Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
 gives every conforming type the member, its body reading the protocol's requirements on `self`
 (implicitly, as a type's members do). It is statically dispatched over the conforming type,

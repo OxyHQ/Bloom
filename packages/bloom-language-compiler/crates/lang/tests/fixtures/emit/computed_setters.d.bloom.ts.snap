@@ -1,0 +1,16 @@
+export interface Name {
+  readonly first: string;
+  readonly last: string;
+}
+export declare function Name$set$full($self: Name, value: string): Name;
+export declare function Name$full(self: Name): string;
+export declare function Name$set$initial($self: Name, newValue: string): Name;
+export declare function Name$initial(self: Name): string;
+export interface Counter {
+  raw: number;
+}
+export declare const Counter: new () => Counter;
+export declare function Counter$set$count(self: Counter, newValue: number): void;
+export declare function Counter$count(self: Counter): number;
+export declare function rename(name: Name): Name;
+export declare function bump(counter: Counter): number;

@@ -278,8 +278,9 @@ pub struct TypeMember {
 pub enum TypeMemberKind {
     /// `let name: T`, `var name: T = v`, `var name = v`.
     Stored { mutable: bool, name: Ident, ty: Option<TypeExpr>, value: Option<Expr> },
-    /// `var body: some View { … }`: a computed property.
-    Computed { name: Ident, ty: TypeExpr, body: Block },
+    /// `var body: some View { … }`: a computed property; `{ get { … } set { … } }` with a
+    /// setter (Swift's), `body` the getter's.
+    Computed { name: Ident, ty: TypeExpr, body: Block, setter: Option<Setter> },
     /// `func`, `static func ==`, `init(…)`.
     Func(FnDecl),
     /// `let { t } = useTranslation()`: a destructuring constant, per render (a view's).
@@ -288,6 +289,15 @@ pub enum TypeMemberKind {
     /// protocol or `typealias` named `Locale.HourCycle` outside it. Hoisted before checking
     /// (`crate::extensions::lower`) to a top-level item of that name.
     Type(Box<Item>),
+}
+
+/// A computed property's `set { … }` (`set(name) { … }`): the new value is `newValue`, or the
+/// name written.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Setter {
+    pub param: Option<Ident>,
+    pub body: Block,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]

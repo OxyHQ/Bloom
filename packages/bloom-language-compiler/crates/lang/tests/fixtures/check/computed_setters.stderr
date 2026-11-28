@@ -1,0 +1,20 @@
+error[B0403]: cannot assign to `shout`: it is a get-only computed property
+  --> check/computed_setters.bloom:15:8
+   |
+15 |   next.shout = "X"
+   |        ^^^^^ no `set`
+   |
+help: give it one: `var shout: T { get { … } set { … newValue … } }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+error[B0403]: cannot use a mutating member on `name`: it is immutable
+  --> check/computed_setters.bloom:16:3
+   |
+13 | public func bad(_ name: Name) -> Name {
+   |                   ---- declared here
+   |
+16 |   name.full = "Y"
+   |   ^^^^ immutable
+   |
+help: only a `@state` or a `var` can be assigned
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

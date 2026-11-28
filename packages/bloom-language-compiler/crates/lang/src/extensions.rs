@@ -236,7 +236,10 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             }
             ItemKind::Fn(f)
         }
-        TypeMemberKind::Computed { name, ty, body } => {
+        TypeMemberKind::Computed { name, ty, body, setter } => {
+            if let (Some(setter), false) = (setter, is_static) {
+                out.push(lower_setter(owner, member, name, ty, setter, visibility, &modifiers, ids));
+            }
             let mut ret = ty.clone();
             replace_self(&mut ret, &owner.self_ty);
             let mut params = if is_static { Vec::new() } else { vec![self_param(name.span)] };
@@ -282,6 +285,85 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
     };
     let _ = owner.name;
     out.push(Item { visibility, modifiers, kind, span: member.span });
+}
+
+/// A computed property's `set` (`T$set$name`). A class's sets `self`'s fields in place; a value
+/// type's runs on a copy, `var self = $self`, and gives it back (Swift's mutating setter): `x.name
+/// = v` is `x = T$set$name(x, v)`.
+#[allow(clippy::too_many_arguments)]
+fn lower_setter(
+    owner: &Owner,
+    member: &TypeMember,
+    name: &Ident,
+    ty: &TypeExpr,
+    setter: &Setter,
+    visibility: Visibility,
+    modifiers: &Modifiers,
+    ids: &mut Ids,
+) -> Item {
+    let span = setter.span;
+    let mut value_ty = ty.clone();
+    replace_self(&mut value_ty, &owner.self_ty);
+    // Each parameter at a span of its own (a local is found by its name's span).
+    let positional = |name: Ident, ty: TypeExpr| Param {
+        label: Some(Ident { name: "_".into(), span: name.span }),
+        span: name.span,
+        name,
+        rest: false,
+        spread: false,
+        whole: None,
+        inout: false,
+        ty,
+        default: None,
+    };
+    // `set(value)`: its name's span; `newValue`: the `set` keyword's.
+    let keyword = Span::new(span.start, span.start + 3);
+    let value = positional(
+        setter.param.clone().unwrap_or(Ident { name: "newValue".into(), span: keyword }),
+        value_ty,
+    );
+    let mut body = setter.body.clone();
+    let (mut params, ret) = if owner.value_init {
+        let copy = Ident { name: "$self".into(), span: name.span };
+        let read = |ids: &mut Ids, n: &str| Expr { id: ids.next(), kind: ExprKind::Name(n.into()), span };
+        let start = Stmt {
+            kind: StmtKind::Var(VarStmt {
+                name: Ident { name: "self".into(), span },
+                ty: None,
+                value: read(ids, "$self"),
+                span,
+                state: None,
+            }),
+            span,
+        };
+        let end = Stmt { kind: StmtKind::Return(Some(read(ids, "self"))), span };
+        body.stmts.insert(0, start);
+        body.stmts.push(end);
+        (vec![positional(copy, owner.self_ty.clone()), value], Some(owner.self_ty.clone()))
+    } else {
+        let this = positional(Ident { name: "self".into(), span: name.span }, owner.self_ty.clone());
+        (vec![this, value], None)
+    };
+    implicit_self(&mut params, &mut body, owner.members, ids);
+    Item {
+        visibility,
+        modifiers: modifiers.clone(),
+        kind: ItemKind::Fn(FnDecl {
+            is_async: false,
+            func: true,
+            name: Ident { name: mangle(&owner.key, &format!("set${}", name.name), false), span: name.span },
+            generics: owner.generics.clone(),
+            constraints: owner.constraints.clone(),
+            params,
+            throws: None,
+            ret,
+            body,
+            // Its own span: the checker keys a function's parameters by it (the getter has the
+            // member's).
+            span,
+        }),
+        span: member.span,
+    }
 }
 
 /// A view's `static let x = v` (`struct Card: View { static let fallback = "…" }`): the type's

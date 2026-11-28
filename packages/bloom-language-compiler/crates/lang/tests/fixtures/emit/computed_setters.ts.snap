@@ -1,0 +1,53 @@
+
+export interface Name {
+  readonly first: string;
+  readonly last: string;
+}
+
+export function Name$set$full($self: Name, value: string): Name {
+let self = $self;
+const parts = value.split(" ");
+self = { ...self, first: parts[0] ?? "" };
+self = { ...self, last: parts.at(-1) ?? "" };
+return self;
+}
+
+export function Name$full(self: Name): string {
+return `${self.first} ${self.last}`;
+}
+
+export function Name$set$initial($self: Name, newValue: string): Name {
+let self = $self;
+self = { ...self, first: newValue + "." };
+return self;
+}
+
+export function Name$initial(self: Name): string {
+return self.first;
+}
+
+export class Counter {
+  raw: number = 0;
+}
+
+export function Counter$set$count(self: Counter, newValue: number): void {
+self.raw = (newValue < 0) ? 0 : newValue;
+}
+
+export function Counter$count(self: Counter): number {
+return self.raw;
+}
+
+export function rename(name: Name): Name {
+let next = name;
+next = Name$set$full(next, "Ada Lovelace");
+next = Name$set$initial(next, Name$initial(next) + ("!"));
+return next;
+}
+
+export function bump(counter: Counter): number {
+Counter$set$count(counter, 5);
+Counter$set$count(counter, Counter$count(counter) + (1));
+return Counter$count(counter);
+}
+

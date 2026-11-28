@@ -33,7 +33,7 @@ func both<T: Labeled>(_ x: T) -> String { x.loud() + x.badge() }
 
 func opened(_ x: any Labeled) -> String { x.loud() + x.badge() }
 
-public func run() -> [String] {
+public func runProtocolExtensions() -> [String] {
   let item = Entry(label: "a", starred: true)
   let chip = Chip(label: "b")
   return [item.badge(), chip.badge(), item.loud(), item.marker(), both(chip), opened(item), opened(chip)]

@@ -9,5 +9,5 @@ const m = require('./packages/format-app/Sources/App/ProtocolExtensions.bloom') 
 };
 
 it('dispatches over the conforming type', () => {
-  expect(m.run()).toEqual(['[a]', '#b', 'A', '★ a', 'B#b', 'A[a]', 'B#b']);
+  expect(m.runProtocolExtensions()).toEqual(['[a]', '#b', 'A', '★ a', 'B#b', 'A[a]', 'B#b']);
 });
