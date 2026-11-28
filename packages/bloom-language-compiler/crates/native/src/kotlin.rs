@@ -1866,7 +1866,13 @@ impl<'a> Emitter<'a> {
                 // `x op= v` reads the place first: `x = x op v`, so a value's copy is rebuilt.
                 let value = match a.op {
                     AssignOp::Set => value,
-                    op => format!("{} {} {value}", self.expr(&a.target), op.text().trim_end_matches('=')),
+                    op => {
+                        let target = self.expr(&a.target);
+                        match op.binary() {
+                            Some(bin) => binary(bin, target, value, literal_int(&a.value)),
+                            None => format!("{target} {} {value}", op.text().trim_end_matches('=')),
+                        }
+                    }
                 };
                 let root = Self::place_root(&a.target);
                 let (place, rebuilt) = self.place(&a.target, value);
@@ -3073,15 +3079,14 @@ impl<'a> Emitter<'a> {
                 match op {
                     UnaryOp::Not => format!("!{inner}"),
                     UnaryOp::Neg => format!("-{inner}"),
+                    // `~x`: Long's own inversion.
+                    UnaryOp::BitNot => format!("({inner}).inv()"),
                 }
             }
             ExprKind::Binary(op, a, b) => {
+                let count = literal_int(b);
                 let (a, b) = (self.expr(a), self.expr(b));
-                let op = match op {
-                    BinaryOp::Default => "?:",
-                    other => other.text(),
-                };
-                format!("{a} {op} {b}")
+                binary(*op, a, b, count)
             }
             ExprKind::Ternary(c, a, b) => {
                 format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
@@ -3438,6 +3443,40 @@ impl<'a> Emitter<'a> {
                 format!("{callee}({})", args.join(", "))
             }
         }
+    }
+}
+
+/// A binary operation in Kotlin. Swift's bit operators are Long's infix functions, which bind
+/// looser than arithmetic in Kotlin, so each is parenthesized (Bloom's tree already holds Swift's
+/// precedence). A shift by a literal count in 0..<64 is Kotlin's `shl`/`shr`; any other count goes
+/// through the runtime's smart shift (`bloomShl`/`bloomShr`, Swift's rule). The wrapping operators
+/// are Long's own, which wrap.
+fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>) -> String {
+    let infix = |f: &str| format!("({a} {f} {b})");
+    match op {
+        BinaryOp::Default => format!("{a} ?: {b}"),
+        // Swift's closed range `a...b` is Kotlin's `a..b` (`..<` is the same in both).
+        BinaryOp::Closed => format!("{a}..{b}"),
+        BinaryOp::BitAnd => infix("and"),
+        BinaryOp::BitOr => infix("or"),
+        BinaryOp::BitXor => infix("xor"),
+        BinaryOp::Shl if count.is_some_and(|n| (0..64).contains(&n)) => format!("({a} shl {b}.toInt())"),
+        BinaryOp::Shr if count.is_some_and(|n| (0..64).contains(&n)) => format!("({a} shr {b}.toInt())"),
+        BinaryOp::Shl => format!("bloomShl({a}, {b})"),
+        BinaryOp::Shr => format!("bloomShr({a}, {b})"),
+        BinaryOp::WrapAdd => format!("{a} + {b}"),
+        BinaryOp::WrapSub => format!("{a} - {b}"),
+        BinaryOp::WrapMul => format!("{a} * {b}"),
+        other => format!("{a} {} {b}", other.text()),
+    }
+}
+
+/// An integer literal's value (a shift's count, when it is one).
+fn literal_int(e: &Expr) -> Option<i64> {
+    match &e.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Paren(inner) => literal_int(inner),
+        _ => None,
     }
 }
 
