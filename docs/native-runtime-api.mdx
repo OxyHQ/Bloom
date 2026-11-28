@@ -390,16 +390,62 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   String` (the props as one JSON object) and `onIslandEvent: { name, payload }` (the event prop's
   name, the value's JSON). JSON text crosses for the first islands; a typed Fabric event per
   island can come later, if a measurement asks for it.
+- **Keyed islands** (`islandKey`, #1080). A host with a key draws that key's one shared
+  composition (`IslandSlot`), kept for the React instance: it lives in the host attached last and
+  goes back to the host before when that one leaves, so an island mounted early out of sight (at
+  the root, before the data) is drawn at once, with its rows and scroll position, by the screen
+  that shows it. The `BloomIslands` TurboModule writes a key's state off React's commit, before or
+  after any host mounts:
+  - `setProps(key, json)`: the props; a keyed island draws nothing until its first `setProps`,
+    and its decoder never sees `{}`;
+  - `setTheme(key, preset, scheme, colors)`: see *Theme*, below;
+  - `prepare(key, island)`: composes the key's island ahead of its host (a screen about to be
+    pushed), so the host that attaches next draws it at once, laid out, with no empty frame.
+    Android composes it in an invisible layer of the activity's window; at most two are prepared
+    (the oldest is released), and one no host adopts within five seconds is released, its props
+    kept. A caller sends `setProps` first and calls `prepare` guarded (an older native build lacks
+    it). iOS accepts it as a no-op for now;
+  - its intents are the device event `BloomIslandEvent` (`{ key, name, payload, anchor? }`), so
+    an intent from the root's copy is not lost; `anchor` is the pressed view in window points,
+    when the intent came from a press, for what the host presents from it (a menu).
+  - **A key per screen** (`post:<id>`): a screen's island may be keyed by what it shows, and a
+    caller may `setProps` it before the screen mounts (a feed's tap hands Post detail its
+    focused post), so the screen's first frame is drawn from it. A keyed composition no host
+    shows is parked; past four parked, the longest parked gives up its composition and keeps its
+    props (a host attached later composes it again, from the top).
+- **Theme.** The island draws in its host's theme, not only its preset's:
+  - `preset` (an `AppColorName`) and `scheme` (`"light"`, `"dark"`, or none for the system's);
+  - `colors`: the host's resolved colours as one JSON object, by token name
+    (`useColorTokens()`: `background`, `primary`, … as `#rrggbb` or CSS `rgb(…)`), drawn over the
+    preset's palette token by token (`BloomPalette.with`), so an app's accents, seed or ambient
+    colour reach the island; beside them, what the palette has no token for:
+    - `avatarBlue`, `avatarLime`, `avatarPink`, `avatarNeutral` and their `…Foreground`
+      (`resolveAvatarTint`): the initials disc;
+    - `backing`: the surface the host draws the island on (`useSurfaceFill()`), what a glass in
+      the island's page samples (`LocalBacking`).
+  - An unkeyed host takes the same as `themePreset`, `themeScheme` and `themeColors` props.
+  - Once the theme engine runs natively (the `.bloom` engine, #1087), `colors` becomes optional:
+    the island can resolve a seed or accents itself, with the same keys and JSON as
+    `persistence.ts`.
+- **The material in an island.** A glass in the island's page is drawn in its place against
+  `backing` (bloom-lens's in-place base, one shared still per look), as React Native's lens base
+  draws a control in a scroll; a glass in a `FloatingRegion`, or `.blur()`, is drawn by the
+  window over its backdrop (`GlassBackdrop`), which records the React Native page under it too.
 - **Android:** the backend writes `@Composable fun <Module>__island(props: String, emit: (String,
   String) -> Unit)` beside the view: each prop decoded by its type's derived decoder, remembered
   by its own JSON value (a props change re-decodes only what changed), each event prop calling
   `emit`. `bloom build android` (#1074) generates `:bloom-islands`: the islands' Kotlin and the
   runtime (`bloom-native emit --module <islands> --std JSON,Core --runtime`), `IslandRegistry`
-  (`Map<String, @Composable (String, (String, String) -> Unit) -> Unit>`), and `BloomIslandView`,
-  an `AbstractComposeView` whose `island` and `props` are snapshot state (content set once, a
-  props change recomposes and keeps the island's state), with the direct event `topIslandEvent`
-  → `onIslandEvent`. **iOS:** a Fabric component hosting a `UIHostingController`, with the same
-  props and event.
+  (`Map<String, @Composable (String, (String, String) -> Unit) -> Unit>`), `BloomIslandView` and
+  the `BloomIslands` module. When the app links `@oxy.so/bloom-lens` with its engine project
+  (#1083), `:bloom-islands` depends on `:oxy.so-bloom-lens-engine` instead of the engine's
+  sources, so the engine is in the app once. **iOS:** a Fabric component hosting a
+  `UIHostingController`, with the same props, module and events.
+- **A screen's header.** An island screen's list puts what is above its rows in
+  `VirtualList(…).headerContent(…)` (FlashList's `ListHeaderComponent`): Post detail's focused
+  post and the thread above it, Profile's header and tabs. `.footerContent` is the room under the
+  last row, `.emptyState` stands in for no rows, `.onEndReached(action, viewports)` asks for the
+  next page.
 - **What crosses.** Data in, intents out: the island never calls TypeScript. The feed island
   takes post slices and paging cursors and emits `like`, `repost`, `open(post)`, `loadMore`,
   `menu(post)`; the React Native side keeps the network and the stores until they are Bloom.
