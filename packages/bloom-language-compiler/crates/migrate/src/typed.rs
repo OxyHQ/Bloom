@@ -1754,7 +1754,8 @@ pub fn utf16_units(source: &str, filename: &str, options: &bloom_lang::Options) 
     for member in MEMBERS {
         for (at, _) in source.match_indices(&format!(".{member}")) {
             let end = at + 1 + member.len();
-            if !member.ends_with('(') && source[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_') {
+            if !member.ends_with('(') && source[end..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            {
                 continue;
             }
             if source[..at].ends_with(".utf16") || source[..at].ends_with(".utf16?") {

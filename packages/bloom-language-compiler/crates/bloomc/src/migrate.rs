@@ -476,9 +476,9 @@ fn rewrite_barrel_importers(
             if !statement.contains('{') || statement.contains("export type") {
                 continue;
             }
-            let module_views =
-                exported_views(&root.join(migrated[index].0.with_extension("d.bloom.ts")));
-            let braces = &statement[statement.find('{').unwrap_or(0) + 1..statement.rfind('}').unwrap_or(statement.len())];
+            let module_views = exported_views(&root.join(migrated[index].0.with_extension("d.bloom.ts")));
+            let braces = &statement
+                [statement.find('{').unwrap_or(0) + 1..statement.rfind('}').unwrap_or(statement.len())];
             for part in braces.split(',') {
                 let part = part.trim().strip_prefix("type ").unwrap_or(part.trim());
                 let (from, exported) = match part.split_once(" as ") {
@@ -857,7 +857,8 @@ mod tests {
              }));\n",
         )
         .unwrap();
-        rewrite_importers(&root, &[(PathBuf::from("Attachments/Embed.bloom"), Some("Embed".into()))]).unwrap();
+        rewrite_importers(&root, &[(PathBuf::from("Attachments/Embed.bloom"), Some("Embed".into()))])
+            .unwrap();
         let out = std::fs::read_to_string(&caller).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert_eq!(

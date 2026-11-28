@@ -241,7 +241,8 @@ fn without_unused_js_timers(source: String) -> String {
                 source.match_indices(name).any(|(i, _)| {
                     let before = source[..i].chars().next_back();
                     let after = source[i + name.len()..].chars().next();
-                    let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+                    let word =
+                        |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
                     !word(before) && !word(after) && !source[..i].ends_with("import { ") && after == Some('(')
                 })
             };
