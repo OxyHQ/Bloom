@@ -1,0 +1,25 @@
+// A VirtualList's slots: a header before the first row, a footer after the last, an empty state
+// in place of no rows, and the action near the end (FlashList's `ListHeaderComponent`,
+// `ListFooterComponent`, `ListEmptyComponent` and `onEndReached`).
+
+/// The room under the last row.
+let FOOTER = 16.0
+
+public struct Reply: Identifiable, Equatable {
+  public let id: String
+  public let text: String
+}
+
+public struct Thread: View {
+  let title: String
+  let replies: [Reply]
+  let onMore: () -> Void
+
+  var body: some View {
+    VirtualList(replies, { row in Text(row.item.text) })
+      .headerContent(Text(title).font(.lg).weight(.bold))
+      .footerContent(VStack(spacing: .none) {}.frame(height: FOOTER))
+      .emptyState(Text("No replies yet").foregroundStyle(.muted))
+      .onEndReached({ onMore() }, 2)
+  }
+}

@@ -2904,6 +2904,23 @@ impl<'a> Emitter<'a> {
                     Some(c) => self.closure(c),
                     None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
+                // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
+                // drawn as the list's first or last item, or in place of its rows when it has none.
+                ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {
+                    self.view_arg(&a.value, indent)
+                }
+                // `.onEndReached(load, 2)`: the action, and how many viewports before the end.
+                ("VirtualList", "onEndReached", _) => {
+                    let action = match m.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    if let Some(t) = m.args.get(1) {
+                        let t = self.expr(&t.value);
+                        args.push(format!("endThreshold = ({t}).toDouble()"));
+                    }
+                    action
+                }
                 (_, "lineLimit", Some(a)) => self.expr(&a.value),
                 ("Video", "poster", Some(a)) => self.url_text(&a.value),
                 (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
