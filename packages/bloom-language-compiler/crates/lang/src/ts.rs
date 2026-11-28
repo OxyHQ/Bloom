@@ -1642,6 +1642,8 @@ impl Mapper<'_> {
             }
         }
         let ret_path = format!("ReturnType<{fn_path}>");
+        // `() => T | null`: a Bloom closure given for it returns `none` as `null`.
+        let ret_null = function.ret.as_ref().or(function.inferred.as_ref()).is_some_and(null_only);
         let ret = match function.ret.as_ref().or(function.inferred.as_ref()) {
             Some(TsType::Ref(promise, args)) if promise == "Promise" && args.len() == 1 => {
                 Ty::Promise(Box::new(self.ty(file, &args[0], &scope, &format!("Awaited<{ret_path}>"), depth)))
@@ -1659,6 +1661,7 @@ impl Mapper<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes,
+            ret_null,
         }))
     }
 

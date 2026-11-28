@@ -519,7 +519,11 @@ whose parameter is typed where the expected one is a TS value (`bans.map(renderB
 function's TS type when TS's is written out). Nothing crosses unchecked: Bloom code
 is checked by bloomc, and every crossing by `tsc`.
 
-**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code never makes a `null`. A TS
+**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code makes a `null` only where it
+crosses out into a TS slot typed `T | null` that admits no `undefined` (not `?:`, `| undefined`,
+`| void`, `any` or `unknown`): a TS function's parameter, a TS object type's field, and the result
+of a Bloom closure or function given for a TS callback typed `=> T | null`. There `none` is written
+`null` and an optional `x` is `x ?? null`, since the TS side may test `=== null`. A TS
 value typed `T | null` (or `T | null | undefined`) crosses in as `T?`, and every test of an
 optional is loose: `if let`, `x == none`, `case .some`, `?`, `!`, `??` and optional equality
 compile to `!= null` / `== null`, so a TS `null` is `none` at run time. Where such a value goes
