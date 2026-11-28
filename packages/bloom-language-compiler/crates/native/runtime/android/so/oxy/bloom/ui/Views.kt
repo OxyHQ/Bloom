@@ -46,6 +46,10 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -162,13 +166,63 @@ fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
   Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = content)
 }
 
-/** `VirtualList(items, row)`: a lazy list keyed by the items' ids (recycled rows). */
+/**
+ * `VirtualList(items, row)`: a lazy list keyed by the items' ids (recycled rows).
+ *
+ * Its slots are items of their own, as React Native's FlashList draws them: `.headerContent(v)`
+ * before the first row and `.footerContent(v)` after the last (each composed only while in
+ * view, as a row is), and `.emptyState(v)` between them when there are no rows. `.onEndReached`
+ * runs once the last row in view is within `endThreshold` viewports of the end (FlashList's
+ * `onEndReachedThreshold`), once for each length of the list.
+ */
 @Composable
-fun <T : Identifiable> VirtualList(items: List<T>, modifier: Modifier = Modifier, row: @Composable (VirtualListRow<T>) -> Unit) {
-  LazyColumn(modifier.fillMaxSize()) {
+fun <T : Identifiable> VirtualList(
+  items: List<T>,
+  modifier: Modifier = Modifier,
+  headerContent: (@Composable () -> Unit)? = null,
+  footerContent: (@Composable () -> Unit)? = null,
+  emptyState: (@Composable () -> Unit)? = null,
+  onEndReached: (() -> Unit)? = null,
+  endThreshold: Double = 0.5,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val state = rememberLazyListState()
+  LazyColumn(modifier.fillMaxSize(), state = state) {
+    if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
+    if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     itemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { index, item -> row(VirtualListRow(item, index.toLong())) }
+    if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
+  }
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    // The list's length the action last ran for: it runs again only once rows were added.
+    var ranFor by remember { mutableStateOf(-1) }
+    val near by remember(state, endThreshold) {
+      derivedStateOf {
+        val info = state.layoutInfo
+        val last = info.visibleItemsInfo.lastOrNull() ?: return@derivedStateOf false
+        val viewport = (info.viewportEndOffset - info.viewportStartOffset).coerceAtLeast(1)
+        val shown = info.visibleItemsInfo
+        // The rows below the viewport, at the visible rows' mean height.
+        val mean = shown.sumOf { it.size }.toDouble() / shown.size
+        val belowInView = (last.offset + last.size - info.viewportEndOffset).coerceAtLeast(0)
+        val rest = belowInView + (info.totalItemsCount - 1 - last.index) * mean
+        rest <= endThreshold * viewport
+      }
+    }
+    LaunchedEffect(near, items.size) {
+      if (near && ranFor != items.size) {
+        ranFor = items.size
+        action()
+      }
+    }
   }
 }
+
+// A list's slot items' keys: no row's id (a `String` or a number) is one of them.
+private const val LIST_HEADER = "\u0000bloom:header"
+private const val LIST_FOOTER = "\u0000bloom:footer"
+private const val LIST_EMPTY = "\u0000bloom:empty"
 
 /** What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). */
 class VirtualListRow<T>(val item: T, val index: Long)
