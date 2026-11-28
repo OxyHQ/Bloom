@@ -1021,53 +1021,7 @@ impl<'o> Checker<'o> {
     /// origin), else a new one. A def read whole fills in one here that was read by its name
     /// only (an import cycle's [`shell_signatures`]).
     fn import_defs(&mut self, defs: &[Def]) -> Vec<DefId> {
-        let key = |d: &Def| -> (String, String) {
-            let origin = match &d.origin {
-                Origin::Bloom { .. } | Origin::Local => "bloom".to_string(),
-                other => format!("{other:?}"),
-            };
-            (
-                format!(
-                    "{}/{}/{:?}/{}",
-                    d.name,
-                    d.generics.len(),
-                    std::mem::discriminant(&d.kind),
-                    d.class.is_some()
-                ),
-                origin,
-            )
-        };
-        let mut here: HashMap<(String, String), DefId> = HashMap::default();
-        for (id, d) in self.out.defs.iter().enumerate() {
-            here.entry(key(d)).or_insert(id);
-        }
-        let mut next = self.out.defs.len();
-        let mut map = Vec::with_capacity(defs.len());
-        let mut added = Vec::new();
-        for (index, d) in defs.iter().enumerate() {
-            match here.get(&key(d)) {
-                Some(&id) => map.push(id),
-                None => {
-                    here.insert(key(d), next);
-                    map.push(next);
-                    added.push(index);
-                    next += 1;
-                }
-            }
-        }
-        for index in added {
-            let def = remap_def(&defs[index], &map);
-            self.out.defs.push(def);
-        }
-        for (index, d) in defs.iter().enumerate() {
-            let id = map[index];
-            if empty_kind(&self.out.defs[id].kind) && !empty_kind(&d.kind) {
-                let whole = remap_def(d, &map);
-                self.out.defs[id].kind = whole.kind;
-                self.out.defs[id].tagged = whole.tagged;
-            }
-        }
-        map
+        import_defs_into(&mut self.out.defs, defs)
     }
 
     fn same_declaration(&self, a: DefId, b: DefId) -> bool {
@@ -3199,6 +3153,7 @@ impl<'o> Checker<'o> {
                                 named: &mut self.ts_named,
                                 reads: &mut self.out.dependencies,
                                 module: Some((file.path.clone(), specifier.to_string())),
+                                from: Some(&self.path),
                             };
                             let mapped = mapper.export(file, &spec.name.name, &local.name, 0);
                             if mapped.is_none()
@@ -9504,4 +9459,72 @@ fn own_init(item: &Item) -> bool {
     s.surface.as_ref().is_some_and(|body| {
         body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
     })
+}
+
+/// `defs` (another module's types, numbered from 0 there) as defs of `here`: each one already
+/// there when it is the same declaration, else added. The map from theirs to ours.
+fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
+    let key = |d: &Def| -> (String, String) {
+        let origin = match &d.origin {
+            Origin::Bloom { .. } | Origin::Local => "bloom".to_string(),
+            other => format!("{other:?}"),
+        };
+        (
+            format!(
+                "{}/{}/{:?}/{}",
+                d.name,
+                d.generics.len(),
+                std::mem::discriminant(&d.kind),
+                d.class.is_some()
+            ),
+            origin,
+        )
+    };
+    let mut here: HashMap<(String, String), DefId> = HashMap::default();
+    for (id, d) in here_defs.iter().enumerate() {
+        here.entry(key(d)).or_insert(id);
+    }
+    let mut next = here_defs.len();
+    let mut map = Vec::with_capacity(defs.len());
+    let mut added = Vec::new();
+    for (index, d) in defs.iter().enumerate() {
+        match here.get(&key(d)) {
+            Some(&id) => map.push(id),
+            None => {
+                here.insert(key(d), next);
+                map.push(next);
+                added.push(index);
+                next += 1;
+            }
+        }
+    }
+    for index in added {
+        let def = remap_def(&defs[index], &map);
+        here_defs.push(def);
+    }
+    for (index, d) in defs.iter().enumerate() {
+        let id = map[index];
+        if empty_kind(&here_defs[id].kind) && !empty_kind(&d.kind) {
+            let whole = remap_def(d, &map);
+            here_defs[id].kind = whole.kind;
+            here_defs[id].tagged = whole.tagged;
+        }
+    }
+    map
+}
+
+/// The type `name` of the `.bloom` module at `path` (imported as `specifier` from the file being
+/// compiled), as a def of `defs`, and how many type parameters it takes: what a TS type naming
+/// it (`import type { Row } from './Row.bloom'`) is.
+pub(crate) fn bloom_type(
+    defs: &mut Vec<Def>,
+    path: &Path,
+    specifier: &str,
+    name: &str,
+    options: &Options,
+) -> Option<(DefId, usize)> {
+    let module = signatures(path, specifier, options)?;
+    let def = *module.types.get(name)?;
+    let map = import_defs_into(defs, &module.defs);
+    Some((map[def], module.defs[def].generics.len()))
 }

@@ -1154,6 +1154,9 @@ pub struct Mapper<'m> {
     /// types are named `import("specifier").Name` where nothing else names them (a generic's
     /// type argument, `UseBoundStore<TrendsState>`).
     pub module: Option<(PathBuf, String)>,
+    /// The `.bloom` file being compiled: a TS type that names a `.bloom` module's own type
+    /// (`import type { Row } from './Row.bloom'`) is that Bloom type, imported from here.
+    pub from: Option<&'m Path>,
 }
 
 /// The type parameters in scope while mapping a generic declaration.
@@ -1862,6 +1865,25 @@ impl Mapper<'_> {
                 args.iter().map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth)).collect();
             let (target, local) = local;
             return self.named(&target, &local, &mapped, path, depth + 1);
+        }
+        // `import type { Row } from './Row.bloom'` in a TS file: the Bloom module's own type.
+        if let Some((specifier, imported)) = file.imports.get(name).cloned()
+            && let Some(from) = self.from
+            && let Some(module) = resolve(&file.path, &specifier, self.options)
+            && module.extension().is_some_and(|e| e == "bloom")
+        {
+            let named = crate::modules::relative_specifier(from.parent().unwrap_or(Path::new(".")), &module);
+            if let Some((def, generics)) =
+                crate::check::bloom_type(self.defs, &module, &named, &imported, self.options)
+                && generics == args.len()
+            {
+                self.reads.insert(module);
+                let mapped: Vec<Ty> = args
+                    .iter()
+                    .map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth))
+                    .collect();
+                return Ty::Adt(def, mapped);
+            }
         }
         Ty::Foreign(path.into())
     }

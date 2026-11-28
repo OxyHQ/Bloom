@@ -562,3 +562,30 @@ fn a_nested_type_is_named_by_its_path_across_files_and_self_is_implicit() {
     assert_eq!(old.code, "B0951");
     assert_eq!(old.fix.as_ref().map(|(_, text)| text.as_str()), Some("Locale.HourCycle"));
 }
+
+/// A TS type that names a `.bloom` module's own type (`import type { ZzMenuActions } from
+/// './Menu.bloom'`, through its `.d.bloom.ts`) is that Bloom type, so a TS hook's function of it
+/// fits a Bloom parameter of it (lang-mention-17: Mention's useTrendItemMenu and TrendItemRow).
+#[test]
+fn a_ts_type_naming_a_bloom_type_is_that_type() {
+    let root = package(
+        "ts-names-bloom",
+        &[
+            (
+                "Menu.bloom",
+                "public struct ZzMenuActions {\n  let onHide: () -> Unit\n}\n\npublic struct ZzRow: View {\n  let title: String\n  var actions: ((String) -> ZzMenuActions)? = none\n\n  var body: some View { Text(title) }\n}\n",
+            ),
+            ("Menu.d.bloom.ts", "export interface ZzMenuActions {\n  readonly onHide: () => void;\n}\n"),
+            (
+                "useZzMenu.ts",
+                "import type { ZzMenuActions } from './Menu.bloom';\n\nexport function useZzMenu(): (title: string) => ZzMenuActions {\n  return () => ({ onHide: () => undefined });\n}\n",
+            ),
+            (
+                "use.bloom",
+                "import { ZzRow } from \"./Menu.bloom\"\nimport { useZzMenu } from \"./useZzMenu\"\n\npublic struct ZzList: View {\n  let menu = useZzMenu()\n\n  var body: some View { ZzRow(title: \"a\", actions: menu) }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
