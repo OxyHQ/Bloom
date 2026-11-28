@@ -732,3 +732,30 @@ fn the_ui_kits_image_specs_are_generated_from_the_image_interface() {
         );
     }
 }
+
+/// Each native view's manager lists every prop of its interface in `getNativeProps`: a
+/// bundle without a static view config (its Babel never saw the spec's TypeScript) takes the
+/// view config from there, and JS drops any prop it does not list (Mention's avatars drew
+/// blank so).
+#[test]
+fn every_native_view_manager_lists_its_props_for_the_native_view_config() {
+    for module in stdlib::native_modules() {
+        for view in &module.views {
+            let manager = format!("/{}Manager.kt", view.name);
+            let (path, text) = stdlib::NATIVE_SOURCES
+                .iter()
+                .find(|(path, _)| path.ends_with(&manager))
+                .unwrap_or_else(|| panic!("no manager for {}", view.name));
+            let listed = text.split("fun getNativeProps()").nth(1).unwrap_or_default();
+            let listed = listed.split("\n\n").next().unwrap_or_default();
+            // Events reach JS through the manager's event constants, not the view config.
+            for prop in view.props.iter().filter(|p| matches!(p.ty, bloom_lang::native::PropType::Value(_))) {
+                assert!(
+                    listed.contains(&format!("\"{}\" to", prop.name)),
+                    "{path}: getNativeProps() does not list `{}`",
+                    prop.name
+                );
+            }
+        }
+    }
+}

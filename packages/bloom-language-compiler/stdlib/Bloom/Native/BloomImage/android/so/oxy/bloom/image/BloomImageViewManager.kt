@@ -62,6 +62,25 @@ class BloomImageViewManager :
 
   override fun getName(): String = NAME
 
+  // The props JS may send, for the view config React Native builds natively. A bundle whose
+  // Babel did not turn the component spec into a static view config (the codegen plugin
+  // reads the spec's TypeScript, which a compiled `lib/` copy no longer has) asks the native
+  // side, which finds only `@ReactProp` setters: without these, JS drops every prop below
+  // and the view draws nothing.
+  override fun getNativeProps(): Map<String, String> =
+    super.getNativeProps() +
+      mapOf(
+        "source" to "String",
+        "headers" to "Array",
+        "placeholder" to "String",
+        "contentFit" to "String",
+        "transition" to "number",
+        "cachePolicy" to "String",
+        "recyclingKey" to "String",
+        "tint" to "number",
+        "blurRadius" to "number",
+      )
+
   override fun createViewInstance(context: ThemedReactContext): BloomImageView = BloomImageView(context)
 
   override fun onAfterUpdateTransaction(view: BloomImageView) {

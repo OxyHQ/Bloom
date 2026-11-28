@@ -12,6 +12,7 @@ import android.graphics.RenderEffect
 import android.graphics.Shader
 import android.os.Build
 import android.os.SystemClock
+import android.util.Log
 import android.view.View
 import com.facebook.common.executors.UiThreadImmediateExecutorService
 import com.facebook.common.references.CloseableReference
@@ -318,6 +319,7 @@ class BloomImageView(context: ThemedReactContext) : View(context) {
   }
 
   private fun dispatch(name: String, data: WritableMap) {
+    if (name == "topError") Log.w(TAG, "${data.getString("error")}: $source")
     val react = context as? ReactContext ?: return
     val dispatcher = UIManagerHelper.getEventDispatcherForReactTag(react, id) ?: return
     dispatcher.dispatchEvent(ImageEvent(UIManagerHelper.getSurfaceId(this), id, name, data))
@@ -332,5 +334,6 @@ class BloomImageView(context: ThemedReactContext) : View(context) {
 
   private companion object {
     const val CALLER = "BloomImageView"
+    const val TAG = "BloomImage"
   }
 }

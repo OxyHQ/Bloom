@@ -39,6 +39,11 @@ class BloomVideoViewManager :
 
   override fun getName(): String = NAME
 
+  // The props JS may send, for a view config React Native builds natively (as the image
+  // view's manager explains): without them, JS drops them and the view shows no player.
+  override fun getNativeProps(): Map<String, String> =
+    super.getNativeProps() + mapOf("player" to "number", "contentFit" to "String")
+
   override fun createViewInstance(context: ThemedReactContext): BloomVideoView = BloomVideoView(context)
 
   override fun onDropViewInstance(view: BloomVideoView) {
