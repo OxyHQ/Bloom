@@ -94,6 +94,7 @@ impl Checker<'_> {
     /// A class's stored properties: its fields, typed as written or by their literal value.
     pub(super) fn class_fields(&mut self, c: &ClassDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { return };
+        self.record_type_bounds(def, &c.generics, &c.constraints);
         self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
         let mut class = self.out.defs[def].class.clone().unwrap_or_default();
@@ -780,6 +781,37 @@ impl Checker<'_> {
             }
         }
         None
+    }
+
+    /// A constrained type's argument (`Cache<Key, Int>` of `struct Cache<K: Hashable, V>`) meets
+    /// its parameter's constraint (B0232).
+    pub(super) fn type_bound(&mut self, ty: &Ty, protocol: &str, span: Span) {
+        let ty = self.zonk(ty);
+        if matches!(ty, Ty::Param(..) | Ty::Unknown | Ty::Var(_) | Ty::Foreign(_)) {
+            // A type parameter's own constraint is checked where its function is (B0232 there).
+            return;
+        }
+        let fails = match protocol {
+            "Hashable" => self.hashable(&ty).is_err(),
+            "Equatable" | "Comparable" => {
+                matches!(super::equality(&self.out.defs, &ty), super::Equality::None(_))
+            }
+            "Codable" | "Decodable" | "Encodable" => self.codec(&ty).is_none(),
+            other => match self.type_names.get(other).cloned() {
+                Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => {
+                    !self.conforms(&ty, other)
+                }
+                _ => false,
+            },
+        };
+        if fails {
+            let shown = self.show(&ty);
+            self.report(
+                Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
+                    .label("a constraint of the type's parameter")
+                    .spec("46-generics"),
+            );
+        }
     }
 
     /// Whether `ty` is a type parameter constrained `Equatable`: `==` calls its witness.

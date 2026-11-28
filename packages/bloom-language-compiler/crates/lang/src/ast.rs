@@ -172,6 +172,8 @@ pub struct TestDecl {
 pub struct ClassDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `<T: Codable>`, `where T: P` (Swift's): what each type parameter conforms to.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// `@Observable`: its fields are a store a view subscribes to, field by field.
     pub observable: bool,
     /// `actor` (2.0): a class whose methods run one at a time, awaited from outside.
@@ -251,6 +253,9 @@ impl ItemKind {
 pub struct StructDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `struct Cache<K: Hashable, V>`, `where K: Hashable` (Swift's): what each type parameter
+    /// conforms to. Its members (and an extension of it in its file) are constrained the same.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     pub fields: Vec<Field>,
     /// Written Swift's way (2.0): its conformances and members as written, for the
     /// formatter; `fields` are its stored properties.
@@ -312,6 +317,8 @@ pub struct Field {
 pub struct EnumDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `<T: Codable>`, `where T: P` (Swift's): what each type parameter conforms to.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// `: Equatable, CaseIterable` (2.0).
     pub conformances: Vec<TypeExpr>,
     /// Written with Swift's `case` before its cases (2.0).

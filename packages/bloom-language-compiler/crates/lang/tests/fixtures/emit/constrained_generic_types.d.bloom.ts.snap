@@ -1,0 +1,20 @@
+export interface Cache<K, V> {
+  readonly table: ReadonlyMap<K, V>;
+}
+export declare function Cache$get<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined;
+export declare function Cache$has<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): boolean;
+export declare function Cache$count<K, V>(self: Cache<K, V>, $w_K_Equatable: (a: K, b: K) => boolean): number;
+export interface Tagged<T> {
+  readonly value: T;
+}
+export declare function Tagged$same<T>(self: Tagged<T>, other: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean;
+export declare function use(): number;
+export interface Store<T> {
+  value: T;
+}
+export declare const Store: new () => Store<T>;
+export declare function Store$$init<T>(value: T, $w_T_Equatable: (a: T, b: T) => boolean): Store<T>;
+export declare function Store$set<T>(self: Store<T>, next: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean;
+export type Change<T> = "same" | { readonly tag: "changed"; readonly _0: T };
+export declare function Change$isTo<T>(self: Change<T>, v: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean;
+export declare function store(): boolean;

@@ -502,8 +502,14 @@ A type parameter may instead be bounded by a **shape**: a struct, a record type 
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
 is, which is what it compiles to: a `T` value reads the shape's fields from itself and passes
 where the shape is expected, and a call passes nothing for it. A call's type argument that
-lacks one of the shape's fields (or has it with another type) is B0232. A data struct's own type
-parameters take no constraints (B0106); a function's and a view's do.
+lacks one of the shape's fields (or has it with another type) is B0232.
+
+A struct's, an enum's and a class's type parameters are constrained as a function's are (Swift's):
+`struct Cache<K: Hashable, V>`, `final class Store<T: Equatable>`, `struct Tagged<T> where T:
+Equatable`. Each member, and each member of an `extension` of the type in its file, is constrained
+the same: `Cache$get<K, V>(self, key, $w_K_Equatable)`. A type written with arguments meets the
+constraints, `Cache<Point, Int>` with `Point` not `Hashable` being B0232, and a constraint names one
+of the type's own parameters (B0202). `bloom fmt` writes a type's `where` inside its `<…>`.
 
 ### 4.7 The foreign boundary
 
