@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The TypeScript backend's runtime tests, on the Kotlin backend: each program of tests/jvm/<name>
-# (format-app's InPlace.bloom, IntBits.bloom) is emitted, compiled with the runtime's std files it
+# (format-app's InPlace.bloom and IntBits.bloom, the key_paths fixture) is emitted, compiled with the runtime's std files it
 # calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
 # (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
@@ -21,11 +21,11 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 STD="$HERE/runtime/android/so/oxy/bloom/std"
 status=0
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   "$BLOOM_NATIVE" emit --target kotlin-compose "$HERE/tests/jvm/$dir" --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
-    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" \
+    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
 done

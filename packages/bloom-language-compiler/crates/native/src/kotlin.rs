@@ -346,6 +346,34 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `\.a.b` (Swift's key path, `Ty::KeyPath`): the runtime's `KeyPath`, its field's name and
+    /// its read, and, for a `WritableKeyPath` (a `var` field's), its write: the root's copy with
+    /// the field changed, nested along the path.
+    fn key_path(&mut self, e: &Expr, path: &[Ident]) -> String {
+        let Some(Ty::KeyPath(root, value, writable)) = self.ty_of(e).cloned() else {
+            return self.unsupported(e.span, "a key path whose type the checker did not give");
+        };
+        let (Some(root), Some(value)) = (self.kty(&root), self.kty(&value)) else {
+            return self.unsupported(e.span, "a key path of this root or value type");
+        };
+        let names: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
+        let name = path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
+        let read = format!("{{ it.{} }}", names.join("."));
+        if !writable {
+            return format!("KeyPath<{root}, {value}>(\"{name}\", {read})");
+        }
+        // `o.copy(a = o.a.copy(b = v))`, from the innermost field out.
+        let mut write = "v".to_string();
+        for depth in (0..names.len()).rev() {
+            let base = std::iter::once("o".to_string())
+                .chain(names[..depth].iter().cloned())
+                .collect::<Vec<_>>()
+                .join(".");
+            write = format!("{base}.copy({} = {write})", names[depth]);
+        }
+        format!("WritableKeyPath<{root}, {value}>(\"{name}\", {read}, {{ o, v -> {write} }})")
+    }
+
     /// The value an `init` gives at a `return` (or its end).
     fn init_result(&self) -> String {
         let Some(mode) = &self.init_mode else { unreachable!("in an init") };
@@ -2078,6 +2106,11 @@ impl<'a> Emitter<'a> {
                 let b = self.expr(base);
                 self.place(base, format!("{b}.copy({} = {value})", kw(&field.name)))
             }
+            // `root[keyPath: k] = v`: the root's copy through the key path, written back.
+            ExprKind::KeyPathIndex(object, key) => {
+                let rebuilt = format!("{}.set({}, {value})", self.expr(key), self.expr(object));
+                self.place(object, rebuilt)
+            }
             ExprKind::Index(base, index) => {
                 let b = self.expr(base);
                 let i = self.expr(index);
@@ -3140,6 +3173,9 @@ impl<'a> Emitter<'a> {
                 format!("scope.launch {{\n{body}  }}")
             }
             ExprKind::Record(_) => self.unsupported(e.span, "a record literal"),
+            ExprKind::KeyPath { path, .. } => self.key_path(e, path),
+            // `root[keyPath: k]`: the key path reads it.
+            ExprKind::KeyPathIndex(object, key) => format!("{}.get({})", self.expr(key), self.expr(object)),
             _ => self.unsupported(e.span, "this expression"),
         }
     }
