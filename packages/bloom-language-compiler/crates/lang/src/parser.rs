@@ -144,6 +144,7 @@ fn is_decl_word(word: &str) -> bool {
             | "open"
             | "mutating"
             | "init"
+            | "subscript"
     )
 }
 
@@ -906,7 +907,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                 ),
                 // Methods and computed properties are lowered to functions with the
                 // struct's own, nested types to items of their own (`crate::extensions`).
-                TypeMemberKind::Func(_) | TypeMemberKind::Computed { .. } | TypeMemberKind::Type(_) => {}
+                TypeMemberKind::Func(_)
+                | TypeMemberKind::Computed { .. }
+                | TypeMemberKind::Subscript { .. }
+                | TypeMemberKind::Type(_) => {}
                 TypeMemberKind::Let(l) => self.error(
                     Diagnostic::error("B0106", l.span, "a struct's stored properties are named")
                         .label("a destructuring `let` is a view's, computed each render")
@@ -945,6 +949,15 @@ impl<'s, 'i> Parser<'s, 'i> {
                     let observers = self.at_observers().then(|| Box::new(self.observers(mutable)));
                     TypeMemberKind::Stored { mutable, name, ty, value, observers }
                 }
+            }
+            Tok::Ident(word) if word == "subscript" && matches!(self.nth(1), Tok::P(P::LParen)) => {
+                let at = self.bump();
+                let params = self.params();
+                self.expect(P::Arrow, "`->` and the subscript's type");
+                let ret = self.type_expr();
+                let (body, setter) = self.accessors();
+                let span = at.to(Span::new(self.prev_end(), self.prev_end()));
+                TypeMemberKind::Subscript { params, ret, body, setter, span }
             }
             Tok::Kw(Kw::Fn | Kw::Async) => TypeMemberKind::Func(self.fn_decl()),
             Tok::Ident(word) if word == "func" => TypeMemberKind::Func(self.fn_decl()),
@@ -1378,6 +1391,12 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 TypeMemberKind::Func(f) => members.push(Member::Fn(f.clone())),
                 TypeMemberKind::Let(l) => members.push(Member::Let(l.clone())),
+                TypeMemberKind::Subscript { span, .. } => self.error(
+                    Diagnostic::error("B0106", *span, "a view has no subscript")
+                        .label("a view's members are its props, state and functions")
+                        .help("put it on a struct the view holds")
+                        .spec("71-a-view"),
+                ),
                 // Hoisted before checking (`crate::extensions`), read from `surface`.
                 TypeMemberKind::Type(_) => {}
             }
@@ -3419,7 +3438,18 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 Tok::P(P::LBracket) if !self.token().space_before => {
                     let open = self.bump();
-                    let index = self.expr(Ctx::Normal);
+                    let first = self.expr(Ctx::Normal);
+                    // `grid[r, c]`: a subscript's arguments, read as a tuple of them.
+                    let index = if self.at(P::Comma) {
+                        let mut items = vec![first];
+                        while self.eat(P::Comma) {
+                            items.push(self.expr(Ctx::Normal));
+                        }
+                        let span = items[0].span.to(Span::new(self.prev_end(), self.prev_end()));
+                        self.expr_node(ExprKind::Tuple(items), span)
+                    } else {
+                        first
+                    };
                     self.expect_close(P::RBracket, open);
                     let span = expr.span.to(Span::new(self.prev_end(), self.prev_end()));
                     expr = self.expr_node(ExprKind::Index(Box::new(expr), Box::new(index)), span);

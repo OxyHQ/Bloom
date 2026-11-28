@@ -96,3 +96,14 @@ public struct Gauge {
     }
   }
 }
+
+/// A subscript (Swift's): `grid[r, c]` reads it, `grid[r, c] = v` writes it.
+public struct Grid {
+  public var cells: [Int]
+
+  public subscript(row: Int, col: Int) -> Int {
+//       ^^^^^^^^^ storage.type.bloom
+    get { cells[row * 2 + col] }
+    set { cells[row * 2 + col] = newValue }
+  }
+}

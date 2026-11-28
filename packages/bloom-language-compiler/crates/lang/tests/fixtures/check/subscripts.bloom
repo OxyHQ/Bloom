@@ -1,0 +1,24 @@
+// A get-only subscript is not assigned (B0403), and takes its own number of arguments (B0207).
+public struct Row {
+  public let cells: [Int]
+
+  public subscript(_ i: Int) -> Int { cells[i] }
+}
+
+public final class Table {
+  private var cells: [Int] = [0, 0]
+
+  public init() {}
+
+  public subscript(_ i: Int) -> Int {
+    get { cells[i] }
+    set { cells[i] = newValue }
+  }
+}
+
+public func write(_ table: Table) -> Int {
+  var row = Row(cells: [1])
+  row[0] = 2
+  table[0, 1] = 3
+  return row[0]
+}

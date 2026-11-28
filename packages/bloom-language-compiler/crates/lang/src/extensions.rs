@@ -374,7 +374,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         }
         TypeMemberKind::Computed { name, ty, body, setter } => {
             if let (Some(setter), false) = (setter, is_static) {
-                out.push(lower_setter(owner, member, name, ty, setter, visibility, &modifiers, ids));
+                out.push(lower_setter(owner, member, name, ty, setter, visibility, &modifiers, ids, &[]));
             }
             let mut ret = ty.clone();
             replace_self(&mut ret, &owner.self_ty);
@@ -405,12 +405,53 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 span: member.span,
             })
         }
+        // `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`: `T$subscript(self, row,
+        // col)` and its setter `T$set$subscript(self, row, col, newValue)`. Its parameters are
+        // positional (`x[r, c]`) unless written with a label (`subscript(row r: Int)`).
+        TypeMemberKind::Subscript { params, ret, body, setter, span: at } => {
+            let params: Vec<Param> = params
+                .iter()
+                .map(|p| {
+                    let mut p = p.clone();
+                    p.label.get_or_insert(Ident { name: "_".into(), span: p.name.span });
+                    replace_self(&mut p.ty, &owner.self_ty);
+                    p
+                })
+                .collect();
+            let name = Ident { name: "subscript".into(), span: *at };
+            if let (Some(setter), false) = (setter, is_static) {
+                out.push(lower_setter(
+                    owner, member, &name, ret, setter, visibility, &modifiers, ids, &params,
+                ));
+            }
+            let mut ret = ret.clone();
+            replace_self(&mut ret, &owner.self_ty);
+            let mut all = if is_static { Vec::new() } else { vec![self_param(*at)] };
+            all.extend(params);
+            let mut body = body.clone();
+            if !is_static {
+                implicit_self(&mut all, &mut body, owner.members, ids);
+            }
+            ItemKind::Fn(FnDecl {
+                is_async: false,
+                func: true,
+                constraints: owner.constraints.clone(),
+                same_types: owner.same_types.clone(),
+                name: Ident { name: mangle(&owner.key, "subscript", is_static), span: *at },
+                generics: owner.generics.clone(),
+                params: all,
+                throws: None,
+                ret: Some(ret),
+                body,
+                span: member.span,
+            })
+        }
         // `var count: Int = 0 { willSet { … } didSet { … } }`: its setter, which runs them around
         // the store (the field itself is the type's).
         TypeMemberKind::Stored { name, ty, value, observers: Some(observers), .. } if !is_static => {
             let Some(ty) = ty.clone().or_else(|| value.as_ref().and_then(literal_type)) else { return };
             let setter = observed_setter(name, observers, ids);
-            out.push(lower_setter(owner, member, name, &ty, &setter, visibility, &modifiers, ids));
+            out.push(lower_setter(owner, member, name, &ty, &setter, visibility, &modifiers, ids, &[]));
             return;
         }
         TypeMemberKind::Stored { name, ty, value: Some(value), .. } if is_static => {
@@ -445,6 +486,8 @@ fn lower_setter(
     visibility: Visibility,
     modifiers: &Modifiers,
     ids: &mut Ids,
+    // A subscript's parameters, between `self` and the new value.
+    extra: &[Param],
 ) -> Item {
     let span = setter.span;
     let mut value_ty = ty.clone();
@@ -484,10 +527,16 @@ fn lower_setter(
         let end = Stmt { kind: StmtKind::Return(Some(read(ids, "self"))), span };
         body.stmts.insert(0, start);
         body.stmts.push(end);
-        (vec![positional(copy, owner.self_ty.clone()), value], Some(owner.self_ty.clone()))
+        let mut params = vec![positional(copy, owner.self_ty.clone())];
+        params.extend(extra.iter().cloned());
+        params.push(value);
+        (params, Some(owner.self_ty.clone()))
     } else {
         let this = positional(Ident { name: "self".into(), span: name.span }, owner.self_ty.clone());
-        (vec![this, value], None)
+        let mut params = vec![this];
+        params.extend(extra.iter().cloned());
+        params.push(value);
+        (params, None)
     };
     implicit_self(&mut params, &mut body, owner.members, ids);
     Item {
@@ -723,7 +772,7 @@ fn queued(visibility: Visibility, modifiers: &Modifiers, at: Span, f: &FnDecl, i
 /// stored property's observers.
 fn has_members(members: &[TypeMember]) -> bool {
     members.iter().any(|m| match &m.kind {
-        TypeMemberKind::Computed { .. } => true,
+        TypeMemberKind::Computed { .. } | TypeMemberKind::Subscript { .. } => true,
         TypeMemberKind::Stored { observers: Some(_), .. } => true,
         TypeMemberKind::Func(f) => f.name.name != "==",
         TypeMemberKind::Stored { value: Some(_), .. } => m.modifiers.is_static,

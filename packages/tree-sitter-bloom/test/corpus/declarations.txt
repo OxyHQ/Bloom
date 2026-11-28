@@ -1176,3 +1176,84 @@ public struct Gauge {
           (type_identifier))
         (block
           (identifier))))))
+
+================================================================================
+Subscripts
+================================================================================
+
+public struct Grid {
+  public var cells: [Int]
+
+  public subscript(row: Int, col: Int) -> Int {
+    get { cells[row * 2 + col] }
+    set { cells[row * 2 + col] = newValue }
+  }
+}
+
+func corner(_ grid: Grid) -> Int { grid[0, 0] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (subscript_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (accessor_block
+          (accessor
+            (block
+              (subscript_expression
+                (identifier)
+                (binary_expression
+                  (binary_expression
+                    (identifier)
+                    (integer_literal))
+                  (identifier)))))
+          (accessor
+            (block
+              (assignment
+                (subscript_expression
+                  (identifier)
+                  (binary_expression
+                    (binary_expression
+                      (identifier)
+                      (integer_literal))
+                    (identifier)))
+                (identifier))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (subscript_expression
+        (identifier)
+        (integer_literal)
+        (integer_literal)))))

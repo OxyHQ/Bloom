@@ -854,6 +854,14 @@ fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
             }
             TypeMemberKind::Let(l) => walk_let(l, f),
             TypeMemberKind::Type(item) => walk_item(item, f),
+            TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                params.iter().for_each(|p| walk_type(&p.ty, f));
+                walk_type(ret, f);
+                walk_block(body, f);
+                if let Some(setter) = setter {
+                    walk_block(&setter.body, f);
+                }
+            }
         }
     }
 }

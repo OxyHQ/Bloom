@@ -1,0 +1,52 @@
+function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
+  const out = items.slice();
+  out[at] = item;
+  return out;
+}
+
+export interface Grid {
+  readonly cells: readonly number[];
+  readonly width: number;
+}
+
+export function Grid$set$subscript($self: Grid, row: number, col: number, newValue: number): Grid {
+let self = $self;
+const $t0 = (row * self.width) + col;
+self = { ...self, cells: $at(self.cells, $t0, newValue) };
+return self;
+}
+
+export function Grid$subscript$0$_$_(self: Grid, row: number, col: number): number {
+return self.cells[(row * self.width) + col]!;
+}
+
+export function Grid$subscript$0$_(self: Grid, i: number): number {
+return self.cells[i]!;
+}
+
+export class Board {
+  marks: Record<string, string> = {};
+}
+
+export function Board$$init(): Board {
+const self: Board = new Board();
+return self;
+}
+
+export function Board$set$subscript(self: Board, key: string, mark: string): void {
+self.marks[key] = mark;
+}
+
+export function Board$subscript(self: Board, key: string): string {
+return self.marks[key] ?? "";
+}
+
+export function play(): readonly [number, number, string] {
+let grid: Grid = { cells: [0, 0, 0, 0], width: 2 };
+grid = Grid$set$subscript(grid, 1, 0, 5);
+grid = Grid$set$subscript(grid, 1, 0, Grid$subscript$0$_$_(grid, 1, 0) + (2));
+const board = Board$$init();
+Board$set$subscript(board, "a", "x");
+return [Grid$subscript$0$_$_(grid, 1, 0), Grid$subscript$0$_(grid, 2), Board$subscript(board, "a")] as const;
+}
+

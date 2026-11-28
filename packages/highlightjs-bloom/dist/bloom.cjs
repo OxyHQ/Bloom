@@ -79,6 +79,7 @@ var hljsGrammar = (() => {
         "some",
         "static",
         "struct",
+        "subscript",
         "switch",
         "task",
         "throw",

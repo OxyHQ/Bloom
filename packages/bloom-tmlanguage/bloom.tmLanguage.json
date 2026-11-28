@@ -623,7 +623,7 @@
         },
         {
           "name": "storage.type.bloom",
-          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b"
+          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
         },
         {
           "name": "keyword.other.body.bloom",

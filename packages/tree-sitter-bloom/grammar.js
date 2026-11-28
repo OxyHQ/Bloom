@@ -114,6 +114,7 @@ const CONTEXTUAL_KEYWORDS = [
   'set',
   'some',
   'static',
+  'subscript',
   'switch',
   'test',
   'throw',
@@ -162,6 +163,8 @@ export default grammar({
     // `case private(x)` (a case named so) or `private(set) var …`; `case init(x)` or `init(…) {`.
     [$._case_name, $.visibility_modifier],
     [$._case_name, $.init_declaration],
+    // `case subscript(x)` (a case named so) or `subscript(i: Int) -> T { … }`.
+    [$._case_name, $.subscript_declaration],
     // `{ outer: for … }` (a labelled loop in a closure) or `{ a: b }` (a record).
     [$._name, $._label_name, $.labeled_statement],
     [$._name, $.labeled_statement],
@@ -306,6 +309,7 @@ export default grammar({
         $.property_declaration,
         $.function_declaration,
         $.init_declaration,
+        $.subscript_declaration,
         alias($._destructuring_member, $.let_declaration),
         // A nested type (Swift's): `Locale.HourCycle` outside its parent.
         $.struct_declaration,
@@ -356,6 +360,17 @@ export default grammar({
         optional(seq(':', field('type', $._type))),
         '=',
         field('value', $._expression),
+      ),
+
+    /** `subscript(row: Int, col: Int) -> Int { get { … } set { … } }` (Swift's). */
+    subscript_declaration: ($) =>
+      seq(
+        optional($.modifiers),
+        'subscript',
+        field('parameters', $.parameters),
+        '->',
+        field('type', $._type),
+        choice(field('accessors', $.accessor_block), field('getter', $.block)),
       ),
 
     init_declaration: ($) =>
@@ -1278,7 +1293,8 @@ function expressionFamily(head) {
           field('target', expr($)),
           '[',
           optional(seq(field('label', alias('keyPath', $.identifier)), ':')),
-          field('index', $._expression),
+          // `grid[r, c]`: a subscript's arguments.
+          commaSep1(field('index', $._expression)),
           ']',
         ),
       ),

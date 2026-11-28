@@ -60,3 +60,13 @@
     }
   }
 }
+
+<span class="hljs-comment">/// A subscript (Swift&#x27;s): `grid[r, c]` reads it, `grid[r, c] = v` writes it.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Grid</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> cells: [<span class="hljs-type">Int</span>]
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">subscript</span>(row: <span class="hljs-type">Int</span>, col: <span class="hljs-type">Int</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Int</span> {
+    <span class="hljs-keyword">get</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] }
+    <span class="hljs-keyword">set</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] <span class="hljs-operator">=</span> newValue }
+  }
+}
