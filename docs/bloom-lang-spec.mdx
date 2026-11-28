@@ -702,6 +702,17 @@ payload, an array in order, a dictionary or set in any order, a `Date` by its in
 such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) takes a `Map`
 (a literal is one), not a `[String: V]` (a JS object) yet.
 
+**Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
+gives every conforming type the member, its body reading the protocol's requirements on `self`
+(implicitly, as a type's members do). It is statically dispatched over the conforming type,
+`Titled$shout<Self: Titled>(self, $w)`. On a `Post` it is `Titled$shout(post, Post$$Titled)`, on a
+`T: Titled` it passes `T`'s witness, and on an `any Titled` its own (`Titled$shout(item.self,
+item.w)`). The conformer's own member of the name wins. A protocol extension's member that is a
+requirement is its default implementation: a conformer that has none gets it as its witness
+(`badge: (self) => Titled$badge(self, Post$$Titled)`). `extension Titled where Self: Pinned` gives its
+members only to a type that is both, and reads `Pinned`'s requirements too. A conformance's witness
+is offered with the type's other names, so another file or module that passes it imports it.
+
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
 `item.w.title(item.self)`. A protocol written bare as a type (`Titled`) means `any Titled`.

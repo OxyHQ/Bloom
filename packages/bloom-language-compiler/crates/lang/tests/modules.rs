@@ -589,3 +589,37 @@ fn a_ts_type_naming_a_bloom_type_is_that_type() {
     let out = build(&root, "use.bloom", &Options::default());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
+
+/// A protocol extension across files and modules: the protocol in one file, its extension in
+/// another, the conformer in a third, used from another module (`post.shout()` is
+/// `Titled$shout(post, Post$$Titled)`, both imported).
+#[test]
+fn a_protocol_extension_is_every_conformers_across_modules() {
+    let root = package(
+        "protocol-extensions",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Feed/Titled.bloom", "public protocol Titled {\n  var title: String { get }\n}\n"),
+            (
+                "Sources/Feed/Shout.bloom",
+                "extension Titled {\n  public func shout() -> String { title + \"!\" }\n}\n",
+            ),
+            ("Sources/Feed/Post.bloom", "public struct Post: Titled {\n  public let title: String\n}\n"),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\npublic func loud(_ post: Post) -> String { post.shout() }\n",
+            ),
+        ],
+    );
+    let shout = build(&root, "Sources/Feed/Shout.bloom", &Options::default());
+    assert!(shout.diagnostics.is_empty(), "{:?}", shout.diagnostics);
+    assert!(
+        shout.code.contains("export function Titled$shout<Self>(self: Self, $w_Self_Titled"),
+        "{}",
+        shout.code
+    );
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("Titled$shout(post, Post$$Titled)"), "{}", app.code);
+    assert!(app.code.contains("Post$$Titled } from"), "{}", app.code);
+}

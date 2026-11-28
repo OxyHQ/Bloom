@@ -211,6 +211,9 @@ pub struct ExtensionDecl {
     /// The extended type, as written (`String`, `Array`, `Post`).
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `extension Titled where Self: Equatable` (a protocol's): what its members also need of
+    /// the conforming type.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// Its conformances and members as written.
     pub body: TypeBody,
 }

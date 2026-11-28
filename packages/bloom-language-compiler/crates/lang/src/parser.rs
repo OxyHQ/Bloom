@@ -1524,6 +1524,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let name = self.type_name("the extended type's name");
         let generics = self.generics();
         let conformances = self.conformances();
+        let constraints = self.where_clause();
         let mut members = Vec::new();
         let body_start = self.span();
         if let Some(open) = self.expect(P::LBrace, "`{` and the extension's members") {
@@ -1563,7 +1564,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             members,
             span: body_start.to(Span::new(self.prev_end(), self.prev_end())),
         };
-        ExtensionDecl { name, generics, body }
+        ExtensionDecl { name, generics, constraints, body }
     }
 
     /// Whether a type member (not an enum case) starts here: a modifier, `@`, `func`,

@@ -1,0 +1,27 @@
+export interface Titled$Witness<Self> {
+  title(self: Self): string;
+  badge(self: Self): string;
+}
+export type Titled = { readonly self: unknown; readonly w: Titled$Witness<unknown> };
+export declare function Titled$badge<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): string;
+export declare function Titled$shout<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): string;
+export declare function Titled$length<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): number;
+export interface Pinned$Witness<Self> {
+  pinned(self: Self): boolean;
+}
+export type Pinned = { readonly self: unknown; readonly w: Pinned$Witness<unknown> };
+export declare function Titled$marker<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>, $w_Self_Pinned: Pinned$Witness<Self>): string;
+export interface Post {
+  readonly title: string;
+  readonly pinned: boolean;
+}
+export interface Note {
+  readonly title: string;
+}
+export declare function Note$badge(self: Note): string;
+export declare function describe(post: Post, note: Note): string;
+export declare function generic<T>(item: T, $w_T_Titled: Titled$Witness<T>): string;
+export declare function existential(item: Titled): string;
+export declare const Post$$Titled: Titled$Witness<Post>;
+export declare const Post$$Pinned: Pinned$Witness<Post>;
+export declare const Note$$Titled: Titled$Witness<Note>;

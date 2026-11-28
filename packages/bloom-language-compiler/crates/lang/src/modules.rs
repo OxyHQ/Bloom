@@ -180,6 +180,10 @@ pub struct Summary {
     /// The instance member names of each type it declares or extends: what another file's
     /// `extension` of the type reads with an implicit `self`.
     pub members: Vec<(String, Vec<String>)>,
+    /// The protocols it declares: an extension of one in any file makes generic members.
+    pub protocols: Vec<String>,
+    /// Its conformances' witnesses (`Post$$Titled`), with their protocols and who sees them.
+    pub witnesses: Vec<(String, String, Access)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -198,7 +202,11 @@ pub fn summary(path: &Path) -> Rc<Summary> {
     // Its members as the functions other files call (`T$m`).
     crate::extensions::lower(&mut file);
     crate::codable::lower(&mut file, &mut Vec::new());
-    let summary = Rc::new(Summary { members, ..summarize(&file) });
+    let witnesses = crate::extensions::witnesses(&file)
+        .into_iter()
+        .map(|(name, protocol, visibility)| (name, protocol, Access::of(visibility)))
+        .collect();
+    let summary = Rc::new(Summary { members, witnesses, ..summarize(&file) });
     SUMMARIES.with(|s| s.borrow_mut().insert(path.to_path_buf(), (stamp, summary.clone())));
     summary
 }
@@ -206,6 +214,13 @@ pub fn summary(path: &Path) -> Rc<Summary> {
 fn summarize(file: &File) -> Summary {
     Summary {
         members: Vec::new(),
+        witnesses: Vec::new(),
+        protocols: file
+            .items
+            .iter()
+            .filter(|i| matches!(i.kind, crate::ast::ItemKind::Protocol(_)))
+            .map(|i| i.kind.name().name.clone())
+            .collect(),
         items: file
             .items
             .iter()
@@ -244,6 +259,8 @@ enum Hidden {
 /// string imports. Without a package above `filename`, does nothing.
 pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
     let out = prepare_imports(file, source, filename, options);
+    // A file outside a package: the protocols it declares itself.
+    protocol_members(file, &BTreeMap::new());
     // Its names against the nested types it can now see (`Locale.HourCycle`).
     crate::nested::qualify(file);
     out
@@ -278,6 +295,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             }
         }
         foreign_self(file, &offered, &mut derived);
+        protocol_members(file, &offered);
+        offer_witnesses(&mut offered, Access::Internal);
         import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
         return out;
     }
@@ -495,6 +514,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
 
     foreign_self(file, &offered, &mut derived);
+    protocol_members(file, &offered);
+    offer_witnesses(&mut offered, Access::Public);
     import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
     // Two files of a module declaring one name. A `private` declaration is its file's only,
     // as TS's file scope is: it shadows a sibling's internal or public name inside this file
@@ -528,6 +549,58 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     out
 }
 
+/// The witnesses of the conformances the offered files declare (`Post$$Titled`), offered as the
+/// files' other names are: an import of one is kept only where a call passes it. Only a declared
+/// protocol's (a built-in one has none). `other`: what another module's must be (its own
+/// module's are offered when not private).
+fn offer_witnesses(offered: &mut BTreeMap<String, Vec<Offer>>, other: Access) {
+    let mut files: Vec<(PathBuf, Offer)> = Vec::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o
+                && !files.iter().any(|(f, _)| f == file)
+            {
+                files.push((file.clone(), o.clone()));
+            }
+        }
+    }
+    let protocols: BTreeSet<String> =
+        files.iter().flat_map(|(path, _)| summary(path).protocols.clone()).collect();
+    for (path, offer) in files {
+        let own = matches!(offer, Offer::Bloom { own: true, .. });
+        for (name, protocol, access) in &summary(&path).witnesses {
+            let visible = if own { *access != Access::Private } else { *access >= other };
+            if visible && protocols.contains(protocol) && !offered.contains_key(name) {
+                offered.entry(name.clone()).or_default().push(offer.clone());
+            }
+        }
+    }
+}
+
+/// The members the file's extensions of protocols add (its own and those `offered`'s files
+/// declare), generic over the conforming type (`crate::extensions::protocol_members`).
+fn protocol_members(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>) {
+    use crate::ast::ItemKind;
+    let mut protocols: BTreeSet<String> = file
+        .items
+        .iter()
+        .filter(|i| matches!(i.kind, ItemKind::Protocol(_)))
+        .map(|i| i.kind.name().name.clone())
+        .collect();
+    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o {
+                files.insert(file);
+            }
+        }
+    }
+    for path in files {
+        protocols.extend(summary(path).protocols.iter().cloned());
+    }
+    crate::extensions::protocol_members(file, &protocols);
+}
+
 /// Implicit `self` in the file's extensions of types declared in other files (`crate::extensions`
 /// rewrote only the members it could see): their members, from the files that offer the type
 /// and its extensions, and each member method the rewrite names imported as if written.
@@ -537,7 +610,14 @@ fn foreign_self(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>, derived
         .items
         .iter()
         .filter(|i| {
-            matches!(i.kind, ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::View(_))
+            matches!(
+                i.kind,
+                ItemKind::Struct(_)
+                    | ItemKind::Enum(_)
+                    | ItemKind::Class(_)
+                    | ItemKind::View(_)
+                    | ItemKind::Protocol(_)
+            )
         })
         .map(|i| i.kind.name().name.as_str())
         .collect();
@@ -674,8 +754,10 @@ fn import_uses(
     // (`Post$$self`, `Page$$codec`, through `<T: Decodable>`): offered with the type.
     let types: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();
     for name in offered.keys() {
+        // A conformance's witness (`Post$$Titled`), which a protocol extension's member passes.
         if let Some((owner, member, true)) = crate::extensions::demangle(name)
-            && matches!(member, "self" | "codec" | "init")
+            && (matches!(member, "self" | "codec" | "init")
+                || member.starts_with(|c: char| c.is_ascii_uppercase()) && types.contains_key(owner))
             && (types.contains_key(owner) || builtin_codec(owner).is_some())
         {
             // A span of its own: a value, never the type's (type-only) import.

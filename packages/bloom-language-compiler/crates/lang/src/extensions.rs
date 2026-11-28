@@ -145,6 +145,8 @@ struct Owner<'a> {
     /// A value type (a built-in one, or a struct): its `init`s are told apart by their labels and
     /// each body gives the value it makes. A class's `init` makes `self` (`T$$init`).
     value_init: bool,
+    /// `extension Titled where Self: Equatable`: what each member also needs of `Self`.
+    constraints: Vec<(Ident, TypeExpr)>,
 }
 
 /// Fresh expression ids for the nodes lowering adds (`self`, `T.case`), past the parser's.
@@ -219,6 +221,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             let mut f = f.clone();
             f.name = Ident { name: mangle(&owner.key, &f.name.name, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
+            f.constraints.extend(owner.constraints.iter().cloned());
             if !is_static {
                 f.params.insert(0, self_param(f.name.span));
             }
@@ -244,6 +247,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             ItemKind::Fn(FnDecl {
                 is_async: false,
                 func: true,
+                constraints: owner.constraints.clone(),
                 // A static computed property is read without a call: `T$$get$p()`.
                 name: Ident {
                     name: if is_static {
@@ -254,7 +258,6 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                     span: name.span,
                 },
                 generics: owner.generics.clone(),
-                constraints: Vec::new(),
                 params,
                 throws: None,
                 ret: Some(ret),
@@ -535,6 +538,21 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
             }
             ItemKind::Enum(e) => add(&e.name.name, instance(&e.members)),
             ItemKind::Class(c) => add(&c.name.name, instance(&c.body.members)),
+            // A protocol's requirements, which its extensions' members read on `self`.
+            ItemKind::Protocol(p) => add(
+                &p.name.name,
+                p.requirements
+                    .iter()
+                    .filter(|r| {
+                        !matches!(
+                            r,
+                            Requirement::Property { is_static: true, .. }
+                                | Requirement::Func { is_static: true, .. }
+                        )
+                    })
+                    .map(|r| r.name().name.clone())
+                    .collect(),
+            ),
             ItemKind::Extension(x) => add(key(&x.name.name), instance(&x.body.members)),
             _ => {}
         }
@@ -583,6 +601,53 @@ pub fn foreign_implicit_self(file: &mut File, members: &[(String, Vec<String>)])
         rewritten.extend(seen.into_iter().map(|m| (owner.clone(), m)));
     }
     rewritten
+}
+
+/// A protocol's extension members (`extension Titled { func shout() … }`, Swift's): each one is
+/// generic over the conforming type, `Titled$shout<Self: Titled>(_ self: Self)`, so a call on a
+/// `Post` passes `Post$$Titled` (static dispatch: the conformer's own member of the name wins,
+/// found first), and one on `T: Titled` or an `any Titled` its witness. `protocols`: the
+/// protocols in scope, by name (which lowering, file by file, cannot tell).
+pub fn protocol_members(file: &mut File, protocols: &std::collections::BTreeSet<String>) {
+    if protocols.is_empty() {
+        return;
+    }
+    for item in &mut file.items {
+        let ItemKind::Fn(f) = &mut item.kind else { continue };
+        let Some((owner, _, false)) = demangle(&f.name.name) else { continue };
+        if !protocols.contains(owner) || f.generics.iter().any(|g| g.name == "Self") {
+            continue;
+        }
+        let owner = owner.to_string();
+        let Some(first) = f.params.first_mut().filter(|p| p.name.name == "self") else { continue };
+        let span = first.span;
+        first.ty = named("Self", Vec::new(), span);
+        f.generics.insert(0, Ident { name: "Self".into(), span });
+        f.constraints.insert(0, (Ident { name: "Self".into(), span }, named(&owner, Vec::new(), span)));
+    }
+}
+
+/// The conformances `file` declares, as their witnesses' names (`Post$$Titled`), each with its
+/// protocol's name and who sees it (the type's, or the extension's, visibility). A built-in
+/// protocol (`Equatable`, `View`) has none: the caller keeps the declared protocols' only.
+pub fn witnesses(file: &File) -> Vec<(String, String, Visibility)> {
+    let mut out = Vec::new();
+    for item in &file.items {
+        let (owner, conformances) = match &item.kind {
+            ItemKind::Struct(s) => (&s.name.name, s.surface.as_ref().map(|b| &b.conformances)),
+            ItemKind::View(v) => (&v.name.name, v.surface.as_ref().map(|b| &b.conformances)),
+            ItemKind::Enum(e) => (&e.name.name, Some(&e.conformances)),
+            ItemKind::Class(c) => (&c.name.name, Some(&c.body.conformances)),
+            ItemKind::Extension(x) => (&x.name.name, Some(&x.body.conformances)),
+            _ => continue,
+        };
+        for c in conformances.into_iter().flatten() {
+            if let TypeKind::Named { name, .. } = &c.kind {
+                out.push((mangle(key(owner), &name.name, true), name.name.clone(), item.visibility));
+            }
+        }
+    }
+    out
 }
 
 /// The marker between an overloaded function's name and its labels (`describe$0$count`). No
@@ -713,6 +778,15 @@ fn lower_members(file: &mut File) {
             if extension { generics } else { &[] },
             if extension { local } else { Some(generics) },
         );
+        // `extension Titled where Self: Pinned`: `Pinned`'s requirements read on `self` too.
+        let mut members_with_constraints = names_of(key(&name.name)).clone();
+        if let ItemKind::Extension(x) = &item.kind {
+            for (_, protocol) in &x.constraints {
+                if let TypeKind::Named { name: protocol, .. } = &protocol.kind {
+                    members_with_constraints.extend(names_of(&protocol.name).iter().cloned());
+                }
+            }
+        }
         let owner = Owner {
             key: key(&name.name).to_string(),
             self_ty,
@@ -721,7 +795,11 @@ fn lower_members(file: &mut File) {
             written: extension && item.modifiers.visibility_span.is_some(),
             span: item.modifiers.visibility_span.unwrap_or(name.span),
             name,
-            members: names_of(key(&name.name)),
+            members: &members_with_constraints,
+            constraints: match &item.kind {
+                ItemKind::Extension(x) => x.constraints.clone(),
+                _ => Vec::new(),
+            },
             value_init: BUILTIN.contains(&key(&name.name))
                 || !(matches!(item.kind, ItemKind::Class(_)) || classes.contains(&name.name.as_str())),
         };
