@@ -17,16 +17,19 @@ data class Person(
 
 @Composable
 inline fun People(people: List<Person>, modifier: Modifier = Modifier) {
-  VirtualList(people, modifier = modifier) {
+  VirtualList(people, row = { row__ ->
+    val person = row__.item
     Text(person.name)
-  }
+  }, modifier = modifier)
 }
 
 @Composable
 inline fun NumberedPeople(people: List<Person>, modifier: Modifier = Modifier) {
-  VirtualList(people.enumerated(), modifier = modifier) {
+  VirtualList(people, row = { row__ ->
+    val i = row__.index
+    val person = row__.item
     Text("${i + 1L}. ${person.name}")
-  }
+  }, modifier = modifier)
 }
 
 @Composable

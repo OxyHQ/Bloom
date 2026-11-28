@@ -27,3 +27,6 @@ section: Added
   `cornerDownRight`, `global` and `lock`.
 - A view's call that skips a defaulted prop passes the props after it by name on Kotlin
   (`FeedRow(post:, onIntent:)` past `thread`), where it passed them by position.
+- `VirtualList(people) { person in … }` and `VirtualList(people.enumerated()) { i, person in … }`
+  on Kotlin: Swift's trailing row is handed the runtime's row, its item (and index) bound to the
+  closure's names.
