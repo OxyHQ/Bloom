@@ -1042,3 +1042,62 @@ let cycle: Locale.HourCycle? = Locale.HourCycle.oneToTwelve
         (identifier)
         (identifier))
       (identifier))))
+
+================================================================================
+Same-type requirements
+================================================================================
+
+extension Array where Element == String {
+  func shout() -> String { joined() }
+}
+
+func pair<T, U>(_ a: T, _ b: U) -> [T] where U == T { [a, b] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extension_declaration
+    (type_identifier)
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (class_body
+      (function_declaration
+        (identifier)
+        (parameters)
+        (user_type
+          (type_identifier))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments))))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (array_type
+      (user_type
+        (type_identifier)))
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (block
+      (array_literal
+        (identifier)
+        (identifier)))))

@@ -216,6 +216,9 @@ pub struct ExtensionDecl {
     /// `extension Titled where Self: Equatable` (a protocol's): what its members also need of
     /// the conforming type.
     pub constraints: Vec<(Ident, TypeExpr)>,
+    /// `extension Array where Element == String`: its members are the type with that argument
+    /// (`Array$joined(self: [String])`), the name standing for the type in them.
+    pub same_types: Vec<(Ident, TypeExpr)>,
     /// Its conformances and members as written.
     pub body: TypeBody,
 }
@@ -361,6 +364,9 @@ pub struct FnDecl {
     pub generics: Vec<Ident>,
     /// `<T: Equatable>`, `where T: P`: the protocols a type parameter conforms to.
     pub constraints: Vec<(Ident, TypeExpr)>,
+    /// `where U == T`, `where Element == String` (Swift's same-type requirements): in its
+    /// signature and body each name is that type, and it is not one of `generics`.
+    pub same_types: Vec<(Ident, TypeExpr)>,
     pub params: Vec<Param>,
     /// `throws`, or `throws(E)` with the error type it throws.
     pub throws: Option<Throws>,

@@ -190,6 +190,17 @@ struct Owner<'a> {
     value_init: bool,
     /// `extension Titled where Self: Equatable`: what each member also needs of `Self`.
     constraints: Vec<(Ident, TypeExpr)>,
+    /// `extension Array where Element == String`: each member's type parameters lack the name,
+    /// which stands for the type in it (`FnDecl.same_types`).
+    same_types: Vec<(Ident, TypeExpr)>,
+}
+
+/// A function's type parameters without the names its same-type requirements fix.
+fn fixed_generics(f: &mut FnDecl) {
+    if !f.same_types.is_empty() {
+        let fixed: Vec<String> = f.same_types.iter().map(|(n, _)| n.name.clone()).collect();
+        f.generics.retain(|g| !fixed.contains(&g.name));
+    }
 }
 
 /// Fresh expression ids for the nodes lowering adds (`self`, `T.case`), past the parser's.
@@ -247,6 +258,8 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             f.name = Ident { name, span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
+            f.same_types.extend(owner.same_types.iter().cloned());
+            fixed_generics(&mut f);
             for p in &mut f.params {
                 replace_self(&mut p.ty, &owner.self_ty);
             }
@@ -266,6 +279,8 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             f.name = Ident { name: mangle(&owner.key, &f.name.name, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
+            f.same_types.extend(owner.same_types.iter().cloned());
+            fixed_generics(&mut f);
             if !is_static {
                 f.params.insert(0, self_param(f.name.span));
             }
@@ -295,6 +310,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 is_async: false,
                 func: true,
                 constraints: owner.constraints.clone(),
+                same_types: owner.same_types.clone(),
                 // A static computed property is read without a call: `T$$get$p()`.
                 name: Ident {
                     name: if is_static {
@@ -398,6 +414,7 @@ fn lower_setter(
             name: Ident { name: mangle(&owner.key, &format!("set${}", name.name), false), span: name.span },
             generics: owner.generics.clone(),
             constraints: owner.constraints.clone(),
+            same_types: owner.same_types.clone(),
             params,
             throws: None,
             ret,
@@ -692,6 +709,12 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
     let diagnostics = crate::nested::hoist(file);
     lower_members(file);
+    // `func f<T, U>(…) where U == T`: `U` is no type parameter of its own, but `T` in it.
+    for item in &mut file.items {
+        if let ItemKind::Fn(f) = &mut item.kind {
+            fixed_generics(f);
+        }
+    }
     overloads(file);
     diagnostics
 }
@@ -936,10 +959,18 @@ fn lower_members(file: &mut File) {
                 }
             }
         }
+        // `extension Array where Element == String`: `Element` is `String` in each member.
+        let same_types = match &item.kind {
+            ItemKind::Extension(x) => x.same_types.clone(),
+            _ => Vec::new(),
+        };
+        let generics: Vec<Ident> =
+            generics.into_iter().filter(|g| !same_types.iter().any(|(n, _)| n.name == g.name)).collect();
         let owner = Owner {
             key: key(&name.name).to_string(),
             self_ty,
             generics,
+            same_types,
             visibility: item.visibility,
             written: extension && item.modifiers.visibility_span.is_some(),
             span: item.modifiers.visibility_span.unwrap_or(name.span),

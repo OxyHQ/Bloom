@@ -511,6 +511,12 @@ the same: `Cache$get<K, V>(self, key, $w_K_Equatable)`. A type written with argu
 constraints, `Cache<Point, Int>` with `Point` not `Hashable` being B0232, and a constraint names one
 of the type's own parameters (B0202). `bloom fmt` writes a type's `where` inside its `<…>`.
 
+A **same-type requirement** (Swift's `==`) is a function's or an extension's: `func pair<T, U>(_ a:
+T, _ b: U) -> [T] where U == T` makes `U` the function's `T`. `extension Array where Element ==
+String { func shout() -> String { … } }` gives the member to `[String]` only, with `Element` being
+`String` in it (`Array$shout(self: readonly string[])`), and calling it on an `[Int]` is B0201. On a
+type's own declaration it is B0106: write the type with that argument instead.
+
 ### 4.7 The foreign boundary
 
 A TS import is typed from its `.d.ts` (section 10). Declarations bloomc can map (primitives,

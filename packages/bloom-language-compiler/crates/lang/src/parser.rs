@@ -7,6 +7,9 @@ use crate::ast::*;
 use crate::diagnostic::Diagnostic;
 use crate::lexer::{Kw, P, RawPart, Tok, Token, lex};
 
+/// A `where` clause's requirements of one kind: each type parameter and its type.
+type Requirements = Vec<(Ident, TypeExpr)>;
+
 pub fn parse(source: &str) -> (File, Comments, Vec<Diagnostic>) {
     let lexed = lex(source, 0, source.len());
     let mut next_id = 0;
@@ -957,6 +960,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     name,
                     generics: Vec::new(),
                     constraints: Vec::new(),
+                    same_types: Vec::new(),
                     params,
                     throws,
                     ret: failable.map(|at| TypeExpr {
@@ -1562,7 +1566,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let name = self.type_name("the extended type's name");
         let generics = self.generics();
         let conformances = self.conformances();
-        let constraints = self.where_clause();
+        let (constraints, same_types) = self.where_clauses();
         let mut members = Vec::new();
         let body_start = self.span();
         if let Some(open) = self.expect(P::LBrace, "`{` and the extension's members") {
@@ -1602,7 +1606,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             members,
             span: body_start.to(Span::new(self.prev_end(), self.prev_end())),
         };
-        ExtensionDecl { name, generics, constraints, body }
+        ExtensionDecl { name, generics, constraints, same_types, body }
     }
 
     /// Whether a type member (not an enum case) starts here: a modifier, `@`, `func`,
@@ -1755,7 +1759,8 @@ impl<'s, 'i> Parser<'s, 'i> {
         let is_async = self.eat_kw(Kw::Async);
         let throws = self.throws_clause();
         let ret = if self.eat(P::Arrow) { Some(self.type_expr()) } else { None };
-        constraints.extend(self.where_clause());
+        let (more, same_types) = self.where_clauses();
+        constraints.extend(more);
         let end = Span::new(self.prev_end(), self.prev_end());
         FnDecl {
             is_async,
@@ -1763,6 +1768,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             name,
             generics,
             constraints,
+            same_types,
             params,
             throws,
             ret,
@@ -1889,7 +1895,8 @@ impl<'s, 'i> Parser<'s, 'i> {
         }
         let throws = self.throws_clause();
         let ret = if self.eat(P::Arrow) { Some(self.type_expr()) } else { None };
-        constraints.extend(self.where_clause());
+        let (more, same_types) = self.where_clauses();
+        constraints.extend(more);
         let body = if self.in_extern && !self.at(P::LBrace) {
             // An extern function: the package's, called by the binding module's lowering.
             let end = Span::new(self.prev_end(), self.prev_end());
@@ -1903,6 +1910,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             name,
             generics,
             constraints,
+            same_types,
             params,
             throws,
             ret,
@@ -1953,19 +1961,44 @@ impl<'s, 'i> Parser<'s, 'i> {
         (generics, constraints)
     }
 
-    /// `where T: Equatable, U: P`.
+    /// `where T: Equatable, U: P`, where a same-type requirement (`T == U`) is not allowed
+    /// (a type's or a protocol's): reported.
     fn where_clause(&mut self) -> Vec<(Ident, TypeExpr)> {
+        let (constraints, same_types) = self.where_clauses();
+        if let Some((name, ty)) = same_types.first() {
+            self.error(
+                Diagnostic::error(
+                    "B0106",
+                    name.span.to(ty.span),
+                    "a same-type requirement is a function's or an extension's",
+                )
+                .label("`==` here would fix the type's own parameter")
+                .help("write the type with that argument, or put the requirement on an `extension` of it")
+                .spec("46-generics"),
+            );
+        }
+        constraints
+    }
+
+    /// `where T: Equatable, U: P & Q, V == T` (Swift's): the conformances, and the same-type
+    /// requirements.
+    fn where_clauses(&mut self) -> (Requirements, Requirements) {
         let mut constraints = Vec::new();
+        let mut same_types = Vec::new();
         if matches!(self.tok(), Tok::Ident(w) if w == "where") {
             self.bump();
             loop {
                 let name = self.ident("a type parameter");
-                self.expect(P::Colon, "`:` and a protocol");
-                // `where T: P & Q`: one constraint each, as `<T: P & Q>`.
-                loop {
-                    constraints.push((name.clone(), self.base_type()));
-                    if !self.eat(P::Amp) {
-                        break;
+                if self.eat(P::EqEq) {
+                    same_types.push((name, self.type_expr()));
+                } else {
+                    self.expect(P::Colon, "`:` and a protocol, or `==` and a type");
+                    // `where T: P & Q`: one constraint each, as `<T: P & Q>`.
+                    loop {
+                        constraints.push((name.clone(), self.base_type()));
+                        if !self.eat(P::Amp) {
+                            break;
+                        }
                     }
                 }
                 if !self.eat(P::Comma) {
@@ -1973,7 +2006,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
             }
         }
-        constraints
+        (constraints, same_types)
     }
 
     fn params(&mut self) -> Vec<Param> {

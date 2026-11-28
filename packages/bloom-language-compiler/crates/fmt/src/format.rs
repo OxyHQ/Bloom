@@ -372,14 +372,17 @@ impl<'a> Formatter<'a> {
                 let keyword = if c.mutable { "var " } else { "let " };
                 self.binding_decl(keyword, text(c.name.name.clone()), c.ty.as_ref(), &c.value)
             }
-            ItemKind::Extension(e) if !e.constraints.is_empty() => {
-                // `extension Titled where Self: Pinned`, after its conformances.
+            ItemKind::Extension(e) if !e.constraints.is_empty() || !e.same_types.is_empty() => {
+                // `extension Titled where Self: Pinned`, `extension Array where Element == String`,
+                // after its conformances.
                 let mut parts = vec![text(" where ")];
-                for (index, (name, ty)) in e.constraints.iter().enumerate() {
+                let written =
+                    e.constraints.iter().map(|c| (c, ": ")).chain(e.same_types.iter().map(|c| (c, " == ")));
+                for (index, ((name, ty), op)) in written.enumerate() {
                     if index > 0 {
                         parts.push(text(", "));
                     }
-                    parts.push(text(format!("{}: ", name.name)));
+                    parts.push(text(format!("{}{op}", name.name)));
                     parts.push(self.ty(ty));
                 }
                 self.type_body_where(
@@ -669,6 +672,12 @@ impl<'a> Formatter<'a> {
         if let Some(ret) = &f.ret {
             parts.push(text(" -> "));
             parts.push(self.ty(ret));
+        }
+        // `where U == T` (a same-type requirement; the conformances are inside `<…>`).
+        for (index, (name, ty)) in f.same_types.iter().enumerate() {
+            parts.push(text(if index == 0 { " where " } else { ", " }));
+            parts.push(text(format!("{} == ", name.name)));
+            parts.push(self.ty(ty));
         }
         concat(parts)
     }

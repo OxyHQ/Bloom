@@ -1,0 +1,7 @@
+error[B0201]: expected `[String]`, found `[Int]`
+ --> check/same_type_member.bloom:6:35
+  |
+6 | public func bad() -> Int { [1, 2].shout().count }
+  |                                   ^^^^^ this is `[Int]`
+  |
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

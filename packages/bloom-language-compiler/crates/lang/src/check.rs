@@ -2336,12 +2336,34 @@ impl<'o> Checker<'o> {
         self.out.defs[def].kind = DefKind::Enum(variants);
     }
 
+    /// `where Element == String` (Swift's same-type requirement): in the function, each name is
+    /// that type. What the names stood for before, for `unfix`.
+    fn same_types(&mut self, f: &FnDecl) -> Vec<(String, Option<TypeName>)> {
+        let mut saved = Vec::new();
+        for (name, ty) in &f.same_types {
+            let ty = self.resolve_type(ty);
+            let before = self.type_names.insert(name.name.clone(), TypeName::Ty(ty));
+            saved.push((name.name.clone(), before));
+        }
+        saved
+    }
+
+    fn unfix(&mut self, saved: Vec<(String, Option<TypeName>)>) {
+        for (name, before) in saved.into_iter().rev() {
+            match before {
+                Some(before) => self.type_names.insert(name, before),
+                None => self.type_names.remove(&name),
+            };
+        }
+    }
+
     fn fn_signature(&mut self, f: &FnDecl) -> Ty {
         // A function of its own type parameters; a member of a generic view's sees the view's.
         let outer_generics = self.generics.clone();
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
         }
+        let fixed = self.same_types(f);
         let params = f
             .params
             .iter()
@@ -2398,6 +2420,7 @@ impl<'o> Checker<'o> {
         if !shaped.is_empty() {
             self.out.shapes.insert(f.span, shaped);
         }
+        self.unfix(fixed);
         self.generics = outer_generics;
         Ty::Fn(Rc::new(FnTy {
             params,
@@ -2605,6 +2628,7 @@ impl<'o> Checker<'o> {
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
         }
+        let fixed = self.same_types(f);
         let raises = match f.throws.as_ref().map(|t| t.ty.as_ref()) {
             Some(Some(ty)) => Some(self.resolve_type(ty)),
             Some(None) => Some(Ty::Unknown),
@@ -2711,6 +2735,7 @@ impl<'o> Checker<'o> {
         self.shapes_in_scope = outer_shapes;
         self.in_init = outer_init;
         self.member_fn = outer_member;
+        self.unfix(fixed);
         self.generics = outer_generics;
         let _ = member;
         signature
