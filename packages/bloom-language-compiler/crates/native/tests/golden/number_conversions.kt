@@ -10,26 +10,26 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun whole(x: Double): Long {
-  return Int(x)
+  return (x).toLong()
 }
 
 fun asDouble(n: Long): Double {
-  return Double(n)
+  return (n).toDouble()
 }
 
 fun asFloat(n: Long): Double {
-  return Float(n) / 2.0
+  return (n).toDouble() / 2.0
 }
 
 fun parsedInt(s: String): Long {
-  return Int(s) ?: -1L
+  return (s).toLongOrNull() ?: -1L
 }
 
 fun parsedDouble(s: String): Double {
-  return Double(s) ?: 0.0
+  return (s).toDoubleOrNull() ?: 0.0
 }
 
 fun ratio(a: Long, b: Long): Long {
-  return Int(Double(a) / Double(b) * 100.0)
+  return ((a).toDouble() / (b).toDouble() * 100.0).toLong()
 }
 

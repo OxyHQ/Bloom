@@ -10,14 +10,14 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun below(s: String): Boolean {
-  return (Float(s) ?: ((if (s.isEmpty()) 0.0 else 1.0))) < 1.0
+  return ((s).toDoubleOrNull() ?: ((if (s.isEmpty()) 0.0 else 1.0))) < 1.0
 }
 
 fun parsed(s: String): Double {
-  return Float(s) ?: ((if (s.isEmpty()) 0.0 else 1.0))
+  return (s).toDoubleOrNull() ?: ((if (s.isEmpty()) 0.0 else 1.0))
 }
 
 fun maybe(s: String, c: Boolean): Double? {
-  return Float(s) ?: ((if (c) 2.0 else null))
+  return (s).toDoubleOrNull() ?: ((if (c) 2.0 else null))
 }
 

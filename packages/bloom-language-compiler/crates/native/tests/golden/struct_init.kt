@@ -27,7 +27,7 @@ fun Temperature__init_fahrenheit(fahrenheit: Double): Temperature {
 fun Temperature__init_reading(reading: String): Temperature? {
   var celsius: Double
   var label: String = "°C"
-  val value: Double = Double(reading) ?: run {
+  val value: Double = (reading).toDoubleOrNull() ?: run {
     return null
   }
   if (value < -273.15) {
@@ -70,6 +70,6 @@ fun readings(): Double {
   val read = Temperature__init_reading("21") ?: body
   val p = Point__init_diagonal(2L)
   val q = Point(1L, p.y)
-  return body.kelvin + read.celsius + Double(q.x) + ((if (Size__init_count(3L) == Size.small) 1.0 else 0.0))
+  return body.kelvin + read.celsius + (q.x).toDouble() + ((if (Size__init_count(3L) == Size.small) 1.0 else 0.0))
 }
 

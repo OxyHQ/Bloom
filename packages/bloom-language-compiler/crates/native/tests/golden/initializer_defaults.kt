@@ -22,12 +22,12 @@ data class Draft(
   val tags: List<String> = TODO()(),
   val counts: Map<String, Long> = TODO()(),
   val seen: Set<Long> = TODO()(),
-  val size: Double = Double(3L),
+  val size: Double = (3L).toDouble(),
   val note: Note = Note(),
 )
 
 fun blank(): Long {
   val d = Draft()
-  return d.tags.count + d.counts.count + d.seen.count + Int(d.size) + d.note.text.count
+  return d.tags.count + d.counts.count + d.seen.count + (d.size).toLong() + d.note.text.count
 }
 

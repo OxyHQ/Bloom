@@ -83,7 +83,7 @@ class Palette() {
         return known
       }
     }
-    val value = Int(t * 2.0)
+    val value = (t * 2.0).toLong()
     cache = cache.replacing(t, value)
     return value
   }
