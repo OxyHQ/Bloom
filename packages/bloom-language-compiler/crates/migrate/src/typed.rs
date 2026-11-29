@@ -357,6 +357,18 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                             sig.contains(" throws")
                         })
                     });
+                // A local async closure that awaits with `try` (TS's `const f = async (…) => …`,
+                // called unawaited): `async throws` as well.
+                let closure = !callee.is_empty()
+                    && text[callee.len()..].starts_with('(')
+                    && source.match_indices(&format!("let {callee} = {{")).any(|(at, _)| {
+                        let open = at + format!("let {callee} = ").len();
+                        block_end(source, open).is_some_and(|close| {
+                            let inner = &source[open..close];
+                            inner.contains("try await ") || inner.contains("(try await ")
+                        })
+                    });
+                let declared = declared || closure;
                 if !declared {
                     None
                 } else if source[..start].ends_with("await ") {
