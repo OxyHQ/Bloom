@@ -307,7 +307,8 @@ enum class Anchor(val origin: androidx.compose.ui.graphics.TransformOrigin) {
 /**
  * `.scrollLinked(over: 0...170, scale: 0.45, y: 16)`: the view drawn scaled, moved and faded as
  * its scroll goes through `over` (points), linearly from the identity at the range's start to these
- * values at its end, clamped outside it; the identity outside a scroll. Read in the view's draw
+ * values at its end, clamped outside it (an empty range is a step); the identity outside a
+ * scroll. Its own layer, so a scale or opacity the chain also sets multiplies with it. Read in the view's draw
  * layer, so a scroll redraws it without composing or laying out anything (Reanimated's
  * `interpolate(…, CLAMP)` over Bloom's `useScrollOffset` on React Native).
  */
@@ -324,7 +325,12 @@ fun Modifier.bloomScrollLinked(
   val to = (over.endInclusive as Number).toFloat()
   graphicsLayer {
     val px = scroll.px()
-    val t = if (px == null || to <= from) 0f else ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+    // Progress through the range; an empty range is a step at its bound.
+    val t = when {
+      px == null -> 0f
+      to <= from -> if (px / density >= from) 1f else 0f
+      else -> ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+    }
     if (scale != null) {
       val s = 1f + (scale.toFloat() - 1f) * t
       scaleX = s
