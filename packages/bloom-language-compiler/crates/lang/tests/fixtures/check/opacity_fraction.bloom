@@ -1,0 +1,12 @@
+// `.opacity(0.5)`: a fraction is refused (every value is a token), with the rung it equals as a fix.
+
+public struct Dim: View {
+  var body: some View {
+    VStack {
+      Text("half").opacity(0.5)
+      Text("forty").opacity(0.4)
+      Text("eighth").opacity(0.125)
+      Text("no rung").opacity(0.55)
+    }
+  }
+}

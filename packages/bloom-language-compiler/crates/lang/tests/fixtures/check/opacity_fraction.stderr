@@ -1,0 +1,35 @@
+error[B0502]: `.opacity` takes opacity tokens, not the number 0.5
+ --> check/opacity_fraction.bloom:6:28
+  |
+6 |       Text("half").opacity(0.5)
+  |                            ^^^ a number written out
+  |
+help: write the token: `"half"`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity
+
+error[B0502]: `.opacity` takes opacity tokens, not the number 0.4
+ --> check/opacity_fraction.bloom:7:29
+  |
+7 |       Text("forty").opacity(0.4)
+  |                             ^^^ a number written out
+  |
+help: write the token: `"40"`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity
+
+error[B0502]: `.opacity` takes opacity tokens, not the number 0.125
+ --> check/opacity_fraction.bloom:8:30
+  |
+8 |       Text("eighth").opacity(0.125)
+  |                              ^^^^^ a number written out
+  |
+help: write the token: `"12.5"`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity
+
+error[B0502]: `.opacity` takes opacity tokens, not the number 0.55
+ --> check/opacity_fraction.bloom:9:31
+  |
+9 |       Text("no rung").opacity(0.55)
+  |                               ^^^^ a number written out
+  |
+help: write one of the opacity tokens
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity

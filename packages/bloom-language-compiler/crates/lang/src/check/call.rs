@@ -3629,21 +3629,24 @@ impl Checker<'_> {
             return;
         }
         if let Some(number) = written_number(value) {
-            let as_token = set.values.contains(&number);
+            // `.opacity(0.5)`: the rung of that value (`half`; `0.4` is `"40"`).
+            let token =
+                if set.values.contains(&number) { Some(number.clone()) } else { opacity_token(&number, set) };
+            let help = match &token {
+                Some(token) => format!("write the token: `\"{token}\"`"),
+                None => format!("write one of the {} tokens", set.name),
+            };
             let mut diagnostic = Diagnostic::error(
                 "B0502",
                 value.span,
                 format!("`.{modifier}` takes {} tokens, not the number {number}", set.name),
             )
+            .help(help)
             .label("a number written out")
             .docs(ui::token_docs(set));
-            diagnostic = if as_token {
-                diagnostic
-                    .help(format!("write the token: `\"{number}\"`"))
-                    .fix(value.span, format!("\"{number}\""))
-            } else {
-                diagnostic.help(format!("write one of the {} tokens", set.name))
-            };
+            if let Some(token) = token {
+                diagnostic = diagnostic.fix(value.span, format!("\"{token}\""));
+            }
             self.report(diagnostic);
             return;
         }
@@ -4588,3 +4591,26 @@ const SWIFT_ONLY_MEMBERS: &[&str] = &[
     "chunked",
     "joined",
 ];
+
+/// The opacity rung a written fraction equals (`0.5` is `half`, `0.4` the rung `"40"`): the scale
+/// names `0`, `0.5` and `1` and every other rung by its percent (spec/language.json).
+fn opacity_token(number: &str, set: &StrSet) -> Option<String> {
+    if set.name != "opacity" {
+        return None;
+    }
+    let value: f64 = number.parse().ok()?;
+    let named = match value {
+        0.0 => "transparent".to_string(),
+        0.5 => "half".to_string(),
+        1.0 => "opaque".to_string(),
+        _ => {
+            let percent = (value * 1000.0).round() / 10.0;
+            if (percent / 100.0 - value).abs() > 1e-9 {
+                return None;
+            }
+            let text = format!("{percent}");
+            text.strip_suffix(".0").map_or(text.clone(), str::to_string)
+        }
+    };
+    set.values.contains(&named).then_some(named)
+}
