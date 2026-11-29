@@ -1949,6 +1949,22 @@ impl Tr<'_> {
             }
             other => self.expr(other),
         };
+        // TanStack's `setQueryData<T>(key, (current) => …)`: the type argument types the
+        // updater, whose parameter is the cached `T` or nothing, `{ (current: T?) in … }`
+        // (Swift infers no call's generics from an explicit argument list).
+        if let Some(args) = &call.type_arguments
+            && let [only] = args.params.as_slice()
+            && matches!(&call.callee, Expression::StaticMemberExpression(m) if m.property.name == "setQueryData")
+            && let Some(Expression::ArrowFunctionExpression(f)) =
+                call.arguments.get(1).and_then(|a| a.as_expression())
+            && let [first] = f.params.items.as_slice()
+            && first.type_annotation.is_none()
+            && matches!(first.pattern, BindingPattern::BindingIdentifier(_))
+        {
+            let ty = crate::module::optional_ty(&self.ty(only));
+            self.param_types.insert(f.params.span.start, ty);
+            self.typed_calls.insert(call.span.start);
+        }
         if let Some(args) = &call.type_arguments
             && !self.typed_calls.contains(&call.span.start)
         {
@@ -2748,9 +2764,11 @@ impl Tr<'_> {
         let mut out = Vec::new();
         let mut prelude = Vec::new();
         let several = params.items.len() > 1;
+        let hinted = self.param_types.remove(&params.span.start);
         for (index, param) in params.items.iter().enumerate() {
             // `(a, b?: T) =>`: Swift's closures take no defaults, so `b` is a `T?` its callers pass
             // (`crate::typed` writes `none` where a call leaves it out).
+            let hint = if index == 0 { hinted.clone().map(|t| format!(": {t}")) } else { None };
             let ty = param.type_annotation.as_ref().map(|t| {
                 let ty = self.ty(&t.type_annotation);
                 if param.optional && param.initializer.is_none() {
@@ -2799,7 +2817,7 @@ impl Tr<'_> {
                     continue;
                 }
             };
-            out.push(format!("{name}{}", ty.unwrap_or_default()));
+            out.push(format!("{name}{}", ty.or(hint).unwrap_or_default()));
         }
         if let Some(rest) = &params.rest {
             out.push(self.rest_param(rest));
