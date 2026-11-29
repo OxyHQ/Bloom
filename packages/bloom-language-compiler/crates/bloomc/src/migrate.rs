@@ -198,6 +198,38 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
                 std::fs::write(&target, before).map_err(|e| format!("{}: {e}", target.display()))?;
             }
         }
+        // What still does not check is not left written: a route (`app/…`, which no module
+        // imports by path) goes back to its TS, refused; any other is reported (its importers
+        // already read the `.bloom`).
+        for (path, entry) in files.iter().zip(entries.iter_mut()) {
+            if !matches!(entry.migration.status, Status::Migrated | Status::NeedsReview) {
+                continue;
+            }
+            let target = bloom_path(path);
+            let Ok(text) = std::fs::read_to_string(&target) else { continue };
+            let compiled = bloom_lang::compile(&text, &target.to_string_lossy(), &lang);
+            let Some(first) = compiled.diagnostics.first() else { continue };
+            let detail = format!(
+                "the written module does not check against the batch's .bloom modules: {}",
+                first.message
+            );
+            let route = path.components().any(|c| c.as_os_str() == "app");
+            match sources.get(path) {
+                Some(source) if route => {
+                    std::fs::write(path, source).map_err(|e| format!("{}: {e}", path.display()))?;
+                    let _ = std::fs::remove_file(&target);
+                    let _ = std::fs::remove_file(target.with_extension("d.bloom.ts"));
+                    entry.migration.status = Status::Refused;
+                    entry.migration.reasons.push(bloom_migrate::Reason {
+                        code: "write:unchecked".into(),
+                        detail,
+                        line: 0,
+                    });
+                    ok = false;
+                }
+                _ => println!("{}: warning: {detail}", shown(path)),
+            }
+        }
     }
     if options.report {
         print!("{}", report::render(&entries));
