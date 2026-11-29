@@ -1,0 +1,86 @@
+---
+package: '@oxy.so/bloom-language-compiler'
+bump: minor
+section: Added
+---
+
+- `bloom migrate <paths…>` takes embedded-language `.tsx` modules to Bloom 2.0. A file is migrated only when its 2.0 text compiles with 0 errors in the migration mode, and the rest are refused with reasons (`--report`). The forms it writes:
+  - `struct X: View`, typed tokens, SwiftUI's names and effects as `.onAppear`/`.task(id:)`/`.onChange(of:)`;
+  - `do`/`catch` and `String(localized:)`;
+  - `xs.at(i)` where TS read past the end, `x!` where TS's flow proved a value present, and `Ref(v)`/`ViewRef<T>()` for refs;
+  - React's stale reads as snapshots;
+  - JS's member names kept on `Foreign` values.
+- `bloom migrate --from 0.x` writes a `pub default view X` as the named `public struct X`, and the TS files that import or `jest.mock` it take it by name.
+- The migration mode in a build: `@oxy.so/bloom-language-compiler/jest` takes `{ allowTsImports: true }` and `withBloomLanguage(config, { allowTsImports: true })` passes it to Metro (`bloom-lang-dts --allow-ts-imports` for the declarations), so an app with a `Package.bloom` can run `bloom migrate`'s output (which still imports TS by path) while its port is under way.
+- `bloom migrate --write` draws a migrated view's JSX in the files that import it as `toElement(X({ … }))` (a `key` is `toElement`'s second argument), importing `toElement` where needed.
+- A view that hands its props on whole has them written out, and passes each one (`Row(post: post, …)`). Rest props (`{ label, ...menu }: P & { label }`) are one stored property of `P`. A local function of one destructured object takes labelled parameters.
+- TanStack's `useQuery({ queryKey, queryFn })` is drawn with an app's `TanStackQuery` binding module (`useQuery(QueryOptions(…))`) when the file reads only the options and result fields the binding declares.
+- `actions(function …)` and `menu(function …)` are `struct X: MenuActions` and `struct X: MenuContent`, and a generic component is `struct X<T>: View`. An intersection alias of the file's object types is one struct. A menu's row list, `{c && xs?.map(…)}` and a setter in a statement's `?:` or `&&` are written as builder lines and `if`s.
+- More TS forms with a 2.0 spelling:
+  - an inline `as const` string list is a module constant of its literals' union, and an `as const` list of pairs is a list of tuples;
+  - `padStart`/`padEnd` are `paddingStart`/`paddingEnd`;
+  - `Boolean(x?.trim())` and a value `a && "…"` keep JS's truthiness;
+  - `[value, onValueChange]` is a `Binding`;
+  - a keyed write is a subscript set, and a `switch` that returns from every case has no `case _`.
+- Round 10 (lang-mention-10):
+  - reads TS had typed are spelled as Bloom types them: `x as T['k']` where a union is expected, a called `Record` read (`ICONS[k]!`), `s.slice(n)`, i18next's `t(key, "default", { … })`, optional members tested for their truthiness (narrowed), and a type-guard `filter` (`compactMap`);
+  - a value built by a local closure is one member; a closure's optional parameter is `T?`, passed as `none`;
+  - a `defineModifier` made in place, or inside another, is a modifier value; a list pattern with defaults reads `at(i) ?? d`; `function f<T>` keeps its type parameters, and a generic view's members are 2.0's;
+  - a `switch`'s `never` default is Swift's exhaustive `switch`; a TS component's `aria-pressed` is `..["aria-pressed": x]`; `ReadonlySet` is `Set`; `Embed(<></>)` is an empty `Group`;
+  - a module `let` of one file is a file-scope `private var` (needs the compiler's #1058).
+- Round 11 (lang-mention-11):
+  - a private hook with an effect, used by one view, is spliced into it (its effect the view's `.task(id:)`); a closure that reads a name declared below it moves below it;
+  - what a view did while drawing runs after the render: a ref kept to the render's value and a call under a test are `.task(id:)`;
+  - a closure typed by its declaration (`const f: F`, `useCallback<F>`) takes its parameters' types from it;
+  - a record list whose items differ in their keys is TS's union of shapes (`label: String?`); a function's `ReactNode` parameter is `View?`, and a string there is `RawText`;
+  - a list the source tests is optional; an optional string among a text's runs, `!!x?.trim()`, a `Record` read destructured;
+  - an imported base type's fields are written out (`extends`, intersections, `Pick`/`Omit`); a React component returning an element is a view; a JSX spread of written-out props passes each field;
+  - JS's locale number formatting is FormatStyle (`toLocaleString()`, `Intl.NumberFormat`; needs the compiler's #1065).
+- Round 12 (lang-mention-12):
+  - JS's `Date` is the standard library's (a JS `Date` itself): `new Date()` is `Date.now`, `new Date(ms)` `Date(millisecondsSince1970:)`, `new Date(iso)` `try? Date(s, strategy: .iso8601)` (JS's Invalid Date as a value), the getters `components()`'s fields, `new Date(y, m, d)` and `Date.UTC` the calendar's `date(year:month:day:)`, and `setDate` on a local midnight its day's date;
+  - `toLocaleDateString`, `toLocaleTimeString`, `toLocaleString` and `Intl.DateTimeFormat` are `formatted(…)` with ECMA-402's defaults written out, `?.formatted(…) ?? "Invalid Date"` for a parse that may fail (needs the compiler's #1066);
+  - what TS's flow proved is read so bloomc narrows it: `!Array.isArray(x)` is `x == none`, a tested operand `p!.w!`, an aliased test (`hasName ? name!`), and a TS callback's index `xs[i.truncated()]`;
+  - rest props that are exactly a local base interface (`interface P extends B`) are one stored property of `B`; a function's string returns in a `switch` type it `String`.
+- Round 13 (lang-mention-13):
+  - a hook function's `useState` is its hook-local `@State var x` (read as `x`, written as `x = …`); an object TS holds for its identity stays React's `useState`;
+  - `break`/`continue` in a loop are Swift's; `!=` on a type parameter makes it `T: Equatable`; a `slice` bound is `n.truncated()`; `x?.[0]` on a present tuple is `x.0`; `f<T>()` returning `G<T>` is typed `G<T>`;
+  - `{ data: xs = [] }` binds `xsOrNone` (no `let` shadows another in its scope); a `screen()` the route draws inside a wrapper is refused until `ViewModifier`;
+  - `--write`: a migrated route's screen stays `<X />` in its TS importers, `.bloom` importers take a default by its name, and a `jest.mock` of a migrated module's views draws each mocked component as the view's node.
+- Round 14 (lang-mention-14):
+  - a Bloom list method on a TS value Bloom could not type (B0601) types the value's binding, `let names: [String]` for `joined`, `[Foreign]` otherwise (a closure's parameter too); on a member chain the renamed member is TS's own again;
+  - `x || undefined` of a member is JS's falsy `none`; `Boolean(x)` of a TS value stays `!!x` where it is a value (`enabled:`), and is dropped where bloomc types `x` a `Bool` or in an `if` head;
+  - React's `useId` is the view's `UniqueID` state, read as `id.string`;
+  - `--write`: `export { default } from` and `lazy(() => import(…))` take the default by its name; a non-route module's default `screen()` is named; a renamed default with a platform fork beside it is refused (`module:platform-fork`), and a forked module's importers keep the bare path.
+- Round 15 (lang-mention-15):
+  - `e instanceof Error ? e.message : fallback` is `(e as? JSError)?.message ?? fallback` (needs the compiler's #1066); a TS `===` on an object that holds what has no equality is Swift's `===`;
+  - a local function's `ReactNode` parameter that only goes to a TS component's prop, every call giving it text, is `String?`: the component draws the TS's text in its own `Text`, with no nested `Text`; a fragment's string literals are part of its string;
+  - JS's `Number(s)` of a string the file types is `s.trimmed().isEmpty ? 0 : (Float(s) ?? Double.nan)` (JS's blank 0 and `NaN`), of an `Int` `n.toFloat()`; `Number.isNaN`, `Number.NaN` and `Number.MAX_SAFE_INTEGER` are the stdlib's or the number.
+  - an `effect(id:)` whose top-level `defer` would run as soon as its `.task` body returns (React ran it on unmount or a deps change) is refused until the stdlib's `Task.cancellation` (`repros/mention15/task-defer-runs-at-once`);
+  - TS `unknown` is the stdlib's `JSONValue`, and `typeof x === "object"` on one, with `null` ruled out by its chain, is `x.object != none || x.array != none`;
+  - JS regexes are the stdlib `Regex`: `Regex(pattern:flags:)`, `isMatch`, `firstMatch(in:)` and `group(n)`, `replacing(in:with:)` and `split`.
+- Round 16 (lang-mention-16):
+  - an `effect(id:)` with a cleanup is a `.task(id:)` that ends with `await Task.cancellation`, so its `defer` runs on unmount or a new id, as React ran the cleanup (lifts round 15's refusal; needs the compiler's `Task.cancellation`); a debounce, a `setTimeout` its cleanup clears, is `try? await sleep(for: .milliseconds(ms))` before the work, and the "js" timers leave the imports;
+  - a string's JS `length`, `slice`/`substring` and `padStart`/`padEnd` read its `utf16` view (`s.utf16.count`, `s.utf16.slice(…)`), since a Bloom `String` counts characters (needs the compiler's `utf16` view, #1081);
+  - `--write`: `require('./X').default` in a mock factory is `require('./X.bloom').Name`, a TS file that takes a migrated view through a barrel draws it as `toElement(X({ … }))`, and a typed `jest.requireActual<typeof import('./X')>('./X')` is rewritten, with the views it destructures drawn as nodes.
+  - a route that only draws its `screen()` inside a gate with a `.bloom` `struct Gate: ViewModifier` is that screen with `.modifier(Gate(…))` on its root (was `route:wrapped-screen`); `x.slice(-n)` is `x.suffix(n)`, a string's on its `utf16` view.
+  - a wrapper that draws a state of its own before its screen (`if (!c) return held; return <X />`) is a file-local `ViewModifier` whose held state is `.ownScreen()`.
+  - JS regex literals in Swift's spelling: `try! Regex("p")`, and on a `String` `s.firstMatch(of:)`, `s.replacing(_:with:)`, `s.split(separator:)` (a TS value keeps the regex's own methods).
+  - an object literal read by a key that is not a field name (`pages["edit-profile"]`, `PRESETS[key]`) and never iterated is a dictionary literal.
+  - a caught value cast to an Axios-like shape (`error as { response?: … }`) is `error.jsValue`, read `err?["response"]?["data"]?["error"]?.string`; a statement's `ok && asyncFn()` is an `if`; a type-guard `filter` on a TS array stays JS's `filter`.
+  - the language's node types (`ScrollViewNode`) are `View`; a ternary of two record shapes gives each branch the other's fields as `none`.
+  - `--write`: a view a `lazy(() => import(…).then(…))` reads is wrapped as a component, `(props) => toElement(m.X(props))`.
+  - a discriminant test's `const` alias (`isServer ? item.post : …`) is written in place, so bloomc narrows the union there.
+- Round 17 (lang-mention-17):
+  - TS `unknown` is narrowed by `JSONValue`'s lenient reads: `if (typeof x === 'string')` is `if let x = x.string`, `typeof x === 'number' ? x : d` is `x.number ?? d`, `const m = e; if (!Array.isArray(m)) return` is `guard let m = e?.array else { return }`, `if (!x || typeof x !== 'object') continue; const r = x as Record<string, unknown>` is `guard let r = x.object else { continue }` (under review: an array is not `.object`), `(x as { k?: unknown }).k` and a `Record<string, unknown>`'s `r.k` are `x["k"]`, `r.k === 'video'` is `r["k"]?.string == "video"`, and a JSON array's type-guard `filter` is `compactMap { $0.string }`;
+  - a computed-key update of a struct's field (`{ ...base, [key]: value }`, `key` a `keyof T` or a union of the base's field names, used as nothing but a key) is a Swift key path: `key: WritableKeyPath<T, V>`, `var next = base; next[keyPath: key] = value`, `p[keyPath: key]`, and its literal arguments and `keyof T` fields `\.k` (needs the compiler's key paths, #1082); `p.then({ v in … })` (a setter handed on) is a task like `p.then { v in … }`;
+  - a destructured name or member path is one `let` per field (`let a = item.a`; a keyword field such as `type` reads after the dot);
+  - a discriminant alias is written in place in a builder's `if` too; the language's view kinds (`StackView`, `TextView`) are `View` in a type; a TS comment inside a type kept as `Foreign<"…">` is dropped.
+  - an exported `defineModifier` is kept as a value (another module applies it); a gate with a `.bloom` `ViewModifier` drawn around one view is that view's `.modifier(Gate(…))` anywhere, not only a route's;
+  - an exported options-object function (`f({ a, b }: P)`, or `f(input: {…})` read as `input.x`) takes Swift labels and `@jsOptions`, so TS callers still pass one object (written once bloomc parses `@jsOptions`, #1086);
+  - a view's `function` read above its place is translated there, as JS hoists it;
+  - `migrate` refuses a public name another embedded-language module of the package also exports (`module:duplicate-name`: a 2.0 module is one namespace; a platform fork shares its names), and a migrated view's `jest.mock` factory reads the language when it draws, not as it runs.
+  - JS's comparator sort of a copy (`[...xs].sort((a, b) => b.n - a.n)`) is Swift's `sorted { a, b in b.n < a.n }` (a Bloom list's `sort` is mutating, as Swift's is); `!!x` as a value is `Boolean(x)`, spelled (`x != none`) even for a TS component's prop or an optional `Bool`; a spread of an optional value has its fields only when it is there (`cached != none ? { ..cached, ..known } : { ..known }`).
+- Round 20 (lang-mention-20):
+  - a type-guard `filter` that tests the element's own presence (`Boolean(p)`, `!!p`, `p != null`) is `compactMap { $0 }`: a nullish test for any element, truthiness only for an object type (`""`, `0` and `false` are falsy);
+  - TS's rejections propagate as they did: an async closure handed to a local function that awaits it (a parameter typed `() => Promise<T>`) is `async throws`, and an `if` whose test awaits after its head (`c && !(await f())`) awaits with `try`; `void (async () => { … })()` is `task { … }`;
+  - an `Int` read from a TS `number` (a range or `slice` bound, a list index, a date part) is `Int(x)`.
