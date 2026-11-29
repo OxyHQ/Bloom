@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -229,7 +230,11 @@ fun <T : Identifiable> VirtualList(
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
   androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
-  LazyColumn(modifier.fillMaxSize(), state = state) {
+  // A list is measured within its screen; a host laid out without a height bound (a React Native
+  // Screen before a list claims its scroll) gets the window's height, not Compose's
+  // "infinity maximum height" failure.
+  val window = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp
+  LazyColumn(modifier.boundedHeight(window).fillMaxSize(), state = state) {
     if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
@@ -275,6 +280,9 @@ fun <T : Identifiable> VirtualList(
     }
   }
 }
+
+/** At most `max` tall: a layout's unbounded height bounded, a bounded one kept. */
+private fun Modifier.boundedHeight(max: Dp): Modifier = heightIn(max = max)
 
 // A list's slot items' keys: no row's id (a `String` or a number) is one of them.
 private const val LIST_HEADER = "\u0000bloom:header"
