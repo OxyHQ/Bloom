@@ -363,3 +363,9 @@ fn merge(syntax: Vec<Diagnostic>, checked: Vec<Diagnostic>) -> (Vec<Diagnostic>,
     warnings.splice(0..0, deprecations);
     if has_syntax { (syntax, warnings) } else { (errors, warnings) }
 }
+
+/// How many imported `.bloom` modules' signatures have been read so far (each read once while it
+/// is unchanged, however many files import it): the performance gate's measure.
+pub fn signature_reads() -> u64 {
+    check::SIGNATURE_READS.load(std::sync::atomic::Ordering::Relaxed)
+}

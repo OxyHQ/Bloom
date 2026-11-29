@@ -10035,6 +10035,10 @@ thread_local! {
         ts::thread_cache(HashMap::default());
 }
 
+/// How many `.bloom` modules' signatures were read (not found cached), across threads: what the
+/// performance gate bounds (`signature_reads`).
+pub static SIGNATURE_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// `path` without its `.` and `..` segments, as written (no file system read).
 fn normalized(path: &Path) -> PathBuf {
     use std::path::Component;
@@ -10096,6 +10100,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         sig.checked.set(epoch);
         return Some(sig);
     }
+    SIGNATURE_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let source = std::fs::read_to_string(path).ok()?;
     if !cycle {
         READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));
