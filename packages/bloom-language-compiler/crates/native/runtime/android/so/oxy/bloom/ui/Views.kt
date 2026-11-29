@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -765,10 +766,57 @@ fun GroupedSectionItem(
 private const val ENGAGEMENT_PAD_X = 6
 private const val ENGAGEMENT_PAD_Y = 2
 private const val ENGAGEMENT_COUNT_GAP = 4
-private const val ENGAGEMENT_ICON = 20
 private const val ROLL_DISTANCE = 10
 
 private val LocalCountFormat = staticCompositionLocalOf<(Long) -> String> { { it.toString() } }
+
+/** `ActionBar.tint`: the page's colours, or white over a picture or a video (`onImage`). */
+enum class EngagementBarTone { default, onImage }
+
+/**
+ * What the bar tells its actions (Bloom's `resolveEngagementPaint`): the glyph's size per
+ * `size` (`GEOMETRY`: xs 16, sm 18, md 20, lg 28), the count's, the bar's axis (a vertical bar's
+ * action is a column, at least 44 square, 4 above and below), the tone (on an image the glyph and
+ * count at rest are white, held on a 16% white wash), and whether a zero count shows.
+ */
+private class EngagementLook(
+  val icon: IconSize,
+  val countSize: androidx.compose.ui.unit.TextUnit,
+  val vertical: Boolean,
+  val onImage: Boolean,
+  val showZero: Boolean,
+)
+
+private val LocalEngagementLook = staticCompositionLocalOf {
+  EngagementLook(IconSize.md, Font.sm.fontSize, vertical = false, onImage = false, showZero = false)
+}
+
+private fun engagementLook(size: ControlSize, axis: Axis, tint: EngagementBarTone, showZero: Boolean) =
+  EngagementLook(
+    icon = when (size) {
+      ControlSize.xs -> IconSize.sm
+      ControlSize.sm -> IconSize._18
+      ControlSize.md -> IconSize.md
+      ControlSize.lg -> IconSize.xl
+    },
+    countSize = when (size) {
+      ControlSize.xs -> Font.xs.fontSize
+      ControlSize.sm -> 12.sp
+      else -> Font.sm.fontSize
+    },
+    vertical = axis == Axis.vertical,
+    onImage = tint == EngagementBarTone.onImage,
+    showZero = showZero,
+  )
+
+/** A vertical bar's actions are the same `RowScope` content, stacked: a row's weights do nothing there. */
+private object StackedRowScope : RowScope {
+  override fun Modifier.weight(weight: Float, fill: Boolean): Modifier = this
+  override fun Modifier.align(alignment: Alignment.Vertical): Modifier = this
+  override fun Modifier.alignBy(alignmentLine: androidx.compose.ui.layout.HorizontalAlignmentLine): Modifier = this
+  override fun Modifier.alignByBaseline(): Modifier = this
+  override fun Modifier.alignBy(alignmentLineBlock: (androidx.compose.ui.layout.Measured) -> Int): Modifier = this
+}
 
 /** `ActionBar { … }.trailing { … }.countFormat(f)`: the actions, the trailing ones at the far edge. */
 @Composable
@@ -776,11 +824,25 @@ fun ActionBar(
   trailing: (@Composable RowScope.() -> Unit)? = null,
   countFormat: ((Long) -> String)? = null,
   size: ControlSize = ControlSize.md,
+  axis: Axis = Axis.horizontal,
+  tint: EngagementBarTone = EngagementBarTone.default,
+  showZeroCounts: Boolean = false,
   modifier: Modifier = Modifier,
   content: @Composable RowScope.() -> Unit,
 ) {
   val format = countFormat ?: LocalCountFormat.current
-  CompositionLocalProvider(LocalCountFormat provides format) {
+  val look = engagementLook(size, axis, tint, showZeroCounts)
+  CompositionLocalProvider(LocalCountFormat provides format, LocalEngagementLook provides look) {
+    // Vertical (a video's column): the actions stacked 8 apart, centred, the trailing ones last.
+    if (look.vertical) {
+      Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        with(StackedRowScope) {
+          content()
+          trailing?.invoke(this)
+        }
+      }
+      return@CompositionLocalProvider
+    }
     Row(modifier.fillMaxWidth().bleed(ENGAGEMENT_PAD_X.dp), verticalAlignment = Alignment.CenterVertically) {
       content()
       if (trailing != null) {
@@ -849,8 +911,10 @@ fun Action(
   modifier: Modifier = Modifier,
 ) {
   val format = LocalCountFormat.current
+  val look = LocalEngagementLook.current
   val onColor = tint.text
-  val color = if (active) onColor else Colors.muted
+  val color = if (active) onColor else if (look.onImage) Color.White else Colors.muted
+  val wash = if (look.onImage) Color.White.copy(alpha = 0.16f) else tint.wash
   val glyph = if (active) Icons.active(icon) else icon
   val interaction = remember { MutableInteractionSource() }
   val pressed by interaction.collectIsPressedAsState()
@@ -864,44 +928,62 @@ fun Action(
     }
     pressedOn = false
   }
-  Row(
-    modifier
-      .clip(RoundedCornerShape(50))
-      .background(if (pressed) tint.wash else Color.Transparent)
-      .clickable(interactionSource = interaction, indication = null) {
-        pressedOn = !active
-        onPress?.invoke()
-      }
-      .semantics { contentDescription = label }
-      .padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = ENGAGEMENT_PAD_Y.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp),
-  ) {
-    Box(Modifier.size(ENGAGEMENT_ICON.dp), contentAlignment = Alignment.Center) {
+  val body = modifier
+    .clip(RoundedCornerShape(50))
+    .background(if (pressed) wash else Color.Transparent)
+    .clickable(interactionSource = interaction, indication = null) {
+      pressedOn = !active
+      onPress?.invoke()
+    }
+    .semantics { contentDescription = label }
+  val glyphBox: @Composable () -> Unit = {
+    Box(Modifier.size(look.icon.dp), contentAlignment = Alignment.Center) {
       val t = pop.value
       if (t < 1f) {
         // The ring bursts from 0.4 to 1.6 and fades from 0.6.
-        Canvas(Modifier.size(ENGAGEMENT_ICON.dp)) {
+        Canvas(Modifier.size(look.icon.dp)) {
           val r = size.minDimension / 2 * (0.4f + 1.2f * t)
           drawCircle(color, radius = r, alpha = 0.6f * (1f - t), style = Stroke(width = 2.dp.toPx()))
         }
       }
       val scale = if (t < 1f) popScale(t) else 1f
-      Icon(glyph, IconSize.md, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
+      Icon(glyph, look.icon, color, Modifier.graphicsLayer { scaleX = scale; scaleY = scale })
     }
-    val shown = count?.takeIf { it != 0L }
-    if (shown != null) {
-      RollingCount(format(shown), shown, color, active)
+  }
+  val shown = count?.takeIf { it != 0L || look.showZero }
+  if (look.vertical) {
+    Column(
+      body.sizeIn(minWidth = 44.dp, minHeight = 44.dp).padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = 4.dp),
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp, Alignment.CenterVertically),
+    ) {
+      glyphBox()
+      if (shown != null) RollingCount(format(shown), shown, color, active, look.countSize)
+    }
+  } else {
+    Row(
+      body.padding(horizontal = ENGAGEMENT_PAD_X.dp, vertical = ENGAGEMENT_PAD_Y.dp),
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(ENGAGEMENT_COUNT_GAP.dp),
+    ) {
+      glyphBox()
+      if (shown != null) RollingCount(format(shown), shown, color, active, look.countSize)
     }
   }
 }
 
 /** The count, rolled 10 up (or down) as it changes: the new value in, the old one out. */
 @Composable
-private fun RollingCount(text: String, value: Long, color: Color, active: Boolean) {
+private fun RollingCount(
+  text: String,
+  value: Long,
+  color: Color,
+  active: Boolean,
+  fontSize: androidx.compose.ui.unit.TextUnit = Font.sm.fontSize,
+) {
   val style = androidx.compose.ui.text.TextStyle(
     fontFamily = BloomFonts.sans(),
-    fontSize = Font.sm.fontSize,
+    fontSize = fontSize,
     fontFeatureSettings = "tnum",
     fontWeight = if (active) androidx.compose.ui.text.font.FontWeight(600) else null,
     color = color,
