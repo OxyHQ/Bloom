@@ -184,7 +184,15 @@ impl Tr<'_> {
             return self.refuse("route:props", format!("the route component `{name}` takes props"), f.span);
         }
         match Body::of_function(f) {
-            Some(b) => self.view_decl(kind, name, "pub default ", &f.params, b, module, f.span),
+            Some(b) => {
+                let view = self.view_decl(kind, name, "pub default ", &f.params, b, module, f.span);
+                // A plain route component whose TS draws no Screen of Bloom's (`<Screen>`,
+                // `Screen(…)`, `screen(…)`, `.ownScreen()`): its roots are surfaces of their own,
+                // `.ownScreen()`, or the screen host would add chrome (a header, its inset) the TS
+                // never drew.
+                let text = &self.src[f.span.start as usize..f.span.end as usize];
+                if kind == "screen" && !draws_screen(text) { gated_body(&view, ".ownScreen()") } else { view }
+            }
             None => self.refuse("fn:declare", "a function without a body", f.span),
         }
     }
@@ -1457,6 +1465,32 @@ impl Tr<'_> {
         {
             ty = format!(": {}", self.ty(only));
             self.typed_calls.insert(call.span.start);
+            // `const { id } = useLocalSearchParams<{ id: string }>()` whose TS tests `id` (`if (id)`,
+            // `!id`, `id && …`, `id || …`, `Boolean(id)`, `typeof id`): TS's type argument is not
+            // checked against what the hook gives, and the guard says the field can be absent, so
+            // it is declared optional (`{ id: String? }`), as a `??` guard makes it.
+            if let BindingPattern::ObjectPattern(p) = &d.id
+                && matches!(&call.callee, Expression::Identifier(c) if c.name.starts_with("use"))
+                && let TSType::TSTypeLiteral(literal) = only
+            {
+                let rest = &self.src[d.span.end as usize..];
+                let rest = &rest[..function_end(rest)];
+                for property in &p.properties {
+                    let (Some(key), BindingPattern::BindingIdentifier(local)) =
+                        (key_name(&property.key), &property.value)
+                    else {
+                        continue;
+                    };
+                    let optional = literal.members.iter().any(|m| {
+                        matches!(m,
+                        oxc_ast::ast::TSSignature::TSPropertySignature(s)
+                            if s.optional && key_name(&s.key).as_deref() == Some(key.as_str()))
+                    });
+                    if !optional && tests_presence(rest, &local.name) {
+                        ty = optional_field(&ty, &key);
+                    }
+                }
+            }
         }
         let pattern = match &d.id {
             BindingPattern::BindingIdentifier(id) => {
@@ -4200,12 +4234,27 @@ impl Tr<'_> {
 pub fn screens_of(module: &[Statement]) -> Vec<String> {
     use oxc_ast::ast::BindingPattern;
     let mut out = Vec::new();
+    // `screen`, or the name the module imports it as (`import { screen as Lscreen }`).
+    let mut names = vec!["screen".to_string()];
+    for s in module {
+        let Statement::ImportDeclaration(i) = s else { continue };
+        if !i.source.value.starts_with("@oxy.so/bloom-language") {
+            continue;
+        }
+        for spec in i.specifiers.iter().flatten() {
+            if let oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(spec) = spec
+                && spec.imported.name() == "screen"
+            {
+                names.push(spec.local.name.to_string());
+            }
+        }
+    }
     for s in module {
         let Statement::VariableDeclaration(v) = s else { continue };
         for d in &v.declarations {
             if let BindingPattern::BindingIdentifier(id) = &d.id
                 && let Some(Expression::CallExpression(call)) = &d.init
-                && matches!(&call.callee, Expression::Identifier(c) if c.name == "screen")
+                && matches!(&call.callee, Expression::Identifier(c) if names.iter().any(|n| n == c.name.as_str()))
             {
                 out.push(id.name.to_string());
             }
@@ -4255,6 +4304,95 @@ pub fn local_gate<'a>(
 
 /// A `screen` declaration's body with `modifier` applied to its root (in a `Group` when the
 /// body is a branch or holds statements).
+/// Where the function a declaration sits in ends: its closing `}` at the line's start.
+fn function_end(rest: &str) -> usize {
+    rest.match_indices("\n}")
+        .map(|(i, _)| i + 2)
+        .find(|&i| !rest[i..].starts_with(|c: char| c.is_alphanumeric()))
+        .unwrap_or(rest.len())
+}
+
+/// Whether TS code tests `name`'s presence: `if (name)`, `!name`, `name && …`, `name || …`,
+/// `name ? … : …`, `Boolean(name)` or `typeof name`.
+fn tests_presence(code: &str, name: &str) -> bool {
+    let bytes = code.as_bytes();
+    let word = |b: u8| b.is_ascii_alphanumeric() || b == b'_' || b == b'$';
+    code.match_indices(name).any(|(at, _)| {
+        let end = at + name.len();
+        if at > 0 && (word(bytes[at - 1]) || bytes[at - 1] == b'.')
+            || bytes.get(end).is_some_and(|&b| word(b))
+        {
+            return false;
+        }
+        let before = code[..at].trim_end();
+        let after = code[end..].trim_start();
+        let negated = before.ends_with('!') && !before.ends_with("!=");
+        let tested_after = after.starts_with("&&")
+            || after.starts_with("||")
+            || (after.starts_with('?') && !after.starts_with("??") && !after.starts_with("?."));
+        let whole_test = (before.ends_with("if (") || before.ends_with("Boolean(")) && after.starts_with(')');
+        let not_member = !after.starts_with('.') && !after.starts_with('[') && !after.starts_with('(');
+        (negated && not_member) || tested_after || whole_test || before.ends_with("typeof")
+    })
+}
+
+/// A record type's field `key` made optional: `{ id: String }` → `{ id: String? }`.
+fn optional_field(ty: &str, key: &str) -> String {
+    for lead in ["{ ", ", "] {
+        let head = format!("{lead}{key}: ");
+        let Some(at) = ty.find(&head) else { continue };
+        let from = at + head.len();
+        let mut depth = 0i32;
+        let mut until = ty.len();
+        for (i, c) in ty[from..].char_indices() {
+            match c {
+                '{' | '[' | '(' | '<' => depth += 1,
+                '}' | ']' | ')' | '>' if depth > 0 => depth -= 1,
+                '}' => {
+                    until = from + i;
+                    break;
+                }
+                ',' if depth == 0 => {
+                    until = from + i;
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let field = ty[from..until].trim_end();
+        if field.ends_with('?') || field.is_empty() {
+            return ty.to_string();
+        }
+        let optional = if field.contains(" | ") || field.contains("->") {
+            format!("({field})?")
+        } else {
+            format!("{field}?")
+        };
+        return format!("{}{optional}{}", &ty[..from], &ty[from + field.len()..]);
+    }
+    ty.to_string()
+}
+
+/// Whether a route component's TS draws Bloom's screen itself: `<Screen`, `Screen(…)`,
+/// `screen(…)` or `.ownScreen(…)` (a `ProfileScreen(…)` is another view, not the screen).
+fn draws_screen(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    ["Screen", "screen"].iter().any(|word| {
+        text.match_indices(word).any(|(at, _)| {
+            let before = at.checked_sub(1).map(|i| bytes[i]);
+            let after = bytes.get(at + word.len()).copied();
+            let starts = before.is_none_or(|b| !(b.is_ascii_alphanumeric() || b == b'_'));
+            let own = text[..at].ends_with(".own") && *word == "Screen";
+            (starts || own)
+                && match after {
+                    Some(b'(') => true,
+                    Some(b' ' | b'>' | b'\n' | b'/') => *word == "Screen" && before == Some(b'<'),
+                    _ => false,
+                }
+        })
+    })
+}
+
 fn gated_body(view: &str, modifier: &str) -> String {
     let Some(open) = view.find("body {\n") else { return view.to_string() };
     let start = open + "body {\n".len();

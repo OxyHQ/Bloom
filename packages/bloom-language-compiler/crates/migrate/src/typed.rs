@@ -2280,9 +2280,11 @@ pub fn casts(source: &str, diagnostics: &[Diagnostic], casts: &HashMap<String, S
         if d.code != "B0201" {
             continue;
         }
-        let Some(expected) =
-            d.message.strip_prefix("expected `").and_then(|m| m.strip_suffix("`, found `String`"))
-        else {
+        // `String?` too: a route param the codemod declared optional (TS's guard), cast where TS
+        // cast it (`descriptor as FeedType`).
+        let Some(expected) = d.message.strip_prefix("expected `").and_then(|m| {
+            m.strip_suffix("`, found `String`").or_else(|| m.strip_suffix("`, found `String?`"))
+        }) else {
             continue;
         };
         if !expected.starts_with('"') {
