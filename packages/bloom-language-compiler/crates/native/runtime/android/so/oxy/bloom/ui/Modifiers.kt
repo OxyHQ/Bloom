@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
@@ -175,7 +176,11 @@ fun Modifier.bloomBorder(
   cornerSide: CornerSide = CornerSide.all,
 ): Modifier {
   if (edge == BorderEdge.all) return border(width, color, cornerShape(corner, cornerSide))
-  return drawBehind {
+  // Over what the view draws, as the whole border (`border`) is: a background chained after it
+  // (`.background(…).border(…, .bottom)`, a row's rule under its fill) would cover a line drawn
+  // behind.
+  return drawWithContent {
+    drawContent()
     val stroke = if (width == Dp.Hairline) 1f else width.toPx()
     val half = stroke / 2
     val rtl = layoutDirection == LayoutDirection.Rtl
