@@ -133,6 +133,20 @@ describe('@oxy.so/bloom-language/screen-host', () => {
       createElement(() => drawScreen(Text('post').title('Post').onBack(null), { back })),
     );
     expect(only(none, 'PageHeader').props.onBack).toBeNull();
+
+    // SwiftUI's `.navigationBarBackButtonHidden()`: no Back; `false` leaves the navigator's.
+    const hidden = mount(
+      createElement(() =>
+        drawScreen(Text('post').title('Post').navigationBarBackButtonHidden(), { back }),
+      ),
+    );
+    expect(only(hidden, 'PageHeader').props.onBack).toBeNull();
+    const shown = mount(
+      createElement(() =>
+        drawScreen(Text('post').title('Post').navigationBarBackButtonHidden(false), { back }),
+      ),
+    );
+    expect(only(shown, 'PageHeader').props.onBack).toBe(back);
   });
 
   it('throughViews: a view’s body’s chrome is the screen’s, its own modifiers after it', () => {

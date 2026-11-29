@@ -2785,6 +2785,9 @@ export class Node {
   onBack(value: (() => void) | null | undefined): Node {
     return this.set('onBack', value);
   }
+  navigationBarBackButtonHidden(hidden = true): Node {
+    return hidden ? this.set('onBack', null) : this;
+  }
   scrollEdge(value: ScrollEdge): Node {
     return this.set('scrollEdge', value);
   }
@@ -4581,6 +4584,8 @@ export interface ScreenModifiers<Self> {
   toolbarLeading(...value: Child[]): Self;
   /** The back button's action; `null` shows none (a top-level destination). */
   onBack(value: (() => void) | null | undefined): Self;
+  /** Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it. */
+  navigationBarBackButtonHidden(hidden?: boolean): Self;
   /** The back button's name for assistive technology; Bloom's "Back" by default. */
   backLabel(value: string | undefined): Self;
   /** The title's heading level (the web's `aria-level`); 1 by default. */
@@ -5611,6 +5616,8 @@ export interface HeaderView extends ViewNode {
   toolbarLeading(...value: Child[]): HeaderView;
   /** The back button's action; `null` shows none (a top-level destination). */
   onBack(value: (() => void) | null | undefined): HeaderView;
+  /** Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it. */
+  navigationBarBackButtonHidden(hidden?: boolean): HeaderView;
   /** The back button's name for assistive technology; Bloom's "Back" by default. */
   backLabel(value: string | undefined): HeaderView;
   /** The title's heading level (the web's `aria-level`); 1 by default. The system bar has none. */
