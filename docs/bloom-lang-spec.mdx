@@ -370,7 +370,9 @@ let r = Prefs(..patch, likes: true)  // spread a Prefs or a Partial<Prefs>, then
 A field without a default is required at construction. A stored property written without a type
 (Swift's `var count = 0`) takes its default's: a literal's, or the type an initializer names
 (`var tags = [String]()`, `var counts = [String: Int]()`, `var seen = Set<Int>()`, `var at = Date()`,
-`var note = Note()`); any other default needs the type written (B0101). `Partial<S>` is the struct with every
+`var note = Note()`); a struct's other defaults are checked ahead of the code that reads the
+field and give it their type (`var title = "a".uppercased()` is a `String`), its importers' too.
+A class's still needs the type written (B0101), as does a default whose type is not known there. `Partial<S>` is the struct with every
 field optional (a patch), built with `S.patch(field: v, …)`. Construction compiles to an object
 literal (no function call). A spread `..p` of a `Partial<S>` fills only the fields `p` has: an
 absent or `undefined` field keeps the default (compiled per field, `p?.likes ?? true`), unlike a

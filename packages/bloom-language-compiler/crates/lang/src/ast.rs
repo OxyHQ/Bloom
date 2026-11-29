@@ -1191,6 +1191,10 @@ pub enum PatternKind {
     Or(Vec<Pattern>),
 }
 
+/// The type of a stored property written without one whose default is neither a literal nor an
+/// initializer (`var title = "a".uppercased()`): its default's, which the checker infers.
+pub const INFERRED_TYPE: &str = "$inferred";
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeExpr {
     pub kind: TypeKind,
