@@ -1,4 +1,6 @@
 
+const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title };
+const Page$$Titled: Titled$Witness<Page> = { title: (self: Page) => self.title };
 interface Titled$Witness<Self> {
   title(self: Self): string;
 }
@@ -26,5 +28,3 @@ const maybe: Titled | undefined = all[0];
 return (total + ((((maybe?.w === Page$$Titled ? maybe.self as Page : undefined)) != null) ? 1 : 0)) + items.length;
 }
 
-const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title };
-const Page$$Titled: Titled$Witness<Page> = { title: (self: Page) => self.title };

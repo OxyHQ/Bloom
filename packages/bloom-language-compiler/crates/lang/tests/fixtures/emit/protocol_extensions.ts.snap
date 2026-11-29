@@ -1,5 +1,8 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language";
 
+export const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title, badge: (self: Post) => Titled$badge(self, Post$$Titled) };
+export const Post$$Pinned: Pinned$Witness<Post> = { pinned: (self: Post) => self.pinned };
+export const Note$$Titled: Titled$Witness<Note> = { title: (self: Note) => self.title, badge: Note$badge };
 export interface Titled$Witness<Self> {
   title(self: Self): string;
   badge(self: Self): string;
@@ -52,6 +55,3 @@ export function existential(item: Titled): string {
 return `${Titled$shout(item.self, item.w)} ${Titled$length(item.self, item.w)}`;
 }
 
-export const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title, badge: (self: Post) => Titled$badge(self, Post$$Titled) };
-export const Post$$Pinned: Pinned$Witness<Post> = { pinned: (self: Post) => self.pinned };
-export const Note$$Titled: Titled$Witness<Note> = { title: (self: Note) => self.title, badge: Note$badge };

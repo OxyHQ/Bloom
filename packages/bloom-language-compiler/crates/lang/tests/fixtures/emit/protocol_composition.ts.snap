@@ -1,4 +1,6 @@
 
+export const Tag$$Named: Named$Witness<Tag> = { name: (self: Tag) => self.name };
+export const Tag$$Counted: Counted$Witness<Tag> = { count: (self: Tag) => self.count };
 export interface Named$Witness<Self> {
   name(self: Self): string;
 }
@@ -30,5 +32,3 @@ export function all(): string {
 return (label({ name: "a", count: 1 }, Tag$$Named, Tag$$Counted) + label2({ name: "b", count: 2 }, Tag$$Named, Tag$$Counted)) + label3({ name: "c", count: 3 }, Tag$$Named, Tag$$Counted);
 }
 
-export const Tag$$Named: Named$Witness<Tag> = { name: (self: Tag) => self.name };
-export const Tag$$Counted: Counted$Witness<Tag> = { count: (self: Tag) => self.count };

@@ -62,7 +62,8 @@ export {
   ZStack,
 } from './primitives';
 export type { SidebarRow, TreeRow } from './primitives';
-export { inlineView, view } from './view';
+export { asComponent, lazyLoader } from './lazy';
+export { inlineView, isViewFactory, view } from './view';
 export { Observable, useObserved } from './observable';
 export { clear, identity, regular, GlassValue } from './glass';
 export {
