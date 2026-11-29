@@ -187,8 +187,11 @@ fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
  * before the first row and `.footerContent(v)` after the last (each composed only while in
  * view, as a row is), and `.emptyState(v)` between them when there are no rows. `.onEndReached`
  * runs once the last row in view is within `endThreshold` viewports of the end (FlashList's
- * `onEndReachedThreshold`), once for each length of the list.
+ * `onEndReachedThreshold`), once for each length of the list. `.stickyIndices([0])`: those rows
+ * (by their index among the rows; the header slot is not one) stay pinned at the list's top once
+ * scrolled to it, each until the next pushes it off, as FlashList's `stickyHeaderIndices` do.
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun <T : Identifiable> VirtualList(
   items: List<T>,
@@ -198,13 +201,31 @@ fun <T : Identifiable> VirtualList(
   emptyState: (@Composable () -> Unit)? = null,
   onEndReached: (() -> Unit)? = null,
   endThreshold: Double = 0.5,
+  stickyIndices: List<Long>? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   val state = rememberLazyListState()
+  val sticky = remember(stickyIndices, items.size) {
+    stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
+  }
   LazyColumn(modifier.fillMaxSize(), state = state) {
     if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
-    itemsIndexed(items, key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { index, item -> row(VirtualListRow(item, index.toLong())) }
+    // The rows as runs between the sticky ones, each run one interval of the lazy list.
+    var from = 0
+    for (at in sticky + items.size) {
+      if (at > from) {
+        val start = from
+        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { i, item ->
+          row(VirtualListRow(item, (start + i).toLong()))
+        }
+      }
+      if (at < items.size) {
+        val item = items[at]
+        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+      }
+      from = at + 1
+    }
     if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
   }
   if (onEndReached != null) {
@@ -237,6 +258,7 @@ fun <T : Identifiable> VirtualList(
 private const val LIST_HEADER = "\u0000bloom:header"
 private const val LIST_FOOTER = "\u0000bloom:footer"
 private const val LIST_EMPTY = "\u0000bloom:empty"
+private const val LIST_STICKY = "\u0000bloom:sticky"
 
 /** What a list's row is handed: the item and its index (as the TypeScript runtime's FlashList row). */
 class VirtualListRow<T>(val item: T, val index: Long)
