@@ -1,0 +1,16 @@
+// Swift's Double classification (lang-mention-22's ScheduleSheet) and `Task.yield()`.
+public func parseHour(_ text: String) -> Int? {
+  let value: Double = text.trimmed().isEmpty ? 0.0 : (Double(text) ?? Double.nan)
+  if value.isNaN || !value.isFinite || value.isInfinite { return nil }
+  return Int(exactly: value)
+}
+
+public func whole(_ x: Double) -> Int? { Int(exactly: x * 2) }
+
+public func limit() -> Double { Double.infinity }
+
+// One turn of the event loop before going on.
+public func settle() async -> Int {
+  await Task.yield()
+  return 1
+}

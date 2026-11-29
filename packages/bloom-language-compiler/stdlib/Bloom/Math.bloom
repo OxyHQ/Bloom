@@ -103,6 +103,9 @@ extension Double {
   /// Whether the value is NaN.
   public var isNaN: Bool { isNaNNumber(self) }
 
+  /// Whether the value is infinite, positive or negative (Swift's `isInfinite`).
+  public var isInfinite: Bool { !isFiniteNumber(self) && !isNaNNumber(self) }
+
   /// The value as a person in `locale` writes it (`""`: the device's locale), Swift's
   /// `FormatStyle` over `Intl.NumberFormat`:
   ///

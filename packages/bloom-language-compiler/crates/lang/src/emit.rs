@@ -4781,6 +4781,7 @@ impl<'a> Emitter<'a> {
             }
             // `tab.rawValue`: a raw-value enum's case is its raw value.
             Some(FieldRes::RawValue) => object,
+            Some(FieldRes::JsConstant(js)) => Frag::of(js.to_string()),
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
                 let mut out = Frag::of(js_name(&func));
@@ -4818,6 +4819,10 @@ impl<'a> Emitter<'a> {
                     object.wrap("$characterCount(", ")")
                 }
                 (Recv::List, "count") => suffix(object, "length"),
+                (Recv::Float, "isNaN") => object.wrap("Number.isNaN(", ")"),
+                (Recv::Float, "isFinite") => object.wrap("Number.isFinite(", ")"),
+                // Neither finite nor NaN: `±Infinity`.
+                (Recv::Float, "isInfinite") => object.wrap("(Math.abs(", ") === Infinity)"),
                 (Recv::Str | Recv::List, "isEmpty") => suffix(object, "length").wrap("(", " === 0)"),
                 (Recv::List, "first") => index(object, "0"),
                 (Recv::List, "last") => {
@@ -6273,6 +6278,14 @@ impl<'a> Emitter<'a> {
             CallRes::Convert { int } => {
                 let value = call.args.first().map_or(Frag::of("0"), |a| self.expr(&a.value));
                 if int { value.wrap("Math.trunc(", ")") } else { value }
+            }
+            // `Task.yield()`: a promise that settles on the next microtask.
+            CallRes::TaskYield => Frag::of("Promise.resolve()"),
+            // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
+            CallRes::Exactly => {
+                let Some(arg) = call.args.first() else { return Frag::of("undefined") };
+                let value = self.path_or_temp(&arg.value);
+                Frag::of(format!("(Number.isInteger({value}) ? {value} : undefined)"))
             }
             CallRes::Fail => {
                 // Where a value is needed (`c ? x : fail(e)`): a throw as an expression.
