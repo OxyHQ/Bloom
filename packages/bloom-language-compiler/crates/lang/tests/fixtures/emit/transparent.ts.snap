@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 
 export type Handle = string;
 

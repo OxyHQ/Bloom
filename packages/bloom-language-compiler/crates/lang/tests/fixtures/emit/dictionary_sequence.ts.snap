@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 function $maxOf<T extends {}>(items: readonly T[]): T | undefined {
   let out: T | undefined;
   for (const item of items) if (out === undefined || item > out) out = item;
