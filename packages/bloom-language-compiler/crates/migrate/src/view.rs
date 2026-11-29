@@ -4374,14 +4374,16 @@ fn optional_field(ty: &str, key: &str) -> String {
 }
 
 /// Whether a route component's TS draws Bloom's screen itself: `<Screen`, `Screen(…)`,
-/// `screen(…)` or `.ownScreen(…)` (a `ProfileScreen(…)` is another view, not the screen).
+/// `screen(…)` or `.ownScreen(…)` (a `ProfileScreen(…)` is another view, and a list's `.screen()`
+/// modifier no screen).
 fn draws_screen(text: &str) -> bool {
     let bytes = text.as_bytes();
     ["Screen", "screen"].iter().any(|word| {
         text.match_indices(word).any(|(at, _)| {
             let before = at.checked_sub(1).map(|i| bytes[i]);
             let after = bytes.get(at + word.len()).copied();
-            let starts = before.is_none_or(|b| !(b.is_ascii_alphanumeric() || b == b'_'));
+            // `.screen()` is a list's modifier (it scrolls the screen), not Bloom's screen.
+            let starts = before.is_none_or(|b| !(b.is_ascii_alphanumeric() || b == b'_' || b == b'.'));
             let own = text[..at].ends_with(".own") && *word == "Screen";
             (starts || own)
                 && match after {

@@ -465,64 +465,102 @@ fn virtual_list_rows(text: &str) -> Option<String> {
     let mut out = text.to_string();
     let mut rows: Vec<(String, bool)> = Vec::new();
     // `let f = { arg: VirtualListRow<T> in` (a closure) or `fn f(arg: VirtualListRow<T>) -> View {`
-    // (a view's member), then `let { item } = arg`.
-    while let Some((at, closure)) = [("{ arg: VirtualListRow<", true), ("(arg: VirtualListRow<", false)]
+    // (a view's member), then `let { item } = arg`; TS's `({ item }: { item: T })` too, when it
+    // is handed to a `VirtualList`.
+    const HEADS: [(&str, bool, bool); 4] = [
+        ("{ arg: VirtualListRow<", true, false),
+        ("(arg: VirtualListRow<", false, false),
+        ("{ arg: { item: ", true, true),
+        ("(arg: { item: ", false, true),
+    ];
+    let mut from = 0;
+    while let Some((at, closure, record, head_len)) = HEADS
         .iter()
-        .filter_map(|(head, closure)| out.find(head).map(|at| (at, *closure)))
+        .filter_map(|(head, closure, record)| {
+            out[from..].find(head).map(|i| (from + i, *closure, *record, head.len()))
+        })
         .min()
     {
-        let head_len = if closure { "{ arg: VirtualListRow<".len() } else { "(arg: VirtualListRow<".len() };
+        from = at + head_len;
         let ty_start = at + head_len;
         let mut depth = 1i32;
         let mut ty_end = None;
+        let (open, close) = if record { ('{', '}') } else { ('<', '>') };
         for (i, c) in out[ty_start..].char_indices() {
-            match c {
-                '<' => depth += 1,
-                '>' => {
-                    depth -= 1;
-                    if depth == 0 {
-                        ty_end = Some(ty_start + i);
-                        break;
-                    }
+            if c == open || (record && matches!(c, '(' | '[' | '<')) {
+                depth += 1;
+            } else if c == close || (record && matches!(c, ')' | ']' | '>')) {
+                depth -= 1;
+                if depth == 0 {
+                    ty_end = Some(ty_start + i);
+                    break;
                 }
-                _ => {}
             }
         }
-        let ty_end = ty_end?;
-        let ty = out[ty_start..ty_end].to_string();
+        let Some(ty_end) = ty_end else { continue };
+        let mut ty = out[ty_start..ty_end].trim().to_string();
+        // `{ item: T, index: Int }`: the index is FlashList's too.
+        if record {
+            if let Some((item, index)) = ty.rsplit_once(", index: ") {
+                if !matches!(index.trim(), "Int" | "Float") {
+                    continue;
+                }
+                ty = item.trim().to_string();
+            }
+            if ty.contains(", ") && !ty.starts_with(['{', '(', '[']) {
+                continue;
+            }
+        }
         let after = &out[ty_end + 1..];
-        let line_end = after.find('\n')?;
+        let Some(line_end) = after.find('\n') else { continue };
         let rest_of_line = after[..line_end].trim().to_string();
         if closure && rest_of_line != "in"
             || !closure && !(rest_of_line.starts_with(')') && rest_of_line.ends_with('{'))
         {
-            return None;
+            continue;
         }
         let next = &after[line_end + 1..];
-        let next_end = next.find('\n')?;
-        let fields = next[..next_end].trim().strip_prefix("let {")?.strip_suffix("} = arg")?;
+        let Some(next_end) = next.find('\n') else { continue };
+        let Some(fields) =
+            next[..next_end].trim().strip_prefix("let {").and_then(|f| f.strip_suffix("} = arg"))
+        else {
+            continue;
+        };
         let fields: Vec<&str> = fields.split(',').map(str::trim).collect();
         let index = match fields.as_slice() {
             ["item"] => false,
             ["item", "index"] | ["index", "item"] => true,
-            _ => return None,
+            _ => continue,
         };
         let before = out[..at].trim_end();
         let name = if closure {
-            let bound = before.strip_suffix('=')?.trim_end();
-            let name = bound.rsplit(|c: char| c.is_whitespace()).next()?;
-            bound.ends_with(&format!("let {name}")).then(|| name.to_string())?
+            before.strip_suffix('=').map(str::trim_end).and_then(|bound| {
+                let name = bound.rsplit(|c: char| c.is_whitespace()).next()?;
+                bound.ends_with(&format!("let {name}")).then(|| name.to_string())
+            })
         } else {
-            let name = before.rsplit(|c: char| c.is_whitespace()).next()?;
-            before.strip_suffix(name)?.trim_end().ends_with("fn").then(|| name.to_string())?
+            before.rsplit(|c: char| c.is_whitespace()).next().and_then(|name| {
+                before.strip_suffix(name)?.trim_end().ends_with("fn").then(|| name.to_string())
+            })
         };
+        let Some(name) = name else { continue };
+        // TS's own record type: only a row handed to a `VirtualList`.
+        if record && !out.contains(&format!(", {name})")) {
+            continue;
+        }
         let params = if index { format!("index: Int, item: {ty}") } else { format!("item: {ty}") };
         let head = if closure { format!("{{ {params} in\n") } else { format!("({params}{rest_of_line}\n") };
         let remove_to = ty_end + 1 + line_end + 1 + next_end + 1;
         out.replace_range(at..remove_to, &head);
+        from = at + head.len();
+        // A row that may draw nothing (`-> View?`) is handed on by name (bloomc calls it with the
+        // item); a trailing row builds a `View`.
+        if !closure && rest_of_line.contains("-> View?") {
+            continue;
+        }
         rows.push((name, index));
     }
-    if rows.is_empty() {
+    if out == text {
         return None;
     }
     for (name, index) in &rows {
