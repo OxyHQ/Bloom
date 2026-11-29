@@ -175,7 +175,7 @@ object ImagePipeline {
   }
 }
 
-/** Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives. */
+/** Draws `url` at the view's size, `cover` or `contain`; a placeholder fill until it arrives, then none. */
 @Composable
 fun BloomImage(url: String, contentFit: ContentFit, modifier: Modifier = Modifier, benchMark: Boolean = true) {
   val context = LocalContext.current
@@ -191,7 +191,9 @@ fun BloomImage(url: String, contentFit: ContentFit, modifier: Modifier = Modifie
   Box(
     modifier
       .onSizeChanged { size = it }
-      .background(Colors.mutedFill)
+      // The placeholder only until the picture arrives: a picture with transparency (a sticker)
+      // shows what is behind it, as React Native's image does.
+      .then(if (current == null) Modifier.background(Colors.mutedFill) else Modifier)
       // `cover` scales past the view's box: what falls outside is cut, as React Native's
       // image (overflow hidden) cuts it. A banner's cover drew over the summary below it.
       .clipToBounds()
