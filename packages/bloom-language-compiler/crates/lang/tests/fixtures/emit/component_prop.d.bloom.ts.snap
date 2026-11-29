@@ -1,3 +1,8 @@
 import type { ComposedView } from "@oxy.so/bloom-language";
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Empty())`), or from TSX as `toElement(Empty())`. */
 export declare const Empty: () => ComposedView;
+export interface RoomProps {
+  readonly live: boolean;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Room())`), or from TSX as `toElement(Room())`. */
+export declare const Room: (props: RoomProps) => ComposedView;

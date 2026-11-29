@@ -131,10 +131,11 @@ const outputs = [
       ...families.map((family) => `    "${MODULE}/${family}",`),
       '];',
       '',
-      "/// Each value a family's entry exports, by name (sorted), and its module: what",
-      "/// code that writes imports (bloomc's emitter) imports a constructor from.",
+      "/// Each value a family's entry, or the router, exports, by name (sorted), and its",
+      "/// module: what code that writes imports (bloomc's emitter) imports a constructor",
+      "/// from (a layout's `Stack()` and `TabView()` are the router's).",
       'pub const FAMILY_EXPORTS: &[(&str, &str)] = &[',
-      ...families
+      ...[...families, 'router']
         .flatMap((family) => table[family].map((name) => [name, `${MODULE}/${family}`]))
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([name, module]) => `    ("${name}", "${module}"),`),

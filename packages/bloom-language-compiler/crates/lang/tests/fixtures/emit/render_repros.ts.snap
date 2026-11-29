@@ -1,0 +1,49 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Embed, Text, toElement, view } from "@oxy.so/bloom-language";
+import { Stack, layout } from "@oxy.so/bloom-language/router";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { Child } from "@oxy.so/bloom-language";
+import type { ComponentProps } from "react";
+import { EmptyState } from "@/empty-state";
+
+const $view0 = Stack();
+export const HomeLayout = layout(function HomeLayout() {
+"use no memo";
+return $view0;
+});
+
+const $view1 = Embed($jsx(EmptyState, { title: "a" } satisfies ComponentProps<typeof EmptyState>));
+const $view2 = Text("b");
+export interface InsightsProps {
+  readonly flag: boolean;
+}
+export const Insights = view(function Insights(props: InsightsProps) {
+"use no memo";
+const $ = $c(4);
+const { flag } = props;
+let content: Child;
+if ($[0] !== flag) {
+content = (() => {
+if (flag) {
+return $view1;
+} else {
+return $view2;
+}
+})();
+$[0] = flag;
+$[1] = content;
+} else {
+content = $[1];
+}
+let $t0;
+if ($[2] !== content) {
+$t0 = Embed(toElement(content));
+$[2] = content;
+$[3] = $t0;
+} else {
+$t0 = $[3];
+}
+return $t0;
+});
+

@@ -9,3 +9,19 @@ public struct Empty: View {
     EmptyState(title: "No sources", icon: RiLinkM, footer: Text("Add one"))
   }
 }
+
+// A choice of two components (`live ? A : B`) is a component too, never an element (Mention's
+// RoomCard, lang-render-1).
+import { IconCircle } from "@oxy.so/bloom/icon-circle"
+import { RiBroadcastLine } from "@oxy.so/bloom/icons/RiBroadcastLine"
+import { RiCalendarLine } from "@oxy.so/bloom/icons/RiCalendarLine"
+
+public struct Room: View {
+  let live: Bool
+  var body: some View {
+    VStack {
+      IconCircle(icon: RiBroadcastLine)
+      IconCircle(icon: live ? RiBroadcastLine : RiCalendarLine)
+    }
+  }
+}
