@@ -20,8 +20,8 @@ pub const BLOOM_VERSION: &str = "23.11.0";
 /// (a test keeps this table equal to Bloom's `package.json` files).
 pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
-    ("@oxy.so/bloom-language", "2.2.0"),
-    ("@oxy.so/bloom-language-compiler", "1.9.0"),
+    ("@oxy.so/bloom-language", "2.3.0"),
+    ("@oxy.so/bloom-language-compiler", "1.10.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),

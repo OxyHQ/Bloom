@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.3.0
+
+### Added
+
+- `KeyedMap`, `KeyedSet` and `hashKey`: the `Map` and `Set` subclasses behind a compiled `.bloom` module's `[K: V]` and `Set<T>` of a struct, a payload enum or a `Double`. They find a key by Bloom's `==` (structurally; `-0` is `0`, and `NaN` equals nothing), in insertion order.
+- **Screen chrome rises from any drawn view**, as SwiftUI's `navigationTitle` and `toolbar` preferences do: a view's `.title`, `.titleDisplay`, `.subtitle`, `.toolbar`, `.toolbarLeading`, `.backLabel` and `.scrollEdge` (on its call or its body's root, a `view()` or an inlined view) title the screen that draws it, at any depth, for what the screen's root does not say itself. The root's own wins, and an outer view's over an inner one's. Only views rise (a menu section's own `.title` stays its own), and a view that changes its title redraws only the screen's header (`rising-chrome.ts`, read by `ScreenHost` through `useSyncExternalStore`). Mention's lists/[id] and events/[id] set their title from the view they load.
+- `Video(source, poster?)` (`/video-view`) takes a URL, a Bloom `VideoPlayer` or an app's expo-video player. It has `.poster()`, `.videoGravity('fill' | 'fit')`, `.controls('hidden' | 'automatic')`, `.muted()`, `.loops()` and `.autoplay()`. Autoplay goes through `useVideoPlayback`, the one audible video at a time.
+- The entry also exports the video pool that `Bloom.Video`'s `VideoPlayer` plays through: `videoAttach`, `videoPlay`, `videoPause`, `videoSeek`, `videoRelease`, `setVideoDecoders` and `provideVideoPlayers`. One player decodes at a time by default, and a player that starts takes the decoder from the one before, which pauses and keeps its position.
+
+### Performance
+
+- A `view()` body that declares no screen chrome costs no hook and reads no context, as before: the rising chrome (`Post().title(…)`) is written through a wrapper only when the body declares some. The cost gate's `view()` body measured 2 contexts and 3 hooks where its memo component costs 1 and 0.
+
+### Documented
+
+- To move an app from 1.x, run `npx bloom-language-codemod imports . --write` (the codemod 0.8.0). It rewrites each TS import of a family's name from the root (`import { Row, TextField } from '@oxy.so/bloom-language'`) to the family's entry (`/containers`, `/inputs`), which 2.0.0 split out. Without the rewrite TypeScript reports `has no exported member 'Row'`, and at run time the name is `undefined`. The root keeps no re-export: one would load every family again.
+
+### Fixed
+
+- An `Image` of a ratio (`.aspectRatio(16 / 9)`) with no width or height of its own takes the width its column offers, as SwiftUI's does: in a `VStack(alignment: .leading)` (or `.center`, `.trailing`) it was drawn with no width, since an image has none until it loads. It stretches itself (`alignSelf: 'stretch'`, its pressable host's when it takes presses) unless it is placed (`.alignSelf`) or in an `HStack`.
+- `toElement(Embed(<X a="b" />))` with no modifiers is now the element itself (its key kept), not a language root around it. A TS consumer that receives it as a `ReactNode` prop and reads `element.props` sees what TSX gave it. An embed with a modifier, or of a render function, keeps the root. Mention: LocalCheckoutPreview's `resultIllustration`.
+
 ## 2.2.0
 
 ### Added
