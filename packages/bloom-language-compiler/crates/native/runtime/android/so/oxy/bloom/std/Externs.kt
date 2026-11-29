@@ -263,6 +263,19 @@ private fun writeJSON(out: StringBuilder, value: Any?, indent: Int, depth: Int) 
 
 internal fun graphemes(s: String): List<String> = s.characters()
 
+// `Character.isLetter`, …: one grapheme cluster whose first scalar has the property, its marks
+// after it, as the TypeScript runtime's `isOne` tests it (JS's `\s` is spelt out: Java's is ASCII).
+private val characterKinds = mapOf(
+  "letter" to Regex("\\p{L}\\p{M}*"),
+  "number" to Regex("\\p{N}\\p{M}*"),
+  "whitespace" to Regex("[\\t\\n\\u000B\\f\\r \\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F\\u205F\\u3000\\uFEFF]"),
+  "uppercase" to Regex("\\p{Lu}\\p{M}*"),
+  "lowercase" to Regex("\\p{Ll}\\p{M}*"),
+  "punctuation" to Regex("\\p{P}"),
+)
+
+internal fun isOne(s: String, kind: String): Boolean = characterKinds[kind]?.matches(s) ?: false
+
 /** UTF-16 offsets, as the TypeScript runtime's (`-1` when absent). */
 internal fun indexOf(s: String, sub: String, from: Long): Long = s.indexOf(sub, from.toInt()).toLong()
 

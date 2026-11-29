@@ -9,15 +9,15 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-fun describe(count: Long): String {
+fun describe_0_count(count: Long): String {
   return "n=${count}"
 }
 
-fun describe(name: String): String {
+fun describe_0_name(name: String): String {
   return "s=${name}"
 }
 
-fun describe(value: Long, of: Long = 100L): String {
+fun describe_0___of(value: Long, of: Long = 100L): String {
   val total = of
   return "${value}/${total}"
 }
@@ -55,6 +55,6 @@ fun Double.spelled(currency: String): String {
 fun run(): List<String> {
   val t = Temp__make_0_celsius(20.0)
   val u: Temp = Temp__make_0_fahrenheit(fahrenheit = 50.0)
-  return listOf(describe(2L), describe("x"), describe(1L), describe(1L, 2L), "${alone(1L)}", t.shown(), t.shown({ d -> "${d}!" }), u.shown("K"), 1.5.spelled(digits = 2L), 2.0.spelled(currency = "EUR"))
+  return listOf(describe_0_count(2L), describe_0_name("x"), describe_0___of(1L), describe_0___of(1L, 2L), "${alone(1L)}", t.shown(), t.shown({ d -> "${d}!" }), u.shown("K"), 1.5.spelled(digits = 2L), 2.0.spelled(currency = "EUR"))
 }
 
