@@ -5,8 +5,12 @@ export interface Avatar {
 export interface Badge {
   readonly title: string;
 }
+export interface MemberName {
+  readonly displayName?: string | undefined;
+}
 export interface Member {
   readonly id: string;
+  readonly fullName?: MemberName | undefined;
   readonly name?: string | undefined;
   readonly avatar: Avatar;
   readonly badges: readonly Badge[];

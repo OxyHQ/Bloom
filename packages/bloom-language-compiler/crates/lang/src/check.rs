@@ -2650,6 +2650,13 @@ impl<'o> Checker<'o> {
                 }
                 Ok(())
             }
+            // A TS type Bloom could not read (an index signature's `[key: string]: unknown`):
+            // TS's to check, the struct read from it by its fields' names.
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
+                if matches!(self.out.defs[d].kind, DefKind::Struct(_)) =>
+            {
+                Ok(())
+            }
             (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_fits(&a, &b),
             (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.ts_fits(&a, &b),
             (a, b) => {

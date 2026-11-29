@@ -5070,8 +5070,32 @@ impl<'a> Emitter<'a> {
                     .collect();
                 format!("({{ {} }})", fields.join(", "))
             }
+            // A TS value Bloom could not type, where a struct is expected: its declared fields by name
+            // (TS checks each read).
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
+                if matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
+            {
+                let fields: Vec<String> = self.ck.defs[*d]
+                    .fields()
+                    .iter()
+                    .map(|f| {
+                        let read = member_path(value, &f.name);
+                        format!(
+                            "{}: {}",
+                            prop_key(&f.name),
+                            self.ts_projection(&read, &Ty::Foreign("".into()), &f.ty, depth + 1)
+                        )
+                    })
+                    .collect();
+                format!("({{ {} }})", fields.join(", "))
+            }
             (Ty::Option(a), Ty::Option(b)) => {
                 let inner = self.ts_projection(value, a, b, depth);
+                if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
+            }
+            // A TS value Bloom could not type may be absent: kept absent.
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Option(b)) => {
+                let inner = self.ts_projection(value, src, b, depth);
                 if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
             }
             (a, Ty::Option(b)) => self.ts_projection(value, a, b, depth),
