@@ -1458,6 +1458,10 @@ impl Tr<'_> {
             // A record pattern takes the type argument only when it is a record type
             // (`useLocalSearchParams<{ id: string }>()`, not `useQuery<Lane[]>()`).
             && (matches!(d.id, BindingPattern::BindingIdentifier(_)) || matches!(only, TSType::TSTypeLiteral(_)))
+            // A hook's type argument types what it holds (`useInfiniteCatalogSearch<T>()` gives
+            // `InfiniteCatalogSearch<T>`), not the hook's result, unless it is a record of params.
+            && !(matches!(&call.callee, Expression::Identifier(c) if c.name.starts_with("use"))
+                && !matches!(only, TSType::TSTypeLiteral(_)))
         {
             ty = format!(": {}", self.ty(only));
             self.typed_calls.insert(call.span.start);
