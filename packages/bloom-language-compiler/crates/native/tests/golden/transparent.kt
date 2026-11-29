@@ -38,7 +38,7 @@ fun raw(h: Handle): String {
 }
 
 fun rawMaybe(a: Account?): String? {
-  return a?.handle.raw
+  return a?.handle?.raw
 }
 
 fun same(a: Handle, b: Handle): Boolean {
