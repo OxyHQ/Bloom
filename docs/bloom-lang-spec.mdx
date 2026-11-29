@@ -1220,7 +1220,14 @@ A data `struct` takes Swift's members too (`public let id: String`, `public var 
 they are its fields (one whose default is `none` is optional in the emitted TS, `readonly
 boosts?: number`, so a TS caller may leave it out; any other default stays required, since
 Bloom's own construction writes it); its methods, computed properties and `static` members, and an `enum`'s,
-are statically dispatched functions (section 4.8). A `@Binding var isOn: Bool` is read as a
+are statically dispatched functions (section 4.8). A `static var` (Swift's) is the module's
+value `T$$x`, a JS module `let`: `Counter.count = v` and `+=` write it, and in a static member a
+bare `count` is `Self.count` (in a type's own body, `Self.count` and `Self(…)` name the type). A
+list, dictionary or set in one is copied on write. **Current limit:** only the file that declares
+the type writes its `static var`; another file reads its current value (the import's live
+binding), and its write is B0403, with the help to call a `static func` of the type. The reason:
+a module holds no shared mutable state (shared state lives in bloom-data stores), and the
+file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
 and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app

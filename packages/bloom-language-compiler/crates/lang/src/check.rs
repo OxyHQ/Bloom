@@ -4703,6 +4703,41 @@ impl<'o> Checker<'o> {
         true
     }
 
+    /// `Counter.count = v` (`+=`, …): a type's `static var` (`T$$count`), the file's own to write.
+    fn assign_static(&mut self, a: &AssignStmt) -> bool {
+        let ExprKind::Field(object, member) = &a.target.kind else { return false };
+        let ExprKind::Name(type_name) = &object.kind else { return false };
+        if self.lookup(type_name).is_some() || !self.type_names.contains_key(type_name.as_str()) {
+            return false;
+        }
+        let name = crate::extensions::mangle(crate::extensions::key(type_name), &member.name, true);
+        let Some(local) = self.lookup(&name) else { return false };
+        let info = self.out.locals[local].clone();
+        let target = self.expr(&a.target, None);
+        if info.kind != LocalKind::Var {
+            self.report(
+                Diagnostic::error("B0403", a.target.span, format!("cannot assign to `{type_name}.{}`", member.name))
+                    .label("a `static let`, or another file's `static var`")
+                    .help(format!(
+                        "declare it `static var`; another file changes it through a `static func` of `{type_name}`"
+                    ))
+                    .spec("43-soundness-rules"),
+            );
+            self.expr(&a.value, Some(&target));
+            return true;
+        }
+        self.used(&name, member.span);
+        if info.frame != self.frames.len() - 1 {
+            self.var_captured(&info, a.target.span);
+        }
+        let value = self.expr(&a.value, Some(&target));
+        if !self.coerce(&value, &target) {
+            self.mismatch(a.value.span, &value, &target);
+        }
+        self.out.assigns.insert(a.span, AssignRes::Var { local, fields: Vec::new() });
+        true
+    }
+
     fn assign(&mut self, a: &AssignStmt) {
         if self.assign_setter(a) || self.assign_subscript(a) {
             return;
@@ -4710,7 +4745,7 @@ impl<'o> Checker<'o> {
         if self.assign_key_path(a) {
             return;
         }
-        if self.assign_place(a) {
+        if self.assign_place(a) || self.assign_static(a) {
             return;
         }
         let mut fields = Vec::new();

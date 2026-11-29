@@ -72,7 +72,10 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
     // Each `var` by its name's span (what a `Local`'s span is).
     let mut declared: HashMap<Span, LocalId> = HashMap::new();
     for (id, local) in ck.locals.iter().enumerate() {
+        // A module's `var` (`private var`, a `static var`) is never owned: another file reads it
+        // through its import, so a write in place would be seen there.
         if local.kind == LocalKind::Var
+            && local.frame > 0
             && matches!(local.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..) | Ty::Set(_))
         {
             declared.insert(local.span, id);

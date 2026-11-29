@@ -187,6 +187,12 @@ struct Owner<'a> {
     /// The names a member's body reads as `self.name` when it binds none of them itself
     /// (Swift's implicit `self`): the type's stored properties and instance members.
     members: &'a [String],
+    /// The names a static member's body reads as `T.name` when it binds none of them itself
+    /// (Swift's: in a `static func`, `count` is `Self.count`): the type's static members here.
+    statics: Vec<String>,
+    /// A struct's, an enum's or a class's own body (never an extension's, which may be a
+    /// protocol's): `Self` in an expression (`Self.next`, `Self(…)`) is the type.
+    concrete: bool,
     /// A value type (a built-in one, or a struct): its `init`s are told apart by their labels and
     /// each body gives the value it makes. A class's `init` makes `self` (`T$$init`).
     value_init: bool,
@@ -374,8 +380,11 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             if let Some(ret) = &mut f.ret {
                 replace_self(ret, &owner.self_ty);
             }
+            concrete_self(&mut f.body, owner);
             if !is_static {
                 implicit_self(&mut f.params, &mut f.body, owner.members, ids);
+            } else {
+                implicit_static(&f.params, &mut f.body, owner, ids);
             }
             ItemKind::Fn(f)
         }
@@ -387,8 +396,11 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             replace_self(&mut ret, &owner.self_ty);
             let mut params = if is_static { Vec::new() } else { vec![self_param(name.span)] };
             let mut body = body.clone();
+            concrete_self(&mut body, owner);
             if !is_static {
                 implicit_self(&mut params, &mut body, owner.members, ids);
+            } else {
+                implicit_static(&params, &mut body, owner, ids);
             }
             ItemKind::Fn(FnDecl {
                 is_async: false,
@@ -461,13 +473,15 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             out.push(lower_setter(owner, member, name, &ty, &setter, visibility, &modifiers, ids, &[]));
             return;
         }
-        TypeMemberKind::Stored { name, ty, value: Some(value), .. } if is_static => {
+        // `static let` / `static var` (Swift's): the module's value `T$$name`; a `var`'s is the
+        // file's own to write (a JS module `let`), as a file-scope `private var` is.
+        TypeMemberKind::Stored { name, ty, value: Some(value), mutable, .. } if is_static => {
             let mut ty = ty.clone();
             if let Some(t) = &mut ty {
                 replace_self(t, &owner.self_ty);
             }
             ItemKind::Const(ConstDecl {
-                mutable: false,
+                mutable: *mutable,
                 name: Ident { name: mangle(&owner.key, &name.name, true), span: name.span },
                 ty,
                 value: value.clone(),
@@ -1073,6 +1087,22 @@ fn lower_members(file: &mut File) {
     let names = member_names(file);
     let none = Vec::new();
     let names_of = |owner: &str| names.iter().find(|(n, _)| n == owner).map_or(&none, |(_, m)| m);
+    // The file's own functions and constants (an `extern`'s too): a static member of the name
+    // does not hide one from a static member's body (`random()` in `Double`'s).
+    let mut file_names: Vec<String> = Vec::new();
+    let top = |item: &Item, out: &mut Vec<String>| match &item.kind {
+        ItemKind::Fn(f) => out.push(f.name.name.clone()),
+        ItemKind::Const(c) => out.push(c.name.name.clone()),
+        _ => {}
+    };
+    for item in &file.items {
+        top(item, &mut file_names);
+        if let ItemKind::Extern(e) = &item.kind {
+            for inner in &e.items {
+                top(inner, &mut file_names);
+            }
+        }
+    }
     let mut items = Vec::new();
     for item in std::mem::take(&mut file.items) {
         let (name, generics, members, extension) = match &item.kind {
@@ -1122,6 +1152,23 @@ fn lower_members(file: &mut File) {
             span: item.modifiers.visibility_span.unwrap_or(name.span),
             name,
             members: &members_with_constraints,
+            concrete: !extension,
+            statics: members
+                .iter()
+                .filter(|m| m.modifiers.is_static)
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { name, .. } | TypeMemberKind::Computed { name, .. } => {
+                        Some(name.name.clone())
+                    }
+                    TypeMemberKind::Func(f)
+                        if !matches!(f.name.name.as_str(), "init" | "<" | "==")
+                            && !file_names.contains(&f.name.name) =>
+                    {
+                        Some(f.name.name.clone())
+                    }
+                    _ => None,
+                })
+                .collect(),
             // A constrained struct's (`struct Cache<K: Hashable, V>`) members, and an extension's
             // of it in this file, are constrained as it is; an extension adds its `where`.
             constraints: match &item.kind {
@@ -1228,6 +1275,55 @@ fn implicit_self(params: &mut [Param], body: &mut Block, members: &[String], ids
                 let receiver = Expr {
                     id: ids.next(),
                     kind: ExprKind::Name("self".into()),
+                    span: Span::new(e.span.start, e.span.start),
+                };
+                e.kind = ExprKind::Field(Box::new(receiver), member);
+            }
+        },
+        &mut |_| {},
+    );
+}
+
+/// `Self.next`, `Self(…)` in a struct's, an enum's or a class's own member: the type, by name.
+fn concrete_self(body: &mut Block, owner: &Owner) {
+    if !owner.concrete {
+        return;
+    }
+    let type_name = owner.name.name.clone();
+    walk_stmts(
+        &mut body.stmts,
+        &mut |e| {
+            if matches!(&e.kind, ExprKind::Name(n) if n == "Self") {
+                e.kind = ExprKind::Name(type_name.clone());
+            }
+        },
+        &mut |_| {},
+    );
+}
+
+/// Rewrites the names in a static member's `body` that are the type's static members, and that
+/// it binds nowhere itself, to `T.name` (Swift's: `count` is `Self.count` in a `static func`).
+fn implicit_static(params: &[Param], body: &mut Block, owner: &Owner, ids: &mut Ids) {
+    if owner.statics.is_empty() {
+        return;
+    }
+    let mut bound: Vec<String> = params.iter().map(|p| p.name.name.clone()).collect();
+    walk_stmts(&mut body.stmts, &mut |_| {}, &mut |name| bound.push(name.to_string()));
+    let free: Vec<&String> = owner.statics.iter().filter(|m| !bound.contains(m)).collect();
+    if free.is_empty() {
+        return;
+    }
+    let type_name = owner.name.name.clone();
+    walk_stmts(
+        &mut body.stmts,
+        &mut |e| {
+            if let ExprKind::Name(name) = &e.kind
+                && free.contains(&name)
+            {
+                let member = Ident { name: name.clone(), span: e.span };
+                let receiver = Expr {
+                    id: ids.next(),
+                    kind: ExprKind::Name(type_name.clone()),
                     span: Span::new(e.span.start, e.span.start),
                 };
                 e.kind = ExprKind::Field(Box::new(receiver), member);

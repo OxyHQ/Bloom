@@ -4370,7 +4370,10 @@ fn is_callee(expr: &Expr) -> bool {
 fn is_place(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Name(name) => !is_upper(name),
-        ExprKind::Field(inner, _) => is_place(inner),
+        // `Counter.count = 0`: a type's `static var`.
+        ExprKind::Field(inner, _) => {
+            is_place(inner) || matches!(&inner.kind, ExprKind::Name(n) if is_upper(n))
+        }
         // `posts[i].likes += 1` (2.0): an element, rebuilt with value semantics.
         ExprKind::Index(inner, _) => is_place(inner),
         // `next[keyPath: key] = v` (Swift's): a `var`'s copy with the field the key path names.
