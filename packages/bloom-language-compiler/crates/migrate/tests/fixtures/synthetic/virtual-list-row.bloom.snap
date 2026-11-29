@@ -1,0 +1,17 @@
+// A row closure typed `VirtualListRow<T>` (FlashList's `{ item, index }`) and handed to
+// `VirtualList(rows, renderItem)`: Swift's form, the item closure and a trailing row
+// `VirtualList(rows) { item in renderItem(item) }` (the language names no row type).
+
+public struct Row {
+  let id: String
+  let label: String
+}
+
+public struct Rows: View {
+  let rows: [Row]
+  func renderItem(_ item: Row) -> View { Text(item.label) }
+
+  var body: some View {
+    VirtualList(rows) { item in renderItem(item) }
+  }
+}

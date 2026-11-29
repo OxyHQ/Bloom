@@ -125,6 +125,9 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         _ => filename.to_string(),
     };
     let mut translated = module::translate(source, filename, &path);
+    if let Some(text) = virtual_list_rows(&translated.text) {
+        translated.text = text;
+    }
     let mut default_export = named_default(&mut translated.text);
     // A `screen()` exported as the default of a module outside `app/` (CameraPage, BoostScreen) is
     // no route: 2.0 exports it by name, so its importers import it by name too.
@@ -468,4 +471,105 @@ mod deprecation_tests {
             )
         );
     }
+}
+
+/// A row closure TS typed `VirtualListRow<T>` (`({ item }: VirtualListRow<T>) => …`, FlashList's
+/// `{ item, index }`), held by a `let` and handed to `VirtualList(rows, f)`: Swift's form, the item
+/// closure `{ item: T in … }` and `VirtualList(rows) { item in f(item) }` (with the index,
+/// `VirtualList(rows.enumerated()) { index, item in f(index, item) }`). The language names no
+/// row type (main's ruling, as SwiftUI's `List` has none).
+fn virtual_list_rows(text: &str) -> Option<String> {
+    let mut out = text.to_string();
+    let mut rows: Vec<(String, bool)> = Vec::new();
+    // `let f = { arg: VirtualListRow<T> in` (a closure) or `fn f(arg: VirtualListRow<T>) -> View {`
+    // (a view's member), then `let { item } = arg`.
+    while let Some((at, closure)) = [("{ arg: VirtualListRow<", true), ("(arg: VirtualListRow<", false)]
+        .iter()
+        .filter_map(|(head, closure)| out.find(head).map(|at| (at, *closure)))
+        .min()
+    {
+        let head_len = if closure { "{ arg: VirtualListRow<".len() } else { "(arg: VirtualListRow<".len() };
+        let ty_start = at + head_len;
+        let mut depth = 1i32;
+        let mut ty_end = None;
+        for (i, c) in out[ty_start..].char_indices() {
+            match c {
+                '<' => depth += 1,
+                '>' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        ty_end = Some(ty_start + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let ty_end = ty_end?;
+        let ty = out[ty_start..ty_end].to_string();
+        let after = &out[ty_end + 1..];
+        let line_end = after.find('\n')?;
+        let rest_of_line = after[..line_end].trim().to_string();
+        if closure && rest_of_line != "in"
+            || !closure && !(rest_of_line.starts_with(')') && rest_of_line.ends_with('{'))
+        {
+            return None;
+        }
+        let next = &after[line_end + 1..];
+        let next_end = next.find('\n')?;
+        let fields = next[..next_end].trim().strip_prefix("let {")?.strip_suffix("} = arg")?;
+        let fields: Vec<&str> = fields.split(',').map(str::trim).collect();
+        let index = match fields.as_slice() {
+            ["item"] => false,
+            ["item", "index"] | ["index", "item"] => true,
+            _ => return None,
+        };
+        let before = out[..at].trim_end();
+        let name = if closure {
+            let bound = before.strip_suffix('=')?.trim_end();
+            let name = bound.rsplit(|c: char| c.is_whitespace()).next()?;
+            bound.ends_with(&format!("let {name}")).then(|| name.to_string())?
+        } else {
+            let name = before.rsplit(|c: char| c.is_whitespace()).next()?;
+            before.strip_suffix(name)?.trim_end().ends_with("fn").then(|| name.to_string())?
+        };
+        let params = if index { format!("index: Int, item: {ty}") } else { format!("item: {ty}") };
+        let head = if closure { format!("{{ {params} in\n") } else { format!("({params}{rest_of_line}\n") };
+        let remove_to = ty_end + 1 + line_end + 1 + next_end + 1;
+        out.replace_range(at..remove_to, &head);
+        rows.push((name, index));
+    }
+    if rows.is_empty() {
+        return None;
+    }
+    for (name, index) in &rows {
+        let tail = format!(", {name})");
+        let mut from = 0;
+        while let Some(rel) = out[from..].find("VirtualList(") {
+            let open = from + rel + "VirtualList(".len();
+            let Some(close) = out[open..].find(&tail).map(|i| open + i) else { break };
+            let rows_text = out[open..close].to_string();
+            let line = &out[out[..open].rfind('\n').map_or(0, |i| i + 1)..open];
+            // One argument on the call's own line, outside a comment.
+            if rows_text.contains(['\n', ',', '{', '}']) || line.trim_start().starts_with("//") {
+                from = open;
+                continue;
+            }
+            let replacement = if *index {
+                format!("VirtualList({rows_text}.enumerated()) {{ index, item in {name}(index, item) }}")
+            } else {
+                format!("VirtualList({rows_text}) {{ item in {name}(item) }}")
+            };
+            let start = open - "VirtualList(".len();
+            out.replace_range(start..close + tail.len(), &replacement);
+            from = start + replacement.len();
+        }
+    }
+    // The TS type's import is no longer read.
+    for spelling in ["type VirtualListRow, ", ", type VirtualListRow", "type VirtualListRow"] {
+        out = out.replace(spelling, "");
+    }
+    let lines: Vec<&str> =
+        out.lines().filter(|l| !(l.starts_with("import {  }") || l.starts_with("import { }"))).collect();
+    Some(lines.join("\n") + if out.ends_with('\n') { "\n" } else { "" })
 }
