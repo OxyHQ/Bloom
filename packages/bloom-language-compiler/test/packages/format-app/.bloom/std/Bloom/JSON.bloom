@@ -153,7 +153,7 @@ extension Int {
   public static func decode(_ value: JSONValue, _ at: String) -> Int {
     if jsonKind(value) != "number" { return decodingFailure(value, at, "an integer") }
     let n = jsonNumber(value)
-    return n.truncated().toFloat() == n ? n.truncated() : decodingFailure(value, at, "an integer")
+    return n.truncated() == n ? Int(n) : decodingFailure(value, at, "an integer")
   }
 
   public static func encode(_ value: Int) -> JSONValue { jsonOfNumber(value.toFloat()) }

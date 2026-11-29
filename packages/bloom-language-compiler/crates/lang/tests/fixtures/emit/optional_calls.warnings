@@ -15,3 +15,12 @@ warning[B0950]: `pub` is Bloom 0.x (once in this file)
    |
 help: write `public`, or run `bloomc migrate --from 0.x` on the file
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#141-bloomc-migrate---from-0x-20
+
+warning[B0951]: `toInt` is deprecated: Bloom spells it as Swift does, `Int(_:)`
+  --> emit/optional_calls.bloom:17:6
+   |
+17 |   s?.toInt()
+   |      ^^^^^ a JS name
+   |
+help: write the Swift name (`bloom fmt --fix` rewrites it); the JS name is an error in the next major
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft

@@ -1103,7 +1103,17 @@ impl<'o> Checker<'o> {
         .spec("43-soundness-rules");
         let help = match (&actual, &expected) {
             (Ty::Float, Ty::Int) => {
-                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)".to_string())
+                // `Int(x.rounded())`: rounded, then the `Int` (`Int(x)` alone truncates).
+                let written = &self.source[span.start as usize..span.end as usize];
+                let rounded = ["rounded()", "floor()", "ceil()", "truncated()"].iter().any(|m| written.ends_with(&format!(".{m}")));
+                let simple = written.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '$'));
+                let fixed = match (rounded, simple) {
+                    (true, _) => format!("Int({written})"),
+                    (false, true) => format!("Int({written}.rounded())"),
+                    (false, false) => format!("Int(({written}).rounded())"),
+                };
+                diagnostic = diagnostic.fix(span, fixed.clone());
+                Some(format!("convert it: `{fixed}` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)"))
             }
             (Ty::Option(inner), other) if self.compatible(inner, other) => Some(
                 "it may be `none`: unwrap it with `?? fallback`, `if let value = …`, `?.` or `match`"

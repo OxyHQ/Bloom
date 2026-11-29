@@ -321,8 +321,10 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
 
 ### 4.3 Soundness rules
 
-- No `any`, no implicit null, no implicit narrowing: `Double` → `Int` is `.rounded()`,
-  `.floor()`, `.ceil()` or `.truncated()` (B0201). `Int` → `Double` widens implicitly (4.2).
+- No `any`, no implicit null, no implicit narrowing: `Double` → `Int` is `Int(x.rounded())`,
+  `Int(x.floor())`, `Int(x.ceil())` or `Int(x)` (which truncates); the B0201 offers the first as
+  its fix. As Swift's, `rounded()`, `floor()`, `ceil()` and `truncated()` are `Double`s (JS's
+  `Math.round` and the rest). `Int` → `Double` widens implicitly (4.2).
 - Exhaustive `match` (B0301 lists the missing cases); unreachable arms warn (B0302).
 - Values are immutable. `var` exists only as a local, and as a file's own `private var x: T = v`
   (2.0), a JS module `let` any of its functions and closures may write (a registry callback); it

@@ -4533,7 +4533,8 @@ impl Checker<'_> {
                 let num = recv.clone();
                 let (params, ret) = match name {
                     "toFloat" => (vec![], Ty::Float),
-                    "rounded" | "floor" | "ceil" | "truncated" => (vec![], Ty::Int),
+                    // Swift's: a `Double` still (`Int(x.rounded())` is the `Int`).
+                    "rounded" | "floor" | "ceil" | "truncated" => (vec![], Ty::Float),
                     "abs" => (vec![], num.clone()),
                     "min" | "max" => (vec![num.clone()], num.clone()),
                     _ => (vec![num.clone(), num.clone()], num.clone()),

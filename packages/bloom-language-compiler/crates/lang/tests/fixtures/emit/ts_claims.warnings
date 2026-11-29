@@ -1,0 +1,17 @@
+warning[B0951]: `endsWith` is deprecated: Bloom spells it as Swift does, `hasSuffix`
+  --> emit/ts_claims.bloom:72:16
+   |
+72 |   return path?.endsWith("/about") ?? false
+   |                ^^^^^^^^ a JS name
+   |
+help: write the Swift name (`bloom fmt --fix` rewrites it); the JS name is an error in the next major
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft
+
+warning[B0951]: `endsWith` is deprecated: Bloom spells it as Swift does, `hasSuffix`
+  --> emit/ts_claims.bloom:88:16
+   |
+88 |     Text(path?.endsWith("/about") ?? false ? "about" : "other")
+   |                ^^^^^^^^ a JS name
+   |
+help: write the Swift name (`bloom fmt --fix` rewrites it); the JS name is an error in the next major
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft

@@ -376,13 +376,13 @@ private func weekdayName(_ style: WeekdayStyle) -> String {
 /// "in 3 minutes" / "2 hours ago": the largest unit that fits.
 private func relativeText(_ seconds: Double, _ locale: String, _ style: String) -> String {
   let size = abs(seconds)
-  if size < 60.0 { return formatRelative((seconds).rounded().toFloat(), "second", locale, style) }
-  if size < 3600.0 { return formatRelative((seconds / 60.0).rounded().toFloat(), "minute", locale, style) }
-  if size < 86400.0 { return formatRelative((seconds / 3600.0).rounded().toFloat(), "hour", locale, style) }
-  if size < 604800.0 { return formatRelative((seconds / 86400.0).rounded().toFloat(), "day", locale, style) }
-  if size < 2629800.0 { return formatRelative((seconds / 604800.0).rounded().toFloat(), "week", locale, style) }
-  if size < 31557600.0 { return formatRelative((seconds / 2629800.0).rounded().toFloat(), "month", locale, style) }
-  formatRelative((seconds / 31557600.0).rounded().toFloat(), "year", locale, style)
+  if size < 60.0 { return formatRelative((seconds).rounded(), "second", locale, style) }
+  if size < 3600.0 { return formatRelative((seconds / 60.0).rounded(), "minute", locale, style) }
+  if size < 86400.0 { return formatRelative((seconds / 3600.0).rounded(), "hour", locale, style) }
+  if size < 604800.0 { return formatRelative((seconds / 86400.0).rounded(), "day", locale, style) }
+  if size < 2629800.0 { return formatRelative((seconds / 604800.0).rounded(), "week", locale, style) }
+  if size < 31557600.0 { return formatRelative((seconds / 2629800.0).rounded(), "month", locale, style) }
+  formatRelative((seconds / 31557600.0).rounded(), "year", locale, style)
 }
 
 /// "now", "5m", "3h", "2d", "4w", "1y": how long ago, in a timeline's short form.
@@ -426,7 +426,7 @@ extension Duration {
 
   /// "1:05", "1:02:03": as a player shows it.
   public var clockText: String {
-    let total = self.seconds.floor()
+    let total = Int(self.seconds.floor())
     let h = total / 3600
     let m = (total % 3600) / 60
     let sec = total % 60
