@@ -1,4 +1,5 @@
-import { HStack, Text, characterSlice as $characterSlice, inlineView } from "@oxy.so/bloom-language/core";
+import { HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
+import { characterSlice as $characterSlice } from "@oxy.so/bloom-language/text";
 
 export function window(from: number, to: number): { readonly lowerBound: number; readonly upperBound: number } {
 return { lowerBound: from, upperBound: to };

@@ -1,6 +1,7 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, VStack, characterCount as $characterCount, inlineView, view } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, inlineView, view } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { useCallback, useMemo } from "react";
 import { useInsets } from "@/hooks/useInsets";
 
