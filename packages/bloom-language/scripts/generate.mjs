@@ -109,7 +109,6 @@ spec.layers.forEach((kinds, rank) => {
 /** Items drawn by their parent, keyed by a parameter of their own rather than `.id()`. */
 const KEYED_BY_PARAM = new Set(['sortableChip', 'dataColumn']);
 const nodeModifiers = {};
-const constructors = {};
 /** Each node's own densities (a node that takes `.density()` lists Bloom's names for them). */
 const nodeDensities = {};
 for (const [kind, node] of Object.entries(nodes)) {
@@ -131,7 +130,6 @@ for (const [kind, node] of Object.entries(nodes)) {
     node.universal === false
       ? [...node.modifiers]
       : [...new Set([...spec.universal, ...node.modifiers])];
-  for (const name of node.constructors) constructors[name] = kind;
 }
 
 const tokenSetNames = new Set(Object.keys(tokenSetsOf(spec)));
@@ -278,9 +276,6 @@ export const HOST_VIEWS: readonly string[] = ${ts(spec.reads.hostViews)};
 /** The object parameters (\`frame\`, \`position\`'s edges, \`offset\`): their keys and the token set of each value. */
 export const OBJECTS = ${ts(objects)} as const;
 
-/** Each modifier's parameter types, in order. */
-export const MODIFIERS = ${ts(modifiers)} as const;
-
 /** The modifiers each node kind takes: a type, read by the type checks only, so no bundle carries it. */
 export type NodeModifiers = ${ts(nodeModifiers)};
 
@@ -290,8 +285,6 @@ export const GROUP_MODIFIERS: readonly string[] = ${ts(nodeModifiers.group)};
 /** The densities each node kind's \`.density()\` takes: its Bloom component's own names. */
 export const NODE_DENSITIES = ${ts(nodeDensities)} as const;
 
-/** The constructor functions, by the node kind they make. */
-export const CONSTRUCTORS = ${ts(constructors)} as const;
 `;
 
 // ── The web stylesheet ───────────────────────────────────────────
