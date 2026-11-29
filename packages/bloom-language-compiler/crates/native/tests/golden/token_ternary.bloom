@@ -1,0 +1,10 @@
+// A token chosen by a condition: each branch of the ternary is the parameter's token (a mute
+// button's glyph, a row's ink).
+
+public struct MuteGlyph: View {
+  let muted: Bool
+
+  var body: some View {
+    Icon(muted ? .volumeMute : .volumeUp).size("18").foregroundStyle(muted ? .muted : .foreground)
+  }
+}
