@@ -9188,7 +9188,14 @@ impl<'a> Emitter<'a> {
             ));
         }
         let own_props = format!("{props_name}{}", self.generics(&v.generics));
-        let props = if has_props { format!("props: {own_props}") } else { String::new() };
+        // Every prop optional (`let divider: Bool?`): the props may be left out, `X()`, as the
+        // factory reads them (`args[0] ?? {}`) and the doc comment's `toElement(X())` writes.
+        let optional = witness_props.is_empty() && fn_ty.params.iter().all(|p| p.optional);
+        let props = match (has_props, optional) {
+            (false, _) => String::new(),
+            (true, true) => format!("props?: {own_props}"),
+            (true, false) => format!("props: {own_props}"),
+        };
         match v.kind {
             ViewKind::View => {
                 *uses_composed = true;

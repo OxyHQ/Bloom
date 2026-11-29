@@ -18,3 +18,5 @@ section: Fixed
 - An `async throws` function given where a `() -> Unit` callback is expected fits, as its closure
   `{ try await f() }` already did (`onPress: remove`): nothing awaits it, and its error is its
   promise's rejection.
+- A view whose props are all optional is declared `(props?: XProps) => ComposedView` in its
+  `.d.bloom.ts`, so TS writes `toElement(X())`, as its doc comment says (TS2554 before).

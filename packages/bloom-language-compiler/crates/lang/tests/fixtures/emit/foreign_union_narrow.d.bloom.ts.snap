@@ -5,5 +5,5 @@ export interface CardProps {
   readonly mode?: 'compact' | 'wide' | 'full';
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Card())`), or from TSX as `toElement(Card())`. */
-export declare const Card: (props: CardProps) => ComposedView;
+export declare const Card: (props?: CardProps) => ComposedView;
 export declare function label(size: number | 'auto'): string;

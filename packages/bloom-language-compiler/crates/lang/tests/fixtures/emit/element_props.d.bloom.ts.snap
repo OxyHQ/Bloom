@@ -4,4 +4,4 @@ export interface ElementPropsProps {
   readonly title?: string;
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(ElementProps())`), or from TSX as `toElement(ElementProps())`. */
-export declare const ElementProps: (props: ElementPropsProps) => ComposedView;
+export declare const ElementProps: (props?: ElementPropsProps) => ComposedView;
