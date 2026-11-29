@@ -2931,10 +2931,16 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`), or the environment key named `k` in scope (an app's own value).
+    /// `buttonStyle`, `locale`), or the environment key named `k` in scope (an app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
             "disabled" => Some(Ty::Bool),
+            // The locale the view is drawn in (SwiftUI's `\.locale`): the standard library's
+            // `Locale`, its `identifier` the BCP 47 tag (`es-ES`).
+            "locale" => Some(match self.type_names.get("Locale").cloned() {
+                Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
+            }),
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",

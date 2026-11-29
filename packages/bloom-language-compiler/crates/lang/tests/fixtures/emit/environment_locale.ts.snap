@@ -1,0 +1,24 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Text, useLocale, view } from "@oxy.so/bloom-language";
+
+export interface PriceProps {
+  readonly amount: number;
+}
+export const Price = view(function Price(props: PriceProps) {
+"use no memo";
+const $ = $c(3);
+const { amount } = props;
+const locale = useLocale();
+let $t0;
+if ($[0] !== locale?.identifier || $[1] !== amount) {
+$t0 = Text(`${locale.identifier}: ${amount}`);
+$[0] = locale?.identifier;
+$[1] = amount;
+$[2] = $t0;
+} else {
+$t0 = $[2];
+}
+return $t0;
+});
+
