@@ -699,3 +699,15 @@ private fun rememberMaterialPress(): MaterialPress {
     }
   return remember(modifier) { MaterialPress(modifier) }
 }
+
+/**
+ * A long press's vibration, Android's `LONG_PRESS` (what React Native's Pressable gives a long
+ * press): here because the material is the runtime's one place that vibrates (`material_gate`).
+ */
+@Composable
+fun rememberLongPressTick(): () -> Unit {
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  return remember(haptics) {
+    { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress) }
+  }
+}
