@@ -1695,6 +1695,21 @@ impl<'a> Emitter<'a> {
 
     /// A payload-less case as a value: its name in an enum of plain cases, `{ kind: "empty" }` in
     /// one with payloads.
+    /// Whether `value` is one of the enum `def`'s values, by its cases (a thrown error caught as
+    /// that enum): its literals for a fieldless enum, else an object with one of its tags.
+    fn enum_shape_test(&self, def: DefId, value: &str) -> String {
+        let variants = self.ck.defs[def].variants();
+        if self.ck.defs[def].is_fieldless() {
+            let cases: Vec<String> =
+                variants.iter().map(|v| format!("{value} === {}", case_literal(v))).collect();
+            return format!("({})", cases.join(" || "));
+        }
+        let tag = member_path(value, &self.enum_tag(def));
+        let cases: Vec<String> =
+            variants.iter().map(|v| format!("{tag} === {}", string_literal(&v.name))).collect();
+        format!("(typeof {value} === \"object\" && {value} !== null && ({}))", cases.join(" || "))
+    }
+
     fn plain_case(&self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
             match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
@@ -2305,7 +2320,11 @@ impl<'a> Emitter<'a> {
             [] => {
                 line.s(" finally {}");
             }
-            [only] if only.pattern.is_none() && !self.ck.catch_casts.contains_key(&only.span) => {
+            [only]
+                if only.pattern.is_none()
+                    && !self.ck.catch_casts.contains_key(&only.span)
+                    && !self.ck.catch_enums.contains_key(&only.span) =>
+            {
                 let name = only.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
                 let body = self.block_body(&only.body.stmts, Tail::Discard, signal.as_deref());
                 // The caught value is Bloom's `Error`: TS's `Error` (a catch binding is TS's
@@ -2323,25 +2342,44 @@ impl<'a> Emitter<'a> {
                 if let Some(signal) = &signal {
                     line.s(&format!("if ({signal}.aborted) return;\n"));
                 }
+                // A catch of an untyped error as a Bloom enum reads it through a name of that
+                // type (a TS cast; its cases are tested first).
+                let mut typed: HashMap<Span, String> = HashMap::default();
+                for catch in catches {
+                    if let Some(def) = self.ck.catch_enums.get(&catch.span).copied() {
+                        // One name per catch: TS narrows a name through the chain's tests.
+                        let name = self.temp();
+                        let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
+                        line.s(&format!("const {name} = $error as {ts};\n"));
+                        typed.insert(catch.span, name);
+                    }
+                }
                 let mut caught_all = false;
                 for (index, catch) in catches.iter().enumerate() {
                     // `catch let e as HTTPError`: what `HTTPError$$cast` makes of the error, when
                     // it is one.
                     let cast = self.ck.catch_casts.get(&catch.span).cloned();
+                    // `catch ParseError.empty`, `catch let e as ParseError`: one of the enum's
+                    // cases first, then the pattern.
+                    let value = typed.get(&catch.span).cloned().unwrap_or_else(|| "$error".to_string());
+                    let shape =
+                        self.ck.catch_enums.get(&catch.span).map(|def| self.enum_shape_test(*def, &value));
                     let test = match (&catch.pattern, &cast) {
                         (Some(pattern), _) => {
-                            let tests = self.pattern_test(pattern, "$error");
+                            let mut tests = self.pattern_test(pattern, &value);
+                            tests.splice(0..0, shape.clone());
                             if tests.is_empty() { None } else { Some(tests.join(" && ")) }
                         }
                         (None, Some(cast)) => Some(format!("{cast}($error) !== undefined")),
-                        (None, None) => None,
+                        (None, None) => shape.clone(),
                     };
                     let mut lines = Vec::new();
                     if catch.pattern.is_none() {
                         let name = catch.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
-                        match &cast {
-                            Some(cast) => lines.push(format!("const {name} = {cast}($error)!;")),
-                            None => lines.push(format!("const {name} = $error as Error;")),
+                        match (&cast, self.ck.catch_enums.get(&catch.span)) {
+                            (Some(cast), _) => lines.push(format!("const {name} = {cast}($error)!;")),
+                            (None, Some(_)) => lines.push(format!("const {name} = {value};")),
+                            (None, None) => lines.push(format!("const {name} = $error as Error;")),
                         }
                     }
                     let body = self.block_body(&catch.body.stmts, Tail::Discard, signal.as_deref());

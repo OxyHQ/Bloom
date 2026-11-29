@@ -394,6 +394,9 @@ pub struct CheckResult {
     /// `catch let e as T` with a `T` that casts (keyed by the catch's span): its `cast`, which
     /// tests the error (a catch of any other `T` types it, as a typed `throws(T)` does).
     pub catch_casts: HashMap<Span, Rc<str>>,
+    /// `catch ParseError.notANumber(let s)`, `catch let e as ParseError` of an untyped `throws`
+    /// (keyed by the catch's span): the Bloom enum the error is tested to be one of, by its cases.
+    pub catch_enums: HashMap<Span, DefId>,
     /// A `break` (by its span) that leaves a `switch` (by its scrutinee's span), Swift's
     /// `break` in a case: the `switch`'s statement takes a label and the `break` names it.
     pub switch_breaks: HashMap<Span, Span>,
@@ -4546,7 +4549,35 @@ impl<'o> Checker<'o> {
                 }
                 for catch in &d.catches {
                     self.push();
-                    let ty = catch.ty.as_ref().map_or(Ty::JsError, |t| self.resolve_type(t));
+                    // `catch ParseError.empty`: the pattern names the error's type (Swift's
+                    // dynamic cast, then the match).
+                    let named = match &catch.pattern {
+                        Some(Pattern { kind: PatternKind::Case { ty: Some(owner), .. }, .. })
+                            if catch.ty.is_none() =>
+                        {
+                            match self.type_names.get(&owner.name).cloned() {
+                                Some(TypeName::Def(def))
+                                    if matches!(self.out.defs[def].kind, DefKind::Enum(_)) =>
+                                {
+                                    Some(Ty::Adt(def, Vec::new()))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    let ty = match named.clone() {
+                        Some(ty) => ty,
+                        None => catch.ty.as_ref().map_or(Ty::JsError, |t| self.resolve_type(t)),
+                    };
+                    // An untyped error caught as a Bloom enum: tested by the enum's cases.
+                    if let Ty::Adt(def, _) = &ty
+                        && matches!(self.out.defs[*def].kind, DefKind::Enum(_))
+                        && (named.is_some() || catch.ty.is_some())
+                        && self.cast_fn(&ty).is_none()
+                    {
+                        self.out.catch_enums.insert(catch.span, *def);
+                    }
                     // `catch let e as HTTPError`: a type that casts is tested (R6).
                     if catch.ty.is_some()
                         && catch.pattern.is_none()

@@ -1122,7 +1122,10 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   `static func cast(_ error: Error) -> T?`, as the standard library's `HTTPError` has) is tested:
   `catch let e as HTTPError { … e.response.status … }` runs for an `HTTPError` only (one
   `HTTPClient` threw, or a TS client's, as Axios throws it), and `error as? HTTPError` is the
-  `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A cast to a string
+  `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A Bloom enum is tested
+  by its cases: `catch ParseError.notANumber(let s)` and `catch let e as ParseError` run for one
+  of `ParseError`'s values only (an object with one of its tags, or one of a fieldless enum's
+  literals), and any other error goes on to the next catch. A cast to a string
   literal union tests membership: `raw as? Tab` (with `typealias Tab = "videos" | "following"`) is
   `raw` when it is one of `Tab`'s values and `none` otherwise (`raw === "videos" || raw ===
   "following" ? raw : undefined`, `raw` read once); its subject is a `String`, a `String?`,
