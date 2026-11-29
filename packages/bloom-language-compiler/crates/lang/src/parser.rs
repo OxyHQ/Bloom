@@ -977,7 +977,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 TypeMemberKind::Stored { name, ty: None, value, .. } => {
                     let why = if value.is_some() {
-                        "its value is not a literal"
+                        "its value is not a literal or an initializer (`[T]()`, `T(…)`)"
                     } else {
                         "expected `:` and a type"
                     };
