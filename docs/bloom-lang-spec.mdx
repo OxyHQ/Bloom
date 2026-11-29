@@ -1191,8 +1191,10 @@ is B0219, as is a name no loop around it has.
 
 Swift's ranges: `a..<b` is a `Range<Bound>`, the values from `a` up to, not including, `b`;
 `a...b` is a `ClosedRange<Bound>`, which includes `b`. The bounds are one `Comparable` type (`Int`,
-`Double`, `String`, `Date`; an `Int` beside a `Double` widens), the expected range's bound where
-one is expected. Ranges bind below `+` and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`,
+`Double`, `String`, `Date`, a struct with its `static func <`, a `T: Comparable`; an `Int` beside a
+`Double` widens), the expected range's bound where one is expected; a struct's bounds compare
+through its `<` (`range.contains(v)`). `extension Range { … }` and `extension ClosedRange { … }`
+add members over the range's `Bound`, read on a range as its own. Ranges bind below `+` and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`,
 and they do not chain (B0101). `bloom fmt` writes them with no spaces.
 
 A range is a value, `{ lowerBound, upperBound }` at run time (its TS type), with Swift's members:

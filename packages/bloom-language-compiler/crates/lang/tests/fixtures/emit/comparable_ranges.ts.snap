@@ -1,0 +1,23 @@
+
+interface Version {
+  readonly major: number;
+  readonly minor: number;
+}
+
+function Version$$lt(a: Version, b: Version): boolean {
+return (a.major < b.major) || ((a.major === b.major) && (a.minor < b.minor));
+}
+
+export function supported(major: number, minor: number): boolean {
+const range = { lowerBound: { major: 1, minor: 2 }, upperBound: { major: 2, minor: 0 } };
+const $t0 = { major: major, minor: minor };
+return (!Version$$lt($t0, range.lowerBound) && !Version$$lt(range.upperBound, $t0));
+}
+
+export function beta(major: number, minor: number): boolean {
+const $t1 = { major: 0, minor: 1 };
+const $t2 = { major: 1, minor: 0 };
+const $t3 = { major: major, minor: minor };
+return (!Version$$lt($t3, $t1) && Version$$lt($t3, $t2));
+}
+

@@ -1,0 +1,12 @@
+// `extension ClosedRange { … }` and `extension Range { … }` (Swift's): members over the range's
+// `Bound`, called on a range as its own (not its array's).
+extension ClosedRange {
+  func lowest() -> Bound { self.lowerBound }
+  var highest: Bound { self.upperBound }
+}
+
+extension Range {
+  func start() -> Bound { self.lowerBound }
+}
+
+public func ends(_ n: Int) -> Int { (1...n).lowest() + (1...n).highest + (0..<n).start() }
