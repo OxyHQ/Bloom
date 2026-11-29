@@ -3,7 +3,7 @@ import { RiLogoutBoxRLine, RiQuillPenLine, RiUserLine } from '@oxy.so/bloom/icon
 import { SettingsModal } from '@oxy.so/bloom/settings-modal';
 import { Text } from '@oxy.so/bloom/typography';
 
-import * as L from '../src/primitives';
+import * as L from '../src/index';
 import { toElement } from '../src/render';
 import type { ParityCase } from './support/cases';
 
