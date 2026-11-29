@@ -24,6 +24,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
+import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
 
@@ -88,13 +89,26 @@ internal object VideoPool {
   /** Lent decoders by their views, least recently played first. */
   private val lent = LinkedHashMap<Any, Pair<ExoPlayer, VideoPlayer>>()
 
+  /**
+   * Ten seconds ahead, playing from one: React Native's players in the same app buffer so
+   * (Mention's `VIDEO_BUFFER_OPTIONS`). Media3's default is fifty seconds, held in the Java heap
+   * (its allocator's segments) whether or not anyone watches that far.
+   */
+  const val BUFFER_AHEAD_MS = 10_000
+  const val BUFFER_TO_PLAY_MS = 1_000
+
+  private fun loadControl() =
+    DefaultLoadControl.Builder()
+      .setBufferDurationsMs(BUFFER_AHEAD_MS, BUFFER_AHEAD_MS, BUFFER_TO_PLAY_MS, BUFFER_TO_PLAY_MS)
+      .build()
+
   fun acquire(context: Context, owner: Any, player: VideoPlayer): ExoPlayer {
     lent.remove(owner)?.let { (exo, _) ->
       lent[owner] = exo to player
       return exo
     }
     val exo = free.removeFirstOrNull() ?: if (lent.size + free.size < max) {
-      ExoPlayer.Builder(context.applicationContext).build()
+      ExoPlayer.Builder(context.applicationContext).setLoadControl(loadControl()).build()
     } else {
       val (oldest, entry) = lent.entries.first()
       lent.remove(oldest)
