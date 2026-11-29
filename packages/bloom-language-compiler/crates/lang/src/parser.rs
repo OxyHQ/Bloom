@@ -1567,9 +1567,12 @@ impl<'s, 'i> Parser<'s, 'i> {
                     }
                     self.expect_close(P::RParen, open);
                 }
+                // `case search = "srch"` (Swift's raw value).
+                let raw = self.eat(P::Eq).then(|| self.expr(Ctx::Normal));
                 variants.push(Variant {
                     name: variant_name,
                     payload,
+                    raw,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
                 });
                 if !self.eat(P::Comma) {

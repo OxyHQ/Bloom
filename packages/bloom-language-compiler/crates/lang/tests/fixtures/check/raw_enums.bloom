@@ -1,0 +1,15 @@
+// A raw value needs the enum's raw type, a literal of it, and is unique; a raw-value case has no
+// payload.
+public enum Plain {
+  case a = "a"
+}
+
+public enum Tab: String {
+  case home
+  case other = "home"
+  case count = 3
+}
+
+public enum Shape: String {
+  case dot(Int)
+}

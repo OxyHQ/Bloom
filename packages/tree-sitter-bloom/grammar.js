@@ -405,6 +405,8 @@ export default grammar({
         optional('case'),
         field('name', $._case_name),
         optional(field('payload', $.enum_case_payload)),
+        // `case search = "srch"` (Swift's raw value).
+        optional(seq('=', field('raw_value', $._expression))),
       ),
 
     enum_case_payload: ($) => seq('(', commaSep($.enum_case_payload_item), optional(','), ')'),

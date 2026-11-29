@@ -163,6 +163,16 @@ pub struct VariantDef {
     pub name: String,
     /// Named payloads keep their names in the representation; positional ones are `_0`, `_1`.
     pub payload: Vec<(Option<String>, Ty)>,
+    /// An `enum Tab: String`'s (or `: Int`'s) raw value (Swift's): written, or the case's name
+    /// (`String`), or the one before it plus one (`Int`, from 0). In TS the case is its raw value.
+    pub raw: Option<RawValue>,
+}
+
+/// A raw-value enum's case's value (`VariantDef::raw`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum RawValue {
+    Str(String),
+    Int(i64),
 }
 
 impl VariantDef {

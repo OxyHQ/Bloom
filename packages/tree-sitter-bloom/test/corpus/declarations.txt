@@ -1374,3 +1374,30 @@ public struct Counter {
           (assignment
             (identifier)
             (identifier)))))))
+
+================================================================================
+A raw-value enum
+================================================================================
+
+public enum Tab: String {
+  case home
+  case search = "srch"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier)
+        (string_literal
+          (string_content))))))

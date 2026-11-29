@@ -359,6 +359,8 @@ pub struct EnumDecl {
 pub struct Variant {
     pub name: Ident,
     pub payload: Vec<Payload>,
+    /// `case search = "srch"` of an `enum Tab: String` (Swift's raw value): a literal.
+    pub raw: Option<Expr>,
     pub span: Span,
 }
 

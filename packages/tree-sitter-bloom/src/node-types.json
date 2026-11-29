@@ -1579,6 +1579,16 @@
             "named": true
           }
         ]
+      },
+      "raw_value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
       }
     }
   },

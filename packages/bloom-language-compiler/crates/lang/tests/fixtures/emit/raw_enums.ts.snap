@@ -1,0 +1,20 @@
+function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {
+  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;
+}
+
+export type Tab = "home" | "srch" | "profile";
+
+export type Level = 1 | 2 | 10;
+
+export function pick(s: string, n: number): string {
+const tab = $rawCase(s, ["home", "srch", "profile"] as const) ?? ("home");
+const level = $rawCase(n, [1, 2, 10] as const) ?? (1);
+if (tab === "home") {
+return "h" + `${level}`;
+} else if (tab === "srch") {
+return tab;
+} else {
+return (level === (10)) ? "p!" : "p";
+}
+}
+

@@ -452,6 +452,16 @@ impl Checker<'_> {
                         }
                         return self.construct(expr, call, def, Vec::new(), expected, false);
                     }
+                    // `Tab(rawValue: s)` of a raw-value enum (Swift's): the case of that raw value, or
+                    // `none`.
+                    if let [arg] = call.args.as_slice()
+                        && arg.label.as_ref().is_some_and(|l| l.name == "rawValue")
+                        && let Some(raw) = self.raw_type(def)
+                    {
+                        self.expr(&arg.value, Some(&raw));
+                        self.out.calls.insert(expr.id, CallRes::RawInit(def));
+                        return Ty::Option(Box::new(Ty::Adt(def, Vec::new())));
+                    }
                     // An enum's `init` (Swift's `Size(count: 3)`), by its labels.
                     let init = crate::extensions::init_name(
                         name,

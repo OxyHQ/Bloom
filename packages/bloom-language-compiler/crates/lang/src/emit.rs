@@ -718,6 +718,9 @@ fn helper_text(name: &str) -> &'static str {
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
+        "rawCase" => {
+            "function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {\n  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;\n}"
+        }
         "sorted" => {
             "function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {\n  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));\n}"
         }
@@ -1588,7 +1591,7 @@ impl<'a> Emitter<'a> {
             .iter()
             .map(|v| {
                 if plain {
-                    return string_literal(&v.name);
+                    return case_literal(v);
                 }
                 let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
                 fields.extend(
@@ -1611,7 +1614,10 @@ impl<'a> Emitter<'a> {
     /// one with payloads.
     fn plain_case(&self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
-            string_literal(name)
+            match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
+                Some(v) => case_literal(v),
+                None => string_literal(name),
+            }
         } else {
             format!("{{ {}: {} as const }}", prop_key(&self.enum_tag(def)), string_literal(name))
         }
@@ -3038,7 +3044,7 @@ impl<'a> Emitter<'a> {
                             return tests;
                         };
                         if d.is_fieldless() {
-                            tests.push(format!("{subject} === {}", string_literal(case)));
+                            tests.push(format!("{subject} === {}", case_literal(&variant)));
                         } else {
                             let tag = self.enum_tag(*def);
                             tests.push(format!(
@@ -3917,8 +3923,7 @@ impl<'a> Emitter<'a> {
         match order {
             Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
             Ordering::Cases(def) => {
-                let names: Vec<String> =
-                    self.ck.defs[*def].variants().iter().map(|v| string_literal(&v.name)).collect();
+                let names: Vec<String> = self.ck.defs[*def].variants().iter().map(case_literal).collect();
                 let order = format!("[{}]", names.join(", "));
                 format!("({order}.indexOf({a}) < {order}.indexOf({b}))")
             }
@@ -4261,6 +4266,8 @@ impl<'a> Emitter<'a> {
                 let name = self.ck.defs[def].variants()[index].name.clone();
                 Frag::of(self.plain_case(def, &name))
             }
+            // `tab.rawValue`: a raw-value enum's case is its raw value.
+            Some(FieldRes::RawValue) => object,
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
                 let mut out = Frag::of(js_name(&func));
@@ -4407,7 +4414,9 @@ impl<'a> Emitter<'a> {
         let Some(Ty::Adt(def, _)) = self.ck.types.get(&m.scrutinee.id) else { return None };
         let d = &self.ck.defs[*def];
         let cases = d.variants().len();
+        // A raw-value enum's case is its raw value, not its name: no object keyed by names.
         if !d.is_fieldless()
+            || d.variants().iter().any(|v| v.raw.is_some())
             || matches!(d.origin, Origin::Ts { .. } | Origin::Record)
             || m.arms.len() != cases
         {
@@ -5620,6 +5629,14 @@ impl<'a> Emitter<'a> {
                 self.helpers.insert(helper);
                 let value = call.args.first().map_or(Frag::of("\"\""), |a| self.expr(&a.value));
                 value.wrap(&format!("${helper}("), ")")
+            }
+            // `Tab(rawValue: s)`: the case whose raw value it is (the value itself), or `undefined`.
+            CallRes::RawInit(def) => {
+                self.helpers.insert("rawCase");
+                let values: Vec<String> = self.ck.defs[def].variants().iter().map(case_literal).collect();
+                let mut out = Frag::of("$rawCase(");
+                out.f(self.expr(&call.args[0].value)).s(&format!(", [{}] as const)", values.join(", ")));
+                out
             }
             // `String(x)`: the value as text, as its interpolation `"\(x)"` writes it.
             CallRes::Describe => {
@@ -8889,4 +8906,13 @@ fn is_simple_operand(text: &str) -> bool {
         i += 1;
     }
     !text.is_empty() && quote.is_none()
+}
+
+/// A plain case's TS value: its raw value (a raw-value enum's, `"srch"`, `2`), else its name.
+fn case_literal(v: &VariantDef) -> String {
+    match &v.raw {
+        Some(RawValue::Str(s)) => string_literal(s),
+        Some(RawValue::Int(n)) => n.to_string(),
+        None => string_literal(&v.name),
+    }
 }

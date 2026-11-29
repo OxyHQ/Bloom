@@ -221,6 +221,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
 | `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
 | `enum E { a, b }` (no payloads) | | string literal | `"a" \| "b"` |
+| `enum Tab: String { home, search = "srch" }`, `enum L: Int { low = 1, mid }` | raw-value enum | its raw value | `"home" \| "srch"`, `1 \| 2` |
 | `enum E { a, b(T), c(post: P) }` | tagged union | `{ kind: "a" }`, `{ kind: "b", _0: T }`, `{ kind: "c", post: P }` (TS's discriminated union; `@jsTag("type")` picks the tag field) | the union |
 | `(A) -> R`, `async (A) -> R` | a Bloom function (async: one that awaits) | JS function (async → returns a Promise) | `(a: A) => R` / `Promise<R>` |
 | `Promise<T>` | a TS promise (it may reject) | the promise | `Promise<T>` |
@@ -444,6 +445,12 @@ fn area(s: Shape) -> Float {
   }
 }
 ```
+
+**Raw-value enums** (Swift's): `enum Tab: String { case home; case search = "srch" }` and `enum Level:
+Int { case low = 1; case mid }`. A `String` case's raw value is its name unless written, an `Int`
+one's the one before plus one (from 0); each is a literal of the raw type, and unique (B0217). In TS
+a case is its raw value, so the enum is TS's own string or number union. `tab.rawValue` is the value
+and `Tab(rawValue: s)` the case of that value, or `none`. A raw-value case has no payload (B0106).
 
 **An enum's TS form.** An enum of plain cases is a string union (`"loading" | "ready"`). One with
 payloads is TS's discriminated union, both ways: `enum Rows { case lane(post: Post); case

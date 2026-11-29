@@ -682,6 +682,10 @@ impl<'a> Formatter<'a> {
     }
 
     fn variant(&mut self, variant: &Variant) -> Doc {
+        // `case search = "srch"`: a raw-value enum's case, its value as written.
+        if let Some(raw) = &variant.raw {
+            return concat(vec![text(format!("{} = ", variant.name.name)), self.expr(raw)]);
+        }
         if variant.payload.is_empty() {
             return text(variant.name.name.clone());
         }

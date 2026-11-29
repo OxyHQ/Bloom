@@ -120,6 +120,8 @@ pub enum CallRes {
     /// number itself.
     /// `String(x)` (Swift's `String(describing:)` of a value): as `"\(x)"` writes it.
     Describe,
+    /// `Tab(rawValue: s)` of a raw-value enum: the case of that raw value, or `none`.
+    RawInit(DefId),
     Convert {
         int: bool,
     },
@@ -205,6 +207,8 @@ pub enum Recv {
 pub enum FieldRes {
     /// A field of a struct, a TS object or a foreign value.
     Field,
+    /// `tab.rawValue` of a raw-value enum: the value itself (a case is its raw value in TS).
+    RawValue,
     /// `t.0`
     Index(usize),
     EnumCase(DefId, usize),
@@ -2020,6 +2024,14 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// A raw-value enum's raw type (`enum Tab: String`): `String` or `Int`.
+    pub(super) fn raw_type(&self, def: DefId) -> Option<Ty> {
+        match self.out.defs[def].variants().first()?.raw.as_ref()? {
+            RawValue::Str(_) => Some(Ty::Str),
+            RawValue::Int(_) => Some(Ty::Int),
+        }
+    }
+
     /// How values of `ty` are ordered, Swift's `Comparable`: its `static func <` (`T$$lt`), or an
     /// enum of plain cases declared `Comparable`, by case order.
     pub(super) fn ordering(&self, ty: &Ty) -> Option<Ordering> {
@@ -2393,16 +2405,97 @@ impl<'o> Checker<'o> {
         self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
         let mut variants: Vec<VariantDef> = Vec::new();
+        // `enum Tab: String` / `enum Level: Int` (Swift's raw-value enums): the raw type.
+        let raw_type = e.conformances.iter().find_map(|c| match &c.kind {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && matches!(name.name.as_str(), "String" | "Int") =>
+            {
+                Some(name.name.clone())
+            }
+            _ => None,
+        });
+        let mut next_int: i64 = 0;
         for variant in &e.variants {
             if variants.iter().any(|v| v.name == variant.name.name) {
                 self.duplicate(&variant.name);
             }
-            let payload = variant
+            let payload: Vec<(Option<String>, Ty)> = variant
                 .payload
                 .iter()
                 .map(|p| (p.name.as_ref().map(|n| n.name.clone()), self.resolve_type(&p.ty)))
                 .collect();
-            variants.push(VariantDef { name: variant.name.name.clone(), payload });
+            let raw = match (&raw_type, &variant.raw) {
+                (None, None) => None,
+                (None, Some(value)) => {
+                    self.report(
+                        Diagnostic::error("B0106", value.span, "a raw value needs the enum's raw type")
+                            .label("this enum has none")
+                            .help(format!("write it: `enum {}: String {{ … }}` (or `: Int`)", e.name.name))
+                            .spec("45-enums-option-and-result"),
+                    );
+                    None
+                }
+                (Some(_), _) if !payload.is_empty() => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0106",
+                            variant.name.span,
+                            "a raw-value enum's case has no payload",
+                        )
+                        .label("a case is its raw value")
+                        .help("drop the payload, or the enum's raw type")
+                        .spec("45-enums-option-and-result"),
+                    );
+                    None
+                }
+                (Some(kind), written) => {
+                    let value = match (kind.as_str(), written.as_ref().map(|w| &w.kind)) {
+                        ("String", None) => Some(RawValue::Str(variant.name.name.clone())),
+                        ("String", Some(ExprKind::Str { parts, .. }))
+                            if parts.iter().all(|p| matches!(p, StrPart::Text(_))) =>
+                        {
+                            Some(RawValue::Str(plain_text(parts)))
+                        }
+                        ("Int", None) => Some(RawValue::Int(next_int)),
+                        ("Int", Some(ExprKind::Int(n))) => Some(RawValue::Int(*n)),
+                        ("Int", Some(ExprKind::Unary(UnaryOp::Neg, inner))) => match &inner.kind {
+                            ExprKind::Int(n) => Some(RawValue::Int(-n)),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if value.is_none() {
+                        let at = written.as_ref().map_or(variant.name.span, |w| w.span);
+                        self.report(
+                            Diagnostic::error(
+                                "B0201",
+                                at,
+                                format!("a raw value of `{}` is a {kind} literal", e.name.name),
+                            )
+                            .label("not a literal of the raw type")
+                            .spec("45-enums-option-and-result"),
+                        );
+                    }
+                    if let Some(RawValue::Int(n)) = value {
+                        next_int = n + 1;
+                    }
+                    if let Some(clash) =
+                        value.as_ref().and_then(|v| variants.iter().find(|o| o.raw.as_ref() == Some(v)))
+                    {
+                        self.report(
+                            Diagnostic::error(
+                                "B0217",
+                                variant.name.span,
+                                format!("`{}` has the raw value of `{}`", variant.name.name, clash.name),
+                            )
+                            .label("raw values are unique")
+                            .spec("45-enums-option-and-result"),
+                        );
+                    }
+                    value
+                }
+            };
+            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw });
         }
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
@@ -8921,6 +9014,14 @@ impl<'o> Checker<'o> {
             && let Some(ty) = self.extension_property(expr, &resolved, name)
         {
             return ty;
+        }
+        // `tab.rawValue` of a raw-value enum (Swift's): its raw value, the case itself in TS.
+        if name.name == "rawValue"
+            && let Ty::Adt(def, _) = &resolved
+            && let Some(raw) = self.raw_type(*def)
+        {
+            self.out.fields.insert(expr.id, FieldRes::RawValue);
+            return raw;
         }
         if matches!(resolved, Ty::Param(..) | Ty::Any(_))
             && let Some((witness, requirement)) = self.requirement(&resolved, &name.name)
