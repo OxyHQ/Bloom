@@ -1974,6 +1974,11 @@ fn walk_expr(expr: &mut Expr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
                 }
             }
         }
+        ExprKind::PartialRange { lo, hi, .. } => {
+            for e in [lo, hi].into_iter().flatten() {
+                walk_expr(e, f, bind);
+            }
+        }
         ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => {
             walk_expr(a, f, bind);
             walk_expr(b, f, bind);

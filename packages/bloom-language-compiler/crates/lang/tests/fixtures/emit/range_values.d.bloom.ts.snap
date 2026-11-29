@@ -1,0 +1,22 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export declare function window(from: number, to: number): { readonly lowerBound: number; readonly upperBound: number };
+export declare function inclusive(n: number): { readonly lowerBound: number; readonly upperBound: number };
+export declare function facts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function closedFacts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function literalCount(n: number): number;
+export declare function inside(x: number, r: { readonly lowerBound: number; readonly upperBound: number }): boolean;
+export declare function unit(x: number): boolean;
+export declare function early(name: string): boolean;
+export declare function sum(r: { readonly lowerBound: number; readonly upperBound: number }): number;
+export declare function evens(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function odd(n: number): readonly number[];
+export declare function labels(r: { readonly lowerBound: number; readonly upperBound: number }): readonly string[];
+export declare function all(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[];
+export declare function later(n: number): readonly number[];
+export declare function indexed(xs: readonly string[]): number;
+export interface TicksProps {
+  readonly span: { readonly lowerBound: number; readonly upperBound: number };
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Ticks())`), or from TSX as `toElement(Ticks())`. */
+export declare const Ticks: (props: TicksProps) => ComposedView;
+export declare function slices(xs: readonly number[], n: number, r: { readonly lowerBound: number; readonly upperBound: number }): readonly (readonly number[])[];

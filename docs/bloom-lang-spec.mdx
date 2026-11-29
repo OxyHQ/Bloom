@@ -1170,28 +1170,52 @@ is B0219, as is a name no loop around it has.
 
 ### 6.3 Ranges
 
-Swift's ranges: `a..<b` holds the `Int`s from `a` up to, not including, `b`; `a...b` includes `b`.
-Both bounds are `Int`s (B0201 otherwise), and a range is a collection of them, typed `[Int]`: every
-list method reads it (`(0..<n).filter { … }`, `.count`, `.contains(i)`). Ranges bind below `+`
-and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`, and they do not chain (B0101).
-`bloom fmt` writes them with no spaces.
+Swift's ranges: `a..<b` is a `Range<Bound>`, the values from `a` up to, not including, `b`;
+`a...b` is a `ClosedRange<Bound>`, which includes `b`. The bounds are one `Comparable` type (`Int`,
+`Double`, `String`, `Date`; an `Int` beside a `Double` widens), the expected range's bound where
+one is expected. Ranges bind below `+` and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`,
+and they do not chain (B0101). `bloom fmt` writes them with no spaces.
+
+A range is a value, `{ lowerBound, upperBound }` at run time (its TS type), with Swift's members:
+
+- `lowerBound` and `upperBound`; `isEmpty` (a `ClosedRange` never is);
+- `contains(x)`, `x` between the bounds (any bound type: `(0.0...1.0).contains(t)`,
+  `("a"..."m").contains(name)`);
+- with `Int` bounds (Swift's `CountableRange`), a `Collection` of its `Int`s: `count`, `first`,
+  `last`, a `for` over it, and every sequence member (`map`, `filter`, `reduce`, `enumerated`,
+  `contains(where:)`, …), which read its array. A range of `Double`s has no next value: a `for`
+  over it, or a sequence member, is B0201 (step through it with `stride(from:to:by:)`).
+
+A range is not an array: where `[Int]` is expected, `0..<n` is B0201, with `Array(0..<n)` as its
+fix. `Range` and `ClosedRange` are different types too (`closed(0..<n)` for a `ClosedRange`
+parameter is B0201). `xs.indices` is a `Range<Int>`.
 
 ```bloom
 for i in 0..<count { total += i }          // for (let i = 0; i < count; i++)
 let squares = (0..<n).map { i in i * i }   // Array.from({ length: n }, ($_, i) => i * i)
 let all = Array(1...n)                     // Array.from({ length: n }, ($_, i) => 1 + i)
 HStack { for _ in 1...rating { Star() } }  // Array.from({ length: rating }, ($_) => …)
+let r = 2..<n                              // { lowerBound: 2, upperBound: n }
+let inside = r.contains(i)                 // (r.lowerBound <= i && i < r.upperBound)
+for i in r { … }                           // for (let i = r.lowerBound, e = r.upperBound; i < e; i++)
 ```
 
-No range builds an array it does not return:
+No range builds an array it does not need:
 
 - a `for` statement over a range is a counting loop; its bound is read once, as Swift builds the
   range once (a literal or a `let` inline, anything else into a temp);
 - `(0..<n).map { … }` and a builder's `for i in 0..<n` (or `for _ in a..<b`) are one
   `Array.from({ length })`, the array they return;
-- `Array(r)` is the range's array, and `Array(xs)` / `Array(set)` copy a list's or a set's
-  elements;
-- a range read as any other value is its array, `Array.from({ length: b - a }, ($_, i) => a + i)`.
+- `count`, `first`, `last` and `contains` read the bounds alone;
+- `Array(r)` and a sequence member build the range's array once,
+  `Array.from({ length: b - a }, ($_, i) => a + i)`; `Array(xs)` / `Array(set)` copy a list's or a
+  set's elements.
+
+A range of indices subscripts an array: `xs[1..<3]`, `xs[1...2]`, `xs[r]`, and Swift's one-sided
+ranges `xs[2...]`, `xs[..<n]` and `xs[...n]` are the elements they cover, a new array (JS's
+`slice`; Swift's `ArraySlice` is an `Array` here). A slice is read, never assigned (B0205). A
+one-sided range is a subscript's index or a pattern's (`case 90...:`, section 6.2), and elsewhere
+B0201.
 
 A reversed range (`5..<3`) traps when its array is built, as Swift's does (JS's `RangeError` for a
 negative length); a `for` over one runs no times.

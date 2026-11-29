@@ -37,13 +37,6 @@ extern module "./runtime" {
 /// One user-perceived character: an extended grapheme cluster, as a string.
 public typealias Character = String
 
-/// The values from `lowerBound` up to and including `upperBound`: the value of `a...b` where one
-/// is expected (`1234.5.formatted(fractionDigits: 0...2)`). Elsewhere `a...b` is its `Int`s.
-public struct ClosedRange<Bound> {
-  public let lowerBound: Bound
-  public let upperBound: Bound
-}
-
 /// A stable identity for a view's life: a label paired with its field, a key into a registry.
 /// Made only as a view's state, once, when the view first appears:
 /// `@State private var id = UniqueID()`, then read `id.string`. It is its string at run time
@@ -269,8 +262,8 @@ extension Array {
   /// How many elements `predicate` accepts.
   public func count(where predicate: (Element) -> Bool) -> Int { self.filter(predicate).count }
 
-  /// The indices, `0..<count`.
-  public var indices: [Int] { arrayOfRange(0, self.count, 1) }
+  /// The indices, `0..<count` (a `for` over them counts; `Array(xs.indices)` is their array).
+  public var indices: Range<Int> { 0..<self.count }
 
   /// Sorted by `before` (a stable sort: equal elements keep their order).
   public func sorted(by before: (Element, Element) -> Bool) -> [Element] { sortedBy(self, before) }

@@ -25,13 +25,6 @@ compiler's; these extend them, statically dispatched (`crate::extensions`).
 
 One user-perceived character: an extended grapheme cluster, as a string.
 
-### `struct ClosedRange<Bound>`
-
-The values from `lowerBound` up to and including `upperBound`: the value of `a...b` where one is expected (`1234.5.formatted(fractionDigits: 0...2)`). Elsewhere `a...b` is its `Int`s.
-
-- `let lowerBound: Bound`
-- `let upperBound: Bound`
-
 ### `struct UniqueID: Equatable, Hashable`
 
 A stable identity for a view's life: a label paired with its field, a key into a registry. Made only as a view's state, once, when the view first appears: `@State private var id = UniqueID()`, then read `id.string`. It is its string at run time (`@Transparent`): React's `useId()` on the web and in React Native (hydration-safe).
@@ -101,7 +94,7 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 - `func contains(where predicate: (Element) -> Bool) -> Bool`: Whether `predicate` accepts some element.
 - `func allSatisfy(_ predicate: (Element) -> Bool) -> Bool`: Whether `predicate` accepts every element.
 - `func count(where predicate: (Element) -> Bool) -> Int`: How many elements `predicate` accepts.
-- `var indices: [Int]`: The indices, `0..<count`.
+- `var indices: Range<Int>`: The indices, `0..<count` (a `for` over them counts; `Array(xs.indices)` is their array).
 - `func sorted(by before: (Element, Element) -> Bool) -> [Element]`: Sorted by `before` (a stable sort: equal elements keep their order).
 - `func min(by before: (Element, Element) -> Bool) -> Element?`: The smallest element by `before`, or `none` when empty.
 - `func max(by before: (Element, Element) -> Bool) -> Element?`: The largest element by `before`, or `none` when empty.

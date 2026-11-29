@@ -1,17 +1,71 @@
-error[B0201]: expected `Int`, found `Float`
- --> check/ranges.bloom:3:16
+error[B0201]: `Range<Float>` is not a sequence: its bounds are not `Int`s
+ --> check/ranges.bloom:4:12
   |
-3 |   for i in 0..<x {
-  |                ^ this is `Float`
+4 |   for i in 0..<x {
+  |            ^^^^^ a range of values with no next one
   |
-help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Float` never narrows implicitly)
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+help: step through it with `stride(from:to:by:)`, or test a value with `.contains(x)`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
 
 error[B0201]: `Array` takes a range, a list or a set, not `String`
- --> check/ranges.bloom:6:21
+ --> check/ranges.bloom:7:21
   |
-6 |   let names = Array(name)
+7 |   let names = Array(name)
   |                     ^^^^ not a collection
   |
 help: pass a range (`0..<n`), a list or a set
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#63-ranges
+
+error[B0201]: expected `[Int]`, found `Range<Int>`
+  --> check/ranges.bloom:18:16
+   |
+18 |   return total(0..<n) + total(r) + closed(0..<n) + unit.count
+   |                ^^^^^ this is `Range<Int>`
+   |
+help: a range is not an array: make one, `Array(0..<n)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0201]: expected `[Int]`, found `Range<Int>`
+  --> check/ranges.bloom:18:31
+   |
+18 |   return total(0..<n) + total(r) + closed(0..<n) + unit.count
+   |                               ^ this is `Range<Int>`
+   |
+help: a range is not an array: make one, `Array(r)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0201]: expected `ClosedRange<Int>`, found `Range<Int>`
+  --> check/ranges.bloom:18:43
+   |
+18 |   return total(0..<n) + total(r) + closed(0..<n) + unit.count
+   |                                           ^^^^^ this is `Range<Int>`
+   |
+help: `a..<b` stops before `b` (a `Range`); a `ClosedRange` is `a...b`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0201]: `ClosedRange<Float>` is not a sequence: its bounds are not `Int`s
+  --> check/ranges.bloom:18:57
+   |
+18 |   return total(0..<n) + total(r) + closed(0..<n) + unit.count
+   |                                                         ^^^^^ a range of values with no next one
+   |
+help: step through it with `stride(from:to:by:)`, or test a value with `.contains(x)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
+
+error[B0205]: a range of elements is read here, not assigned
+  --> check/ranges.bloom:24:6
+   |
+24 |   xs[1...] = [4]
+   |      ^^^^ a slice
+   |
+help: assign the elements one by one, or build the new array: `xs[..<i] + new + xs[j...]`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#63-ranges
+
+error[B0201]: a one-sided range is a subscript's index here
+  --> check/ranges.bloom:25:14
+   |
+25 |   let upTo = ..<n
+   |              ^^^^ not a value
+   |
+help: slice with it (`xs[2...]`, `xs[..<n]`), match with it (`case 90...:`), or give both bounds: `a..<b`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#63-ranges

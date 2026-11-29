@@ -1195,6 +1195,13 @@ export default grammar({
 
     _negative_literal: ($) => seq('-', choice($.integer_literal, $.float_literal)),
 
+    /** `2...`, `...n`, `..<n` (Swift's one-sided ranges): a subscript's index (`xs[2...]`). */
+    partial_range: ($) =>
+      choice(
+        prec(PREC.range, seq(field('lower', $._expression), '...')),
+        prec(PREC.range, seq(choice('..<', '...'), field('upper', $._expression))),
+      ),
+
     /** `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns). */
     range_pattern: ($) => {
       const bound = choice(
@@ -1422,7 +1429,7 @@ function expressionFamily(head) {
           '[',
           optional(seq(field('label', alias('keyPath', $.identifier)), ':')),
           // `grid[r, c]`: a subscript's arguments.
-          commaSep1(field('index', $._expression)),
+          commaSep1(field('index', choice($._expression, $.partial_range))),
           ']',
         ),
       ),

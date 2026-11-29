@@ -950,6 +950,14 @@ pub enum ExprKind {
     Field(Box<Expr>, Ident),
     OptField(Box<Expr>, Ident),
     Index(Box<Expr>, Box<Expr>),
+    /// `a...`, `...b`, `..<b` (Swift's one-sided ranges): a subscript's index (`xs[2...]`,
+    /// `xs[..<n]`), from `lo` or up to `hi` (`hi` included when `closed`). One side is always
+    /// given.
+    PartialRange {
+        lo: Option<Box<Expr>>,
+        hi: Option<Box<Expr>>,
+        closed: bool,
+    },
     /// `x[keyPath: kp]` (Swift's): the field of `x` the key path `kp` names, read or written.
     KeyPathIndex(Box<Expr>, Box<Expr>),
     /// `&x` (Swift's): a place passed to an `inout` parameter, written back after the call.

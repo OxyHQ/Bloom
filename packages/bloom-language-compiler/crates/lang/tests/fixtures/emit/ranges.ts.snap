@@ -23,8 +23,8 @@ return Array.from({ length: n }, ($_, i) => i);
 }
 
 export function window(xs: readonly number[], from: number): readonly number[] {
-const span = Array.from({ length: xs.length - from }, ($_, i) => from + i);
-return span.filter(($0: number) => ($0 % 2) === 0);
+const span = { lowerBound: from, upperBound: xs.length };
+return Array.from({ length: span.upperBound - span.lowerBound }, ($_, i) => span.lowerBound + i).filter(($0: number) => ($0 % 2) === 0);
 }
 
 export function countdown(n: number): number {

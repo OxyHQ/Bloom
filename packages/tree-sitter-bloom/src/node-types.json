@@ -3403,6 +3403,32 @@
     }
   },
   {
+    "type": "partial_range",
+    "named": true,
+    "fields": {
+      "lower": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      },
+      "upper": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "pattern_arguments",
     "named": true,
     "fields": {},
@@ -4201,6 +4227,10 @@
         "types": [
           {
             "type": "_expression",
+            "named": true
+          },
+          {
+            "type": "partial_range",
             "named": true
           }
         ]

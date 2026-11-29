@@ -1,0 +1,98 @@
+import { HStack, Text, inlineView } from "@oxy.so/bloom-language";
+
+export function window(from: number, to: number): { readonly lowerBound: number; readonly upperBound: number } {
+return { lowerBound: from, upperBound: to };
+}
+
+export function inclusive(n: number): { readonly lowerBound: number; readonly upperBound: number } {
+return { lowerBound: 1, upperBound: n };
+}
+
+export function facts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[] {
+return [r.lowerBound, r.upperBound, (r.upperBound - r.lowerBound), (r.lowerBound < r.upperBound ? r.lowerBound : undefined) ?? (-1), (r.lowerBound < r.upperBound ? r.upperBound - 1 : undefined) ?? (-1)];
+}
+
+export function closedFacts(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[] {
+return [(r.upperBound - r.lowerBound + 1), r.lowerBound ?? (-1), r.upperBound ?? (-1), false ? 1 : 0];
+}
+
+export function literalCount(n: number): number {
+return (n - 2) + (n);
+}
+
+export function inside(x: number, r: { readonly lowerBound: number; readonly upperBound: number }): boolean {
+let $t1: boolean = (r.lowerBound <= x && x < r.upperBound);
+if ($t1) {
+const $t0 = x * 2;
+$t1 = (0 <= $t0 && $t0 <= 100);
+}
+return $t1;
+}
+
+export function unit(x: number): boolean {
+const r = { lowerBound: 0.0, upperBound: 1.0 };
+return (r.lowerBound <= x && x <= r.upperBound);
+}
+
+export function early(name: string): boolean {
+return ("a" <= name && name <= "m");
+}
+
+export function sum(r: { readonly lowerBound: number; readonly upperBound: number }): number {
+let total = 0;
+for (let i = r.lowerBound, $t2 = r.upperBound; i < $t2; i++) {
+total = total + (i);
+}
+return total;
+}
+
+export function evens(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[] {
+return Array.from({ length: r.upperBound - r.lowerBound + 1 }, ($_, i) => r.lowerBound + i).filter(($0: number) => ($0 % 2) === 0);
+}
+
+export function odd(n: number): readonly number[] {
+let out: number[] = [];
+for (const i of Array.from({ length: n }, ($_, i) => i)) {
+if (!((i % 2) === 1)) continue;
+{
+out.push(i);
+}
+}
+return out;
+}
+
+export function labels(r: { readonly lowerBound: number; readonly upperBound: number }): readonly string[] {
+return Array.from({ length: r.upperBound - r.lowerBound }, ($_, i) => r.lowerBound + i).map((x, i) => [i, x] as const).map(($0: readonly [offset: number, element: number]) => `${$0[0]}:${$0[1]}`);
+}
+
+export function all(r: { readonly lowerBound: number; readonly upperBound: number }): readonly number[] {
+return Array.from({ length: r.upperBound - r.lowerBound }, ($_, i) => r.lowerBound + i);
+}
+
+export function later(n: number): readonly number[] {
+return Array.from({ length: (n + 2) - n + 1 }, ($_, i) => n + i);
+}
+
+export function indexed(xs: readonly string[]): number {
+let hits = 0;
+for (let i = 0, $t3 = xs.length; i < $t3; i++) {
+if (!(xs[i]!.length === 0)) {
+hits = hits + (1);
+}
+}
+return hits;
+}
+
+export interface TicksProps {
+  readonly span: { readonly lowerBound: number; readonly upperBound: number };
+}
+export const Ticks = inlineView(function Ticks(props: TicksProps) {
+"use no memo";
+const { span } = props;
+return HStack(Array.from({ length: span.upperBound - span.lowerBound }, ($_, i) => span.lowerBound + i).map((i) => Text(`${i}`)), ...Array.from({ length: 3 }, ($_, i) => 1 + i).map((i) => Text(`${i}`)));
+});
+
+export function slices(xs: readonly number[], n: number, r: { readonly lowerBound: number; readonly upperBound: number }): readonly (readonly number[])[] {
+return [xs.slice(1, 3), xs.slice(1, 3), xs.slice(2), xs.slice(0, n), xs.slice(0, n + 1), xs.slice(r.lowerBound, r.upperBound), xs.slice((n - 1))];
+}
+
