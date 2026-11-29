@@ -293,3 +293,123 @@ test('under babel-jest, import(x) is a promise of require(x) where Jest cannot r
   }).code;
   assert.match(keptCode, /import\("\.\/Screen"\)/);
 });
+
+/**
+ * An app part-way through its port: one target at its package root (an adopted Expo app's
+ * `Package.bloom`), whose `.bloom` file still imports a TS module by path, as `bloom migrate`
+ * writes it. Built in a temporary directory: compiling writes the package's `.bloom/std`.
+ */
+function migratingApp() {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-migrating-'));
+  fs.writeFileSync(
+    path.join(dir, 'Package.bloom'),
+    `let package = Package(
+  name: "Migrating",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  targets: [
+    .app("Migrating", path: "."),
+  ]
+)
+`,
+  );
+  fs.writeFileSync(
+    path.join(dir, 'tsconfig.json'),
+    JSON.stringify({ compilerOptions: { strict: true, paths: { '@/*': ['./*'] } } }),
+  );
+  fs.mkdirSync(path.join(dir, 'lib'));
+  fs.writeFileSync(
+    path.join(dir, 'lib/greeting.ts'),
+    [
+      'export function greeting(name: string): string {',
+      '  return "Hello, " + name;',
+      '}',
+      '',
+    ].join('\n'),
+  );
+  const hello = path.join(dir, 'Hello.bloom');
+  fs.writeFileSync(
+    hello,
+    `import { greeting } from "@/lib/greeting"
+
+public struct Hello: View {
+  let name: String
+
+  var body: some View {
+    Text(greeting(name))
+  }
+}
+`,
+  );
+  return { dir, hello, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+const B0806 = /error\[B0806\]/;
+
+test('the migration mode: Jest compiles an app module that imports TS by path only when asked', () => {
+  const app = migratingApp();
+  const upstream = [require.resolve('./support/echo-transformer.cjs'), {}];
+  const options = { config: { rootDir: app.dir } };
+  try {
+    const source = fs.readFileSync(app.hello, 'utf8');
+    const finished = createTransformer({ upstream });
+    assert.throws(() => finished.process(source, app.hello, options), B0806);
+
+    const migrating = createTransformer({ upstream, allowTsImports: true });
+    const result = migrating.process(source, app.hello, options);
+    assert.match(result.code, /from "@\/lib\/greeting"/);
+    assert.match(result.code, /export const Hello/);
+    // A transform cached in one mode is never read in the other.
+    assert.notEqual(
+      migrating.getCacheKey(source, app.hello, options),
+      finished.getCacheKey(source, app.hello, options),
+    );
+  } finally {
+    app.remove();
+  }
+});
+
+test('the migration mode: withBloomLanguage passes it to the Metro worker, and its cache key', async () => {
+  const app = migratingApp();
+  const { transform, getCacheKey } = require('../js/metro-transformer');
+  const worker = require.resolve('./support/echo-worker.cjs');
+  try {
+    const finished = withBloomLanguage({ transformerPath: worker }).transformer;
+    const migrating = withBloomLanguage(
+      { transformerPath: worker },
+      { allowTsImports: true },
+    ).transformer;
+    assert.equal(finished.bloomLanguage.allowTsImports, false);
+    assert.equal(migrating.bloomLanguage.allowTsImports, true);
+
+    const relative = path.relative(app.dir, app.hello);
+    const source = fs.readFileSync(app.hello);
+    await assert.rejects(() => transform(finished, app.dir, relative, source, {}), B0806);
+    const result = await transform(migrating, app.dir, relative, source, {});
+    assert.match(result.output[0].data.code, /from "@\/lib\/greeting"/);
+    assert.notEqual(getCacheKey(migrating), getCacheKey(finished));
+  } finally {
+    app.remove();
+  }
+});
+
+test('the migration mode: bloom-lang-dts --allow-ts-imports writes an app module that imports TS', () => {
+  const app = migratingApp();
+  const { main } = require('../js/dts');
+  const error = console.error;
+  const said = [];
+  console.error = (message) => said.push(String(message));
+  try {
+    assert.equal(main(['--root', app.dir, app.hello]), 1);
+    assert.match(said.join('\n'), B0806);
+
+    assert.equal(main(['--root', app.dir, '--allow-ts-imports', app.hello]), 0);
+    const dts = fs.readFileSync(path.join(app.dir, 'Hello.d.bloom.ts'), 'utf8');
+    assert.match(dts, /export declare const Hello/);
+  } finally {
+    console.error = error;
+    app.remove();
+  }
+});

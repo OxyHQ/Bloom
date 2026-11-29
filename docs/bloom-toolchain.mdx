@@ -46,7 +46,9 @@ in scope in the others with no import.
 - **No string paths in app modules**: `import { x } from "pkg"` is an error
   (B0806) outside binding modules, and so is writing `Foreign<"…">` (B0822). The
   migration mode, `bloom check --allow-ts-imports`, allows both while a codebase
-  moves over. A path import of one of the module's own files (`import { type
+  moves over. An app builds in it with `withBloomLanguage(config, { allowTsImports: true })`
+  (Metro), `createTransformer({ allowTsImports: true })` (Jest) and
+  `bloom-lang-dts --allow-ts-imports` (its declarations); it is off by default. A path import of one of the module's own files (`import { type
   CardData } from "@/Feed/Card"`, kept from before `Card.tsx` was Bloom) is dropped
   with a warning (B0901): the file's names are in scope already. An import that
   renames (`{ CardData as Card }`) is kept.
