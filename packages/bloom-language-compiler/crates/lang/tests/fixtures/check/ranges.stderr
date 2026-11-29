@@ -1,11 +1,11 @@
-error[B0201]: `Range<Float>` is not a sequence: its bounds are not `Int`s
- --> check/ranges.bloom:4:12
+error[B0201]: expected `Int`, found `Float`
+ --> check/ranges.bloom:4:16
   |
 4 |   for i in 0..<x {
-  |            ^^^^^ a range of values with no next one
+  |                ^ this is `Float`
   |
-help: step through it with `stride(from:to:by:)`, or test a value with `.contains(x)`
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
+help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Float` never narrows implicitly)
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
 error[B0201]: `Array` takes a range, a list or a set, not `String`
  --> check/ranges.bloom:7:21

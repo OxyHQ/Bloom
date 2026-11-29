@@ -4610,7 +4610,26 @@ impl<'o> Checker<'o> {
 
     /// The elements of a range walked as a sequence (`for`, `.map`, `Array(…)`): its bounds, when
     /// they are `Int`s (Swift's `CountableRange`). A `Range<Double>` has no next value (B0201).
-    pub(super) fn range_elements(&mut self, span: Span, bound: &Ty, closed: bool) -> Ty {
+    pub(super) fn range_elements(&mut self, range: &Expr, span: Span, bound: &Ty, closed: bool) -> Ty {
+        // `0..<count` with `count: Double`: the bound that is not an `Int`, as a count would be
+        // (`.truncated()` converts it).
+        let mut literal = range;
+        while let ExprKind::Paren(inner) = &literal.kind {
+            literal = inner;
+        }
+        if let ExprKind::Binary(op, lo, hi) = &literal.kind
+            && op.is_range()
+            && self.resolve(bound) == Ty::Float
+        {
+            for side in [lo, hi] {
+                if let Some(ty) = self.out.types.get(&side.id).cloned()
+                    && self.resolve(&ty) == Ty::Float
+                {
+                    self.mismatch(side.span, &Ty::Float, &Ty::Int);
+                }
+            }
+            return Ty::Int;
+        }
         match self.resolve(bound) {
             Ty::Int => Ty::Int,
             Ty::Unknown => Ty::Unknown,
@@ -4666,7 +4685,7 @@ impl<'o> Checker<'o> {
             {
                 let ty = self.expr(index, None);
                 if let Ty::Range(bound, closed) = self.resolve(&ty) {
-                    self.range_elements(index.span, &bound, closed);
+                    self.range_elements(index, index.span, &bound, closed);
                 }
                 true
             }
@@ -4686,7 +4705,7 @@ impl<'o> Checker<'o> {
             Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::entry(*key, *value),
             Ty::Set(elem) => *elem,
             // `for i in 0..<n`, `for i in xs.indices`: its `Int`s, counted.
-            Ty::Range(bound, closed) => self.range_elements(expr.span, &bound, closed),
+            Ty::Range(bound, closed) => self.range_elements(expr, expr.span, &bound, closed),
             Ty::Unknown => Ty::Unknown,
             // A TS iterable: its items are TS's too.
             Ty::Foreign(text) => foreign_of(&text, |t| format!("{t}[number]")),
@@ -7476,7 +7495,7 @@ impl<'o> Checker<'o> {
                         let given = self.expr(index, Some(&Ty::Int));
                         // `xs[r]` of a range value: a slice too.
                         if let Ty::Range(bound, closed) = self.resolve(&given) {
-                            self.range_elements(index.span, &bound, closed);
+                            self.range_elements(index, index.span, &bound, closed);
                             self.out.slices.insert(expr.id);
                             Ty::List(elem)
                         } else {
@@ -9890,7 +9909,10 @@ impl<'o> Checker<'o> {
             (Ty::Range(..), "isEmpty") => prop(self, Recv::Range, "isEmpty", Ty::Bool),
             (Ty::Range(bound, closed), "count" | "first" | "last") => {
                 let (bound, closed) = ((**bound).clone(), *closed);
-                let elem = self.range_elements(name.span, &bound, closed);
+                let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &expr.kind else {
+                    return Ty::Unknown;
+                };
+                let elem = self.range_elements(object, name.span, &bound, closed);
                 match name.name.as_str() {
                     "count" => prop(self, Recv::Range, "count", Ty::Int),
                     "first" => prop(self, Recv::Range, "first", Ty::Option(Box::new(elem))),
