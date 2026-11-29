@@ -602,6 +602,15 @@ impl Checker<'_> {
                     self.out.types.insert(call.callee.id, ty.clone());
                     return self.value_call(expr, call, &ty);
                 }
+                // `Result.success(v)` / `Result.failure(e)` (Swift's), `Result.ok(v)`: the constructor.
+                if let ExprKind::Name(type_name) = &object.kind
+                    && type_name == "Result"
+                    && self.lookup(type_name).is_none()
+                    && !self.type_names.contains_key(type_name.as_str())
+                    && let Some(case) = super::result_case(&member.name)
+                {
+                    return self.result_ctor(expr, call, case == "ok", expected);
+                }
                 // `Type.case(…)`, `Type<T>.case(…)`.
                 let case_def = match &object.kind {
                     ExprKind::Name(type_name) if self.lookup(type_name).is_none() => {
@@ -653,8 +662,8 @@ impl Checker<'_> {
                 match target {
                     Ty::Adt(def, targs) => self.case_call(expr, call, def, name, targs, expected),
                     // `.ok(v)` / `.err(e)` where a `Result` is expected: `ok(v)` / `err(e)`.
-                    Ty::Result(..) if matches!(name.name.as_str(), "ok" | "err") => {
-                        self.result_ctor(expr, call, name.name == "ok", expected)
+                    Ty::Result(..) if let Some(case) = super::result_case(&name.name) => {
+                        self.result_ctor(expr, call, case == "ok", expected)
                     }
                     _ => {
                         self.report(

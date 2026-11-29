@@ -1,0 +1,5 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+export declare function checked(n: number): $Result<number, string>;
+export declare function made(n: number): $Result<number, string>;
+export declare function describe(r: $Result<number, string>): string;
+export declare function mixed(r: $Result<number, string>): number;
