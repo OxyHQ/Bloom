@@ -310,7 +310,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 11] = [
+    let passes: [Pass; 12] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -331,6 +331,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         // A public hook's inferred result written out (`-> T`): its importers read signatures,
         // never bodies, as Swift requires a function's result type.
         &|text| inferred_returns(text, &target, options),
+        // A styling hook's result no line reads any more (its style is a modifier now).
+        &|text| unused_style_hooks(text),
     ];
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
@@ -454,6 +456,79 @@ fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options)
         out.replace_range(head..body, &format!(" -> {ty} "));
     }
     (out != source).then_some(out)
+}
+
+/// `let surfaceFill = useSurfaceFill()`, `let { colors } = useTheme()`: a styling hook's result
+/// that nothing reads once its style became a modifier (`.background(.surfaceFill)`). These hooks
+/// only read the theme's context, so the line goes, and the hook's import once unused.
+fn unused_style_hooks(text: &str) -> Option<String> {
+    const HOOKS: &[&str] = &["useTheme", "useSurfaceFill", "useColorTokens", "useColorScheme"];
+    let read = |name: &str, skip: (usize, usize)| {
+        text.match_indices(name).any(|(at, _)| {
+            let end = at + name.len();
+            let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+            !(skip.0 <= at && at < skip.1)
+                && !text[..at].ends_with(|c: char| word(c) || c == '.')
+                && !text[end..].starts_with(word)
+        })
+    };
+    let mut cuts = Vec::new();
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let Some(rest) = line.trim().strip_prefix("let ") else { continue };
+        let Some((names, call)) = rest.split_once(" = ") else { continue };
+        let Some(hook) = call.strip_suffix("()") else { continue };
+        if !HOOKS.contains(&hook) {
+            continue;
+        }
+        let names: Vec<&str> = names
+            .trim_start_matches('{')
+            .trim_end_matches('}')
+            .split(',')
+            .map(|n| n.split(':').next_back().unwrap_or("").trim())
+            .collect();
+        if names.iter().any(|n| n.is_empty() || !n.chars().all(|c| c.is_alphanumeric() || c == '_')) {
+            continue;
+        }
+        if names.iter().all(|n| !read(n, (start, at))) {
+            cuts.push((start, at, hook));
+        }
+    }
+    if cuts.is_empty() {
+        return None;
+    }
+    let mut out = text.to_string();
+    for (start, end, _) in cuts.iter().rev() {
+        out.replace_range(*start..*end, "");
+    }
+    // The hook's import, once nothing calls it.
+    for (_, _, hook) in &cuts {
+        if out.contains(&format!("{hook}(")) {
+            continue;
+        }
+        out = out
+            .lines()
+            .filter_map(|l| {
+                if !(l.starts_with("import {") && l.split(['{', '}', ',']).any(|n| n.trim() == *hook)) {
+                    return Some(l.to_string());
+                }
+                let open = l.find('{')?;
+                let close = l.find('}')?;
+                let names: Vec<&str> = l[open + 1..close]
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty() && n != hook)
+                    .collect();
+                (!names.is_empty())
+                    .then(|| format!("{}{{ {} }}{}", &l[..open], names.join(", "), &l[close + 1..]))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+    }
+    Some(out)
 }
 
 /// A row closure TS typed `VirtualListRow<T>` (`({ item }: VirtualListRow<T>) => …`, FlashList's
@@ -609,5 +684,21 @@ mod deprecation_tests {
                  func newer() -> Int { 2 }\n\npublic func value() -> Int { newer() }\n"
             )
         );
+    }
+}
+
+#[cfg(test)]
+mod style_hook_tests {
+    use super::unused_style_hooks;
+
+    #[test]
+    fn an_unread_styling_hook_goes_with_its_import() {
+        let text = "import { useSurfaceFill, useTheme } from \"@oxy.so/bloom/styles\"\n\n\
+                    public struct Bar: View {\n  let surfaceFill = useSurfaceFill()\n  let { colors } = useTheme()\n\n  \
+                    var body: some View {\n    Text(colors.primary).background(.surfaceFill)\n  }\n}\n";
+        let out = unused_style_hooks(text).expect("dropped");
+        assert!(!out.contains("useSurfaceFill"), "{out}");
+        assert!(out.contains("let { colors } = useTheme()"), "{out}");
+        assert!(out.contains("import { useTheme } from"), "{out}");
     }
 }
