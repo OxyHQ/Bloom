@@ -1,5 +1,144 @@
 # Changelog
 
+## 1.12.0
+
+### Compatibility
+
+- `bloom build android --with-expo` (and iOS's Expo build) takes `App(id:)` as the package and
+  bundle id, as `bloom build android` does. It used `so.bloom.<name>`, so an app with an id had
+  two builds that were two different apps. An app that declares `App(id:)` and already shipped a
+  `--with-expo` build under `so.bloom.<name>` changes id with this release: remove `App(id:)`, or
+  set it to `so.bloom.<name>`, to keep updating the app it shipped.
+
+### Breaking
+
+- An awaited TS promise whose rejection would be dropped is B0223, with `try ` as its fix:
+  `await save()` on a line of its own, `task { await save() }`, or `let n: Int = await count()`.
+  It compiled to a `Result` that nothing read, so a rejection was silently lost. Write
+  `try await` (Swift's form, which throws the rejection), `try? await` (now `T?`, where it was a
+  `Result?`), or read the `Result` where it is asked for (`match await f()`, `let r = await f()`).
+- A VirtualList's row in Swift's forms: a Bloom function of the item given by name
+  (`VirtualList(people, renderRow)`, as `List(people, rowContent:)`) is called with the item,
+  where it was handed FlashList's `{ item, index }`; a trailing row may take the item and its
+  index (`VirtualList(people) { person, index in … }`).
+
+### Added
+
+- The language server renames and finds a field or an enum case of an exported type across the
+  package's files (a function or a field of another type with the same name is left alone), and
+  analyses the files it reads in parallel: on Mention, a view's references in 12 files take 430 ms
+  cold (721 ms before).
+- The migration mode in a build (ADR 0002 section 4), for an app part-way through its port: `withBloomLanguage(config, { allowTsImports: true })` passes it to Metro, `@oxy.so/bloom-language-compiler/jest` takes `{ allowTsImports: true }`, and `bloom-lang-dts --allow-ts-imports` writes the declarations. In an app with a `Package.bloom`, a `.bloom` module may then import TS modules by path, as `bloom migrate --allow-ts-imports` checks its output, where it was B0806. Off by default; Metro's and Jest's cache keys carry it, so a transform cached in one mode is never read in the other.
+- A struct's stored property written without a type takes its default's type whatever the
+  default is (`var title = "untitled".uppercased()`, `var size = base() + 2`), as Swift infers it,
+  in the module and for its importers.
+- A range's bounds may be any `Comparable` type: a struct with its own `static func <` (or a
+  `T: Comparable`), whose `contains` compares through it. `extension Range { … }` and
+  `extension ClosedRange { … }` add members over the range's `Bound` (Swift's), called on a range
+  as its own.
+- The Swift spellings of the standard library's string and array members (`hasPrefix`,
+  `components(separatedBy:)`, `first(where:)`, `firstIndex(of:)`, `contains(where:)`,
+  `allSatisfy`, `element(at:)`, …) are the compiler's own members, emitted as directly as the JS
+  ones (no standard library call), and `xs.contains { … }` takes a predicate. `bloom fmt
+  --fix-only` applies the deprecation fix-its and keeps the file's layout.
+
+### Changed
+
+- Diagnostics, hovers, generated bindings and the spec spell the floating-point type `Double`, as
+  the language and Swift do (`expected \`Int\`, found \`Double\``). `Float` is still accepted as
+  the same type.
+
+### Deprecated
+
+- The standard library's JS-named members are deprecated for their Swift spellings (B0951, with
+  the Swift spelling as the fix-it; an error in the next major): `startsWith` → `hasPrefix`,
+  `endsWith` → `hasSuffix`, `split(sep)` → `components(separatedBy:)`, `replace(a, b)` →
+  `replacingOccurrences(of:with:)`, `toInt()` → `Int(s)`, `toFloat()` → `Double(x)`, and on an
+  array `find` → `first(where:)`, `findIndex` → `firstIndex(where:)`, `indexOf` →
+  `firstIndex(of:)`, `any` → `contains(where:)`, `all` → `allSatisfy`, `at` → `element(at:)`,
+  `slice(a, b)` → `xs[a..<b]`.
+
+### Fixed
+
+- Hybrid mode (`bloom init --adopt`, `adopt: Expo(…)`): the default entry `index.js` (what
+  adoption writes for a `package.json` with no `main`) is the app's own file, as Node reads it,
+  not a package named `index.js`; an app with no `metro.config.js` bundles over Expo's default
+  Metro config; a debug build asks Metro for the app's entry (`expo-router/entry`), named from the workspace root
+  Metro serves (Expo's), not `index`; a `metro.config.mjs` or `.json` is read, and a
+  `metro.config.ts` is an error rather than silently replaced;
+  a tsconfig alias tries each of its targets in order; and the debug build's cleartext
+  attributes merge with an override manifest that sets `usesCleartextTraffic` or
+  `tools:replace` itself, instead of writing them twice (an invalid manifest).
+- `bloom init --adopt` never writes over an existing `Native/android/` (the app's own
+  overrides), and keeps an app config's removal of the network permission.
+- An Android app that moves from a `--with-expo` build to `bloom build android` keeps what it
+  stored. Bloom's native storage module opens the `@Model` database and the `KeyValueStore` that
+  expo-sqlite left in `files/SQLite/`, moving each to `databases/` once, after checkpointing its
+  write-ahead log. Before its first read, its `SecureStore` copies the secrets expo-secure-store
+  kept, once, honouring each store's key list and retrying on the next launch what the keystore
+  could not read. It copies them only into a store no Bloom build has used, so a secret removed
+  since never comes back. `FileStore` reads the files expo-file-system kept under their names as
+  written (a space, an accent). Before, the app opened empty databases and a new keystore: its
+  records were gone and its users were signed out.
+- `bloom build android --store` checks every artifact against `$BLOOM_ANDROID_CERT_SHA256`
+  before it replaces anything in `.bloom/dist/android/`: a release signed with the wrong key
+  fails with the last good release still there. A release with fewer ABIs
+  (`BLOOM_ANDROID_ABIS`) removes the dropped ABIs' old APKs.
+- `--store` is refused outside `bloom build android` without `--with-expo`: `run android
+  --store` installed the app bundle with adb, and the web and Expo builds reported success
+  with no store artifacts.
+- Review fixes (Devin on #1104, #1105 and #1107):
+  - An `as?` from an `any P` at a module's top level no longer throws as the module loads: the
+    conformance witnesses come before the items, a value that is not a path is read once without a
+    temp, and another module's witness interface is named by an import type.
+  - An optional range's `contains`, `count`/`first`/`last` and sequence members (`r?.count`,
+    `box?.range.map { … }`) are `none` with it instead of throwing or giving a wrong count.
+  - A computed range of indices slices an array (`xs[window()]`, `xs[box.range]`), and so does
+    `xs?[1..<3]`.
+  - `value /= divisor` of a `Double` by an `Int` no longer truncates.
+  - `pairs?.sorted()`, `?.min()` and `?.max()` on an optional list of tuples are `none` with it.
+  - A type's `/=` and `%=` operator functions are imported with it across files.
+  - `a > b` and `a <= b` of a `Comparable` type read `a` before `b`.
+  - `nil` is a name where a name goes (`{ nil: Int }`), never renamed to `none`.
+  - An optional `Result`'s `.success(…)` / `.ok(…)` takes its payload type.
+  - `.scrollLinked` without its required `over:` is B0207, where it compiled and failed at the draw. (Its code already shipped in 1.11.0, whose notes left it out.)
+- React's `lazy` of a Bloom view (`lazy { import("./Panel").then { m in ({ default: m.Panel }) } }`)
+  draws the view: its loader is wrapped in the runtime's `lazyLoader`, where React called the view's
+  node factory as a component and failed ("Objects are not valid as a React child"). (Its code already shipped in 1.11.0, whose notes left it out.)
+- Minor fixes from Devin's review of #1017:
+  - A view a TS callback returns with `return` (early, or as its last line) crosses as an element,
+    as its last expression did (`presentSheet { s in return Text("…") }` gave a raw node).
+  - A list literal with an item that may be `none` is a list of optionals wherever that item is
+    (`[title, c ? title : none]`, as `[c ? title : none, title]`).
+  - An async TS function that returns another's promise gives that promise's value
+    (`Promise<String>`, never `Promise<Promise<String>>`).
+  - A TS function that returns a value on one path and may reach its end (`if (ready) return
+    'Ready';`) returns `T?`, as TS's `string | undefined`, where Bloom read it as `T`.
+- `Package.bloom` is never compiled as a module source: `bloom check`, `bloomc check`/`build`, a
+  module's file walk and `bloom-lang-dts` skip it when an app target sits at the package's root
+  (`.app("App", path: ".")`), where it gave B0202 `cannot find Package` and B0212 on each member. (Its code already shipped in 1.11.0, whose notes left it out.)
+- A layout's `Stack()`, `TabView()`, `Sheet()` and the router's other nodes are imported from
+  `@oxy.so/bloom-language/router`, where the root (which has none) failed at module load.
+- `Embed(content)` of a value whose first branch is a TS component's element (a closure giving
+  `EmptyState(…)` or `Text(…)`) converts it with `toElement`, where React got a raw node.
+- A choice of two components given to a TS component's prop (`icon: live ? RiA : RiB`, a
+  `ComponentType`) is passed as it is, as one name already was, never converted to an element.
+- The items of a TS value whose type is an uninferred generic's (`current ?? []` in TanStack's
+  `setQueryData` without its type argument) are left for TS to type, where the emit wrote
+  `NonNullable<>[number]`, which Babel rejects.
+- A `try` inside a `task { }` no longer makes the closure the task starts in throw (Swift's
+  `Task { try await … }`), so `let fire = { task { try await save() } }; fire()` needs no `try`.
+- An `async throws` function given where a `() -> Unit` callback is expected fits, as its closure
+  `{ try await f() }` already did (`onPress: remove`): nothing awaits it, and its error is its
+  promise's rejection.
+- A view whose props are all optional is declared `(props?: XProps) => ComposedView` in its
+  `.d.bloom.ts`, so TS writes `toElement(X())`, as its doc comment says (TS2554 before).
+- The Bloom router: a cold deep link to a sheet (`demo://about`) stays open on Android. The tab
+  pager reports the page it starts on as selected, which closed the sheet over it; a page that
+  is already the tab in front no longer selects it again.
+- The Bloom router: a deep link with a malformed `%`-escape (`demo://post/%E0%A4%A`) opens nothing
+  instead of throwing `URIError` out of the link listener.
+
 ## 1.11.0
 
 ### Breaking
