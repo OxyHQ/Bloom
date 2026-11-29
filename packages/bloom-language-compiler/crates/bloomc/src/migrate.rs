@@ -112,6 +112,8 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
     }
     duplicate_names(&files, &mut entries, root.as_deref());
     let mut ok = true;
+    // Each written module's TS, for the second pass below (the file is gone once written).
+    let mut sources: std::collections::HashMap<PathBuf, String> = std::collections::HashMap::new();
     for (path, entry) in files.iter().zip(&entries) {
         let m = &entry.migration;
         if m.status == Status::Refused {
@@ -130,6 +132,9 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
             write(&target, m.bloom.as_deref().unwrap_or_default())?;
             if let Some(dts) = &m.dts {
                 write(&target.with_extension("d.bloom.ts"), dts)?;
+            }
+            if let Ok(source) = std::fs::read_to_string(path) {
+                sources.insert(path.clone(), source);
             }
             std::fs::remove_file(path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
@@ -154,6 +159,43 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
         for (path, _) in &written {
             if let Some(note) = module_imports(root, &bloom_path(path), &lang)? {
                 println!("{note}");
+            }
+        }
+        // The second pass (one, no more): a module migrated against its neighbours' TS may not
+        // check against what they now are (`.bloom`, written in this batch). Each written module
+        // that does not check is migrated again from its TS, its neighbours read as Bloom; the
+        // new text replaces the first only when it is migrated and checks. Its default imports of
+        // the batch's modules take their names (`props::bloom_exports`), as 2.0 exports them.
+        let stale: Vec<&PathBuf> = written
+            .iter()
+            .map(|(path, _)| path)
+            .filter(|path| {
+                let target = bloom_path(path);
+                std::fs::read_to_string(&target).is_ok_and(|text| {
+                    !bloom_lang::compile(&text, &target.to_string_lossy(), &lang).diagnostics.is_empty()
+                })
+            })
+            .collect();
+        for path in stale {
+            let Some(source) = sources.get(path) else { continue };
+            let again = bloom_migrate::migrate(source, &shown(path), &lang);
+            if !matches!(again.status, Status::Migrated | Status::NeedsReview) {
+                continue;
+            }
+            let Some(bloom) = again.bloom.as_deref() else { continue };
+            let target = bloom_path(path);
+            let before = std::fs::read_to_string(&target).unwrap_or_default();
+            std::fs::write(&target, bloom).map_err(|e| format!("{}: {e}", target.display()))?;
+            let _ = module_imports(root, &target, &lang)?;
+            let text = std::fs::read_to_string(&target).unwrap_or_default();
+            if bloom_lang::compile(&text, &target.to_string_lossy(), &lang).diagnostics.is_empty() {
+                if let Some(dts) = &again.dts {
+                    std::fs::write(target.with_extension("d.bloom.ts"), dts)
+                        .map_err(|e| format!("{}: {e}", target.display()))?;
+                }
+                println!("{}: migrated again against the batch's .bloom modules", shown(path));
+            } else {
+                std::fs::write(&target, before).map_err(|e| format!("{}: {e}", target.display()))?;
             }
         }
     }
