@@ -72,7 +72,7 @@ Everything lives in `.bloom/build/ios/`, regenerated on every build and git-igno
   - `UILaunchStoryboardName`, `UIRequiredDeviceCapabilities` (arm64),
     `UIApplicationSupportsIndirectInputEvents`, and the scene manifest.
 - **Entitlements** come from a new `capabilities:` field of `App(…)`: `.pushNotifications`
-  (`aps-environment`), `.associatedDomains(["applinks:mention.earth"])` (universal links, the
+  (`aps-environment`), `.associatedDomains(["applinks:mention.org"])` (universal links, the
   web URLs the router already parses), `.appGroups([…])`, `.keychainGroups([…])`. Android
   reads the same field (App Links for associated domains), so the field is shared.
 - **The icon** is one 1024 px PNG (`icon:`), which Xcode 14+ scales itself; **the launch

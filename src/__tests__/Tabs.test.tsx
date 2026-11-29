@@ -426,7 +426,7 @@ describe('Tabs', () => {
    * change and never for a position-only move. Insert a tab and every trigger
    * after it slides right without one of them re-reporting; the underline stays
    * on the stale numbers, one tab to the left of the tab that is actually
-   * showing. Measured on production `mention.earth`, where a profile's lane tab
+   * showing. Measured on production `mention.org`, where a profile's lane tab
    * arrives from a separate query after first paint: `/@nate/boosts` underlined
    * "Likes".
    *

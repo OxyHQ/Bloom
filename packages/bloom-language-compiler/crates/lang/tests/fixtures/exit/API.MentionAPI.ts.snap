@@ -42,7 +42,7 @@ await (HTTPClient$perform(self.http, "post", path));
 }
 
 export function MentionAPI$$live(): MentionAPI {
-const $t0 = URL$$parse("https://api.mention.earth");
+const $t0 = URL$$parse("https://api.mention.org");
 if (!($t0 != null)) {
 return fatal("Mention's base URL");
 }

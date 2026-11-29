@@ -649,7 +649,7 @@ mod tests {
                   "intent-filter": [
                     {"action": [{"$": {"android:name": "android.intent.action.MAIN"}}]},
                     {"action": [{"$": {"android:name": "android.intent.action.VIEW"}}], "data": [{"$": {"android:scheme": "mention"}}, {"$": {"android:scheme": "exp+mention"}}]},
-                    {"$": {"android:autoVerify": "true", "data-generated": "true"}, "action": [{"$": {"android:name": "android.intent.action.VIEW"}}], "data": [{"$": {"android:scheme": "https", "android:host": "mention.earth"}}]}
+                    {"$": {"android:autoVerify": "true", "data-generated": "true"}, "action": [{"$": {"android:name": "android.intent.action.VIEW"}}], "data": [{"$": {"android:scheme": "https", "android:host": "mention.org"}}]}
                   ]}]}]}}"##,
         )
         .unwrap();

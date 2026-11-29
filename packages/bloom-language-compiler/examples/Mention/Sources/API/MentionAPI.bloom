@@ -48,7 +48,7 @@ public struct MentionAPI: Equatable {
 extension MentionAPI {
   /// The client of Mention's API.
   public static func live() -> MentionAPI {
-    guard let base = URL.parse("https://api.mention.earth") else { return fatal("Mention's base URL") }
+    guard let base = URL.parse("https://api.mention.org") else { return fatal("Mention's base URL") }
     return MentionAPI(http: HTTPClient(baseURL: base))
   }
 }
