@@ -218,7 +218,8 @@ let package = Package(
 ```
 
 - **The app's JS stays where it is**, installed by its own package manager, and bundles over its
-  own `metro.config.js`, or Expo's default config when it has none (with its tsconfig path
+  own Metro config (`metro.config.js`, `.cjs`, `.mjs` or `.json`), or Expo's default config when it
+  has none, served from its workspace root as Expo serves it (with its tsconfig path
   aliases, each target in order, which Expo's CLI used to resolve).
 - **Stopgaps.** Each `.expo(…)` line is an Expo package with no Bloom module yet. `bloom build
   android` links them through Expo Modules autolinking, limited to them and the Expo modules

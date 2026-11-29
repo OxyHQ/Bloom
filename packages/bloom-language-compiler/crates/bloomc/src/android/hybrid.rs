@@ -38,6 +38,9 @@ pub struct Layout {
     pub entry: PathBuf,
     /// The `node_modules` directories packages resolve from, nearest first.
     pub modules: Vec<PathBuf>,
+    /// Metro's server root, which a debug build's bundle URL is relative to: the project
+    /// root, or an adopted app's workspace root (as Expo's Metro config serves it).
+    pub server_root: PathBuf,
 }
 
 impl Layout {
@@ -47,6 +50,7 @@ impl Layout {
             root: build.to_path_buf(),
             entry: build.join("index.js"),
             modules: vec![build.join("node_modules")],
+            server_root: build.to_path_buf(),
         }
     }
 
@@ -65,7 +69,12 @@ impl Layout {
                 package.root.display()
             ));
         }
-        let mut layout = Layout { root: package.root.clone(), entry: PathBuf::new(), modules };
+        let mut layout = Layout {
+            root: package.root.clone(),
+            entry: PathBuf::new(),
+            modules,
+            server_root: workspace_root(&package.root),
+        };
         layout.entry = layout.entry_file(&package.root, &adopt.entry)?;
         Ok(layout)
     }
@@ -117,12 +126,29 @@ impl Layout {
         })
     }
 
-    /// The entry as Metro serves it in a debug build: its path from the project root, without
-    /// its extension (`index`, `node_modules/expo-router/entry`).
+    /// The entry as Metro serves it in a debug build: its path from the server root, without
+    /// its extension (`index`, `packages/app/index`, `node_modules/expo-router/entry`).
     pub fn main_module(&self) -> String {
-        let rel = self.entry.strip_prefix(&self.root).unwrap_or(&self.entry).with_extension("");
-        rel.to_string_lossy().replace('\\', "/")
+        let rel = crate::files::relative_url(&self.server_root, &self.entry);
+        rel.strip_suffix(&format!(".{}", self.entry.extension().unwrap_or_default().to_string_lossy()))
+            .unwrap_or(&rel)
+            .trim_start_matches("./")
+            .to_string()
     }
+}
+
+/// The root of the workspace `app` is in (the nearest directory above it, or itself, whose
+/// `package.json` lists `workspaces` or that has a `pnpm-workspace.yaml`), else `app`: what
+/// Expo's Metro config serves from (`getMetroServerRoot`).
+pub fn workspace_root(app: &Path) -> PathBuf {
+    let app = crate::files::normalize(app);
+    app.ancestors()
+        .find(|dir| {
+            dir.join("pnpm-workspace.yaml").is_file()
+                || !matches!(read_json(&dir.join("package.json")).get("workspaces"), Value::Null)
+        })
+        .unwrap_or(&app)
+        .to_path_buf()
 }
 
 /// `@scope/name/sub/path` as (`@scope/name`, `sub/path`).
@@ -431,6 +457,7 @@ pub fn write_js(
     let allowed: Vec<String> = link.map(|l| l.allowed.iter().map(|n| quote(n)).collect()).unwrap_or_default();
     let modules: Vec<String> = link.map(|l| l.modules.keys().map(|n| quote(n)).collect()).unwrap_or_default();
     let root = crate::files::relative_url(&build, &package.root);
+    let server_root = crate::files::relative_url(&build, &workspace_root(&package.root));
     write(
         &build.join("metro.config.js"),
         &format!(
@@ -440,6 +467,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const appRoot = path.resolve(__dirname, {root});
+// The debug build asks for its entry relative to this (jsMainModulePath): the workspace root.
+const serverRoot = path.resolve(__dirname, {server_root});
 const shims = path.join(__dirname, 'shims');
 const shimmed = {{
 {shim_lines}
@@ -511,9 +540,18 @@ const rules = aliases
 
 /** The app's Metro config: its own file, else Expo's default config (no file of its own). */
 function appConfig() {{
-  for (const name of ['metro.config.js', 'metro.config.cjs']) {{
+  for (const name of ['metro.config.js', 'metro.config.cjs', 'metro.config.mjs', 'metro.config.json']) {{
     const file = path.join(appRoot, name);
-    if (fs.existsSync(file)) return require(file);
+    // Node requires an ES module (`.mjs`) that has no top-level await; its default export is the config.
+    if (fs.existsSync(file)) {{
+      const loaded = require(file);
+      return loaded?.__esModule || name.endsWith('.mjs') ? (loaded.default ?? loaded) : loaded;
+    }}
+  }}
+  for (const name of ['metro.config.ts', 'metro.config.mts', 'metro.config.cts']) {{
+    if (fs.existsSync(path.join(appRoot, name))) {{
+      throw new Error(`${{name}}: bloom's Metro reads metro.config.js, .cjs, .mjs or .json; rename it or move its config to one of those`);
+    }}
   }}
   const expo = require(require.resolve('expo/metro-config', {{ paths: [appRoot] }}));
   return expo.getDefaultConfig(appRoot);
@@ -523,6 +561,7 @@ module.exports = async () => {{
   let config = appConfig();
   if (typeof config === 'function') config = await config();
   config = await config;
+  config.server = {{ ...config.server, unstable_serverRoot: serverRoot }};
   // The app's Babel transformer (Expo's), told the engine is Hermes, as Expo's CLI tells it:
   // babel-preset-expo then transforms for Hermes, not for an older engine.
   if (config.transformer?.babelTransformerPath) {{
@@ -561,6 +600,7 @@ module.exports = async () => {{
 }};
 "#,
             root = quote(&root),
+            server_root = quote(&server_root),
             shim_lines = shim_lines.join("\n"),
             allowed = allowed.join(", "),
             modules = modules.join(", "),
@@ -685,14 +725,48 @@ mod tests {
                 ("node_modules/expo-router/entry.js", ""),
             ],
         );
-        let layout =
-            Layout { root: root.clone(), entry: PathBuf::new(), modules: vec![root.join("node_modules")] };
+        let layout = Layout {
+            root: root.clone(),
+            entry: PathBuf::new(),
+            modules: vec![root.join("node_modules")],
+            server_root: root.clone(),
+        };
         assert_eq!(layout.entry_file(&root, "index.js").unwrap(), root.join("index.js"));
         assert_eq!(layout.entry_file(&root, "index").unwrap(), root.join("index.js"));
         let router = layout.entry_file(&root, "expo-router/entry").unwrap();
         assert_eq!(router, root.join("node_modules/expo-router/entry.js"));
         let layout = Layout { entry: router, ..layout };
         assert_eq!(layout.main_module(), "node_modules/expo-router/entry");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// In a workspace (most Oxy apps are `packages/frontend` of one), Metro serves from the
+    /// workspace root, so the debug build's entry is named from there, hoisted or not.
+    #[test]
+    fn a_workspace_apps_entry_is_named_from_the_workspace_root() {
+        let root = temp(
+            "workspace",
+            &[
+                ("package.json", "{ \"workspaces\": [\"packages/*\"] }"),
+                ("packages/app/package.json", "{ \"main\": \"expo-router/entry\" }"),
+                ("packages/app/index.js", ""),
+                ("node_modules/expo-router/package.json", "{}"),
+                ("node_modules/expo-router/entry.js", ""),
+            ],
+        );
+        let app = root.join("packages/app");
+        assert_eq!(workspace_root(&app), root);
+        let layout = Layout {
+            root: app.clone(),
+            entry: PathBuf::new(),
+            modules: vec![root.join("node_modules")],
+            server_root: workspace_root(&app),
+        };
+        let hoisted =
+            Layout { entry: layout.entry_file(&app, "expo-router/entry").unwrap(), ..layout.clone() };
+        assert_eq!(hoisted.main_module(), "node_modules/expo-router/entry");
+        let own = Layout { entry: layout.entry_file(&app, "index.js").unwrap(), ..layout };
+        assert_eq!(own.main_module(), "packages/app/index");
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -731,7 +805,7 @@ const fs = require('node:fs');
     return { type: 'sourceFile', filePath: `${name}.ts` };
   };
   const found = config.resolver.resolveRequest({ resolveRequest: resolve }, '@/thing', 'android');
-  console.log(JSON.stringify({ root: config.projectRoot, found: found.filePath }));
+  console.log(JSON.stringify({ root: config.projectRoot, server: config.server.unstable_serverRoot, found: found.filePath }));
 })().catch((error) => { console.error(error); process.exit(1); });
 "#;
         let output = Command::new("node")
@@ -743,6 +817,7 @@ const fs = require('node:fs');
         assert!(output.status.success(), "{stdout}{}", String::from_utf8_lossy(&output.stderr));
         let shown = json::parse(stdout.trim()).unwrap();
         assert_eq!(shown.get("root").as_str(), Some(root.to_str().unwrap()));
+        assert_eq!(shown.get("server").as_str(), Some(root.to_str().unwrap()));
         assert_eq!(shown.get("found").as_str(), Some(root.join("src/thing.ts").to_str().unwrap()));
         let _ = std::fs::remove_dir_all(&root);
     }
