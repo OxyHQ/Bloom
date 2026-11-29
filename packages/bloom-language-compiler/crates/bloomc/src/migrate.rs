@@ -598,6 +598,21 @@ pub(crate) fn rewrite_importers(
                 {
                     out.push(quote);
                     out.push_str(&format!(").{name}"));
+                    // In app code (not a test's mock factory), a view held by `require()` is drawn as
+                    // a component (`<Playground />`): a view is a node factory, so the require is the
+                    // component drawing it, `(props) => toElement(require('./X.bloom').X(props))`.
+                    let view = exported_views(&root.join(migrated[index].0.with_extension("d.bloom.ts")))
+                        .iter()
+                        .any(|v| v == name);
+                    if view
+                        && !source.contains("jest.")
+                        && head.ends_with("require(")
+                        && let Some(at) = out.rfind("require(")
+                    {
+                        out.insert_str(at, "((props: object) => toElement(");
+                        out.push_str("(props as never)))");
+                        needs_to_element = true;
+                    }
                     rest = &rest[i + 1 + len + 1 + ").default".len()..];
                     continue;
                 }
@@ -1379,6 +1394,33 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("toElement"), "{out}");
+    }
+
+    #[test]
+    fn a_view_required_in_app_code_is_a_component_drawing_it() {
+        let root = std::env::temp_dir().join(format!("bloomc-require-view-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("payments")).unwrap();
+        std::fs::write(
+            root.join("payments/Playground.d.bloom.ts"),
+            "export declare const Playground: (props: PlaygroundProps) => ComposedView;\n",
+        )
+        .unwrap();
+        let caller = root.join("route.tsx");
+        std::fs::write(
+            &caller,
+            "import type { ComponentType } from 'react';\n\n\
+             const Screen: ComponentType | null = __DEV__ ? require('./payments/Playground').default : null;\n",
+        )
+        .unwrap();
+        rewrite_importers(&root, &[(PathBuf::from("payments/Playground.bloom"), Some("Playground".into()))])
+            .unwrap();
+        let out = std::fs::read_to_string(&caller).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(
+            out.contains("__DEV__ ? ((props: object) => toElement(require('./payments/Playground.bloom').Playground(props as never))) : null"),
+            "{out}"
+        );
+        assert!(out.contains("import { toElement }"), "{out}");
     }
 
     #[test]
