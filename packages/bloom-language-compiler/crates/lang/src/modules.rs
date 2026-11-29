@@ -84,8 +84,7 @@ impl PackageGraph {
 
     /// The `.bloom` files of target `index`, sorted.
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        collect_bloom(&self.dir(index), &mut out);
+        let mut out = bloom_files(&self.dir(index));
         // A nested target's files are its own.
         let nested: Vec<PathBuf> = (0..self.manifest.targets.len())
             .filter(|&i| i != index && self.dir(i).starts_with(self.dir(index)))
@@ -97,7 +96,35 @@ impl PackageGraph {
     }
 }
 
-fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
+/// The `.bloom` files under `dir` (its dot directories and `node_modules` aside), walked once and
+/// kept while no directory of it changed (a file added, removed or renamed changes its directory's
+/// modified time): each file's compile asked for its module's files again, walking the tree.
+fn bloom_files(dir: &Path) -> Vec<PathBuf> {
+    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>);
+    thread_local! {
+        static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::new(HashMap::new());
+    }
+    let modified = |d: &Path| std::fs::metadata(d).and_then(|m| m.modified()).ok();
+    let kept = WALKED.with(|w| w.borrow().get(dir).cloned());
+    if let Some(walked) = kept
+        && walked.0.iter().all(|(d, at)| modified(d) == *at)
+    {
+        return walked.1.clone();
+    }
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+    walk_bloom(dir, &mut dirs, &mut files);
+    let dirs = dirs.into_iter().map(|d| {
+        let at = modified(&d);
+        (d, at)
+    });
+    let walked = Rc::new((dirs.collect(), files.clone()));
+    WALKED.with(|w| w.borrow_mut().insert(dir.to_path_buf(), walked));
+    files
+}
+
+fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
+    dirs.push(dir.to_path_buf());
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -107,7 +134,7 @@ fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
             continue;
         }
         if path.is_dir() {
-            collect_bloom(&path, out);
+            walk_bloom(&path, dirs, out);
         } else if path.extension().is_some_and(|e| e == "bloom") {
             out.push(path);
         }
