@@ -51,6 +51,34 @@ describe('LinkPreviewCard', () => {
     expect(getByText('example.com/news/story-one')).toBeTruthy();
   });
 
+  it('names the card by its title and leaves the cover decorative, so it is read once', () => {
+    const { getByLabelText, UNSAFE_getByType } = renderWithTheme(
+      <LinkPreviewCard
+        url="https://example.com/article"
+        title="A great article"
+        image="https://cdn.example.com/og.png"
+      />,
+    );
+    expect(getByLabelText('A great article').props.accessibilityRole).toBe('link');
+    const cover = UNSAFE_getByType(Image).props;
+    // `alt=""` is an empty `alt` on web (the image is decorative, not unlabelled).
+    expect(cover.alt).toBe('');
+    expect(cover.accessible).toBe(false);
+    expect(cover.accessibilityElementsHidden).toBe(true);
+    expect(cover.importantForAccessibility).toBe('no');
+  });
+
+  it('labels a card with no title by its readable URL and still leaves the cover decorative', () => {
+    const { getByLabelText, UNSAFE_getByType } = renderWithTheme(
+      <LinkPreviewCard
+        url="https://www.example.com/news/story-one/"
+        image="https://cdn.example.com/og.png"
+      />,
+    );
+    expect(getByLabelText('example.com/news/story-one').props.accessibilityRole).toBe('link');
+    expect(UNSAFE_getByType(Image).props.alt).toBe('');
+  });
+
   it('shows the host once for a bare origin', () => {
     const { getAllByText } = renderWithTheme(<LinkPreviewCard url="https://example.com/" />);
     expect(getAllByText('example.com').length).toBe(1);
