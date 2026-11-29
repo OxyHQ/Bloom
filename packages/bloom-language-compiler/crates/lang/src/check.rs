@@ -562,6 +562,9 @@ pub struct CheckResult {
     pub observed: HashMap<usize, Vec<(LocalId, Vec<String>)>>,
     /// A value passed as `any P`: its type and the protocol (`{ self, w: T$$P }`).
     pub packs: HashMap<ExprId, (DefId, DefId)>,
+    /// `item as? Post` of an `any Titled` (or `any Titled?`): the type and the protocol whose
+    /// witness (`Post$$Titled`) the value carries when it is a `Post`.
+    pub existential_casts: HashMap<ExprId, (DefId, DefId)>,
     /// A generic call's witnesses, after its arguments, for its constraints in order.
     pub witness_args: HashMap<ExprId, Vec<Option<WitnessArg>>>,
     /// `@Environment(\.k)` (by the state's span): the environment key `k` in scope, or
@@ -7097,6 +7100,38 @@ impl<'o> Checker<'o> {
                         .spec("62-control-flow-and-errors-20"),
                     );
                     return target;
+                }
+                // `item as? Post` of an `any Titled`: the value when its witness is `Post`'s
+                // (Swift's dynamic cast of an existential).
+                let opened = match self.resolve(&value) {
+                    Ty::Option(inner) => self.resolve(&inner),
+                    other => other,
+                };
+                if let Ty::Any(protocol) = opened
+                    && let Ty::Adt(def, _) = self.resolve(&target)
+                {
+                    if !self.out.defs[def].generics.is_empty() {
+                        self.no_cast(te.span, &target);
+                        return Ty::Option(Box::new(target));
+                    }
+                    let conforms =
+                        self.out.conformances.iter().any(|c| c.def == def && c.protocol == protocol)
+                            || self.out.defs[def].origin != Origin::Local;
+                    if !conforms {
+                        let (shown, name) = (self.show(&target), self.out.defs[protocol].name.clone());
+                        self.report(
+                            Diagnostic::error(
+                                "B0232",
+                                te.span,
+                                format!("{shown} does not conform to `{name}`, so this cast never succeeds"),
+                            )
+                            .help(format!("cast to a type that conforms to `{name}`"))
+                            .label(format!("an `any {name}` is never one"))
+                            .spec("48-protocols"),
+                        );
+                    }
+                    self.out.existential_casts.insert(expr.id, (def, protocol));
+                    return Ty::Option(Box::new(target));
                 }
                 // `err as? PollContractError` of a TS error class: the error when it is one.
                 if let Some(class) = self.error_class(&target) {

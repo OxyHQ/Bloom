@@ -1,0 +1,1 @@
+export declare function likes(items: readonly string[]): number;
