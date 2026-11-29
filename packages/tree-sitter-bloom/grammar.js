@@ -52,6 +52,7 @@ const HARD_KEYWORDS = [
   'layout',
   'let',
   'match',
+  'nil',
   'none',
   'pub',
   'return',
@@ -1037,7 +1038,7 @@ export default grammar({
 
     boolean_literal: (_) => choice('true', 'false'),
 
-    none_literal: (_) => 'none',
+    none_literal: (_) => choice('none', 'nil'),
 
     string_literal: ($) =>
       seq(

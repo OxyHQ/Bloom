@@ -649,7 +649,7 @@
         },
         {
           "name": "constant.language.none.bloom",
-          "match": "\\bnone\\b"
+          "match": "\\b(?:none|nil)\\b"
         },
         {
           "name": "variable.language.self.bloom",

@@ -89,7 +89,8 @@ public func spread(_ values: [Int]) -> Int {
 
 ### Optionals
 
-A `T?` holds a `T` or nothing, which Bloom writes `none` (Swift's `nil`). `if let` and
+A `T?` holds a `T` or nothing: `nil`, which Bloom also spells `none`, the form its standard
+library uses. `if let` and
 `guard let` unwrap it, `??` gives a default, and `?.` reads through it.
 
 ```bloom
@@ -645,18 +646,18 @@ public func validate(_ text: String) -> Bool {
 }
 ```
 
-`Result` holds a success or a failure as a value. Its cases are `.ok` and `.err` (Swift's
-`.success` and `.failure`).
+`Result` holds a success or a failure as a value: `.success` and `.failure`, which Bloom also
+names `.ok` and `.err`.
 
 ```bloom
 public func checked(_ n: Int) -> Result<Int, String> {
-  n >= 0 ? .ok(n) : .err("negative")
+  n >= 0 ? .success(n) : .failure("negative")
 }
 
 public func describe(_ r: Result<Int, String>) -> String {
   switch r {
-  case .ok(let n): return "ok \(n)"
-  case .err(let why): return "failed: \(why)"
+  case .success(let n): return "ok \(n)"
+  case .failure(let why): return "failed: \(why)"
   }
 }
 ```
@@ -911,6 +912,29 @@ public struct Settings: View {
       }
     }
     .spacing("sm")
+  }
+}
+```
+
+A view can follow the scroll it sits in. `.scrollLinked(over:)` moves, scales and fades it as the
+nearest enclosing scroll's offset runs through a range, from where it is at the range's start to
+the values given at its end, on the UI thread. A profile's avatar shrinks into its header this
+way.
+
+```bloom
+public struct ProfileHeader: View {
+  let name: String
+  let expandedHeight: Double
+
+  var body: some View {
+    VStack {
+      Text(name)
+        .font("title-2")
+        .scrollLinked(over: 0...expandedHeight, scale: 0.45, y: 16, anchor: .center)
+      Text("@\(name)")
+        .foreground("muted")
+        .scrollLinked(over: 0...expandedHeight, opacity: "transparent")
+    }
   }
 }
 ```

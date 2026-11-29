@@ -940,6 +940,11 @@ impl<'a> Emitter<'a> {
                             Some((_, member, true)) => member.starts_with(|c: char| c.is_ascii_uppercase()),
                             _ => false,
                         };
+                        // `ClosedRange` named only to type a modifier's `range` field
+                        // (`.scrollLinked(over:)`): the emitted range is an object literal.
+                        if name == "ClosedRange" && crate::codable::is_synthetic(spec.span) {
+                            return false;
+                        }
                         !name.contains('$')
                             || used.contains(name)
                             || named.contains(name)
@@ -3021,7 +3026,7 @@ impl<'a> Emitter<'a> {
             && patterns.iter().all(|p| matches!(p.kind, PatternKind::Case { .. } | PatternKind::Wildcard))
         {
             let keep = patterns.iter().any(|p| {
-                matches!(&p.kind, PatternKind::Case { name, args: Some(args), .. } if name.name == "ok" && args.iter().any(binds))
+                matches!(&p.kind, PatternKind::Case { name, args: Some(args), .. } if crate::check::result_case(&name.name) == Some("ok") && args.iter().any(binds))
             });
             let (ok, error) = self.await_settled(value, inner, keep);
             self.splits.insert(error.clone(), ok);
@@ -3167,7 +3172,7 @@ impl<'a> Emitter<'a> {
                         tests.push(format!("{subject} != null"));
                         sub(self, 0, subject.to_string(), &mut tests);
                     }
-                    (Ty::Result(..), "ok") => match split {
+                    (Ty::Result(..), case) if crate::check::result_case(case) == Some("ok") => match split {
                         Some(value) => {
                             tests.push(format!("{subject} === undefined"));
                             sub(self, 0, value.unwrap_or_else(|| "undefined".into()), &mut tests);

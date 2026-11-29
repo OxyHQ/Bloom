@@ -80,9 +80,10 @@ pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, St
 - **Identifiers:** `[a-zA-Z_][a-zA-Z0-9_]*`. Types, views and enum names are `UpperCamel`;
   values, functions, fields and enum cases are `lowerCamel` (a warning otherwise, B0901).
 - **Keywords:** `as async await body case default defer else enum false fn for from if import in
-  let match none pub return screen layout struct task true type var view while`. Attribute words after `@`:
+  let match nil none pub return screen layout struct task true type var view while`. Attribute words after `@`:
   `state list record env`.
-- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none`;
+- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none` (or Swift's spelling, `nil`: the same value, and the formatter keeps
+  the one written);
   strings `"…"` with escapes `\n \t \" \\ \$ \u{1F600}` and interpolation `\(expr)` (2.0; 0.x `${expr}`);
   raw multi-line strings `"""…"""` (interpolation kept, indentation stripped to the closing
   delimiter).
@@ -468,7 +469,7 @@ a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
 
-`Option<T>` is written `T?`: `none`, `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
+`Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
 `b?.label.uppercased()` the `.uppercased()` reads `b`'s label and the whole is `String?`. A
 link whose own type is optional is not read through (`b?.note.trimmed()` with `note: String?`
@@ -493,8 +494,11 @@ not on the respelled member. An optional call of a Unit function is Unit.
 `x!` (2.0, Swift's force unwrap, written against its operand) is the value of an optional;
 `none` there is a trap. A dev build checks it (`$unwrap(x)`, a `TypeError`); a release build
 emits TS's `x!`, so it costs nothing. `!` on a value that is never `none` is B0201.
-`Result<T, E>` has cases `ok(T)` and `err(E)`, made with `ok(v)` and `err(e)` or, where a
-`Result` is expected, `.ok(v)` and `.err(e)` (a `return`, a ternary's branch, an annotated `let`); `expr?` in a function returning
+`Result<T, E>` has cases `ok(T)` and `err(E)`, also named as Swift names them, `success(T)` and
+`failure(E)` (the same cases, the same TS shape; `check::result_case`). They are made with `ok(v)`
+and `err(e)`, `Result.success(v)` and `Result.failure(e)`, or, where a `Result` is expected,
+`.ok(v)` / `.success(v)` and `.err(e)` / `.failure(e)` (a `return`, a ternary's branch, an
+annotated `let`), and a `switch` matches either name; `expr?` in a function returning
 `Result<_, E>` returns the error early (in one returning `T?`, a `none` early). Inside
 `catching { … }` and in a closure TS calls (a TS parameter's function, sync or async, or one of no Bloom type),
 `expr?` on a `Result` throws its error instead: `catching` gives it as `.err`, and the promise
@@ -1410,6 +1414,18 @@ number or a string. SwiftUI's own names of a set's tokens are aliases in the tab
 condition may choose between two tokens (`.tint(isLiked ? .danger : .neutral)`). A name not in the
 set is B0502 with the closest name; an opacity not on the scale is B0502. The string tokens still compile. SwiftUI's modifier names (`.foregroundStyle`,
 `.background(_:)` as a style) are BloomUI's, phase B.
+
+**Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
+opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
+scroll's offset (Bloom's `useScrollOffset`: a list's, a scroll area's, the screen's): as the offset
+runs through `over` (a `ClosedRange<Double>`), each value goes linearly from the identity at the
+range's start to the one given at its end, clamped outside the range. With no enclosing scroll the
+view stays at the identity. `scale`, `x` and `y` are numbers (`Double`; `x`/`y` in points, as an
+offset's), `opacity` an opacity token, `anchor` the point it scales about. A scale or an opacity
+the chain also sets is multiplied, an offset added. It is drawn on the UI thread, never by a render
+per frame: a Reanimated worklet over the scroll's shared value on TS, a `graphicsLayer` over the
+list's state natively. It is not SwiftUI's `scrollTransition`, which is a view's phase as it enters
+and leaves the visible area.
 
 ### 7.2b View modifiers
 

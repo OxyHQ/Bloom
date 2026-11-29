@@ -1,6 +1,7 @@
 import {
   createElement,
   Fragment,
+  useCallback,
   useContext,
   useLayoutEffect,
   useMemo,
@@ -15,7 +16,9 @@ import {
   useSimultaneousGestures,
 } from 'react-native-gesture-handler';
 import { View } from 'react-native';
+import { useSharedValue } from 'react-native-reanimated';
 import { mergeRefs, usePrefersReducedMotion } from '@oxy.so/bloom/hooks';
+import { useScrollOffset } from '@oxy.so/bloom/layout';
 import {
   COLOR_TRANSITION_PROPS,
   SCALE,
@@ -23,10 +26,12 @@ import {
   defineKeyframes,
   timingOf,
   transitionStyle,
+  useDerivedMotionValue,
   useDoubleTap,
   useDrag,
   useMotionStyle,
   useMotionValue,
+  useMotionValueOf,
   usePinch,
   usePlay,
   usePressScale,
@@ -66,6 +71,26 @@ const scopes = new Map<string, AnimationScope>();
  * `view()` under it re-renders only when the scope changes (a gated value
  * moved), not on every render of the view that declares it.
  */
+/** `.scrollLinked()` resolved: the range, each end value, and the chain's own scale and opacity. */
+export interface ScrollLinkedPlan {
+  from: number;
+  to: number;
+  scale: number | undefined;
+  x: number | undefined;
+  y: number | undefined;
+  opacity: number | undefined;
+  baseScale: number;
+  baseOpacity: number;
+}
+
+/** How far through its range `offset` is: 0 at `from`, 1 at `to`, clamped. A worklet. */
+export function scrollProgress(offset: number, from: number, to: number): number {
+  'worklet';
+  if (to === from) return offset >= to ? 1 : 0;
+  const t = (offset - from) / (to - from);
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
 export function scopeOf(motion: MotionToken, value: unknown, gated: boolean): AnimationScope {
   const key = `${motionKey(motion)}|${gated}`;
   const last = scopes.get(key);
@@ -114,6 +139,11 @@ export interface MotionPlan {
         scale: MotionBinding;
       }
     | undefined;
+  /**
+   * `.scrollLinked()`: what follows the nearest enclosing scroll, resolved (the
+   * opacity's fraction; the chain's own scale and opacity, which it multiplies).
+   */
+  scrollLinked: ScrollLinkedPlan | undefined;
   drag: { value: MotionValue; options: DragSpec } | undefined;
   swipe: { direction: SwipeDirection; onSwipe: () => void } | undefined;
   pinch: { value: MotionValue; options: PinchSpec } | undefined;
@@ -148,6 +178,8 @@ export interface Outer {
 
 export interface MotionNodeProps {
   motion: MotionPlan;
+  /** `.scrollLinked()`'s values, which `ScrollLinkedMotionNode` derives from the scroll. */
+  linked?: ScrollLinkedValues;
   /**
    * Keyed by `.id()` and with a transition, so a list's `Presence` keeps it
    * while it leaves (by index, a removal and a reorder look the same).
@@ -650,15 +682,22 @@ export function GestureMotionNode(props: MotionNodeProps): ReactNode {
   );
   const gesture = useCompetingGestures(doubleTap, moves);
 
+  const linked = props.linked;
+
   const bound = motion.bound ?? { translateX: 0, translateY: 0, rotate: 0, scale: 1 };
   const across = motion.swipe?.direction === 'left' || motion.swipe?.direction === 'right';
   const withSwipe = (binding: MotionBinding, axis: boolean) =>
     motion.swipe !== undefined && axis ? [binding, swipe.value].flat() : binding;
+  const withLinked = (binding: MotionBinding, delta: MotionValue | undefined): MotionBinding =>
+    delta === undefined ? binding : [binding, delta].flat();
   const mapped = useMotionStyle({
-    translateX: withSwipe(bound.translateX, across),
-    translateY: withSwipe(bound.translateY, !across),
+    translateX: withLinked(withSwipe(bound.translateX, across), linked?.x),
+    translateY: withLinked(withSwipe(bound.translateY, !across), linked?.y),
     rotate: bound.rotate,
-    scale: bound.scale,
+    scale: withLinked(bound.scale, linked?.scale),
+    ...(linked?.opacity === undefined
+      ? {}
+      : { opacity: [motion.scrollLinked?.baseOpacity ?? 1, linked.opacity] }),
   });
   const {
     style,
@@ -678,3 +717,90 @@ export function GestureMotionNode(props: MotionNodeProps): ReactNode {
   );
 }
 GestureMotionNode.displayName = 'BloomGestureMotion';
+
+/**
+ * `.scrollLinked()`'s values: each a delta from the identity that a worklet
+ * derives from the nearest enclosing scroll's offset (Bloom's
+ * `useScrollOffset`), so the mapper adds it to the chain's own constant on the
+ * UI thread. A scale or an opacity multiplies the chain's own
+ * (`base × (1 + t × (end − 1))`, written as the delta `base × t × (end − 1)`).
+ * With no enclosing scroll, nothing follows it: the identity. The hooks run
+ * whether or not the node is linked, so their order never changes.
+ */
+/** What follows the scroll: each a delta the mapper adds to the chain's constant. */
+interface ScrollLinkedValues {
+  x: MotionValue | undefined;
+  y: MotionValue | undefined;
+  scale: MotionValue | undefined;
+  opacity: MotionValue | undefined;
+}
+
+/**
+ * A node chained with `.scrollLinked()`: its values derived from the scroll, then the gesture
+ * host's one mapper. A node of its own, so no other moving node subscribes to a scroll.
+ */
+export function ScrollLinkedMotionNode(props: MotionNodeProps): ReactNode {
+  const linked = useScrollLinked(props.motion.scrollLinked);
+  return createElement(GestureMotionNode, { ...props, linked });
+}
+ScrollLinkedMotionNode.displayName = 'BloomScrollLinkedMotion';
+
+function useScrollLinked(plan: ScrollLinkedPlan | undefined): ScrollLinkedValues | undefined {
+  const scroll = useScrollOffset();
+  // With no enclosing scroll, a still zero: the hooks below run all the same.
+  const still = useSharedValue(0);
+  const offset = useMotionValueOf(scroll ?? still);
+  const from = plan?.from ?? 0;
+  const to = plan?.to ?? 0;
+  const x = plan?.x ?? 0;
+  const y = plan?.y ?? 0;
+  const scale = (plan?.baseScale ?? 1) * ((plan?.scale ?? 1) - 1);
+  const opacity = (plan?.baseOpacity ?? 1) * ((plan?.opacity ?? 1) - 1);
+  const dx = useDerivedMotionValue(
+    [offset],
+    useCallback(
+      (v: number) => {
+        'worklet';
+        return scrollProgress(v, from, to) * x;
+      },
+      [from, to, x],
+    ),
+  );
+  const dy = useDerivedMotionValue(
+    [offset],
+    useCallback(
+      (v: number) => {
+        'worklet';
+        return scrollProgress(v, from, to) * y;
+      },
+      [from, to, y],
+    ),
+  );
+  const ds = useDerivedMotionValue(
+    [offset],
+    useCallback(
+      (v: number) => {
+        'worklet';
+        return scrollProgress(v, from, to) * scale;
+      },
+      [from, to, scale],
+    ),
+  );
+  const da = useDerivedMotionValue(
+    [offset],
+    useCallback(
+      (v: number) => {
+        'worklet';
+        return scrollProgress(v, from, to) * opacity;
+      },
+      [from, to, opacity],
+    ),
+  );
+  if (plan === undefined || scroll === null) return undefined;
+  return {
+    x: plan.x === undefined ? undefined : dx,
+    y: plan.y === undefined ? undefined : dy,
+    scale: plan.scale === undefined ? undefined : ds,
+    opacity: plan.opacity === undefined ? undefined : da,
+  };
+}

@@ -93,7 +93,7 @@ var hljsGrammar = (() => {
         "where",
         "while"
       ],
-      literal: ["true", "false", "none"],
+      literal: ["true", "false", "none", "nil"],
       type: [
         "Any",
         "Binding",

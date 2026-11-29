@@ -26,10 +26,19 @@ help: write the token: `"12.5"`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity
 
 error[B0502]: `.opacity` takes opacity tokens, not the number 0.55
- --> check/opacity_fraction.bloom:9:31
+ --> check/opacity_fraction.bloom:9:34
   |
-9 |       Text("no rung").opacity(0.55)
-  |                               ^^^^ a number written out
+9 |       Text("fifty-five").opacity(0.55)
+  |                                  ^^^^ a number written out
   |
-help: write one of the opacity tokens
+help: write the token: `"55"`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity
+
+error[B0502]: `.opacity` takes opacity tokens, not the number 0.65
+  --> check/opacity_fraction.bloom:10:31
+   |
+10 |       Text("no rung").opacity(0.65)
+   |                               ^^^^ a number written out
+   |
+help: write one of the opacity tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#opacity

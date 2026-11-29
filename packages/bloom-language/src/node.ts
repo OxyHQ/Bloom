@@ -1341,6 +1341,28 @@ export interface OffsetSpec {
   y?: PaddingToken | Points | MotionValue;
 }
 
+/**
+ * `.scrollLinked()`: the view's transform and opacity as the nearest enclosing
+ * scroll (`useScrollOffset`: a list's, a scroll area's, the screen's) moves its
+ * offset through `over`. Each value is the one at the range's end, reached
+ * linearly from the identity at its start and clamped outside it; with no
+ * enclosing scroll the view stays at the identity. Drawn on the UI thread (a
+ * Reanimated worklet), never by a render per frame.
+ */
+export interface ScrollLinkedSpec {
+  /** The scroll offsets the change runs over (a `.bloom` `0...170`). */
+  over: { readonly lowerBound: number; readonly upperBound: number };
+  /** The scale at the range's end (1 at its start). */
+  scale?: number;
+  /** The offset in points at the range's end, `x` to the right, `y` down. */
+  x?: number;
+  y?: number;
+  /** The opacity at the range's end (opaque at its start). */
+  opacity?: OpacityName;
+  /** The point it scales about, as `.anchor()`'s. Default `'center'`. */
+  anchor?: AnchorName;
+}
+
 /** What `.drag()` takes besides its value. */
 export interface DragSpec {
   /** The axis the finger moves the value along. Default `'y'`. */
@@ -1390,6 +1412,7 @@ export type Modifier =
   | { readonly kind: 'alignSelf'; readonly key: string; readonly value: Alignment }
   | { readonly kind: 'position'; readonly key: string; readonly value: PositionEdges }
   | { readonly kind: 'offset'; readonly key: string; readonly value: OffsetSpec }
+  | { readonly kind: 'scrollLinked'; readonly key: string; readonly value: ScrollLinkedSpec }
   | { readonly kind: 'zIndex'; readonly key: string; readonly value: ZIndexValue }
   | { readonly kind: 'hidden'; readonly key: string; readonly value: boolean }
   | { readonly kind: 'basis'; readonly key: string; readonly value: LengthToken }
@@ -2190,6 +2213,14 @@ export class Node {
     return this.with({
       kind: 'offset',
       key: `offset:${geometryKey(value.x)},${geometryKey(value.y)}`,
+      value,
+    });
+  }
+  scrollLinked(value: ScrollLinkedSpec): Node {
+    const { over, scale, x, y, opacity, anchor } = value;
+    return this.with({
+      kind: 'scrollLinked',
+      key: `scroll:${over.lowerBound},${over.upperBound},${scale},${x},${y},${opacity},${anchor}`,
       value,
     });
   }
@@ -4751,6 +4782,13 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
    * (`.offset({ y: nudge })`), or a `MotionValue`.
    */
   offset(value: OffsetSpec): Self;
+  /**
+   * Its transform and opacity follow the nearest enclosing scroll through
+   * `over`, from the identity to the values given, clamped
+   * (`.scrollLinked({ over: { lowerBound: 0, upperBound: 170 }, scale: 0.45, y: 16 })`;
+   * in `.bloom`, `.scrollLinked(over: 0...170, scale: 0.45, y: 16)`). On the UI thread.
+   */
+  scrollLinked(value: ScrollLinkedSpec): Self;
   /** Its stacking level among its siblings: Bloom's `base`, `raised`, `floating`, `dropdown`. */
   zIndex(value: ZIndexValue): Self;
   /** Leaves the layout (`display: none`) while staying mounted; `hidden(false)` puts it back, as a variant does. */
