@@ -7753,6 +7753,15 @@ impl<'o> Checker<'o> {
             None => Ty::Unknown,
         };
         match &target {
+            // `.center` where a token set is expected (an object field's `anchor`, `dialogPlacement`):
+            // the token its Swift name names, as a modifier's own argument reads one.
+            Ty::Strings(set)
+                if set.token
+                    && let Some(token) = ui::swift_token(&set.name, &name.name) =>
+            {
+                self.out.swift_tokens.insert(expr.id, token.to_string());
+                Ty::Strings(set.clone())
+            }
             Ty::Adt(def, args) if matches!(self.out.defs[*def].kind, DefKind::Enum(_)) => {
                 let d = self.out.defs[*def].clone();
                 match d.variants().iter().position(|v| v.name == name.name) {

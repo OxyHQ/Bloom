@@ -2950,6 +2950,37 @@ impl Checker<'_> {
         );
     }
 
+    /// A typed object's field type (`number?`, `range`, a token set): what a value given to it is
+    /// checked against, optional when it may be left out.
+    fn field_type(&mut self, kind: &str) -> Ty {
+        let optional = kind.ends_with('?');
+        let ty = match kind.trim_end_matches('?') {
+            "string" => Ty::Str,
+            "number" => Ty::Float,
+            "boolean" => Ty::Bool,
+            "action" => Ty::Fn(Rc::new(FnTy {
+                params: Vec::new(),
+                ret: Ty::Unit,
+                is_async: false,
+                generics: 0,
+                ts: false,
+                options: false,
+                throws: false,
+                bounds: Vec::new(),
+                shapes: Vec::new(),
+                ret_null: false,
+            })),
+            "value" => Ty::Unknown,
+            // `over: 0...170`: Swift's `ClosedRange<Double>`, `{ lowerBound, upperBound }`.
+            "range" => match self.type_names.get("ClosedRange").cloned() {
+                Some(TypeName::Def(def)) => Ty::Adt(def, vec![Ty::Float]),
+                _ => Ty::Unknown,
+            },
+            set => Ty::Strings(ui::str_set(set)),
+        };
+        if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty }
+    }
+
     /// The type a literal given to an object parameter is checked against (`[dialogButton]`
     /// when `list`), as Swift checks a literal against its context: each list element and
     /// ternary branch on its own. `None` for any other value, which TypeScript checks.
@@ -2962,26 +2993,7 @@ impl Checker<'_> {
             .into_iter()
             .map(|(key, kind)| {
                 let optional = kind.ends_with('?');
-                let ty = match kind.trim_end_matches('?') {
-                    "string" => Ty::Str,
-                    "number" => Ty::Float,
-                    "boolean" => Ty::Bool,
-                    "action" => Ty::Fn(Rc::new(FnTy {
-                        params: Vec::new(),
-                        ret: Ty::Unit,
-                        is_async: false,
-                        generics: 0,
-                        ts: false,
-                        options: false,
-                        throws: false,
-                        bounds: Vec::new(),
-                        shapes: Vec::new(),
-                        ret_null: false,
-                    })),
-                    "value" => Ty::Unknown,
-                    set => Ty::Strings(ui::str_set(set)),
-                };
-                let ty = if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty };
+                let ty = self.field_type(kind);
                 let default = if optional { FieldDefault::Undefined } else { FieldDefault::None };
                 FieldDef { name: key.to_string(), ty, default, mutable: true, null: false }
             })
@@ -3429,7 +3441,9 @@ impl Checker<'_> {
                 .map(|p| p.trim_end_matches('?'))
                 .find(|p| matches!(ui::param_kind(spec, p), ParamKind::Object { .. }));
             match object_param.map(|p| ui::param_kind(spec, p)) {
-                Some(ParamKind::Object { keys, set, points, .. }) => {
+                Some(ParamKind::Object { name: object_name, keys, set, points }) => {
+                    // A typed object's fields (`.scrollLinked(over:scale:…)`): each its own type.
+                    let typed = ui::object_fields(object_name).filter(|_| set.is_none());
                     for arg in &named {
                         let label = arg.label.as_ref().expect("named");
                         if !keys.contains(&label.name.as_str()) {
@@ -3453,7 +3467,17 @@ impl Checker<'_> {
                             Some(set) if points => self.points_arg(&arg.value, set, &name.name),
                             Some(set) => self.token_arg(&arg.value, set, &name.name),
                             None => {
-                                self.boundary(&arg.value, None);
+                                let kind = typed.as_ref().and_then(|fields| {
+                                    fields.iter().find(|(key, _)| *key == label.name).map(|(_, kind)| *kind)
+                                });
+                                let expected = kind.map(|kind| self.field_type(kind));
+                                let found = self.boundary(&arg.value, expected.as_ref());
+                                if let Some(expected) = &expected
+                                    && !matches!(expected, Ty::Unknown)
+                                    && !self.coerce(&found, expected)
+                                {
+                                    self.mismatch(arg.value.span, &found, expected);
+                                }
                             }
                         }
                     }

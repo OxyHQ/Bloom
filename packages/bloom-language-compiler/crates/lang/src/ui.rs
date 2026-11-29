@@ -176,6 +176,19 @@ pub fn object_fields(name: &str) -> Option<Vec<(&'static str, &'static str)>> {
     (*set == "value").then(|| keys.iter().map(|key| (*key, "value?")).collect())
 }
 
+/// Whether the modifier `name` takes an object with a `range` field (`.scrollLinked(over:)`): a
+/// file that calls it names the standard library's `ClosedRange`, which the field is typed by.
+pub fn takes_range(name: &str) -> bool {
+    MODIFIERS.iter().any(|(modifier, params)| {
+        *modifier == name
+            && params.iter().any(|param| {
+                object_fields(param.trim_end_matches('?')).is_some_and(|fields| {
+                    fields.iter().any(|(_, kind)| kind.trim_end_matches('?') == "range")
+                })
+            })
+    })
+}
+
 /// Each argument index with its parameter: optional parameters take the
 /// arguments beyond the required ones, in order (as the embedded checker pairs them).
 pub fn paired(params: &[&'static str], count: usize) -> Vec<(usize, &'static str)> {

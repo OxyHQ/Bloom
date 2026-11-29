@@ -723,6 +723,10 @@ fn import_uses(
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
+    // `.scrollLinked(over: 0...170)`: its field is a `ClosedRange<Double>`.
+    if members.keys().any(|m| crate::ui::takes_range(m)) {
+        uses.push(("ClosedRange".to_string(), crate::codable::synthetic(Span::new(0, 0))));
+    }
     let casts = cast_targets(source);
     // `Box(0)` calls the class's `init` (`Box$$init`), declared beside it.
     let called: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();
