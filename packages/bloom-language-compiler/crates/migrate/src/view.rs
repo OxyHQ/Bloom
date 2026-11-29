@@ -2482,6 +2482,14 @@ impl Tr<'_> {
                 skip -= 1;
                 continue;
             }
+            // `const [h, m] = s.split(':').map(Number); if (!Number.isInteger(h) || …) return x;`:
+            // one `guard let`, each element read as JS reads past the end and then `Int(exactly:)`.
+            if let Some((text, taken)) = self.integer_parts_guard(statements, i) {
+                let reviews = self.take_reviews();
+                lines.push(format!("{note}{reviews}{text}"));
+                skip = taken - 1;
+                continue;
+            }
             // A JSON value narrowed by its kind (`crate::json`): `if let x = x.string`, `guard let`.
             if let Some((text, taken)) = self.json_statement(statements, i) {
                 let reviews = self.take_reviews();
@@ -3787,6 +3795,102 @@ fn local_interface<'b, 'a>(
             _ => None,
         }
     })
+}
+
+impl Tr<'_> {
+    /// `const [h, m] = s.split(':').map(Number)` then `if (!Number.isInteger(h) || !Number.isInteger(m))
+    /// return x;` (each name tested once, nothing else): Swift's `guard let hValue = parts.first,
+    /// let h = Int(exactly: hValue), … else { return x }`. JS's past-the-end `undefined` fails
+    /// `Number.isInteger` as `none` fails the `let`; NaN, ±Infinity and fractions fail both.
+    fn integer_parts_guard(&mut self, statements: &[Statement], i: usize) -> Option<(String, usize)> {
+        let Statement::VariableDeclaration(v) = &statements[i] else { return None };
+        let [d] = v.declarations.as_slice() else { return None };
+        let (BindingPattern::ArrayPattern(p), Some(init)) = (&d.id, &d.init) else { return None };
+        if v.kind != VariableDeclarationKind::Const || p.rest.is_some() || !is_list_call(init) {
+            return None;
+        }
+        let names: Vec<&str> = p
+            .elements
+            .iter()
+            .map(|e| match e {
+                Some(BindingPattern::BindingIdentifier(id)) => Some(id.name.as_str()),
+                _ => None,
+            })
+            .collect::<Option<_>>()?;
+        let Some(Statement::IfStatement(s)) = statements.get(i + 1) else { return None };
+        if s.alternate.is_some() {
+            return None;
+        }
+        let exit = match &s.consequent {
+            Statement::ReturnStatement(r) => r,
+            Statement::BlockStatement(b) => match b.body.as_slice() {
+                [Statement::ReturnStatement(r)] => r,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        // `!Number.isInteger(a) || !Number.isInteger(b)`: the names tested, in order.
+        fn tested<'b>(e: &'b Expression, out: &mut Vec<&'b str>) -> bool {
+            match e.without_parentheses() {
+                Expression::LogicalExpression(l) if l.operator == LogicalOperator::Or => {
+                    tested(&l.left, out) && tested(&l.right, out)
+                }
+                Expression::UnaryExpression(u) if u.operator == UnaryOperator::LogicalNot => {
+                    let Expression::CallExpression(c) = u.argument.without_parentheses() else {
+                        return false;
+                    };
+                    let Expression::StaticMemberExpression(m) = &c.callee else { return false };
+                    let ([arg], true) = (
+                        c.arguments.as_slice(),
+                        m.property.name == "isInteger"
+                            && matches!(&m.object, Expression::Identifier(n) if n.name == "Number"),
+                    ) else {
+                        return false;
+                    };
+                    match arg.as_expression().map(|a| a.without_parentheses()) {
+                        Some(Expression::Identifier(id)) => {
+                            out.push(id.name.as_str());
+                            true
+                        }
+                        _ => false,
+                    }
+                }
+                _ => false,
+            }
+        }
+        let mut names_tested = Vec::new();
+        if self.imported.contains("Number") || !tested(&s.test, &mut names_tested) || names_tested != names {
+            return None;
+        }
+        let value = self.expr(init);
+        let mut bound = Vec::new();
+        for id in p.elements.iter().flatten() {
+            let BindingPattern::BindingIdentifier(id) = id else { return None };
+            bound.push(self.bind(&id.name, id.span));
+        }
+        let list = format!(
+            "{}{}",
+            bound.first().cloned().unwrap_or_default(),
+            bound.iter().skip(1).map(|n| n[..1].to_uppercase() + &n[1..]).collect::<String>()
+        ) + "Parts";
+        let lets: Vec<String> = bound
+            .iter()
+            .enumerate()
+            .map(|(k, name)| {
+                let read = if k == 0 {
+                    format!("{list}.first")
+                } else {
+                    format!("{list}.count > {k} ? {list}[{k}] : none")
+                };
+                format!("let {name}Value = {read}, let {name} = Int(exactly: {name}Value)")
+            })
+            .collect();
+        let exit = match &exit.argument {
+            Some(e) => format!("return {}", self.expr(e)),
+            None => "return".to_string(),
+        };
+        Some((format!("let {list} = {value}\nguard {} else {{ {exit} }}", lets.join(", ")), 2))
+    }
 }
 
 /// A call whose value is a JS array whatever its receiver is (`s.split(':')`, `xs.map(f)`): never

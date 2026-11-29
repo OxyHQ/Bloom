@@ -81,3 +81,21 @@ fn crate_module_src(name: &str, ts: &str) -> String {
     let m = migrate(&ts, &format!("components/{name}.tsx"), &options);
     m.bloom.unwrap_or_default()
 }
+
+/// `const [h, m] = s.split(':').map(Number)` tested by `Number.isInteger` before any use: one
+/// `guard let`, each element read as JS reads past the end, then `Int(exactly:)` (NaN, ±Infinity,
+/// a fraction and a missing element all fail it, as they fail `Number.isInteger`).
+#[test]
+fn integer_parts_tested_by_is_integer_are_one_guard() {
+    let bloom = module(
+        "clock2",
+        "export function total(time: string): number | null {\n\
+         \x20 const [hours, minutes] = time.split(':').map(Number);\n\
+         \x20 if (!Number.isInteger(hours) || !Number.isInteger(minutes)) return null;\n\
+         \x20 return hours * 60 + minutes;\n}\n",
+    );
+    assert!(bloom.contains("guard let hoursValue = hoursMinutesParts.first, let hours = Int("), "{bloom}");
+    assert!(bloom.contains("let minutes = Int(exactly: minutesValue)"), "{bloom}");
+    assert!(bloom.contains("part.trimmed().isEmpty ? 0.0 :"), "{bloom}");
+    assert!(!bloom.contains("Number"), "{bloom}");
+}
