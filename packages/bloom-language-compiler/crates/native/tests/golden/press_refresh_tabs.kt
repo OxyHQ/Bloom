@@ -15,16 +15,6 @@ data class Row(
   val title: String = "",
 ) : Identifiable
 
-fun Row__decode(value: JSONValue, at: String): Row {
-  return Row(String__decode(jsonField(value, "id", at), "Row.id"), Optional__decode(jsonField(value, "title", at), "Row.title", String__decode) ?: "")
-}
-
-fun Row__encode(value: Row): JSONValue {
-  return jsonObject(mapOf("id" to String__encode(value.id), "title" to String__encode(value.title)))
-}
-
-val Row__self: Codec<Row> = Codec(decode = ::Row__decode, encode = ::Row__encode)
-
 @Composable
 inline fun Inbox(rows: List<Row> = listOf<Row>(), refreshing: Boolean = false, tab: String = "all", busy: Boolean = false, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   VirtualList(rows, row = { row ->

@@ -1,7 +1,7 @@
 // A long press with a press (one gesture) and alone; a list's pull to refresh; a tab's count;
 // a centred text; an opacity chosen by a ternary of tokens; a drawing order.
 
-public struct Row: Codable, Identifiable, Equatable {
+public struct Row: Identifiable, Equatable {
   public let id: String
   public var title: String = ""
 }
