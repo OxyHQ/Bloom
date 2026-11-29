@@ -1643,6 +1643,18 @@ so a wrong path is a compile error.
   parameters are positional. Natively (Swift, Kotlin) it is a function of labelled parameters.
 - **Gradual:** a `.bloom` file and a `.tsx` file import each other freely, one file at a time.
 
+**A TS value where a Bloom struct is expected** (the interop rule): a value of a TS-declared type
+(an interface or an object type, `PostUser`) fits where a Bloom struct is expected
+(`ProfileCard(profile: user)` of `profile: ProfileCardData`) when every stored field the struct
+declares is in it with a type that fits (through nested structs, optionals and lists); an
+optional field of the struct may be absent. TS's types are structural, and so is this rule at the
+TS boundary only: a Bloom struct to another is nominal, as in Swift. The struct is made of its
+declared fields alone, a copy (`{ id: user.id, username: user.username }`): a field the TS object
+carries and the struct does not declare never reaches its `==` or `Hashable`, its Codable
+encoding, its `description` or a copy of it, and a write to the struct never reaches the TS
+object (value semantics). A field that does not fit is B0201, naming it. Natively it is a
+construction of the struct, field by field.
+
 ## 11. What bloomc emits
 
 For each `.bloom` file bloomc emits typed TypeScript, then runs the embedded-language pass
