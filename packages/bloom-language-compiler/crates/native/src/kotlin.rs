@@ -1394,7 +1394,16 @@ impl<'a> Emitter<'a> {
         let name = &s.name.name;
         let mut fields = Vec::new();
         for f in &s.fields {
-            let ty = self.ty(&f.ty);
+            // A field written with a default and no type (`var count = 0`; core19c's parser
+            // writes `$inferred`): its type is the checker's, from the struct's def.
+            let ty = match &f.ty.kind {
+                TypeKind::Named { name: n, .. } if n.name.starts_with('$') => {
+                    self.struct_field_ty(name, &f.name.name).unwrap_or_else(|| {
+                        self.unsupported(f.ty.span, "a field whose type the checker did not give")
+                    })
+                }
+                _ => self.ty(&f.ty),
+            };
             let default = match &f.default {
                 Some(d) => format!(" = {}", self.expr(d)),
                 None => String::new(),
@@ -1433,6 +1442,14 @@ impl<'a> Emitter<'a> {
             fields.join("\n"),
             Self::braces(body)
         )
+    }
+
+    /// A struct's field type as the checker resolved it (`DefKind::Struct`), in Kotlin.
+    fn struct_field_ty(&self, owner: &str, field: &str) -> Option<String> {
+        let def = self.file.checked.defs.iter().find(|d| d.name == *owner)?;
+        let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { return None };
+        let f = fields.iter().find(|f| f.name == field)?;
+        self.kty(&f.ty)
     }
 
     fn enum_decl(&mut self, vis: &str, e: &EnumDecl) -> String {
