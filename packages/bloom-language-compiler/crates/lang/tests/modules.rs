@@ -60,6 +60,35 @@ fn a_module_sees_its_other_files() {
     assert!(out.dependencies.iter().any(|d| d.ends_with("Package.bloom")));
 }
 
+/// A local named as another file's export (`let total` beside the sibling's `func total`) is the
+/// local: the sibling's name is not imported for it (it was, unused, and could collide).
+#[test]
+fn a_local_named_as_a_siblings_export_imports_nothing() {
+    let root = package(
+        "shadowed-sibling",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Feed/Sums.bloom", "public func total(_ xs: [Int]) -> Int { xs.reduce(0, +) }\n"),
+            (
+                "Sources/Feed/Count.bloom",
+                "public func count(_ xs: [Int]) -> Int {\n  var total = 0\n  for x in xs { total += x }\n  return total\n}\n\npublic func both(_ xs: [Int]) -> Int { total(xs) }\n",
+            ),
+            (
+                "Sources/Feed/Only.bloom",
+                "public func only(_ xs: [Int]) -> Int {\n  let total = xs.count\n  return total\n}\n",
+            ),
+        ],
+    );
+    // Used as the sibling's too: imported.
+    let out = build(&root, "Sources/Feed/Count.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("import { total } from \"./Sums.bloom\";"), "{}", out.code);
+    // Only the local: nothing imported.
+    let out = build(&root, "Sources/Feed/Only.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!out.code.contains("Sums.bloom"), "{}", out.code);
+}
+
 /// A TS-style import of a file of the module's own (`@/Feed/Card`, kept by the codemod from
 /// before `Card.tsx` was Bloom): dropped with a warning, so it never hides the sibling's
 /// declarations behind a TS import (Mention's lists, marketplace).
