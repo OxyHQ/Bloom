@@ -1848,11 +1848,33 @@ fn promise_catch(source: &str, start: usize, end: usize) -> Option<(usize, usize
         return None;
     }
     let catch = if name.is_empty() { "catch".to_string() } else { format!("catch let {name}") };
+    // `p.catch { … }.finally { … }`: the `finally` block runs after either, Swift's `defer` when
+    // the statement ends its block, else the line after the `do`.
+    let mut close = close;
+    let mut finally = None;
+    let rest = source[close..].trim_start_matches([' ', '\t', '\n']);
+    if let Some(f) = rest.strip_prefix(".finally") {
+        let f_at = source.len() - f.len();
+        if f.trim_start().starts_with('{') {
+            let f_close = block_end(source, f_at)?;
+            let inner = source[f_at..f_close].trim().strip_prefix('{')?.strip_suffix('}')?.trim().to_string();
+            finally = Some(inner);
+            close = f_close;
+        }
+    }
     let after = source[close..].trim_start_matches([' ', '\t']);
     if !(after.is_empty() || after.starts_with('\n') || after.starts_with('}')) {
         return None;
     }
-    let handled = format!("do {{\ntry await {receiver}\n}} {catch} {{\n{body}\n}}");
+    let mut handled = format!("do {{\ntry await {receiver}\n}} {catch} {{\n{body}\n}}");
+    if let Some(finally) = finally {
+        let last = after.trim_start_matches([' ', '\t', '\n']).starts_with('}');
+        handled = if last && !awaited {
+            format!("defer {{\n{finally}\n}}\n{handled}")
+        } else {
+            format!("{handled}\n{finally}")
+        };
+    }
     Some((at, close, if awaited { handled } else { format!("task {{\n{handled}\n}}") }))
 }
 
