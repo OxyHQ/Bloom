@@ -3636,6 +3636,20 @@ impl<'a> Emitter<'a> {
                 }
                 (_, "lineLimit", Some(a)) => self.expr(&a.value),
                 ("Video", "poster", Some(a)) => self.url_text(&a.value),
+                // `.textShadow('0 1px 3px rgb(0 0 0 / 0.8)')`: the token is its CSS text-shadow
+                // (`spec.scales.textShadow`), read here into the runtime's points.
+                ("Text", "textShadow", Some(a)) => match &a.value.kind {
+                    ExprKind::Str { parts, .. }
+                        if let [StrPart::Text(css)] = parts.as_slice()
+                            && let Some(spec) = text_shadow_spec(css) =>
+                    {
+                        spec
+                    }
+                    _ => {
+                        self.unsupported(a.value.span, "a `.textShadow` other than a written token");
+                        continue;
+                    }
+                },
                 (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
                 (_, _, None) => "true".to_string(),
             };
@@ -4837,6 +4851,24 @@ fn single_member<'b>(body: &'b str, name: &str) -> Option<&'b str> {
         })
     };
     (!bound(rest)).then_some(rest)
+}
+
+/// A `textShadow` token's CSS (`0 1px 3px rgb(0 0 0 / 0.8)`: x, y and blur in points, then the
+/// colour) as the runtime's `TextShadowSpec(argb, x, y, radius)`.
+fn text_shadow_spec(css: &str) -> Option<String> {
+    let (lengths, colour) = css.split_once("rgb(")?;
+    let n: Vec<f64> = lengths
+        .split_whitespace()
+        .map(|t| t.trim_end_matches("px").parse::<f64>())
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [x, y, radius] = n.as_slice() else { return None };
+    let inner = colour.trim_end_matches(')');
+    let (rgb, alpha) = inner.split_once('/').unwrap_or((inner, "1"));
+    let c: Vec<u8> = rgb.split_whitespace().map(|t| t.parse::<u8>()).collect::<Result<_, _>>().ok()?;
+    let [r, g, b] = c.as_slice() else { return None };
+    let a = (alpha.trim().parse::<f64>().ok()? * 255.0).round() as u8;
+    Some(format!("TextShadowSpec(0x{a:02X}{r:02X}{g:02X}{b:02X}, {x:?}f, {y:?}f, {radius:?}f)"))
 }
 
 fn in_optional_chain(e: &Expr) -> bool {
