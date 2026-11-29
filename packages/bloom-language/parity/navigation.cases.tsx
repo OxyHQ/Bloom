@@ -13,7 +13,7 @@ import { Sidebar } from '@oxy.so/bloom/sidebar';
 import { Text } from '@oxy.so/bloom/typography';
 
 import { ENUMS } from '../src/generated/spec-enums.generated';
-import * as L from '../src/primitives';
+import * as L from '../src/index';
 import { toElement } from '../src/render';
 import { hold, type ParityCase, Themed } from './support/cases';
 

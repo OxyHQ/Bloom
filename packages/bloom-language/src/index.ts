@@ -9,27 +9,8 @@ export {
   BottomBar,
   BottomSheet,
   Button,
-  Command,
-  CommandGroup,
-  CommandItem,
-  NavItem,
-  SidebarMode,
-  SettingsGroup,
-  SettingsItem,
-  SettingsModal,
-  StickySection,
-  Toolbar,
   ScrollArea,
   ScrollSurface,
-  AutoHideBar,
-  ResizeHandle,
-  PageFooter,
-  Rail,
-  RailItem,
-  Sidebar,
-  TreeFolder,
-  TreeItem,
-  TreeSection,
   ButtonGroup,
   Shape,
   AspectRatio,
@@ -61,7 +42,24 @@ export {
   VStack,
   ZStack,
 } from './primitives';
-export type { SidebarRow, TreeRow } from './primitives';
+export type { SidebarRow, TreeRow } from './chrome/sidebar';
+// The chrome, from each family's module, which makes its nodes and registers its host
+// (chrome/chrome-renderer.ts): its host loads only with its constructors, never with
+// the core renderer or `./primitives`.
+export { Command, CommandGroup, CommandItem } from './chrome/command';
+export { SettingsGroup, SettingsItem, SettingsModal } from './chrome/settings';
+export {
+  NavItem,
+  Sidebar,
+  SidebarMode,
+  TreeFolder,
+  TreeItem,
+  TreeSection,
+} from './chrome/sidebar';
+export { Rail, RailItem } from './chrome/rail';
+export { PageFooter } from './chrome/page-footer';
+export { AutoHideBar, ResizeHandle, StickySection, Toolbar } from './chrome/layout';
+
 export { asComponent, lazyLoader } from './lazy';
 export { type BloomLocale, useLocale } from './locale';
 export { inlineView, isViewFactory, view } from './view';
