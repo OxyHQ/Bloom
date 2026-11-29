@@ -537,7 +537,9 @@ fn exits(statement: &Statement) -> bool {
     match statement {
         Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => true,
         Statement::BlockStatement(block) => block.body.last().is_some_and(exits),
-        Statement::IfStatement(branch) => branch.alternate.as_ref().is_some_and(|alternate| exits(&branch.consequent) && exits(alternate)),
+        Statement::IfStatement(branch) => {
+            branch.alternate.as_ref().is_some_and(|alternate| exits(&branch.consequent) && exits(alternate))
+        }
         Statement::TryStatement(t) => {
             let block = t.block.body.last().is_some_and(exits);
             let handler = t.handler.as_ref().is_none_or(|h| h.body.body.last().is_some_and(exits));
@@ -546,7 +548,10 @@ fn exits(statement: &Statement) -> bool {
         }
         Statement::SwitchStatement(switch) => {
             switch.cases.iter().any(|c| c.test.is_none())
-                && switch.cases.iter().all(|c| c.consequent.is_empty() || c.consequent.last().is_some_and(exits))
+                && switch
+                    .cases
+                    .iter()
+                    .all(|c| c.consequent.is_empty() || c.consequent.last().is_some_and(exits))
         }
         _ => false,
     }
