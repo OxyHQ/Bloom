@@ -125,6 +125,10 @@ impl Tr<'_> {
             );
             return modifier + &gated_body(&view, &format!(".modifier({gate}())"));
         }
+        // …unless the route only hands it its props (`<EventDetail id={id} key={…} />`): then it is
+        // a view the route's screen draws, its chrome rising to that screen as a view's does.
+        let handed = kind == "screen" && !vis.contains("default") && plain_route_draws(body, name);
+        let kind = if handed { "view" } else { kind };
         if kind != "view"
             && !vis.contains("default")
             && body.iter().any(|s| matches!(s, Statement::ExportDefaultDeclaration(d)
@@ -191,7 +195,15 @@ impl Tr<'_> {
                 // `.ownScreen()`, or the screen host would add chrome (a header, its inset) the TS
                 // never drew.
                 let text = &self.src[f.span.start as usize..f.span.end as usize];
-                if kind == "screen" && !draws_screen(text) { gated_body(&view, ".ownScreen()") } else { view }
+                // A module `screen()` it hands props to is a view its chrome rises from.
+                let draws_module_screen = screens_of(module)
+                    .iter()
+                    .any(|s| text.contains(&format!("<{s}")) || text.contains(&format!("{s}(")));
+                if kind == "screen" && !draws_screen(text) && !draws_module_screen {
+                    gated_body(&view, ".ownScreen()")
+                } else {
+                    view
+                }
             }
             None => self.refuse("fn:declare", "a function without a body", f.span),
         }
@@ -4371,6 +4383,38 @@ fn optional_field(ty: &str, key: &str) -> String {
         return format!("{}{optional}{}", &ty[..from], &ty[from + field.len()..]);
     }
     ty.to_string()
+}
+
+/// Whether the module's default export is a plain route function whose only return draws
+/// `name` as one JSX element (no wrapper, no gate): `return <EventDetail id={id} … />`.
+fn plain_route_draws(module: &[Statement], name: &str) -> bool {
+    use oxc_ast::ast::{ExportDefaultDeclarationKind, JSXElementName};
+    let Some(f) = module.iter().find_map(|s| match s {
+        Statement::ExportDefaultDeclaration(d) => match &d.declaration {
+            ExportDefaultDeclarationKind::FunctionDeclaration(f) => Some(f),
+            _ => None,
+        },
+        _ => None,
+    }) else {
+        return false;
+    };
+    let Some(body) = &f.body else { return false };
+    let returns: Vec<&Statement> =
+        body.statements.iter().filter(|s| matches!(s, Statement::ReturnStatement(_))).collect();
+    let [Statement::ReturnStatement(r)] = returns.as_slice() else { return false };
+    // Only a last return, and no early ones inside branches.
+    if !matches!(body.statements.last(), Some(Statement::ReturnStatement(_)))
+        || body.statements.iter().any(|s| matches!(s, Statement::IfStatement(_)))
+    {
+        return false;
+    }
+    let Some(Expression::JSXElement(e)) = r.argument.as_ref().map(|a| a.without_parentheses()) else {
+        return false;
+    };
+    matches!(&e.opening_element.name, JSXElementName::IdentifierReference(i) if i.name == name)
+        && e.children
+            .iter()
+            .all(|c| matches!(c, oxc_ast::ast::JSXChild::Text(t) if t.value.trim().is_empty()))
 }
 
 /// Whether a route component's TS draws Bloom's screen itself: `<Screen`, `Screen(…)`,
