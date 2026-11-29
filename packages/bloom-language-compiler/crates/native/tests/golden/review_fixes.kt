@@ -35,15 +35,15 @@ data class Box(
 )
 
 fun contains(r: LongRange?, box: Box?): List<Boolean?> {
-  return listOf(r?.contains(2L), box?.range.contains(2L))
+  return listOf(r?.contains(2L), box?.range?.contains(2L))
 }
 
 fun count(r: LongRange?, box: Box?): Long {
-  return (r?.count ?: 0L) + (box?.range.count().toLong() ?: 0L)
+  return (r?.let { c3 -> c3.count().toLong() } ?: 0L) + (box?.range?.let { c4 -> c4.count().toLong() } ?: 0L)
 }
 
 fun doubled(box: Box?): List<Long>? {
-  return box?.half.map({ it * 2L })
+  return box?.half?.map({ it * 2L })
 }
 
 fun window(): LongRange {
@@ -61,7 +61,7 @@ fun divided(divisor: Long): Double {
 }
 
 fun sortedPairs(pairs: List<Pair<Long, Long>>?): List<Pair<Long, Long>> {
-  return pairs?.sorted() ?: listOf<Pair<Long, Long>>()
+  return pairs?.sortedWith({ x, y -> if (((x.first < y.first) || !((y.first < x.first)) && ((x.second < y.second) || !((y.second < x.second)) && false))) -1 else if (((y.first < x.first) || !((x.first < y.first)) && ((y.second < x.second) || !((x.second < y.second)) && false))) 1 else 0 }) ?: listOf<Pair<Long, Long>>()
 }
 
 fun record(): Record_nil_4caeaf {

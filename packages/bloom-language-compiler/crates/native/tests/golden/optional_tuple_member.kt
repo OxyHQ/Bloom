@@ -15,10 +15,10 @@ data class P(
 )
 
 fun f(p: P?): Boolean {
-  return p?.c?.0 != null
+  return p?.c?.first != null
 }
 
 fun g(c: Pair<Double, Double>?): Double {
-  return c?.1 ?: 0.0
+  return c?.second ?: 0.0
 }
 

@@ -42,7 +42,7 @@ fun <K> bump(table: InOut<MutableMap<K, Long>>, key: K) {
 
 fun counted(names: Map<String, Long>): Map<String, Long> {
   var mine: MutableMap<String, Long> = names.toMutableMap()
-  run { val inOut1 = InOut(mine); bump(inOut1, "a"); mine = inOut1.value }
+  run { val inOut2 = InOut(mine); bump(inOut2, "a"); mine = inOut2.value }
   return mine
 }
 
