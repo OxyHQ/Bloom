@@ -13,7 +13,7 @@ import { surfaceFillOn, surfaceTextOn, useSurfaceFill } from '../styles/surface-
 import type { Theme } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
 import { RADIUS } from '../design-tokens/scales';
-import { TYPE_SCALE } from '../typography/scale';
+import { TYPE_SCALE, type TypeScaleStyle } from '../typography/scale';
 import { animation } from '../styles/tokens';
 import { FIELD_REST_BORDER_WIDTH, resolveFieldRestBorder } from '../styles/field-border';
 
@@ -89,6 +89,15 @@ export const TEXT_FIELD_TRANSITION_MS = animation.duration.fast;
 
 /** `text-body-regular` — the control. */
 export const TEXT_FIELD_TEXT = TYPE_SCALE['body-regular'];
+
+/**
+ * A single-line field's value text at a size: `body` (14/20) from `sm` up, and `caption-1` (12/16) at
+ * `xs`, as an `xs` Button's label is. A 24 `xs` field around a 20pt line had 2pt above and below; its
+ * 16pt line has 4. Multi-line fields and the floating label keep `body`.
+ */
+export function textFieldText(size: TextFieldSize): TypeScaleStyle {
+  return size === 'xs' ? TYPE_SCALE['caption-1-regular'] : TEXT_FIELD_TEXT;
+}
 /** `text-caption-1-medium` — hint and counter. */
 export const TEXT_FIELD_HINT_TEXT = TYPE_SCALE['caption-1-medium'];
 
