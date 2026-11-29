@@ -27,7 +27,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Notifications: the action badges (notificationDescriptors).
          "chat3", "at", "doubleQuotesL", "userAddFill", "editBox", "calendar", "groupFill",
          # Notifications: a collaboration invite's answer.
-         "checkboxCircleFill", "closeCircle"]
+         "checkboxCircleFill", "closeCircle",
+         # Videos: the reel's music line.
+         "music2"]
 
 def component(name):
     name = ALIASES.get(name, name)
