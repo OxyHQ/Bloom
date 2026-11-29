@@ -716,6 +716,9 @@ pub struct WhileStmt {
     pub body: Block,
     /// `outer: while …` (2.0): the name `break outer` and `continue outer` give.
     pub label: Option<Ident>,
+    /// `repeat { … } while c` (Swift's): the body runs first, then the condition (one expression)
+    /// decides another turn.
+    pub repeat: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

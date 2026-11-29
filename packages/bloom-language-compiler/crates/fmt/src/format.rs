@@ -1037,6 +1037,13 @@ impl<'a> Formatter<'a> {
                 Some(value) => concat(vec![text("return "), self.expr(value)]),
                 None => text("return"),
             },
+            StmtKind::While(w) if w.repeat => concat(vec![
+                text(label_text(w.label.as_ref())),
+                text("repeat "),
+                self.block(&w.body, Layout::Own),
+                text(" while "),
+                self.cond(&w.cond),
+            ]),
             StmtKind::While(w) => concat(vec![
                 text(label_text(w.label.as_ref())),
                 text("while "),

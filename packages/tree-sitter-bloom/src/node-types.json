@@ -306,6 +306,10 @@
         "named": true
       },
       {
+        "type": "repeat_while_statement",
+        "named": true
+      },
+      {
         "type": "return_statement",
         "named": true
       },
@@ -2758,6 +2762,10 @@
             "named": true
           },
           {
+            "type": "repeat_while_statement",
+            "named": true
+          },
+          {
             "type": "while_statement",
             "named": true
           }
@@ -3799,6 +3807,32 @@
         "types": [
           {
             "type": "_type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "repeat_while_statement",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "condition": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
             "named": true
           }
         ]
@@ -5541,6 +5575,10 @@
   },
   {
     "type": "public",
+    "named": false
+  },
+  {
+    "type": "repeat",
     "named": false
   },
   {

@@ -111,6 +111,7 @@ const CONTEXTUAL_KEYWORDS = [
   'private',
   'protocol',
   'public',
+  'repeat',
   'rethrows',
   'set',
   'some',
@@ -148,6 +149,8 @@ export default grammar({
   conflicts: ($) => [
     // `{ (x: Int) in … }` (closure parameters) beside `(min: lo, max: hi)` (a labelled tuple).
     [$._name, $.labeled_tuple_element],
+    // `repeat { … } while c` beside `repeat { … }`, a call of a value named `repeat`.
+    [$._name, $.repeat_while_statement],
     // `import { type }` (a name) or `import { type X }`.
     [$.import_specifier, $._label_name],
     // `Name<T>(…)` (a type applied) or `name < x` (a comparison).
@@ -653,6 +656,7 @@ export default grammar({
         $.return_statement,
         $.defer_statement,
         $.while_statement,
+        $.repeat_while_statement,
         $.for_statement,
         $.guard_statement,
         $.throw_statement,
@@ -670,7 +674,7 @@ export default grammar({
       seq(
         field('label', $.identifier),
         ':',
-        field('body', choice($.for_statement, $.while_statement)),
+        field('body', choice($.for_statement, $.while_statement, $.repeat_while_statement)),
       ),
 
     /** `@State var n = 0` at the top of a hook function's body. */
@@ -708,6 +712,10 @@ export default grammar({
     defer_statement: ($) => seq('defer', field('body', $.block)),
 
     /** `while c`, `while let x = next()`, and a condition list: `while let x = next(), x > 0`. */
+    /** `repeat { … } while c` (Swift's): the body, then the condition of another turn. */
+    repeat_while_statement: ($) =>
+      seq('repeat', field('body', $.block), 'while', field('condition', $._expression)),
+
     while_statement: ($) =>
       seq(
         'while',

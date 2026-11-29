@@ -139,6 +139,7 @@ var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
 while         = "while" conds block ;             (* `while let x = next()` *)
+repeat        = "repeat" block "while" expr ;     (* Swift's: the body first, at least once *)
 for           = "for" [ "case" ] pattern "in" expr_no_trailing [ "where" expr_no_trailing ] block ;
 
 type          = base_type [ "?" ] ;
@@ -1021,6 +1022,8 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
   also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
   needs its `default:`.
+- `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
+  `do … while`); `continue` goes to the condition, and a label names it as a `while`'s does.
 - `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern
   untested; the next case binds nothing (B0106), and `fallthrough` anywhere else is B0106.
 - `switch` replaces 0.x `match` (which still parses). Each `case` runs to the next one, with no

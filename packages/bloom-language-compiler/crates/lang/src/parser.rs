@@ -2765,12 +2765,25 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
                 let cond = self.condition_list("`=` and the value to unwrap");
                 let body = self.block();
-                StmtKind::While(WhileStmt { cond, body, label: None })
+                StmtKind::While(WhileStmt { cond, body, label: None, repeat: false })
+            }
+            // `repeat { … } while c` (Swift's).
+            Tok::Ident(word) if word == "repeat" && matches!(self.nth(1), Tok::P(P::LBrace)) => {
+                self.bump();
+                let body = self.block();
+                if !matches!(self.tok(), Tok::Kw(Kw::While)) {
+                    self.unexpected("`while` and the condition of another turn");
+                    return None;
+                }
+                self.bump();
+                let cond = Cond::Expr(Box::new(self.expr(Ctx::Head)));
+                StmtKind::While(WhileStmt { cond, body, label: None, repeat: true })
             }
             // `outer: for x in xs { … }`, `outer: while c { … }` (2.0): a loop with a name.
             Tok::Ident(_)
                 if matches!(self.nth(1), Tok::P(P::Colon))
-                    && matches!(self.nth(2), Tok::Kw(Kw::For | Kw::While)) =>
+                    && (matches!(self.nth(2), Tok::Kw(Kw::For | Kw::While))
+                        || matches!(self.nth(2), Tok::Ident(w) if w == "repeat")) =>
             {
                 let label = self.ident("the loop's name");
                 self.bump();

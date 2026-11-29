@@ -790,3 +790,43 @@ func bounds() -> (min: Int, max: Int) {
             (navigation_expression
               (identifier)
               (identifier))))))))
+
+================================================================================
+repeat … while
+================================================================================
+
+func f(_ n: Int) -> Int {
+  var x = n
+  repeat {
+    x -= 1
+  } while x > 0
+  return x
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (var_declaration
+        (identifier)
+        (identifier))
+      (repeat_while_statement
+        (block
+          (assignment
+            (identifier)
+            (integer_literal)))
+        (binary_expression
+          (identifier)
+          (integer_literal)))
+      (return_statement
+        (identifier)))))

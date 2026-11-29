@@ -2057,6 +2057,24 @@ impl<'a> Emitter<'a> {
                 let before = self.bufs.pop().expect("the condition");
                 let body = self.block_body(&w.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(w.label.as_ref()));
+                // `repeat { … } while c`: JS's `do … while`, its condition (with what it computes
+                // first, in a function of its own) after each turn, where `continue` goes.
+                if w.repeat {
+                    let cond = if before.is_empty() {
+                        cond
+                    } else {
+                        let awaits = before.iter().any(|l| l.text.contains("await"));
+                        let mut f = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
+                        for l in before {
+                            f.f(l).s("\n");
+                        }
+                        f.s("return ").f(cond).s(if awaits { ";\n})())" } else { ";\n})()" });
+                        f
+                    };
+                    line.s("do ").f(body).s(" while (").f(cond).s(");");
+                    self.push_stmt(line);
+                    return;
+                }
                 if before.is_empty() && matches!(w.cond, Cond::Expr(_)) {
                     line.s("while (").f(cond).s(") ").f(body);
                 } else {

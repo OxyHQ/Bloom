@@ -200,6 +200,7 @@
 [
   "for"
   "while"
+  "repeat"
 ] @keyword.repeat
 
 (for_statement

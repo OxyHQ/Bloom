@@ -370,6 +370,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "repeat"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "rethrows"
           },
           "named": true,
@@ -695,6 +704,15 @@
           "content": {
             "type": "STRING",
             "value": "public"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "repeat"
           },
           "named": true,
           "value": "identifier"
@@ -1298,6 +1316,15 @@
           "content": {
             "type": "STRING",
             "value": "public"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "repeat"
           },
           "named": true,
           "value": "identifier"
@@ -4743,6 +4770,10 @@
         },
         {
           "type": "SYMBOL",
+          "name": "repeat_while_statement"
+        },
+        {
+          "type": "SYMBOL",
           "name": "for_statement"
         },
         {
@@ -4812,6 +4843,10 @@
               {
                 "type": "SYMBOL",
                 "name": "while_statement"
+              },
+              {
+                "type": "SYMBOL",
+                "name": "repeat_while_statement"
               }
             ]
           }
@@ -5062,6 +5097,35 @@
           "content": {
             "type": "SYMBOL",
             "name": "block"
+          }
+        }
+      ]
+    },
+    "repeat_while_statement": {
+      "type": "SEQ",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "repeat"
+        },
+        {
+          "type": "FIELD",
+          "name": "body",
+          "content": {
+            "type": "SYMBOL",
+            "name": "block"
+          }
+        },
+        {
+          "type": "STRING",
+          "value": "while"
+        },
+        {
+          "type": "FIELD",
+          "name": "condition",
+          "content": {
+            "type": "SYMBOL",
+            "name": "_expression"
           }
         }
       ]
@@ -10704,6 +10768,10 @@
     [
       "_name",
       "labeled_tuple_element"
+    ],
+    [
+      "_name",
+      "repeat_while_statement"
     ],
     [
       "import_specifier",
