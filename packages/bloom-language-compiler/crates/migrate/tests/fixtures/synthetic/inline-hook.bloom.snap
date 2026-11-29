@@ -16,12 +16,9 @@ public struct Thread: View {
 
   let ready = prefetchPostId.count > 0
 
-  func loadParent(_ parentId: String) async {
-    // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-    do {
-      let fresh = try await revalidate(parentId)
-      parents = [..parents, fresh?.parentId ?? parentId]
-    } catch {}
+  func loadParent(_ parentId: String) async throws {
+    let fresh = try await revalidate(parentId)
+    parents = [..parents, fresh?.parentId ?? parentId]
   }
   let heading = ids.enumerated().all({ (index, part) in part.count > index }) ? "Thread" : "Replies"
   func title() -> String { "\(heading) (\(parents.count))" }
@@ -33,7 +30,7 @@ public struct Thread: View {
         do {
           let fresh = try await revalidate(postId)
           if fresh == none { return }
-          loadParent(fresh.parentId ?? postId)
+          task { try await loadParent(fresh.parentId ?? postId) }
         } catch {}
       }
     }

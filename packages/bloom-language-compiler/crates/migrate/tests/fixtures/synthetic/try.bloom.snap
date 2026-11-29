@@ -10,24 +10,15 @@ private func resolveUrl(_ id: String) async -> String {
   } catch { return id }
 }
 
-/// Outside a `try`, a rejection stops the block; a global regex is the stdlib `Regex`.
-private func warm(_ id: String) async {
-  // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-  do {
-    let { data } = try await load(id)
-    saveLogger.debug(data.url.trimmed())
-  } catch {}
+/// Outside a `try`, a rejection propagates (`try await`, the function `async throws`); a global regex is the stdlib `Regex`.
+private func warm(_ id: String) async throws {
+  let { data } = try await load(id)
+  saveLogger.debug(data.url.trimmed())
 }
 
-private func confirmUnsave(_ id: String) async {
-  // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-  switch await confirm("Remove?") {
-  case let .ok(value):
-    if !value { return }
-    saveLogger.debug(id)
-  case .err(_):
-    break
-  }
+private func confirmUnsave(_ id: String) async throws {
+  if !((try await confirm("Remove?"))) { return }
+  saveLogger.debug(id)
 }
 
 public struct SaveToggle: View {

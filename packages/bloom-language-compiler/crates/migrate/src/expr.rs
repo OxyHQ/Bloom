@@ -480,7 +480,11 @@ impl Tr<'_> {
                 let value = self.expr(&a.argument);
                 // A local function made `async throws` ([`crate::module::Tr::throwing`]).
                 // (A local function made `async throws` is awaited with `try` anywhere.)
-                if self.awaits_throwing(&a.argument) || self.in_do && !self.awaits_bloom(&a.argument) {
+                // A TS promise's rejection propagates as TS's did (main's ruling): `try await`
+                // wherever the await is not a `Result` closure's (`propagate`), and the function
+                // or closure around it is `async throws`. Nothing catches what TS did not.
+                let bloom = self.awaits_bloom(&a.argument);
+                if self.awaits_throwing(&a.argument) || !bloom && (self.in_do || !self.propagate) {
                     format!("try await {value}")
                 } else if self.propagate && !self.awaits_bloom(&a.argument) {
                     format!("await {value}?")
@@ -1268,18 +1272,6 @@ impl Tr<'_> {
         }
         let ts = self.ts_callee(&call.callee);
         let saved = std::mem::replace(&mut self.ts_args, ts);
-        // An async closure handed to a local function that awaits it (`Tr::awaited_params`).
-        if let Expression::Identifier(id) = &call.callee
-            && let Some(at) = self.awaited_params.get(id.name.as_str())
-        {
-            for &i in at {
-                if let Some(Argument::ArrowFunctionExpression(a)) = call.arguments.get(i)
-                    && a.r#async
-                {
-                    self.awaited_args.insert(a.span.start);
-                }
-            }
-        }
         let text = self.call_inner(call);
         self.ts_args = saved;
         text
@@ -2686,9 +2678,7 @@ impl Tr<'_> {
         let ts = std::mem::replace(&mut self.ts_args, false);
         let propagate = std::mem::replace(&mut self.propagate, ts && arrow.r#async);
         let returning = std::mem::replace(&mut self.try_return, false);
-        // An async closure a local function awaits (`Tr::awaited_params`): `async throws`.
-        let rejects = self.awaited_args.contains(&arrow.span.start);
-        let in_do = std::mem::replace(&mut self.in_do, rejects);
+        let in_do = std::mem::replace(&mut self.in_do, false);
         self.closures += 1;
         let text = self.closure_inner(arrow);
         self.closures -= 1;

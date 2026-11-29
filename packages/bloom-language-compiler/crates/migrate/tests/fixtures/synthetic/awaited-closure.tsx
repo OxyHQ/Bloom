@@ -1,9 +1,8 @@
-// An async closure handed to a local function that awaits it (a parameter typed as a function
-// returning a `Promise`): TS's rejection rejects the closure's promise into the caller's `try`,
-// so the closure is `async throws` and its awaits are `try await`. A closure handed elsewhere
-// keeps a bare `await`. `void (async () => { … })()` is `task { … }`, and an `if` whose test
-// awaits after its head (`c && !(await f())`) awaits with `try`: the rejection propagates, as
-// TS's did, and nothing catches it.
+// TS's rejections propagate as they did (main's ruling): an await outside a `try` is `try await`,
+// and the closure or function around it is `async throws`, so an async closure handed to a local
+// function that awaits it rejects into that function's `catch`, and an event handler's rejection
+// stays unhandled, as TS's was. `void (async () => { … })()` is `task { … }`, and an `if` whose
+// test awaits after its head (`c && !(await f())`) awaits with `try`: `c` still short-circuits.
 import { Text, VStack, view } from '@oxy.so/bloom-language';
 import { useState } from 'react';
 import { confirm, load, save } from './api';

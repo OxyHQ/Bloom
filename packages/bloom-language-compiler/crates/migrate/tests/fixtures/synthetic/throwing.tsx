@@ -21,7 +21,7 @@ async function countRows(path: string): Promise<number> {
   return page.rows.length;
 }
 
-/** Nothing catches here: the rest of the block is a `do` whose `catch` ends it. */
+/** Nothing catches here: the function is `async throws` too, and the rejection propagates as TS's did. */
 async function logRows(path: string): Promise<void> {
   const count = await countRows(path);
   console.log(count);

@@ -202,13 +202,6 @@ pub struct Tr<'s> {
     /// Translating the arguments of a call to a TS import (`useMutation({ mutationFn })`):
     /// an async closure among them is one TS calls, whose `await`s reject with `?`.
     pub ts_args: bool,
-    /// Local functions that await a closure they are given: the argument positions whose TS
-    /// type is a function returning a `Promise` (`action(operation: () => Promise<unknown>)`).
-    /// An async closure passed there rejects into the caller's `try`, as TS's promise did, so
-    /// it is `async throws`: its awaits are `try await`, its `throw`s `throw` (`Tr::scan_awaited_params`).
-    pub awaited_params: HashMap<String, Vec<usize>>,
-    /// The async closures passed at those positions (their spans' starts).
-    pub awaited_args: HashSet<u32>,
     /// TS imports named like a Bloom node (`Button` from `@oxy.so/bloom/button`,
     /// `ScrollView` from `react-native`): imported under another name, since in
     /// `.bloom` the node's name is the node.
@@ -475,8 +468,6 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         pending_loop_return: false,
         closures: 0,
         ts_args: false,
-        awaited_params: HashMap::new(),
-        awaited_args: HashSet::new(),
         head: false,
         loop_block: false,
         loops: 0,
@@ -603,7 +594,6 @@ pub fn translate(source: &str, filename: &str, path: &str) -> Translated {
     }
     tr.scan_tanstack(&program.body);
     tr.scan_throwing(&program);
-    tr.scan_awaited_params(&program);
     tr.scan_keyed_objects(&program);
     tr.key_paths = crate::keypaths::scan(source, &program);
     tr.scan_json_errors(&program);
@@ -1564,43 +1554,49 @@ impl<'s> Tr<'s> {
             locals: &'s HashSet<String>,
             found: HashSet<String>,
         }
-        fn value_promise(ret: Option<&oxc_ast::ast::TSTypeAnnotation>) -> bool {
-            let Some(ret) = ret else { return false };
-            let TSType::TSTypeReference(r) = &ret.type_annotation else { return false };
-            let oxc_ast::ast::TSTypeName::IdentifierReference(id) = &r.type_name else { return false };
-            id.name == "Promise"
-                && r.type_arguments.as_ref().is_some_and(|a| {
-                    a.params.len() == 1
-                        && !matches!(a.params[0], TSType::TSVoidKeyword(_) | TSType::TSUndefinedKeyword(_))
-                })
-        }
-        fn ts_await(locals: &HashSet<String>, e: &Expression) -> bool {
-            match e.without_parentheses() {
-                Expression::AwaitExpression(a) => match a.argument.without_parentheses() {
-                    Expression::CallExpression(c) => {
-                        !matches!(&c.callee, Expression::Identifier(id) if locals.contains(id.name.as_str()))
-                    }
-                    _ => true,
-                },
-                Expression::UnaryExpression(u) => ts_await(locals, &u.argument),
-                _ => false,
+        /// Whether a body awaits a TS promise (or a throwing local's) outside a `try` that
+        /// catches, not inside a nested function: TS's rejection rejects the function's promise.
+        fn rejects(locals: &HashSet<String>, body: &[Statement]) -> bool {
+            struct Awaits<'l> {
+                locals: &'l HashSet<String>,
+                caught: u32,
+                found: bool,
             }
-        }
-        fn unguarded(locals: &HashSet<String>, statements: &[Statement]) -> bool {
-            statements.iter().any(|st| match st {
-                Statement::VariableDeclaration(v) => {
-                    v.declarations.iter().any(|d| d.init.as_ref().is_some_and(|i| ts_await(locals, i)))
+            impl<'a> Visit<'a> for Awaits<'_> {
+                fn visit_await_expression(&mut self, a: &oxc_ast::ast::AwaitExpression<'a>) {
+                    let local = matches!(a.argument.without_parentheses(), Expression::CallExpression(c)
+                        if matches!(&c.callee, Expression::Identifier(id) if self.locals.contains(id.name.as_str())));
+                    if self.caught == 0 && !local {
+                        self.found = true;
+                    }
+                    oxc_ast_visit::walk::walk_await_expression(self, a);
                 }
-                Statement::ExpressionStatement(e) => ts_await(locals, &e.expression),
-                Statement::ReturnStatement(r) => r.argument.as_ref().is_some_and(|a| ts_await(locals, a)),
-                Statement::IfStatement(i) => {
-                    ts_await(locals, &i.test)
-                        || unguarded(locals, std::slice::from_ref(&i.consequent))
-                        || i.alternate.as_ref().is_some_and(|a| unguarded(locals, std::slice::from_ref(a)))
+                fn visit_try_statement(&mut self, t: &oxc_ast::ast::TryStatement<'a>) {
+                    let catches = t.handler.is_some();
+                    self.caught += u32::from(catches);
+                    self.visit_block_statement(&t.block);
+                    self.caught -= u32::from(catches);
+                    if let Some(h) = &t.handler {
+                        self.visit_catch_clause(h);
+                    }
+                    if let Some(f) = &t.finalizer {
+                        self.visit_block_statement(f);
+                    }
                 }
-                Statement::BlockStatement(b) => unguarded(locals, &b.body),
-                _ => false,
-            })
+                fn visit_function(
+                    &mut self,
+                    _: &oxc_ast::ast::Function<'a>,
+                    _: oxc_syntax::scope::ScopeFlags,
+                ) {
+                }
+                fn visit_arrow_function_expression(&mut self, _: &oxc_ast::ast::ArrowFunctionExpression<'a>) {
+                }
+            }
+            let mut v = Awaits { locals, caught: 0, found: false };
+            for st in body {
+                v.visit_statement(st);
+            }
+            v.found
         }
         impl<'a> Visit<'a> for Scan<'_> {
             fn visit_function(
@@ -1610,8 +1606,7 @@ impl<'s> Tr<'s> {
             ) {
                 if f.r#async
                     && let Some(id) = &f.id
-                    && value_promise(f.return_type.as_deref())
-                    && f.body.as_ref().is_some_and(|b| unguarded(self.locals, &b.statements))
+                    && f.body.as_ref().is_some_and(|b| rejects(self.locals, &b.statements))
                 {
                     self.found.insert(id.name.to_string());
                 }
@@ -1631,9 +1626,7 @@ impl<'s> Tr<'s> {
                     && let Some(Expression::ArrowFunctionExpression(a)) =
                         init.map(|i| i.without_parentheses())
                     && a.r#async
-                    && a.get_expression().is_none()
-                    && value_promise(a.return_type.as_deref())
-                    && unguarded(self.locals, crate::view::arrow_statements(a))
+                    && rejects(self.locals, crate::view::arrow_statements(a))
                 {
                     self.found.insert(id.name.to_string());
                 }
@@ -1666,73 +1659,6 @@ impl<'s> Tr<'s> {
             found = scan.found;
         }
         self.throwing = found;
-    }
-
-    fn scan_awaited_params(&mut self, program: &oxc_ast::ast::Program) {
-        use oxc_ast_visit::Visit;
-        /// The positions of `params` typed as a function returning a `Promise`.
-        fn positions(params: &oxc_ast::ast::FormalParameters) -> Vec<usize> {
-            params
-                .items
-                .iter()
-                .enumerate()
-                .filter(|(_, p)| {
-                    p.type_annotation.as_ref().is_some_and(|t| match &t.type_annotation {
-                        TSType::TSFunctionType(f) => matches!(
-                            &f.return_type.type_annotation,
-                            TSType::TSTypeReference(r)
-                                if matches!(&r.type_name, oxc_ast::ast::TSTypeName::IdentifierReference(id) if id.name == "Promise")
-                        ),
-                        _ => false,
-                    })
-                })
-                .map(|(i, _)| i)
-                .collect()
-        }
-        struct Scan(HashMap<String, Vec<usize>>);
-        impl<'a> Visit<'a> for Scan {
-            fn visit_function(
-                &mut self,
-                f: &oxc_ast::ast::Function<'a>,
-                flags: oxc_syntax::scope::ScopeFlags,
-            ) {
-                if f.r#async
-                    && let Some(id) = &f.id
-                    && let at = positions(&f.params)
-                    && !at.is_empty()
-                {
-                    self.0.insert(id.name.to_string(), at);
-                }
-                oxc_ast_visit::walk::walk_function(self, f, flags);
-            }
-            fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
-                // `const f = async (…) => …`, also as `useCallback(async (…) => …, deps)`.
-                let init = d.init.as_ref().map(|i| match i.without_parentheses() {
-                    Expression::CallExpression(c)
-                        if matches!(&c.callee, Expression::Identifier(u) if u.name == "useCallback") =>
-                    {
-                        c.arguments.first().and_then(|a| a.as_expression()).unwrap_or(i)
-                    }
-                    other => other,
-                });
-                if let BindingPattern::BindingIdentifier(id) = &d.id
-                    && let Some(Expression::ArrowFunctionExpression(a)) =
-                        init.map(|i| i.without_parentheses())
-                    && a.r#async
-                    && let at = positions(&a.params)
-                    && !at.is_empty()
-                {
-                    self.0.insert(id.name.to_string(), at);
-                }
-                oxc_ast_visit::walk::walk_variable_declarator(self, d);
-            }
-        }
-        let mut scan = Scan(HashMap::new());
-        scan.visit_program(program);
-        for i in &self.imported {
-            scan.0.remove(i);
-        }
-        self.awaited_params = scan.0;
     }
 
     fn scan_tanstack(&mut self, body: &[Statement]) {
