@@ -129,6 +129,15 @@ public func jsonField(_ value: JSONValue, _ key: String, _ at: String) -> JSONVa
 /// `entries` as a JSON object (absent values left out).
 public func jsonObject(_ entries: [String: JSONValue]) -> JSONValue { jsonOfObject(entries) }
 
+/// The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`):
+/// its object's one key.
+public func jsonCaseKey(_ value: JSONValue, _ at: String) -> String {
+  if jsonKind(value) != "object" { return decodingFailure(value, at, "an object of one case") }
+  let keys = jsonKeys(value)
+  if keys.count != 1 { return decodingFailure(value, at, "an object of one case") }
+  return keys[0]
+}
+
 extension String {
   public static func decode(_ value: JSONValue, _ at: String) -> String {
     jsonKind(value) == "string" ? jsonString(value) : decodingFailure(value, at, "a string")

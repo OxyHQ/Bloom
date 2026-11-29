@@ -877,10 +877,10 @@ impl<'a> Emitter<'a> {
                 }
             }
             Ty::Result(a, b) => format!("BloomResult<{}, {}>", self.kty(a)?, self.kty(b)?),
-            Ty::Tuple(items) if items.len() == 2 => {
+            Ty::Tuple(items, _) if items.len() == 2 => {
                 format!("Pair<{}, {}>", self.kty(&items[0])?, self.kty(&items[1])?)
             }
-            Ty::Tuple(items) if items.len() == 3 => {
+            Ty::Tuple(items, _) if items.len() == 3 => {
                 format!(
                     "Triple<{}, {}, {}>",
                     self.kty(&items[0])?,
@@ -889,7 +889,7 @@ impl<'a> Emitter<'a> {
                 )
             }
             // Kotlin's tuples stop at `Triple`: the runtime's `Tuple4` … `Tuple8` go on.
-            Ty::Tuple(items) if (4..=8).contains(&items.len()) => {
+            Ty::Tuple(items, _) if (4..=8).contains(&items.len()) => {
                 let items: Option<Vec<String>> = items.iter().map(|t| self.kty(t)).collect();
                 format!("Tuple{}<{}>", items.as_ref()?.len(), items?.join(", "))
             }
@@ -1122,7 +1122,7 @@ impl<'a> Emitter<'a> {
 
     fn ty(&mut self, t: &TypeExpr) -> String {
         match &t.kind {
-            TypeKind::Named { name, args } => {
+            TypeKind::Named { name, args, .. } => {
                 let base = match name.name.as_str() {
                     "Bool" => "Boolean".to_string(),
                     // `Int` is 64-bit in the language (ADR 0003), as Swift's is.
@@ -1173,14 +1173,14 @@ impl<'a> Emitter<'a> {
                 let suspend = if *is_async { "suspend " } else { "" };
                 format!("{suspend}({}) -> {ret}", params.join(", "))
             }
-            TypeKind::Tuple(items) if items.is_empty() => "Unit".into(),
-            TypeKind::Tuple(items) if items.len() == 2 => {
+            TypeKind::Tuple(items, _) if items.is_empty() => "Unit".into(),
+            TypeKind::Tuple(items, _) if items.len() == 2 => {
                 format!("Pair<{}, {}>", self.ty(&items[0]), self.ty(&items[1]))
             }
-            TypeKind::Tuple(items) if items.len() == 3 => {
+            TypeKind::Tuple(items, _) if items.len() == 3 => {
                 format!("Triple<{}, {}, {}>", self.ty(&items[0]), self.ty(&items[1]), self.ty(&items[2]))
             }
-            TypeKind::Tuple(items) if (4..=8).contains(&items.len()) => {
+            TypeKind::Tuple(items, _) if (4..=8).contains(&items.len()) => {
                 let items: Vec<String> = items.iter().map(|t| self.ty(t)).collect();
                 format!("Tuple{}<{}>", items.len(), items.join(", "))
             }
@@ -1207,6 +1207,12 @@ impl<'a> Emitter<'a> {
             ItemKind::Enum(e) => self.enum_decl(vis, e),
             ItemKind::Class(c) => self.class_decl(vis, c),
             ItemKind::Protocol(p) => self.protocol_decl(vis, p),
+            // An overload by labels is declared under its overload's name (`stride_0_from_through_by`).
+            ItemKind::Fn(f) if self.decls.overloaded.contains(&f.name.name) => {
+                let mut f = f.clone();
+                f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
+                self.func(vis, &f, None, 0)
+            }
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
             ItemKind::Const(c) => {
@@ -1300,14 +1306,22 @@ impl<'a> Emitter<'a> {
         let lowered = |member: &str| bloom_lang::backend::mangle(owner, member, true);
         match &m.kind {
             TypeMemberKind::Type(_) => String::new(),
+            TypeMemberKind::Subscript { span, .. } => {
+                self.unsupported(*span, "a static `subscript`");
+                String::new()
+            }
             TypeMemberKind::Func(f) if f.name.name == "==" => String::new(),
             TypeMemberKind::Func(f) => {
                 let mut f = f.clone();
-                f.name.name = lowered(&f.name.name);
+                // `static func +`, `static prefix func -`, `static func <`: `T$$add`, `T$$neg`,
+                // `T$$lt`, which `a + b`, `-a` and `a < b` call (`operator_calls`, `orderings`).
+                let member = bloom_lang::backend::operator_name(&f.name.name, m.modifiers.is_prefix)
+                    .map_or(f.name.name.clone(), String::from);
+                f.name.name = lowered(&member);
                 let text = self.func(vis, &f, None, 0);
                 with_type_params(text, generics)
             }
-            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v) } => {
+            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } => {
                 if !generics.is_empty() {
                     self.unsupported(
                         name.span,
@@ -1320,7 +1334,10 @@ impl<'a> Emitter<'a> {
                 let v = self.expr(v);
                 format!("{vis}{kind} {}{t} = {v}\n", static_name(&lowered(&name.name)))
             }
-            TypeMemberKind::Computed { name, ty: rty, body } => {
+            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
+                if let Some(st) = setter {
+                    self.unsupported(st.span, "a static computed property's `set`");
+                }
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
                 let body_text = self.block(&body.stmts, 2, Mode::Value);
@@ -1472,8 +1489,18 @@ impl<'a> Emitter<'a> {
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let mut body = String::new();
         for m in &members {
-            if let TypeMemberKind::Stored { mutable, name: field, ty, value } = &m.kind {
-                body.push_str(&self.stored(name, c, m, *mutable, field, ty.as_ref(), value.as_ref()));
+            if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
+                let observers = observers.as_deref();
+                body.push_str(&self.stored(
+                    name,
+                    c,
+                    m,
+                    *mutable,
+                    field,
+                    ty.as_ref(),
+                    value.as_ref(),
+                    observers,
+                ));
             }
         }
         if let Some(f) = &init {
@@ -1517,6 +1544,7 @@ impl<'a> Emitter<'a> {
         field: &Ident,
         ty: Option<&TypeExpr>,
         value: Option<&Expr>,
+        observers: Option<&Observers>,
     ) -> String {
         let vis = Self::visibility(m.visibility);
         let over = if self.decls.is_requirement(owner, &field.name) { "override " } else { "" };
@@ -1533,6 +1561,49 @@ impl<'a> Emitter<'a> {
             Some(TypeKind::Optional(_)) => Some(&none),
             _ => None,
         });
+        // `var count = 0 { willSet { … } didSet { … } }`: Kotlin's `set`, the observers around the
+        // store. An `@Observable` field keeps its snapshot state in a private backing property.
+        if let Some(o) = observers {
+            let Some(v) = value else {
+                self.unsupported(o.span, "an observed property with no initial value");
+                return String::new();
+            };
+            let v = self.expr(v);
+            let (store, decl) = if c.observable {
+                let store = format!("{}_store", field.name);
+                let state = match &written {
+                    Some(t) => format!("mutableStateOf<{t}>({v})"),
+                    None => format!("mutableStateOf({v})"),
+                };
+                (
+                    store.clone(),
+                    format!(
+                        "  private var {store} by {state}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                    ),
+                )
+            } else {
+                ("field".to_string(), format!("  {over}{vis}var {name}{annotated} = {v}\n"))
+            };
+            let mut set = String::from("    set(bloomNew) {\n");
+            if let Some(w) = &o.will_set {
+                let n = w.param.as_ref().map_or("newValue".to_string(), |n| kw(&n.name));
+                let _ = writeln!(set, "      val {n} = bloomNew");
+                set.push_str(&self.block(&w.body.stmts, 3, Mode::Unit));
+            }
+            if let Some(d) = &o.did_set {
+                let n = d.param.as_ref().map_or("oldValue".to_string(), |n| kw(&n.name));
+                let _ = writeln!(set, "      val {n} = {store}");
+                let _ = writeln!(set, "      {store} = bloomNew");
+                set.push_str(&self.block(&d.body.stmts, 3, Mode::Unit));
+            } else {
+                let _ = writeln!(set, "      {store} = bloomNew");
+            }
+            set.push_str("    }\n");
+            if !setter.is_empty() {
+                self.unsupported(o.span, "an observed property with a `private(set)`");
+            }
+            return format!("{decl}{set}");
+        }
         match (mutable && c.observable, value) {
             (true, Some(v)) => {
                 let v = self.expr(v);
@@ -1566,9 +1637,14 @@ impl<'a> Emitter<'a> {
         let mut body = String::new();
         for r in &p.requirements {
             match r {
-                Requirement::Property { is_static: true, span, .. }
-                | Requirement::Func { decl: FnDecl { span, .. }, is_static: true } => {
+                Requirement::Property { is_static: true, span, .. } => {
                     self.unsupported(*span, "a static requirement (a type's witness)");
+                }
+                Requirement::Func { decl, is_static: true } => {
+                    self.unsupported(decl.span, "a static requirement (a type's witness)");
+                }
+                Requirement::AssociatedType { span, .. } => {
+                    self.unsupported(*span, "an `associatedtype`");
                 }
                 Requirement::Property { name, ty, settable, .. } => {
                     let kind = if *settable { "var" } else { "val" };
@@ -1626,6 +1702,10 @@ impl<'a> Emitter<'a> {
             return self.static_member(ty, m, &params);
         }
         match &m.kind {
+            TypeMemberKind::Subscript { span, .. } => {
+                self.unsupported(*span, "a `subscript` in an extension");
+                String::new()
+            }
             TypeMemberKind::Func(f) if !params.is_empty() && !f.generics.is_empty() => {
                 let text = self.func(vis, f, Some(&receiver), 0);
                 text.replacen("fun <", &format!("fun <{}, ", params.join(", ")), 1)
@@ -1634,7 +1714,10 @@ impl<'a> Emitter<'a> {
                 let text = self.func(vis, f, Some(&receiver), 0);
                 text.replacen("fun ", &format!("fun {generic}"), 1)
             }
-            TypeMemberKind::Computed { name, ty: rty, body } => {
+            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
+                if let Some(st) = setter {
+                    self.unsupported(st.span, "a `set` in an extension");
+                }
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
                 let body_text = self.block(&body.stmts, 2, Mode::Value);
@@ -1678,7 +1761,26 @@ impl<'a> Emitter<'a> {
                 self.actor_method(&vis, f, indent)
             }
             TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
-            TypeMemberKind::Computed { name, ty: rty, body } => {
+            // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
+            // which `x.area = v` calls. A struct's runs on a copy written back (`T$set$name`): not yet.
+            TypeMemberKind::Computed { name, ty: rty, body, setter: Some(st) }
+                if self.decls.classes.contains(ty) =>
+            {
+                let rt = self.ty(rty);
+                self.locals.push(HashMap::new());
+                let get = self.block(&body.stmts, indent + 2, Mode::Value);
+                let param = st.param.as_ref().map_or("newValue".to_string(), |n| kw(&n.name));
+                let set = self.block(&st.body.stmts, indent + 2, Mode::Unit);
+                self.locals.pop();
+                format!(
+                    "{p}{vis}var {}: {rt}\n{p}  get() {{\n{get}{p}  }}\n{p}  set({param}) {{\n{set}{p}  }}\n",
+                    kw(&name.name)
+                )
+            }
+            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
+                if let Some(st) = setter {
+                    self.unsupported(st.span, "a struct's computed `set`");
+                }
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
                 let text = match body.stmts.as_slice() {
@@ -1711,14 +1813,23 @@ impl<'a> Emitter<'a> {
                     .collect()
             }
             // `static let shared = …`: a companion object's property.
-            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v) } if m.modifiers.is_static => {
+            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } if m.modifiers.is_static => {
                 let kind = if *mutable { "var" } else { "val" };
                 let t = t.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let v = self.expr(v);
                 format!("{p}{vis}{kind} {}{t} = {v}\n", kw(&name.name))
             }
-            // A struct's stored properties are its constructor's fields (`struct_decl`).
+            // A struct's stored properties are its constructor's fields (`struct_decl`). Its
+            // observers run in its lowered setter (`T$set$name`), a copy written back: not yet.
+            TypeMemberKind::Stored { observers: Some(o), .. } => {
+                self.unsupported(o.span, "a struct property's `willSet`/`didSet`");
+                String::new()
+            }
             TypeMemberKind::Stored { .. } => String::new(),
+            TypeMemberKind::Subscript { span, .. } => {
+                self.unsupported(*span, "a `subscript`");
+                String::new()
+            }
         }
     }
 
@@ -1726,6 +1837,7 @@ impl<'a> Emitter<'a> {
         match &m.kind {
             TypeMemberKind::Func(f) => &f.name.name,
             TypeMemberKind::Computed { name, .. } | TypeMemberKind::Stored { name, .. } => &name.name,
+            TypeMemberKind::Subscript { .. } => "subscript",
             TypeMemberKind::Let(_) | TypeMemberKind::Type(_) => "",
         }
     }
@@ -1949,7 +2061,7 @@ impl<'a> Emitter<'a> {
                 // named by its package, since the local takes the key's own name.
                 Member::State(s) if s.attr == StateAttr::Env => {
                     let key = match &s.value.kind {
-                        ExprKind::KeyPath { root: None, path } if path.len() == 1 => {
+                        ExprKind::KeyPath { root: None, path, .. } if path.len() == 1 => {
                             Some(path[0].name.clone())
                         }
                         _ => None,
@@ -2124,6 +2236,24 @@ impl<'a> Emitter<'a> {
                     format!("{p}{target}.addAll({value})\n")
                 }
             }
+            // `p += q` of a type with operator functions: its `static func +=` (whose `inout`
+            // writes `p`), or its `+` (`p = T__add(p, q)`).
+            StmtKind::Assign(a)
+                if let Some(func) = self.file.checked.assign_operators.get(&a.span).cloned() =>
+            {
+                let value = self.expr(&a.value);
+                let target = self.expr(&a.target);
+                let f = static_name(&func);
+                if func.ends_with("Assign") {
+                    self.fresh += 1;
+                    let r = format!("inOut{}", self.fresh);
+                    let back = self.write_back(&a.target, format!("{r}.value"));
+                    format!("{p}run {{ val {r} = InOut({target}); {f}({r}, {value}); {back} }}\n")
+                } else {
+                    let (place, rebuilt) = self.place(&a.target, format!("{f}({target}, {value})"));
+                    format!("{p}{place} = {rebuilt}\n")
+                }
+            }
             StmtKind::Assign(a) => {
                 let saved = self.boxed_target.take();
                 if let Some(
@@ -2169,6 +2299,9 @@ impl<'a> Emitter<'a> {
                 format!("{p}return{label}\n")
             }
             StmtKind::Defer(_) => unreachable!("handled by block"),
+            // A nested `func`: Kotlin's local function, which sees the names around it and itself.
+            StmtKind::Func(f) => self.func("", f, None, indent),
+            StmtKind::Fallthrough => format!("{p}{}\n", self.unsupported(stmt.span, "`fallthrough`")),
             // `break` / `continue`, and a labelled loop's (`outer: for …`, `break outer`):
             // Kotlin's `break@outer` on a loop written `outer@ for …`.
             StmtKind::Break(label) => match label {
@@ -2180,10 +2313,29 @@ impl<'a> Emitter<'a> {
                 None => format!("{p}continue\n"),
             },
             StmtKind::While(w) => {
-                let cond = self.expr(&w.cond);
-                let body = self.block(&w.body.stmts, indent + 1, Mode::Unit);
                 let label = w.label.as_ref().map(|l| format!("{}@ ", l.name)).unwrap_or_default();
-                format!("{p}{label}while ({cond}) {{\n{body}{p}}}\n")
+                let body = self.block(&w.body.stmts, indent + 1, Mode::Unit);
+                match &w.cond {
+                    // `repeat { … } while c`: Kotlin's `do … while`; `continue` goes to the test.
+                    Cond::Expr(c) if w.repeat => {
+                        let cond = self.expr(c);
+                        format!("{p}{label}do {{\n{body}{p}}} while ({cond})\n")
+                    }
+                    Cond::Expr(c) => {
+                        let cond = self.expr(c);
+                        format!("{p}{label}while ({cond}) {{\n{body}{p}}}\n")
+                    }
+                    // `while let x = next(), x > 0`: tested at the top of each turn, the turn's
+                    // bindings in scope for its body.
+                    cond => {
+                        let exit = match &w.label {
+                            Some(l) => format!("break@{}", l.name),
+                            None => "break".to_string(),
+                        };
+                        let test = self.cond_exits(cond, &exit, indent + 1);
+                        format!("{p}{label}while (true) {{\n{test}{body}{p}}}\n")
+                    }
+                }
             }
             StmtKind::For(f) => {
                 let iter = self.expr(&f.iter);
@@ -2201,16 +2353,38 @@ impl<'a> Emitter<'a> {
                             .collect();
                         format!("({})", names.join(", "))
                     }
+                    // `for case let .ready(n) in all`: each element is matched, and skipped if not.
+                    _ if f.case => {
+                        self.fresh += 1;
+                        format!("e{}", self.fresh)
+                    }
                     _ => self.unsupported(f.pattern.span, "this `for` pattern"),
                 };
+                let mut skip = String::new();
+                if f.case && !matches!(f.pattern.kind, PatternKind::Bind(_) | PatternKind::Wildcard) {
+                    let enum_ty = self.elem_enum(&f.iter);
+                    let (test, binds) = self.pattern_test(&f.pattern, enum_ty.as_ref(), &name, indent + 1);
+                    let _ = writeln!(skip, "{}if (!({test})) continue", pad(indent + 1));
+                    skip.push_str(&binds);
+                }
+                // `for x in xs where x > 0`: an element the condition rejects is skipped.
+                if let Some(cond) = &f.filter {
+                    let _ = writeln!(skip, "{}if (!({})) continue", pad(indent + 1), self.expr(cond));
+                }
                 // In a view builder, each pass draws its views.
                 let body = if mode == Mode::View {
                     self.view_block(&f.body.stmts, indent + 1, None)
                 } else {
                     self.block(&f.body.stmts, indent + 1, Mode::Unit)
                 };
+                let body = format!("{skip}{body}");
                 let label = f.label.as_ref().map(|l| format!("{}@ ", l.name)).unwrap_or_default();
                 format!("{p}{label}for ({name} in {iter}) {{\n{body}{p}}}\n")
+            }
+            StmtKind::Guard(g) if matches!(g.cond, Cond::List(_) | Cond::Case(..)) => {
+                let otherwise = self.block(&g.otherwise.stmts, indent + 1, Mode::Unit);
+                let otherwise = format!("run {{\n{otherwise}{p}}}");
+                self.cond_exits(&g.cond, &otherwise, indent)
             }
             StmtKind::Guard(g) => {
                 let otherwise = self.block(&g.otherwise.stmts, indent + 1, Mode::Unit);
@@ -2229,6 +2403,7 @@ impl<'a> Emitter<'a> {
                         }
                         _ => format!("{p}{}\n", self.unsupported(pat.span, "this `guard let` pattern")),
                     },
+                    Cond::Case(..) | Cond::List(_) => unreachable!("the arm above"),
                 }
             }
             // A thrown `Error` is a `Throwable` already; any other value is wrapped (`BloomError`).
@@ -2276,8 +2451,204 @@ impl<'a> Emitter<'a> {
                 self.if_branches(format!("{name} != null"), String::new(), i, indent + 1, mode, modifier);
             return format!("{p}run {{\n{p}  val {name} = {v}\n{inner}{p}}}\n");
         }
+        if matches!(i.cond, Cond::List(_) | Cond::Case(..)) {
+            return self.if_chain(i, indent, mode, modifier);
+        }
         let (head, bind) = self.cond(&i.cond, indent + 1);
         self.if_branches(head, bind, i, indent, mode, modifier)
+    }
+
+    /// `if let a = x, let b = a.y, b > 0 { … } else { … }` and `if case .ready(let n) = load`:
+    /// one nested `if` per clause in a labelled `run`, so each clause's bindings are in scope
+    /// for the clauses after it and for the block, and a clause runs only when those before it
+    /// hold. The block leaves the `run`; falling out of the clauses is the `else`.
+    fn if_chain(&mut self, i: &IfExpr, indent: usize, mode: Mode, modifier: Option<&str>) -> String {
+        let p = pad(indent);
+        self.fresh += 1;
+        let label = format!("if{}", self.fresh);
+        let (open, depth) = self.cond_open(&i.cond, indent + 1);
+        let inner = indent + 1 + depth;
+        let then = if mode == Mode::View {
+            self.view_block(&i.then.stmts, inner, modifier)
+        } else {
+            self.block(&i.then.stmts, inner, mode)
+        };
+        let mut out = format!("{p}run {label}@{{\n{open}{then}");
+        if i.otherwise.is_some() && mode != Mode::Value {
+            let _ = writeln!(out, "{}return@{label}", pad(inner));
+        }
+        for d in (0..depth).rev() {
+            let _ = writeln!(out, "{}}}", pad(indent + 1 + d));
+        }
+        match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => out.push_str(&if mode == Mode::View {
+                self.view_block(&b.stmts, indent + 1, modifier)
+            } else {
+                self.block(&b.stmts, indent + 1, mode)
+            }),
+            Some(Else::If(e)) => {
+                if let ExprKind::If(nested) = &e.kind {
+                    out.push_str(&self.if_stmt(nested, indent + 1, mode, modifier));
+                }
+            }
+            None => {}
+        }
+        let _ = writeln!(out, "{p}}}");
+        out
+    }
+
+    /// An `if` with a condition list or a `case` as a value: `run L@{ …clauses… { return@L then } ; else }`.
+    fn if_chain_value(&mut self, i: &IfExpr) -> String {
+        self.fresh += 1;
+        let label = format!("if{}", self.fresh);
+        let (open, depth) = self.cond_open(&i.cond, 2);
+        let then = self.value_of(&i.then.stmts);
+        let mut out = format!("run {label}@{{\n{open}{}return@{label} {then}\n", pad(2 + depth));
+        for d in (0..depth).rev() {
+            let _ = writeln!(out, "{}}}", pad(2 + d));
+        }
+        let otherwise = match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => self.value_of(&b.stmts),
+            Some(Else::If(x)) => self.expr(x),
+            None => "Unit".into(),
+        };
+        let _ = write!(out, "  {otherwise}\n}}");
+        out
+    }
+
+    /// A condition's clauses opened as nested `if`s at `indent` (each binding first): the text,
+    /// and how many braces it leaves open.
+    fn cond_open(&mut self, c: &Cond, indent: usize) -> (String, usize) {
+        let p = pad(indent);
+        match c {
+            Cond::Expr(e) => (format!("{p}if ({}) {{\n", self.expr(e)), 1),
+            Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) => {
+                    let name = kw(&n.name);
+                    let v = self.expr(value);
+                    (format!("{p}val {name} = {v}\n{p}if ({name} != null) {{\n"), 1)
+                }
+                _ => (format!("{p}if ({}) {{\n", self.unsupported(pat.span, "this `if let` pattern")), 1),
+            },
+            Cond::Case(pat, value) => {
+                let v = self.expr(value);
+                // A bare name binds the value whole, with no unwrap.
+                if let PatternKind::Bind(n) = &pat.kind {
+                    return (format!("{p}val {} = {v}\n", kw(&n.name)), 0);
+                }
+                let enum_ty = self.subject_enum(value);
+                self.fresh += 1;
+                let subject = format!("s{}", self.fresh);
+                let (test, binds) = self.pattern_test(pat, enum_ty.as_ref(), &subject, indent + 1);
+                (format!("{p}val {subject} = {v}\n{p}if ({test}) {{\n{binds}"), 1)
+            }
+            Cond::List(cs) => {
+                let mut out = String::new();
+                let mut depth = 0;
+                for c in cs {
+                    let (text, d) = self.cond_open(c, indent + depth);
+                    out.push_str(&text);
+                    depth += d;
+                }
+                (out, depth)
+            }
+        }
+    }
+
+    /// A condition as early exits at `indent` (`guard`, a `while`'s test): each clause that
+    /// fails runs `exit` (a block that leaves, or `break`), its bindings left in scope after.
+    fn cond_exits(&mut self, c: &Cond, exit: &str, indent: usize) -> String {
+        let p = pad(indent);
+        match c {
+            Cond::Expr(e) => format!("{p}if (!({})) {exit}\n", self.expr(e)),
+            Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) => {
+                    let v = self.expr(value);
+                    let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
+                    format!("{p}val {}{ty} = {v} ?: {exit}\n", kw(&n.name))
+                }
+                _ => format!("{p}{}\n", self.unsupported(pat.span, "this `let` pattern in a condition")),
+            },
+            Cond::Case(pat, value) => {
+                let v = self.expr(value);
+                if let PatternKind::Bind(n) = &pat.kind {
+                    return format!("{p}val {} = {v}\n", kw(&n.name));
+                }
+                let enum_ty = self.subject_enum(value);
+                self.fresh += 1;
+                let subject = format!("s{}", self.fresh);
+                let (test, binds) = self.pattern_test(pat, enum_ty.as_ref(), &subject, indent);
+                format!("{p}val {subject} = {v}\n{p}if (!({test})) {exit}\n{binds}")
+            }
+            Cond::List(cs) => cs.iter().map(|c| self.cond_exits(c, exit, indent)).collect(),
+        }
+    }
+
+    /// `l < r` in `order` (`CheckResult::orderings`): a type's `static func <` (`T__lt`), Kotlin's
+    /// own `<` for numbers, strings, dates and an enum's cases (an enum class is ordered by its
+    /// declaration), and a tuple's lexicographic order, element by element.
+    fn lt_text(&mut self, order: &bloom_lang::backend::Ordering, l: &str, r: &str) -> String {
+        use bloom_lang::backend::Ordering;
+        match order {
+            Ordering::Lt(func) => format!("{}({l}, {r})", static_name(func)),
+            Ordering::Native | Ordering::Cases(_) => format!("({l} < {r})"),
+            Ordering::Witness(w) => format!("{}({l}, {r})", kw(&w.replace('$', "_"))),
+            Ordering::Tuple(items) => {
+                const PARTS: [&str; 8] =
+                    ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
+                // a < b: a.0 < b.0 || !(b.0 < a.0) && (a.1 < b.1 || …).
+                let mut text = String::from("false");
+                for (i, item) in items.iter().enumerate().rev() {
+                    let part = PARTS.get(i).copied().unwrap_or("first");
+                    let (a, b) = (format!("{l}.{part}"), format!("{r}.{part}"));
+                    let lt = self.lt_text(item, &a, &b);
+                    let gt = self.lt_text(item, &b, &a);
+                    text = format!("({lt} || !({gt}) && {text})");
+                }
+                text
+            }
+        }
+    }
+
+    /// `xs.sorted()`/`min()`/`max()` of a `Comparable` type with an order of its own: a Kotlin
+    /// `Comparator` through its `<`. `None` for Kotlin's own (natural) order.
+    fn comparator(&mut self, call: &Expr) -> Option<String> {
+        let order = self.file.checked.orderings.get(&call.id).cloned()?;
+        if matches!(order, bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)) {
+            return None;
+        }
+        let lt = self.lt_text(&order, "x", "y");
+        let gt = self.lt_text(&order, "y", "x");
+        Some(format!("{{ x, y -> if ({lt}) -1 else if ({gt}) 1 else 0 }}"))
+    }
+
+    /// A pattern as a test of `subject` (a `when` arm's head as a Boolean), and its bindings.
+    fn pattern_test(
+        &mut self,
+        pat: &Pattern,
+        enum_ty: Option<&(String, EnumInfo)>,
+        subject: &str,
+        indent: usize,
+    ) -> (String, String) {
+        if let PatternKind::Or(ps) = &pat.kind {
+            let tests: Vec<String> =
+                ps.iter().map(|q| self.pattern_test(q, enum_ty, subject, indent).0).collect();
+            return (tests.join(" || "), String::new());
+        }
+        let (head, binds) = self.arm_head(pat, enum_ty, subject, indent);
+        let test = match head.as_str() {
+            "else" => "true".to_string(),
+            h if h.starts_with("is ") => format!("{subject} {h}"),
+            h => format!("{subject} == {h}"),
+        };
+        (test, binds)
+    }
+
+    /// The enum a sequence's elements are (`for case .ready(let n) in all`).
+    fn elem_enum(&self, iter: &Expr) -> Option<(String, EnumInfo)> {
+        let ty = self.type_at(iter.span).map(String::from).or_else(|| self.receiver_type(iter))?;
+        let inner = ty.trim_end_matches('?').strip_prefix("List<")?.strip_suffix('>')?.trim_end_matches('?');
+        self.decls.enums.get(inner).map(|info| (inner.to_string(), info.clone()))
     }
 
     /// An `if`'s test, then its branches.
@@ -2419,6 +2790,8 @@ impl<'a> Emitter<'a> {
                 }
                 _ => (self.unsupported(pat.span, "this `if let` pattern"), String::new()),
             },
+            // `if_stmt` and the value form take these through `if_chain`.
+            Cond::Case(..) | Cond::List(_) => unreachable!("a condition list or case is an if_chain"),
         }
     }
 
@@ -3392,10 +3765,10 @@ impl<'a> Emitter<'a> {
                 format!("Binding({{ {place} }}, {{ {place} = it }})")
             }
             ExprKind::Paren(inner) => format!("({})", self.expr(inner)),
-            ExprKind::Tuple(items) if items.len() == 2 => {
+            ExprKind::Tuple(items, _) if items.len() == 2 => {
                 format!("Pair({}, {})", self.expr(&items[0]), self.expr(&items[1]))
             }
-            ExprKind::Tuple(items) if items.len() == 3 => {
+            ExprKind::Tuple(items, _) if items.len() == 3 => {
                 format!(
                     "Triple({}, {}, {})",
                     self.expr(&items[0]),
@@ -3403,7 +3776,7 @@ impl<'a> Emitter<'a> {
                     self.expr(&items[2])
                 )
             }
-            ExprKind::Tuple(items) if (4..=8).contains(&items.len()) => {
+            ExprKind::Tuple(items, _) if (4..=8).contains(&items.len()) => {
                 let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
                 format!("Tuple{}({})", items.len(), items.join(", "))
             }
@@ -3458,6 +3831,35 @@ impl<'a> Emitter<'a> {
                 let items: Vec<String> =
                     entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
                 format!("mapOf({})", items.join(", "))
+            }
+            ExprKind::Unary(_, inner)
+                if let Some(func) = self.file.checked.operator_calls.get(&e.id).cloned() =>
+            {
+                format!("{}({})", static_name(&func), self.expr(inner))
+            }
+            ExprKind::Binary(_, a, b)
+                if let Some(func) = self.file.checked.operator_calls.get(&e.id).cloned() =>
+            {
+                format!("{}({}, {})", static_name(&func), self.expr(a), self.expr(b))
+            }
+            // `a < b` of a `Comparable` type (and `>`, `<=`, `>=` through its `<`, as Swift's are).
+            ExprKind::Binary(op @ (BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge), a, b)
+                if let Some(order) = self.file.checked.orderings.get(&e.id).cloned()
+                    && !matches!(
+                        order,
+                        bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)
+                    ) =>
+            {
+                let (a, b) = (self.expr(a), self.expr(b));
+                self.fresh += 1;
+                let (l, r) = (format!("l{}", self.fresh), format!("r{}", self.fresh));
+                let test = match op {
+                    BinaryOp::Lt => self.lt_text(&order, &l, &r),
+                    BinaryOp::Gt => self.lt_text(&order, &r, &l),
+                    BinaryOp::Le => format!("!({})", self.lt_text(&order, &r, &l)),
+                    _ => format!("!({})", self.lt_text(&order, &l, &r)),
+                };
+                format!("run {{ val {l} = {a}; val {r} = {b}; {test} }}")
             }
             ExprKind::Unary(op, inner) => {
                 let inner = self.expr(inner);
@@ -3521,6 +3923,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::InOut(_) if let Some(b) = self.inout_boxes.get(&e.id) => b.clone(),
             ExprKind::Closure(c) => self.closure(c),
+            ExprKind::If(i) if matches!(i.cond, Cond::List(_) | Cond::Case(..)) => self.if_chain_value(i),
             ExprKind::If(i) if matches!(i.cond, Cond::Let(..)) => self.if_let_value(i),
             ExprKind::If(i) => {
                 let (cond, _) = self.cond(&i.cond, 0);
@@ -3681,7 +4084,22 @@ impl<'a> Emitter<'a> {
         }
         match &call.callee.kind {
             ExprKind::Name(n) => {
-                let n = n.as_str();
+                // `stride(from: 0, through: 9)`: the overload the checker picked by its labels.
+                let overload = match self.file.checked.names.get(&call.callee.id) {
+                    Some(bloom_lang::backend::NameRes::Local(l))
+                        if self.decls.overloaded.contains(n.as_str()) =>
+                    {
+                        self.file
+                            .checked
+                            .locals
+                            .get(*l)
+                            .map(|l| l.name.clone())
+                            .filter(|r| r.contains(bloom_lang::backend::OVERLOAD) && !r.contains("$$"))
+                            .map(|r| r.replace('$', "_"))
+                    }
+                    _ => None,
+                };
+                let n = overload.as_deref().unwrap_or(n.as_str());
                 // `Binding(get: v, set: f)`: a value and its setter.
                 // `Task { … }` in a handler: launched on the view's scope.
                 if n == "Task"
@@ -3828,10 +4246,16 @@ impl<'a> Emitter<'a> {
                         // core12's natural order (no comparator, over Int, Float, String or
                         // Date): `min`/`max` are `T?`, `sorted` Kotlin's own.
                         (Recv::List, "min" | "max") if self.file.checked.natural_orders.contains(&_e.id) => {
-                            return format!("{b}.{name}OrNull()");
+                            return match self.comparator(_e) {
+                                Some(c) => format!("{b}.{name}WithOrNull({c})"),
+                                None => format!("{b}.{name}OrNull()"),
+                            };
                         }
                         (Recv::List, "sorted") if self.file.checked.natural_orders.contains(&_e.id) => {
-                            return format!("{b}.sorted()");
+                            return match self.comparator(_e) {
+                                Some(c) => format!("{b}.sortedWith({c})"),
+                                None => format!("{b}.sorted()"),
+                            };
                         }
                         _ => {}
                     }
@@ -3920,7 +4344,7 @@ fn mentions(text: &str, name: &str) -> bool {
 fn is_void(t: &TypeExpr) -> bool {
     match &t.kind {
         TypeKind::Named { name, .. } => matches!(name.name.as_str(), "Void" | "Unit"),
-        TypeKind::Tuple(items) => items.is_empty(),
+        TypeKind::Tuple(items, _) => items.is_empty(),
         _ => false,
     }
 }
@@ -3931,7 +4355,7 @@ fn is_void(t: &TypeExpr) -> bool {
 fn coder(t: &TypeExpr, decode: bool) -> Option<String> {
     let (member, list) = if decode { ("decode", "decoder") } else { ("encode", "encoder") };
     Some(match &t.kind {
-        TypeKind::Named { name, args } if args.is_empty() => {
+        TypeKind::Named { name, args, .. } if args.is_empty() => {
             let owner = match name.name.as_str() {
                 "Float" => "Double",
                 other => other,

@@ -136,6 +136,10 @@ pub struct Decls {
     pub structs: BTreeMap<String, Vec<ParamInfo>>,
     pub enums: BTreeMap<String, EnumInfo>,
     pub funcs: BTreeMap<String, Vec<ParamInfo>>,
+    /// Free functions overloaded by their labels (Swift's, `stride(from:to:)` beside
+    /// `stride(from:through:)`): each is declared and called by its overload's Kotlin name
+    /// ([`overload_kotlin`]), its parameters in `funcs` under that name.
+    pub overloaded: BTreeSet<String>,
     /// `(type, method)`: an extension's or a type's methods.
     pub methods: BTreeMap<(String, String), Vec<ParamInfo>>,
     /// `(type, property)`: computed properties of extensions.
@@ -173,6 +177,23 @@ pub struct Decls {
 /// Derived code's spans (`codable.rs`'s `SYNTHETIC`): at or past `0xF000_0000`.
 pub fn is_synthetic(span: Span) -> bool {
     span.start >= 0xF000_0000
+}
+
+/// A function's argument labels as the checker tells its overloads apart (`extensions::overloads`):
+/// each parameter's label, or its name, after a receiver `self`.
+pub fn fn_labels(f: &FnDecl) -> Vec<String> {
+    f.params
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| !(*i == 0 && p.name.name == "self"))
+        .map(|(_, p)| p.label.as_ref().map_or(p.name.name.clone(), |l| l.name.clone()))
+        .collect()
+}
+
+/// An overload's Kotlin name: the checker's lowered one (`stride$0$from$through$by`) with each
+/// `$` an `_` (`stride_0_from_through_by`). Kotlin's own overloading is by types, not labels.
+pub fn overload_kotlin(base: &str, labels: &[String]) -> String {
+    bloom_lang::backend::overload_name(base, labels.iter().map(String::as_str)).replace('$', "_")
 }
 
 /// A lowered static member's Kotlin name: `Post$$decode` is `Post__decode`.
@@ -324,10 +345,18 @@ impl Decls {
                         .insert(p.name.name.clone(), p.inherits.iter().filter_map(type_name).collect());
                 }
                 ItemKind::Fn(f) => {
-                    self.funcs.insert(
-                        f.name.name.clone(),
-                        f.params.iter().map(|p| param_info(p, f.func)).collect(),
-                    );
+                    let params: Vec<ParamInfo> = f.params.iter().map(|p| param_info(p, f.func)).collect();
+                    // Two functions of one name with different labels: each by its overload's name.
+                    let labels = fn_labels(f);
+                    let overloaded = all.iter().any(|other| {
+                        matches!(&other.kind, ItemKind::Fn(g) if g.name.name == f.name.name && fn_labels(g) != labels)
+                    });
+                    if overloaded {
+                        self.overloaded.insert(f.name.name.clone());
+                        self.funcs.insert(overload_kotlin(&f.name.name, &labels), params);
+                    } else {
+                        self.funcs.insert(f.name.name.clone(), params);
+                    }
                 }
                 ItemKind::Const(c)
                     if matches!(&c.value.kind, ExprKind::Call(call)

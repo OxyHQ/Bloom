@@ -41,11 +41,20 @@ private fun pluralRules(locale: String): android.icu.text.PluralRules =
 
 private val placeholder = Regex("""\{(\w+)\}""")
 
-/** The string for `key`, its `{name}`s replaced; the key itself when no catalog has it. */
-internal fun localize(key: String, args: Map<String, String>, count: Double?, locale: String?): String {
+/**
+ * The string for `key`, its `{name}`s replaced; when no catalog has it, `defaultValue` (Swift's
+ * `String(localized:defaultValue:)`), else the key itself.
+ */
+internal fun localize(
+  key: String,
+  args: Map<String, String>,
+  count: Double?,
+  locale: String?,
+  defaultValue: String? = null,
+): String {
   val inLocale = locale ?: preferredLocale()
   val text = when (val found = lookup(key, inLocale)) {
-    null -> key
+    null -> defaultValue ?: key
     is String -> found
     is Map<*, *> -> {
       // A count of exactly 0 takes a `zero` form where the catalog has one, in every language.
