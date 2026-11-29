@@ -410,6 +410,9 @@ impl Builder<'_> {
                 StmtKind::Var(v) => {
                     full.insert(v.name.span, stmt.span);
                 }
+                StmtKind::Deferred(d) => {
+                    full.insert(d.name.span, stmt.span);
+                }
                 _ => {}
             },
             Node::Expr(expr) => match &expr.kind {

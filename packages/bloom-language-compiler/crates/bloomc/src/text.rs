@@ -28,6 +28,15 @@ pub fn offset(text: &str, line: u32, column: u32) -> u32 {
     text.len() as u32
 }
 
+/// Whether `text` holds `word` as a whole identifier (a quick test before a file is analysed).
+pub fn has_word(text: &str, word: &str) -> bool {
+    let is_word = |c: char| c.is_alphanumeric() || c == '_' || c == '$';
+    text.match_indices(word).any(|(i, _)| {
+        text[..i].chars().next_back().is_none_or(|c| !is_word(c))
+            && text[i + word.len()..].chars().next().is_none_or(|c| !is_word(c))
+    })
+}
+
 /// The identifier (letters, digits, `_`, `$`) around `offset`: the one that
 /// starts at, contains or ends at it (empty between two non-word characters).
 pub fn word_at(text: &str, offset: u32) -> (u32, u32) {

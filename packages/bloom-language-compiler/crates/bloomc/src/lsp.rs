@@ -6,7 +6,9 @@
 //! change is forgotten and republishes every open document. Hover shows a
 //! definition's or an expression's type; go-to-definition reaches Bloom
 //! definitions in this and other `.bloom` files and a TS import's declaration;
-//! references are this file's; completion is `complete`'s; formatting is
+//! references and rename are this file's, and an exported item's (or another
+//! `.bloom` file's) reach every `.bloom` file of its package that names it;
+//! completion is `complete`'s; formatting is
 //! `bloomc fmt`. Positions are LSP's: 0-based lines and UTF-16 columns. A
 //! document's TS imports resolve from the nearest directory above it with a
 //! `tsconfig.json` (the workspace root otherwise).
@@ -263,6 +265,18 @@ impl Server {
 
     fn references(&mut self, uri: &str, position: &Value, declaration: bool) -> Value {
         let Some(offset) = self.offset(uri, position) else { return Value::Null };
+        // An exported item's, or another file's: every file of the project that names it.
+        if let Some(files) = self.across_files(uri, offset) {
+            let mut out = Vec::new();
+            for (file_uri, text, spans, declared) in files {
+                for span in spans {
+                    if declaration || Some(span) != declared {
+                        out.push(location(&file_uri, &text, span));
+                    }
+                }
+            }
+            return Value::Array(out);
+        }
         let Some((text, analysis)) = self.analysed(uri) else { return Value::Null };
         let Some(def) = analysis.definition_at(offset) else { return Value::Array(Vec::new()) };
         let own = analysis.definitions[def].span;
@@ -313,9 +327,9 @@ impl Server {
         ])
     }
 
-    /// Renames the name at `position` and each reference to it, in this file: a local, a parameter,
-    /// or an item it does not export (another file's references to an exported one are not read
-    /// here, so it is refused rather than half renamed).
+    /// Renames the name at `position` and each reference to it: a local, a parameter or an item
+    /// in this file, and an exported item (or one another `.bloom` file declares) in every file of
+    /// the project that names it.
     fn rename(&mut self, uri: &str, position: &Value, new_name: &str) -> Result<Value, String> {
         let valid = new_name.starts_with(|c: char| c.is_alphabetic() || c == '_')
             && new_name.chars().all(|c| c.is_alphanumeric() || c == '_');
@@ -323,20 +337,28 @@ impl Server {
             return Err(format!("`{new_name}` is not a name"));
         }
         let Some(offset) = self.offset(uri, position) else { return Err("no document".into()) };
+        if let Some(files) = self.across_files(uri, offset) {
+            let changes: Vec<(String, Value)> = files
+                .into_iter()
+                .filter(|(_, _, spans, _)| !spans.is_empty())
+                .map(|(file_uri, text, spans, _)| {
+                    let edits = spans
+                        .into_iter()
+                        .map(|span| object([("range", range(&text, span)), ("newText", new_name.into())]))
+                        .collect();
+                    (file_uri, Value::Array(edits))
+                })
+                .collect();
+            if changes.is_empty() {
+                return Err("nothing to rename here".into());
+            }
+            return Ok(object([("changes", Value::Object(changes.into_iter().collect()))]));
+        }
         let Some((text, analysis)) = self.analysed(uri) else { return Err("no analysis".into()) };
         let Some(def) = analysis.definition_at(offset) else { return Err("nothing to rename here".into()) };
         let d = &analysis.definitions[def];
         if d.origin != DefinitionOrigin::Local || d.kind == DefinitionKind::Import || d.span.end == 0 {
-            return Err(format!("`{}` is declared in another file: rename it there", d.name));
-        }
-        // An exported item: other files name it.
-        let declared = &text[d.full_span.start as usize..d.span.start.max(d.full_span.start) as usize];
-        let exported = declared.split(|c: char| !c.is_alphanumeric()).any(|w| w == "public" || w == "pub");
-        if d.kind == DefinitionKind::Item && exported {
-            return Err(format!(
-                "`{}` is exported: other files name it, so it is not renamed from here yet",
-                d.name
-            ));
+            return Err(format!("`{}` is declared outside the project's `.bloom` files", d.name));
         }
         let edits: Vec<Value> = analysis
             .references_to(def)
@@ -344,6 +366,92 @@ impl Server {
             .map(|span| object([("range", range(text, span)), ("newText", new_name.into())]))
             .collect();
         Ok(object([("changes", object([(uri, Value::Array(edits))]))]))
+    }
+
+    /// The name at `offset` when other files may name it (an item this file exports, or one
+    /// another `.bloom` file declares): each `.bloom` file of the project that names it, with its
+    /// uri, its text, the spans that refer to it, and the declaration's span when it is there.
+    /// `None` for a name only this file sees.
+    #[allow(clippy::type_complexity)]
+    fn across_files(
+        &mut self,
+        uri: &str,
+        offset: u32,
+    ) -> Option<Vec<(String, String, Vec<Span>, Option<Span>)>> {
+        let here = crate::files::normalize(Path::new(&path_of(uri)));
+        let (text, analysis) = self.analysed(uri)?;
+        let def = analysis.definition_at(offset)?;
+        let d = &analysis.definitions[def];
+        let name = d.name.clone();
+        let declaring = match &d.origin {
+            DefinitionOrigin::Bloom(path) => crate::files::normalize(path),
+            DefinitionOrigin::Local if d.kind == DefinitionKind::Item && d.span.end > 0 => {
+                let declared =
+                    &text[d.full_span.start as usize..d.span.start.max(d.full_span.start) as usize];
+                let exported = declared
+                    .split(|c: char| !c.is_alphanumeric())
+                    .any(|w| matches!(w, "public" | "pub" | "internal" | "package"));
+                // A file of a directory module: its siblings see its items unexported too.
+                if !exported && !in_package(&here) {
+                    return None;
+                }
+                here.clone()
+            }
+            _ => return None,
+        };
+        let mut out = Vec::new();
+        for path in project_files(&declaring, self.root.as_deref()) {
+            let file_uri = uri_of(&path);
+            let source = match self.documents.get(&file_uri) {
+                Some(document) => document.text.clone(),
+                None => match std::fs::read_to_string(&path) {
+                    Ok(source) => source,
+                    Err(_) => continue,
+                },
+            };
+            if !text::has_word(&source, &name) {
+                continue;
+            }
+            let analysis = match self.documents.contains_key(&file_uri) {
+                true => match self.analysed(&file_uri) {
+                    Some((_, analysis)) => analysis.clone(),
+                    None => continue,
+                },
+                false => bloom_lang::analyze(&source, &path.to_string_lossy(), &self.options(&file_uri)),
+            };
+            let own = path == declaring;
+            let mut spans = Vec::new();
+            let mut declared = None;
+            for (index, d) in analysis.definitions.iter().enumerate() {
+                if d.name != name {
+                    continue;
+                }
+                let ours = match &d.origin {
+                    DefinitionOrigin::Bloom(origin) => crate::files::normalize(origin) == declaring,
+                    DefinitionOrigin::Local => own && d.kind == DefinitionKind::Item,
+                    DefinitionOrigin::Ts(..) => false,
+                };
+                if !ours {
+                    continue;
+                }
+                if own && d.origin == DefinitionOrigin::Local {
+                    declared = Some(d.span);
+                }
+                // A reference written as the name (an import renamed with `as` is not this name).
+                spans.extend(
+                    analysis
+                        .references_to(index)
+                        .into_iter()
+                        .filter(|s| source.get(s.start as usize..s.end as usize) == Some(name.as_str())),
+                );
+            }
+            spans.sort_by_key(|s| s.start);
+            spans.dedup();
+            if !spans.is_empty() {
+                out.push((file_uri, source, spans, declared));
+            }
+        }
+        Some(out)
     }
 
     fn completion(&mut self, uri: &str, position: &Value) -> Value {
@@ -512,6 +620,50 @@ fn in_ts_file(path: &Path, name: &str) -> Option<Value> {
         .min();
     let span = declared.map_or(Span::new(0, 0), |at| Span::new(at as u32, (at + name.len()) as u32));
     Some(location(&uri_of(path), &source, span))
+}
+
+/// Whether `path` is a file of a 2.0 package (a `Package.bloom` above it): a directory module's
+/// files see one another's items.
+fn in_package(path: &Path) -> bool {
+    path.ancestors().skip(1).any(|dir| dir.join("Package.bloom").is_file())
+}
+
+/// The `.bloom` files that may name an item of `declaring`: its package's (the directory with
+/// `Package.bloom`) or its workspace's, all the way down, else its own directory's alone; never
+/// `node_modules`, a hidden directory (the standard library's `.bloom/`) or a build's output.
+fn project_files(declaring: &Path, workspace: Option<&Path>) -> Vec<PathBuf> {
+    let project = declaring
+        .ancestors()
+        .skip(1)
+        .find(|dir| dir.join("Package.bloom").is_file())
+        .map(Path::to_path_buf)
+        .or_else(|| workspace.filter(|w| declaring.starts_with(w)).map(Path::to_path_buf));
+    let deep = project.is_some();
+    let root = project.or_else(|| declaring.parent().map(Path::to_path_buf)).unwrap_or_default();
+    let mut out = Vec::new();
+    let mut stack = vec![root];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let file_name = entry.file_name();
+            let file_name = file_name.to_string_lossy();
+            if file_name.starts_with('.') || matches!(&*file_name, "node_modules" | "build" | "dist") {
+                continue;
+            }
+            match entry.file_type() {
+                Ok(t) if t.is_dir() => {
+                    if deep {
+                        stack.push(path);
+                    }
+                }
+                Ok(_) if file_name.ends_with(".bloom") => out.push(crate::files::normalize(&path)),
+                _ => {}
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 fn location(uri: &str, text: &str, span: Span) -> Value {
@@ -793,21 +945,83 @@ mod tests {
     }
 
     #[test]
-    fn refuses_to_rename_an_exported_item_or_into_no_name() {
+    fn refuses_to_rename_into_no_name() {
         let uri = "file:///tmp/bloomc-lsp-rename-refused.bloom";
-        // `pub view Panel` is exported: another file's references are not read here.
-        let (text, line, column) = cursor(&PANEL.replace("pub view Panel", "pub view Pa|nel"));
-        let (_, draft_line, draft_column) = cursor(&PANEL.replace("draft = Draft()", "draft = Dr|aft()"));
-        let out = replies(&[
-            open(uri, &text),
-            rename(1, uri, line, column, "Screen"),
-            rename(2, uri, draft_line, draft_column, "two words"),
-        ]);
-        for (id, said) in [(1.0, "exported"), (2.0, "is not a name")] {
-            let reply = out.iter().find(|m| m.get("id") == &Value::Number(id)).expect("a reply");
-            let message = reply.get("error").get("message").as_str().unwrap_or("").to_string();
-            assert!(message.contains(said), "{message}");
+        let (text, draft_line, draft_column) = cursor(&PANEL.replace("draft = Draft()", "draft = Dr|aft()"));
+        let out = replies(&[open(uri, &text), rename(1, uri, draft_line, draft_column, "two words")]);
+        let reply = out.iter().find(|m| m.get("id") == &Value::Number(1.0)).expect("a reply");
+        let message = reply.get("error").get("message").as_str().unwrap_or("").to_string();
+        assert!(message.contains("is not a name"), "{message}");
+    }
+
+    #[test]
+    fn renames_and_finds_an_exported_item_across_the_package() {
+        let dir = std::env::temp_dir().join(format!("bloomc-lsp-package-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        for module in ["App", "Kit"] {
+            std::fs::create_dir_all(dir.join("Sources").join(module)).unwrap();
         }
+        std::fs::write(
+            dir.join("Package.bloom"),
+            "let package = Package(\n  name: \"Demo\",\n  targets: [\n    .app(\"App\", dependencies: [\"Kit\"]),\n    .module(\"Kit\"),\n  ]\n)\n",
+        )
+        .unwrap();
+        let shapes = "public struct Square {\n  public let side: Double\n}\n\npublic func unit() -> Square { Square(side: 1) }\n";
+        std::fs::write(dir.join("Sources/Kit/Shapes.bloom"), shapes).unwrap();
+        // A file of the same module sees `Square` unimported; one of another module imports it.
+        std::fs::write(
+            dir.join("Sources/Kit/Sides.bloom"),
+            "public func side(_ s: Square) -> Double { s.side }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("Sources/App/Use.bloom"),
+            "import Kit\n\npublic func area() -> Double {\n  let s: Square = unit()\n  return s.side * side(s)\n}\n",
+        )
+        .unwrap();
+        let shapes_uri = uri_of(&dir.join("Sources/Kit/Shapes.bloom"));
+        let (text, line, column) = cursor(&shapes.replacen("struct Square", "struct Squ|are", 1));
+        let out = replies(&[
+            open(&shapes_uri, &text),
+            request(1, "textDocument/references", &shapes_uri, line, column),
+            rename(2, &shapes_uri, line, column, "Tile"),
+        ]);
+        let files = |value: &Value| -> Vec<String> {
+            let mut uris: Vec<String> =
+                value.as_array().iter().filter_map(|l| l.get("uri").as_str().map(str::to_string)).collect();
+            uris.sort();
+            uris.dedup();
+            uris
+        };
+        let mut expected: Vec<String> =
+            ["Sources/App/Use.bloom", "Sources/Kit/Shapes.bloom", "Sources/Kit/Sides.bloom"]
+                .iter()
+                .map(|p| uri_of(&dir.join(p)))
+                .collect();
+        expected.sort();
+        assert_eq!(files(&result(&out, 1)), expected, "{:?}", result(&out, 1));
+        let changes = result(&out, 2).get("changes").clone();
+        for uri in &expected {
+            let edits = changes.get(uri).as_array().to_vec();
+            assert!(!edits.is_empty(), "{uri}: {changes:?}");
+            assert!(edits.iter().all(|e| e.get("newText").as_str() == Some("Tile")));
+        }
+        // `struct Square`, `-> Square` and `Square(side: 1)` in its own file.
+        assert_eq!(changes.get(&shapes_uri).as_array().len(), 3, "{changes:?}");
+        // A function, renamed from a call in another module: its declaration too.
+        let use_uri = uri_of(&dir.join("Sources/App/Use.bloom"));
+        let source = std::fs::read_to_string(dir.join("Sources/App/Use.bloom")).unwrap();
+        let (text, line, column) = cursor(&source.replacen("= unit()", "= un|it()", 1));
+        let out = replies(&[open(&use_uri, &text), rename(1, &use_uri, line, column, "single")]);
+        let changes = result(&out, 1).get("changes").clone();
+        assert_eq!(changes.get(&use_uri).as_array().len(), 1, "{changes:?}");
+        let declared = changes.get(&shapes_uri).as_array().to_vec();
+        assert_eq!(declared.len(), 1, "{changes:?}");
+        assert_eq!(
+            declared[0].get("range").get("start"),
+            &json::parse(r#"{"line":4,"character":12}"#).unwrap()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
