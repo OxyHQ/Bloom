@@ -1,0 +1,60 @@
+// A keyed match (`prefs[key]`, `{ [key]: value }`) only where each arm's value is the same as
+// written (Devin on #1019): an arm packed into an existential, or a key read through a computed
+// property, keeps its own lowering.
+protocol Titled {
+  var title: String { get }
+}
+
+struct Post: Titled {
+  let title: String
+}
+
+struct Shelf {
+  var featured: any Titled
+  var latest: any Titled
+}
+
+enum Slot {
+  case featured
+  case latest
+}
+
+// `featured: post` packs a `Post` into an `any Titled`: each arm packs its own.
+func put(_ slot: Slot, _ post: Post) -> Partial<Shelf> {
+  switch slot {
+  case .featured: Shelf.patch(featured: post)
+  case .latest: Shelf.patch(latest: post)
+  }
+}
+
+struct Prefs {
+  var likes = true
+  var boosts = true
+}
+
+enum Key {
+  case likes
+  case boosts
+}
+
+final class Model {
+  var prefs = Prefs()
+  // A computed key that replaces `prefs` as it is read: read in the order written.
+  var key: Key {
+    prefs = Prefs(likes: false, boosts: false)
+    return .likes
+  }
+}
+
+func isOn(_ model: Model) -> Bool {
+  switch model.key {
+  case .likes: model.prefs.likes
+  case .boosts: model.prefs.boosts
+  }
+}
+
+public func run() -> Bool {
+  let shelf = Shelf(featured: Post(title: "a"), latest: Post(title: "b"))
+  _ = put(.featured, Post(title: "c"))
+  return isOn(Model()) && shelf.featured.title == "a"
+}

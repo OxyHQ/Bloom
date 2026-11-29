@@ -148,7 +148,9 @@ pub fn check(source: &str, filename: &str, options: &Options) -> Checked {
 /// those change: a body, a comment or a private item changes none.
 pub fn interface(source: &str, filename: &str, options: &Options) -> String {
     ts::next_epoch();
-    let (mut file, _, _) = parser::parse(source);
+    // Lowered as for a build (overloads mangled, `describe$0$count`, extensions and
+    // compositions), so an overload added beside a declaration changes its importers' lines.
+    let (mut file, _, _) = lowered(source);
     let resolution = modules::prepare(&mut file, source, filename, options);
     let module_options = for_module(&resolution, options);
     let options = module_options.as_ref().unwrap_or(options);

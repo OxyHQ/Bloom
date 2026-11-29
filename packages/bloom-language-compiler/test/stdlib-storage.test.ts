@@ -135,6 +135,20 @@ test('secure: any name and key reach the keystore, and a removed secret is gone 
   );
 });
 
+test('secure: a secret removed and set again at once keeps the new value (Devin on #1016)', async () => {
+  const store = keystore();
+  const secure = secureStorage(store);
+  secure.set('session', 'access', 'old-token');
+  secure.set('session', 'access', undefined);
+  secure.set('session', 'access', 'new-token');
+  expect(secure.get('session', 'access')).toBe('new-token');
+  // The pending delete lands, then the new value is written again.
+  await Promise.all(store.pending);
+  await new Promise((r) => setTimeout(r, 0));
+  expect(secure.get('session', 'access')).toBe('new-token');
+  expect(secureStorage(store).get('session', 'access')).toBe('new-token');
+});
+
 test('file: a path with slashes is one file of the store', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'bloom-file-store-'));
   try {
