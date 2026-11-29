@@ -473,6 +473,7 @@ impl Lexer<'_> {
                                     format!("unexpected character `{ch}`"),
                                 )
                                 .label("not part of Bloom's syntax")
+                                .help("remove the character, or put it inside a string")
                                 .spec("2-lexical-structure"),
                             );
                         }

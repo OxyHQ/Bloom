@@ -4387,6 +4387,7 @@ impl<'o> Checker<'o> {
                                     ),
                                 )
                                 .label("no value")
+                                .help("return a value of the function's type, or declare it `-> Void`")
                                 .spec("5-values-functions-and-closures"),
                             );
                         }
@@ -7596,6 +7597,7 @@ impl<'o> Checker<'o> {
                     )
                     .label("its result is not there yet")
                     .fix(Span::new(expr.span.start, expr.span.start), "await ")
+                    .help("read it as `await name`")
                     .spec("8-effects-tasks-and-concurrency"),
                 );
             }
@@ -7882,6 +7884,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("may be `none`")
                         .fix(Span::new(field.span.start - 1, field.span.start), "?.")
+                        .help("write `?.` to read it when it is there, or unwrap it first (`if let x = …`)")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -7896,6 +7899,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("never `none`")
                         .fix(Span::new(field.span.start - 2, field.span.start), ".")
+                        .help("write `.`: the value is always there")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -9338,6 +9342,7 @@ impl<'o> Checker<'o> {
                     ),
                 )
                 .label("not a key")
+                .help("read an object by a `String` key, an array by an `Int` index")
                 .spec("12-standard-library-surface-draft"),
             ),
         }
@@ -9790,6 +9795,7 @@ impl<'o> Checker<'o> {
                             ),
                         )
                         .label("not a tuple of that many items")
+                        .help("take the tuple apart with as many names as it has items")
                         .spec("5-values-functions-and-closures"),
                     );
                     None

@@ -1655,6 +1655,7 @@ impl Checker<'_> {
                         )
                         .label("written back when the call returns")
                         .fix(Span::new(arg.value.span.start, arg.value.span.start), "&")
+                        .help("pass a `var`'s place with `&`: `f(&count)`")
                         .spec("5-values-functions-and-closures"),
                     );
                 }

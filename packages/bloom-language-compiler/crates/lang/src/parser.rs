@@ -313,6 +313,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         self.error(
             Diagnostic::error("B0101", span, "label every element of this tuple, or none")
                 .label(format!("{} of {items} elements are labelled", labels.len()))
+                .help("label every element (`(min: a, max: b)`) or none (`(a, b)`)")
                 .spec("41-the-types"),
         );
         Vec::new()
@@ -358,6 +359,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             Diagnostic::error("B0104", span, format!("expected `{}`, found {found}", close.text()))
                 .label(format!("expected `{}` here", close.text()))
                 .with_label(open_span, format!("to close this `{open}`"))
+                .help("close it where it ends")
                 .spec("3-grammar-ebnf"),
         );
         false
@@ -981,6 +983,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 TypeMemberKind::Let(l) => self.error(
                     Diagnostic::error("B0106", l.span, "a struct's stored properties are named")
                         .label("a destructuring `let` is a view's, computed each render")
+                        .help("name the stored property: `let x: T`")
                         .spec("44-structs"),
                 ),
             }
@@ -1066,6 +1069,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.error(
                     Diagnostic::error("B0106", span, format!("expected a member, found {found}"))
                         .label("a type holds `let`/`var` properties, `var body`, `func`s and `init`")
+                        .help("declare a `let`/`var` property, a `func`, an `init` or `var body`")
                         .spec("44-structs"),
                 );
                 return None;
@@ -1174,6 +1178,7 @@ impl<'s, 'i> Parser<'s, 'i> {
             self.error(
                 Diagnostic::error("B0101", span, "a computed property with a `set` has a `get`")
                     .label("expected `get { … }`")
+                    .help("write its `get { … }` beside the `set { … }`")
                     .spec("44-structs"),
             );
             Block { stmts: Vec::new(), span }
@@ -1435,6 +1440,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                                 "`==` takes two views: `(a: Self, b: Self)`",
                             )
                             .label("wrong number of parameters")
+                            .help("write `static func == (a: Self, b: Self) -> Bool`")
                             .spec("73-reactivity-compile-time"),
                         ),
                     }
@@ -1734,6 +1740,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                         TypeMemberKind::Let(l) => self.error(
                             Diagnostic::error("B0106", l.span, "an extension's properties are named")
                                 .label("a destructuring `let` is a view's")
+                                .help("name the property: `var x: T { … }`")
                                 .spec("44-structs"),
                         ),
                         _ => {}
@@ -1796,6 +1803,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                                 format!("stored property `{}` needs a type", name.name),
                             )
                             .label("expected `:` and a type, or `= value`")
+                            .help("write its type: `let x: String`")
                             .spec("44-structs"),
                         );
                     }
@@ -1881,6 +1889,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                                 format!("expected a requirement, found {found}"),
                             )
                             .label("a protocol holds `var x: T { get }` and `func` signatures")
+                            .help("declare `var x: T { get }`, a `func` signature or an `associatedtype`")
                             .spec("48-protocols"),
                         );
                         self.recover_line();
@@ -2332,6 +2341,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             self.error(
                                 Diagnostic::error("B0106", keyword, "a view has one `body`")
                                     .label("a second body")
+                                    .help("keep one `body`, and move the rest into it or into a view of its own")
                                     .spec("71-a-view"),
                             );
                         }
@@ -2487,6 +2497,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.error(
                     Diagnostic::error("B0106", span, format!("expected a member or `body`, found {found}"))
                         .label("a view holds `@state`, `let` and `fn` members, then `body { … }`")
+                        .help("declare a member, or the view's `body`")
                         .spec("71-a-view"),
                 );
                 None
