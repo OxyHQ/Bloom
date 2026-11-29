@@ -25,6 +25,11 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,37 +101,124 @@ fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
 /** A border's edge: every side, or one. */
 enum class BorderEdge { all, top, bottom, leading, trailing, left, right }
 
+/** The corners `.corner(_, side)` rounds: every one, a side's two, or one. */
+enum class CornerSide {
+  all, top, bottom, leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing,
+  left, right, topLeft, topRight, bottomLeft, bottomRight,
+}
+
+/** The corners a side rounds, on the screen: top-left, top-right, bottom-right, bottom-left. */
+private fun CornerSide.rounds(rtl: Boolean): BooleanArray {
+  val start = if (rtl) 1 else 0
+  val end = 1 - start
+  val r = BooleanArray(4)
+  fun top(i: Int) { r[i] = true }
+  fun bottom(i: Int) { r[3 - i] = true }
+  when (this) {
+    CornerSide.all -> r.fill(true)
+    CornerSide.top -> { top(0); top(1) }
+    CornerSide.bottom -> { bottom(0); bottom(1) }
+    CornerSide.leading -> { top(start); bottom(start) }
+    CornerSide.trailing -> { top(end); bottom(end) }
+    CornerSide.topLeading -> top(start)
+    CornerSide.topTrailing -> top(end)
+    CornerSide.bottomLeading -> bottom(start)
+    CornerSide.bottomTrailing -> bottom(end)
+    CornerSide.left -> { top(0); bottom(0) }
+    CornerSide.right -> { top(1); bottom(1) }
+    CornerSide.topLeft -> top(0)
+    CornerSide.topRight -> top(1)
+    CornerSide.bottomLeft -> bottom(0)
+    CornerSide.bottomRight -> bottom(1)
+  }
+  return r
+}
+
+/** The shape of a box rounded `radius` at `side`'s corners. */
+fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (side) {
+  CornerSide.all -> RoundedCornerShape(radius)
+  CornerSide.top -> RoundedCornerShape(topStart = radius, topEnd = radius)
+  CornerSide.bottom -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+  CornerSide.leading -> RoundedCornerShape(topStart = radius, bottomStart = radius)
+  CornerSide.trailing -> RoundedCornerShape(topEnd = radius, bottomEnd = radius)
+  CornerSide.topLeading -> RoundedCornerShape(topStart = radius)
+  CornerSide.topTrailing -> RoundedCornerShape(topEnd = radius)
+  CornerSide.bottomLeading -> RoundedCornerShape(bottomStart = radius)
+  CornerSide.bottomTrailing -> RoundedCornerShape(bottomEnd = radius)
+  CornerSide.left -> AbsoluteRoundedCornerShape(topLeft = radius, bottomLeft = radius)
+  CornerSide.right -> AbsoluteRoundedCornerShape(topRight = radius, bottomRight = radius)
+  CornerSide.topLeft -> AbsoluteRoundedCornerShape(topLeft = radius)
+  CornerSide.topRight -> AbsoluteRoundedCornerShape(topRight = radius)
+  CornerSide.bottomLeft -> AbsoluteRoundedCornerShape(bottomLeft = radius)
+  CornerSide.bottomRight -> AbsoluteRoundedCornerShape(bottomRight = radius)
+}
+
 /**
- * `.border(color, width, edge)`: on every side, rounded as the view's `.corner` (`corner`, which
- * the emitter passes when the view has one), or a line along one side, drawn behind the content.
+ * `.border(color, width, edge)`: on every side, rounded as the view's `.corner` (`corner` and
+ * `cornerSide`, which the emitter passes when the view has one), or a line along one side, drawn
+ * behind the content. A line along one side stops short of a rounded corner at its ends, and a
+ * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
+ * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
+ * `borderBottomLeftRadius`.
  */
-fun Modifier.bloomBorder(color: Color, width: Dp = Dp.Hairline, edge: BorderEdge = BorderEdge.all, corner: Dp = 0.dp): Modifier {
-  if (edge == BorderEdge.all) return border(width, color, RoundedCornerShape(corner))
+fun Modifier.bloomBorder(
+  color: Color,
+  width: Dp = Dp.Hairline,
+  edge: BorderEdge = BorderEdge.all,
+  corner: Dp = 0.dp,
+  cornerSide: CornerSide = CornerSide.all,
+): Modifier {
+  if (edge == BorderEdge.all) return border(width, color, cornerShape(corner, cornerSide))
   return drawBehind {
     val stroke = if (width == Dp.Hairline) 1f else width.toPx()
     val half = stroke / 2
-    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-    when (edge) {
-      BorderEdge.top -> drawLine(color, Offset(0f, half), Offset(size.width, half), stroke)
-      BorderEdge.bottom -> drawLine(color, Offset(0f, size.height - half), Offset(size.width, size.height - half), stroke)
-      BorderEdge.left -> drawLine(color, Offset(half, 0f), Offset(half, size.height), stroke)
-      BorderEdge.right -> drawLine(color, Offset(size.width - half, 0f), Offset(size.width - half, size.height), stroke)
-      BorderEdge.leading -> {
-        val x = if (rtl) size.width - half else half
-        drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val w = size.width
+    val h = size.height
+    // The corners rounded (top-left, top-right, bottom-right, bottom-left), each at most half the
+    // box's shorter side, as a shape's radius is.
+    val rounded = cornerSide.rounds(rtl)
+    val r = if (corner > 0.dp) minOf(corner.toPx(), w / 2, h / 2) else 0f
+    fun at(i: Int) = if (rounded[i]) r else 0f
+    // The quarter arc at corner i, on the stroke's centre line, inside the box.
+    fun arc(i: Int) {
+      val rad = at(i)
+      if (rad <= half) return
+      val d = 2 * (rad - half)
+      val (x, y) = when (i) {
+        0 -> half to half
+        1 -> (w - half - d) to half
+        2 -> (w - half - d) to (h - half - d)
+        else -> half to (h - half - d)
       }
-      BorderEdge.trailing -> {
-        val x = if (rtl) half else size.width - half
-        drawLine(color, Offset(x, 0f), Offset(x, size.height), stroke)
+      val start = floatArrayOf(180f, 270f, 0f, 90f)[i]
+      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke))
+    }
+    val physical = when (edge) {
+      BorderEdge.leading -> if (rtl) BorderEdge.right else BorderEdge.left
+      BorderEdge.trailing -> if (rtl) BorderEdge.left else BorderEdge.right
+      else -> edge
+    }
+    when (physical) {
+      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke)
+      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke)
+      BorderEdge.left -> {
+        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke)
+        arc(0); arc(3)
       }
-      BorderEdge.all -> Unit
+      BorderEdge.right -> {
+        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke)
+        arc(1); arc(2)
+      }
+      else -> Unit
     }
   }
 }
 
 fun Modifier.bloomBackground(color: Color): Modifier = background(color)
 
-fun Modifier.bloomCorner(radius: Dp): Modifier = clip(RoundedCornerShape(radius))
+/** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
+fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
 
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
