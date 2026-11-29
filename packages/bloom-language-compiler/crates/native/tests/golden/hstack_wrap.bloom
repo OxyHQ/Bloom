@@ -1,0 +1,14 @@
+// `.wrap()` on an HStack: its children flow onto as many lines as they need, the spacing between
+// them across and down (a profile's counts: "2.7K Following 985.4K Followers 39K Posts", then
+// "110 Boosts 23 Replies" under them), as React Native's `flexWrap` with a `gap`.
+
+public struct Counts: View {
+  let labels: [String]
+
+  var body: some View {
+    HStack(spacing: "10") {
+      for label in labels { Text(label) }
+    }
+    .wrap()
+  }
+}
