@@ -369,7 +369,24 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                         })
                     });
                 let declared = declared || closure;
-                if !declared {
+                // The whole body of a closure (`{ signal, onClosed in showMenu({ … }) }`, TS's arrow
+                // returning the promise of an `async throws` function of another module): the
+                // closure returns its value, `try await` making it the same promise to TS.
+                let head = source[..start].trim_end_matches([' ', '\t', '\n']);
+                let whole_body = !callee.is_empty()
+                    && text[callee.len()..].starts_with('(')
+                    && head.ends_with(" in")
+                    && head.rfind('{').is_some_and(|open| {
+                        let params = &head[open + 1..head.len() - " in".len()];
+                        params.split(',').all(|p| {
+                            let p = p.split(':').next().unwrap_or_default().trim();
+                            !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_')
+                        })
+                    })
+                    && source[end..].trim_start_matches([' ', '\t', '\n']).starts_with('}');
+                if whole_body && !declared {
+                    Some((start, start, "try await ".to_string()))
+                } else if !declared {
                     None
                 } else if source[..start].ends_with("await ") {
                     Some((start - "await ".len(), start - "await ".len(), "try ".to_string()))
