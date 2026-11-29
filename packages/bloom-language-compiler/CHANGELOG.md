@@ -1,5 +1,239 @@
 # Changelog
 
+## 1.11.0
+
+### Breaking
+
+- A range is no longer an `[Int]`: where an array is expected (`total(0..<n)`, `let xs: [Int] =
+  0..<n`), it is B0201, and the fix-it writes `Array(0..<n)`. `a..<b` where a `ClosedRange` is
+  expected is B0201 too. Sequence members (`(0..<n).map`, `.filter`, `.enumerated()`) and `for`
+  are unchanged.
+
+### Added
+
+- The Jest transformer runs `import(x)` under `babel-jest`: where Jest's CommonJS runtime cannot run
+  `import()`, a module's `import(x)` (a `.bloom` module's `lazy { import("./Screen") }`, or a TS
+  module's `React.lazy(() => import(…))`) becomes `Promise.resolve().then(() => require(x))`, as
+  Babel's CommonJS transform writes it, whatever the Babel preset leaves for its bundler
+  (`babel-preset-expo` leaves `import()` to Metro). `{ dynamicImport: false }` turns it off.
+- The language server finds and renames an exported item across files: references and rename of
+  a `public` item, a directory module's item, or one another `.bloom` file declares reach every
+  `.bloom` file of its package (or workspace) that names it, the declaration included. Before,
+  rename refused an exported item and references were the file's own. On Mention, a view named in
+  12 files: references 721 ms cold, rename 213 ms.
+- `bloom lsp` adds two features:
+  - **Rename** (`textDocument/rename`): renames a name and its references in the file. That covers a local, a parameter, or an item the file doesn't export. An exported item, or a name that isn't valid, is refused with a reason.
+  - **Signature help** (`textDocument/signatureHelp`): shows the parameters of the call around the cursor, with the active parameter. A function from this file shows its declaration's header, labels included; one from elsewhere shows its type.
+- Swift's associated types: `associatedtype Item`, `: Hashable` (its bound), `= Int` (its default).
+  - A conformer gives it with `typealias Item = String`, or its members show it, or the default applies.
+  - None given is B0231, and one that misses its bound is B0232.
+  - In `<C: Container>`, `C.Item` is a type parameter of its own (`C$Item` in TS). A call gives it from its `C`'s conformance, so `head(IntBag(…))` is an `Int?`.
+  - The witness's TS type carries it, as `Container$Witness<Self, Item>`.
+  - `any Container` is B0204, as in Swift before 5.7.
+  - tree-sitter, the formatter and the highlighters take `associatedtype`.
+- **AST:** `Requirement::AssociatedType`.
+- **IR:** `RequirementDef.assoc`, `types::assoc_param`, `Conformance.assoc`; a generic function's implicit `C.Item` parameters come after its own, with `(C, C.Item)` bounds named `Container.Item`.
+- **CheckResult:** `assoc_generics`.
+- `await a + b` reads both `async let`s, Swift's covering `await`. Before, each needed its own `await` (B0227). A throwing one still needs `try` (B0223).
+- Swift's `await` at an expression's start covers the operators to its right: `await one() + two() * 3` awaits both Bloom async calls, each where it is. Before, the second was B0201 (`async Int` where `Int` was expected). To the right of an operator, `await` covers its operand only. An `await` covering no async call is B0215. **CheckResult:** `implicit_awaits`, `covering_awaits`.
+- Swift's `if case`, `guard case` and `while case`: `if case let .ready(n) = load, n > 1 { … }` matches a value against a pattern, also as one clause of a condition list. A bare name binds the value whole, with no unwrap, unlike `let`.
+- `for case let .ready(n) in all` skips each element that does not match, and `for x in xs where x > 0` skips each element the condition rejects. In a view's builder, `for` still takes every element (B0106).
+- `bloom fmt` writes `case let`, as a `switch` does. tree-sitter gets a `case_condition`, and `for_statement` takes `case` and `where`. **AST:** `Cond::Case`, `ForStmt.case`, `ForStmt.filter`.
+- Swift's `catch Pattern` over an untyped `throws`: `catch ParseError.notANumber(let s)` matches
+  that case of a thrown `ParseError`, binding its payload.
+- Swift's `Character` surface. `for ch in s` walks a string's characters as grapheme clusters, the way `s.count` counts them. `s.first` and `s.last` are a `Character?`. `ch.isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase` and `isPunctuation` read a character. `String(x)` gives any value as text, as `"\(x)"` writes it. `Character` remains the standard library's `typealias Character = String`. **CheckResult:** `CallRes::Describe`.
+- An enum with payloads can be `Codable` (Swift 5.5's synthesis). A case is coded as an object named after it, holding its payloads by their labels: `{"circle": {"radius": 1}}`, with `_0`, `_1` for unlabelled payloads and `{"empty": {}}` for a case without one. An unknown case is a decoding error that names the cases.
+- A generic `Codable` enum is not supported yet.
+- The standard library gains `jsonCaseKey`.
+- Swift's collection API:
+  - `xs.reduce(into: initial) { acc, x in … }`: the closure changes `acc`, a copy of `initial`, in place.
+  - `xs.contains(where:)`: the built-in `contains(x)` no longer hides it.
+  - An array literal is a `Set` where a `Set<T>` is expected (`let s: Set<Int> = [1, 2]`).
+  - `Int.max` and `Int.min` are JS's safe-integer bounds.
+- **CheckResult:** `set_literals`, `ClosureInfo.returns_first`, `CallRes::Method` with `reduceInto`.
+- Swift's `Comparable`: `static func < (a: T, b: T) -> Bool` orders a type. `a < b` calls it, `>`, `<=` and `>=` are read through it, and `xs.sorted()`, `min()` and `max()` use it. An enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. tree-sitter reads `static func <`. **CheckResult:** `orderings` (`Ordering::Lt`, `Ordering::Cases`).
+- Swift's condition lists: `if let a = x, let b = a.y, b > 0 { … }`, in `if`, `else if`, `guard … else` and `while` (`while let item = queue.next(), item < 10 { … }`, tested at the top of each turn). Each clause holds in turn. Its bindings and narrowing are in scope for the clauses after it and for the block (for `guard`, after it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&` chain, with a temp set in place for a value read more than once. `bloom fmt`, tree-sitter (`condition` repeats), the spec's EBNF and the highlighters (no new tokens) read it. **AST:** `Cond::List`, and `WhileStmt.cond` is a `Cond`.
+- A struct's, an enum's and a class's type parameters can now be constrained, as in Swift: `struct Cache<K: Hashable, V>`, `final class Store<T: Equatable>`, `enum Change<T: Equatable>`, `struct Tagged<T> where T: Equatable`. Before, a struct's were B0106 and an enum's or class's did not parse. Each member, and each member of an extension of the type in its file, is constrained the same, and is passed its witnesses. A type written with arguments is checked against the constraints: `Cache<Point, Int>`, with `Point` not `Hashable`, is B0232. A constraint on a parameter the type does not declare is B0202. **AST:** `StructDecl.constraints`, `EnumDecl.constraints`, `ClassDecl.constraints`.
+- Swift's deferred initialization: `let label: String` (or `var n: Int`) with no value, assigned
+  later. A `let` is assigned exactly once on every path before it is read; a read before that, a
+  second assignment, or an assignment in a loop or a closure is B0405. It compiles to TS's
+  `let label: string;`. tree-sitter reads it (`deferred_declaration`) and `bloom fmt` keeps it.
+- `_ = value` (Swift's discard) computes the value and drops it, for example `_ = try parse(text)`. Before, it was B0202 (cannot find `_`).
+- `/=` and `%=` (Swift's). An `Int`'s `n /= k` truncates toward zero, as `n / k` does. A type's `static func /=` and `%=` are its operator functions (`T$$divAssign`, `T$$remAssign`), and without one the type's `/` or `%` applies. tree-sitter, the vscode grammar and the tmlanguage package read them; highlight.js and Prism already did.
+- `item as? Post` from an `any Titled` (Swift's dynamic cast of an existential): the `Post` when the
+  value's witness is `Post`'s, else `none`, across modules too. A type that does not conform is
+  B0232 there. Before, any such cast was B0213 ("a type that says how").
+- Swift's `fallthrough`: a `switch` case's last statement, after which the next case's body runs too, without testing its pattern. A next case that binds names, or a `fallthrough` anywhere else, is B0106. tree-sitter reads it as a control-transfer statement. **AST:** `StmtKind::Fallthrough`.
+- A `[String: V]` (a JS object) can now be given to a generic `[K: V]` (`<K: Hashable>`, a `Map`), as Swift allows. It crosses as a copy in the other representation (`new Map(Object.entries(x))`). A `[K: V]` result whose `K` is `String` crosses back to a `[String: V]` as `Object.fromEntries(x)`. Optionals are bridged too, and so is an `inout` argument, which is written back as an object. Before, this was B0201. **CheckResult:** `dict_bridges` (`DictBridge::ToDict`/`ToRecord`).
+- `docs/bloom-language-guide.mdx`, "The Bloom Language": a tour of `.bloom` in the order of Swift's book, from constants and optionals to protocols, generics, errors, concurrency, Codable and views. Each of its 41 examples is compiled by `tests/guide.rs` with the standard library in scope, and must produce no diagnostic; a block marked `fails B0403` must report that code.
+- `bloom_lang::inferred_returns(source, filename, options)`: for each function declared without `-> T` whose result the checker infers (a hook's), the span of its name and the type as Bloom text that parses again, for example `{ name: String, press: (() -> Void)? }`. A type Bloom can't read comes back as `Foreign<"…">`, and an unsolved one is left out. The codemod uses it to write Swift's required return type.
+- A stored property without a type takes its default initializer's type, as Swift's does:
+  `var tags = [String]()`, `var counts = [String: Int]()`, `var seen = Set<Int>()`,
+  `var at = Date()`, `var note = Note()`. Before, only a literal default could stand in for the
+  type (B0101).
+- Swift's labelled tuples, `(min: Int, max: Int)`, written `(min: lo, max: hi)`:
+  - `t.max` reads the element, as `t.1` does, and a labelled tuple converts to and from `(Int, Int)`.
+  - In TS a labelled tuple is still an array, typed `readonly [min: number, max: number]`.
+  - Every element is labelled, or none is (B0101).
+- A dictionary's element is `(key: K, value: V)`, and `enumerated()` gives `(offset:, element:)`.
+- A dictionary's or a set's sequence methods run over its elements: `d.map { $0.key }`, `d.sorted(by: { $0.key < $1.key })`, `d.contains(where:)` and the rest.
+  - `filter` gives back a dictionary or a set, as Swift's does.
+  - `{ k, v in … }` takes a one-tuple parameter apart.
+- Swift's empty-collection initializers, `[Int]()` and `[String: Int]()`, beside `Set<T>()`.
+- A `Set` var gains `insert`, `remove`, `removeAll`, `formUnion`, `formIntersection` and `subtract`, all written in place.
+- **Breaking:** the standard library's two-parameter `Dictionary.filter((String, Value) -> Bool)` gives way to Swift's `filter((key:, value:)) -> Bool`. A `{ k, v in … }` closure still fits it.
+- **IR:**
+  - `Ty::Tuple(Vec<Ty>, Labels)`, with `Ty::tuple` and `Ty::entry`.
+  - `TypeKind::Tuple(items, labels)` and `ExprKind::Tuple(items, labels)`.
+  - `ExprKind::TypeApply { name: "[]", args: [the type] }` for `[T]()`.
+  - CheckResult gains `elements_of`, `collected`, `splat_closures` and `empty_inits`.
+- Swift's `lazy var`, on a class: it is computed on its first read, once, and set as a `var` is.
+  - It lowers to an empty field `lazy$x: T?` and a computed `x`, which fills the field.
+  - In an `@Observable` class the field is never observed, as Swift requires `@ObservationIgnored`.
+  - A value that is not a literal must name its type (B0106).
+  - **Current limit:** a struct has no `lazy var` (B0106), because its getter would change the value.
+  - tree-sitter, the formatter and the highlighters take the `lazy` modifier; `lazy(() => import(…))` stays a call.
+- **AST:** `Modifiers.is_lazy`.
+- Swift's `mutating func` on a struct or an enum: the member changes `self`, and a call on a `var` (or a `var`'s field) writes the changed copy back to its place. A copy taken before keeps its value. Calling it on a `let` is B0403, and `mutating` in a class is B0106. tree-sitter's `member_modifier` takes `mutating`. **AST:** `Modifiers.is_mutating`. **CheckResult:** `mutating_receivers`.
+- Swift's nested functions: a `func` declared in a function's body sees the names around it and itself, so it may recurse, and is called by its labels. It is emitted as a JS function in place. A nested generic function is B0106 for now. `bloom fmt` and tree-sitter read it. **AST:** `StmtKind::Func`.
+- A type nested in a generic type now captures its parent's type parameters, as in Swift; before, it was B0106. Inside `struct Paged<T>`, `Page` is `Paged<T>.Page` and sees `T`. Outside, it is written `Paged<Int>.Page`, in types and in calls. It is hoisted as `Paged.Page<T>` (TS `Paged$Page<T>`), with the parent's parameters first. A nested type's own parameter that repeats the parent's is B0217. A protocol nested in a generic type, and a type nested in an extension of a generic type, stay B0106. The parser, the formatter, tree-sitter (`user_type` takes arguments after any name of the path) and the TextMate, highlight.js and Prism grammars read `Paged<Int>.Page`. **AST:** `TypeKind::Named.split`, and `Requirement::Func.decl` is boxed.
+- `nil`, Swift's spelling of `none`, is the same value in expressions and patterns (`return nil`, `x == nil`, `case nil:`). The formatter keeps the spelling that was written, and `none` stays the standard library's. tree-sitter, the vscode grammar, highlight.js and Prism mark it as a literal. Before, `nil` was B0101 with a hint to write `none`.
+- Swift's operator functions: a type's `static func +` (`T$$add`) is what `a + b` calls.
+  - The same goes for `-`, `*`, `/`, `%` and `static prefix func -` (`T$$neg`).
+  - `p += q` calls a declared `static func +=` (its `inout` gives `p` back), or falls back to the type's `+`.
+  - A file that names the type imports these functions with it, and its `<` too, which another file's `a < b` used to lack.
+  - The formatter keeps `static func + (`.
+  - tree-sitter reads operator names and the `prefix` modifier, and the highlighters scope `prefix` before `func`.
+- `mutating` is now highlighted as a modifier in tree-sitter.
+- **AST:** `Modifiers.is_prefix`.
+- **CheckResult:** `operator_calls`, `assign_operators`.
+- Swift's optional pattern: `case let n?:`, `case (let a?, nil):` and `if case let n? = x` match a
+  value that is not `none` and bind it (the `.some(n)` case), and `bloom fmt` keeps the `?`.
+  tree-sitter reads it, and reads `..<n` and `...n` anywhere an expression goes.
+- Swift's property observers: `var count: Int = 0 { willSet { … } didSet(old) { … } }`. `willSet` sees `newValue` and `didSet` sees `oldValue` (or the names written). Both run around every write, `+=` and mutating calls such as `items.append(x)` included, but not in the type's own `init` or inside the observers themselves, so a clamping `didSet` does not recurse. They lower to the property's setter (`T$set$count`), and a struct's write goes to a copy written back to its place. A `let` with observers is B0106.
+- A member of an extension of a built-in type (`Array`, `String`, `Dictionary`, `Set`) now reads that type's own members on its implicit `self` (`filter { … }` without `self.`), as Swift's does.
+- tree-sitter reads `{ get { … } set(v) { … } }` and `{ willSet { … } didSet { … } }` as an `accessor_block` of `accessor`s, not as a block of calls. The TextMate, highlight.js and Prism grammars scope the four words as keywords. **AST:** `TypeMemberKind::Stored.observers` (`Observers`).
+- Swift's property wrappers: a `@propertyWrapper` struct or class, with `wrappedValue` (and optionally `projectedValue`).
+  - They wrap a struct's or class's stored `var`, or a local at its function's top level.
+  - `@Clamped(hi: 10) var level = 5` stores `_level = Clamped(wrappedValue: 5, hi: 10)`. `level` reads and writes through `wrappedValue`, and `$level` is `projectedValue`.
+  - Wrappers compose in Swift's order.
+  - Dispatch is static and lowered before checking.
+- **Current limits:**
+  - A user's wrapper on a view's property is B0106. A view keeps `@State`, `@Binding` and `@Environment`, and Swift's `DynamicProperty` is not supported yet.
+  - A wrapped local inside a nested block is B0106.
+  - A struct's memberwise construction doesn't take the wrapped value.
+- tree-sitter, the formatter and the highlighters take `@propertyWrapper` and wrapped locals.
+- **AST:** `VarStmt.wrappers`.
+- Swift's ranges: `a..<b` is a `Range<Bound>` and `a...b` a `ClosedRange<Bound>`, for any
+  `Comparable` bound (`0.0...1.0`, `"a"..."m"`), a `{ lowerBound, upperBound }` value at run time.
+  They have `lowerBound`, `upperBound`, `isEmpty` and `contains(x)`, and with `Int` bounds they are
+  a `Collection`: `count`, `first`, `last`, `for`, and every sequence member (`map`, `filter`,
+  `enumerated`, …). `for i in r` over a range value is a counting loop, and nothing builds an
+  array unless it needs one. `xs.indices` is a `Range<Int>`. `Range<T>` and `ClosedRange<T>` are
+  built-in type names, and the standard library's `ClosedRange` struct is gone.
+- A range of indices slices an array: `xs[1..<3]`, `xs[1...2]`, `xs[r]`, and Swift's one-sided
+  `xs[2...]`, `xs[..<n]`, `xs[...n]` (JS's `slice`). A slice is not assignable (B0205), and a
+  one-sided range outside a subscript or a pattern is B0201.
+- Swift's raw-value enums: `enum Tab: String { case home; case search = "srch" }` and `enum Level: Int { case low = 1; case mid }`. A `String` case's raw value defaults to its name, and an `Int` case's to the one before plus one. In TS a case is its raw value, so the enum is TS's own string or number union. `tab.rawValue` is the value, and `Tab(rawValue: s)` gives the case or `none`. Raw values are literals of the raw type and unique (B0217), and a raw-value case has no payload (B0106). `bloom fmt` and tree-sitter's `enum_case` keep `= value`. **AST:** `Variant.raw`. **IR:** `VariantDef.raw` (`RawValue`), `FieldRes::RawValue`, `CallRes::RawInit`.
+- Swift's `repeat { … } while c`: the body runs at least once, and `c` decides each further turn.
+  - It emits JS's `do … while`, and `continue` goes to the condition.
+  - It takes a label, as a `while` does.
+  - tree-sitter reads it as `repeat_while_statement`.
+- **AST:** `WhileStmt.repeat`.
+- `.ok(v)` and `.err(e)` make a `Result` wherever one is expected: a `return`, a ternary's branch or an annotated `let`. Before, they were B0212 ("which type's case is `.ok`?"), and only `ok(v)` and `err(e)` worked.
+- `Result`'s cases also go by Swift's names, `.success` and `.failure`, beside `.ok` and `.err`. They are the same cases, with the same TS shape. They make a Result (`Result.success(v)`, or `.failure(e)` where one is expected) and match one in a `switch`. A backend reads a name through `check::result_case`.
+- Swift's same-type requirements: `where U == T` on a function, and `extension Array where Element == String { … }`, whose members belong to `[String]` only, with `Element` being `String` in them. It can be mixed with conformances (`where T: Equatable, U == T`). On a type's own declaration it is B0106. `bloom fmt` and tree-sitter's `where_clause` read it. **AST:** `FnDecl.same_types`, `ExtensionDecl.same_types`.
+- `.scrollLinked(over:scale:x:y:opacity:anchor:)` compiles, and each labelled argument is checked against its field type: `over` is a `ClosedRange<Double>` (`0...expandedHeight`), `scale`, `x` and `y` are `Double`s, `opacity` is an opacity token, and `anchor` takes `.center`. Typed object fields gain the `range` kind.
+- A labelled modifier argument to a typed object is now checked against its field. Before, it went unchecked.
+- An implicit member (`.center`) resolves to the token it names wherever a token set is expected.
+- Swift's `static var` is the module's `T$$x`, a JS module `let`:
+  - `Counter.count = v` and `+=` write it.
+  - In a static member, a bare `count` is `Self.count`.
+  - In a type's own body, `Self.count` and `Self(…)` name the type.
+  - A list, dictionary or set in one is copied on write.
+- Current limit: only the declaring file writes a `static var`. Another file reads its current value, and its write is B0403. A module holds no shared mutable state, and lifting the limit later breaks nothing.
+- A module-level `var` (a `static var` or a `private var`) is never owned by copy-on-write: another file reads it through its import, so a write in place would show through there.
+- A `static let` assigned is B0403, where it used to be accepted silently.
+- A struct's stored property takes its literal default's type, as in Swift: `var count = 0`, `var ratio = 0.5`, `var title = "…"`, `var on = false`. Before, it was B0101 ("needs a type"). A default that isn't a literal still needs its type written.
+- Swift's subscripts: `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a getter alone. `grid[r, c]` reads it and `grid[r, c] = v` (`+=` too) writes it: a class's in place, a struct's on a copy written back to its place. A type may have several, told apart by their parameters. Assigning through a get-only one is B0403, and an index with no subscript of its count is B0207. `bloom fmt`, tree-sitter (`subscript_declaration`; a `subscript_expression` takes several indices) and the TextMate, highlight.js and Prism grammars read it. **AST:** `TypeMemberKind::Subscript`; an index of several is an `ExprKind::Index` of an `ExprKind::Tuple`.
+- `switch (a, b)` over a tuple, with tuple patterns (`case (0, true):`). Before, it was read as a call of something named `switch`; a call of that name is still written without the space (`switch(x)`).
+- Swift's range patterns: `case 0..<50:`, `case 50...89:`, `case 90...:` and `case ..<0:`, also in `if case 0.0..<1.0 = x`. Each is tested against its bounds in place. `bloom fmt` and tree-sitter (`range_pattern`) read them. **AST:** `PatternKind::Range`.
+- The TS-to-struct interop rule (spec 10). A value of a TS-declared type fits where a Bloom struct is expected when every field the struct declares fits; an optional field may be absent. This is structural, as TS is, but only at the TS boundary. Bloom-to-Bloom stays nominal.
+- The struct is a copy of its declared fields alone:
+  - An extra TS field never reaches `==`, Hashable, Codable, `description` or copies.
+  - A write to the struct never reaches the caller's TS object.
+- A field that doesn't fit is B0201, naming it.
+- **CheckResult:** `ts_structs`.
+- Tuples compare lexicographically, as in Swift: `(a.major, a.minor) < (b.major, b.minor)`, with `<`, `<=`, `>` and `>=`. This covers up to six elements, each a number, string or date, a `Comparable` type, or a tuple. Such tuples sort with `sorted()`, `min()` and `max()`, and fill a generic `T: Comparable`.
+- Swift's variadic parameters: `func sum(_ xs: Int...) -> Int` takes any number of `Int`s, and `xs` is an `[Int]` in the body. It is the same rest parameter as `..xs: [Int]`, and `bloom fmt` keeps whichever spelling is written. tree-sitter's `parameter` takes `...`.
+
+### Changed
+
+- `native: .island` modules are **experimental** until #1067 lands and `bloom-native` ships in the compiler's platform packages. No published compiler has a native backend yet, so `bloom build android` with islands needs `BLOOM_NATIVE` set to a `bloom-native` binary. The toolchain and native-runtime docs say so.
+- `bloom check` and `bloomc build` run their files on one thread pool for the life of the process, instead of fresh threads per pass. Each worker's caches (TS files, module signatures) carry over from the interface pass to the compile pass. On Mention's 264-file corpus at 16 jobs, a cold check went from 4.5 s to 3.5 s (same diagnostics).
+- `bloom check` reads each imported `.bloom` module's signatures once.
+  - Before, it read them again for each directory that imported the module, because `a/../b.bloom` and `b.bloom` were separate cache keys. A read inside an import cycle (the stdlib's modules import one another) was never cached either.
+  - On Mention's 264-file written corpus, in a release build: a cold check went from 31 s to about 5 s, and 43 s to 14 s on one job. The diagnostics are the same.
+- 43 more errors say how to fix them, including:
+  - every `Package.bloom` manifest error (arguments, labels, strings, arrays, versions, platforms, targets, dependencies);
+  - the parser's malformed members, tuples, accessors, `==`, a second `body`, and an unclosed bracket;
+  - `return` without a value, `.x` and `?.` on optionals, `await` of an `async let`, a JSON read, a tuple-closure's names, an `inout` argument without `&`, and an unexpected character.
+- 19 diagnostics remain without a help line (`tests/diagnostics.rs`).
+- Sixty-eight errors gain a `help` line that says how to fix them:
+  - argument counts, an extra argument, missing TS arguments;
+  - a parameter or field given twice;
+  - `+=` of a non-number;
+  - indexing what has no subscript;
+  - an operator a type lacks;
+  - branches of two types;
+  - `for … in` over a non-sequence;
+  - the built-in calls' argument shapes (`Regex`, `Array(…)`, `import(…)`, `EnvironmentKey`, `catching`, `Binding`);
+  - a trailing closure nothing takes;
+  - struct arguments by name and spread order;
+  - an enum case's payload count;
+  - type arguments, key paths, `Partial`, raw values, imports of names a module lacks, misplaced `fallthrough`, unassignable places, unknown fields, members, methods and subscripts, tuple indices, builder parameters, a component's missing props, conformance and constraint failures, and a module imported twice.
+- A gate (`tests/diagnostics.rs`) counts the diagnostics built without one (now 59 of 399), and a new diagnostic must come with its help line.
+- An enum with payloads is now TS's own discriminated union, both ways, tagged by `kind`: `enum Rows { case lane(post: Post); case empty }` is `{ kind: "lane"; post: Post } | { kind: "empty" }`. Before, it was `{ tag: "lane"; … } | "empty"`. TS code builds and reads such values as it does its own unions, and a `switch` matches a value TS built. `@jsTag("type")` before the enum picks another tag field, and a payload label equal to the tag is B0217. An enum of plain cases stays a string union, and no `Codable` format changes (payload enums are not `Codable` yet). Main's ruling, for Mention's object unions (lang-mention-18). **IR:** `Def.js_tag`.
+- A module's file list is walked once and reused while no directory in it changes. Before, every file's compile walked the package tree again, up to four times.
+- On Mention's PostItem in `bloom lsp`, an edit's diagnostics went from 194 to 89 ms and completion from 242 to 121 ms. A cold `bloom check` of the 264-file corpus went from 3.5 s to 2.7 s.
+- `BLOOM_PHASES=1` prints each compile's parse, module-resolution and check times to stderr.
+- `.opacity(0.5)` is still refused, since every value is a token, but now carries a fix-it to the rung it equals: `"half"`; `0.4` becomes `"40"` and `0.125` becomes `"12.5"`. A fraction with no rung (`0.55`) keeps the plain help line.
+- Module resolution checks whether an import names one of the module's own files against a set of its paths, canonicalizing each path at most once. Before, each import canonicalized both paths for every file of the module.
+- Results on Mention's corpus, in a release build:
+  - `bloom lsp` on PostItem: an edit's diagnostics take 48–59 ms (was 89 ms), and completion 72–79 ms (was 121 ms).
+  - A cold `bloom check` of the 264 files takes 1.6–2.0 s (was 2.7 s), meeting the under-2 s target.
+
+### Performance
+
+- A Bloom app's start-up warm-up (the WebView cookie store and OkHttp's call path, #1036) starts once React Native's first instance is up, at background priority, instead of in `Application.onCreate`, where it ran beside React Native's own start. On Mention's hybrid build (medians of 12 cold starts, before the splash hold), it reached JS `main` at 560 against 585 ms, the first feed row at 1,132 against 1,296 ms and the first feed image at 1,444 against 1,963 ms.
+
+### Fixed
+
+- `bloom new` writes a 2.0 root view, `public struct App: View { public var body: some View { … } }`, instead of the retired 0.x `public view App` (B0950). Found by lang-native-android-7 while checking 1.9.0.
+- A build with `native: .island` modules and no `bloom-native` now says the native backend was not found beside bloomc or on PATH (this release does not ship it yet), and to set `BLOOM_NATIVE`. Before, it showed the PATH lookup's own error ("Permission denied").
+- `await` of a TS call returning `void | Promise<void>` (read `Promise<Unit>?`) or `Promise<T> | undefined` is now accepted, as JS awaits either. The call is waited for and a rejection reaches the `catch`; before, B0215 said there was nothing to wait for, and dropping the `await` let a `defer` run before the promise settled. The result is `T?` (`Unit` for `void`). Such a type is emitted as TS's `Promise<void> | void`, so a TS `Load` callback still fits it. Repro from lang-mention-18 (Mention's UnpublishedSheet).
+- `Icon(.hand)` and `Icon(.link)`: a glyph of Bloom's set with no Line/Fill pair is its bare name
+  (`RiHand`, `RiLink`), where it was B0502 for a missing `RiHandLine`.
+- `catch let e as ParseError`, where `ParseError` is a Bloom enum, runs only for one of its values
+  (tested by its cases). Before, it caught every error, so a JS error or another enum's value
+  reached it typed as a `ParseError`, and the catches after it never ran.
+- A generic `T: Comparable` is now given its type's `<` beside its `==`: JS's for numbers, strings and dates, a type's `static func <`, or an enum's case order. Before, `a < b` and `sorted()` on a `T` were JS comparisons, which ordered structs and enums wrongly. A type that does not order is B0232. **IR:** `Bound::Comparable`, `WitnessArg::Lt`, `Ordering::Native`, `Ordering::Witness`.
+- A `Foreign<"…">` alias of a TS discriminated union that names no other type (`{ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] }`) is now the TS type it is, as the same union in a `.ts` file is. A `switch` on its tag narrows it, and each member's fields are typed (`rows.sources.enumerated()`). Before, B0601 refused matching a `Foreign` value. Any other `Foreign<"…">` stays TS's to check. Repro from lang-mention-18 (Mention's `PostMenuSubmenuRows`).
+- A `Foreign<"…">` alias of a TS discriminated union may now name types its file imports, whether TS types or Bloom ones.
+  - It is read with those names, beside the declaring file, so a `switch` on its tag narrows it and its fields are typed in every file that imports it.
+  - It was B0601.
+- In the emitted TS, a `Foreign` alias whose text names its own file's imports is written by its name, wherever it is declared or imported, instead of having its text inlined. That text may name types only its own file imports.
+- **CheckResult:** `foreign_aliases`.
+- `Self` in a protocol now means the conforming type. In a protocol extension's signature, `func doubled() -> Self` on a `Size` gives a `Size`, not an `any P`. In a requirement, `func with(…) -> Self` read through a `T: P` gives a `T`, and the witness's TS type writes it as `Self` rather than `unknown`. A requirement's `Self` result read through an `any P` stays untyped for now.
+- `prices.reduce(0, +)` over `[Double]` compiles: an initial number literal is typed by the
+  combining function, as Swift types a literal in context, where it was an `Int` before the
+  function was seen (B0201). `prices.reduce(0) { $0 + ($1 > 100 ? 1 : 0) }` still counts in `Int`.
+- `$0.0` (a closure's shorthand argument's tuple index, `zip(a, b).map { $0.0 }`) is read as one, not as `$` and the float `0.0`. Before, it was B0101.
+- The standard library gains Swift's `stride(from:through:by:)`, which includes its end, beside `stride(from:to:by:)`.
+- A value typed as a TS component (`let Playground: ComponentType? = …`) is drawn as an element in a view, as an imported TS component is. It used to be called as a plain function, so its hooks ran outside a render.
+- A Bloom callback whose result crosses into a TS `=> T | null` that does not allow `undefined` now returns `none` as `null` (an optional `x` as `x ?? null`). That covers a closure given for a TS parameter or a TS object type's field (`choose { key in names[key] }`), and a Bloom function value given there (`choose(named)` is wrapped). Where TS allows `undefined`, the result stays `undefined`. This finishes main's `T | null` interop ruling. **IR:** `FnTy.ret_null`, `ClosureInfo.null_ret`.
+- The TS-to-struct rule takes a field whose TS type Bloom cannot read. An index signature like `@oxy.so/contracts`' `UserNameResponse` (`[key: string]: unknown`) is one. The struct is read from it by its declared fields' names, TS checks each read, and an absent value stays absent. Before, it was B0201.
+
 ## 1.10.0
 
 ### Compatibility
