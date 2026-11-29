@@ -48,6 +48,8 @@ goes first.
    new version (Bloom's names the packages released beside it) and deletes the fragments. It
    refuses, and changes nothing, when a package is not bumped yet or is bumped less than its
    fragments ask. Read the result, and edit the wording if it needs to.
+   `bun run changelog:release <package>…` compiles only the named packages' fragments, for a
+   release of one package (an urgent Bloom fix) while the others' fragments wait for theirs.
 4. **Regenerate and gate.** `bun install` (the lockfile's workspace versions), `bun run build`
    (the task catalog's version, `verify:package`), `bun run lint`, `bun run typescript` and
    `bun run test`, plus the changed packages' own tests.
