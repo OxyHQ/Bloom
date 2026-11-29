@@ -1119,7 +1119,21 @@ impl<'o> Checker<'o> {
         .spec("43-soundness-rules");
         let help = match (&actual, &expected) {
             (Ty::Float, Ty::Int) => {
-                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)".to_string())
+                // `Int(x.rounded())`: rounded, then the `Int` (`Int(x)` alone truncates).
+                let written = &self.source[span.start as usize..span.end as usize];
+                let rounded = ["rounded()", "floor()", "ceil()", "truncated()"]
+                    .iter()
+                    .any(|m| written.ends_with(&format!(".{m}")));
+                let simple = written.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '$'));
+                let fixed = match (rounded, simple) {
+                    (true, _) => format!("Int({written})"),
+                    (false, true) => format!("Int({written}.rounded())"),
+                    (false, false) => format!("Int(({written}).rounded())"),
+                };
+                diagnostic = diagnostic.fix(span, fixed.clone());
+                Some(format!(
+                    "convert it: `{fixed}` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)"
+                ))
             }
             (Ty::Option(inner), other) if self.compatible(inner, other) => Some(
                 "it may be `none`: unwrap it with `?? fallback`, `if let value = …`, `?.` or `match`"
@@ -2543,6 +2557,49 @@ impl<'o> Checker<'o> {
     /// (an importer's reading takes what it finds).
     fn infer_field_types(&mut self, file: &File, report: bool) {
         for item in &file.items {
+            // A class's stored property with no type and a default no literal names (its `Unknown`
+            // field from `class_fields`).
+            if let ItemKind::Class(c) = &item.kind {
+                let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { continue };
+                self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
+                for member in &c.body.members {
+                    let TypeMemberKind::Stored { name, ty: None, value: Some(value), .. } = &member.kind
+                    else {
+                        continue;
+                    };
+                    if member.modifiers.is_static
+                        || crate::check::members::literal_type_of(value).is_some()
+                        || crate::extensions::literal_type(value).is_some()
+                    {
+                        continue;
+                    }
+                    let found = self.expr(value, None);
+                    let actual = self.actual(value, &found);
+                    let ty = self.zonk(&actual);
+                    let unknown = matches!(ty, Ty::Unknown | Ty::Var(_)) || call::contains_var(&ty);
+                    // `Unknown` is an error the default already reported.
+                    if unknown && report && !matches!(ty, Ty::Unknown) {
+                        self.report(
+                            Diagnostic::error(
+                                "B0101",
+                                name.span,
+                                format!("stored property `{}` needs a type", name.name),
+                            )
+                            .help(format!("write `var {}: T = …`", name.name))
+                            .label("its default's type is not known here")
+                            .spec("49-classes-and-observable-models"),
+                        );
+                    }
+                    self.inferred_defaults.insert(value.id);
+                    if let DefKind::Struct(fields) = &mut self.out.defs[def].kind
+                        && let Some(field) = fields.iter_mut().find(|f| f.name == name.name)
+                    {
+                        field.ty = if unknown { Ty::Unknown } else { ty };
+                    }
+                }
+                self.generics.clear();
+                continue;
+            }
             let ItemKind::Struct(s) = &item.kind else { continue };
             let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { continue };
             self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
@@ -7710,6 +7767,13 @@ impl<'o> Checker<'o> {
                     Ty::List(elem) if self.slice_index(index) => {
                         self.out.slices.insert(expr.id);
                         Ty::List(elem)
+                    }
+                    // `s[1..<3]`, `s[..<n]`: the characters a range of `Int` offsets covers (Bloom
+                    // indexes a string by its characters' offsets, where Swift takes
+                    // `String.Index`).
+                    Ty::Str | Ty::Strings(_) if self.slice_index(index) => {
+                        self.out.slices.insert(expr.id);
+                        Ty::Str
                     }
                     // `xs[i]` is the element, as in Swift: out of range is a trap (dev
                     // builds check it), and `xs.at(i)` is the optional read.

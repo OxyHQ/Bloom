@@ -168,6 +168,18 @@ public func describe(_ count: Int) -> String {
 public func isAt(_ handle: String) -> Bool { handle.hasPrefix("@") }
 ```
 
+A string is also indexed by its characters' `Int` offsets, a range of them for a part:
+`s[0..<3]`, `s[2...]`, `s[..<n]`. This differs from Swift on purpose: Swift takes `String.Index`
+values (`s[s.startIndex..<s.index(s.startIndex, offsetBy: 3)]`), which Bloom keeps for nothing.
+The offsets count user-perceived characters, as `count` does; `prefix`, `suffix`, `dropFirst`
+and `dropLast` are Swift's too.
+
+```bloom
+public func preview(_ text: String) -> String {
+  text.count > 10 ? text[..<10] + "…" : text
+}
+```
+
 ## Collection types
 
 An array is `[T]`, a dictionary `[K: V]` and a set `Set<T>`. They are values: a copy is a copy,

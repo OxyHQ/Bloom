@@ -732,11 +732,29 @@ impl Checker<'_> {
             && let Some((swift, rewrite)) = js_spelling(self.source, &resolved_recv, call, member)
         {
             // `@…` rewrites the whole call (`Int(s)`); otherwise from the member's name on. A
-            // whole call in an optional chain (`a?.s.toInt()`) is rewritten by hand.
+            // conversion in an optional chain is mapped over it (`a?.s.toInt()` is
+            // `(a?.s).flatMap { Int($0) }`): `flatMap` where the conversion may fail (a string's).
             let chained = optional
                 || matches!(&call.callee.kind, ExprKind::Field(object, _) if self.out.chain_links.contains(&object.id));
             let fix = match rewrite.strip_prefix('@') {
-                Some(_) if chained => None,
+                _ if rewrite == "!" => None,
+                Some(whole) if chained => {
+                    let (convert, _) = whole.split_once('(').unwrap_or((whole, ""));
+                    let receiver = match &call.callee.kind {
+                        ExprKind::Field(object, _) | ExprKind::OptField(object, _) => {
+                            let text = self
+                                .source
+                                .get(object.span.start as usize..object.span.end as usize)
+                                .unwrap_or("");
+                            if optional { text.to_string() } else { format!("({text})") }
+                        }
+                        _ => String::new(),
+                    };
+                    let map =
+                        if matches!(resolved_recv, Ty::Str | Ty::Strings(_)) { "flatMap" } else { "map" };
+                    (!receiver.is_empty())
+                        .then(|| (expr.span, format!("{receiver}.{map} {{ {convert}($0) }}")))
+                }
                 Some(whole) => Some((expr.span, whole.to_string())),
                 None if call.trailing.is_some() && call.args.is_empty() => Some((member.span, rewrite)),
                 None => Some((Span::new(member.span.start, expr.span.end), rewrite)),
@@ -4610,7 +4628,8 @@ impl Checker<'_> {
                 let num = recv.clone();
                 let (params, ret) = match name {
                     "toFloat" => (vec![], Ty::Float),
-                    "rounded" | "floor" | "ceil" | "truncated" => (vec![], Ty::Int),
+                    // Swift's: a `Double` still (`Int(x.rounded())` is the `Int`).
+                    "rounded" | "floor" | "ceil" | "truncated" => (vec![], Ty::Float),
                     "abs" => (vec![], num.clone()),
                     "min" | "max" => (vec![num.clone()], num.clone()),
                     _ => (vec![num.clone(), num.clone()], num.clone()),
@@ -4874,6 +4893,7 @@ pub const JS_SPELLED: &[&str] = &[
     "indexOf",
     "at",
     "slice",
+    "match",
 ];
 
 /// A standard library member spelled by its JS name (`s.startsWith(x)`, `xs.find { … }`): the
@@ -4885,7 +4905,9 @@ pub(super) fn js_spelling(
     call: &Call,
     member: &Ident,
 ) -> Option<(&'static str, String)> {
-    let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+    let (ExprKind::Field(receiver, _) | ExprKind::OptField(receiver, _)) = &call.callee.kind else {
+        return None;
+    };
     let text = |span: Span| source.get(span.start as usize..span.end as usize).unwrap_or("").to_string();
     // `(a + b).toFloat()` is `Double(a + b)`: the receiver without its parentheses.
     let mut bare = &**receiver;
@@ -4932,6 +4954,14 @@ pub(super) fn js_spelling(
         }
         (Ty::List(_), "at", 1, true) => ("element(at:)", tail("element", format!("at: {}", arg(0)?))),
         (Ty::List(_), "slice", 2, true) => ("xs[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?)),
+        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
+            ("s[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?))
+        }
+        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{recv_text}[{}...]", arg(0)?)),
+        // A JS match array has no Swift spelling to rewrite to: said, not fixed.
+        (Ty::Str | Ty::Strings(_), "match", 1, true) => {
+            ("firstMatch(of:)` or `matches(of:)` with a `Regex", "!".into())
+        }
         _ => return None,
     })
 }

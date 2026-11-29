@@ -4,7 +4,7 @@ error[B0201]: expected `Int`, found `Double`
 4 | pub fn a(x: Float) -> Int { count(n: x) }
   |                                      ^ this is `Double`
   |
-help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)
+help: convert it: `Int(x.rounded())` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
 error[B0201]: expected `Int`, found `Double`
@@ -13,7 +13,7 @@ error[B0201]: expected `Int`, found `Double`
 6 | pub fn b(i: Int, x: Float) -> Int { i + x }
   |                                         ^ this is `Double`
   |
-help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)
+help: convert it: `Int(x.rounded())` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
 error[B0201]: expected `Int`, found `Double`
@@ -22,7 +22,7 @@ error[B0201]: expected `Int`, found `Double`
 6 | pub fn b(i: Int, x: Float) -> Int { i + x }
   |                                     ^^^^^ this is `Double`
   |
-help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)
+help: convert it: `Int((i + x).rounded())` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
 error[B0201]: expected `[Int]`, found `[Double]`

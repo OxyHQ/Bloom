@@ -1,0 +1,8 @@
+error[B0101]: stored property `items` needs a type
+ --> check/class_field_unknown.bloom:3:7
+  |
+3 |   var items = []
+  |       ^^^^^ its default's type is not known here
+  |
+help: write `var items: T = …`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#49-classes-and-observable-models

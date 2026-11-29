@@ -931,10 +931,33 @@ impl<'a> Emitter<'a> {
                         true,
                     ));
                 }
+                // A module name the compiler imported for a word the file writes (no import of
+                // its own: `span` is the first use), where every use of that word is a local of
+                // the same name (`let c = …` beside another file's `func c`): not imported.
+                let synthesized = import.span == import.source_span;
+                let mut frames: HashMap<&str, (bool, bool)> = HashMap::default();
+                // `@Environment(\.session)`: the key is a module name the attribute reads.
+                for key in self.ck.env_keys.values().flatten() {
+                    frames.entry(self.ck.locals[*key].name.as_str()).or_default().0 = true;
+                }
+                for NameRes::Local(l) in self.ck.names.values() {
+                    let local = &self.ck.locals[*l];
+                    let entry = frames.entry(local.name.as_str()).or_default();
+                    if local.frame == 0 && local.view.is_none() {
+                        entry.0 = true;
+                    } else {
+                        entry.1 = true;
+                    }
+                }
+                let shadowed =
+                    |name: &str| frames.get(name).is_some_and(|(module, local)| *local && !*module);
                 let specs: Vec<&ImportSpec> = specs
                     .iter()
                     .filter(|spec| {
                         let name = spec.name.name.as_str();
+                        if synthesized && !spec.type_only && spec.alias.is_none() && shadowed(name) {
+                            return false;
+                        }
                         // A codec offered for a witness is kept only where one is passed.
                         let codec = match crate::extensions::demangle(name) {
                             Some((_, "self" | "codec" | "init", true)) => true,
@@ -4197,6 +4220,13 @@ impl<'a> Emitter<'a> {
                         Frag::of(format!("{range}.lowerBound, {range}.upperBound{plus}"))
                     }
                 };
+                // A string's characters (`$characterSlice`, as `s.count` counts them).
+                if matches!(self.ck.types.get(&object.id), Some(Ty::Str | Ty::Strings(_))) {
+                    self.import_text("characterSlice as $characterSlice");
+                    let mut out = Frag::of("$characterSlice(");
+                    out.f(list).s(", ").f(args).s(")");
+                    return out;
+                }
                 let mut out = list;
                 out.s(if chained { "?.slice(" } else { ".slice(" }).f(args).s(")");
                 out

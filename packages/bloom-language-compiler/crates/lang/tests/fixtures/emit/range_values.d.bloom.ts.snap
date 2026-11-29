@@ -20,3 +20,4 @@ export interface TicksProps {
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Ticks())`), or from TSX as `toElement(Ticks())`. */
 export declare const Ticks: (props: TicksProps) => ComposedView;
 export declare function slices(xs: readonly number[], n: number, r: { readonly lowerBound: number; readonly upperBound: number }): readonly (readonly number[])[];
+export declare function strings(s: string, n: number): readonly string[];
