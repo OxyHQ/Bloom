@@ -1448,3 +1448,36 @@ struct V {
           (assignment
             (identifier)
             (identifier)))))))
+
+================================================================================
+A lazy var
+================================================================================
+
+final class Report {
+  let rows: [Int] = []
+  lazy var total: Int = rows.count
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_declaration
+    (modifiers
+      (member_modifier))
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (array_literal))
+      (property_declaration
+        (modifiers
+          (member_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (navigation_expression
+          (identifier)
+          (identifier))))))

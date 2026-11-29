@@ -81,6 +81,13 @@ public struct Step {
   public func first(_ xs: [Int]) -> [Int] { xs.prefix(size) }
 }
 
+/// A `lazy var` (Swift's): set on its first read; `lazy` stays a name elsewhere.
+public final class Totals {
+  public let rows: [Int] = []
+
+  public lazy var sum: Int = rows.reduce(0, +)
+}
+
 ----------------------------------------------------
 [
 	[
@@ -1989,6 +1996,131 @@ public struct Step {
 	[
 		"punctuation",
 		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"comment",
+		"/// A `lazy var` (Swift's): set on its first read; `lazy` stays a name elsewhere."
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"final"
+	],
+	[
+		"keyword",
+		"class"
+	],
+	[
+		"class-name",
+		"Totals"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"rows"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"lazy"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"sum"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"operator",
+		"="
+	],
+	" rows",
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"function",
+		"reduce"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"number",
+		"0"
+	],
+	[
+		"punctuation",
+		","
+	],
+	[
+		"operator",
+		"+"
+	],
+	[
+		"punctuation",
+		")"
 	],
 	[
 		"punctuation",

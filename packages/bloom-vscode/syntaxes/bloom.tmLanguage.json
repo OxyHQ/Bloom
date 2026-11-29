@@ -348,6 +348,11 @@
           "name": "storage.modifier.bloom",
           "match": "\\bprefix\\b(?=\\s+func\\b)"
         },
+        {
+          "comment": "`lazy` is a modifier only before `var` (`lazy var total: Int = …`); elsewhere a name (`lazy(() => import(…))`).",
+          "name": "storage.modifier.bloom",
+          "match": "\\blazy\\b(?=\\s+var\\b)"
+        },
         { "name": "storage.modifier.throws.bloom", "match": "\\b(throws|rethrows)\\b" },
         {
           "name": "storage.type.bloom",

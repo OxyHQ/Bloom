@@ -102,6 +102,8 @@
       /\b(?:open|actor)(?=\s+(?:public|private|static|final|class|actor|func|var|let|init|[A-Z]\w*)\b)/,
       // `static prefix func -`: `prefix` before `func` (elsewhere a name, `xs.prefix(3)`).
       /\bprefix(?=\s+func\b)/,
+      // `lazy var total: Int = …`: `lazy` before `var` (elsewhere a name, `lazy(() => import(…))`).
+      /\blazy(?=\s+var\b)/,
       // `actor Ledger`: the class-name token has taken the name, so the declaration's `actor` ends
       // what is left before it.
       /\bactor(?=\s+$)/,

@@ -277,7 +277,8 @@ fn literal_type(value: &Expr) -> Option<TypeExpr> {
         ExprKind::Int(_) => "Int",
         ExprKind::Float(_) => "Double",
         ExprKind::Bool(_) => "Bool",
-        ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => "String",
+        // A string, interpolated or not (`"rows: \(n)"`).
+        ExprKind::Str { .. } => "String",
         ExprKind::Unary(UnaryOp::Neg, inner) => return literal_type(inner),
         _ => return None,
     };
@@ -304,6 +305,146 @@ fn fixed_generics(f: &mut FnDecl) {
     if !f.same_types.is_empty() {
         let fixed: Vec<String> = f.same_types.iter().map(|(n, _)| n.name.clone()).collect();
         f.generics.retain(|g| !fixed.contains(&g.name));
+    }
+}
+
+/// `lazy var total: Int = e` of a class (Swift's): a field `lazy$total: Int?`, empty, and the
+/// computed `total`, which reads it or, the first time, sets it to `e` (read as the class's members
+/// are, `self` implicit); setting `total` sets the field. A struct's is B0106: its getter would
+/// change the value (Swift's is `mutating`), and a Bloom value has none to change.
+fn lazy_members(file: &mut File, diagnostics: &mut Vec<crate::diagnostic::Diagnostic>) {
+    let mut ids = Ids(u32::MAX / 4 * 3);
+    for item in &mut file.items {
+        let members = match &mut item.kind {
+            ItemKind::Class(c) => &mut c.body.members,
+            ItemKind::Struct(s) => {
+                let Some(body) = s.surface.as_mut() else { continue };
+                for m in body.members.iter().filter(|m| m.modifiers.is_lazy) {
+                    diagnostics.push(
+                        crate::diagnostic::Diagnostic::error("B0106", m.span, "a struct has no `lazy var`")
+                            .label("its first read would change the value")
+                            .help("compute it (`var total: Int { … }`), or keep it in a `final class`")
+                            .spec("44-structs"),
+                    );
+                }
+                let lazy: Vec<String> = body
+                    .members
+                    .iter()
+                    .filter(|m| m.modifiers.is_lazy)
+                    .filter_map(|m| match &m.kind {
+                        TypeMemberKind::Stored { name, .. } => Some(name.name.clone()),
+                        _ => None,
+                    })
+                    .collect();
+                body.members.retain(|m| !m.modifiers.is_lazy);
+                s.fields.retain(|f| !lazy.contains(&f.name.name));
+                continue;
+            }
+            _ => continue,
+        };
+        let mut out = Vec::new();
+        for member in std::mem::take(members) {
+            let TypeMemberKind::Stored { name, ty, value: Some(value), mutable: true, .. } = &member.kind
+            else {
+                out.push(member);
+                continue;
+            };
+            if !member.modifiers.is_lazy {
+                out.push(member);
+                continue;
+            }
+            let span = member.span;
+            let Some(ty) = ty.clone().or_else(|| literal_type(value)) else {
+                diagnostics.push(
+                    crate::diagnostic::Diagnostic::error("B0106", name.span, "a `lazy var` names its type")
+                        .label("its value is computed later")
+                        .help(format!("write it: `lazy var {}: T = …`", name.name))
+                        .spec("44-structs"),
+                );
+                continue;
+            };
+            let backing = format!("lazy${}", name.name);
+            let mut expr = |kind: ExprKind| Expr { id: ids.next(), kind, span };
+            let field = |expr: &mut dyn FnMut(ExprKind) -> Expr| {
+                let this = expr(ExprKind::Name("self".into()));
+                expr(ExprKind::Field(Box::new(this), Ident { name: backing.clone(), span }))
+            };
+            let stmt = |kind: StmtKind| Stmt { kind, span };
+            // Each binding at a span of its own (a local is found by its name's span), and the
+            // setter's `newValue` at a third.
+            let at = |k: u32| Span::new(span.start + k, span.start + k + 1);
+            let found = Ident { name: "lazy$value".into(), span: at(0) };
+            let kept = Ident { name: "lazy$value".into(), span: at(1) };
+            // `if let lazy$value = self.lazy$total { return lazy$value }`
+            let read = field(&mut expr);
+            let found_value = expr(ExprKind::Name(found.name.clone()));
+            let early = stmt(StmtKind::Expr(expr(ExprKind::If(IfExpr {
+                cond: Cond::Let(
+                    Pattern { kind: PatternKind::Bind(found.clone()), span: found.span },
+                    Box::new(read),
+                ),
+                then: Block { stmts: vec![stmt(StmtKind::Return(Some(found_value)))], span },
+                otherwise: None,
+            }))));
+            // `let lazy$value: T = e; self.lazy$total = lazy$value; return lazy$value`
+            let first = stmt(StmtKind::Let(LetStmt {
+                pattern: Pattern { kind: PatternKind::Bind(kept.clone()), span: kept.span },
+                ty: Some(ty.clone()),
+                value: value.clone(),
+                span,
+                is_async: false,
+            }));
+            let target = field(&mut expr);
+            let store = stmt(StmtKind::Assign(AssignStmt {
+                target,
+                op: AssignOp::Set,
+                value: expr(ExprKind::Name(found.name.clone())),
+                span,
+            }));
+            let give = stmt(StmtKind::Return(Some(expr(ExprKind::Name(found.name.clone())))));
+            // `set { self.lazy$total = newValue }`
+            let target = field(&mut expr);
+            let set = Setter {
+                param: None,
+                body: Block {
+                    stmts: vec![stmt(StmtKind::Assign(AssignStmt {
+                        target,
+                        op: AssignOp::Set,
+                        value: expr(ExprKind::Name("newValue".into())),
+                        span,
+                    }))],
+                    span,
+                },
+                // `newValue` is at its first three characters.
+                span: Span::new(span.start + 2, span.end),
+            };
+            let mut modifiers = member.modifiers.clone();
+            modifiers.is_lazy = false;
+            out.push(TypeMember {
+                visibility: Visibility::Private,
+                modifiers: Modifiers { is_lazy: false, ..Modifiers::default() },
+                kind: TypeMemberKind::Stored {
+                    mutable: true,
+                    name: Ident { name: backing.clone(), span: name.span },
+                    ty: Some(TypeExpr { kind: TypeKind::Optional(Box::new(ty.clone())), span }),
+                    value: Some(expr(ExprKind::None)),
+                    observers: None,
+                },
+                span,
+            });
+            out.push(TypeMember {
+                visibility: member.visibility,
+                modifiers,
+                kind: TypeMemberKind::Computed {
+                    name: name.clone(),
+                    ty,
+                    body: Block { stmts: vec![early, first, store, give], span },
+                    setter: Some(set),
+                },
+                span,
+            });
+        }
+        *members = out;
     }
 }
 
@@ -885,7 +1026,8 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 /// then names each overload by its labels ([`overloads`]).
 /// Its nested types are hoisted first (`crate::nested`): their errors are what it returns.
 pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
-    let diagnostics = crate::nested::hoist(file);
+    let mut diagnostics = crate::nested::hoist(file);
+    lazy_members(file, &mut diagnostics);
     lower_members(file);
     // `func f<T, U>(…) where U == T`: `U` is no type parameter of its own, but `T` in it.
     for item in &mut file.items {

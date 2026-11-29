@@ -443,6 +443,9 @@ impl<'a> Formatter<'a> {
         if modifiers.is_prefix {
             parts.push(text("prefix "));
         }
+        if modifiers.is_lazy {
+            parts.push(text("lazy "));
+        }
         concat(parts)
     }
 
