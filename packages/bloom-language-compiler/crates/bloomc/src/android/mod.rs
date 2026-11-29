@@ -699,7 +699,8 @@ fn uses_permissions(asked: &[bloom_lang::package::Permission]) -> String {
 /// sources (Expo's `MainApplication` under the app's package), resources and Gradle files
 /// would otherwise be compiled with Bloom's.
 fn clear_expo_project(android: &Path) -> Result<(), String> {
-    if android.join("settings.gradle").is_file() && !crate::expo::bloom_owns(android) {
+    // Any project that is not Bloom's: also an Expo prebuild cut short before its settings.
+    if android.is_dir() && !crate::expo::bloom_owns(android) {
         std::fs::remove_dir_all(android).map_err(|e| format!("{}: {e}", android.display()))?;
     }
     Ok(())
@@ -1644,6 +1645,11 @@ mod tests {
         std::fs::create_dir_all(activity.parent().unwrap()).unwrap();
         std::fs::write(&activity, "import expo.modules.ReactActivityDelegateWrapper").unwrap();
         std::fs::write(android.join("settings.gradle"), "rootProject.name = 'Shop'\n").unwrap();
+        clear_expo_project(&android).unwrap();
+        assert!(!android.exists());
+        // A prebuild cut short, with its sources and no settings.gradle yet.
+        std::fs::create_dir_all(activity.parent().unwrap()).unwrap();
+        std::fs::write(&activity, "import expo.modules.ReactActivityDelegateWrapper").unwrap();
         clear_expo_project(&android).unwrap();
         assert!(!android.exists());
         std::fs::create_dir_all(&android).unwrap();
