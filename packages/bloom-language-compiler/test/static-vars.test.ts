@@ -6,7 +6,9 @@
 // A module, so its names are its own (tsc checks the tests together).
 export {};
 
-const vars = require('./packages/format-app/Sources/App/StaticVars.bloom') as { ticketReset: () => void };
+const vars = require('./packages/format-app/Sources/App/StaticVars.bloom') as {
+  ticketReset: () => void;
+};
 const run = require('./packages/format-app/Sources/App/Statics.bloom') as {
   ticketRun: () => [number, number, string[], number, string[]];
 };
