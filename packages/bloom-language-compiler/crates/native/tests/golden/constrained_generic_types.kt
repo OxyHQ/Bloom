@@ -15,7 +15,7 @@ import so.oxy.bloom.std.*
 
 @Immutable
 data class Cache<K, V>(
-  val table: Map<K, V> = mapOf(),
+  val table: Map<K, V> = mapOf<K, V>(),
 ) {
   fun get(key: K): V? {
     return table[key]

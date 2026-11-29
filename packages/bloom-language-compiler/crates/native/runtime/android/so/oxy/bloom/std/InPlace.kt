@@ -67,7 +67,7 @@ fun <T> MutableList<T>.bloomRemoveAll() {
 
 fun <T> MutableList<T>.bloomRemoveAllWhere(remove: (T) -> Boolean) {
   var kept = 0
-  for (i in indices) {
+  for (i in 0 until size) {  // not the std's `indices` (a LongRange of Bloom's Int)
     val item = this[i]
     if (!remove(item)) this[kept++] = item
   }
@@ -104,3 +104,6 @@ fun <K, V> MutableMap<K, V>.bloomRemoveAll() {
 fun <K, V> MutableMap<K, V>.bloomRemoveValue(forKey: K): V? = remove(forKey)
 
 fun <K, V> MutableMap<K, V>.bloomUpdateValue(value: V, forKey: K): V? = put(forKey, value)
+
+/** `xs[1..<3]`, `xs[r]` (Swift's slice, a new list here): the elements at the range's indices. */
+fun <T> List<T>.bloomSlice(range: LongRange): List<T> = subList(range.first.toInt(), (range.last + 1).toInt()).toList()

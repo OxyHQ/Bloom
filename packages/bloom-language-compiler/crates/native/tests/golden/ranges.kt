@@ -28,7 +28,7 @@ fun squares(n: Long): List<Long> {
 }
 
 fun indices(n: Long): List<Long> {
-  return Array(0L ..< n)
+  return (0L ..< n).toList()
 }
 
 fun window(xs: List<Long>, from: Long): List<Long> {
