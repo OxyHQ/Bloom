@@ -1,0 +1,90 @@
+// Swift's ranges as values: `a..<b` is a `Range<Int>` and `a...b` a `ClosedRange<Int>`, a
+// `{ lowerBound, upperBound }` at run time. Their properties and `contains` read the bounds; a
+// `for` over one counts; a sequence member (`filter`, `enumerated`) and `Array(r)` build its array
+// once. Any `Comparable` bound makes a range (`0.0...1.0`, `"a"..."m"`), which `contains` tests.
+public func window(_ from: Int, _ to: Int) -> Range<Int> {
+  from..<to
+}
+
+public func inclusive(_ n: Int) -> ClosedRange<Int> { 1...n }
+
+public func facts(_ r: Range<Int>) -> [Int] {
+  [r.lowerBound, r.upperBound, r.count, r.first ?? -1, r.last ?? -1]
+}
+
+public func closedFacts(_ r: ClosedRange<Int>) -> [Int] {
+  [r.count, r.first ?? -1, r.last ?? -1, r.isEmpty ? 1 : 0]
+}
+
+public func literalCount(_ n: Int) -> Int {
+  (2..<n).count + (1...n).count
+}
+
+public func inside(_ x: Int, _ r: Range<Int>) -> Bool {
+  r.contains(x) && (0...100).contains(x * 2)
+}
+
+public func unit(_ x: Double) -> Bool {
+  let r = 0.0...1.0
+  return r.contains(x)
+}
+
+public func early(_ name: String) -> Bool {
+  ("a"..."m").contains(name)
+}
+
+public func sum(_ r: Range<Int>) -> Int {
+  var total = 0
+  for i in r {
+    total += i
+  }
+  return total
+}
+
+public func evens(_ r: ClosedRange<Int>) -> [Int] {
+  r.filter { $0 % 2 == 0 }
+}
+
+public func odd(_ n: Int) -> [Int] {
+  var out: [Int] = []
+  for i in 0..<n where i % 2 == 1 {
+    out.append(i)
+  }
+  return out
+}
+
+public func labels(_ r: Range<Int>) -> [String] {
+  r.enumerated().map { "\($0.offset):\($0.element)" }
+}
+
+public func all(_ r: Range<Int>) -> [Int] { Array(r) }
+
+public func later(_ n: Int) -> [Int] { Array(n...(n + 2)) }
+
+public func indexed(_ xs: [String]) -> Int {
+  var hits = 0
+  for i in 0..<xs.count {
+    if !xs[i].isEmpty { hits += 1 }
+  }
+  return hits
+}
+
+public struct Ticks: View {
+  let span: Range<Int>
+
+  var body: some View {
+    HStack {
+      for i in span {
+        Text("\(i)")
+      }
+      for i in 1...3 {
+        Text("\(i)")
+      }
+    }
+  }
+}
+
+// A range of indices subscripts an array: the elements it covers, a new array (JS's `slice`).
+public func slices(_ xs: [Int], _ n: Int, _ r: Range<Int>) -> [[Int]] {
+  [xs[1..<3], xs[1...2], xs[2...], xs[..<n], xs[...n], xs[r], xs[(n - 1)...]]
+}

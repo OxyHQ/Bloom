@@ -1,0 +1,30 @@
+
+interface Titled$Witness<Self> {
+  title(self: Self): string;
+}
+type Titled = { readonly self: unknown; readonly w: Titled$Witness<unknown> };
+
+interface Post {
+  readonly title: string;
+  readonly likes: number;
+}
+
+interface Page {
+  readonly title: string;
+}
+
+export function likes(items: readonly string[]): number {
+const all: readonly Titled[] = [{ self: { title: "a", likes: 3 }, w: Post$$Titled }, { self: { title: "b" }, w: Page$$Titled }];
+let total = 0;
+for (const item of all) {
+const $t0 = (item?.w === Post$$Titled ? item.self as Post : undefined);
+if ($t0 != null) {
+total = total + ($t0.likes);
+}
+}
+const maybe: Titled | undefined = all[0];
+return (total + ((((maybe?.w === Page$$Titled ? maybe.self as Page : undefined)) != null) ? 1 : 0)) + items.length;
+}
+
+const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title };
+const Page$$Titled: Titled$Witness<Page> = { title: (self: Page) => self.title };

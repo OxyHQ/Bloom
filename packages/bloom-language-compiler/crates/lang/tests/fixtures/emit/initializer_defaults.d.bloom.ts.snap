@@ -1,0 +1,11 @@
+export interface Note {
+  readonly text: string;
+}
+export interface Draft {
+  readonly tags: readonly string[];
+  readonly counts: Readonly<Record<string, number>>;
+  readonly seen: ReadonlySet<number>;
+  readonly size: number;
+  readonly note: Note;
+}
+export declare function blank(): number;

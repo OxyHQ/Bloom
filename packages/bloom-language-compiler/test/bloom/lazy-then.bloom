@@ -1,12 +1,18 @@
-// React's `lazy` over any loader (`lazy(loadToggle)`, as `import(…).then { … }` is, which Jest cannot
-// run; that form is the golden emit/lazy_then): a component, drawn as an element in its `Suspense`.
+// React's `lazy` over any loader (`lazy(loadToggle)`) and over a dynamic import
+// (`lazy { import(…).then { m in … } }`, the golden emit/lazy_then): components, drawn as elements
+// in their `Suspense`. Jest's CommonJS runtime cannot run `import()`; the Jest transformer's
+// `dynamic-import` plugin makes it a promise of `require`.
 import { lazy, Suspense } from "react"
 import { loadToggle } from "./hooked-toggle"
 
 private let Greeting = lazy(loadToggle)
+private let Imported = lazy { import("./hooked-toggle").then { m in ({ default: m.Toggle }) } }
 
 public struct Sheet: View {
   var body: some View {
-    Suspense(fallback: none) { Greeting(label: "Hi") }
+    Suspense(fallback: none) {
+      Greeting(label: "Hi")
+      Imported(label: "Imported")
+    }
   }
 }

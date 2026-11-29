@@ -1,0 +1,10 @@
+// `xs.reduce(0, +)` over `[Double]`: the initial literal is typed by the combining function, as
+// Swift types a literal in context, so it is a `Double` there and an `Int` where the function
+// makes one (`{ $0 + ($1 > 100 ? 1 : 0) }` counts).
+public func total(_ prices: [Double]) -> Double { prices.reduce(0, +) }
+
+public func product(_ xs: [Double]) -> Double { xs.reduce(1) { $0 * $1 } }
+
+public func expensive(_ prices: [Double]) -> Int { prices.reduce(0) { $0 + ($1 > 100 ? 1 : 0) } }
+
+public func lowest(_ xs: [Double]) -> Double { xs.reduce(-1) { $0 < $1 ? $0 : $1 } }

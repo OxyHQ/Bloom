@@ -1,0 +1,50 @@
+function $toInt(text: string): number | undefined {
+  const value = Number(text.trim());
+  return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
+}
+
+type ParseError = { readonly kind: "notANumber"; readonly _0: string } | { readonly kind: "empty" };
+
+type Flag = "stop" | "skip";
+
+function parse(s: string): number {
+if ((s.length === 0)) {
+throw { kind: "empty" as const };
+}
+if (s === "stop") {
+throw "stop";
+}
+const $t0 = $toInt(s);
+if (!($t0 != null)) {
+throw { kind: "notANumber" as const, _0: s };
+}
+return $t0;
+}
+
+export function describe(s: string): string {
+try {
+const n = parse(s);
+return `${n}`;
+} catch ($error) {
+const $t1 = $error as ParseError;
+const $t2 = $error as ParseError;
+const $t3 = $error as Flag;
+if ((typeof $t1 === "object" && $t1 !== null && ($t1.kind === "notANumber" || $t1.kind === "empty")) && $t1.kind === "notANumber") {
+return `not a number: ${$t1._0}`;
+} else if ((typeof $t2 === "object" && $t2 !== null && ($t2.kind === "notANumber" || $t2.kind === "empty"))) {
+const e = $t2;
+{
+const $t4 = { kind: "empty" as const } as ParseError;
+return (e === $t4 || (e.kind === "notANumber" && $t4.kind === "notANumber" ? e._0 === $t4._0 : e.kind === "empty" && $t4.kind === "empty" ? true : false)) ? "empty" : "other parse error";
+}
+} else if (($t3 === "stop" || $t3 === "skip") && $t3 === "stop") {
+return "stopped";
+} else {
+const error = $error as Error;
+{
+return "unknown";
+}
+}
+}
+}
+

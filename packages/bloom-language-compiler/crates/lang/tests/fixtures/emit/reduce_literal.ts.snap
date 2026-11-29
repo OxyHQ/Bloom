@@ -1,0 +1,17 @@
+
+export function total(prices: readonly number[]): number {
+return prices.reduce(($0: number, $1: number) => $0 + $1, 0);
+}
+
+export function product(xs: readonly number[]): number {
+return xs.reduce(($0: number, $1: number) => $0 * $1, 1);
+}
+
+export function expensive(prices: readonly number[]): number {
+return prices.reduce(($0: number, $1: number) => $0 + (($1 > 100) ? 1 : 0), 0);
+}
+
+export function lowest(xs: readonly number[]): number {
+return xs.reduce(($0: number, $1: number) => ($0 < $1) ? $0 : $1, -1);
+}
+

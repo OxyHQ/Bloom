@@ -557,6 +557,12 @@ fn an_icon_outside_blooms_set_is_reported() {
     let out = compile(&good, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("@oxy.so/bloom/icons/RiVerifiedBadgeLine"), "{}", out.code);
+    // A glyph with no Line/Fill pair (`RiHand`) is its bare name.
+    let hand = badge("hand");
+    std::fs::write(&path, &hand).unwrap();
+    let out = compile(&hand, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("@oxy.so/bloom/icons/RiHand\""), "{}", out.code);
     let bad = badge("noSuchGlyph");
     std::fs::write(&path, &bad).unwrap();
     let out = compile(&bad, &path.to_string_lossy(), &Options::default());
