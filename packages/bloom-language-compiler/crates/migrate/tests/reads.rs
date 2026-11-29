@@ -118,3 +118,24 @@ fn a_rest_view_called_before_its_declaration_takes_its_base() {
     );
     assert!(bloom.contains("visual: { size: props.size, tone: props.tone }"), "{bloom}");
 }
+
+/// An exported component function of one props value that hands it on whole
+/// (`AccountBadge(props)`, `isMentionChannel(props)`): labelled, `@jsOptions` for its TS callers,
+/// the props the record of its labels, so a Bloom caller's `Badge(kind: k)` checks.
+#[test]
+fn a_component_function_handing_its_props_on_is_labelled() {
+    let bloom = crate_module_src(
+        "badge",
+        "import { view } from '@oxy.so/bloom-language';\n\
+         declare function seen(p: object): boolean;\n\
+         interface Visual { size?: string; tone?: string }\n\
+         export interface BadgeProps extends Visual { kind?: string }\n\
+         export function Badge(props: BadgeProps) {\n\
+         \x20 if (!props.kind && !seen(props)) return null;\n\
+         \x20 return Marker(props);\n}\n\
+         const Marker = view(function Marker({ kind, ...visual }: BadgeProps) {\n\
+         \x20 return Text(kind ?? visual.size ?? '');\n});\n",
+    );
+    assert!(bloom.contains("@jsOptions"), "{bloom}");
+    assert!(bloom.contains("kind: String? = none"), "{bloom}");
+}
