@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import { adoptStyleSheet } from '@oxy.so/bloom/styles';
 
 import { BREAKPOINT, VARIANT_SELECTORS } from './generated/spec.generated';
-import { WEB_SHEET } from './generated/web-sheet.generated';
+import { webSheet } from './web-classes';
 import { LIVE_ORDER, termsOf, type LiveCondition, type LiveTerm } from './variants';
 
 /**
@@ -19,7 +19,7 @@ import { LIVE_ORDER, termsOf, type LiveCondition, type LiveTerm } from './varian
  */
 export function adoptLanguageSheet(): void {
   if (Platform.OS !== 'web') return;
-  adoptStyleSheet('bloom-language', WEB_SHEET);
+  adoptStyleSheet('bloom-language', webSheet());
   // The ink classes' sheet follows it, adopted with it so the variant sheets follow both.
   adoptStyleSheet('bloom-language-ink-classes', inkSheet);
 }
@@ -66,16 +66,18 @@ let generated: ReadonlyMap<string, readonly GeneratedRule[]> | undefined;
 function generatedRules(): ReadonlyMap<string, readonly GeneratedRule[]> {
   if (generated === undefined) {
     const rules = new Map<string, GeneratedRule[]>();
-    WEB_SHEET.split('\n').forEach((rule, index) => {
-      const open = rule.indexOf('{');
-      const where = rule.startsWith(WHERE);
-      const selector = where ? rule.slice(WHERE.length + 1, open - 1) : rule.slice(1, open);
-      const end = /^[\w-]+/.exec(selector)?.[0].length ?? selector.length;
-      const name = selector.slice(0, end);
-      const list = rules.get(name) ?? [];
-      list.push([index, selector.slice(end), rule.slice(open), where]);
-      rules.set(name, list);
-    });
+    webSheet()
+      .split('\n')
+      .forEach((rule, index) => {
+        const open = rule.indexOf('{');
+        const where = rule.startsWith(WHERE);
+        const selector = where ? rule.slice(WHERE.length + 1, open - 1) : rule.slice(1, open);
+        const end = /^[\w-]+/.exec(selector)?.[0].length ?? selector.length;
+        const name = selector.slice(0, end);
+        const list = rules.get(name) ?? [];
+        list.push([index, selector.slice(end), rule.slice(open), where]);
+        rules.set(name, list);
+      });
     generated = rules;
   }
   return generated;
@@ -157,7 +159,7 @@ export function adoptVariantClasses(condition: LiveCondition, names: readonly st
  * `adoptVariantClasses` adopts), then the inks those classes paint.
  */
 export function languageSheets(): (readonly [id: string, css: string])[] {
-  const sheets: (readonly [string, string])[] = [['bloom-language', WEB_SHEET]];
+  const sheets: (readonly [string, string])[] = [['bloom-language', webSheet()]];
   if (inkSheet) sheets.push(['bloom-language-ink-classes', inkSheet]);
   for (const live of LIVE_ORDER) {
     const css = drawn.get(live)?.css;

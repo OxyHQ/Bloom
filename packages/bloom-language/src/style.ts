@@ -6,7 +6,7 @@ import { surfaceStyle } from '@oxy.so/bloom/shapes';
 import { fontFamilyStyle, type TypeScaleVariant } from '@oxy.so/bloom/typography';
 
 import { COLORS, ENVIRONMENT_DEFAULTS, FONT_SIZE, LAYER_RANK } from './generated/spec.generated';
-import { GEOMETRY_VAR, WEB_CLASS } from './generated/web-sheet.generated';
+import { GEOMETRY_VAR, webClass } from './web-classes';
 import { resolveRotation, resolveScale } from './motion/tokens';
 import {
   GEOMETRY_KEYS,
@@ -358,10 +358,10 @@ const GEOMETRY_UNIT: Readonly<Record<GeometryKey, string>> = {
  * (`serialize`).
  */
 function classOf(key: string, value: StyleValue): string | undefined {
-  if (!isRole(value)) return WEB_CLASS[`${key}:${String(value)}`];
-  if (value.opacity === undefined) return WEB_CLASS[`${key}:@${value.token}`];
+  if (!isRole(value)) return webClass(`${key}:${String(value)}`);
+  if (value.opacity === undefined) return webClass(`${key}:@${value.token}`);
   // A role at an opacity: the role's class, painting its ink (web-sheet.ts).
-  const base = WEB_CLASS[`${key}:@${value.role}`];
+  const base = webClass(`${key}:@${value.role}`);
   const web = COLORS[value.role].web;
   return base === undefined || web === null
     ? undefined
@@ -395,7 +395,7 @@ function webStyle(resolved: Resolved, keys: string[], variants: VariantStyles): 
   const components = GEOMETRY_KEYS.filter((key) => resolved[key] !== undefined);
   if (components.length > 0) {
     classes ??= { $$css: true };
-    classes.transform = WEB_CLASS[`transform:${components.join('+')}`] as string;
+    classes.transform = webClass(`transform:${components.join('+')}`) as string;
   }
   // A variant is the same class under its condition's CSS, keyed apart from the
   // base so styleq keeps both; its rule reaches the page with it (web-sheet.ts).
