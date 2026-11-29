@@ -35,3 +35,18 @@ section: Added
   Native's own caches) that gives way on `onTrimMemory`.
 - The Kotlin runtime's video buffers ten seconds ahead and plays from one, as an app's React
   Native players are set to (Media3's default is fifty seconds, held in the Java heap).
+- Main's core17 to core18e on Kotlin: Swift's condition lists and `if case`/`guard case`/`while
+  case` (one nested `if` per clause, each clause's bindings in scope for the next), `repeat …
+  while`, `for case let` and `for … where`, nested functions, a class's `willSet`/`didSet` and
+  computed `set`, operator functions (`T__add`, `T__neg`, `+=` through an `inout`), `Comparable`
+  (a type's `<`, a tuple's lexicographic order, `sorted()`/`min()`/`max()` through it), free
+  functions overloaded by their labels, statics read and written from a static member and
+  through `Self`, `case let k where …`, range patterns, and a guarded catch-all. A struct's
+  observers and computed `set`, subscripts, `fallthrough` and `associatedtype` are reported as
+  uncovered.
+- The standard library on Kotlin: `Character`'s properties (`isOne`) and `localize`'s
+  `defaultValue`.
+- The Kotlin runtime's images are cut at their box: a `cover` image drew past it (a Profile
+  banner over the summary under it).
+- `.surfaceFill` on Kotlin: the fill of the surface a view sits on, which an island's host hands
+  it, else the page's background (generated with the theme).
