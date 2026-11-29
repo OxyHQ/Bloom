@@ -13,7 +13,7 @@ const { Sheet } = require('./bloom/lazy-then.bloom') as {
   Sheet: () => Parameters<typeof toElement>[0];
 };
 
-it('draws a lazy component once its module loads', async () => {
+it('draws lazy components once their modules load', async () => {
   let r!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     r = TestRenderer.create(toElement(Sheet()));
@@ -25,4 +25,6 @@ it('draws a lazy component once its module loads', async () => {
     .findAll((node) => typeof node.type === 'string' && typeof node.props.children === 'string')
     .map((node) => node.props.children as string);
   expect(texts).toContain('Hi!');
+  // Its module loaded by `import()`, which Jest runs through the transformer's plugin.
+  expect(texts).toContain('Imported!');
 });

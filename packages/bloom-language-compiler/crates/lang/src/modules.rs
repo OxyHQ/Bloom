@@ -723,10 +723,6 @@ fn import_uses(
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
-    // `.scrollLinked(over: 0...170)`: its field is a `ClosedRange<Double>`.
-    if members.keys().any(|m| crate::ui::takes_range(m)) {
-        uses.push(("ClosedRange".to_string(), crate::codable::synthetic(Span::new(0, 0))));
-    }
     let casts = cast_targets(source);
     // `Box(0)` calls the class's `init` (`Box$$init`), declared beside it.
     let called: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();
@@ -748,6 +744,15 @@ fn import_uses(
             && let Some(span) = casts.get(owner)
         {
             // Its own span: the type is named where a type goes, its `cast` is a value.
+            uses.push((name.clone(), crate::codable::synthetic(*span)));
+            continue;
+        }
+        // `item as? Post` of an `any Titled`: `Post`'s conformance witnesses (`Post$$Titled`),
+        // which the cast compares the value's with.
+        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+            && member.starts_with(|c: char| c.is_ascii_uppercase())
+            && let Some(span) = casts.get(owner)
+        {
             uses.push((name.clone(), crate::codable::synthetic(*span)));
             continue;
         }

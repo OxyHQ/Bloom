@@ -19,7 +19,11 @@ fn without_help(source: &str) -> usize {
         let tail = &rest[at..];
         // The builder chain: up to its statement's end (`;`) or the argument list it is in (`),`).
         let end = [tail.find(");\n"), tail.find("),\n")].into_iter().flatten().min().unwrap_or(tail.len());
-        let chain = &tail[..(end + 200).min(tail.len())];
+        let mut cut = (end + 200).min(tail.len());
+        while !tail.is_char_boundary(cut) {
+            cut += 1;
+        }
+        let chain = &tail[..cut];
         let quoted = chain.contains("\"B0");
         if quoted && !chain.contains(".help(") && !chain.contains("maybe_help(") {
             count += 1;

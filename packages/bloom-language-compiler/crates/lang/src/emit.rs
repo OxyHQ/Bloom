@@ -922,7 +922,7 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
-                for (def, protocol) in self.ck.packs.values() {
+                for (def, protocol) in self.ck.packs.values().chain(self.ck.existential_casts.values()) {
                     named.insert(crate::extensions::mangle(
                         &self.ck.defs[*def].name,
                         &self.ck.defs[*protocol].name,
@@ -940,11 +940,6 @@ impl<'a> Emitter<'a> {
                             Some((_, member, true)) => member.starts_with(|c: char| c.is_ascii_uppercase()),
                             _ => false,
                         };
-                        // `ClosedRange` named only to type a modifier's `range` field
-                        // (`.scrollLinked(over:)`): the emitted range is an object literal.
-                        if name == "ClosedRange" && crate::codable::is_synthetic(spec.span) {
-                            return false;
-                        }
                         !name.contains('$')
                             || used.contains(name)
                             || named.contains(name)
@@ -1012,6 +1007,11 @@ impl<'a> Emitter<'a> {
                 format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v))
             }
             Ty::Set(t) => format!("ReadonlySet<{}>", self.ts_type(t)),
+            // A range's bounds (its closedness is Bloom's to check).
+            Ty::Range(t, _) => {
+                let bound = self.ts_type(t);
+                format!("{{ readonly lowerBound: {bound}; readonly upperBound: {bound} }}")
+            }
             // `(key: K, value: V)`: TS's labelled tuple, `readonly [key: K, value: V]`.
             Ty::Tuple(items, crate::types::Labels(Some(labels))) => {
                 let parts: Vec<String> = items
@@ -1695,6 +1695,21 @@ impl<'a> Emitter<'a> {
 
     /// A payload-less case as a value: its name in an enum of plain cases, `{ kind: "empty" }` in
     /// one with payloads.
+    /// Whether `value` is one of the enum `def`'s values, by its cases (a thrown error caught as
+    /// that enum): its literals for a fieldless enum, else an object with one of its tags.
+    fn enum_shape_test(&self, def: DefId, value: &str) -> String {
+        let variants = self.ck.defs[def].variants();
+        if self.ck.defs[def].is_fieldless() {
+            let cases: Vec<String> =
+                variants.iter().map(|v| format!("{value} === {}", case_literal(v))).collect();
+            return format!("({})", cases.join(" || "));
+        }
+        let tag = member_path(value, &self.enum_tag(def));
+        let cases: Vec<String> =
+            variants.iter().map(|v| format!("{tag} === {}", string_literal(&v.name))).collect();
+        format!("(typeof {value} === \"object\" && {value} !== null && ({}))", cases.join(" || "))
+    }
+
     fn plain_case(&self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
             match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
@@ -2176,6 +2191,29 @@ impl<'a> Emitter<'a> {
                     .f(body);
                 self.push_stmt(line);
             }
+            // `for i in r` of a range value (`xs.indices`): a counting loop over its bounds, read
+            // once, as Swift's range is a value.
+            StmtKind::For(f)
+                if !f.case
+                    && f.filter.is_none()
+                    && matches!(self.ck.types.get(&f.iter.id), Some(Ty::Range(..))) =>
+            {
+                let closed = matches!(self.ck.types.get(&f.iter.id), Some(Ty::Range(_, true)));
+                let value = self.range_value(&f.iter);
+                let target = match self.binding_target(&f.pattern) {
+                    t if t == "_" => self.temp(),
+                    t => t,
+                };
+                let end = self.temp();
+                let body = self.block_body(&f.body.stmts, Tail::Discard, self.signal.clone().as_deref());
+                let mut line = Frag::at(stmt.span, loop_label(f.label.as_ref()));
+                line.s(&format!(
+                    "for (let {target} = {value}.lowerBound, {end} = {value}.upperBound; {target} {} {end}; {target}++) ",
+                    if closed { "<=" } else { "<" }
+                ))
+                .f(body);
+                self.push_stmt(line);
+            }
             StmtKind::For(f) => {
                 let iter_ty = self.ck.types.get(&f.iter.id).cloned().unwrap_or(Ty::Unknown);
                 let mut iter = match self.enumerated_list(&f.iter) {
@@ -2185,6 +2223,8 @@ impl<'a> Emitter<'a> {
                         out.s(".entries()");
                         out
                     }
+                    // `for i in 0..<n where …`: its array.
+                    None if matches!(iter_ty, Ty::Range(..)) => self.range_array(&f.iter),
                     None => self.expr(&f.iter),
                 };
                 if matches!(iter_ty, Ty::Map(_)) {
@@ -2280,7 +2320,11 @@ impl<'a> Emitter<'a> {
             [] => {
                 line.s(" finally {}");
             }
-            [only] if only.pattern.is_none() && !self.ck.catch_casts.contains_key(&only.span) => {
+            [only]
+                if only.pattern.is_none()
+                    && !self.ck.catch_casts.contains_key(&only.span)
+                    && !self.ck.catch_enums.contains_key(&only.span) =>
+            {
                 let name = only.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
                 let body = self.block_body(&only.body.stmts, Tail::Discard, signal.as_deref());
                 // The caught value is Bloom's `Error`: TS's `Error` (a catch binding is TS's
@@ -2298,25 +2342,44 @@ impl<'a> Emitter<'a> {
                 if let Some(signal) = &signal {
                     line.s(&format!("if ({signal}.aborted) return;\n"));
                 }
+                // A catch of an untyped error as a Bloom enum reads it through a name of that
+                // type (a TS cast; its cases are tested first).
+                let mut typed: HashMap<Span, String> = HashMap::default();
+                for catch in catches {
+                    if let Some(def) = self.ck.catch_enums.get(&catch.span).copied() {
+                        // One name per catch: TS narrows a name through the chain's tests.
+                        let name = self.temp();
+                        let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
+                        line.s(&format!("const {name} = $error as {ts};\n"));
+                        typed.insert(catch.span, name);
+                    }
+                }
                 let mut caught_all = false;
                 for (index, catch) in catches.iter().enumerate() {
                     // `catch let e as HTTPError`: what `HTTPError$$cast` makes of the error, when
                     // it is one.
                     let cast = self.ck.catch_casts.get(&catch.span).cloned();
+                    // `catch ParseError.empty`, `catch let e as ParseError`: one of the enum's
+                    // cases first, then the pattern.
+                    let value = typed.get(&catch.span).cloned().unwrap_or_else(|| "$error".to_string());
+                    let shape =
+                        self.ck.catch_enums.get(&catch.span).map(|def| self.enum_shape_test(*def, &value));
                     let test = match (&catch.pattern, &cast) {
                         (Some(pattern), _) => {
-                            let tests = self.pattern_test(pattern, "$error");
+                            let mut tests = self.pattern_test(pattern, &value);
+                            tests.splice(0..0, shape.clone());
                             if tests.is_empty() { None } else { Some(tests.join(" && ")) }
                         }
                         (None, Some(cast)) => Some(format!("{cast}($error) !== undefined")),
-                        (None, None) => None,
+                        (None, None) => shape.clone(),
                     };
                     let mut lines = Vec::new();
                     if catch.pattern.is_none() {
                         let name = catch.name.as_ref().map_or("error".to_string(), |n| js_name(&n.name));
-                        match &cast {
-                            Some(cast) => lines.push(format!("const {name} = {cast}($error)!;")),
-                            None => lines.push(format!("const {name} = $error as Error;")),
+                        match (&cast, self.ck.catch_enums.get(&catch.span)) {
+                            (Some(cast), _) => lines.push(format!("const {name} = {cast}($error)!;")),
+                            (None, Some(_)) => lines.push(format!("const {name} = {value};")),
+                            (None, None) => lines.push(format!("const {name} = $error as Error;")),
                         }
                     }
                     let body = self.block_body(&catch.body.stmts, Tail::Discard, signal.as_deref());
@@ -3481,6 +3544,22 @@ impl<'a> Emitter<'a> {
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
             out = match own {
+                // `(0..<n).filter { … }`: a literal is its array already; a range value's array
+                // is made from its bounds.
+                Ty::Range(..) if range_of(expr).is_some() => out,
+                Ty::Range(_, closed) => {
+                    let closed = *closed;
+                    let value = if is_path_text(&out.text) {
+                        out.text.clone()
+                    } else {
+                        let name = self.temp();
+                        let mut stmt = Frag::of(format!("const {name} = "));
+                        stmt.f(out).s(";");
+                        self.push_stmt(stmt);
+                        name
+                    };
+                    Frag::of(range_array_text(&value, closed))
+                }
                 Ty::Map(_) => out.wrap("Object.entries(", ")"),
                 Ty::Dict(..) | Ty::JsMap(..) => out.wrap("[...", ".entries()]"),
                 _ => out.wrap("[...", "]"),
@@ -3623,6 +3702,8 @@ impl<'a> Emitter<'a> {
 
     fn expr_inner(&mut self, expr: &Expr) -> Frag {
         match &expr.kind {
+            // Only a subscript's index (`slice`), which the checker holds it to.
+            ExprKind::PartialRange { .. } => Frag::of("undefined"),
             // `&xs`: an owned `var`'s own storage, which the function writes in place; any other
             // place's array or dictionary as a copy, written back when the call returns.
             ExprKind::InOut(place) => {
@@ -3731,6 +3812,15 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Spread(inner) => self.operand(inner).wrap("...", ""),
             // `x as? T`: `T`'s cast of it (`HTTPError$$cast(x)`), `undefined` when it is not one.
+            // `item as? Post` of an `any Titled`: its value when its witness is `Post`'s.
+            ExprKind::CastAs(subject, ..) if self.ck.existential_casts.contains_key(&expr.id) => {
+                let (def, protocol) = self.ck.existential_casts[&expr.id];
+                let witness =
+                    crate::extensions::mangle(&self.ck.defs[def].name, &self.ck.defs[protocol].name, true);
+                let value = self.path_or_temp(subject);
+                let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
+                Frag::of(format!("({value}?.w === {witness} ? {value}.self as {ts} : undefined)"))
+            }
             ExprKind::CastAs(subject, _, forced) if self.ck.union_casts.contains_key(&expr.id) => {
                 let set = self.ck.union_casts[&expr.id].clone();
                 let ts = set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>();
@@ -4009,6 +4099,47 @@ impl<'a> Emitter<'a> {
                 out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
                 out
             }
+            // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]`: JS's `slice` of the indices it covers.
+            ExprKind::Index(object, index) if self.ck.slices.contains(&expr.id) => {
+                let chained = self.ck.chain_links.contains(&object.id);
+                let list = self.operand(object);
+                let mut inner = &**index;
+                while let ExprKind::Paren(e) = &inner.kind {
+                    inner = e;
+                }
+                let past = |this: &mut Self, hi: &Expr, closed: bool| -> Frag {
+                    if closed && let ExprKind::Int(last) = hi.kind {
+                        return Frag::of((last + 1).to_string());
+                    }
+                    let mut end = this.operand(hi);
+                    if closed {
+                        end.s(" + 1");
+                    }
+                    end
+                };
+                let args = match &inner.kind {
+                    ExprKind::PartialRange { lo: Some(lo), .. } => self.expr(lo),
+                    ExprKind::PartialRange { hi: Some(hi), closed, .. } => {
+                        let mut out = Frag::of("0, ");
+                        out.f(past(self, hi, *closed));
+                        out
+                    }
+                    ExprKind::Binary(op, lo, hi) if op.is_range() => {
+                        let mut out = self.expr(lo);
+                        out.s(", ").f(past(self, hi, *op == BinaryOp::Closed));
+                        out
+                    }
+                    _ => {
+                        let closed = matches!(self.ck.types.get(&index.id), Some(Ty::Range(_, true)));
+                        let range = self.range_value(index);
+                        let plus = if closed { " + 1" } else { "" };
+                        Frag::of(format!("{range}.lowerBound, {range}.upperBound{plus}"))
+                    }
+                };
+                let mut out = list;
+                out.s(if chained { "?.slice(" } else { ".slice(" }).f(args).s(")");
+                out
+            }
             ExprKind::Index(object, index) if self.ck.list_reads.contains_key(&expr.id) => {
                 let chained = self.ck.chain_links.contains(&object.id);
                 let optional = self.ck.list_reads[&expr.id] || chained;
@@ -4248,30 +4379,16 @@ impl<'a> Emitter<'a> {
             let list = Frag::join(parts, ", ").wrap("[", "]");
             return if self.options.dev { list.wrap("Object.freeze(", ")") } else { list };
         }
-        // `0...3` as a `ClosedRange`: its bounds.
-        if op == BinaryOp::Closed && matches!(self.ck.calls.get(&expr.id), Some(CallRes::Struct(_))) {
-            let mut out = Frag::at(expr.span, "{ lowerBound: ");
-            out.f(self.expr(lhs)).s(", upperBound: ").f(self.expr(rhs)).s(" }");
-            return out;
-        }
-        // A range read as a value: its array, built once (`for` and `.map` build none).
+        // A range read as a value: its bounds (`for` and `.map` build none, and its sequence
+        // members read its array, built once).
         if op.is_range() {
             let closed = op == BinaryOp::Closed;
-            let mut out = Frag::at(expr.span, "Array.from({ length: ");
-            if is_zero(lhs) {
-                out.f(self.range_length(lhs, rhs, closed)).s(" }, ($_, i) => i)");
-            } else if let ExprKind::Int(low) = lhs.kind {
-                out.f(self.range_length(lhs, rhs, closed)).s(&format!(" }}, ($_, i) => {low} + i)"));
-            } else {
-                // The lower bound is read once per element: a path as is, anything else once.
-                let lo = self.path_or_temp(lhs);
-                out.f(self.operand(rhs)).s(&format!(" - {lo}"));
-                if closed {
-                    out.s(" + 1");
-                }
-                out.s(&format!(" }}, ($_, i) => {lo} + i)"));
+            if !self.ck.elements_of.contains_key(&expr.id) {
+                let mut out = Frag::at(expr.span, "{ lowerBound: ");
+                out.f(self.expr(lhs)).s(", upperBound: ").f(self.expr(rhs)).s(" }");
+                return out;
             }
-            return out;
+            return self.range_literal_array(expr.span, lhs, rhs, closed);
         }
         // `date + seconds`: a new `Date`, `seconds` later (earlier for `-`).
         if self.ck.date_arithmetic.contains(&expr.id) {
@@ -4458,6 +4575,10 @@ impl<'a> Emitter<'a> {
             out.f(lowered).s(")");
             self.guarded.insert(expr.id);
             return out;
+        }
+        // `r.count`, `(0..<n).last`: from the range's bounds.
+        if let Some(FieldRes::Prop { recv: Recv::Range, name: prop }) = res {
+            return self.range_prop(expr, object, prop, opt);
         }
         let read = match &res {
             Some(
@@ -5947,10 +6068,14 @@ impl<'a> Emitter<'a> {
                 }
                 out
             }
-            // `Array(0..<n)` is the range's array; a list or a set is copied.
+            // `Array(0..<n)` is the range's array (`elements_of`); a list or a set is copied.
             CallRes::ArrayOf => {
                 let arg = &call.args[0].value;
-                if range_of(arg).is_some() { self.expr(arg) } else { self.expr(arg).wrap("[...", "]") }
+                if self.ck.elements_of.contains_key(&arg.id) {
+                    self.expr(arg)
+                } else {
+                    self.expr(arg).wrap("[...", "]")
+                }
             }
             CallRes::Regex => {
                 let args: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
@@ -6241,6 +6366,13 @@ impl<'a> Emitter<'a> {
                 out.s("[0]");
             }
             return out;
+        }
+        // `(0..<n).contains(i)`: between its bounds, each read once.
+        if recv == Recv::Range && name == "contains" && !optional {
+            let (lo, hi, closed) = self.range_bounds(receiver);
+            let value = self.read_once(&call.args[0].value);
+            let below = if closed { "<=" } else { "<" };
+            return Frag::at(expr.span, format!("({lo} <= {value} && {value} {below} {hi})"));
         }
         // `a?.s.toInt()`: `s` is `none` when `a` is, by the chain, so it is guarded as `?.` is.
         let chained = !optional && self.ck.chain_links.contains(&receiver.id);
@@ -6612,6 +6744,8 @@ impl<'a> Emitter<'a> {
                             out.f(length).s(" }");
                             out
                         }
+                        // `for i in 1...n`, `for i in r`: the range's array.
+                        (None, None) if matches!(iter_ty, Ty::Range(..)) => self.range_array(&f.iter),
                         (None, None) => self.operand(&f.iter),
                     };
                     if matches!(iter_ty, Ty::Map(_)) {
@@ -6736,6 +6870,118 @@ impl Emitter<'_> {
 
     /// How many `Int`s `lo..<hi` (`lo...hi` when `closed`) holds: `hi - lo`, `hi` from 0.
     /// A literal lower bound folds in: `1...n` holds `n`, `2..<n` holds `n - 2`.
+    /// A range's property, from its bounds: `lowerBound`, `upperBound`, `count`, `isEmpty`,
+    /// `first`, `last`. `r?.count` is `undefined` when `r` is `none`.
+    fn range_prop(&mut self, expr: &Expr, object: &Expr, prop: &str, optional: bool) -> Frag {
+        // `(1...n).count`: its length, as a counting loop reads it.
+        if prop == "count"
+            && !optional
+            && let Some((lo, hi, closed)) = range_of(object)
+            && matches!(lo.kind, ExprKind::Int(_))
+        {
+            return self.range_length(lo, hi, closed).wrap("(", ")");
+        }
+        let (lo, hi, closed, guard) = if optional {
+            let value = self.range_value(object);
+            let closed = matches!(self.ck.types.get(&object.id), Some(Ty::Range(_, true)));
+            (format!("{value}.lowerBound"), format!("{value}.upperBound"), closed, Some(value))
+        } else {
+            let (lo, hi, closed) = self.range_bounds(object);
+            (lo, hi, closed, None)
+        };
+        let text = match (prop, closed) {
+            ("lowerBound", _) => lo,
+            ("upperBound", _) => hi,
+            ("count", true) => format!("({hi} - {lo} + 1)"),
+            ("count", false) => format!("({hi} - {lo})"),
+            // A closed range always holds its bounds (Swift's).
+            ("isEmpty", true) => "false".into(),
+            ("isEmpty", false) => format!("({hi} <= {lo})"),
+            ("first", true) => lo,
+            ("first", false) => format!("({lo} < {hi} ? {lo} : undefined)"),
+            ("last", true) => hi,
+            _ => format!("({lo} < {hi} ? {hi} - 1 : undefined)"),
+        };
+        match guard {
+            Some(value) => {
+                self.guarded.insert(expr.id);
+                Frag::at(expr.span, format!("({value} == null ? undefined : {text})"))
+            }
+            None => Frag::at(expr.span, text),
+        }
+    }
+
+    /// `a..<b` as its array of `Int`s, built once: `Array.from({ length }, ($_, i) => a + i)`.
+    fn range_literal_array(&mut self, span: Span, lhs: &Expr, rhs: &Expr, closed: bool) -> Frag {
+        let mut out = Frag::at(span, "Array.from({ length: ");
+        if is_zero(lhs) {
+            out.f(self.range_length(lhs, rhs, closed)).s(" }, ($_, i) => i)");
+        } else if let ExprKind::Int(low) = lhs.kind {
+            out.f(self.range_length(lhs, rhs, closed)).s(&format!(" }}, ($_, i) => {low} + i)"));
+        } else {
+            // The lower bound is read once per element: a path as is, anything else once.
+            let lo = self.path_or_temp(lhs);
+            out.f(self.operand(rhs)).s(&format!(" - {lo}"));
+            if closed {
+                out.s(" + 1");
+            }
+            out.s(&format!(" }}, ($_, i) => {lo} + i)"));
+        }
+        out
+    }
+
+    /// A range-typed `expr`'s value as a path to read more than once: what it emits, when that is a
+    /// path (`r`, `self.span`), else a temp (`xs.indices` is a call).
+    fn range_value(&mut self, expr: &Expr) -> String {
+        let value = self.expr(expr);
+        if is_path_text(&value.text) {
+            return value.text;
+        }
+        let name = self.temp();
+        let mut stmt = Frag::at(expr.span, format!("const {name} = "));
+        stmt.f(value).s(";");
+        self.push_stmt(stmt);
+        name
+    }
+
+    /// A range-typed value as its array of `Int`s (`for … where`, a builder's `for`): a literal's
+    /// directly, any other's from its bounds, read once.
+    fn range_array(&mut self, expr: &Expr) -> Frag {
+        if let Some((lo, hi, closed)) = range_of(expr) {
+            return self.range_literal_array(expr.span, lo, hi, closed);
+        }
+        let closed = matches!(self.ck.types.get(&expr.id), Some(Ty::Range(_, true)));
+        let value = self.range_value(expr);
+        Frag::of(range_array_text(&value, closed))
+    }
+
+    /// A range's bounds as operands each read once (a literal's sides, or a value's fields), and
+    /// whether it is closed.
+    fn range_bounds(&mut self, range: &Expr) -> (String, String, bool) {
+        if let Some((lo, hi, closed)) = range_of(range) {
+            let lo = self.read_once(lo);
+            let hi = self.read_once(hi);
+            return (lo, hi, closed);
+        }
+        let closed = matches!(self.ck.types.get(&range.id), Some(Ty::Range(_, true)));
+        let value = self.range_value(range);
+        (format!("{value}.lowerBound"), format!("{value}.upperBound"), closed)
+    }
+
+    /// `expr` as an operand that may be read more than once: a literal or a path as it is,
+    /// anything else in a temp.
+    fn read_once(&mut self, expr: &Expr) -> String {
+        let literal = match &expr.kind {
+            ExprKind::Int(_) | ExprKind::Float(_) | ExprKind::Bool(_) => true,
+            ExprKind::Str { parts, .. } => parts.iter().all(|p| matches!(p, StrPart::Text(_))),
+            _ => false,
+        };
+        if literal {
+            return self.operand(expr).text;
+        }
+        self.path_or_temp(expr)
+    }
+
     fn range_length(&mut self, lo: &Expr, hi: &Expr, closed: bool) -> Frag {
         if let ExprKind::Int(low) = lo.kind {
             let less = low - i64::from(closed);
@@ -6824,6 +7070,12 @@ impl Emitter<'_> {
         };
         match ty {
             Ty::Date => format!("{a}.getTime() === {b}.getTime()"),
+            // Two ranges are equal with equal bounds (Swift's).
+            Ty::Range(bound, _) => {
+                let lower = self.equal(&format!("{a}.lowerBound"), &format!("{b}.lowerBound"), bound, seen);
+                let upper = self.equal(&format!("{a}.upperBound"), &format!("{b}.upperBound"), bound, seen);
+                and(vec![lower, upper])
+            }
             Ty::Option(inner) => {
                 let inner = self.equal(a, b, inner, seen);
                 format!("{a} == null || {b} == null ? ({a} == null) === ({b} == null) : {inner}")
@@ -7058,6 +7310,14 @@ fn render_memo(group: &MemoGroup) -> Frag {
     out
 }
 
+/// The array of a range value's `Int`s, `value` a path to it.
+fn range_array_text(value: &str, closed: bool) -> String {
+    let plus = if closed { " + 1" } else { "" };
+    format!(
+        "Array.from({{ length: {value}.upperBound - {value}.lowerBound{plus} }}, ($_, i) => {value}.lowerBound + i)"
+    )
+}
+
 /// `a..<b` or `a...b` (in parentheses or not): its bounds, and whether it is closed.
 fn range_of(expr: &Expr) -> Option<(&Expr, &Expr, bool)> {
     match &expr.kind {
@@ -7147,6 +7407,7 @@ fn expr_awaits(expr: &Expr) -> bool {
         | ExprKind::Throwing(_, e)
         | ExprKind::Field(e, _)
         | ExprKind::OptField(e, _) => expr_awaits(e),
+        ExprKind::PartialRange { lo, hi, .. } => [lo, hi].into_iter().flatten().any(|e| expr_awaits(e)),
         ExprKind::Binary(_, a, b)
         | ExprKind::Index(a, b)
         | ExprKind::OptIndex(a, b)
@@ -7392,6 +7653,7 @@ impl<'a> Emitter<'a> {
                 go(k);
                 go(v);
             }),
+            ExprKind::PartialRange { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| go(e)),
             ExprKind::Binary(_, a, b)
             | ExprKind::Index(a, b)
             | ExprKind::OptIndex(a, b)

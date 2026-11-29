@@ -198,6 +198,8 @@ pub enum Recv {
     /// `[K: V]` with a non-`String` key: a JS `Map` (or the runtime's `KeyedMap`).
     Dict,
     Set,
+    /// `Range<Bound>` and `ClosedRange<Bound>` (which one, the receiver's type says).
+    Range,
     Option,
     Result,
 }
@@ -392,6 +394,9 @@ pub struct CheckResult {
     /// `catch let e as T` with a `T` that casts (keyed by the catch's span): its `cast`, which
     /// tests the error (a catch of any other `T` types it, as a typed `throws(T)` does).
     pub catch_casts: HashMap<Span, Rc<str>>,
+    /// `catch ParseError.notANumber(let s)`, `catch let e as ParseError` of an untyped `throws`
+    /// (keyed by the catch's span): the Bloom enum the error is tested to be one of, by its cases.
+    pub catch_enums: HashMap<Span, DefId>,
     /// A `break` (by its span) that leaves a `switch` (by its scrutinee's span), Swift's
     /// `break` in a case: the `switch`'s statement takes a label and the `break` names it.
     pub switch_breaks: HashMap<Span, Span>,
@@ -428,8 +433,9 @@ pub struct CheckResult {
     pub mutating_receivers: HashMap<ExprId, AssignRes>,
     /// `[1, 2]` where a `Set<T>` is expected: a set of the items.
     pub set_literals: HashSet<ExprId>,
-    /// A dictionary or a set whose sequence method is called (`d.map { $0.key }`): read as its
-    /// elements' array (`(key: K, value: V)` pairs), with its own type.
+    /// A dictionary, a set or a range whose sequence method is called (`d.map { $0.key }`), and
+    /// the range of `Array(0..<n)`: read as its elements' array (`(key: K, value: V)` pairs, a
+    /// range's `Int`s), with its own type.
     pub elements_of: HashMap<ExprId, Ty>,
     /// `{ k, v in … }` where a function of one tuple is expected: its parameters take the tuple
     /// apart, as `{ (k, v) in … }`'s do.
@@ -515,6 +521,9 @@ pub struct CheckResult {
     /// `xs[i]` on an array: an element, bounds-checked in dev (`$get`), read as is in
     /// release. The value says whether the element type is itself optional.
     pub list_reads: HashMap<ExprId, bool>,
+    /// `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` on an array: the elements the range covers,
+    /// a new array (Swift's `ArraySlice`, as an `Array`).
+    pub slices: HashSet<ExprId>,
     /// A view's `let`s, and a hook function's top-level ones, whose value calls a hook (drawn
     /// every render, never in a memo scope).
     pub hook_lets: HashSet<Span>,
@@ -553,6 +562,9 @@ pub struct CheckResult {
     pub observed: HashMap<usize, Vec<(LocalId, Vec<String>)>>,
     /// A value passed as `any P`: its type and the protocol (`{ self, w: T$$P }`).
     pub packs: HashMap<ExprId, (DefId, DefId)>,
+    /// `item as? Post` of an `any Titled` (or `any Titled?`): the type and the protocol whose
+    /// witness (`Post$$Titled`) the value carries when it is a `Post`.
+    pub existential_casts: HashMap<ExprId, (DefId, DefId)>,
     /// A generic call's witnesses, after its arguments, for its constraints in order.
     pub witness_args: HashMap<ExprId, Vec<Option<WitnessArg>>>,
     /// `@Environment(\.k)` (by the state's span): the environment key `k` in scope, or
@@ -1090,6 +1102,17 @@ impl<'o> Checker<'o> {
                     .to_string(),
             ),
             (Ty::Async(_), _) => Some("this is a pending async call: write `await` before it".to_string()),
+            (Ty::Range(..), Ty::List(_)) => {
+                let written = &self.source[span.start as usize..span.end as usize];
+                diagnostic = diagnostic.fix(span, format!("Array({written})"));
+                Some(format!("a range is not an array: make one, `Array({written})`"))
+            }
+            (Ty::Range(_, false), Ty::Range(_, true)) => {
+                Some("`a..<b` stops before `b` (a `Range`); a `ClosedRange` is `a...b`".to_string())
+            }
+            (Ty::Range(_, true), Ty::Range(_, false)) => {
+                Some("`a...b` holds `b` (a `ClosedRange`); a `Range` is `a..<b`".to_string())
+            }
             (Ty::Promise(_), _) => {
                 Some("this is a promise: write `await` before it, and handle its `Result`".to_string())
             }
@@ -1186,6 +1209,7 @@ impl<'o> Checker<'o> {
             | (Ty::Async(x), Ty::Async(y))
             | (Ty::Promise(x), Ty::Promise(y))
             | (Ty::Binding(x), Ty::Binding(y)) => self.unify(x, y),
+            (Ty::Range(x, c1), Ty::Range(y, c2)) => c1 == c2 && self.unify(x, y),
             (Ty::Result(a1, b1), Ty::Result(a2, b2))
             | (Ty::JsMap(a1, b1), Ty::JsMap(a2, b2))
             | (Ty::Dict(a1, b1), Ty::Dict(a2, b2)) => self.unify(a1, a2) && self.unify(b1, b2),
@@ -1893,6 +1917,15 @@ impl<'o> Checker<'o> {
                     let element = self.resolve_type(&args[0]);
                     self.require_hashable(&element, args[0].span, "a set's element");
                     Ty::Set(Box::new(element))
+                } else {
+                    Ty::Unknown
+                };
+            }
+            // Swift's `Range<Bound>` and `ClosedRange<Bound>`, unless the package declares its own.
+            "Range" | "ClosedRange" if !self.type_names.contains_key(name.name.as_str()) => {
+                return if arity(self, 1) {
+                    let bound = self.resolve_type(&args[0]);
+                    Ty::Range(Box::new(bound), name.name == "ClosedRange")
                 } else {
                     Ty::Unknown
                 };
@@ -4519,7 +4552,35 @@ impl<'o> Checker<'o> {
                 }
                 for catch in &d.catches {
                     self.push();
-                    let ty = catch.ty.as_ref().map_or(Ty::JsError, |t| self.resolve_type(t));
+                    // `catch ParseError.empty`: the pattern names the error's type (Swift's
+                    // dynamic cast, then the match).
+                    let named = match &catch.pattern {
+                        Some(Pattern { kind: PatternKind::Case { ty: Some(owner), .. }, .. })
+                            if catch.ty.is_none() =>
+                        {
+                            match self.type_names.get(&owner.name).cloned() {
+                                Some(TypeName::Def(def))
+                                    if matches!(self.out.defs[def].kind, DefKind::Enum(_)) =>
+                                {
+                                    Some(Ty::Adt(def, Vec::new()))
+                                }
+                                _ => None,
+                            }
+                        }
+                        _ => None,
+                    };
+                    let ty = match named.clone() {
+                        Some(ty) => ty,
+                        None => catch.ty.as_ref().map_or(Ty::JsError, |t| self.resolve_type(t)),
+                    };
+                    // An untyped error caught as a Bloom enum: tested by the enum's cases.
+                    if let Ty::Adt(def, _) = &ty
+                        && matches!(self.out.defs[*def].kind, DefKind::Enum(_))
+                        && (named.is_some() || catch.ty.is_some())
+                        && self.cast_fn(&ty).is_none()
+                    {
+                        self.out.catch_enums.insert(catch.span, *def);
+                    }
                     // `catch let e as HTTPError`: a type that casts is tested (R6).
                     if catch.ty.is_some()
                         && catch.pattern.is_none()
@@ -4581,6 +4642,91 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// The elements of a range walked as a sequence (`for`, `.map`, `Array(…)`): its bounds, when
+    /// they are `Int`s (Swift's `CountableRange`). A `Range<Double>` has no next value (B0201).
+    pub(super) fn range_elements(&mut self, range: &Expr, span: Span, bound: &Ty, closed: bool) -> Ty {
+        // `0..<count` with `count: Double`: the bound that is not an `Int`, as a count would be
+        // (`.truncated()` converts it).
+        let mut literal = range;
+        while let ExprKind::Paren(inner) = &literal.kind {
+            literal = inner;
+        }
+        if let ExprKind::Binary(op, lo, hi) = &literal.kind
+            && op.is_range()
+            && self.resolve(bound) == Ty::Float
+        {
+            for side in [lo, hi] {
+                if let Some(ty) = self.out.types.get(&side.id).cloned()
+                    && self.resolve(&ty) == Ty::Float
+                {
+                    self.mismatch(side.span, &Ty::Float, &Ty::Int);
+                }
+            }
+            return Ty::Int;
+        }
+        match self.resolve(bound) {
+            Ty::Int => Ty::Int,
+            Ty::Unknown => Ty::Unknown,
+            Ty::Var(_) => {
+                self.unify(bound, &Ty::Int);
+                Ty::Int
+            }
+            other => {
+                let range = Ty::Range(Box::new(other.clone()), closed);
+                self.report(
+                    Diagnostic::error(
+                        "B0201",
+                        span,
+                        format!("{} is not a sequence: its bounds are not `Int`s", self.show(&range)),
+                    )
+                    .help("step through it with `stride(from:to:by:)`, or test a value with `.contains(x)`")
+                    .label("a range of values with no next one")
+                    .spec("6-expressions-and-control-flow"),
+                );
+                Ty::Unknown
+            }
+        }
+    }
+
+    /// Whether a subscript's `index` is written as a range (`1..<3`, `2...`, `..<n`), checked
+    /// here as one of `Int` indices.
+    fn slice_index(&mut self, index: &Expr) -> bool {
+        let mut inner = index;
+        while let ExprKind::Paren(e) = &inner.kind {
+            inner = e;
+        }
+        match &inner.kind {
+            ExprKind::PartialRange { lo, hi, closed } => {
+                for side in [lo, hi].into_iter().flatten() {
+                    let ty = self.expr(side, Some(&Ty::Int));
+                    if !self.coerce(&ty, &Ty::Int) {
+                        self.mismatch(side.span, &ty, &Ty::Int);
+                    }
+                }
+                self.record(inner, Ty::Range(Box::new(Ty::Int), *closed));
+                true
+            }
+            ExprKind::Binary(op, ..) if op.is_range() => {
+                let range = Ty::Range(Box::new(Ty::Int), *op == BinaryOp::Closed);
+                self.expr(index, Some(&range));
+                true
+            }
+            // `xs[r]` of a range named here.
+            ExprKind::Name(name)
+                if self.lookup(name).is_some_and(|local| {
+                    matches!(self.resolve(&self.out.locals[local].ty), Ty::Range(..))
+                }) =>
+            {
+                let ty = self.expr(index, None);
+                if let Ty::Range(bound, closed) = self.resolve(&ty) {
+                    self.range_elements(index, index.span, &bound, closed);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// The element type of what `for … in` walks.
     fn iterable(&mut self, expr: &Expr) -> Ty {
         let ty = self.expr(expr, None);
@@ -4592,6 +4738,8 @@ impl<'o> Checker<'o> {
             Ty::Map(value) => Ty::entry(Ty::Str, *value),
             Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::entry(*key, *value),
             Ty::Set(elem) => *elem,
+            // `for i in 0..<n`, `for i in xs.indices`: its `Int`s, counted.
+            Ty::Range(bound, closed) => self.range_elements(expr, expr.span, &bound, closed),
             Ty::Unknown => Ty::Unknown,
             // A TS iterable: its items are TS's too.
             Ty::Foreign(text) => foreign_of(&text, |t| format!("{t}[number]")),
@@ -4709,7 +4857,19 @@ impl<'o> Checker<'o> {
                     }
                 }
                 (Seg::Index(i), Ty::List(element)) => {
-                    self.expr(i, Some(&Ty::Int));
+                    // `xs[1..<3] = …`: a slice is read, never written (Swift's
+                    // `replaceSubrange`).
+                    let partial = matches!(i.kind, ExprKind::PartialRange { .. });
+                    let given = if partial { Ty::Unknown } else { self.expr(i, Some(&Ty::Int)) };
+                    if partial || matches!(self.resolve(&given), Ty::Range(..)) {
+                        self.report(
+                            Diagnostic::error("B0205", i.span, "a range of elements is read here, not assigned")
+                                .label("a slice")
+                                .help("assign the elements one by one, or build the new array: `xs[..<i] + new + xs[j...]`")
+                                .spec("63-ranges"),
+                        );
+                        return true;
+                    }
                     *element
                 }
                 (Seg::Index(i), Ty::Map(value)) => {
@@ -6719,6 +6879,19 @@ impl<'o> Checker<'o> {
         }
         match &expr.kind {
             ExprKind::Error => Ty::Unknown,
+            // `2...` outside a subscript (a subscript reads it in `index`).
+            ExprKind::PartialRange { lo, hi, .. } => {
+                for side in [lo, hi].into_iter().flatten() {
+                    self.expr(side, None);
+                }
+                self.report(
+                    Diagnostic::error("B0201", expr.span, "a one-sided range is a subscript's index here")
+                        .label("not a value")
+                        .help("slice with it (`xs[2...]`, `xs[..<n]`), match with it (`case 90...:`), or give both bounds: `a..<b`")
+                        .spec("63-ranges"),
+                );
+                Ty::Unknown
+            }
             ExprKind::InOut(place) => self.inout_arg(expr, place, expected),
             ExprKind::Int(_) => match expected_resolved {
                 // A literal is as polymorphic as the type it is written for.
@@ -6927,6 +7100,38 @@ impl<'o> Checker<'o> {
                         .spec("62-control-flow-and-errors-20"),
                     );
                     return target;
+                }
+                // `item as? Post` of an `any Titled`: the value when its witness is `Post`'s
+                // (Swift's dynamic cast of an existential).
+                let opened = match self.resolve(&value) {
+                    Ty::Option(inner) => self.resolve(&inner),
+                    other => other,
+                };
+                if let Ty::Any(protocol) = opened
+                    && let Ty::Adt(def, _) = self.resolve(&target)
+                {
+                    if !self.out.defs[def].generics.is_empty() {
+                        self.no_cast(te.span, &target);
+                        return Ty::Option(Box::new(target));
+                    }
+                    let conforms =
+                        self.out.conformances.iter().any(|c| c.def == def && c.protocol == protocol)
+                            || self.out.defs[def].origin != Origin::Local;
+                    if !conforms {
+                        let (shown, name) = (self.show(&target), self.out.defs[protocol].name.clone());
+                        self.report(
+                            Diagnostic::error(
+                                "B0232",
+                                te.span,
+                                format!("{shown} does not conform to `{name}`, so this cast never succeeds"),
+                            )
+                            .help(format!("cast to a type that conforms to `{name}`"))
+                            .label(format!("an `any {name}` is never one"))
+                            .spec("48-protocols"),
+                        );
+                    }
+                    self.out.existential_casts.insert(expr.id, (def, protocol));
+                    return Ty::Option(Box::new(target));
                 }
                 // `err as? PollContractError` of a TS error class: the error when it is one.
                 if let Some(class) = self.error_class(&target) {
@@ -7345,13 +7550,25 @@ impl<'o> Checker<'o> {
                     None => (ty, false),
                 };
                 let read = match self.resolve(&ty) {
+                    // `xs[1..<3]`, `xs[2...]`: the elements a range of indices covers.
+                    Ty::List(elem) if self.slice_index(index) => {
+                        self.out.slices.insert(expr.id);
+                        Ty::List(elem)
+                    }
                     // `xs[i]` is the element, as in Swift: out of range is a trap (dev
                     // builds check it), and `xs.at(i)` is the optional read.
                     Ty::List(elem) => {
-                        self.expr(index, Some(&Ty::Int));
-                        let optional = matches!(self.resolve(&elem), Ty::Option(_));
-                        self.out.list_reads.insert(expr.id, optional);
-                        *elem
+                        let given = self.expr(index, Some(&Ty::Int));
+                        // `xs[r]` of a range value: a slice too.
+                        if let Ty::Range(bound, closed) = self.resolve(&given) {
+                            self.range_elements(index, index.span, &bound, closed);
+                            self.out.slices.insert(expr.id);
+                            Ty::List(elem)
+                        } else {
+                            let optional = matches!(self.resolve(&elem), Ty::Option(_));
+                            self.out.list_reads.insert(expr.id, optional);
+                            *elem
+                        }
                     }
                     Ty::Map(value) => {
                         self.expr(index, Some(&Ty::Str));
@@ -8045,34 +8262,94 @@ impl<'o> Checker<'o> {
         Ty::Binding(Box::new(ty))
     }
 
-    fn binary(&mut self, expr: &Expr, op: BinaryOp, lhs: &Expr, rhs: &Expr, expected: Option<&Ty>) -> Ty {
-        match op {
-            // `a..<b`, `a...b`: a collection of `Int`s, typed `[Int]`. A `for` over it and its
-            // `.map` build no array of their own (section 6.3).
-            // `0...3` where a `ClosedRange<Int>` is expected (`formatted(fractionDigits: 0...3)`):
-            // Swift's range value, its two bounds.
-            BinaryOp::Closed
-                if let Some(Ty::Adt(def, args)) = expected.map(|e| match self.resolve(e) {
-                    Ty::Option(inner) => self.resolve(&inner),
-                    other => other,
-                }) && self.out.defs[def].name == "ClosedRange"
-                    && matches!(self.out.defs[def].kind, DefKind::Struct(_)) =>
-            {
-                let bound = args.first().cloned().unwrap_or(Ty::Int);
+    /// `a..<b` (`Range<Bound>`) and `a...b` (`ClosedRange<Bound>`), Swift's: the bounds are one
+    /// `Comparable` type, the expected range's bound when one is expected, else theirs (an `Int`
+    /// beside a `Double` widens, as in arithmetic). Where an array is expected, a range is not one
+    /// (B0201, with `Array(…)` as its fix).
+    fn range(&mut self, expr: &Expr, closed: bool, lhs: &Expr, rhs: &Expr, expected: Option<&Ty>) -> Ty {
+        let expected = expected.map(|e| match self.resolve(e) {
+            Ty::Option(inner) => self.resolve(&inner),
+            other => other,
+        });
+        let written = Ty::Range(Box::new(Ty::Int), closed);
+        match &expected {
+            Some(Ty::Range(bound, expected_closed)) => {
+                let bound = (**bound).clone();
                 for side in [lhs, rhs] {
-                    self.expr(side, Some(&bound));
-                }
-                self.out.calls.insert(expr.id, CallRes::Struct(def));
-                Ty::Adt(def, args)
-            }
-            BinaryOp::HalfOpen | BinaryOp::Closed => {
-                for side in [lhs, rhs] {
-                    let ty = self.expr(side, Some(&Ty::Int));
-                    if !self.coerce(&ty, &Ty::Int) {
-                        self.mismatch(side.span, &ty, &Ty::Int);
+                    let ty = self.expr(side, Some(&bound));
+                    if !self.coerce(&ty, &bound) {
+                        self.mismatch(side.span, &ty, &bound);
                     }
                 }
-                Ty::List(Box::new(Ty::Int))
+                let ty = Ty::Range(Box::new(bound), closed);
+                if closed != *expected_closed {
+                    self.mismatch(expr.span, &ty, expected.as_ref().unwrap());
+                }
+                return ty;
+            }
+            Some(list @ Ty::List(_)) => {
+                let list = list.clone();
+                for side in [lhs, rhs] {
+                    self.expr(side, Some(&Ty::Int));
+                }
+                self.mismatch(expr.span, &written, &list);
+                return list;
+            }
+            _ => {}
+        }
+        let numeric = |t: &Ty| matches!(t, Ty::Int | Ty::Float);
+        let hint = expected.as_ref().filter(|e| numeric(e)).cloned();
+        let left = self.expr(lhs, hint.as_ref());
+        let left = self.actual(lhs, &left);
+        let bound = match left {
+            Ty::Int => {
+                let right = self.expr(rhs, None);
+                match self.actual(rhs, &right) {
+                    Ty::Float => Ty::Float,
+                    Ty::Int | Ty::Unknown | Ty::Never => Ty::Int,
+                    Ty::Var(_) => {
+                        self.unify(&right, &Ty::Int);
+                        Ty::Int
+                    }
+                    other => {
+                        self.mismatch(rhs.span, &other, &Ty::Int);
+                        Ty::Int
+                    }
+                }
+            }
+            Ty::Float | Ty::Str | Ty::Date => {
+                let right = self.expr(rhs, Some(&left));
+                if !self.coerce(&right, &left) {
+                    self.mismatch(rhs.span, &right, &left);
+                }
+                left
+            }
+            Ty::Strings(_) => {
+                self.expr(rhs, Some(&Ty::Str));
+                Ty::Str
+            }
+            Ty::Var(_) => {
+                let right = self.expr(rhs, None);
+                self.unify(&left, &right);
+                self.resolve(&right)
+            }
+            Ty::Unknown | Ty::Never => {
+                self.expr(rhs, None);
+                Ty::Unknown
+            }
+            other => {
+                self.operand_error(lhs.span, &format!("`{}`", if closed { "..." } else { "..<" }), &other);
+                self.expr(rhs, None);
+                Ty::Unknown
+            }
+        };
+        Ty::Range(Box::new(bound), closed)
+    }
+
+    fn binary(&mut self, expr: &Expr, op: BinaryOp, lhs: &Expr, rhs: &Expr, expected: Option<&Ty>) -> Ty {
+        match op {
+            BinaryOp::HalfOpen | BinaryOp::Closed => {
+                self.range(expr, op == BinaryOp::Closed, lhs, rhs, expected)
             }
             BinaryOp::And | BinaryOp::Or => {
                 let left = self.expr(lhs, None);
@@ -9333,6 +9610,7 @@ impl<'o> Checker<'o> {
             Ty::List(_) => "Array".into(),
             Ty::Map(_) | Ty::Dict(..) => "Dictionary".into(),
             Ty::Set(_) => "Set".into(),
+            Ty::Range(_, closed) => if *closed { "ClosedRange" } else { "Range" }.into(),
             Ty::Option(_) => "Optional".into(),
             Ty::Result(..) => "Result".into(),
             Ty::JsError => "Error".into(),
@@ -9691,6 +9969,22 @@ impl<'o> Checker<'o> {
             (Ty::Set(_), "count") => prop(self, Recv::Set, "count", Ty::Int),
             (Ty::Set(_), "isEmpty") => prop(self, Recv::Set, "isEmpty", Ty::Bool),
             (Ty::Set(elem), "values") => prop(self, Recv::Set, "values", Ty::List(elem.clone())),
+            // A range's bounds; its `count`, `first` and `last` are its `Int`s'.
+            (Ty::Range(bound, _), "lowerBound") => prop(self, Recv::Range, "lowerBound", (**bound).clone()),
+            (Ty::Range(bound, _), "upperBound") => prop(self, Recv::Range, "upperBound", (**bound).clone()),
+            (Ty::Range(..), "isEmpty") => prop(self, Recv::Range, "isEmpty", Ty::Bool),
+            (Ty::Range(bound, closed), "count" | "first" | "last") => {
+                let (bound, closed) = ((**bound).clone(), *closed);
+                let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &expr.kind else {
+                    return Ty::Unknown;
+                };
+                let elem = self.range_elements(object, name.span, &bound, closed);
+                match name.name.as_str() {
+                    "count" => prop(self, Recv::Range, "count", Ty::Int),
+                    "first" => prop(self, Recv::Range, "first", Ty::Option(Box::new(elem))),
+                    _ => prop(self, Recv::Range, "last", Ty::Option(Box::new(elem))),
+                }
+            }
             (Ty::Result(..), "isOk") => prop(self, Recv::Result, "isOk", Ty::Bool),
             (Ty::JsError, "message" | "name") => {
                 self.out.fields.insert(expr.id, FieldRes::ErrorField);
@@ -10586,7 +10880,7 @@ fn equality_in(defs: &[Def], ty: &Ty, seen: &mut Vec<DefId>) -> Equality {
         }
         Ty::Partial(inner) => equality_in(defs, inner, seen),
         Ty::Tuple(items, _) => all(&mut items.iter().cloned(), seen),
-        Ty::List(t) | Ty::Map(t) => all(&mut std::iter::once((**t).clone()), seen),
+        Ty::List(t) | Ty::Map(t) | Ty::Range(t, _) => all(&mut std::iter::once((**t).clone()), seen),
         Ty::Dict(k, v) => all(&mut [(**k).clone(), (**v).clone()].into_iter(), seen),
         Ty::Result(a, b) => all(&mut [(**a).clone(), (**b).clone()].into_iter(), seen),
         Ty::Fn(_)
@@ -10705,6 +10999,9 @@ pub fn walk_names(expr: &Expr, f: &mut dyn FnMut(&str, ExprId)) {
             walk_names(k, f);
             walk_names(v, f);
         }),
+        ExprKind::PartialRange { lo, hi, .. } => {
+            [lo, hi].into_iter().flatten().for_each(|e| walk_names(e, f))
+        }
         ExprKind::Binary(_, a, b)
         | ExprKind::Index(a, b)
         | ExprKind::OptIndex(a, b)
@@ -11205,6 +11502,9 @@ pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
         Ty::Map(t) => format!("[String: {}]", bloom_type_text(t, defs)?),
         Ty::Dict(k, v) => format!("[{}: {}]", bloom_type_text(k, defs)?, bloom_type_text(v, defs)?),
         Ty::Set(t) => format!("Set<{}>", bloom_type_text(t, defs)?),
+        Ty::Range(t, closed) => {
+            format!("{}<{}>", if *closed { "ClosedRange" } else { "Range" }, bloom_type_text(t, defs)?)
+        }
         Ty::Option(t) => match &**t {
             Ty::Fn(_) => format!("({})?", bloom_type_text(t, defs)?),
             _ => format!("{}?", bloom_type_text(t, defs)?),

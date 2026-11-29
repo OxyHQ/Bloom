@@ -9,5 +9,5 @@ const Toggle: (props: { label: string }) => ReactNode = function Toggle(props) {
 const $$Toggle: typeof Toggle = Toggle;
 export { $$Toggle as Toggle };
 
-/** A module's component, loaded as `import(…)` would give it (Jest runs no dynamic import). */
+/** A module's component, as a loader gives it (`lazy-then.bloom` also loads it by `import()`). */
 export const loadToggle: Parameters<typeof lazy>[0] = () => Promise.resolve({ default: Toggle });

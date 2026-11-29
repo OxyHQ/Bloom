@@ -1,8 +1,27 @@
-// A range's bounds are `Int`s; `Array` takes a collection.
+// A range walked as a sequence has `Int` bounds; `Array` takes a collection. A range is not an
+// array (`Array(…)` makes one), and `a..<b` is not a `ClosedRange`.
 func f(x: Float, name: String) -> Int {
   for i in 0..<x {
     let _ = i
   }
   let names = Array(name)
   return names.count
+}
+
+func total(_ xs: [Int]) -> Int { xs.count }
+
+func closed(_ r: ClosedRange<Int>) -> Int { r.upperBound }
+
+func g(n: Int) -> Int {
+  let r = 0..<n
+  let unit = 0.0...1.0
+  return total(0..<n) + total(r) + closed(0..<n) + unit.count
+}
+
+// A slice is read, never assigned; a one-sided range is a subscript's (or a pattern's).
+func h(n: Int) -> [Int] {
+  var xs = [1, 2, 3]
+  xs[1...] = [4]
+  let upTo = ..<n
+  return xs
 }

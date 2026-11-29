@@ -127,6 +127,8 @@ impl Checker<'_> {
                 (Some(ty), _) => self.resolve_type(ty),
                 (None, Some(value)) => match literal_type(value) {
                     Some(ty) => ty,
+                    // `var tags = [String]()`, `var at = Date()`: the type the initializer names.
+                    None if let Some(te) = crate::extensions::literal_type(value) => self.resolve_type(&te),
                     None => {
                         self.report(
                             Diagnostic::error(
@@ -134,7 +136,7 @@ impl Checker<'_> {
                                 name.span,
                                 format!("stored property `{}` needs a type", name.name),
                             )
-                            .label("its value is not a literal")
+                            .label("its value is not a literal or an initializer (`[T]()`, `T(…)`)")
                             .help(format!("write `var {}: T = …`", name.name))
                             .spec("49-classes-and-observable-models"),
                         );

@@ -680,6 +680,9 @@ impl Qualify<'_> {
                     }
                 }
             }
+            ExprKind::PartialRange { lo, hi, .. } => {
+                [lo, hi].into_iter().flatten().for_each(|e| self.expr(e))
+            }
             ExprKind::Binary(_, a, b)
             | ExprKind::Index(a, b)
             | ExprKind::OptIndex(a, b)

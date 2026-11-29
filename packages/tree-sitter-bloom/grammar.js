@@ -1191,9 +1191,18 @@ export default grammar({
         $.string_literal,
         alias($._negative_literal, $.prefix_expression),
         $.range_pattern,
+        $.optional_pattern,
       ),
 
+    /** `let n?`, `(a?, b)` (Swift's optional pattern): the value when it is not `none`. */
+    optional_pattern: ($) =>
+      prec.left(1, seq($._unbraced_pattern, alias($._immediate_question, '?'))),
+
     _negative_literal: ($) => seq('-', choice($.integer_literal, $.float_literal)),
+
+    /** `2...` (Swift's one-sided range from a bound): a subscript's index (`xs[2...]`). `...n` and
+     * `..<n` are prefix expressions. */
+    partial_range: ($) => prec(PREC.range, seq(field('lower', $._expression), '...')),
 
     /** `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns). */
     range_pattern: ($) => {
@@ -1357,10 +1366,11 @@ function expressionFamily(head) {
       ),
 
     [`${p}prefix_expression`]: ($) =>
-      // `&x`: a place passed to an `inout` parameter; `~x`: an `Int`'s bits inverted.
+      // `&x`: a place passed to an `inout` parameter; `~x`: an `Int`'s bits inverted; `...n`,
+      // `..<n`: Swift's one-sided ranges up to a bound (a subscript's index, `xs[..<n]`).
       prec.right(
         PREC.prefix,
-        seq(field('operator', choice('!', '-', '~', '&')), field('operand', expr($))),
+        seq(field('operator', choice('!', '-', '~', '&', '...', '..<')), field('operand', expr($))),
       ),
 
     /** `try f()`, `try? f()`, `try! f()`. */
@@ -1422,7 +1432,7 @@ function expressionFamily(head) {
           '[',
           optional(seq(field('label', alias('keyPath', $.identifier)), ':')),
           // `grid[r, c]`: a subscript's arguments.
-          commaSep1(field('index', $._expression)),
+          commaSep1(field('index', choice($._expression, $.partial_range))),
           ']',
         ),
       ),

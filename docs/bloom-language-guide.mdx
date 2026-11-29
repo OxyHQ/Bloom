@@ -131,6 +131,25 @@ public func isTeen(_ age: Int) -> Bool {
 public func remainder(_ a: Int) -> Int { a % 3 }
 ```
 
+A range is a value of its own (`Range<Int>`, `ClosedRange<Int>`), not an array: `Array(0..<n)`
+makes its array. A range of indices slices an array, one-sided ranges included.
+
+```bloom
+public func page(_ items: [String], from start: Int) -> [String] {
+  items[start...].prefix(10)
+}
+
+public func firstThree(_ items: [String]) -> [String] { items[..<3] }
+
+public func digits(_ n: Int) -> [Int] { Array(0...n) }
+```
+
+```bloom fails B0201
+public func total(_ xs: [Int]) -> Int { xs.reduce(0, +) }
+
+public func sumBelow(_ n: Int) -> Int { total(0..<n) }
+```
+
 ## Strings and characters
 
 A string is written in double quotes, and `\(…)` puts a value inside it. Strings compare with

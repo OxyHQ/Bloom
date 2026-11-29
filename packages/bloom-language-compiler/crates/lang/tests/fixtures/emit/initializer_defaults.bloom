@@ -1,0 +1,18 @@
+// A stored property's type, written without one, from an initializer whose type it names (Swift's):
+// `[String]()`, `[String: Int]()`, `Set<Int>()`, `Double(3)`, `Note()`.
+public struct Note {
+  public var text = ""
+}
+
+public struct Draft {
+  public var tags = [String]()
+  public var counts = [String: Int]()
+  public var seen = Set<Int>()
+  public var size = Double(3)
+  public var note = Note()
+}
+
+public func blank() -> Int {
+  let d = Draft()
+  return d.tags.count + d.counts.count + d.seen.count + Int(d.size) + d.note.text.count
+}

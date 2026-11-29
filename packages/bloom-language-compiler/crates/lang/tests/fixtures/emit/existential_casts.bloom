@@ -1,0 +1,26 @@
+// `as?` from an `any P` to a type that conforms (Swift's dynamic cast of an existential): the
+// value when the witness it carries is that type's (`Post$$Titled`), else `none`.
+protocol Titled {
+  var title: String { get }
+}
+
+struct Post: Titled {
+  let title: String
+  let likes: Int
+}
+
+struct Page: Titled {
+  let title: String
+}
+
+public func likes(_ items: [String]) -> Int {
+  let all: [any Titled] = [Post(title: "a", likes: 3), Page(title: "b")]
+  var total = 0
+  for item in all {
+    if let post = item as? Post {
+      total += post.likes
+    }
+  }
+  let maybe: (any Titled)? = all.first
+  return total + ((maybe as? Page) != nil ? 1 : 0) + items.count
+}

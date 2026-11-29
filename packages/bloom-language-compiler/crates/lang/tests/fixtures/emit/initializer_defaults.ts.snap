@@ -1,0 +1,19 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export interface Note {
+  readonly text: string;
+}
+
+export interface Draft {
+  readonly tags: readonly string[];
+  readonly counts: Readonly<Record<string, number>>;
+  readonly seen: ReadonlySet<number>;
+  readonly size: number;
+  readonly note: Note;
+}
+
+export function blank(): number {
+const d = { tags: ([] as string[]), counts: ({} as Record<string, number>), seen: new Set<number>(), size: 3, note: { text: "" } };
+return (((d.tags.length + Object.keys(d.counts).length) + d.seen.size) + Math.trunc(d.size)) + $characterCount(d.note.text);
+}
+

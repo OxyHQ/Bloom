@@ -273,8 +273,22 @@ fn reads_name(stmts: &[Stmt], name: &str) -> bool {
     found
 }
 
-/// A literal's type, written for an observed property declared without one (`var n = 0 { … }`).
+/// A literal's type, written for a stored or observed property declared without one
+/// (`var n = 0 { … }`); an initializer's too, whose type it names (Swift's): `[String]()`,
+/// `[String: Int]()`, `Set<Int>()`, `Date()`, `Double(3)`, `Draft(title: "")`.
 pub(crate) fn literal_type(value: &Expr) -> Option<TypeExpr> {
+    if let ExprKind::Call(call) = &value.kind {
+        return match &call.callee.kind {
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => {
+                Some(args[0].clone())
+            }
+            ExprKind::TypeApply { name, args } if is_type_name(&name.name) => {
+                Some(named(&name.name, args.clone(), value.span))
+            }
+            ExprKind::Name(name) if is_type_name(name) => Some(named(name, Vec::new(), value.span)),
+            _ => None,
+        };
+    }
     let name = match &value.kind {
         ExprKind::Int(_) => "Int",
         ExprKind::Float(_) => "Double",
@@ -1974,6 +1988,11 @@ fn walk_expr(expr: &mut Expr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
                 }
             }
         }
+        ExprKind::PartialRange { lo, hi, .. } => {
+            for e in [lo, hi].into_iter().flatten() {
+                walk_expr(e, f, bind);
+            }
+        }
         ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => {
             walk_expr(a, f, bind);
             walk_expr(b, f, bind);
@@ -2024,4 +2043,9 @@ fn walk_if(i: &mut IfExpr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&s
         Some(Else::Block(b)) => walk_block(b, f, bind),
         None => {}
     }
+}
+
+/// `Date`, `Draft`: a name written as a type's (upper camel case), not a function's.
+fn is_type_name(name: &str) -> bool {
+    name.starts_with(|c: char| c.is_ascii_uppercase()) && !name.contains('$')
 }
