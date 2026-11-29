@@ -1,0 +1,21 @@
+
+export function nextRun(hours: readonly number[]): number | null {
+if ((hours.length === 0)) {
+return null;
+}
+return hours[0]!;
+}
+
+export interface Schedule {
+  readonly name: string;
+  readonly startsAt: number | null;
+}
+
+export function empty(name: string): Schedule {
+return { name: name, startsAt: null };
+}
+
+export function label(s: Schedule): string {
+return (s.startsAt == null) ? "unscheduled" : s.name;
+}
+

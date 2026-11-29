@@ -1,0 +1,10 @@
+// `@jsNull` is for an optional result or field; one only Bloom calls has no TS caller to see it.
+@jsNull
+public func count() -> Int { 1 }
+
+@jsNull
+func internalOnly() -> Int? { none }
+
+public struct Row {
+  @jsNull public let id: String
+}

@@ -1167,11 +1167,26 @@ impl<'a> Emitter<'a> {
         if is_async { format!("Promise<{inner}>") } else { inner }
     }
 
+    /// A `@jsNull` function's result: `T | null` for its `T?`.
+    fn ts_null_return(&mut self, ty: &Ty, is_async: bool) -> String {
+        let inner = match ty {
+            Ty::Option(inner) => format!("{} | null", self.ts_type(inner)),
+            other => self.ts_type(other),
+        };
+        if is_async { format!("Promise<{inner}>") } else { inner }
+    }
+
     /// The emitted type of a field: optional fields are written `name?:`.
     fn ts_field(&mut self, field: &FieldDef) -> String {
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.
+        // `@jsNull`: `T | null`, always written (a `none` is `null`, never left out).
+        if field.null
+            && let Ty::Option(inner) = &field.ty
+        {
+            return format!("readonly {}: {} | null;", prop_key(&field.name), self.ts_type(inner));
+        }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
         format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
     }
@@ -1186,6 +1201,10 @@ impl<'a> Emitter<'a> {
     /// A field whose default is `none` (or TS's absent): its interface key is optional, and a
     /// construction that leaves it out leaves it out of the object.
     fn may_be_absent(&self, field: &FieldDef) -> bool {
+        // A `@jsNull` field is `null` when `none`, never left out.
+        if field.null && field.ty != Ty::Unknown && matches!(field.ty, Ty::Option(_)) {
+            return false;
+        }
         match &field.default {
             FieldDefault::Undefined => true,
             FieldDefault::Literal(text) => text == "undefined",
@@ -1736,7 +1755,8 @@ impl<'a> Emitter<'a> {
 
     /// `function name(params): Ret { body }`; `name`: a closure's own name (a handler).
     fn function(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
-        let outer = std::mem::replace(&mut self.null_ret, false);
+        // `@jsNull`: each `none` it returns is `null`.
+        let outer = std::mem::replace(&mut self.null_ret, self.ck.js_null.contains(&f.span));
         let out = self.function_inner(f, as_arrow);
         self.null_ret = outer;
         out
@@ -1797,7 +1817,9 @@ impl<'a> Emitter<'a> {
             .and_then(|r| self.ck.type_exprs.get(&r.span).cloned())
             .or_else(|| self.ck.fn_rets.get(&f.span).cloned())
             .unwrap_or(Ty::Unit);
-        let ret = if inouts.is_empty() {
+        let ret = if inouts.is_empty() && self.ck.js_null.contains(&f.span) {
+            self.ts_null_return(&ret_ty, f.is_async)
+        } else if inouts.is_empty() {
             self.ts_return(&ret_ty, f.is_async)
         } else {
             let types: Vec<Ty> = inouts.iter().map(|(_, t)| t.clone()).collect();
@@ -9461,7 +9483,11 @@ impl<'a> Emitter<'a> {
                         )];
                     }
                     params.extend(self.witness_params(f.span, &f.generics));
-                    let ret = self.ts_return(&fn_ty.ret, fn_ty.is_async);
+                    let ret = if self.ck.js_null.contains(&f.span) {
+                        self.ts_null_return(&fn_ty.ret, fn_ty.is_async)
+                    } else {
+                        self.ts_return(&fn_ty.ret, fn_ty.is_async)
+                    };
                     let generics = self.shaped_generics(&f.generics, f.span);
                     out.push_str(&format!(
                         "export declare function {}{generics}({}): {ret};\n",

@@ -1,0 +1,26 @@
+error[B0106]: `@jsNull` is for an optional field
+ --> check/js_null.bloom:9:3
+  |
+9 |   @jsNull public let id: String
+  |   ^^^^^^^ `id` is never `none`
+  |
+help: declare it `T?`, or remove `@jsNull`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop
+
+error[B0106]: `@jsNull` is for a function that returns an optional
+ --> check/js_null.bloom:2:1
+  |
+2 | @jsNull
+  | ^^^^^^^ `count` never returns `none`
+  |
+help: return `T?`, or remove `@jsNull`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop
+
+warning[B0106]: `@jsNull` has no TS caller here
+ --> check/js_null.bloom:5:1
+  |
+5 | @jsNull
+  | ^^^^^^^ not exported: only Bloom calls it, where `none` is `none`
+  |
+help: make the function `public`, or remove `@jsNull`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop

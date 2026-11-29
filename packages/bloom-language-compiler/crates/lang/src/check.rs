@@ -530,6 +530,8 @@ pub struct CheckResult {
     /// `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` on an array: the elements the range covers,
     /// a new array (Swift's `ArraySlice`, as an `Array`).
     pub slices: HashSet<ExprId>,
+    /// `@jsNull func f() -> T?`: a function whose `none` is TS's `null` (`T | null`), by span.
+    pub js_null: HashSet<Span>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
@@ -2307,6 +2309,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Fn(f) => {
                     let ty = self.fn_signature(f);
                     let ty = self.js_options(item, ty, true);
+                    self.js_null(item, &ty);
                     self.record_witness_params(f, &ty);
                     Some(self.declare_unique(&f.name, ty, LocalKind::ModuleFn))
                 }
@@ -2521,6 +2524,21 @@ impl<'o> Checker<'o> {
                 })
                 .collect()
         });
+        // `@jsNull let date: Date?`: the field's `none` is TS's `null` (`Date | null`).
+        let nulls: Vec<(&str, Span)> = s.surface.as_ref().map_or_else(Vec::new, |body| {
+            body.members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { name, .. } => m
+                        .modifiers
+                        .attrs
+                        .iter()
+                        .find(|a| a.name.name == "jsNull")
+                        .map(|a| (name.name.as_str(), a.span)),
+                    _ => None,
+                })
+                .collect()
+        });
         for field in &s.fields {
             if fields.iter().any(|f| f.name == field.name.name) {
                 self.duplicate(&field.name);
@@ -2531,7 +2549,20 @@ impl<'o> Checker<'o> {
                 None => FieldDefault::None,
             };
             let mutable = !lets.contains(&field.name.name.as_str());
-            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable, null: false });
+            let null = match nulls.iter().find(|(n, _)| *n == field.name.name) {
+                Some((_, at)) if !matches!(ty, Ty::Option(_)) => {
+                    self.report(
+                        Diagnostic::error("B0106", *at, "`@jsNull` is for an optional field")
+                            .label(format!("`{}` is never `none`", field.name.name))
+                            .help("declare it `T?`, or remove `@jsNull`")
+                            .spec("10-modules-and-interop"),
+                    );
+                    false
+                }
+                Some(_) => true,
+                None => false,
+            };
+            fields.push(FieldDef { name: field.name.name.clone(), ty, default, mutable, null });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
@@ -2931,6 +2962,31 @@ impl<'o> Checker<'o> {
             shapes,
             ret_null: false,
         }))
+    }
+
+    /// `@jsNull public func f() -> Date?`: its `none` is TS's `null` (a TS contract of `Date |
+    /// null`, a test's `toBeNull()`); in Bloom it stays `T?`. Web only: native backends ignore it.
+    fn js_null(&mut self, item: &Item, ty: &Ty) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsNull") else { return };
+        let (ItemKind::Fn(f), Ty::Fn(fn_ty)) = (&item.kind, ty) else { return };
+        if !matches!(self.resolve(&fn_ty.ret), Ty::Option(_)) {
+            self.report(
+                Diagnostic::error("B0106", attr.span, "`@jsNull` is for a function that returns an optional")
+                    .label(format!("`{}` never returns `none`", f.name.name))
+                    .help("return `T?`, or remove `@jsNull`")
+                    .spec("10-modules-and-interop"),
+            );
+            return;
+        }
+        if !item.visibility.exported(self.options.modules) {
+            self.report(
+                Diagnostic::warning("B0106", attr.span, "`@jsNull` has no TS caller here")
+                    .label("not exported: only Bloom calls it, where `none` is `none`")
+                    .help("make the function `public`, or remove `@jsNull`")
+                    .spec("10-modules-and-interop"),
+            );
+        }
+        self.out.js_null.insert(f.span);
     }
 
     /// `@jsOptions func f(tab: Tab, isWeb: Bool = false)`: called with labels in Bloom and with
