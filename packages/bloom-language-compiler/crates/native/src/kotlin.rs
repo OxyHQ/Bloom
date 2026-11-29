@@ -290,7 +290,8 @@ fn category(name: &str) -> &'static str {
 /// `Modifier` extension of the runtime (`Modifier.bloomPadding`). Text traits, environment
 /// values and a node's own options are its parameters.
 fn universal(name: &str) -> bool {
-    name == "onTapGesture" || matches!(category(name), "layout" | "paint")
+    // `.scrollLinked` draws in the view's layer, on any view (core18f's spec gives it no category).
+    matches!(name, "onTapGesture" | "scrollLinked") || matches!(category(name), "layout" | "paint")
 }
 
 /// The token class an implicit member is read from, by the modifier or argument it is in.
