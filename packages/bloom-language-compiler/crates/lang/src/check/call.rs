@@ -358,7 +358,7 @@ impl Checker<'_> {
                             // `Array(0..<n)`: the range's `Int`s, built once.
                             range @ Ty::Range(..) if arg.label.is_none() && !arg.spread => {
                                 let Ty::Range(bound, closed) = &range else { unreachable!() };
-                                let elem = self.range_elements(arg.value.span, bound, *closed);
+                                let elem = self.range_elements(&arg.value, arg.value.span, bound, *closed);
                                 self.elements_of(&arg.value, range.clone());
                                 Ty::List(Box::new(elem))
                             }
@@ -948,7 +948,8 @@ impl Checker<'_> {
                 if member.name == "contains" && !labelled("where") {
                     return None;
                 }
-                return Some(self.range_elements(member.span, &bound, closed));
+                let ExprKind::Field(object, _) = &call.callee.kind else { return None };
+                return Some(self.range_elements(object, member.span, &bound, closed));
             }
             _ => return None,
         };
