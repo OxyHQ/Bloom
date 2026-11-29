@@ -4,5 +4,5 @@ error[B0232]: `Point` does not conform to `Comparable`
 8 | public func bad() -> Int { largest(Point(x: 1), Point(x: 2)).x }
   |                            ^^^^^^^ a constraint of the function called
   |
-help: declare it `Comparable`, with a `static func <`
+help: make the type conform to it (`extension T: P { … }`), or call with one that does
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols

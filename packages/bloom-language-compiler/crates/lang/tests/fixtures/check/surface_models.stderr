@@ -57,4 +57,5 @@ error[B0232]: `Int` does not conform to `Named`
 45 | func callShow() -> String { show(1) }
    |                             ^^^^ a constraint of the function called
    |
+help: make the type conform to it (`extension T: P { … }`), or call with one that does
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols

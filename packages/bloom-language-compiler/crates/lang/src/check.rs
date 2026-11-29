@@ -1759,6 +1759,7 @@ impl<'o> Checker<'o> {
                         format!("`{}` takes {want} type argument(s), not {}", name.name, args.len()),
                     )
                     .label("wrong number of type arguments")
+                    .help("give it as many type arguments as it declares: `Box<Int>`")
                     .spec("46-generics"),
                 );
                 return false;
@@ -1848,6 +1849,7 @@ impl<'o> Checker<'o> {
                             format!("`any` takes a protocol, and {shown} is not one"),
                         )
                         .label("not a protocol")
+                        .help("name a protocol: `any Titled`")
                         .spec("48-protocols"),
                     );
                     Ty::Unknown
@@ -1938,6 +1940,7 @@ impl<'o> Checker<'o> {
                                 format!("a key path is into a struct, not {}", self.show(&root)),
                             )
                             .label("not a struct")
+                            .help("start the key path at a struct: `\\Post.title`")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -1962,6 +1965,7 @@ impl<'o> Checker<'o> {
                                 format!("`Partial` takes a struct, not {}", self.show(&inner)),
                             )
                             .label("not a struct")
+                            .help("write `Partial<S>` of a struct `S`")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -2572,6 +2576,7 @@ impl<'o> Checker<'o> {
                                 format!("a raw value of `{}` is a {kind} literal", e.name.name),
                             )
                             .label("not a literal of the raw type")
+                            .help("write the case's raw value as the enum's raw type: `case home = \"home\"` for a `String` enum")
                             .spec("45-enums-option-and-result"),
                         );
                     }
@@ -2588,6 +2593,7 @@ impl<'o> Checker<'o> {
                                 format!("`{}` has the raw value of `{}`", variant.name.name, clash.name),
                             )
                             .label("raw values are unique")
+                            .help("give each case its own raw value")
                             .spec("45-enums-option-and-result"),
                         );
                     }
@@ -3779,6 +3785,7 @@ impl<'o> Checker<'o> {
                                     )
                                     .label("not exported there")
                                     .maybe_help(help)
+                                    .help("import a name the module exports, or export it there (`public`)")
                                     .spec("10-modules-and-interop"),
                                 );
                             }
@@ -4447,6 +4454,7 @@ impl<'o> Checker<'o> {
                             "`fallthrough` is a `switch` case's last statement",
                         )
                         .label("not the end of a case")
+                        .help("end a `switch` case with it, before the next `case`")
                         .spec("6-expressions-and-control-flow"),
                     );
                 }
@@ -4706,6 +4714,7 @@ impl<'o> Checker<'o> {
                             format!("{shown} has no place to assign here"),
                         )
                         .label("not a struct's field, nor a list's element")
+                        .help("assign a `var`, a field of one, or an element of a `var`'s list")
                         .spec("43-soundness-rules"),
                     );
                     Ty::Unknown
@@ -5580,6 +5589,7 @@ impl<'o> Checker<'o> {
             Diagnostic::error("B0205", name.span, format!("{} has no field `{}`", self.show(ty), name.name))
                 .label("no such field")
                 .maybe_help(help)
+                .help("match a field the type declares")
                 .spec("44-structs"),
         );
     }
@@ -5588,6 +5598,7 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0303", pattern.span, format!("{what} cannot match {}", self.show(ty)))
                 .label(format!("the value is {}", self.show(ty)))
+                .help("match a pattern of the value's type")
                 .spec("45-enums-option-and-result"),
         );
     }
@@ -6315,6 +6326,7 @@ impl<'o> Checker<'o> {
                 self.report(
                     Diagnostic::error("B0106", last.span, "this `fallthrough` has no case to run")
                         .label(problem)
+                        .help("fall through into a next case that binds nothing, or remove it")
                         .spec("6-expressions-and-control-flow"),
                 );
             }
@@ -7283,6 +7295,7 @@ impl<'o> Checker<'o> {
                                 format!("{} has no subscript", self.show(&other)),
                             )
                             .label("not a list or a dictionary")
+                            .help("declare a `subscript` on the type, or index a list or a dictionary")
                             .spec("12-standard-library-surface-draft"),
                         );
                         Ty::Unknown
@@ -7818,6 +7831,7 @@ impl<'o> Checker<'o> {
                     self.report(
                         Diagnostic::error("B0204", name.span, format!("`{}` is not a struct", name.name))
                             .label("a key path starts at a struct")
+                            .help("start the key path at a struct: `\\Post.title`")
                             .spec("44-structs"),
                     );
                     return Ty::Unknown;
@@ -7897,6 +7911,7 @@ impl<'o> Checker<'o> {
                         format!("a key path reads a struct's field, and this is {shown}"),
                     )
                     .label("not a struct")
+                    .help("read a stored field of a struct in the key path")
                     .spec("44-structs"),
                 );
                 return Ty::Unknown;
@@ -7982,6 +7997,7 @@ impl<'o> Checker<'o> {
                             format!("{} has no fields to bind", self.show(&other)),
                         )
                         .label("not a struct")
+                        .help("bind the fields of a struct or a record")
                         .spec("72-builders-modifiers-and-tokens"),
                     );
                     return Ty::Unknown;
@@ -9113,6 +9129,7 @@ impl<'o> Checker<'o> {
                         format!("no `subscript` of `{owner}` takes {arity} argument(s)"),
                     )
                     .label("its subscripts take other arguments")
+                    .help("pass as many indices as one of its subscripts takes")
                     .spec("5-values-functions-and-closures"),
                 );
                 return true;
@@ -9148,6 +9165,7 @@ impl<'o> Checker<'o> {
                     format!("this `subscript` takes {} argument(s), not {}", indices.len(), call.args.len()),
                 )
                 .label("the subscript's arguments")
+                .help("pass as many indices as the subscript takes")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -9599,6 +9617,7 @@ impl<'o> Checker<'o> {
                                 format!("this tuple has {} items; `.{index}` is past them", items.len()),
                             )
                             .label("out of range")
+                            .help("read an index below the tuple's length, or one of its labels")
                             .spec("41-the-types"),
                         );
                         Ty::Unknown
@@ -9681,6 +9700,7 @@ impl<'o> Checker<'o> {
                     )
                     .label("no such member")
                     .maybe_help(help)
+                    .help("read a member the type declares, or extend it (`extension T { … }`)")
                     .spec("12-standard-library-surface-draft"),
                 );
                 Ty::Unknown

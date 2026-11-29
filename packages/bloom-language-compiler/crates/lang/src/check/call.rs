@@ -534,6 +534,7 @@ impl Checker<'_> {
                             self.report(
                                 Diagnostic::error("B0204", call.callee.span, "`Partial<…>` takes a struct")
                                     .label("not a struct")
+                                    .help("write `Partial<S>(…)` of a struct `S`")
                                     .spec("44-structs"),
                             );
                             Ty::Unknown
@@ -552,6 +553,7 @@ impl Checker<'_> {
                                 format!("`{}<…>` cannot be called", name.name),
                             )
                             .label("not a struct")
+                            .help("call a struct of it (`Box<Int>(…)`), or a function")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -1342,6 +1344,7 @@ impl Checker<'_> {
                         format!("{} cannot be called", self.show(&other)),
                     )
                     .label("not a function")
+                    .help("call a function, a struct or an enum case")
                     .spec("5-values-functions-and-closures"),
                 );
                 self.args_unchecked(call);
@@ -2073,6 +2076,7 @@ impl Checker<'_> {
                                         format!("`{}` is given twice", key.name),
                                     )
                                     .label("a record has each key once")
+                                    .help("give each field once")
                                     .spec("44-structs"),
                                 );
                             }
@@ -2104,6 +2108,7 @@ impl Checker<'_> {
                         self.report(
                             Diagnostic::error("B0208", key.span, format!("`{}` is given twice", key.name))
                                 .label("a record has each key once")
+                                .help("give each field once")
                                 .spec("44-structs"),
                         );
                     }
@@ -2488,6 +2493,7 @@ impl Checker<'_> {
                         format!("`{}` is a struct, with no `{}`", d.name, name.name),
                     )
                     .label("structs have no cases")
+                    .help("read a field the struct declares")
                     .spec("44-structs"),
                 );
             } else {
@@ -3014,6 +3020,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0504", closure.span, "a builder takes no parameters")
                     .label("children are listed, not computed from parameters")
+                    .help("list the builder's children: `VStack { Text(a); Text(b) }`, no `x in`")
                     .spec("72-builders-modifiers-and-tokens"),
             );
         }
@@ -3127,6 +3134,7 @@ impl Checker<'_> {
                         format!("this component needs {}", missing.join(", ")),
                     )
                     .label("missing required props")
+                    .help("pass each prop it needs by name")
                     .spec("72-builders-modifiers-and-tokens"),
                 );
             }
@@ -4013,6 +4021,7 @@ impl Checker<'_> {
                 )
                 .label("no such method")
                 .maybe_help(help)
+                .help("call a method the type declares, or extend it (`extension T { func … }`)")
                 .spec("12-standard-library-surface-draft"),
             );
             self.args_unchecked(call);

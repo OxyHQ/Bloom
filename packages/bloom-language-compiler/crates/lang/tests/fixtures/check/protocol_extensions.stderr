@@ -13,7 +13,7 @@ error[B0205]: `Note` has no field `marker`
 24 | public func use(_ note: Note, _ plain: Plain) -> String { note.marker() + plain.badge() }
    |                                                                ^^^^^^ no such field
    |
-help: its fields are `title`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0205]: `Plain` has no field `badge`
@@ -22,5 +22,5 @@ error[B0205]: `Plain` has no field `badge`
 24 | public func use(_ note: Note, _ plain: Plain) -> String { note.marker() + plain.badge() }
    |                                                                                 ^^^^^ no such field
    |
-help: its fields are `title`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

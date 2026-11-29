@@ -13,6 +13,7 @@ error[B0217]: `other` has the raw value of `home`
 9 |   case other = "home"
   |        ^^^^^ raw values are unique
   |
+help: give each case its own raw value
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
 
 error[B0201]: a raw value of `Tab` is a String literal
@@ -21,6 +22,7 @@ error[B0201]: a raw value of `Tab` is a String literal
 10 |   case count = 3
    |                ^ not a literal of the raw type
    |
+help: write the case's raw value as the enum's raw type: `case home = "home"` for a `String` enum
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
 
 error[B0106]: a raw-value enum's case has no payload

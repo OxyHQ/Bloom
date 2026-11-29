@@ -315,6 +315,7 @@ impl Checker<'_> {
                             format!("`{}` is `CaseIterable` only when no case carries a value", d.name),
                         )
                         .label("a case with a payload")
+                        .help("declare `CaseIterable` only on an enum of plain cases")
                         .spec("48-protocols"),
                     );
                 }
@@ -372,6 +373,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0204", protocol.span, format!("`{shown}` is not a protocol"))
                     .label("a type conforms to protocols")
+                    .help("conform to a protocol (declared with `protocol`)")
                     .spec("48-protocols"),
             );
             return;
@@ -721,6 +723,7 @@ impl Checker<'_> {
                         format!("`{}` is not a type parameter here", param.name),
                     )
                     .label("not declared in `<…>`")
+                    .help("declare it in the type's or function's `<…>`")
                     .spec("46-generics"),
                 );
                 continue;
@@ -780,6 +783,7 @@ impl Checker<'_> {
                     self.report(
                         Diagnostic::error("B0232", bound.span, format!("{shown} is not a protocol or a shape"))
                             .label("a type parameter is constrained by a protocol, a struct, a record type or a TS interface")
+                            .help("constrain it by a protocol (`T: Equatable`) or a struct's shape")
                             .spec("46-generics"),
                     );
                 }
@@ -854,6 +858,7 @@ impl Checker<'_> {
                 Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
                     .label("a constraint of the function called")
                     .maybe_help(help)
+                    .help("make the type conform to it (`extension T: P { … }`), or call with one that does")
                     .spec("48-protocols"),
             );
             None
@@ -1033,6 +1038,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
                     .label("a constraint of the type's parameter")
+                    .help("make the type conform to it (`extension T: P { … }`), or use one that does")
                     .spec("46-generics"),
             );
         }

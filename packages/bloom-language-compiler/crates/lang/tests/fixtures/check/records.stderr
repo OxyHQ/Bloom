@@ -4,7 +4,7 @@ error[B0205]: `Style` has no field `labl`
 9 |   { labl: "x" }
   |     ^^^^ no such field
   |
-help: did you mean `label`?
+help: match a field the type declares
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0206]: `Style` needs `label`
@@ -39,6 +39,7 @@ error[B0208]: `a` is given twice
 21 |   let r = { a: 1, a: 2 }
    |                   ^ a record has each key once
    |
+help: give each field once
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0205]: cannot spread `Int` into a record

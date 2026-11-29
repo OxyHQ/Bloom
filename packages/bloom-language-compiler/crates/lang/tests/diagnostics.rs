@@ -6,7 +6,7 @@
 use std::path::Path;
 
 /// The diagnostics built without a help line, counted when this gate was written (2026-11-29).
-const WITHOUT_HELP: usize = 101;
+const WITHOUT_HELP: usize = 59;
 
 /// The `Diagnostic::error(…)` / `::warning(…)` builders of `source` that never call `.help(`
 /// before the statement that builds them ends.
@@ -21,7 +21,7 @@ fn without_help(source: &str) -> usize {
         let end = [tail.find(");\n"), tail.find("),\n")].into_iter().flatten().min().unwrap_or(tail.len());
         let chain = &tail[..(end + 200).min(tail.len())];
         let quoted = chain.contains("\"B0");
-        if quoted && !chain.contains(".help(") {
+        if quoted && !chain.contains(".help(") && !chain.contains("maybe_help(") {
             count += 1;
         }
         rest = &tail[20..];

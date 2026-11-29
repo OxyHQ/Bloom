@@ -38,6 +38,7 @@ error[B0209]: `Set<Int>` has no method `add`
 20 |   s.add(1)
    |     ^^^ no such method
    |
+help: call a method the type declares, or extend it (`extension T { func … }`)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft
 
 error[B0201]: expected `[Int]`, found `[String]`

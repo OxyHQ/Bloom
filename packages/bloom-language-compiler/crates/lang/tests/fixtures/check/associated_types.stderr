@@ -13,6 +13,7 @@ error[B0232]: `Point` does not conform to `Hashable`
 12 | struct ByPoint: Keyed {
    |                 ^^^^^ a constraint of the type's parameter
    |
+help: make the type conform to it (`extension T: P { … }`), or use one that does
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics
 
 error[B0231]: `Plain` does not say what its `Tag` is

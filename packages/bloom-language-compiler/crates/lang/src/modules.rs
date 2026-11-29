@@ -431,6 +431,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                         format!("`{}` is imported twice", found.name),
                     )
                     .label("remove this import")
+                    .help("remove the second import")
                     .toolchain(SPEC),
                 );
                 continue;
