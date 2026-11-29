@@ -1,0 +1,13 @@
+// A `Foreign<"…">` union whose members name a type the file imports: read with that name, so a
+// `switch` on its tag narrows it and its fields are typed (lang-mention-18's post menu rows).
+import { type HydratedPost } from "@/post-menu"
+
+public typealias MenuRows = Foreign<"{ kind: 'lane'; post: HydratedPost } | { kind: 'sources'; sources: string[] }">
+
+public func rowWeight(_ rows: MenuRows) -> Int {
+  switch rows.kind {
+  case "sources": return rows.sources.enumerated().count
+  case "lane": return rows.post.id.count + rows.post.text.count
+  default: return 0
+  }
+}

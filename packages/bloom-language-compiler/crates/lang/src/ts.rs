@@ -245,34 +245,54 @@ fn cached<T: Clone>(
 /// The name a `Foreign<"…">` type's text is declared by in its virtual file (`foreign_literal`).
 pub const FOREIGN_LITERAL: &str = "$Foreign";
 
-/// A `Foreign<"…">` type's text as the TS type it is, when it is a discriminated union naming no
-/// other type (`{ kind: 'a'; … } | { kind: 'b'; … }`, over primitives, literals, arrays and
-/// tuples): read as a file declaring it, `export type $Foreign = …`, it maps as the same union in a
-/// `.ts` file does, so a `switch` on its tag narrows it. Anything else stays foreign (TS's to check).
-pub fn foreign_literal(text: &str) -> Option<Rc<TsFile>> {
-    fn closed(ty: &TsType) -> bool {
+/// A `Foreign<"…">` type's text as the TS type it is, when it is a discriminated union (`{ kind:
+/// 'a'; … } | { kind: 'b'; … }`, over primitives, literals, arrays, tuples and the types the
+/// declaring file imports, `names`): read as a file in the declaring file's directory `dir` that
+/// imports as it does (`imports`, TS's lines) and declares it, `export type $Foreign = …`, it
+/// maps as the same union in a `.ts` file does, so a `switch` on its tag narrows it. A name it
+/// imports from a `.bloom` module is that Bloom type. Anything else stays foreign (TS's to check).
+pub fn foreign_literal(
+    text: &str,
+    imports: &[String],
+    names: &rustc_hash::FxHashSet<String>,
+    dir: &Path,
+) -> Option<Rc<TsFile>> {
+    fn closed(ty: &TsType, names: &rustc_hash::FxHashSet<String>) -> bool {
         match ty {
-            TsType::Ref(..)
-            | TsType::Query(_)
-            | TsType::Returns(_)
-            | TsType::Index(..)
-            | TsType::Element(_) => false,
+            TsType::Ref(name, args) => names.contains(name) && args.iter().all(|a| closed(a, names)),
+            TsType::Query(_) | TsType::Returns(_) | TsType::Index(..) | TsType::Element(_) => false,
             TsType::Fn(_) | TsType::Intersection(_) | TsType::Other => false,
-            TsType::Array(t) => closed(t),
-            TsType::Tuple(ts) | TsType::Union(ts) => ts.iter().all(closed),
-            TsType::Object(members) => members.iter().all(|m| closed(&m.ty)),
+            TsType::Array(t) => closed(t, names),
+            TsType::Tuple(ts) | TsType::Union(ts) => ts.iter().all(|t| closed(t, names)),
+            TsType::Object(members) => members.iter().all(|m| closed(&m.ty, names)),
             _ => true,
         }
     }
-    let source = format!("export type {FOREIGN_LITERAL} = {text};");
-    // A path of its own per text: a mapped type is cached by its file and name.
+    // Only the imports it names: one it does not is no dependency of it.
+    let used: Vec<&String> = imports
+        .iter()
+        .filter(|line| names.iter().any(|n| text.contains(n.as_str()) && line.contains(n.as_str())))
+        .collect();
+    let mut source = String::new();
+    for line in &used {
+        source.push_str(line);
+        source.push('\n');
+    }
+    source.push_str(&format!("export type {FOREIGN_LITERAL} = {text};"));
+    // A path of its own per text (and the imports it is read with): a mapped type is cached by
+    // its file and name. Beside the declaring file, so its relative imports resolve as there.
     let hash = {
         use std::hash::{Hash, Hasher};
         let mut hasher = rustc_hash::FxHasher::default();
-        text.hash(&mut hasher);
+        source.hash(&mut hasher);
         hasher.finish()
     };
-    let file = summarise(Path::new(&format!("foreign-{hash:016x}.ts")), &source);
+    let path = if used.is_empty() {
+        PathBuf::from(format!("foreign-{hash:016x}.ts"))
+    } else {
+        dir.join(format!("foreign-{hash:016x}.ts"))
+    };
+    let file = summarise(&path, &source);
     let Some(TsDecl::Alias { params, ty }) = file.decls.get(FOREIGN_LITERAL) else { return None };
     // Two or more object types, each with one string-literal field of the same name: the tag.
     let tagged = match ty {
@@ -292,7 +312,7 @@ pub fn foreign_literal(text: &str) -> Option<Rc<TsFile>> {
         }
         _ => false,
     };
-    (params.is_empty() && tagged && closed(ty)).then(|| Rc::new(file))
+    (params.is_empty() && tagged && closed(ty, names)).then(|| Rc::new(file))
 }
 
 /// Reads and summarises a TS file (cached while it is unchanged on disk); a

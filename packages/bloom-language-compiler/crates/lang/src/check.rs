@@ -435,6 +435,10 @@ pub struct CheckResult {
     pub empty_inits: HashMap<ExprId, Ty>,
     /// `a + b`, `-a` of a type with an operator's `static func` (`T$$add`, `T$$neg`): it, called.
     pub operator_calls: HashMap<ExprId, Rc<str>>,
+    /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
+    /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
+    /// TS writes in its place (the text may name what only the declaring file imports).
+    pub foreign_aliases: HashMap<String, String>,
     /// `p += q` (by the statement's span) of such a type: `p = func(p, q)`, its `+=` (an `inout`
     /// function gives `p` back) or its `+`.
     pub assign_operators: HashMap<Span, Rc<str>>,
@@ -669,6 +673,11 @@ pub struct Checker<'o> {
     generics: Vec<String>,
     frames: Vec<Frame>,
     ts_named: HashMap<(PathBuf, String), Ty>,
+    /// The file's named imports as TS's (`import type { Post } from "./types";`, a `.bloom`
+    /// module's by its `.bloom` path), and the names they bring: a `Foreign<"…">` union naming
+    /// them is read with them (`ts::foreign_literal`).
+    foreign_imports: Vec<String>,
+    foreign_names: HashSet<String>,
     /// `import * as ns from "…"`: the TS file each namespace names, for its members.
     ts_namespaces: HashMap<String, Rc<ts::TsFile>>,
     /// The view being checked.
@@ -889,6 +898,8 @@ impl<'o> Checker<'o> {
                 handled: 0,
             }],
             ts_named: HashMap::default(),
+            foreign_imports: Vec::new(),
+            foreign_names: HashSet::default(),
             ts_namespaces: HashMap::default(),
             view: None,
             pending: HashMap::default(),
@@ -1755,7 +1766,8 @@ impl<'o> Checker<'o> {
         {
             // A discriminated union written out (`{ kind: 'a'; … } | { kind: 'b'; … }`): the TS
             // type it is, as a `.ts` file's would be (its fields typed, a `switch` on its tag).
-            if let Some(file) = ts::foreign_literal(text) {
+            let dir = self.path.parent().unwrap_or(Path::new(".")).to_path_buf();
+            if let Some(file) = ts::foreign_literal(text, &self.foreign_imports, &self.foreign_names, &dir) {
                 let mut mapper = ts::Mapper {
                     defs: &mut self.out.defs,
                     options: self.options,
@@ -2137,6 +2149,7 @@ impl<'o> Checker<'o> {
                 self.generics = alias.generics.iter().map(|g| g.name.clone()).collect();
                 let ty = self.resolve_type(&alias.ty);
                 self.generics.clear();
+                self.note_foreign_alias(&alias.name.name, &ty, alias.generics.len(), false);
                 self.type_names.insert(alias.name.name.clone(), TypeName::Alias(ty, alias.generics.len()));
             }
         }
@@ -2555,6 +2568,30 @@ impl<'o> Checker<'o> {
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// A `Foreign<"…">` alias named `name` whose text names what its file imports
+    /// (`foreign_aliases`); `imported`: another file's, which says so (`named_aliases`).
+    fn note_foreign_alias(&mut self, name: &str, ty: &Ty, generics: usize, imported: bool) {
+        if generics != 0 {
+            return;
+        }
+        let key = match ty {
+            Ty::Foreign(text) if !text.is_empty() => text.to_string(),
+            Ty::Adt(def, _) => match &self.out.defs[*def].origin {
+                Origin::Ts { path } if path.starts_with('(') => path.clone(),
+                _ => return,
+            },
+            _ => return,
+        };
+        // Its own: when the text names one of its imports (`HydratedPost`), whole words.
+        let names_import = imported
+            || key
+                .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+                .any(|word| self.foreign_names.contains(word));
+        if names_import {
+            self.out.foreign_aliases.entry(key).or_insert_with(|| name.to_string());
+        }
     }
 
     /// `where Element == String` (Swift's same-type requirement): in the function, each name is
@@ -3451,6 +3488,28 @@ impl<'o> Checker<'o> {
             "bloom/motion" => "@oxy.so/bloom-language",
             other => other,
         };
+        // As TS would import it, for a `Foreign<"…">` that names what it brings.
+        if let ImportKind::Named(specs) = &import.kind {
+            let relative = specifier.starts_with("./") || specifier.starts_with("../");
+            let dir = self.path.parent().unwrap_or(Path::new("."));
+            let source = if relative
+                && Path::new(specifier).extension().is_none()
+                && dir.join(format!("{specifier}.bloom")).is_file()
+            {
+                format!("{specifier}.bloom")
+            } else {
+                specifier.to_string()
+            };
+            let names: Vec<String> = specs
+                .iter()
+                .map(|s| match &s.alias {
+                    Some(alias) => format!("{} as {}", s.name.name, alias.name),
+                    None => s.name.name.clone(),
+                })
+                .collect();
+            self.foreign_imports.push(format!("import type {{ {} }} from {source:?};", names.join(", ")));
+            self.foreign_names.extend(specs.iter().map(|s| s.local().name.clone()));
+        }
         if specifier.ends_with(".bloom") {
             // Relative to this file, or through the `paths` map (`@/rows/row.bloom`).
             let path = ts::resolve(&self.path, specifier, self.options)
@@ -3678,7 +3737,11 @@ impl<'o> Checker<'o> {
                 continue;
             }
             if let Some((ty, n)) = module.aliases.get(&name.name) {
-                self.type_names.insert(local.name.clone(), TypeName::Alias(remap(ty, &map), *n));
+                let ty = remap(ty, &map);
+                if module.named_aliases.contains(&name.name) {
+                    self.note_foreign_alias(&local.name, &ty, *n, true);
+                }
+                self.type_names.insert(local.name.clone(), TypeName::Alias(ty, *n));
                 self.out.type_imports.push(local.name.clone());
                 self.out.type_only_imports.insert(*spec_span);
                 continue;
@@ -3853,6 +3916,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Class(c) => self.class_fields(c),
                 ItemKind::Alias(a) => {
                     let ty = self.resolve_type(&a.ty);
+                    self.note_foreign_alias(&a.name.name, &ty, a.generics.len(), false);
                     self.type_names.insert(a.name.name.clone(), TypeName::Alias(ty, a.generics.len()));
                 }
                 _ => {}
@@ -9754,6 +9818,9 @@ struct Signatures {
     types: HashMap<String, DefId>,
     /// Its exported `type X = …` aliases: the type and how many parameters it takes.
     aliases: HashMap<String, (Ty, usize)>,
+    /// Its `Foreign<"…">` aliases whose text names what the file imports: an importer writes
+    /// their names, never their text (`foreign_aliases`).
+    named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
@@ -9867,6 +9934,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         defs: sub.out.defs.iter().map(|d| Def { kind: zonk_kind(&sub, &d.kind), ..d.clone() }).collect(),
         types,
         aliases,
+        named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         transparent: std::mem::take(&mut sub.out.transparent),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -9924,6 +9992,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         defs,
         types,
         aliases: HashMap::default(),
+        named_aliases: HashSet::default(),
         values: HashMap::default(),
         transparent,
         modifiers: HashMap::default(),
