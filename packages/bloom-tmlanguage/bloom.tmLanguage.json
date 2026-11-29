@@ -923,7 +923,7 @@
         },
         {
           "name": "keyword.operator.assignment.compound.bloom",
-          "match": "\\+=|-=|\\*="
+          "match": "\\+=|-=|\\*=|/=|%="
         },
         {
           "name": "keyword.operator.assignment.bloom",

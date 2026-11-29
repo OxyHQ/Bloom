@@ -519,7 +519,7 @@ export default grammar({
             'name',
             choice(
               $._name,
-              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '!'].map((op) =>
+              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '/=', '%=', '!'].map((op) =>
                 alias(op, $.operator),
               ),
             ),
@@ -731,7 +731,10 @@ export default grammar({
     assignment: ($) =>
       seq(
         field('target', $._expression),
-        field('operator', choice('=', '+=', '-=', '*=', '&=', '|=', '^=', '<<=', '>>=')),
+        field(
+          'operator',
+          choice('=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='),
+        ),
         field('value', $._expression),
       ),
 

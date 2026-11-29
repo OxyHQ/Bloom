@@ -299,6 +299,9 @@ pub enum Ordering {
     Native,
     /// A generic's `T: Comparable`: its witness parameter, `$w_T_Comparable(a, b)`.
     Witness(Rc<str>),
+    /// A tuple of comparable elements (Swift's, up to six): lexicographic, each element in its
+    /// own order (`$tupleLt(a, b, [lt0, lt1])`).
+    Tuple(Vec<Ordering>),
 }
 
 /// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
@@ -2136,6 +2139,20 @@ impl<'o> Checker<'o> {
         if let Ty::Param(_, name) = self.resolve(ty) {
             let bound = self.bounds_in_scope.iter().any(|(n, b)| n == &*name && *b == Bound::Comparable);
             return bound.then(|| Ordering::Witness(witness_param(&name, "Comparable").into()));
+        }
+        // `(a.major, a.minor) < (b.major, b.minor)`: each element comparable, as Swift's tuple `<`.
+        if let Ty::Tuple(items, _) = self.resolve(ty) {
+            if items.len() > 6 {
+                return None;
+            }
+            return items
+                .iter()
+                .map(|item| match self.resolve(item) {
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date => Some(Ordering::Native),
+                    other => self.ordering(&other),
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(Ordering::Tuple);
         }
         let Ty::Adt(def, _) = self.resolve(ty) else { return None };
         if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
@@ -4387,6 +4404,7 @@ impl<'o> Checker<'o> {
                                     ),
                                 )
                                 .label("no value")
+                                .help("return a value of the function's type, or declare it `-> Void`")
                                 .spec("5-values-functions-and-closures"),
                             );
                         }
@@ -4969,6 +4987,11 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
+        // `_ = f()` (Swift's discard): the value is computed and dropped, nothing is assigned.
+        if is_discard(a) {
+            self.expr(&a.value, None);
+            return;
+        }
         if self.assign_setter(a) || self.assign_subscript(a) {
             return;
         }
@@ -7596,6 +7619,7 @@ impl<'o> Checker<'o> {
                     )
                     .label("its result is not there yet")
                     .fix(Span::new(expr.span.start, expr.span.start), "await ")
+                    .help("read it as `await name`")
                     .spec("8-effects-tasks-and-concurrency"),
                 );
             }
@@ -7882,6 +7906,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("may be `none`")
                         .fix(Span::new(field.span.start - 1, field.span.start), "?.")
+                        .help("write `?.` to read it when it is there, or unwrap it first (`if let x = …`)")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -7896,6 +7921,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("never `none`")
                         .fix(Span::new(field.span.start - 2, field.span.start), ".")
+                        .help("write `.`: the value is always there")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -9338,6 +9364,7 @@ impl<'o> Checker<'o> {
                     ),
                 )
                 .label("not a key")
+                .help("read an object by a `String` key, an array by an `Int` index")
                 .spec("12-standard-library-surface-draft"),
             ),
         }
@@ -9790,6 +9817,7 @@ impl<'o> Checker<'o> {
                             ),
                         )
                         .label("not a tuple of that many items")
+                        .help("take the tuple apart with as many names as it has items")
                         .spec("5-values-functions-and-closures"),
                     );
                     None
@@ -11130,6 +11158,11 @@ fn written_labels(labels: &[Ident]) -> Labels {
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
     }
+}
+
+/// `_ = value`: Swift's discard of a value (a call's result), never an assignment.
+pub(crate) fn is_discard(a: &AssignStmt) -> bool {
+    matches!(a.op, AssignOp::Set) && matches!(&a.target.kind, ExprKind::Name(n) if n == "_")
 }
 
 #[cfg(test)]

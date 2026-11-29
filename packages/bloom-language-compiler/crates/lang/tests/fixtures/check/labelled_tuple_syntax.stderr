@@ -4,6 +4,7 @@ error[B0101]: label every element of this tuple, or none
 2 | public func partial() -> (min: Int, Int) { (1, 2) }
   |                          ^^^^^^^^^^^^^^^ 1 of 2 elements are labelled
   |
+help: label every element (`(min: a, max: b)`) or none (`(a, b)`)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types
 
 error[B0101]: a tuple of one element takes no label

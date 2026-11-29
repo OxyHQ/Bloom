@@ -691,6 +691,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0811", span, format!("`{what}` takes arguments"))
                     .label(format!("write `{what}(…)`"))
+                    .help("give it its arguments in parentheses")
                     .toolchain(SPEC),
             );
             return None;
@@ -710,6 +711,7 @@ impl Eval<'_> {
                             format!("this argument of `{what}` needs a label"),
                         )
                         .label(format!("one of {}", expected.join(", ")))
+                        .help("label the argument: `name: value`")
                         .toolchain(SPEC),
                     );
                     continue;
@@ -735,6 +737,7 @@ impl Eval<'_> {
                         self.error(
                             Diagnostic::error("B0811", *label_span, format!("`{label}:` is given twice"))
                                 .label("remove one")
+                                .help("give each label once")
                                 .toolchain(SPEC),
                         );
                         continue;
@@ -757,6 +760,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0812", args.span, format!("`{what}` needs `{label}:`"))
                     .label(format!("missing `{label}:`"))
+                    .help("add the labelled argument it needs")
                     .toolchain(SPEC),
             );
         }
@@ -770,6 +774,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0811", value.span, format!("{what} is a string"))
                         .label("expected \"…\"")
+                        .help("write a string: `\"…\"`")
                         .toolchain(SPEC),
                 );
                 None
@@ -784,6 +789,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0811", value.span, format!("{what} is an array"))
                         .label("expected `[…]`")
+                        .help("write an array: `[…]`")
                         .toolchain(SPEC),
                 );
                 None
@@ -815,6 +821,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0811", value.span, "`package` is a `Package(…)`")
                     .label("expected `Package(name: …, targets: […])`")
+                    .help("write `let package = Package(name: \"…\", targets: […])`")
                     .toolchain(SPEC),
             );
             return None;
@@ -892,6 +899,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0811", value.span, "`app:` is an `App(…)`")
                     .label("expected `App(id: \"so.example.app\", version: \"1.0.0\")`")
+                    .help("write `app: App(id: \"so.example.app\")`")
                     .toolchain(SPEC),
             );
             return None;
@@ -929,6 +937,7 @@ impl Eval<'_> {
                 _ => self.error(
                     Diagnostic::error("B0811", v.span, "`build:` is a positive integer")
                         .label("such as `build: 42`")
+                        .help("write a positive integer, such as `build: 1`")
                         .toolchain(SPEC),
                 ),
             }
@@ -946,6 +955,7 @@ impl Eval<'_> {
                         self.error(
                             Diagnostic::error("B0811", span, format!("\"{scheme}\" is not a URL scheme"))
                                 .label("a scheme is lowercase letters, digits, `+`, `.` and `-`, starting with a letter")
+                                .help("write a URL scheme of letters, digits, `+`, `-` and `.`")
                                 .toolchain(SPEC),
                         );
                     }
@@ -961,6 +971,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0811", args.span, format!("`splash:` \"{splash}\" is not a colour"))
                     .label("expected \"#RRGGBB\"")
+                    .help("write a colour as `#rrggbb`")
                     .toolchain(SPEC),
             );
         }
@@ -995,6 +1006,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0811", value.span, format!("{what} is `true` or `false`"))
                         .label("expected a boolean")
+                        .help("write `true` or `false`")
                         .toolchain(SPEC),
                 );
                 None
@@ -1036,6 +1048,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0811", name_span, format!("\"{name}\" is not an npm package name"))
                     .label("such as \"expo-image\" (its version is the app's package.json's)")
+                    .help("write an npm package name, `name` or `@scope/name`")
                     .toolchain(SPEC),
             );
             return None;
@@ -1063,6 +1076,7 @@ impl Eval<'_> {
         self.error(
             Diagnostic::error("B0811", value.span, format!("expected a {what}"))
                 .label(format!("one of {}", listed.join(", ")))
+                .help("write one of the values it lists")
                 .toolchain(SPEC),
         );
         None
@@ -1082,6 +1096,7 @@ impl Eval<'_> {
                         self.error(
                             Diagnostic::error("B0811", span, format!("`.{name}` takes one version number"))
                                 .label(format!("such as `.{name}({})`", if name == "iOS" { 17 } else { 26 }))
+                                .help("write one version number, such as `.iOS(17)`")
                                 .toolchain(SPEC),
                         );
                         continue;
@@ -1095,6 +1110,7 @@ impl Eval<'_> {
                     self.error(
                         Diagnostic::error("B0811", span, "`.web` has no version")
                             .label("write `.web`")
+                            .help("write `.web`, without a version")
                             .toolchain(SPEC),
                     );
                     continue;
@@ -1106,6 +1122,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0811", span, format!("{platform} is listed twice"))
                         .label("remove one")
+                        .help("list each platform once")
                         .toolchain(SPEC),
                 );
                 continue;
@@ -1122,6 +1139,7 @@ impl Eval<'_> {
             self.error(
                 Diagnostic::error("B0814", span, format!("\"{text}\" is not a version"))
                     .label("expected major.minor.patch, such as \"2.0.0\"")
+                    .help("write a version as major.minor.patch, such as `1.2.0`")
                     .toolchain(SPEC),
             );
         }
@@ -1156,6 +1174,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0811", span, "`from:`, `exact:` and `path:` exclude each other")
                         .label("keep one")
+                        .help("give one of `from:`, `exact:` or `path:`")
                         .toolchain(SPEC),
                 );
                 return None;
@@ -1256,6 +1275,7 @@ impl Eval<'_> {
                     )
                     .label("the second")
                     .with_label(first.name_span, "the first")
+                    .help("give each target its own name")
                     .toolchain(SPEC),
                 );
             }
@@ -1283,6 +1303,7 @@ impl Eval<'_> {
                     "the package has no `.app` or `.module` target",
                 )
                 .label("add `.app(\"Name\")` or `.module(\"Name\")` to `targets:`")
+                .help("add an `.app(…)` or a `.module(…)` target")
                 .toolchain(SPEC),
             );
         }
@@ -1291,6 +1312,7 @@ impl Eval<'_> {
                 self.error(
                     Diagnostic::error("B0813", stopgap.span, format!("`{}` is listed twice", stopgap.name))
                         .label("remove one")
+                        .help("list each stopgap once")
                         .toolchain(SPEC),
                 );
             }
@@ -1319,6 +1341,7 @@ impl Eval<'_> {
                         self.error(
                             Diagnostic::error("B0805", *span, format!("`{dep}` depends on itself"))
                                 .label("remove it")
+                                .help("remove the dependency on itself")
                                 .toolchain(SPEC),
                         );
                     }
@@ -1345,6 +1368,7 @@ impl Eval<'_> {
                                 "a binding module depends only on other binding modules",
                             )
                             .label(format!("`{dep}` is an app module"))
+                            .help("depend only on other `.bindings` targets from a binding module")
                             .toolchain(SPEC),
                         );
                     }

@@ -10,6 +10,8 @@ fn f() {
   total += x
   total -= 1
   total *= 2
+  total /= 2
+  total %= 7
   draft.text = ""
   posts[i].likes = 1
 }
@@ -40,6 +42,12 @@ fn f() {
       (assignment
         (identifier)
         (identifier))
+      (assignment
+        (identifier)
+        (integer_literal))
+      (assignment
+        (identifier)
+        (integer_literal))
       (assignment
         (identifier)
         (integer_literal))

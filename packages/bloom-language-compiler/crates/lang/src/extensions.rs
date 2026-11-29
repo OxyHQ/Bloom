@@ -40,6 +40,8 @@ pub fn operator_name(op: &str, prefix: bool) -> Option<&'static str> {
         ("+=", false) => "addAssign",
         ("-=", false) => "subAssign",
         ("*=", false) => "mulAssign",
+        ("/=", false) => "divAssign",
+        ("%=", false) => "remAssign",
         _ => return None,
     })
 }
@@ -272,7 +274,7 @@ fn reads_name(stmts: &[Stmt], name: &str) -> bool {
 }
 
 /// A literal's type, written for an observed property declared without one (`var n = 0 { … }`).
-fn literal_type(value: &Expr) -> Option<TypeExpr> {
+pub(crate) fn literal_type(value: &Expr) -> Option<TypeExpr> {
     let name = match &value.kind {
         ExprKind::Int(_) => "Int",
         ExprKind::Float(_) => "Double",

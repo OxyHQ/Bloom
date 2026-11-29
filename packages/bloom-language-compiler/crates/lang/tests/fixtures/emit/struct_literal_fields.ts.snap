@@ -1,0 +1,16 @@
+
+export interface Counter {
+  readonly count: number;
+  readonly ratio: number;
+  readonly title: string;
+  readonly on: boolean;
+  readonly offset: number;
+}
+
+export function make(): number {
+let c: Counter = { count: 0, ratio: 0.5, title: `Hi ${1}`, on: false, offset: -3 };
+c = { ...c, count: c.count + (1) };
+const d = { count: 5, ratio: 1, title: "x", on: true, offset: 0 };
+return (c.count + d.count) + ((c.count === d.count && c.ratio === d.ratio && c.title === d.title && c.on === d.on && c.offset === d.offset) ? 1 : 0);
+}
+

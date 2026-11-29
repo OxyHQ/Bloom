@@ -170,3 +170,12 @@ public func label(_ x: any Named, _ n: Int) throws -> String {
     return "failed"
   }
 }
+
+func divide(n: Int) -> Int {
+  var x = n
+  x /= 2
+//  ^^ keyword.operator.assignment.compound.bloom
+  x %= 3
+//  ^^ keyword.operator.assignment.compound.bloom
+  return x
+}

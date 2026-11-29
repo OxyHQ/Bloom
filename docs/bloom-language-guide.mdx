@@ -1,0 +1,928 @@
+---
+title: The Bloom Language
+description: A tour of the Bloom language (.bloom) in the order of Swift's book, from constants and optionals to protocols, generics, concurrency and views, with every example compiled by a test.
+---
+
+# The Bloom Language
+
+Bloom (`.bloom`) is the language Oxy apps are written in. It reads as Swift does: values and
+types, optionals, enums with payloads, protocols, generics, errors and `async`/`await`, with
+views written as SwiftUI writes them. The compiler, `bloomc`, checks it and emits TypeScript, so
+a `.bloom` file runs wherever an Oxy app runs.
+
+This guide is a tour, chapter by chapter in the order of
+[The Swift Programming Language](https://docs.swift.org/swift-book/). Where Bloom differs from
+Swift, the guide says so. The exact rules are in the
+[specification](bloom-lang-spec.mdx), the standard library in
+[the reference](bloom-stdlib.mdx), and the setup in
+[getting started](bloom-language-getting-started.mdx).
+
+Every ` ```bloom ` block below is a module of its own, and a test compiles each one with the
+standard library in scope (`crates/lang/tests/guide.rs` in `packages/bloom-language-compiler`).
+A block must compile with no error and no warning. A block that shows a mistake is marked with the
+error it reports.
+
+## The basics
+
+### Constants and variables
+
+`let` declares a constant and `var` a variable. A value's type is inferred from what it is given,
+or written after a colon.
+
+```bloom
+public func greeting() -> String {
+  let name = "Ada"
+  var visits = 1
+  visits += 1
+  let welcome: String = "Hello, \(name): visit \(visits)"
+  return welcome
+}
+```
+
+A `let` is never assigned again.
+
+```bloom fails B0403
+public func counter() -> Int {
+  let count = 1
+  count = 2
+  return count
+}
+```
+
+### Types
+
+The basic types are `Int`, `Double`, `Bool` and `String`. A number never converts on its own:
+`Double(n)` makes one from an `Int`. An `Int` that leaves its range traps, as in Swift, instead
+of losing precision.
+
+```bloom
+public func average(_ total: Int, _ count: Int) -> Double {
+  if count == 0 { return 0 }
+  return Double(total) / Double(count)
+}
+
+public let largest = Int.max
+public let ratio: Double = 0.75
+public let isReady = true
+```
+
+### Tuples
+
+A tuple groups values, with or without labels. A function can return several values as one.
+
+```bloom
+public func bounds(_ values: [Int]) -> (min: Int, max: Int) {
+  var low = Int.max
+  var high = Int.min
+  for value in values {
+    low = min(low, value)
+    high = max(high, value)
+  }
+  return (min: low, max: high)
+}
+
+public func spread(_ values: [Int]) -> Int {
+  let b = bounds(values)
+  return b.max - b.min
+}
+```
+
+### Optionals
+
+A `T?` holds a `T` or nothing, which Bloom writes `none` (Swift's `nil`). `if let` and
+`guard let` unwrap it, `??` gives a default, and `?.` reads through it.
+
+```bloom
+public struct Profile {
+  public var name: String
+  public var nickname: String?
+}
+
+public func displayName(_ profile: Profile?) -> String {
+  guard let profile = profile else { return "Guest" }
+  if let nickname = profile.nickname {
+    return nickname
+  }
+  return profile.name
+}
+
+public func nicknameLength(_ profile: Profile?) -> Int {
+  profile?.nickname?.count ?? 0
+}
+```
+
+## Basic operators
+
+The arithmetic, comparison and logical operators are Swift's. `..<` and `...` make ranges, and
+`a ?? b` is `a` unless it is empty.
+
+```bloom
+public func clamp(_ value: Int, to range: ClosedRange<Int>) -> Int {
+  if value < range.lowerBound { return range.lowerBound }
+  if value > range.upperBound { return range.upperBound }
+  return value
+}
+
+public func isTeen(_ age: Int) -> Bool {
+  (13...19).contains(age) && age != 0
+}
+
+public func remainder(_ a: Int) -> Int { a % 3 }
+```
+
+## Strings and characters
+
+A string is written in double quotes, and `\(…)` puts a value inside it. Strings compare with
+`==`, and their methods are Swift's.
+
+```bloom
+public func initials(_ fullName: String) -> String {
+  let words = fullName.components(separatedBy: " ").filter { !$0.isEmpty }
+  return words.map { $0.prefix(1).uppercased() }.joined(separator: "")
+}
+
+public func describe(_ count: Int) -> String {
+  count == 1 ? "1 item" : "\(count) items"
+}
+
+public func isAt(_ handle: String) -> Bool { handle.hasPrefix("@") }
+```
+
+## Collection types
+
+An array is `[T]`, a dictionary `[K: V]` and a set `Set<T>`. They are values: a copy is a copy,
+and a change to one never reaches another.
+
+```bloom
+public func tally(_ words: [String]) -> [String: Int] {
+  var counts: [String: Int] = [:]
+  for word in words {
+    counts[word] = (counts[word] ?? 0) + 1
+  }
+  return counts
+}
+
+public func unique(_ tags: [String]) -> Int {
+  let seen: Set<String> = Set(tags)
+  return seen.count
+}
+
+public func copies() -> (Int, Int) {
+  let first = [1, 2, 3]
+  var second = first
+  second.append(4)
+  return (first.count, second.count)
+}
+```
+
+`map`, `filter`, `reduce`, `sorted`, `first(where:)` and the rest of Swift's sequence methods
+take closures.
+
+```bloom
+public func totals(_ prices: [Double]) -> (sum: Double, expensive: [Double]) {
+  let sum = prices.reduce(0.0) { $0 + $1 }
+  let expensive = prices.filter { $0 > 100 }.sorted()
+  return (sum: sum, expensive: expensive)
+}
+
+public func indexed(_ names: [String]) -> [String] {
+  names.enumerated().map { "\($0.offset + 1). \($0.element)" }
+}
+```
+
+## Control flow
+
+`for … in` walks a sequence or a range; `while` and `repeat … while` loop on a condition.
+
+```bloom
+public func sumTo(_ n: Int) -> Int {
+  var total = 0
+  for i in 1...n {
+    total += i
+  }
+  return total
+}
+
+public func halvings(_ start: Int) -> Int {
+  var n = start
+  var steps = 0
+  repeat {
+    n /= 2
+    steps += 1
+  } while n > 1
+  return steps
+}
+```
+
+`switch` must cover every case. A case matches values, ranges, tuples and enum cases, binds what
+it matches, and takes a `where` clause. There is no implicit fallthrough; `fallthrough` asks for
+it.
+
+```bloom
+public func grade(_ score: Int) -> String {
+  switch score {
+  case 90...100:
+    return "A"
+  case 75..<90:
+    return "B"
+  case let s where s < 0:
+    return "invalid"
+  default:
+    return "C"
+  }
+}
+
+public func quadrant(_ x: Int, _ y: Int) -> String {
+  switch (x, y) {
+  case (0, 0):
+    return "origin"
+  case (_, 0), (0, _):
+    return "axis"
+  case let (a, b) where a > 0 && b > 0:
+    return "first"
+  default:
+    return "other"
+  }
+}
+```
+
+`guard` exits early when its condition fails, and a label lets `break` and `continue` name an
+outer loop.
+
+```bloom
+public func firstPair(_ grid: [[Int]], sum: Int) -> (Int, Int)? {
+  var found: (Int, Int)? = none
+  outer: for row in grid {
+    for value in row {
+      guard value <= sum else { continue }
+      if row.contains(sum - value) {
+        found = (value, sum - value)
+        break outer
+      }
+    }
+  }
+  return found
+}
+```
+
+## Functions
+
+A parameter has an argument label and a name. `_` drops the label, and a parameter may have a
+default.
+
+```bloom
+public func greet(_ name: String, from place: String = "home", loudly: Bool = false) -> String {
+  let text = "Hello \(name) from \(place)"
+  return loudly ? text.uppercased() : text
+}
+
+public func examples() -> [String] {
+  [greet("Ada"), greet("Lin", from: "Lisbon"), greet("Sam", loudly: true)]
+}
+```
+
+An `inout` parameter is written back to the caller's variable, passed with `&`.
+
+```bloom
+public func double(_ value: inout Int) {
+  value *= 2
+}
+
+public func doubled() -> Int {
+  var n = 21
+  double(&n)
+  return n
+}
+```
+
+Functions are values, and a function can be declared inside another.
+
+```bloom
+public func apply(_ f: (Int) -> Int, twice value: Int) -> Int {
+  f(f(value))
+}
+
+public func run() -> Int {
+  func addThree(_ x: Int) -> Int { x + 3 }
+  return apply(addThree, twice: 1)
+}
+```
+
+## Closures
+
+A closure is written in braces. `$0` names its first argument, a closure that is the last
+argument goes after the parentheses, and a closure captures the values it reads.
+
+```bloom
+public func sortedByLength(_ words: [String]) -> [String] {
+  words.sorted { $0.count < $1.count }
+}
+
+public func makeCounter() -> () -> Int {
+  var count = 0
+  return {
+    count += 1
+    return count
+  }
+}
+
+public func scaled(_ values: [Double], by factor: Double) -> [Double] {
+  values.map { value in value * factor }
+}
+```
+
+## Enumerations
+
+An enum lists its cases. A case may carry values (its payloads), and a `switch` takes them apart.
+
+```bloom
+public enum Load {
+  case loading
+  case failed(message: String)
+  case ready(items: [String])
+}
+
+public func summary(_ load: Load) -> String {
+  switch load {
+  case .loading:
+    return "Loading…"
+  case .failed(let message):
+    return "Error: \(message)"
+  case .ready(let items):
+    return "\(items.count) items"
+  }
+}
+```
+
+An enum with a raw type gives each case a raw value, read with `rawValue` and made with
+`init(rawValue:)`. `CaseIterable` lists the cases.
+
+```bloom
+public enum Tab: String, CaseIterable {
+  case home
+  case search = "find"
+  case profile
+}
+
+public func tabs() -> [String] {
+  Tab.allCases.map { $0.rawValue }
+}
+
+public func tab(_ name: String) -> Tab {
+  Tab(rawValue: name) ?? .home
+}
+```
+
+An enum can have methods and computed properties, and `if case` matches one case.
+
+```bloom
+public enum Direction {
+  case north, east, south, west
+
+  public var opposite: Direction {
+    switch self {
+    case .north: return .south
+    case .east: return .west
+    case .south: return .north
+    case .west: return .east
+    }
+  }
+}
+
+public func isNorth(_ d: Direction) -> Bool {
+  if case .north = d { return true }
+  return false
+}
+```
+
+## Structures and classes
+
+A struct is a value: it is copied when assigned or passed. Its stored properties make its
+memberwise initializer.
+
+```bloom
+public struct Point: Equatable {
+  public var x: Double
+  public var y: Double
+
+  public func distance(to other: Point) -> Double {
+    let dx = other.x - x
+    let dy = other.y - y
+    return (dx * dx + dy * dy).squareRoot()
+  }
+
+  public mutating func move(by dx: Double) {
+    x += dx
+  }
+}
+
+public func copy() -> Bool {
+  let a = Point(x: 0, y: 0)
+  var b = a
+  b.move(by: 3)
+  return a == b
+}
+```
+
+A class is a reference: every holder sees the same instance. `===` asks whether two references
+are one.
+
+```bloom
+public final class Session {
+  public var token: String
+
+  public init(token: String) {
+    self.token = token
+  }
+}
+
+public func shared() -> Bool {
+  let a = Session(token: "t1")
+  let b = a
+  b.token = "t2"
+  return a === b && a.token == "t2"
+}
+```
+
+A class marked `@Observable` is a model a view watches: a view that reads a field draws again
+when it changes.
+
+```bloom
+@Observable
+public final class Cart {
+  public var items: [String] = []
+
+  public var isEmpty: Bool { items.isEmpty }
+
+  public func add(_ item: String) {
+    items.append(item)
+  }
+}
+```
+
+## Properties
+
+A computed property has a getter, and a setter if it is writable. An observer runs around a
+stored property's writes.
+
+```bloom
+public struct Temperature {
+  public var celsius: Double {
+    didSet { changes += 1 }
+  }
+  public var changes = 0
+
+  public var fahrenheit: Double {
+    get { celsius * 9 / 5 + 32 }
+    set { celsius = (newValue - 32) * 5 / 9 }
+  }
+}
+
+public func warmed() -> Double {
+  var t = Temperature(celsius: 20)
+  t.fahrenheit = 212
+  return t.celsius
+}
+```
+
+A `static` property belongs to the type. A class's `lazy var` is computed on its first read.
+
+```bloom
+public struct Limits {
+  public static let maxLength = 280
+}
+
+public final class Report {
+  public let lines: [String]
+
+  public init(lines: [String]) {
+    self.lines = lines
+  }
+
+  public lazy var text: String = lines.joined(separator: "\n")
+}
+
+public func fits(_ s: String) -> Bool { s.count <= Limits.maxLength }
+```
+
+### Property wrappers
+
+A `@propertyWrapper` struct holds a property's value and decides how it is read and written.
+
+```bloom
+@propertyWrapper
+public struct Clamped {
+  private var value: Int
+  private let range: ClosedRange<Int>
+
+  public init(wrappedValue: Int, _ range: ClosedRange<Int>) {
+    self.range = range
+    self.value = min(max(wrappedValue, range.lowerBound), range.upperBound)
+  }
+
+  public var wrappedValue: Int {
+    get { value }
+    set { value = min(max(newValue, range.lowerBound), range.upperBound) }
+  }
+}
+
+public struct Volume {
+  @Clamped(0...10) public var level: Int = 5
+}
+
+public func louder() -> Int {
+  var v = Volume()
+  v.level = 42
+  return v.level
+}
+```
+
+## Methods and subscripts
+
+A method that changes a struct is `mutating`. A `subscript` lets a type be indexed.
+
+```bloom
+public struct Matrix {
+  public let rows: Int
+  public let columns: Int
+  public var grid: [Double]
+
+  public init(rows: Int, columns: Int) {
+    self.rows = rows
+    self.columns = columns
+    self.grid = Array(repeating: 0, count: rows * columns)
+  }
+
+  public subscript(row: Int, column: Int) -> Double {
+    get { grid[row * columns + column] }
+    set { grid[row * columns + column] = newValue }
+  }
+}
+
+public func identity() -> Double {
+  var m = Matrix(rows: 2, columns: 2)
+  m[0, 0] = 1
+  m[1, 1] = 1
+  return m[0, 0] + m[1, 1]
+}
+```
+
+## Initialization
+
+A struct gets a memberwise initializer, and a type can declare its own. A failable `init?`
+returns nothing when its input is wrong.
+
+```bloom
+public struct Celsius {
+  public var degrees: Double
+
+  public init(fahrenheit: Double) {
+    degrees = (fahrenheit - 32) * 5 / 9
+  }
+
+  public init?(text: String) {
+    guard let value = Double(text) else { return none }
+    degrees = value
+  }
+}
+
+public func parsed(_ text: String) -> Double {
+  Celsius(text: text)?.degrees ?? Celsius(fahrenheit: 32).degrees
+}
+```
+
+## Error handling
+
+A function marked `throws` may fail. `try` calls it, `do`/`catch` handles the failure, `try?`
+turns it into an optional, and `defer` runs on the way out.
+
+```bloom
+public enum ParseError: Error {
+  case empty
+  case notANumber(String)
+}
+
+public func number(_ text: String) throws -> Int {
+  if text.isEmpty { throw ParseError.empty }
+  guard let value = Int(text) else { throw ParseError.notANumber(text) }
+  return value
+}
+
+public func sum(_ texts: [String]) -> Int {
+  var total = 0
+  for text in texts {
+    do {
+      total += try number(text)
+    } catch {
+      total -= 1
+    }
+  }
+  return total
+}
+
+public func maybe(_ text: String) -> Int { (try? number(text)) ?? -1 }
+```
+
+`_ = try f()` runs a call for its effects and failures alone, dropping its value.
+
+```bloom
+public enum Invalid: Error {
+  case empty
+}
+
+func check(_ text: String) throws -> Int {
+  if text.isEmpty { throw Invalid.empty }
+  return text.count
+}
+
+public func validate(_ text: String) -> Bool {
+  do {
+    _ = try check(text)
+    return true
+  } catch {
+    return false
+  }
+}
+```
+
+`Result` holds a success or a failure as a value. Its cases are `.ok` and `.err` (Swift's
+`.success` and `.failure`).
+
+```bloom
+public func checked(_ n: Int) -> Result<Int, String> {
+  n >= 0 ? .ok(n) : .err("negative")
+}
+
+public func describe(_ r: Result<Int, String>) -> String {
+  switch r {
+  case .ok(let n): return "ok \(n)"
+  case .err(let why): return "failed: \(why)"
+  }
+}
+```
+
+## Concurrency
+
+An `async` function can suspend; `await` waits for it. `async let` starts work at once and is
+awaited where it is read, and `Task { … }` starts work without waiting for it.
+
+```bloom
+public func fetchName(_ id: String) async -> String {
+  "user-\(id)"
+}
+
+public func fetchBoth() async -> String {
+  async let first = fetchName("1")
+  async let second = fetchName("2")
+  return await first + " & " + second
+}
+
+public func start() {
+  Task {
+    let name = await fetchName("3")
+    _ = name.count
+  }
+}
+```
+
+## Extensions
+
+An extension adds methods, computed properties and conformances to a type, including one Bloom
+or the standard library declares.
+
+```bloom
+extension Int {
+  public var isEven: Bool { self % 2 == 0 }
+
+  public func times(_ f: () -> Void) {
+    for _ in 0..<self { f() }
+  }
+}
+
+extension String {
+  public var shouted: String { uppercased() + "!" }
+}
+
+public func run() -> Int {
+  var count = 0
+  3.times { count += 1 }
+  return 4.isEven ? count : 0
+}
+```
+
+## Protocols
+
+A protocol lists requirements. A type conforms by declaring them; an extension of the protocol
+gives every conformer a default.
+
+```bloom
+public protocol Titled {
+  var title: String { get }
+  func headline() -> String
+}
+
+extension Titled {
+  public func headline() -> String { title.uppercased() }
+}
+
+public struct Post: Titled {
+  public var title: String
+}
+
+public struct Video: Titled {
+  public var title: String
+  public func headline() -> String { "▶ \(title)" }
+}
+
+public func headlines(_ items: [any Titled]) -> [String] {
+  items.map { $0.headline() }
+}
+```
+
+`Equatable`, `Hashable` and `Comparable` are synthesized for a struct or an enum that declares
+them, from its fields or its cases.
+
+```bloom
+public struct Version: Comparable, Hashable {
+  public var major: Int
+  public var minor: Int
+
+  public static func < (a: Version, b: Version) -> Bool {
+    (a.major, a.minor) < (b.major, b.minor)
+  }
+}
+
+public enum Priority: Comparable {
+  case low, medium, high
+}
+
+public func newest(_ versions: [Version]) -> Version? { versions.max() }
+
+public func urgent(_ p: Priority) -> Bool { p > .medium }
+```
+
+## Generics
+
+A generic function or type works for any type, and a constraint asks what the type must do.
+
+```bloom
+public func firstIndex<T: Equatable>(of value: T, in items: [T]) -> Int? {
+  for (index, item) in items.enumerated() where item == value {
+    return index
+  }
+  return none
+}
+
+public struct Stack<Element> {
+  private var items: [Element] = []
+
+  public init() {}
+
+  public mutating func push(_ item: Element) { items.append(item) }
+
+  public mutating func pop() -> Element? { items.popLast() }
+
+  public var top: Element? { items.last }
+}
+
+public func useStack() -> Int? {
+  var s = Stack<Int>()
+  s.push(1)
+  s.push(2)
+  return s.pop()
+}
+```
+
+A protocol's `associatedtype` names a type each conformer chooses.
+
+```bloom
+public protocol Container {
+  associatedtype Item
+  var items: [Item] { get }
+}
+
+public struct Shelf: Container {
+  public typealias Item = String
+  public var items: [String]
+}
+
+public func count<C: Container>(_ c: C) -> Int { c.items.count }
+
+public func shelfCount() -> Int { count(Shelf(items: ["a", "b"])) }
+```
+
+## Advanced operators
+
+A type declares its operators as `static func`s.
+
+```bloom
+public struct Vector: Equatable {
+  public var x: Double
+  public var y: Double
+
+  public static func + (a: Vector, b: Vector) -> Vector {
+    Vector(x: a.x + b.x, y: a.y + b.y)
+  }
+
+  public static prefix func - (v: Vector) -> Vector {
+    Vector(x: -v.x, y: -v.y)
+  }
+}
+
+public func zero() -> Bool {
+  let v = Vector(x: 1, y: 2)
+  return v + -v == Vector(x: 0, y: 0)
+}
+```
+
+## Codable
+
+A struct or enum that declares `Codable` decodes from and encodes to JSON, with its decoder
+written by the compiler. An enum with payloads is coded as Swift 5.5 codes it, an object of its
+case's name.
+
+```bloom
+public struct User: Codable {
+  public var id: String
+  public var name: String
+  public var bio: String?
+}
+
+public enum Event: Codable {
+  case joined(user: User)
+  case left(id: String)
+}
+
+public func roundTrip(_ event: Event) throws -> Event {
+  try Event.decode(Event.encode(event), "event")
+}
+```
+
+## Views
+
+A view is a struct that conforms to `View`. Its stored properties are its inputs, `@State` holds
+what it changes itself, and `body` builds what it draws, a modifier chain at a time. Modifier
+values are Bloom tokens (`"md"`, `"muted"`), never pixels or colours.
+
+```bloom
+public struct Counter: View {
+  let title: String
+  @State private var count = 0
+
+  var body: some View {
+    VStack {
+      Text(title).font("headline")
+      Text("\(count)").foreground("muted")
+      Button("Add") { count += 1 }
+    }
+    .spacing("md")
+    .padding("lg")
+  }
+}
+```
+
+`if` and `for` work inside a builder, and `@Binding` lets a child change its parent's state.
+
+```bloom
+public struct Toggled: View {
+  @Binding var isOn: Bool
+  let label: String
+
+  var body: some View {
+    HStack {
+      Text(label)
+      Spacer()
+      Toggle($isOn)
+    }
+  }
+}
+
+public struct Settings: View {
+  let names: [String]
+  @State private var notify = true
+
+  var body: some View {
+    VStack {
+      Toggled(isOn: $notify, label: "Notifications")
+      if notify {
+        for name in names {
+          Text(name).foreground("muted")
+        }
+      }
+    }
+    .spacing("sm")
+  }
+}
+```
+
+The nodes, modifiers and tokens a view uses are listed in the generated reference:
+[nodes](bloom-language-nodes.mdx), [modifiers](bloom-language-modifiers.mdx) and
+[tokens](bloom-language-tokens.mdx).
+
+## Modules and packages
+
+A package's `Package.bloom` lists its targets, and each target is a folder of `.bloom` files.
+A file sees its own module's declarations; another module's are imported, and only its `public`
+ones are visible. The standard library needs no import. The spec's
+[modules and interop](bloom-lang-spec.mdx#10-modules-and-interop) section has the rules,
+including how a module reads TypeScript.
