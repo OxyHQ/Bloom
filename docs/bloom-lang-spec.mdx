@@ -1730,6 +1730,11 @@ so a wrong path is a compile error.
   object may be left out. The label is the field, so a parameter labelled `_` and a rest
   parameter are B0106, and so is a type's member. Without the attribute a function's TS
   parameters are positional. Natively (Swift, Kotlin) it is a function of labelled parameters.
+- **`@jsNull`:** a TS contract of `T | null` keeps its `null`. `@jsNull public func nextRun() ->
+  Date?` returns `null` for `none` and is declared `Date | null`; a struct's `@jsNull let startsAt:
+  Date?` is written `null` when `none` (never left out) and declared `startsAt: Date | null`. In
+  Bloom either is a `T?` like any other. On a result or field that is not optional it is B0106;
+  on a function only Bloom calls (not exported), a B0106 warning. Native backends ignore it.
 - **Gradual:** a `.bloom` file and a `.tsx` file import each other freely, one file at a time.
 
 **A TS value where a Bloom struct is expected** (the interop rule): a value of a TS-declared type

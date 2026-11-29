@@ -1,0 +1,19 @@
+// `@jsNull`: `none` crosses into TS as `null` (a TS contract of `T | null`, a test's
+// `toBeNull()`), on an exported function's result or a field handed to TS; in Bloom it is `T?`.
+@jsNull
+public func nextRun(_ hours: [Int]) -> Double? {
+  if hours.isEmpty { return none }
+  return Double(hours[0])
+}
+
+public struct Schedule {
+  public let name: String
+  @jsNull public let startsAt: Double?
+}
+
+public func empty(_ name: String) -> Schedule {
+  Schedule(name: name, startsAt: none)
+}
+
+// Read in Bloom as any optional.
+public func label(_ s: Schedule) -> String { s.startsAt == none ? "unscheduled" : s.name }
