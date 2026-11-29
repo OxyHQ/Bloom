@@ -53,6 +53,9 @@ pub struct Definition {
     /// An import's name in the module that declares it, and its span in the import clause
     /// (`load` in `import { load as fetch }`): what a rename of the declaration edits there.
     pub imported: Option<(String, Span)>,
+    /// A field's or a case's type (`Post` for `Post.likes`): what tells two members of one name
+    /// apart across files.
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -499,6 +502,7 @@ impl Builder<'_> {
                     ty: Some(Display { ty: &local.ty, defs: &ck.defs }.to_string()),
                     origin,
                     imported: self.exported.get(&local.span).cloned(),
+                    owner: None,
                 },
             );
             // Module-level names are visible everywhere; others from where they are declared.
@@ -546,6 +550,7 @@ impl Builder<'_> {
                     ty: None,
                     origin: origin.clone(),
                     imported: None,
+                    owner: None,
                 },
             );
             self.out.type_defs.insert(index, id);
@@ -566,6 +571,7 @@ impl Builder<'_> {
                         ty: Some(Display { ty: &field.ty, defs: &ck.defs }.to_string()),
                         origin: origin.clone(),
                         imported: None,
+                        owner: Some(def.name.clone()),
                     },
                 );
             }
@@ -585,6 +591,7 @@ impl Builder<'_> {
                         ty: Some(def.name.clone()),
                         origin: origin.clone(),
                         imported: None,
+                        owner: Some(def.name.clone()),
                     },
                 );
             }

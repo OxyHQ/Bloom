@@ -6,7 +6,8 @@
 Starts `bloom lsp` in the package, opens the file and times: its first diagnostics, a hover (ten,
 median and worst), an edit's diagnostics, a completion, and the references and rename of its
 first public item (across the package's files). On ContentSkeleton.bloom (release, 2026-11-29):
-`FeedSkeleton`'s references, 16 in 12 files, 721 ms cold; its rename 213 ms. Measured on Mention's PostItem.bloom
+`FeedSkeleton`'s references, 16 in 12 files, 430 ms cold (the files analysed in parallel);
+its rename 300 ms. Measured on Mention's PostItem.bloom
 (release, 2026-11-29): open 634 ms, hover 0.2 ms, edit 161 ms, completion 232 ms.
 """
 import json, subprocess, sys, time, os
