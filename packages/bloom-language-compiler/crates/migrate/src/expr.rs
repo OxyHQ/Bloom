@@ -278,6 +278,21 @@ impl Tr<'_> {
                 format!("{object}[{}]", self.expr(&m.expression))
             }
             Expression::ConditionalExpression(c) => {
+                // `c ? undefined : null`: TS tells the two apart (`.onBack`'s Bloom Back and no
+                // Back), and Bloom's `none` is only one of them (main's ruling): refused, never
+                // `none` for both.
+                let undefined = |e: &Expression| matches!(e.without_parentheses(), Expression::Identifier(i) if i.name == "undefined");
+                let null = |e: &Expression| matches!(e.without_parentheses(), Expression::NullLiteral(_));
+                if (undefined(&c.consequent) && null(&c.alternate))
+                    || (null(&c.consequent) && undefined(&c.alternate))
+                {
+                    let text = self.slice(c.span).to_string();
+                    return self.refuse(
+                        "null:undefined-distinct",
+                        format!("`{text}` tells TS's `null` from its `undefined`, and Bloom's `none` is only one of them"),
+                        c.span,
+                    );
+                }
                 // A ternary on a JSON value's kind (`crate::json`).
                 if let Some(text) = self.json_ternary(c) {
                     return text;
@@ -1911,6 +1926,17 @@ impl Tr<'_> {
             }
             let compare = call.arguments[0].as_expression().map(|e| self.expr(e)).unwrap_or_default();
             return format!("{object}.sorted {{ ({compare})($0, $1) < 0 }}");
+        }
+        // `.onBack(null)`: no Back, where `undefined` is Bloom's own; `none` is the latter.
+        if let Expression::StaticMemberExpression(m) = &call.callee
+            && m.property.name == "onBack"
+            && matches!(call.arguments.as_slice(), [Argument::NullLiteral(_)])
+        {
+            return self.refuse(
+                "null:undefined-distinct",
+                "`.onBack(null)` (no Back) is not `.onBack(undefined)` (Bloom's Back), and Bloom's `none` is the latter",
+                call.span,
+            );
         }
         let callee = match &call.callee {
             Expression::StaticMemberExpression(m) => {

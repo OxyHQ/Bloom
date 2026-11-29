@@ -1,0 +1,2 @@
+refused
+6: null:undefined-distinct: `showBack ? undefined : null` tells TS's `null` from its `undefined`, and Bloom's `none` is only one of them
