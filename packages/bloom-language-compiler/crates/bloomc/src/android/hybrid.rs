@@ -16,7 +16,8 @@
 //!   it wins), and its `res/`, `gradle.properties`, `proguard-rules.pro`, `app.gradle` and
 //!   `google-services.json` (with Google's services plugin)
 //!   are added.
-//! - **The JS.** Metro runs over the app's `metro.config.js`, with the app's `tsconfig.json`
+//! - **The JS.** Metro runs over the app's `metro.config.js` (Expo's default config when it has
+//!   none), with the app's `tsconfig.json`
 //!   path aliases (which Expo's CLI resolves) and the stopgap rule above layered on top.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -37,6 +38,9 @@ pub struct Layout {
     pub entry: PathBuf,
     /// The `node_modules` directories packages resolve from, nearest first.
     pub modules: Vec<PathBuf>,
+    /// Metro's server root, which a debug build's bundle URL is relative to: the project
+    /// root, or an adopted app's workspace root (as Expo's Metro config serves it).
+    pub server_root: PathBuf,
 }
 
 impl Layout {
@@ -46,6 +50,7 @@ impl Layout {
             root: build.to_path_buf(),
             entry: build.join("index.js"),
             modules: vec![build.join("node_modules")],
+            server_root: build.to_path_buf(),
         }
     }
 
@@ -64,7 +69,12 @@ impl Layout {
                 package.root.display()
             ));
         }
-        let mut layout = Layout { root: package.root.clone(), entry: PathBuf::new(), modules };
+        let mut layout = Layout {
+            root: package.root.clone(),
+            entry: PathBuf::new(),
+            modules,
+            server_root: workspace_root(&package.root),
+        };
         layout.entry = layout.entry_file(&package.root, &adopt.entry)?;
         Ok(layout)
     }
@@ -82,8 +92,9 @@ impl Layout {
         self.modules.iter().map(|m| m.display().to_string()).collect::<Vec<_>>().join(", ")
     }
 
-    /// An entry as `package.json`'s `main` names it: a path (`./index.js`) or a package
-    /// subpath (`expo-router/entry`).
+    /// An entry as `package.json`'s `main` names it: a path (`./index.js`, or `index.js` as
+    /// Node reads `main`: relative to the app) or a package subpath (`expo-router/entry`). A
+    /// bare name is the app's own file when there is one, else a package's.
     fn entry_file(&self, root: &Path, entry: &str) -> Result<PathBuf, String> {
         let candidates = |base: PathBuf| {
             let mut out = vec![base.clone()];
@@ -93,8 +104,14 @@ impl Layout {
             }
             out
         };
+        let found = |base: &PathBuf| {
+            candidates(base.clone()).into_iter().find(|p| p.is_file()).map(|p| crate::files::normalize(&p))
+        };
+        let local = root.join(entry);
         let base = if entry.starts_with('.') || entry.starts_with('/') {
-            root.join(entry)
+            local
+        } else if let Some(file) = found(&local) {
+            return Ok(file);
         } else {
             let (name, sub) = split_specifier(entry);
             let dir = self.require(name)?;
@@ -104,14 +121,34 @@ impl Layout {
                 dir.join(sub)
             }
         };
-        candidates(base.clone())
-            .into_iter()
-            .find(|p| p.is_file())
-            .map(|p| crate::files::normalize(&p))
-            .ok_or_else(|| {
-                format!("the entry `{entry}` (adopt: Expo(entry:)) is not a file: {}", base.display())
-            })
+        found(&base).ok_or_else(|| {
+            format!("the entry `{entry}` (adopt: Expo(entry:)) is not a file: {}", base.display())
+        })
     }
+
+    /// The entry as Metro serves it in a debug build: its path from the server root, without
+    /// its extension (`index`, `packages/app/index`, `node_modules/expo-router/entry`).
+    pub fn main_module(&self) -> String {
+        let rel = crate::files::relative_url(&self.server_root, &self.entry);
+        rel.strip_suffix(&format!(".{}", self.entry.extension().unwrap_or_default().to_string_lossy()))
+            .unwrap_or(&rel)
+            .trim_start_matches("./")
+            .to_string()
+    }
+}
+
+/// The root of the workspace `app` is in (the nearest directory above it, or itself, whose
+/// `package.json` lists `workspaces` or that has a `pnpm-workspace.yaml`), else `app`: what
+/// Expo's Metro config serves from (`getMetroServerRoot`).
+pub fn workspace_root(app: &Path) -> PathBuf {
+    let app = crate::files::normalize(app);
+    app.ancestors()
+        .find(|dir| {
+            dir.join("pnpm-workspace.yaml").is_file()
+                || !matches!(read_json(&dir.join("package.json")).get("workspaces"), Value::Null)
+        })
+        .unwrap_or(&app)
+        .to_path_buf()
 }
 
 /// `@scope/name/sub/path` as (`@scope/name`, `sub/path`).
@@ -311,7 +348,8 @@ impl Overrides {
     }
 
     /// The build-type manifest: the override, with `extra` application attributes (the debug
-    /// build's cleartext traffic to Metro) merged into its `<application>`.
+    /// build's cleartext traffic to Metro) merged into its `<application>`: an attribute the
+    /// override sets already takes `extra`'s value, and `tools:replace` lists both.
     pub fn build_type_manifest(&self, extra: &str) -> Option<String> {
         let manifest = self.manifest.as_ref()?;
         let mut text = manifest.clone();
@@ -322,17 +360,74 @@ impl Overrides {
         if extra.is_empty() {
             return Some(text);
         }
-        Some(match text.find("<application") {
-            Some(at) => {
-                let insert = at + "<application".len();
-                let mut out = text.clone();
-                out.insert_str(insert, &format!(" {extra}"));
-                // `<application/>` with no children stays self-closed.
-                out
+        let Some(at) = text.find("<application") else {
+            return Some(text.replacen("</manifest>", &format!("  <application {extra} />\n</manifest>"), 1));
+        };
+        let start = at + "<application".len();
+        let end = start + tag_end(&text[start..]);
+        let existing = attributes(&text[start..end]);
+        let mut added = String::new();
+        // Replaced from the last, so the earlier spans stay where they are.
+        let mut replaced: Vec<(std::ops::Range<usize>, String)> = Vec::new();
+        for (name, value) in attributes(extra).into_iter().map(|(n, span)| (n, &extra[span])) {
+            match existing.iter().find(|(n, _)| *n == name) {
+                Some((_, span)) => {
+                    let current = &text[start + span.start..start + span.end];
+                    let merged = if name == "tools:replace" {
+                        let mut list: Vec<&str> =
+                            current.split(',').map(str::trim).filter(|s| !s.is_empty()).collect();
+                        for item in value.split(',').map(str::trim) {
+                            if !list.contains(&item) {
+                                list.push(item);
+                            }
+                        }
+                        list.join(",")
+                    } else {
+                        value.to_string()
+                    };
+                    replaced.push((start + span.start..start + span.end, merged));
+                }
+                None => added.push_str(&format!(" {name}=\"{value}\"")),
             }
-            None => text.replacen("</manifest>", &format!("  <application {extra} />\n</manifest>"), 1),
-        })
+        }
+        replaced.sort_by_key(|(span, _)| std::cmp::Reverse(span.start));
+        for (span, value) in replaced {
+            text.replace_range(span, &value);
+        }
+        // `<application/>` with no children stays self-closed.
+        text.insert_str(start, &added);
+        Some(text)
     }
+}
+
+/// Where a start tag's attributes end (its `>` or `/>`), outside quoted values.
+fn tag_end(text: &str) -> usize {
+    let mut quote = None;
+    for (i, c) in text.char_indices() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '>') => return if text[..i].ends_with('/') { i - 1 } else { i },
+            _ => {}
+        }
+    }
+    text.len()
+}
+
+/// A start tag's `name="value"` attributes: each name and its value's span.
+fn attributes(text: &str) -> Vec<(&str, std::ops::Range<usize>)> {
+    let mut out = Vec::new();
+    let mut at = 0;
+    while let Some(eq) = text[at..].find('=') {
+        let eq = at + eq;
+        let name = text[at..eq].trim().rsplit(char::is_whitespace).next().unwrap_or("");
+        let Some(open) = text[eq + 1..].find(['"', '\'']).map(|i| eq + 1 + i) else { break };
+        let q = text[open..].chars().next().unwrap();
+        let Some(close) = text[open + 1..].find(q).map(|i| open + 1 + i) else { break };
+        out.push((name, open + 1..close));
+        at = close + 1;
+    }
+    out
 }
 
 // ---- the JS layer ----------------------------------------------------------------
@@ -362,6 +457,7 @@ pub fn write_js(
     let allowed: Vec<String> = link.map(|l| l.allowed.iter().map(|n| quote(n)).collect()).unwrap_or_default();
     let modules: Vec<String> = link.map(|l| l.modules.keys().map(|n| quote(n)).collect()).unwrap_or_default();
     let root = crate::files::relative_url(&build, &package.root);
+    let server_root = crate::files::relative_url(&build, &workspace_root(&package.root));
     write(
         &build.join("metro.config.js"),
         &format!(
@@ -371,6 +467,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const appRoot = path.resolve(__dirname, {root});
+// The debug build asks for its entry relative to this (jsMainModulePath): the workspace root.
+const serverRoot = path.resolve(__dirname, {server_root});
 const shims = path.join(__dirname, 'shims');
 const shimmed = {{
 {shim_lines}
@@ -429,18 +527,41 @@ function tsPaths(file) {{
 }}
 
 const aliases = tsPaths(path.join(appRoot, 'tsconfig.json'));
+// Each alias with every target it lists, tried in order as TypeScript and Expo's CLI do.
 const rules = aliases
-  ? Object.entries(aliases.paths).map(([from, [to]]) => {{
+  ? Object.entries(aliases.paths).map(([from, targets]) => {{
       const wild = from.endsWith('*');
-      const target = path.resolve(aliases.base, to.replace(/\*$/, '')) + (to.endsWith('/*') ? '/' : '');
-      return [wild ? from.slice(0, -1) : from, target, wild];
+      const resolved = [].concat(targets).map(
+        (to) => path.resolve(aliases.base, to.replace(/\*$/, '')) + (to.endsWith('/*') ? '/' : ''),
+      );
+      return [wild ? from.slice(0, -1) : from, resolved, wild];
     }})
   : [];
 
+/** The app's Metro config: its own file, else Expo's default config (no file of its own). */
+function appConfig() {{
+  for (const name of ['metro.config.js', 'metro.config.cjs', 'metro.config.mjs', 'metro.config.json']) {{
+    const file = path.join(appRoot, name);
+    // Node requires an ES module (`.mjs`) that has no top-level await; its default export is the config.
+    if (fs.existsSync(file)) {{
+      const loaded = require(file);
+      return loaded?.__esModule || name.endsWith('.mjs') ? (loaded.default ?? loaded) : loaded;
+    }}
+  }}
+  for (const name of ['metro.config.ts', 'metro.config.mts', 'metro.config.cts']) {{
+    if (fs.existsSync(path.join(appRoot, name))) {{
+      throw new Error(`${{name}}: bloom's Metro reads metro.config.js, .cjs, .mjs or .json; rename it or move its config to one of those`);
+    }}
+  }}
+  const expo = require(require.resolve('expo/metro-config', {{ paths: [appRoot] }}));
+  return expo.getDefaultConfig(appRoot);
+}}
+
 module.exports = async () => {{
-  let config = require(path.join(appRoot, 'metro.config.js'));
+  let config = appConfig();
   if (typeof config === 'function') config = await config();
   config = await config;
+  config.server = {{ ...config.server, unstable_serverRoot: serverRoot }};
   // The app's Babel transformer (Expo's), told the engine is Hermes, as Expo's CLI tells it:
   // babel-preset-expo then transforms for Hermes, not for an older engine.
   if (config.transformer?.babelTransformerPath) {{
@@ -460,9 +581,17 @@ module.exports = async () => {{
         );
       }}
     }}
-    for (const [prefix, target, wild] of rules) {{
+    for (const [prefix, targets, wild] of rules) {{
       if (wild ? name.startsWith(prefix) : name === prefix) {{
-        return resolve(context, wild ? target + name.slice(prefix.length) : target, platform);
+        let failure;
+        for (const target of targets) {{
+          try {{
+            return resolve(context, wild ? target + name.slice(prefix.length) : target, platform);
+          }} catch (error) {{
+            failure = error;
+          }}
+        }}
+        throw failure;
       }}
     }}
     return resolve(context, name, platform);
@@ -471,6 +600,7 @@ module.exports = async () => {{
 }};
 "#,
             root = quote(&root),
+            server_root = quote(&server_root),
             shim_lines = shim_lines.join("\n"),
             allowed = allowed.join(", "),
             modules = modules.join(", "),
@@ -535,5 +665,160 @@ mod tests {
         assert!(debug.contains("xmlns:tools="), "{debug}");
         let release = overrides.build_type_manifest("").unwrap();
         assert!(release.contains("  <application>\n"), "{release}");
+    }
+
+    /// An override that sets the debug attributes itself gets them once, merged: Android
+    /// rejects a manifest with an attribute twice.
+    #[test]
+    fn the_debug_attributes_merge_with_the_overrides_own() {
+        let overrides = Overrides {
+            manifest: Some(
+                "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:tools=\"http://schemas.android.com/tools\">\n  <application android:usesCleartextTraffic=\"false\" tools:replace=\"android:allowBackup\" android:allowBackup=\"false\">\n  </application>\n</manifest>\n"
+                    .into(),
+            ),
+            ..Overrides::default()
+        };
+        let debug = overrides
+            .build_type_manifest(
+                "android:usesCleartextTraffic=\"true\" tools:replace=\"android:usesCleartextTraffic\"",
+            )
+            .unwrap();
+        assert!(
+            debug.contains("<application android:usesCleartextTraffic=\"true\" tools:replace=\"android:allowBackup,android:usesCleartextTraffic\" android:allowBackup=\"false\">"),
+            "{debug}"
+        );
+        assert_eq!(debug.matches("usesCleartextTraffic=").count(), 1, "{debug}");
+        let closed = Overrides {
+            manifest: Some(
+                "<manifest xmlns:tools=\"t\">\n  <application android:label=\"a>b\"/>\n</manifest>\n".into(),
+            ),
+            ..Overrides::default()
+        };
+        let debug = closed.build_type_manifest("android:usesCleartextTraffic=\"true\"").unwrap();
+        assert!(
+            debug.contains("<application android:usesCleartextTraffic=\"true\" android:label=\"a>b\"/>"),
+            "{debug}"
+        );
+    }
+
+    fn temp(name: &str, files: &[(&str, &str)]) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("bloom-hybrid-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        for (path, text) in files {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        std::fs::create_dir_all(root.join("node_modules")).unwrap();
+        crate::files::normalize(&root)
+    }
+
+    /// `main: "index.js"` (what `bloom init --adopt` writes when package.json has no `main`)
+    /// is the app's file, as Node reads it; a package subpath still resolves as a package.
+    #[test]
+    fn a_bare_entry_is_the_apps_own_file() {
+        let root = temp(
+            "entry",
+            &[
+                ("index.js", ""),
+                ("node_modules/expo-router/package.json", "{}"),
+                ("node_modules/expo-router/entry.js", ""),
+            ],
+        );
+        let layout = Layout {
+            root: root.clone(),
+            entry: PathBuf::new(),
+            modules: vec![root.join("node_modules")],
+            server_root: root.clone(),
+        };
+        assert_eq!(layout.entry_file(&root, "index.js").unwrap(), root.join("index.js"));
+        assert_eq!(layout.entry_file(&root, "index").unwrap(), root.join("index.js"));
+        let router = layout.entry_file(&root, "expo-router/entry").unwrap();
+        assert_eq!(router, root.join("node_modules/expo-router/entry.js"));
+        let layout = Layout { entry: router, ..layout };
+        assert_eq!(layout.main_module(), "node_modules/expo-router/entry");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// In a workspace (most Oxy apps are `packages/frontend` of one), Metro serves from the
+    /// workspace root, so the debug build's entry is named from there, hoisted or not.
+    #[test]
+    fn a_workspace_apps_entry_is_named_from_the_workspace_root() {
+        let root = temp(
+            "workspace",
+            &[
+                ("package.json", "{ \"workspaces\": [\"packages/*\"] }"),
+                ("packages/app/package.json", "{ \"main\": \"expo-router/entry\" }"),
+                ("packages/app/index.js", ""),
+                ("node_modules/expo-router/package.json", "{}"),
+                ("node_modules/expo-router/entry.js", ""),
+            ],
+        );
+        let app = root.join("packages/app");
+        assert_eq!(workspace_root(&app), root);
+        let layout = Layout {
+            root: app.clone(),
+            entry: PathBuf::new(),
+            modules: vec![root.join("node_modules")],
+            server_root: workspace_root(&app),
+        };
+        let hoisted =
+            Layout { entry: layout.entry_file(&app, "expo-router/entry").unwrap(), ..layout.clone() };
+        assert_eq!(hoisted.main_module(), "node_modules/expo-router/entry");
+        let own = Layout { entry: layout.entry_file(&app, "index.js").unwrap(), ..layout };
+        assert_eq!(own.main_module(), "packages/app/index");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// The generated Metro config of an adopted app, run by Node: an app with no
+    /// `metro.config.js` gets Expo's default config, and a tsconfig alias tries each target.
+    #[test]
+    fn the_metro_config_falls_back_to_expos_and_to_later_alias_targets() {
+        let root = temp(
+            "metro",
+            &[
+                (
+                    "Package.bloom",
+                    "let package = Package(name: \"Shop\", platforms: [.android(26)], adopt: Expo(entry: \"index.js\"), targets: [])",
+                ),
+                ("index.js", ""),
+                (
+                    "tsconfig.json",
+                    "{ \"compilerOptions\": { \"paths\": { \"@/*\": [\"./missing/*\", \"./src/*\"] } } }",
+                ),
+                ("src/thing.ts", ""),
+                ("node_modules/expo/package.json", "{ \"name\": \"expo\" }"),
+                (
+                    "node_modules/expo/metro-config.js",
+                    "exports.getDefaultConfig = (root) => ({ projectRoot: root, resolver: {}, transformer: {} });",
+                ),
+            ],
+        );
+        let package = Package::load(&root).unwrap();
+        write_js(&package, None, &[], &[], "", "").unwrap();
+        let script = r#"
+const fs = require('node:fs');
+(async () => {
+  const config = await require(process.argv[1])();
+  const resolve = (_context, name) => {
+    if (!fs.existsSync(`${name}.ts`)) throw new Error(`no ${name}`);
+    return { type: 'sourceFile', filePath: `${name}.ts` };
+  };
+  const found = config.resolver.resolveRequest({ resolveRequest: resolve }, '@/thing', 'android');
+  console.log(JSON.stringify({ root: config.projectRoot, server: config.server.unstable_serverRoot, found: found.filePath }));
+})().catch((error) => { console.error(error); process.exit(1); });
+"#;
+        let output = Command::new("node")
+            .args(["-e", script])
+            .arg(package.build_dir().join("metro.config.js"))
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success(), "{stdout}{}", String::from_utf8_lossy(&output.stderr));
+        let shown = json::parse(stdout.trim()).unwrap();
+        assert_eq!(shown.get("root").as_str(), Some(root.to_str().unwrap()));
+        assert_eq!(shown.get("server").as_str(), Some(root.to_str().unwrap()));
+        assert_eq!(shown.get("found").as_str(), Some(root.join("src/thing.ts").to_str().unwrap()));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
