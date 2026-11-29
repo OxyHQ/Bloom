@@ -1,0 +1,7 @@
+export declare function nextRun(hours: readonly number[]): number | null;
+export interface Schedule {
+  readonly name: string;
+  readonly startsAt: number | null;
+}
+export declare function empty(name: string): Schedule;
+export declare function label(s: Schedule): string;
