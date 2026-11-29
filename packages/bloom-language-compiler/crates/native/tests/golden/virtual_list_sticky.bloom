@@ -1,0 +1,19 @@
+// `.stickyIndices([0])`: rows pinned at the list's top once scrolled to them, each until the next
+// pushes it off (FlashList's `stickyHeaderIndices`). The indices count the rows only: a profile's
+// summary in the header slot scrolls away, and its tab strip, the first row, stays.
+
+public struct Entry: Identifiable, Equatable {
+  public let id: String
+  public let text: String
+}
+
+public struct Profile: View {
+  let name: String
+  let entries: [Entry]
+
+  var body: some View {
+    VirtualList(entries, { row in Text(row.item.text) })
+      .headerContent(Text(name).font(.lg).weight(.bold))
+      .stickyIndices([0])
+  }
+}
