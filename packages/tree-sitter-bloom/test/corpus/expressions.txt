@@ -737,3 +737,41 @@ let b = post[keyPath: \Post.editor?.handle]
         (type_identifier)
         (identifier)
         (identifier)))))
+
+================================================================================
+One-sided ranges in subscripts
+================================================================================
+
+let a = xs[2...]
+let b = xs[..<n]
+let c = xs[...n]
+let d = xs[1..<3]
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (property_declaration
+    (identifier)
+    (subscript_expression
+      (identifier)
+      (partial_range
+        (integer_literal))))
+  (property_declaration
+    (identifier)
+    (subscript_expression
+      (identifier)
+      (partial_range
+        (identifier))))
+  (property_declaration
+    (identifier)
+    (subscript_expression
+      (identifier)
+      (partial_range
+        (identifier))))
+  (property_declaration
+    (identifier)
+    (subscript_expression
+      (identifier)
+      (binary_expression
+        (integer_literal)
+        (integer_literal)))))

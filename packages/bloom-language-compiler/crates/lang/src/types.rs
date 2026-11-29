@@ -32,6 +32,11 @@ pub enum Ty {
     JsMap(Box<Ty>, Box<Ty>),
     /// `Set<T>`: a JS `Set`.
     Set(Box<Ty>),
+    /// `Range<Bound>` (`a..<b`), or `ClosedRange<Bound>` (`a...b`) when the flag is `true`
+    /// (Swift's): a `{ lowerBound, upperBound }` object at run time, built only where a range is a
+    /// value (a `for` over `a..<b` counts, and `(a..<b).map` builds its one array). With `Int`
+    /// bounds a range is a `Collection` of them.
+    Range(Box<Ty>, bool),
     /// `(Int, String)`, or with labels (Swift's `(key: K, value: V)`): `t.key` is `t.0`.
     Tuple(Vec<Ty>, Labels),
     Option(Box<Ty>),
@@ -350,6 +355,7 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
         Ty::List(t) => Ty::List(go(t)),
         Ty::Map(t) => Ty::Map(go(t)),
         Ty::Set(t) => Ty::Set(go(t)),
+        Ty::Range(t, closed) => Ty::Range(go(t), *closed),
         Ty::JsMap(k, v) => {
             let k = go(k);
             Ty::JsMap(k, go(v))
@@ -438,6 +444,9 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
         Ty::Dict(k, v) => write!(f, "[{}: {}]", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::JsMap(k, v) => write!(f, "Map<{}, {}>", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::Set(t) => write!(f, "Set<{}>", Display { ty: t, defs }),
+        Ty::Range(t, closed) => {
+            write!(f, "{}<{}>", if *closed { "ClosedRange" } else { "Range" }, Display { ty: t, defs })
+        }
         Ty::Tuple(items, _) if items.is_empty() => f.write_str("Unit"),
         Ty::Tuple(items, Labels(Some(labels))) => {
             f.write_str("(")?;

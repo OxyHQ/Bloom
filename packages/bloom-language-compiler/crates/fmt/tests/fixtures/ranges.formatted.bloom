@@ -1,5 +1,7 @@
-// Ranges print as Swift writes them: no spaces around `..<` and `...`.
+// Ranges print as Swift writes them: no spaces around `..<` and `...`, one-sided ones too.
 func f(n: Int) -> [Int] {
   for i in 0..<n + 1 { print(i) }
   return (1...n).map { $0 * 2 }
 }
+
+func g(xs: [Int], n: Int) -> [Int] { xs[2...] + xs[..<n] + xs[...n] + xs[1..<3] }

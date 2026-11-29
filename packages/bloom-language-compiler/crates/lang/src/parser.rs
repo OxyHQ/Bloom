@@ -3291,6 +3291,27 @@ impl<'s, 'i> Parser<'s, 'i> {
         })
     }
 
+    /// A subscript's index: an expression, or a one-sided range (`2...`, `...n`, `..<n`).
+    fn subscript_index(&mut self) -> Expr {
+        if self.at(P::DotDotLt) || self.at(P::DotDotDot) {
+            let closed = self.at(P::DotDotDot);
+            let start = self.bump();
+            let hi = self.binary(BinaryOp::Closed.precedence() + 1, Ctx::Normal);
+            let span = start.to(hi.span);
+            return self.expr_node(ExprKind::PartialRange { lo: None, hi: Some(Box::new(hi)), closed }, span);
+        }
+        let first = self.expr(Ctx::Normal);
+        if self.at(P::DotDotDot) && matches!(self.nth(1), Tok::P(P::RBracket)) {
+            let end = self.bump();
+            let span = first.span.to(end);
+            return self.expr_node(
+                ExprKind::PartialRange { lo: Some(Box::new(first)), hi: None, closed: true },
+                span,
+            );
+        }
+        first
+    }
+
     fn binary(&mut self, min: u8, ctx: Ctx) -> Expr {
         let outer = std::mem::replace(&mut self.leading, min == 0);
         let lhs = self.unary(ctx);
@@ -3325,6 +3346,10 @@ impl<'s, 'i> Parser<'s, 'i> {
             let Some((op, width)) = self.binary_op2() else { break };
             let prec = op.precedence();
             if prec < min {
+                break;
+            }
+            // `xs[2...]`: a one-sided range, the subscript's to read.
+            if op == BinaryOp::Closed && matches!(self.nth(1), Tok::P(P::RBracket)) {
                 break;
             }
             let mut op_span = self.bump();
@@ -3387,6 +3412,8 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn unary(&mut self, ctx: Ctx) -> Expr {
         let start = self.span();
         match self.tok() {
+            // `...n`, `..<n` outside a subscript: read whole, so the checker says where one goes.
+            Tok::P(P::DotDotLt | P::DotDotDot) => self.subscript_index(),
             Tok::P(P::Bang) => {
                 self.bump();
                 let operand = self.unary(ctx);
@@ -3688,7 +3715,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 }
                 Tok::P(P::LBracket) if !self.token().space_before => {
                     let open = self.bump();
-                    let first = self.expr(Ctx::Normal);
+                    let first = self.subscript_index();
                     // `grid[r, c]`: a subscript's arguments, read as a tuple of them.
                     let index = if self.at(P::Comma) {
                         let mut items = vec![first];

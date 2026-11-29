@@ -1234,6 +1234,15 @@ impl<'a> Formatter<'a> {
             ]),
             ExprKind::InOut(inner) => concat(vec![text("&"), self.expr(inner)]),
             ExprKind::Binary(op, ..) => self.binary(e, *op),
+            // `xs[2...]`, `xs[..<n]`: Swift's one-sided ranges, with no spaces.
+            ExprKind::PartialRange { lo, hi, closed } => {
+                let op = text(if *closed { "..." } else { "..<" });
+                match (lo, hi) {
+                    (Some(lo), _) => concat(vec![self.expr(lo), op]),
+                    (None, Some(hi)) => concat(vec![op, self.expr(hi)]),
+                    (None, None) => op,
+                }
+            }
             ExprKind::Ternary(c, a, b) => {
                 concat(vec![self.expr(c), text(" ? "), self.expr(a), text(" : "), self.expr(b)])
             }

@@ -233,6 +233,21 @@ impl Analysis {
                 kind: MemberKind::Method,
                 ty: Some("Bool".into()),
             }),
+            // A range's bounds and counts; with `Int` bounds, its array's methods too.
+            Ty::Range(bound, _) => {
+                for n in ["lowerBound", "upperBound", "isEmpty", "count", "first", "last", "contains"] {
+                    out.push(MemberInfo { name: n.into(), kind: MemberKind::Method, ty: None });
+                }
+                if **bound == Ty::Int {
+                    let list = Ty::List(Box::new(Ty::Int));
+                    out.extend(
+                        call::method_names(&list)
+                            .into_iter()
+                            .filter(|n| *n != "contains")
+                            .map(|n| MemberInfo { name: n.into(), kind: MemberKind::Method, ty: None }),
+                    );
+                }
+            }
             Ty::JsError => {
                 for n in ["message", "name"] {
                     out.push(MemberInfo {
@@ -1034,6 +1049,7 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
             walk_expr(k, f);
             walk_expr(v, f);
         }),
+        ExprKind::PartialRange { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| walk_expr(e, f)),
         ExprKind::Binary(_, a, b)
         | ExprKind::Index(a, b)
         | ExprKind::OptIndex(a, b)

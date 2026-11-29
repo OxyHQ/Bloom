@@ -355,6 +355,13 @@ impl Checker<'_> {
                             Ty::List(elem) | Ty::Set(elem) if arg.label.is_none() && !arg.spread => {
                                 Ty::List(elem)
                             }
+                            // `Array(0..<n)`: the range's `Int`s, built once.
+                            range @ Ty::Range(..) if arg.label.is_none() && !arg.spread => {
+                                let Ty::Range(bound, closed) = &range else { unreachable!() };
+                                let elem = self.range_elements(arg.value.span, bound, *closed);
+                                self.elements_of(&arg.value, range.clone());
+                                Ty::List(Box::new(elem))
+                            }
                             Ty::Unknown => Ty::Unknown,
                             other => {
                                 self.report(
@@ -709,14 +716,30 @@ impl Checker<'_> {
             && let Some(elem) = self.sequence_element(recv, member, call)
         {
             let own = self.resolve(recv);
-            self.out.elements_of.insert(object.id, own.clone());
+            self.elements_of(object, own.clone());
             let list = Ty::List(Box::new(elem));
             let ret = self.member_call(expr, call, &list, member, object_span, task_allowed, false);
-            if member.name == "filter" {
+            // Swift's `Range.filter` is an array (a range is not built back).
+            if member.name == "filter" && !matches!(own, Ty::Range(..)) {
                 self.out.collected.insert(expr.id, own.clone());
                 return own;
             }
             return ret;
+        }
+        // `(0..<n).contains(i)`: between its bounds (Swift's `RangeExpression.contains`).
+        if let Ty::Range(bound, _) = self.resolve(recv)
+            && member.name == "contains"
+            && call.trailing.is_none()
+            && let [arg] = call.args.as_slice()
+            && arg.label.is_none()
+            && !arg.spread
+        {
+            let ty = self.expr(&arg.value, Some(&bound));
+            if !self.coerce(&ty, &bound) {
+                self.mismatch(arg.value.span, &ty, &bound);
+            }
+            self.out.calls.insert(expr.id, CallRes::Method { recv: Recv::Range, name: "contains" });
+            return Ty::Bool;
         }
         // `x.formatted(fractionDigits: 2)`: `x` with exactly that many decimals, as JS's
         // `toFixed` writes it (`"3.14"`, never localized; `formatted(digits:)` is the
@@ -900,6 +923,17 @@ impl Checker<'_> {
     /// type has a field, a built-in method or a modifier of that name.
     /// The element of a dictionary or a set whose sequence method `member` is (`d.map`,
     /// `d.sorted(by:)`, `s.filter`): `(key: K, value: V)`, or the set's element.
+    /// `expr` read as the array of its elements (`elements_of`), through its parentheses (where a
+    /// range literal is built as that array).
+    fn elements_of(&mut self, expr: &Expr, own: Ty) {
+        self.out.elements_of.insert(expr.id, own.clone());
+        if let ExprKind::Paren(inner) = &expr.kind
+            && matches!(own, Ty::Range(..))
+        {
+            self.elements_of(inner, own);
+        }
+    }
+
     fn sequence_element(&mut self, recv: &Ty, member: &Ident, call: &Call) -> Option<Ty> {
         let labelled = |label: &str| {
             call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == label))
@@ -909,6 +943,13 @@ impl Checker<'_> {
             Ty::Map(value) => (Ty::entry(Ty::Str, *value), false),
             Ty::Dict(key, value) | Ty::JsMap(key, value) => (Ty::entry(*key, *value), false),
             Ty::Set(elem) => (*elem, true),
+            // A range's members are its `Int`s' array's, but its own `contains(x)` (two bounds).
+            Ty::Range(bound, closed) => {
+                if member.name == "contains" && !labelled("where") {
+                    return None;
+                }
+                return Some(self.range_elements(member.span, &bound, closed));
+            }
             _ => return None,
         };
         let sequence = match member.name.as_str() {
@@ -2972,10 +3013,7 @@ impl Checker<'_> {
             })),
             "value" => Ty::Unknown,
             // `over: 0...170`: Swift's `ClosedRange<Double>`, `{ lowerBound, upperBound }`.
-            "range" => match self.type_names.get("ClosedRange").cloned() {
-                Some(TypeName::Def(def)) => Ty::Adt(def, vec![Ty::Float]),
-                _ => Ty::Unknown,
-            },
+            "range" => Ty::Range(Box::new(Ty::Float), true),
             set => Ty::Strings(ui::str_set(set)),
         };
         if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty }
