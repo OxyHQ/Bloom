@@ -1346,10 +1346,19 @@ impl Tr<'_> {
                             if self.is_view(value) {
                                 self.scope.view_values.insert(name.clone());
                             }
+                            // `useMemo<T>(() => …)`: the value's type is `T` (its literals check
+                            // against it, as Swift's context types them).
                             let ty = d
                                 .type_annotation
                                 .as_ref()
-                                .map(|t| format!(": {}", self.ty(&t.type_annotation)));
+                                .map(|t| &t.type_annotation)
+                                .or_else(|| {
+                                    match call.type_arguments.as_deref().map(|t| t.params.as_slice()) {
+                                        Some([ty]) => Some(ty),
+                                        _ => None,
+                                    }
+                                })
+                                .map(|t| format!(": {}", self.ty(t)));
                             let value = self.expr(value);
                             let name = self.name(&name, id.span);
                             format!("let {name}{} = {value}", ty.unwrap_or_default())
