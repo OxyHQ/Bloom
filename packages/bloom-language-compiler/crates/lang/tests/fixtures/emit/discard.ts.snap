@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 
 function count(xs: readonly number[]): number {
 return xs.length;
