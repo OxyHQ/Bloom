@@ -132,9 +132,23 @@ fun HStack(
   if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
 }
 
+/** `ZStack(alignment:) { }`: its children over one another, each at the stack's alignment. */
 @Composable
-fun ZStack(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Box(modifier, contentAlignment = Alignment.Center) { content() }
+fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  Box(modifier, contentAlignment = alignment.alignment) { content() }
+}
+
+/** Where a ZStack's children sit (`ZStack(alignment:)`, the spec's `overlayAlignment`). */
+enum class Align(val alignment: Alignment) {
+  center(Alignment.Center),
+  top(Alignment.TopCenter),
+  bottom(Alignment.BottomCenter),
+  leading(Alignment.CenterStart),
+  trailing(Alignment.CenterEnd),
+  topLeading(Alignment.TopStart),
+  topTrailing(Alignment.TopEnd),
+  bottomLeading(Alignment.BottomStart),
+  bottomTrailing(Alignment.BottomEnd),
 }
 
 /** `Spacer()` in a stack: the room left. */
