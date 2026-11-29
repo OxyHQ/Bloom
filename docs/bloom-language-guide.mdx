@@ -748,7 +748,7 @@ public struct Version: Comparable, Hashable {
   public var minor: Int
 
   public static func < (a: Version, b: Version) -> Bool {
-    a.major != b.major ? a.major < b.major : a.minor < b.minor
+    (a.major, a.minor) < (b.major, b.minor)
   }
 }
 

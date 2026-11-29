@@ -794,6 +794,9 @@ no place is B0403; a class's methods change it in place, so `mutating` there is 
 (`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
 (`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
 enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
+tuple of up to six comparable elements is ordered lexicographically, each element in its own order
+(`(a.major, a.minor) < (b.major, b.minor)`, emitted `$tupleLt(a, b, [lt0, lt1])`), so it sorts and
+fills a `T: Comparable` too. A
 generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS's for numbers,
 strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
 `min()` and `max()` call it; a type that does not order is B0232.

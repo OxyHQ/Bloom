@@ -667,6 +667,9 @@ fn helper_text(name: &str) -> &'static str {
         "mapUpdate" => {
             "function $mapUpdate<K, V>(map: Map<K, V>, value: V, key: K): V | undefined {\n  const old = map.get(key);\n  map.set(key, value);\n  return old;\n}"
         }
+        "tupleLt" => {
+            "function $tupleLt(a: readonly unknown[], b: readonly unknown[], lts: readonly ((x: any, y: any) => boolean)[]): boolean {\n  for (const [i, lt] of lts.entries()) {\n    if (lt(a[i], b[i])) return true;\n    if (lt(b[i], a[i])) return false;\n  }\n  return false;\n}"
+        }
         "appendAll" => {
             "function $appendAll<T>(items: T[], more: readonly T[]): void {\n  for (const item of more) items.push(item);\n}"
         }
@@ -1515,7 +1518,12 @@ impl<'a> Emitter<'a> {
             WitnessArg::Equal(ty) => self.eq_helper(ty),
             // `Comparable`'s `<`: the type's `T$$lt` itself, or a comparison in its order.
             WitnessArg::Lt(Ordering::Lt(func)) => js_name(func).to_string(),
-            WitnessArg::Lt(order) => format!("(a, b) => {}", self.ordered_lt(order, "a", "b")),
+            WitnessArg::Lt(order) => {
+                if matches!(order, Ordering::Tuple(_)) {
+                    self.helpers.insert("tupleLt");
+                }
+                format!("(a, b) => {}", self.ordered_lt(order, "a", "b"))
+            }
             // The opened `any P`'s own witness (its receiver, read once, in `opened_receiver`).
             WitnessArg::Opened => format!("{}.w", self.opened_receiver.clone().unwrap_or_default()),
         }
@@ -4144,6 +4152,13 @@ impl<'a> Emitter<'a> {
             Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
             Ordering::Witness(name) => format!("{name}({a}, {b})"),
             Ordering::Native => format!("({a} < {b})"),
+            Ordering::Tuple(items) => {
+                let lts: Vec<String> = items
+                    .iter()
+                    .map(|item| format!("(a, b) => {}", self.ordered_lt(item, "a", "b")))
+                    .collect();
+                format!("$tupleLt({a}, {b}, [{}])", lts.join(", "))
+            }
             Ordering::Cases(def) => {
                 let names: Vec<String> = self.ck.defs[*def].variants().iter().map(case_literal).collect();
                 let order = format!("[{}]", names.join(", "));
@@ -4163,6 +4178,9 @@ impl<'a> Emitter<'a> {
         }
         // `a < b` of a `Comparable` type: `>`, `<=` and `>=` through its `<`, as Swift derives them.
         if let Some(order) = self.ck.orderings.get(&expr.id).cloned() {
+            if matches!(order, Ordering::Tuple(_)) {
+                self.helpers.insert("tupleLt");
+            }
             let a = self.operand(lhs).text;
             let b = self.operand(rhs).text;
             return Frag::of(match op {
@@ -6203,6 +6221,9 @@ impl<'a> Emitter<'a> {
             && matches!(name, "sorted" | "min" | "max")
         {
             self.helpers.insert("sorted");
+            if matches!(order, Ordering::Tuple(_)) {
+                self.helpers.insert("tupleLt");
+            }
             let object = self.operand(receiver);
             let before = if name == "max" {
                 self.ordered_lt(&order, "$b", "$a")
