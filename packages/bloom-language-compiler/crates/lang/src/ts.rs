@@ -1244,6 +1244,13 @@ const REACT_ELEMENTS: &[&str] = &[
     "React.JSX.Element",
     "Element",
 ];
+/// Whether a TS type's text is a component's (`ComponentType`, `React.FC<Props>`): a value of it
+/// is drawn as an element.
+pub fn is_component_type(text: &str) -> bool {
+    let base = text.split('<').next().unwrap_or("").trim();
+    COMPONENT_TYPES.contains(&base)
+}
+
 const COMPONENT_TYPES: &[&str] = &[
     "ComponentType",
     "FC",

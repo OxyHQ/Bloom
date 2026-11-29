@@ -1,0 +1,12 @@
+// A value typed a TS component (`ComponentType?`), drawn in a view: an element (`$jsx(Playground, …)`), never a
+// call, as an imported TS component is (lang-mention-18's checkout playground).
+import { __DEV__, require } from "js"
+import { type ComponentType } from "react"
+
+private let Playground: ComponentType? = __DEV__ ? require("./Screen").Screen : none
+
+public struct Route: Screen {
+  var body: some View {
+    if let Playground = Playground { Playground() } else { Text("Not available") }
+  }
+}
