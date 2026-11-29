@@ -5533,10 +5533,10 @@ impl<'o> Checker<'o> {
                     None
                 }
             },
-            Ty::Result(ok, err) => match name.name.as_str() {
-                "ok" => Some(vec![(**ok).clone()]),
-                "err" => Some(vec![(**err).clone()]),
-                _ => {
+            Ty::Result(ok, err) => match result_case(&name.name) {
+                Some("ok") => Some(vec![(**ok).clone()]),
+                Some(_) => Some(vec![(**err).clone()]),
+                None => {
                     self.unknown_case(name, &["ok", "err"], ty);
                     None
                 }
@@ -5666,7 +5666,8 @@ impl<'o> Checker<'o> {
             },
             PatternKind::Case { name, args, .. } => {
                 let ctor = match (&ty, name.name.as_str()) {
-                    (Ty::Option(_), "some" | "none") | (Ty::Result(..), "ok" | "err") => name.name.clone(),
+                    (Ty::Result(..), case) if let Some(case) = result_case(case) => case.to_string(),
+                    (Ty::Option(_), "some" | "none") => name.name.clone(),
                     _ => format!(".{}", name.name),
                 };
                 Pat::Ctor(ctor, args.iter().flatten().map(|p| self.to_pat(p)).collect())
@@ -11157,6 +11158,17 @@ fn written_labels(labels: &[Ident]) -> Labels {
         Labels::NONE
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
+    }
+}
+
+/// A `Result`'s case by either name: `ok` / `err`, or Swift's `success` / `failure` (main's
+/// ruling: the same cases, the TS shape unchanged). A backend reads a `Result` pattern's or
+/// implicit member's name through it.
+pub fn result_case(name: &str) -> Option<&'static str> {
+    match name {
+        "ok" | "success" => Some("ok"),
+        "err" | "failure" => Some("err"),
+        _ => None,
     }
 }
 

@@ -646,18 +646,18 @@ public func validate(_ text: String) -> Bool {
 }
 ```
 
-`Result` holds a success or a failure as a value. Its cases are `.ok` and `.err` (Swift's
-`.success` and `.failure`).
+`Result` holds a success or a failure as a value: `.success` and `.failure`, which Bloom also
+names `.ok` and `.err`.
 
 ```bloom
 public func checked(_ n: Int) -> Result<Int, String> {
-  n >= 0 ? .ok(n) : .err("negative")
+  n >= 0 ? .success(n) : .failure("negative")
 }
 
 public func describe(_ r: Result<Int, String>) -> String {
   switch r {
-  case .ok(let n): return "ok \(n)"
-  case .err(let why): return "failed: \(why)"
+  case .success(let n): return "ok \(n)"
+  case .failure(let why): return "failed: \(why)"
   }
 }
 ```

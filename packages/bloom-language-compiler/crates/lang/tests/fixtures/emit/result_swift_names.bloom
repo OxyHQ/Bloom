@@ -1,0 +1,29 @@
+// `Result`'s cases by Swift's names, `.success` and `.failure`, beside `.ok` and `.err`: the same
+// cases, the same TS shape.
+
+public func checked(_ n: Int) -> Result<Int, String> {
+  n >= 0 ? .success(n) : .failure("negative")
+}
+
+public func made(_ n: Int) -> Result<Int, String> {
+  if n == 0 { return Result.failure("zero") }
+  return Result.success(n)
+}
+
+public func describe(_ r: Result<Int, String>) -> String {
+  switch r {
+  case .success(let n):
+    return "ok \(n)"
+  case .failure(let why):
+    return "failed: \(why)"
+  }
+}
+
+public func mixed(_ r: Result<Int, String>) -> Int {
+  switch r {
+  case .ok(let n):
+    return n
+  case .failure:
+    return 0
+  }
+}

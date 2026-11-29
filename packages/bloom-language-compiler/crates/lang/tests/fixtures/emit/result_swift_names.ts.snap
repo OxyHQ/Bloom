@@ -1,0 +1,29 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+
+export function checked(n: number): $Result<number, string> {
+return (n >= 0) ? { ok: true as const, value: n } : { ok: false as const, error: "negative" };
+}
+
+export function made(n: number): $Result<number, string> {
+if (n === 0) {
+return { ok: false as const, error: "zero" };
+}
+return { ok: true as const, value: n };
+}
+
+export function describe(r: $Result<number, string>): string {
+if (r.ok) {
+return `ok ${r.value}`;
+} else {
+return `failed: ${r.error}`;
+}
+}
+
+export function mixed(r: $Result<number, string>): number {
+if (r.ok) {
+return r.value;
+} else {
+return 0;
+}
+}
+
