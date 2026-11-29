@@ -645,10 +645,17 @@ fun Button(
   tint: Tone = Tone.primary,
   modifier: Modifier = Modifier,
 ) {
-  val (bg, fg) = when (style) {
-    ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
-    ButtonStyle.subtle, ButtonStyle.glass -> Colors.mutedFill to Colors.foreground
-    ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
+  // The neutral tone on a surface (every style but plain) is the card in the text colour
+  // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
+  val neutral = tint == Tone.neutral
+  val (bg, fg) = when {
+    neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
+    neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
+    else -> when (style) {
+      ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
+      ButtonStyle.subtle, ButtonStyle.glass -> Colors.mutedFill to Colors.foreground
+      ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
+    }
   }
   // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
   // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
