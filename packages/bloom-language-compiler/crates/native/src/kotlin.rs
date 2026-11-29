@@ -317,6 +317,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "borderColor") => "Colors",
         (_, "borderWidth") => "BorderWidth",
         (_, "borderEdge") => "BorderEdge",
+        (_, "cornerSide") => "CornerSide",
         (_, "axis") => "Axis",
         (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
@@ -2635,13 +2636,19 @@ impl<'a> Emitter<'a> {
                 _ => node_mods.push((name, call)),
             }
         }
-        // A border on a rounded view follows its corner (`.border(…).corner(.lg)`).
-        if let Some(radius) = layout.iter().find_map(|m| {
+        // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
+        // corners it rounds (`.corner(.sm, .bottomLeading)`).
+        if let Some(corner) = layout.iter().find_map(|m| {
             m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
         }) {
+            let (radius, side) = match corner.split_once(", ") {
+                Some((radius, side)) => (radius.to_string(), Some(side.to_string())),
+                None => (corner, None),
+            };
+            let rounds = side.map(|s| format!(", cornerSide = {s}")).unwrap_or_default();
             for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
                 m.pop();
-                m.push_str(&format!(", corner = {radius})"));
+                m.push_str(&format!(", corner = {radius}{rounds})"));
             }
             // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
             for m in layout.iter_mut().filter(|m| {
@@ -2757,6 +2764,7 @@ impl<'a> Emitter<'a> {
                     ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
                     ("padding", _) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) => "edge",
                     ("frame", Some(_)) => "length",
+                    ("corner", None) if i == 1 => "cornerSide",
                     ("corner", _) => "corner",
                     ("padding", _) => "spacing",
                     ("background", _) => "background",
