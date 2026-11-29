@@ -51,8 +51,20 @@ pub fn mangle(owner: &str, member: &str, is_static: bool) -> String {
 }
 
 /// The built-in types an extension extends under their Bloom names.
-pub const BUILTIN: &[&str] =
-    &["String", "Int", "Double", "Bool", "Array", "Dictionary", "Set", "Optional", "Error", "Date"];
+pub const BUILTIN: &[&str] = &[
+    "String",
+    "Int",
+    "Double",
+    "Bool",
+    "Array",
+    "Dictionary",
+    "Set",
+    "Optional",
+    "Error",
+    "Date",
+    "Range",
+    "ClosedRange",
+];
 
 /// A built-in type's `init` by its labels (`_` for an unlabelled parameter): `T$$init` when it
 /// takes none, else `T$$init$label$…`.
@@ -116,6 +128,11 @@ fn self_type(name: &Ident, written: &[Ident], local: Option<&[Ident]>) -> (TypeE
         "Set" => {
             let g = generic("Element");
             (named("Set", vec![param(&g[0])], span), g)
+        }
+        // `extension ClosedRange { … }` (Swift's): over its `Bound`.
+        "Range" | "ClosedRange" => {
+            let g = generic("Bound");
+            (named(&name.name, vec![param(&g[0])], span), g)
         }
         _ => {
             let g = if written.is_empty() {

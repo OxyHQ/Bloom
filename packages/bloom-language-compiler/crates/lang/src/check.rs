@@ -808,6 +808,8 @@ pub struct Checker<'o> {
     /// `let label: String` with no value: a `let` its deferred initialization assigns (once, on
     /// each path: `deferred_flow`).
     deferred_lets: HashSet<LocalId>,
+    /// The defaults `infer_field_types` checked already (the field's type is theirs).
+    inferred_defaults: HashSet<ExprId>,
     /// `let path = pathOf()` with a TS value: the local holds TS's claim (`ts_claimed`).
     ts_claimed_locals: HashSet<LocalId>,
     /// What each call is expected to give (by its id), for a generic method's result.
@@ -973,6 +975,7 @@ impl<'o> Checker<'o> {
             literal_record: false,
             binding_stmt: false,
             deferred_lets: HashSet::default(),
+            inferred_defaults: HashSet::default(),
             ts_claimed_locals: HashSet::default(),
             call_expected: HashMap::default(),
             inferred_expected: HashSet::default(),
@@ -1104,7 +1107,7 @@ impl<'o> Checker<'o> {
         .spec("43-soundness-rules");
         let help = match (&actual, &expected) {
             (Ty::Float, Ty::Int) => {
-                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Float` never narrows implicitly)".to_string())
+                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)".to_string())
             }
             (Ty::Option(inner), other) if self.compatible(inner, other) => Some(
                 "it may be `none`: unwrap it with `?? fallback`, `if let value = …`, `?.` or `match`"
@@ -1900,6 +1903,8 @@ impl<'o> Checker<'o> {
             "Unit" | "Void" => Some(Ty::Unit),
             // What does not return (`fatal()`, a function that always throws): fits anywhere.
             "Never" => Some(Ty::Never),
+            // A stored property's type written as its default's: inferred (`infer_field_types`).
+            INFERRED_TYPE => Some(self.fresh()),
             "Double" => Some(Ty::Float),
             "View" => Some(Ty::View(None)),
             "Error" => Some(Ty::JsError),
@@ -2060,7 +2065,7 @@ impl<'o> Checker<'o> {
         candidates.extend(
             [
                 "Int",
-                "Float",
+                "Double",
                 "Bool",
                 "String",
                 "Unit",
@@ -2326,6 +2331,8 @@ impl<'o> Checker<'o> {
             }
         }
         self.conformances(file);
+        // `var title = "a".uppercased()`: each such field's type, before anything reads it.
+        self.infer_field_types(file, true);
         let mut screens = 0;
         for (index, item) in file.items.iter().enumerate() {
             match &item.kind {
@@ -2528,11 +2535,54 @@ impl<'o> Checker<'o> {
         self.out.defs[def].kind = DefKind::Struct(fields);
     }
 
+    /// Each stored property of `file`'s structs whose type is its default's (`var title =
+    /// "a".uppercased()`, `INFERRED_TYPE`): its default checked now, ahead of the bodies that read
+    /// the field, and the type it has written into the field. `report`: B0101 when none is found
+    /// (an importer's reading takes what it finds).
+    fn infer_field_types(&mut self, file: &File, report: bool) {
+        for item in &file.items {
+            let ItemKind::Struct(s) = &item.kind else { continue };
+            let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { continue };
+            self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
+            for (index, field) in s.fields.iter().enumerate() {
+                let (TypeKind::Named { name, .. }, Some(expr)) = (&field.ty.kind, &field.default) else {
+                    continue;
+                };
+                if name.name != INFERRED_TYPE {
+                    continue;
+                }
+                let found = self.expr(expr, None);
+                let actual = self.actual(expr, &found);
+                let ty = self.zonk(&actual);
+                let unknown = matches!(ty, Ty::Unknown | Ty::Var(_)) || call::contains_var(&ty);
+                if unknown && report {
+                    self.report(
+                        Diagnostic::error(
+                            "B0101",
+                            field.name.span,
+                            format!("stored property `{}` needs a type", field.name.name),
+                        )
+                        .help(format!("write `var {}: T = …`", field.name.name))
+                        .label("its default's type is not known here")
+                        .spec("44-structs"),
+                    );
+                }
+                self.inferred_defaults.insert(expr.id);
+                if let DefKind::Struct(fields) = &mut self.out.defs[def].kind {
+                    fields[index].ty = if unknown { Ty::Unknown } else { ty };
+                }
+            }
+            self.generics.clear();
+        }
+    }
+
     fn struct_defaults(&mut self, s: &StructDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { return };
         self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
         for (index, field) in s.fields.iter().enumerate() {
-            if let Some(expr) = &field.default {
+            if let Some(expr) = &field.default
+                && !self.inferred_defaults.contains(&expr.id)
+            {
                 let ty = self.out.defs[def].fields()[index].ty.clone();
                 self.expr(expr, Some(&ty));
             }
@@ -4173,7 +4223,8 @@ impl<'o> Checker<'o> {
                 }
                 _ => {}
             }
-        }
+        } // A stored property whose type is its default's, for an importer.
+        self.infer_field_types(file, false);
     }
 
     // ---- statements -----------------------------------------------------
@@ -4664,6 +4715,12 @@ impl<'o> Checker<'o> {
                 }
             }
         }
+    }
+
+    /// Whether the file being checked is one of the standard library's, which builds Bloom's Swift
+    /// names on the JS-named members beneath them.
+    pub(super) fn in_standard_library(&self) -> bool {
+        crate::stdlib::contains(&self.path) || self.path.parent().is_some_and(|p| p.ends_with("stdlib/Bloom"))
     }
 
     /// The elements of a range walked as a sequence (`for`, `.map`, `Array(…)`): its bounds, when
@@ -8386,6 +8443,15 @@ impl<'o> Checker<'o> {
             Ty::Unknown | Ty::Never => {
                 self.expr(rhs, None);
                 Ty::Unknown
+            }
+            // Any `Comparable` bound (a struct with `static func <`, a `T: Comparable`, an enum's
+            // cases): Swift's `Range<Bound: Comparable>`.
+            ref comparable if self.ordering(comparable).is_some() => {
+                let right = self.expr(rhs, Some(comparable));
+                if !self.coerce(&right, comparable) {
+                    self.mismatch(rhs.span, &right, comparable);
+                }
+                comparable.clone()
             }
             other => {
                 self.operand_error(lhs.span, &format!("`{}`", if closed { "..." } else { "..<" }), &other);

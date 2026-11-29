@@ -985,6 +985,21 @@ impl<'s, 'i> Parser<'s, 'i> {
                         span: member.span,
                     })
                 }
+                // `var title = "Untitled".uppercased()`: the type its default has, the checker's to
+                // infer (`INFERRED_TYPE`).
+                TypeMemberKind::Stored { name, ty: None, value: Some(value), .. } => fields.push(Field {
+                    name: name.clone(),
+                    ty: TypeExpr {
+                        kind: TypeKind::Named {
+                            name: Ident { name: INFERRED_TYPE.into(), span: name.span },
+                            args: Vec::new(),
+                            split: Vec::new(),
+                        },
+                        span: name.span,
+                    },
+                    default: Some(value.clone()),
+                    span: member.span,
+                }),
                 TypeMemberKind::Stored { name, ty: None, value, .. } => {
                     let why = if value.is_some() {
                         "its value is not a literal or an initializer (`[T]()`, `T(…)`)"

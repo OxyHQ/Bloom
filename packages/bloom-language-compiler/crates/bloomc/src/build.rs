@@ -95,6 +95,27 @@ fn fixed(source: &str, path: &Path) -> String {
     text
 }
 
+/// `bloom fmt --fix-only`: applies each file's deprecation fix-its (B0951) and keeps its layout;
+/// true when every file was read.
+pub fn fix_only(paths: &[PathBuf], jobs: usize) -> Result<bool, String> {
+    let files = bloom_files(paths)?;
+    let results = parallel::map(&files, jobs, |path| -> Result<bool, String> {
+        let source = read(path)?;
+        let fixed = fixed(&source, path);
+        if fixed == source {
+            return Ok(false);
+        }
+        std::fs::write(path, fixed).map_err(|e| format!("{}: {e}", path.display()))?;
+        Ok(true)
+    });
+    for (path, result) in files.iter().zip(results) {
+        if result? {
+            println!("fixed {}", shown(path));
+        }
+    }
+    Ok(true)
+}
+
 /// `bloom fmt [--check] [--fix]`: formats each file; `--fix` first applies the fix-its of its
 /// deprecations (B0951).
 pub fn fmt(paths: &[PathBuf], check: bool, fix: bool, jobs: usize) -> Result<bool, String> {

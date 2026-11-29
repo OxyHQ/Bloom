@@ -5,7 +5,7 @@
 import { Date, encodeURIComponent, JSON } from "js"
 
 fn fit(width: Float, columns: Int, widths: [Int]) -> Int {
-  let cell = floor(width / columns.toFloat())
+  let cell = floor(width / Double(columns))
   max(min(cell, 320), 80, ..widths) + abs(-2) + round(width) + ceil(1.5)
 }
 

@@ -6463,6 +6463,16 @@ impl<'a> Emitter<'a> {
         if recv == Recv::Range && name == "contains" && !optional {
             let (lo, hi, closed) = self.range_bounds(receiver);
             let value = self.read_once(&call.args[0].value);
+            // `(a...b).contains(x)` of a `Comparable` struct: through its `<`.
+            if let Some(order) = self.ck.orderings.get(&expr.id).cloned() {
+                let above = format!("!{}", self.ordered_lt(&order, &value, &lo));
+                let below = if closed {
+                    format!("!{}", self.ordered_lt(&order, &hi, &value))
+                } else {
+                    self.ordered_lt(&order, &value, &hi)
+                };
+                return Frag::at(expr.span, format!("({above} && {below})"));
+            }
             let below = if closed { "<=" } else { "<" };
             return Frag::at(expr.span, format!("({lo} <= {value} && {value} {below} {hi})"));
         }

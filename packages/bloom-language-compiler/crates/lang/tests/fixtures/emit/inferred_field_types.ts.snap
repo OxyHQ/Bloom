@@ -1,0 +1,17 @@
+
+function base(): number {
+return 40;
+}
+
+export interface Draft {
+  readonly title: string;
+  readonly size: number;
+  readonly tags: readonly string[];
+  readonly ratio: number;
+}
+
+export function describe(): string {
+const d = { title: "untitled".toUpperCase(), size: base() + 2, tags: ["a", "b"].map(($0: string) => $0.toUpperCase()), ratio: 3 / 2.0 };
+return `${d.title} ${d.size + 1} ${d.tags.length} ${d.ratio}`;
+}
+

@@ -1,10 +1,10 @@
-error[B0201]: expected `Int`, found `Float`
+error[B0201]: expected `Int`, found `Double`
  --> check/ranges.bloom:4:16
   |
 4 |   for i in 0..<x {
-  |                ^ this is `Float`
+  |                ^ this is `Double`
   |
-help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Float` never narrows implicitly)
+help: convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
 error[B0201]: `Array` takes a range, a list or a set, not `String`
@@ -43,7 +43,7 @@ error[B0201]: expected `ClosedRange<Int>`, found `Range<Int>`
 help: `a..<b` stops before `b` (a `Range`); a `ClosedRange` is `a...b`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
-error[B0201]: `ClosedRange<Float>` is not a sequence: its bounds are not `Int`s
+error[B0201]: `ClosedRange<Double>` is not a sequence: its bounds are not `Int`s
   --> check/ranges.bloom:18:57
    |
 18 |   return total(0..<n) + total(r) + closed(0..<n) + unit.count

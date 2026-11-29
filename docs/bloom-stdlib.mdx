@@ -51,12 +51,8 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 - `var characterCount: Int`: How many user-perceived characters the string has: `count`, by its older name.
 - `var utf16: UTF16View`: The string's UTF-16 code units: `s.utf16.count` is JS's `length`.
 - `var isBlank: Bool`: Whether the string is empty or only whitespace.
-- `func hasPrefix(_ prefix: String) -> Bool`: Whether the string starts with `prefix` (Swift's name for `startsWith`).
-- `func hasSuffix(_ suffix: String) -> Bool`: Whether the string ends with `suffix`.
 - `func firstIndex(of sub: String, from: Int = 0) -> Int?`: The character offset of the first `sub` at or after character `from`, or `none`.
 - `func lastIndex(of sub: String) -> Int?`: The character offset of the last `sub`, or `none`.
-- `func replacingOccurrences(of target: String, with replacement: String) -> String`: Every `target` replaced with `replacement`.
-- `func components(separatedBy separator: String) -> [String]`: The parts between each `separator`.
 - `func droppingPrefix(_ prefix: String) -> String`: The string without `prefix`, when it starts with it.
 - `func droppingSuffix(_ suffix: String) -> String`: The string without `suffix`, when it ends with it.
 - `func prefix(_ n: Int) -> String`: The first `n` characters (user-perceived).
@@ -87,12 +83,8 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 
 ### `extension Array`
 
-- `func firstIndex(where predicate: (Element) -> Bool) -> Int?`: The index of the first element `predicate` accepts, or `none`.
 - `func lastIndex(where predicate: (Element) -> Bool) -> Int?`: The index of the last element `predicate` accepts, or `none`.
-- `func first(where predicate: (Element) -> Bool) -> Element?`: The first element `predicate` accepts, or `none`.
 - `func last(where predicate: (Element) -> Bool) -> Element?`: The last element `predicate` accepts, or `none`.
-- `func contains(where predicate: (Element) -> Bool) -> Bool`: Whether `predicate` accepts some element.
-- `func allSatisfy(_ predicate: (Element) -> Bool) -> Bool`: Whether `predicate` accepts every element.
 - `func count(where predicate: (Element) -> Bool) -> Int`: How many elements `predicate` accepts.
 - `var indices: Range<Int>`: The indices, `0..<count` (a `for` over them counts; `Array(xs.indices)` is their array).
 - `func sorted(by before: (Element, Element) -> Bool) -> [Element]`: Sorted by `before` (a stable sort: equal elements keep their order).
@@ -103,7 +95,6 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 - `func keyed(by key: (Element) -> String) -> [String: Element]`: The elements by their `key`, the last one winning (`Dictionary(uniqueKeysWithValues:)`).
 - `func uniqued(by key: (Element) -> String) -> [Element]`: The elements with the first of each `key` kept.
 - `func partitioned(by predicate: (Element) -> Bool) -> ([Element], [Element])`: The elements `predicate` accepts, and the others.
-- `func element(at index: Int) -> Element?`: The element at `index`, or `none` past the ends (Swift's `self[safe:]`).
 - `func replacing(at index: Int, with value: Element) -> [Element]`: The array with the element at `index` replaced.
 - `func updating(where predicate: (Element) -> Bool, _ update: (Element) -> Element) -> [Element]`: The array with every element `predicate` accepts replaced by `update` of it.
 - `func removingAll(where predicate: (Element) -> Bool) -> [Element]`: The array without the elements `predicate` accepts.

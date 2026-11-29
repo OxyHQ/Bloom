@@ -726,6 +726,34 @@ impl Checker<'_> {
             }
             return ret;
         }
+        // `s.startsWith(x)`: a JS spelling of a member Bloom spells as Swift does (B0951).
+        let resolved_recv = self.resolve(recv);
+        if !self.in_standard_library()
+            && let Some((swift, rewrite)) = js_spelling(self.source, &resolved_recv, call, member)
+        {
+            // `@…` rewrites the whole call (`Int(s)`); otherwise from the member's name on. A
+            // whole call in an optional chain (`a?.s.toInt()`) is rewritten by hand.
+            let chained = optional
+                || matches!(&call.callee.kind, ExprKind::Field(object, _) if self.out.chain_links.contains(&object.id));
+            let fix = match rewrite.strip_prefix('@') {
+                Some(_) if chained => None,
+                Some(whole) => Some((expr.span, whole.to_string())),
+                None if call.trailing.is_some() && call.args.is_empty() => Some((member.span, rewrite)),
+                None => Some((Span::new(member.span.start, expr.span.end), rewrite)),
+            };
+            let mut diagnostic = Diagnostic::warning(
+                "B0951",
+                member.span,
+                format!("`{}` is deprecated: Bloom spells it as Swift does, `{swift}`", member.name),
+            )
+            .help("write the Swift name (`bloom fmt --fix` rewrites it); the JS name is an error in the next major")
+            .label("a JS name")
+            .spec("12-standard-library-surface-draft");
+            if let Some((span, text)) = fix {
+                diagnostic = diagnostic.fix(span, text);
+            }
+            self.report(diagnostic);
+        }
         // `(0..<n).contains(i)`: between its bounds (Swift's `RangeExpression.contains`).
         if let Ty::Range(bound, _) = self.resolve(recv)
             && member.name == "contains"
@@ -737,6 +765,12 @@ impl Checker<'_> {
             let ty = self.expr(&arg.value, Some(&bound));
             if !self.coerce(&ty, &bound) {
                 self.mismatch(arg.value.span, &ty, &bound);
+            }
+            // A `Comparable` struct's bounds compare through its `<`.
+            if let Some(order) = self.ordering(&bound)
+                && order != super::Ordering::Native
+            {
+                self.out.orderings.insert(expr.id, order);
             }
             self.out.calls.insert(expr.id, CallRes::Method { recv: Recv::Range, name: "contains" });
             return Ty::Bool;
@@ -948,6 +982,11 @@ impl Checker<'_> {
                 if member.name == "contains" && !labelled("where") {
                     return None;
                 }
+                // `extension ClosedRange { func describe() … }`: the range's own member.
+                let range = Ty::Range(bound.clone(), closed);
+                if self.extension_fn(&range, &member.name, false).is_some() {
+                    return None;
+                }
                 let ExprKind::Field(object, _) = &call.callee.kind else { return None };
                 return Some(self.range_elements(object, member.span, &bound, closed));
             }
@@ -972,6 +1011,7 @@ impl Checker<'_> {
         member: &Ident,
     ) -> Option<Ty> {
         let shadowed = match recv {
+            _ if swift_builtin(recv, &member.name, call).is_some() => true,
             Ty::Adt(def, _) => self.out.defs[*def].fields().iter().any(|f| f.name == member.name),
             Ty::View(_) | Ty::Foreign(_) | Ty::Unknown => true,
             // Swift's `s.contains(regex)` and `s.split(separator: regex)`: the standard
@@ -987,10 +1027,12 @@ impl Checker<'_> {
             {
                 false
             }
-            // `xs.contains(where: { … })` (Swift's): the standard library's, beside `contains(x)`.
+            // `xs.contains(where: { … })` and `xs.contains { … }` (Swift's): the standard
+            // library's, beside `contains(x)`.
             Ty::List(_)
                 if member.name == "contains"
-                    && call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "where")) =>
+                    && (call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "where"))
+                        || (call.args.is_empty() && call.trailing.is_some())) =>
             {
                 false
             }
@@ -4086,6 +4128,16 @@ impl Checker<'_> {
         if let Some(ret) = self.mutating_call(expr, call, recv, name) {
             return ret;
         }
+        // `s.hasPrefix(x)`, `xs.first(where: p)`: Swift's spelling of a built-in member, checked
+        // and emitted as that member.
+        let aliased;
+        let name = match swift_builtin(&self.resolve(recv), &name.name, call) {
+            Some(builtin) => {
+                aliased = Ident { name: builtin.into(), span: name.span };
+                &aliased
+            }
+            None => name,
+        };
         // `xs.reduce(into: 0) { acc, x in acc += x }` (Swift's): the closure's first parameter is
         // the result, a `var` it changes, given back after each element.
         if name.name == "reduce"
@@ -4684,7 +4736,7 @@ fn ordinal(n: usize) -> String {
 }
 
 /// Whether `ty` still has an unsolved type variable.
-fn contains_var(ty: &Ty) -> bool {
+pub(super) fn contains_var(ty: &Ty) -> bool {
     let mut found = false;
     map_ty(ty, &mut |t| {
         if matches!(t, Ty::Var(_)) {
@@ -4742,4 +4794,104 @@ fn number_literal(expr: &Expr) -> bool {
         ExprKind::Unary(UnaryOp::Neg, inner) | ExprKind::Paren(inner) => number_literal(inner),
         _ => false,
     }
+}
+
+/// The built-in members spelled by their JS names, deprecated for their Swift ones (`js_spelling`).
+pub const JS_SPELLED: &[&str] = &[
+    "startsWith",
+    "endsWith",
+    "split",
+    "replace",
+    "toInt",
+    "toFloat",
+    "find",
+    "findIndex",
+    "any",
+    "all",
+    "indexOf",
+    "at",
+    "slice",
+];
+
+/// A standard library member spelled by its JS name (`s.startsWith(x)`, `xs.find { … }`): the
+/// Swift spelling Bloom keeps, and how the call is rewritten to it (B0951, a deprecation; an error
+/// in the next major). `None` for a Swift name, or a JS one written in a shape Swift has too.
+pub(super) fn js_spelling(
+    source: &str,
+    recv: &Ty,
+    call: &Call,
+    member: &Ident,
+) -> Option<(&'static str, String)> {
+    let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+    let text = |span: Span| source.get(span.start as usize..span.end as usize).unwrap_or("").to_string();
+    // `(a + b).toFloat()` is `Double(a + b)`: the receiver without its parentheses.
+    let mut bare = &**receiver;
+    while let ExprKind::Paren(inner) = &bare.kind {
+        bare = inner;
+    }
+    let recv_text = text(bare.span);
+    let plain: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none() && !a.spread).collect();
+    let unlabelled = plain.len() == call.args.len();
+    let arg = |i: usize| plain.get(i).map(|a| text(a.value.span));
+    // The call from its member's name to its end, as written.
+    let tail = |name: &str, args: String| -> String { format!("{name}({args})") };
+    let trailing = call.trailing.is_some();
+    Some(match (recv, member.name.as_str(), plain.len(), unlabelled) {
+        (Ty::Str | Ty::Strings(_), "startsWith", 1, true) => ("hasPrefix", tail("hasPrefix", arg(0)?)),
+        (Ty::Str | Ty::Strings(_), "endsWith", 1, true) => ("hasSuffix", tail("hasSuffix", arg(0)?)),
+        (Ty::Str | Ty::Strings(_), "split", 1, true) if !trailing => {
+            ("components(separatedBy:)", tail("components", format!("separatedBy: {}", arg(0)?)))
+        }
+        (Ty::Str | Ty::Strings(_), "replace", 2, true) => (
+            "replacingOccurrences(of:with:)",
+            tail("replacingOccurrences", format!("of: {}, with: {}", arg(0)?, arg(1)?)),
+        ),
+        (Ty::Str | Ty::Strings(_), "toInt", 0, true) if !trailing => {
+            ("Int(_:)", format!("@Int({recv_text})"))
+        }
+        (Ty::Str | Ty::Strings(_) | Ty::Int, "toFloat", 0, true) if !trailing => {
+            ("Double(_:)", format!("@Double({recv_text})"))
+        }
+        (Ty::List(_), "find", 0, true) if trailing => ("first(where:)", "first".into()),
+        (Ty::List(_), "find", 1, true) => ("first(where:)", tail("first", format!("where: {}", arg(0)?))),
+        (Ty::List(_), "findIndex", 0, true) if trailing => ("firstIndex(where:)", "firstIndex".into()),
+        (Ty::List(_), "findIndex", 1, true) => {
+            ("firstIndex(where:)", tail("firstIndex", format!("where: {}", arg(0)?)))
+        }
+        (Ty::List(_), "any", 0, true) if trailing => ("contains(where:)", "contains".into()),
+        (Ty::List(_), "any", 1, true) => {
+            ("contains(where:)", tail("contains", format!("where: {}", arg(0)?)))
+        }
+        (Ty::List(_), "all", 0, true) if trailing => ("allSatisfy(_:)", "allSatisfy".into()),
+        (Ty::List(_), "all", 1, true) => ("allSatisfy(_:)", tail("allSatisfy", arg(0)?)),
+        (Ty::List(_), "indexOf", 1, true) => {
+            ("firstIndex(of:)", tail("firstIndex", format!("of: {}", arg(0)?)))
+        }
+        (Ty::List(_), "at", 1, true) => ("element(at:)", tail("element", format!("at: {}", arg(0)?))),
+        (Ty::List(_), "slice", 2, true) => ("xs[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?)),
+        _ => return None,
+    })
+}
+
+/// The built-in member a Swift spelling names (`hasPrefix` is `startsWith`'s, `first(where:)`
+/// `find`'s), by the receiver and the labels written: `None` for any other call.
+pub(super) fn swift_builtin(recv: &Ty, name: &str, call: &Call) -> Option<&'static str> {
+    let labels: Vec<Option<&str>> =
+        call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+    let trailing = call.trailing.is_some();
+    Some(match (recv, name, labels.as_slice(), trailing) {
+        (Ty::Str | Ty::Strings(_), "hasPrefix", [None], false) => "startsWith",
+        (Ty::Str | Ty::Strings(_), "hasSuffix", [None], false) => "endsWith",
+        (Ty::Str | Ty::Strings(_), "components", [Some("separatedBy")], false) => "split",
+        (Ty::Str | Ty::Strings(_), "replacingOccurrences", [Some("of"), Some("with")], false) => "replace",
+        (Ty::List(_), "first", [Some("where")], false) | (Ty::List(_), "first", [], true) => "find",
+        (Ty::List(_), "firstIndex", [Some("where")], false) | (Ty::List(_), "firstIndex", [], true) => {
+            "findIndex"
+        }
+        (Ty::List(_), "firstIndex", [Some("of")], false) => "indexOf",
+        (Ty::List(_), "contains", [Some("where")], false) | (Ty::List(_), "contains", [], true) => "any",
+        (Ty::List(_), "allSatisfy", [None], false) | (Ty::List(_), "allSatisfy", [], true) => "all",
+        (Ty::List(_), "element", [Some("at")], false) => "at",
+        _ => return None,
+    })
 }

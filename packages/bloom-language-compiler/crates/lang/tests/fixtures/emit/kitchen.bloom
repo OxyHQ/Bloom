@@ -28,7 +28,7 @@ fn describe(load: Load<Int>) -> String {
 }
 
 fn parse(text: String) -> Result<Int, String> {
-  match text.toInt() {
+  match Int(text) {
     case .some(n) => ok(n)
     case none => err("not a number: ${text}")
   }

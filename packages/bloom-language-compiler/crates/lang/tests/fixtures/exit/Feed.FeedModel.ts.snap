@@ -1,5 +1,4 @@
 import { Observable, toast } from "@oxy.so/bloom-language";
-import { Array$firstIndex } from "../../.bloom/std/Bloom/Core.bloom";
 import { Bool$$decode, Bool$$encode, type Codec, Date$$decode, Date$$encode, Int$$decode, Int$$encode, type JSONValue, String$$decode, String$$encode, jsonField, jsonObject } from "../../.bloom/std/Bloom/JSON.bloom";
 import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970 } from "../../.bloom/std/Bloom/Time.bloom";
 import { type User, type MentionAPI, type Page, User$$decode, User$$encode, MentionAPI$get, MentionAPI$post, Page$$codec } from "../API/MentionAPI.bloom";
@@ -7,6 +6,9 @@ function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   const out = items.slice();
   out[at] = item;
   return out;
+}
+function $index(index: number): number | undefined {
+  return index < 0 ? undefined : index;
 }
 
 export interface Post {
@@ -53,7 +55,7 @@ self.$set("isLoading", false);
 }
 
 export async function FeedModel$like(self: FeedModel, post: Post): Promise<void> {
-const $t0 = Array$firstIndex(self.posts, ($0: Post) => $0.id === post.id);
+const $t0 = $index(self.posts.findIndex(($0: Post) => $0.id === post.id));
 if (!($t0 != null)) {
 return;
 }

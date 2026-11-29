@@ -82,7 +82,7 @@ pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, St
 - **Keywords:** `as async await body case default defer else enum false fn for from if import in
   let match nil none pub return screen layout struct task true type var view while`. Attribute words after `@`:
   `state list record env`.
-- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none` (or Swift's spelling, `nil`: the same value, and the formatter keeps
+- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Double); `true`/`false`; `none` (or Swift's spelling, `nil`: the same value, and the formatter keeps
   the one written);
   strings `"…"` with escapes `\n \t \" \\ \$ \u{1F600}` and interpolation `\(expr)` (2.0; 0.x `${expr}`);
   raw multi-line strings `"""…"""` (interpolation kept, indentation stripped to the closing
@@ -215,7 +215,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | Bloom | Meaning | Runtime representation (zero-cost) | `.d.ts` emitted |
 |---|---|---|---|
 | `Int` | 64-bit signed integer (Swift's `Int`); exact within ±(2^53 − 1) on the JS backend (4.3) | JS number (Kotlin `Long`, Swift `Int` on the native backends) | `number` |
-| `Float` | IEEE double | JS number | `number` |
+| `Double` (`Float` is the same type) | IEEE double | JS number | `number` |
 | `Bool`, `String`, `Unit` | | boolean, string, `undefined` | `boolean`, `string`, `void` |
 | `[T]` | immutable list | frozen-in-dev JS array | `readonly T[]` |
 | `[String: V]` | immutable dictionary | plain object | `Readonly<Record<string, V>>` |
@@ -303,26 +303,26 @@ block. A test in parentheses narrows as one without (`(p.x != none) ? p.x : d`).
 (`u.name != none && !u.name.isEmpty`, `u?.name`, `u.avatar?.url`); the emitter writes `u.name!`,
 since TS does not keep a property's narrowing inside a closure.
 
-Numbers: an `Int` widens to `Float` wherever a `Float` is expected, Bloom to Bloom and at the
-TS boundary (a TS `number` reads as `Float`), inside lists, optionals, dictionaries and record
-fields too (`[Int]` fits `[Float]`). It costs nothing and loses nothing: both are JS numbers
-and an `Int` is exact within 2^53 on the JS backend (4.3), so no conversion is emitted. An integer literal is a `Float`
-where one is expected (`let x: Float = 0`). Arithmetic with an `Int` and a `Float` operand
-is `Float`; `i / j` of two `Int`s stays integer division (it truncates) even where a `Float`
-is expected, while `7 / 2` there is `3.5` (its literals are `Float`s). A conditional with an
-`Int` and a `Float` branch is `Float`. A `Float` never narrows implicitly.
+Numbers: an `Int` widens to `Double` wherever a `Double` is expected, Bloom to Bloom and at the
+TS boundary (a TS `number` reads as `Double`), inside lists, optionals, dictionaries and record
+fields too (`[Int]` fits `[Double]`). It costs nothing and loses nothing: both are JS numbers
+and an `Int` is exact within 2^53 on the JS backend (4.3), so no conversion is emitted. An integer literal is a `Double`
+where one is expected (`let x: Double = 0`). Arithmetic with an `Int` and a `Double` operand
+is `Double`; `i / j` of two `Int`s stays integer division (it truncates) even where a `Double`
+is expected, while `7 / 2` there is `3.5` (its literals are `Double`s). A conditional with an
+`Int` and a `Double` branch is `Double`. A `Double` never narrows implicitly.
 
 Branches that end in `none` join to the optional of the others, nested or not, as TS's
 `string | null`: `c ? "x" : d ? "y" : none` is `("x" | "y")?`, `c ? 1 : d ? 2.5 : none` is
-`Float?`, `c ? none : d ? n + 1 : n` is `Int?`; the branches besides `none` still share one
+`Double?`, `c ? none : d ? n + 1 : n` is `Int?`; the branches besides `none` still share one
 type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)" : b ?
 "\(y)" : none`), and so does a list item (`[c ? f(x) : none, title]` is a `[String?]`). A literal's optional falls back to any string
 (`label ?? ""` is a `String`), as TS's `"x" | ""`.
 
 ### 4.3 Soundness rules
 
-- No `any`, no implicit null, no implicit narrowing: `Float` → `Int` is `.rounded()`,
-  `.floor()`, `.ceil()` or `.truncated()` (B0201). `Int` → `Float` widens implicitly (4.2).
+- No `any`, no implicit null, no implicit narrowing: `Double` → `Int` is `.rounded()`,
+  `.floor()`, `.ceil()` or `.truncated()` (B0201). `Int` → `Double` widens implicitly (4.2).
 - Exhaustive `match` (B0301 lists the missing cases); unreachable arms warn (B0302).
 - Values are immutable. `var` exists only as a local, and as a file's own `private var x: T = v`
   (2.0), a JS module `let` any of its functions and closures may write (a registry callback); it
@@ -333,7 +333,7 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
   another name's list or dictionary never changes it). A `var` of a view's render or of a hook
   function is not capturable (B0402): their closures are cached across renders, and would keep a
   stale binding.
-- Equality `==` is defined on `Int`, `Float`, `Bool`, `String`, fieldless enums and `none`
+- Equality `==` is defined on `Int`, `Double`, `Bool`, `String`, fieldless enums and `none`
   checks; on structs and payload enums it is structural and compiled to a field comparison
   (phase 1; phase 0 rejects it with B0210). `x == none` / `x != none` tests presence on any
   optional, a function's too. `T == T?` compares as optionals (`a == b` with `b: Int?`), as
@@ -370,7 +370,9 @@ let r = Prefs(..patch, likes: true)  // spread a Prefs or a Partial<Prefs>, then
 A field without a default is required at construction. A stored property written without a type
 (Swift's `var count = 0`) takes its default's: a literal's, or the type an initializer names
 (`var tags = [String]()`, `var counts = [String: Int]()`, `var seen = Set<Int>()`, `var at = Date()`,
-`var note = Note()`); any other default needs the type written (B0101). `Partial<S>` is the struct with every
+`var note = Note()`); a struct's other defaults are checked ahead of the code that reads the
+field and give it their type (`var title = "a".uppercased()` is a `String`), its importers' too.
+A class's still needs the type written (B0101), as does a default whose type is not known there. `Partial<S>` is the struct with every
 field optional (a patch), built with `S.patch(field: v, …)`. Construction compiles to an object
 literal (no function call). A spread `..p` of a `Partial<S>` fills only the fields `p` has: an
 absent or `undefined` field keeps the default (compiled per field, `p?.likes ?? true`), unlike a
@@ -446,10 +448,10 @@ is B0420, and assigning the state is B0403.
 
 ```bloom
 enum Shape {
-  circle(radius: Float)
-  rect(w: Float, h: Float)
+  circle(radius: Double)
+  rect(w: Double, h: Double)
 }
-fn area(s: Shape) -> Float {
+fn area(s: Shape) -> Double {
   match s {
     case .circle(r) => 3.14159 * r * r
     case .rect(w, h) => w * h
@@ -487,11 +489,11 @@ expected (`viewPost?.metadata ?? {}`); where a TS type with required fields is e
 ?? {}` is TS's `State | {}`, a `Partial<State>` whose fields read as optional. A `let` (a view member too) keeps the
 claim of the TS value it holds. A closure's parameter may be wider than the one expected (`{ file:
 File? in … }` for `(File) -> Unit`), as Swift's `(T?) -> U` fits `(T) -> U`. A method
-JS has compiles to `x?.m(…)`; any other (`s?.toInt()`) reads `x` once and runs only when it
+JS has compiles to `x?.m(…)`; any other (`s?.prefix(2)`) reads `x` once and runs only when it
 is not `none`. A member Bloom respells keeps its spelling through `?.` and the chain after it,
 whatever the generic it came through: `query.data?.count` with `data: T?` and `T = [Post]` is
 `query.data?.length`, `xs?.first` is `xs?.[0]`. A member that wraps its object (`isEmpty`, a
-dictionary's `keys`, an extension's property, `a?.s.toInt()`) reads it once and is `none` when
+dictionary's `keys`, an extension's property, `a?.s.prefix(2)`) reads it once and is `none` when
 it is, so `feed?.items.isEmpty ?? true` is `true` for no feed; a cache depends on the object,
 not on the respelled member. An optional call of a Unit function is Unit.
 `x!` (2.0, Swift's force unwrap, written against its operand) is the value of an optional;
@@ -603,15 +605,15 @@ not given a second `?? undefined`, which TS calls always nullish).
 TS checks the whole where it lands; a TS value compared with `none` is compared loosely
 (`!= null`), as TS's absence may be `null`. Where `e` says less than TS knows (`data ?? []`), its items
 are the TS value's (`NonNullable<…>[number]`), so `.map { m in m.name }` reads TS members. A TS
-value beside a number in arithmetic is a number (`insets.top + 4` is a `Float`; for `+` beside
+value beside a number in arithmetic is a number (`insets.top + 4` is a `Double`; for `+` beside
 a string, a `String`), and the emitter writes `(insets.top satisfies number)`; so is one beside
-an `Int` (`2 * Math.PI` is a `Float`), negated (`-event.translationY`), or compared with a number or
+an `Int` (`2 * Math.PI` is a `Double`), negated (`-event.translationY`), or compared with a number or
 a string (`item.pokeCount > 1`, checked as a `number`; two TS values compare as TS compares them). So does a TS value beside `none` or a Bloom value in a
-branch (`on ? none : presets.find { … }`), and `for x in foreign` walks TS items. A TS tuple
+branch (`on ? none : presets.first { … }`), and `for x in foreign` walks TS items. A TS tuple
 of string literals (`['a', 'b'] as const`, declared or inferred) is a list of their union,
 `[("a" | "b")]`, and its element type `(typeof C)[number]` is that union. A TS union of literals and
 `number`/`string`/`boolean` kept as it is (`width: Foreign<"number | '100%'">?`) narrows by `==` on
-its literals as TS narrows it: where `width == "100%"` fails it is the other members (`Float?`), so
+its literals as TS narrows it: where `width == "100%"` fails it is the other members (`Double?`), so
 `.frame(width: width == "100%" ? "full" : width)` takes each branch (a frame's side, Swift's
 `frame(width: CGFloat?)`, may be `none`). `f || b`
 of a TS value `f` is JS's `||` (`list.title || "Untitled"`): `b`'s type, checked by
@@ -635,7 +637,7 @@ a component: `err is PollContractError` and `err as? PollContractError` of a cau
 value are JS's `instanceof` (Swift's `e is C`).
 
 `x is T` tests a TS value of no Bloom type (`unknown`, a union) at run time, for the types JS
-can test: `String`, `Int` (an integer number), `Float`, `Bool` and `[T]` (`Array.isArray`; its
+can test: `String`, `Int` (an integer number), `Double`, `Bool` and `[T]` (`Array.isArray`; its
 items are taken as `T`). `if x is T { … }` narrows a name to `T` in the block. It sits at the
 comparisons' precedence. `is` on a Bloom value, or for another type, is B0213: a Bloom type's
 cases are an enum's, matched with `match`. A Bloom file reads no JS global implicitly: numbers
@@ -658,7 +660,7 @@ A TS function with no annotated result (a hook in a `.ts` source, `export functi
 it for the shapes hooks are written in: a `useState<T>(x)` pair is a `T` and a `(T) -> Unit`
 setter (`T` is `x`'s type without a type argument), a `useCallback(fn, …)` is `fn`, a
 `useMemo(() => x, …)` is `x`; literals, comparisons, `Boolean(…)`, `!`, `&&`/`||` of `Bool`s,
-arithmetic, ternaries and `??` join as TS's do (`c ? n : undefined` is `Float?`), and an object
+arithmetic, ternaries and `??` join as TS's do (`c ? n : undefined` is `Double?`), and an object
 literal is a record of them. A name or a call of the module is its declaration's type or result.
 Anything else (a generic call, a spread, a method's result) is `Foreign`, named by its TS path
 (`ReturnType<typeof useJobForm>["x"]`). A generic function's result is read per use, as TS's.
@@ -678,7 +680,7 @@ is a `String`; `{ rate: "Rate", notes: "Notes" }[tab]` too); a key it does not h
 A record literal where a dictionary `[String: V]` is expected is a dictionary literal: each value
 is checked as a `V` (a TS value as any other), and `..d` spreads a dictionary into it
 (`let ICONS: [String: BloomIcon] = { mixed: RiGitMergeLine }`). A record, or a TS object type,
-fits a dictionary when each of its fields fits `V` (`let GAPS: [String: Float] = SPACING`).
+fits a dictionary when each of its fields fits `V` (`let GAPS: [String: Double] = SPACING`).
 
 A TS indexed access type (`socialContext?: FeedPostSlice['socialContext']`) is the member it
 names, through interfaces (and those they extend), object type aliases and chains
@@ -1189,8 +1191,10 @@ is B0219, as is a name no loop around it has.
 
 Swift's ranges: `a..<b` is a `Range<Bound>`, the values from `a` up to, not including, `b`;
 `a...b` is a `ClosedRange<Bound>`, which includes `b`. The bounds are one `Comparable` type (`Int`,
-`Double`, `String`, `Date`; an `Int` beside a `Double` widens), the expected range's bound where
-one is expected. Ranges bind below `+` and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`,
+`Double`, `String`, `Date`, a struct with its `static func <`, a `T: Comparable`; an `Int` beside a
+`Double` widens), the expected range's bound where one is expected; a struct's bounds compare
+through its `<` (`range.contains(v)`). `extension Range { … }` and `extension ClosedRange { … }`
+add members over the range's `Bound`, read on a range as its own. Ranges bind below `+` and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`,
 and they do not chain (B0101). `bloom fmt` writes them with no spaces.
 
 A range is a value, `{ lowerBound, upperBound }` at run time (its TS type), with Swift's members:
@@ -1775,15 +1779,15 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 |---|---|
 | `Array` (Swift's API) | `xs.reduce(into: initial) { acc, x in … }` changes `acc`, a copy of `initial`, and gives it back; `xs.contains(where:)`; an array literal is a `Set` where a `Set<T>` is expected (`let s: Set<Int> = [1, 2]`); `Int.max`/`Int.min` are JS's safe-integer bounds |
 | `Character` | a `String` of one character (a grapheme cluster), Swift's: `for ch in s` walks a string's characters, `s.first`/`s.last` are a `Character?`, and `ch.isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase`, `isPunctuation` read it. `String(x)` is any value as text, as `"\(x)"` writes it |
-| `String` | `count` (user-perceived characters, Swift's: `"👍🏽".count` is 1 on every backend; `s.utf16.count` is JS's `length`, 4), `isEmpty`, `slice(a, b)` (in characters), `contains`, `startsWith`, `endsWith`, `lowercased()`, `uppercased()`, `trimmed()`, `split(sep)`, `replace(a, b)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`), `toInt() -> Int?`, `toFloat() -> Float?`. Every offset and length of a string API is in characters, as `count` is: `firstIndex(of:)`, `lastIndex(of:)`, `prefix`/`suffix`/`dropFirst`/`dropLast`, `paddingStart(to:)`/`paddingEnd(to:)` and a regex match's `start`/`end`, so one read off one API indexes another. `s.utf16` (Swift's `UTF16View`, the string itself at run time) has JS's units: `count`, `slice(a, b)`, `prefix`/`suffix`, `firstIndex(of:)`/`lastIndex(of:)`, `paddingStart`/`paddingEnd`, for what counts UTF-16 units (a server's length limit). The TS backend counts with `characterCount` (`@oxy.so/bloom-language`: `Intl.Segmenter`, or UAX #29's rules where the engine has none, as Hermes; a string with nothing at or past U+0300 is counted without segmenting) |
-| `Int`/`Float` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); a range `a...b` where a `ClosedRange` is expected is that value, `{ lowerBound, upperBound }`, and an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
-| `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `find -> T?`, `findIndex -> Int?`, `contains`, `sorted(by:)`, `sorted()`/`min()`/`max()` (numbers, strings and dates, in their natural order; `min(by:)`/`max(by:)` otherwise), `reversed()`, `prefix(n)`, `suffix(n)`, `dropFirst(n)`, `dropLast(n)` (`dropFirst()`/`dropLast()` drop one; past either end they give what there is, a count below zero none, as Swift's; never JS `slice`'s negative index), `appending(x)`, `inserting(x, at:)`, `removing(at:)`; on a `var` (or any place: a `@State`, a field), Swift's mutating members, written in place (section 4.9, copy-on-write): `append(x)`, `append(contentsOf: ys)`, `insert(x, at: i)`, `remove(at: i) -> T`, `removeFirst() -> T`, `removeLast() -> T`, `removeFirst(k)`, `removeLast(k)`, `popLast() -> T?`, `removeAll()`, `removeAll(where:)`, `swapAt(i, j)`, `sort()`, `sort(by:)`, `reverse()` (an index out of range traps); `Array(repeating: v, count: n)` (`v` once, in each slot); `joined(sep)`, `flatMap`, `any { }` / `all { }` (`some`/`every`), `slice(a, b)`, `indexOf(x) -> Int?`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `at(i) -> T?` (the element, or `none` out of range or for a negative `i`, unlike JS's `at`); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`) |
+| `String` | `count` (user-perceived characters, Swift's: `"👍🏽".count` is 1 on every backend; `s.utf16.count` is JS's `length`, 4), `isEmpty`, `slice(a, b)` (in characters), `contains`, `hasPrefix`, `hasSuffix`, `lowercased()`, `uppercased()`, `trimmed()`, `components(separatedBy:)`, `replacingOccurrences(of:with:)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`); `Int(s) -> Int?` and `Double(s) -> Double?` read a number. The JS spellings `startsWith`, `endsWith`, `split(sep)`, `replace(a, b)`, `toInt()` and `toFloat()` still compile, deprecated (B0951, with the Swift spelling as the fix-it `bloom fmt --fix` and `--fix-only` apply), and are errors in the next major. Every offset and length of a string API is in characters, as `count` is: `firstIndex(of:)`, `lastIndex(of:)`, `prefix`/`suffix`/`dropFirst`/`dropLast`, `paddingStart(to:)`/`paddingEnd(to:)` and a regex match's `start`/`end`, so one read off one API indexes another. `s.utf16` (Swift's `UTF16View`, the string itself at run time) has JS's units: `count`, `slice(a, b)`, `prefix`/`suffix`, `firstIndex(of:)`/`lastIndex(of:)`, `paddingStart`/`paddingEnd`, for what counts UTF-16 units (a server's length limit). The TS backend counts with `characterCount` (`@oxy.so/bloom-language`: `Intl.Segmenter`, or UAX #29's rules where the engine has none, as Hermes; a string with nothing at or past U+0300 is counted without segmenting) |
+| `Int`/`Double` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); `Double(n)` in place of the deprecated `toFloat()` (B0951); an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
+| `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `first(where:) -> T?`, `firstIndex(where:) -> Int?`, `firstIndex(of:) -> Int?`, `contains`, `contains(where:)`, `allSatisfy`, `sorted(by:)`, `sorted()`/`min()`/`max()` (numbers, strings and dates, in their natural order; `min(by:)`/`max(by:)` otherwise), `reversed()`, `prefix(n)`, `suffix(n)`, `dropFirst(n)`, `dropLast(n)` (`dropFirst()`/`dropLast()` drop one; past either end they give what there is, a count below zero none, as Swift's; never JS `slice`'s negative index), `appending(x)`, `inserting(x, at:)`, `removing(at:)`; on a `var` (or any place: a `@State`, a field), Swift's mutating members, written in place (section 4.9, copy-on-write): `append(x)`, `append(contentsOf: ys)`, `insert(x, at: i)`, `remove(at: i) -> T`, `removeFirst() -> T`, `removeLast() -> T`, `removeFirst(k)`, `removeLast(k)`, `popLast() -> T?`, `removeAll()`, `removeAll(where:)`, `swapAt(i, j)`, `sort()`, `sort(by:)`, `reverse()` (an index out of range traps); `Array(repeating: v, count: n)` (`v` once, in each slot); `joined(sep)`, `flatMap`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `element(at: i) -> T?` (the element, or `none` out of range or for a negative `i`), `xs[a..<b]` (a slice, section 6.3); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`). The JS spellings `find`, `findIndex`, `indexOf`, `any`, `all`, `at` and `slice(a, b)` still compile, deprecated (B0951, the Swift spelling as the fix-it), and are errors in the next major |
 | `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)`; on a `var`, `table[k] = v` and the mutating `removeValue(forKey: k) -> V?`, `updateValue(v, forKey: k) -> V?`, `removeAll()`, written in place |
 | `[K: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys -> [K]`, `values -> [V]`, `for (k, v) in table`, `==`; on a `var` (or an owned class field), `table[k] = v`, `removeValue(forKey:)`, `updateValue(_:forKey:)`, `removeAll()`, written in place |
 | `Map<K, V>` | `Map(entries)` / `Map()` / `Map<K, V>()` (`new Map`), `count`, `isEmpty`, `get(k) -> V?`, `contains(k)`, `keys`, `values`, `entries` (lists), `setting(k, v)`, `removing(k)`; `for (k, v) in m` |
 | `Set<T>` | `Set(values)` / `Set()` / `Set<T>()` (`new Set`), an array literal where a `Set<T>` is expected, `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s`; on a `var` (Swift's, written in place), `insert(x)` (giving nothing, not Swift's `(inserted:, memberAfterInsert:)`), `remove(x) -> T?`, `removeAll()`, `formUnion(s)`, `formIntersection(s)`, `subtract(s)` |
 | sequences | A dictionary's and a set's `map`, `compactMap`, `flatMap`, `filter`, `sorted(by:)`, `reduce`, `forEach`, `allSatisfy`, `contains(where:)`, `first(where:)`, `count(where:)`, `min(by:)`/`max(by:)` (a set's `min()`/`max()` too), `enumerated()`, `reversed()` are its elements' array's (a dictionary's are `(key: K, value: V)`), and `filter` gives back a dictionary or a set (Swift's). A closure `{ k, v in … }` where a function of one tuple is expected takes it apart, as `{ (k, v) in … }` does. `[T]()`, `[K: V]()` are empty ones. |
-| prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)`/`Float(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
+| prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Double(s) -> Double?` (`Float(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
 | `Option`/`Result` | as in 4.5 |
 | math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |
 | video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
