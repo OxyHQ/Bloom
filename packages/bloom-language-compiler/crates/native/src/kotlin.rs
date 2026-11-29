@@ -871,7 +871,17 @@ impl<'a> Emitter<'a> {
             Ty::List(t) => format!("List<{}>", self.kty(t)?),
             Ty::Map(v) => format!("Map<String, {}>", self.kty(v)?),
             Ty::JsMap(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
+            // core17's `[K: V]` of a `Hashable` key: Kotlin's `Map` (a data class's `hashCode`).
+            Ty::Dict(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
             Ty::Set(t) => format!("Set<{}>", self.kty(t)?),
+            // core19a's ranges: an `Int` range is Kotlin's `LongRange` (`a..b`, `a..<b`), any other
+            // bound's a `ClosedRange` (`ClosedFloatingPointRange` for `Double`) or an `OpenEndRange`.
+            Ty::Range(t, _) if matches!(t.as_ref(), Ty::Int) => "LongRange".into(),
+            Ty::Range(t, true) if matches!(t.as_ref(), Ty::Float) => {
+                "ClosedFloatingPointRange<Double>".into()
+            }
+            Ty::Range(t, true) => format!("ClosedRange<{}>", self.kty(t)?),
+            Ty::Range(t, false) => format!("OpenEndRange<{}>", self.kty(t)?),
             Ty::Option(t) => {
                 let inner = self.kty(t)?;
                 if inner.ends_with('?') || inner.contains("->") {
@@ -1167,6 +1177,16 @@ impl<'a> Emitter<'a> {
                     // `any P`: a value of a type conforming to `P` is a `P` (an interface).
                     "any" if args.len() == 1 => return self.ty(&args[0]),
                     "Set" if args.len() == 1 => return format!("Set<{}>", self.ty(&args[0])),
+                    // core19a's ranges, as `kty` maps `Ty::Range`.
+                    "Range" | "ClosedRange" if args.len() == 1 => {
+                        let bound = self.ty(&args[0]);
+                        return match (name.name.as_str(), bound.as_str()) {
+                            (_, "Long") => "LongRange".into(),
+                            ("ClosedRange", "Double") => "ClosedFloatingPointRange<Double>".into(),
+                            ("ClosedRange", b) => format!("ClosedRange<{b}>"),
+                            (_, b) => format!("OpenEndRange<{b}>"),
+                        };
+                    }
                     // What `throw` throws and `catch` binds.
                     "Error" if args.is_empty() => return "Throwable".into(),
                     other => other.to_string(),
@@ -2850,6 +2870,33 @@ impl<'a> Emitter<'a> {
             PatternKind::Wildcard => ("else".into(), String::new()),
             PatternKind::Literal(e) => (self.expr(e), String::new()),
             PatternKind::None => ("null".into(), String::new()),
+            // `case let n?` (`.some(n)`, core19a): a value there, bound unwrapped.
+            PatternKind::Case { name, args: Some(args), .. }
+                if name.name == "some" && enum_ty.is_none() && args.len() == 1 =>
+            {
+                let binds = match &args[0].kind {
+                    PatternKind::Bind(n) => format!("{}val {} = {subject}\n", pad(indent), kw(&n.name)),
+                    PatternKind::Wildcard => String::new(),
+                    _ => {
+                        self.unsupported(args[0].span, "a pattern inside `?`");
+                        String::new()
+                    }
+                };
+                ("is Any".into(), binds)
+            }
+            // `Result`'s cases by Swift's names (`.success`, `.failure`) are `.ok` and `.err`.
+            PatternKind::Case { name, args, ty: case_ty }
+                if enum_ty.is_some_and(|(t, _)| t == "BloomResult")
+                    && matches!(name.name.as_str(), "success" | "failure") =>
+            {
+                let renamed =
+                    Ident { name: if name.name == "success" { "ok" } else { "err" }.into(), span: name.span };
+                let pat = Pattern {
+                    kind: PatternKind::Case { name: renamed, args: args.clone(), ty: case_ty.clone() },
+                    span: pat.span,
+                };
+                self.arm_head(&pat, enum_ty, subject, indent)
+            }
             PatternKind::Case { name, args, .. } => {
                 let Some((ty, info)) = enum_ty else {
                     return (
@@ -3181,6 +3228,9 @@ impl<'a> Emitter<'a> {
             }
             return ".weight(1f, fill = false)".into();
         }
+        if name == "scrollLinked" {
+            return self.scroll_linked(call);
+        }
         let args: Vec<String> = call
             .args
             .iter()
@@ -3214,6 +3264,53 @@ impl<'a> Emitter<'a> {
             args.push(self.closure(closure));
         }
         format!(".{kname}({})", args.join(", "))
+    }
+
+    /// `.scrollLinked(over: 0...120, scale: 0.45, y: 16)` (core18f's spec entry): the runtime's
+    /// `bloomScrollLinked`, which follows the enclosing VirtualList's offset in the draw layer.
+    /// `over` is a `ClosedRange` of the offset in points; the numbers are Doubles; `opacity` is a
+    /// token of the opacity scale, as its fraction; `anchor` is the runtime's `Anchor`.
+    fn scroll_linked(&mut self, call: &Call) -> String {
+        let mut args = Vec::new();
+        for a in &call.args {
+            let Some(label) = a.label.as_ref().map(|l| l.name.as_str()) else { continue };
+            let value = match label {
+                "over" => self.expr(&a.value),
+                "scale" | "x" | "y" => format!("({}).toDouble()", self.expr(&a.value)),
+                "opacity" => {
+                    let token =
+                        self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        });
+                    match token.as_deref().and_then(opacity_fraction) {
+                        Some(f) => format!("{f:?}"),
+                        None => self.unsupported(a.value.span, "this `.scrollLinked` opacity"),
+                    }
+                }
+                "anchor" => {
+                    let token =
+                        self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        });
+                    match token {
+                        Some(t) => format!("Anchor.{}", token_name(&t)),
+                        None => self.unsupported(a.value.span, "this `.scrollLinked` anchor"),
+                    }
+                }
+                other => {
+                    self.unsupported(a.value.span, format!("`.scrollLinked`'s `{other}:`"));
+                    continue;
+                }
+            };
+            args.push(format!("{label} = {value}"));
+        }
+        format!(".bloomScrollLinked({})", args.join(", "))
     }
 
     /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
@@ -3983,6 +4080,24 @@ impl<'a> Emitter<'a> {
                     arms.join("; ")
                 )
             }
+            // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` (core19a's `slices`): a new list.
+            ExprKind::Index(base, index) if self.file.checked.slices.contains(&e.id) => {
+                let b = self.expr(base);
+                match &index.kind {
+                    ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
+                        format!("{b}.drop(({}).toInt())", self.expr(lo))
+                    }
+                    ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
+                        let hi = self.expr(hi);
+                        if *closed {
+                            format!("{b}.take(({hi}).toInt() + 1)")
+                        } else {
+                            format!("{b}.take(({hi}).toInt())")
+                        }
+                    }
+                    _ => format!("{b}.bloomSlice({})", self.expr(index)),
+                }
+            }
             ExprKind::Index(base, index) => format!("{}[{}]", self.expr(base), self.expr(index)),
             ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
                 self.inout_call(e, call)
@@ -4086,6 +4201,27 @@ impl<'a> Emitter<'a> {
                     other => format!("{b}.{other}.toList()"),
                 };
             }
+            // A range's bounds and counts (Swift's `Range`/`ClosedRange`). An `Int` range is a
+            // `LongRange`, closed in Kotlin: `a..<b`'s upper bound is its `last + 1`.
+            Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Range, name }) => {
+                let b = self.expr(base);
+                let (int, closed) = match self.ty_of(base) {
+                    Some(Ty::Range(t, closed)) => (matches!(t.as_ref(), Ty::Int), *closed),
+                    _ => (true, false),
+                };
+                return match (*name, int, closed) {
+                    ("lowerBound", ..) => format!("{b}.start"),
+                    ("upperBound", true, true) => format!("{b}.endInclusive"),
+                    ("upperBound", true, false) => format!("({b}.last + 1L)"),
+                    ("upperBound", false, true) => format!("{b}.endInclusive"),
+                    ("upperBound", false, false) => format!("{b}.endExclusive"),
+                    ("count", ..) => format!("{b}.count().toLong()"),
+                    ("isEmpty", ..) => format!("{b}.isEmpty()"),
+                    ("first", ..) => format!("{b}.firstOrNull()"),
+                    ("last", ..) => format!("{b}.lastOrNull()"),
+                    (other, ..) => format!("{b}.{}", kw(other)),
+                };
+            }
             // `t.0`: a `Pair`'s or `Triple`'s component.
             Some(FieldRes::Index(i)) => {
                 let b = self.expr(base);
@@ -4137,6 +4273,20 @@ impl<'a> Emitter<'a> {
             {
                 return self.mutating(object, name, call);
             }
+            // `.ok(v)`/`.success(v)`, `.err(e)`/`.failure(e)`, `Result.success(v)`: Bloom's Result.
+            Some(bloom_lang::backend::CallRes::Ok | bloom_lang::backend::CallRes::Err)
+                if call.args.len() == 1 =>
+            {
+                let case = if matches!(
+                    self.file.checked.calls.get(&_e.id),
+                    Some(bloom_lang::backend::CallRes::Ok)
+                ) {
+                    "Ok"
+                } else {
+                    "Err"
+                };
+                return format!("BloomResult.{case}({})", self.expr(&call.args[0].value));
+            }
             // `Array(repeating: v, count: n)`: `v` evaluated once, `n` copies.
             Some(bloom_lang::backend::CallRes::ArrayRepeating) => {
                 let arg = |label: &str| {
@@ -4148,6 +4298,15 @@ impl<'a> Emitter<'a> {
                 }
             }
             _ => {}
+        }
+        // `Array(0..<n)`, `Array(r)`: a range's elements, a list (core19a's `elements_of`).
+        if let ExprKind::Name(n) = &call.callee.kind
+            && n == "Array"
+            && let [a] = call.args.as_slice()
+            && a.label.is_none()
+            && matches!(self.ty_of(&a.value), Some(Ty::Range(..)))
+        {
+            return format!("({}).toList()", self.expr(&a.value));
         }
         match &call.callee.kind {
             ExprKind::Name(n) => {
@@ -4367,6 +4526,16 @@ fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>) -> String {
         BinaryOp::WrapSub => format!("{a} - {b}"),
         BinaryOp::WrapMul => format!("{a} * {b}"),
         other => format!("{a} {} {b}", other.text()),
+    }
+}
+
+/// An opacity token's fraction (`spec.scales.opacity`: `"55"` is 0.55, `half` 0.5).
+fn opacity_fraction(token: &str) -> Option<f64> {
+    match token {
+        "transparent" => Some(0.0),
+        "half" => Some(0.5),
+        "opaque" => Some(1.0),
+        n => n.parse::<f64>().ok().map(|p| p / 100.0),
     }
 }
 
