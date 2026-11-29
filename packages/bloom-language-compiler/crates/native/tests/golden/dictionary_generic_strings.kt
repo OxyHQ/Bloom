@@ -14,7 +14,7 @@ fun <K, V> lookup(table: Map<K, V>, key: K): V? {
 }
 
 fun <K, V> kept(table: Map<K, V>, key: K): Map<K, V> {
-  var out: MutableMap<K, V> = mutableMapOf()
+  var out: MutableMap<K, V> = mutableMapOf<K, V>()
   run {
     val v = table[key]
     if (v != null) {

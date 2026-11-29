@@ -26,7 +26,7 @@ sealed interface Shape {
 }
 
 fun counts(words: List<Long>): Map<Long, Long> {
-  var table: MutableMap<Long, Long> = mutableMapOf()
+  var table: MutableMap<Long, Long> = mutableMapOf<Long, Long>()
   for (w in words) {
     table[w] = (table[w] ?: 0L) + 1L
   }
@@ -34,11 +34,11 @@ fun counts(words: List<Long>): Map<Long, Long> {
 }
 
 fun grid(): Map<Point, String> {
-  var cells = mutableMapOf(Point(0L, 0L) to "origin")
+  var cells: MutableMap<Point, String> = mutableMapOf(Point(0L, 0L) to "origin")
   cells[Point(1L, 2L)] = "a"
   val removed = cells.bloomRemoveValue(Point(0L, 0L))
   val old = cells.bloomUpdateValue("b", Point(1L, 2L))
-  return (if ((removed ?: "") == "origin" && old == "a") cells.toList() else mapOf())
+  return (if ((removed ?: "") == "origin" && old == "a") cells.toList() else mapOf<Point, String>())
 }
 
 fun tabs(): Map<Tab, Long> {
@@ -63,7 +63,7 @@ fun points(ps: List<Point>): Set<Point> {
 }
 
 fun shared(given: Map<Double, Long>): Pair<Map<Double, Long>, Map<Double, Long>> {
-  var mine = given.toMutableList()
+  var mine: MutableMap<Double, Long> = given.toMutableList()
   val before = mine.toList()
   mine[0.5] = 1L
   mine.bloomRemoveAll()
@@ -71,7 +71,7 @@ fun shared(given: Map<Double, Long>): Pair<Map<Double, Long>, Map<Double, Long>>
 }
 
 class Palette() {
-  private var cache: Map<Double, Long> = mapOf()
+  private var cache: Map<Double, Long> = mapOf<Double, Long>()
 
   init {
   }
