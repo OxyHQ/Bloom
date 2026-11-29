@@ -1,0 +1,18 @@
+// A constrained type's argument meets its parameter's constraint (B0232).
+public struct Cache<K: Hashable, V> {
+  public var table: [K: V] = [:]
+}
+
+public struct Point {
+  public let x: Int
+}
+
+public struct Key: Hashable {
+  public let id: Int
+}
+
+public func make() -> Int {
+  let bad: Cache<Point, Int> = Cache(table: [:])
+  let good: Cache<Key, Int> = Cache(table: [:])
+  return bad.table.count + good.table.count
+}

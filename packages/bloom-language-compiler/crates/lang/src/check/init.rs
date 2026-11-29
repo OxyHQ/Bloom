@@ -99,7 +99,7 @@ impl Flow {
                 let _ = self.block(&g.otherwise.stmts, set.clone());
             }
             StmtKind::While(w) => {
-                self.reads(&w.cond, set);
+                self.cond(&w.cond, set);
                 let _ = self.block(&w.body.stmts, set.clone());
             }
             StmtKind::For(f) => {
@@ -161,8 +161,11 @@ impl Flow {
     }
 
     fn cond(&mut self, cond: &Cond, set: &Set) {
-        match cond {
-            Cond::Expr(e) | Cond::Let(_, e) => self.reads(e, set),
+        for clause in cond.clauses() {
+            match clause {
+                Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.reads(e, set),
+                Cond::List(_) => {}
+            }
         }
     }
 

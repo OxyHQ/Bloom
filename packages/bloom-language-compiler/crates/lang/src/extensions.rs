@@ -65,7 +65,10 @@ pub fn demangle(name: &str) -> Option<(&str, &str, bool)> {
 }
 
 fn named(name: &str, args: Vec<TypeExpr>, span: Span) -> TypeExpr {
-    TypeExpr { kind: TypeKind::Named { name: Ident { name: name.into(), span }, args }, span }
+    TypeExpr {
+        kind: TypeKind::Named { name: Ident { name: name.into(), span }, args, split: Vec::new() },
+        span,
+    }
 }
 
 /// `self`'s type, and the type parameters it brings.
@@ -99,15 +102,55 @@ fn self_type(name: &Ident, written: &[Ident], local: Option<&[Ident]>) -> (TypeE
             } else {
                 written.to_vec()
             };
-            (named(&name.name, g.iter().map(param).collect(), span), g)
+            let mut ty = named(&name.name, g.iter().map(param).collect(), span);
+            // It may be a protocol's (declared in another file): marked, so `protocol_members`
+            // can read it back as the conforming type, `Self`.
+            if g.is_empty()
+                && let TypeKind::Named { split, .. } = &mut ty.kind
+            {
+                *split = vec![SELF_MARK];
+            }
+            (ty, g)
         }
+    }
+}
+
+/// Marks the extended type where lowering wrote it for `Self` (`TypeKind::Named.split`, which only
+/// the parser and formatter otherwise read): in a protocol's extension it is the conforming type.
+/// Inert anywhere else.
+const SELF_MARK: u32 = u32::MAX;
+
+/// A protocol extension member's types: each `Self` lowering wrote as `owner` (marked) is `Self`
+/// again, the conforming type it is generic over.
+fn restore_self(ty: &mut TypeExpr, owner: &str) {
+    match &mut ty.kind {
+        TypeKind::Named { name, args, split } => {
+            if name.name == owner && args.is_empty() && split.as_slice() == [SELF_MARK] {
+                name.name = "Self".into();
+                split.clear();
+                return;
+            }
+            args.iter_mut().for_each(|a| restore_self(a, owner));
+        }
+        TypeKind::List(t) | TypeKind::Optional(t) => restore_self(t, owner),
+        TypeKind::Map(k, v) => {
+            restore_self(k, owner);
+            restore_self(v, owner);
+        }
+        TypeKind::Tuple(ts) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| restore_self(t, owner)),
+        TypeKind::Fn { params, ret, .. } => {
+            params.iter_mut().for_each(|t| restore_self(t, owner));
+            restore_self(ret, owner);
+        }
+        TypeKind::Record(fields) => fields.iter_mut().for_each(|(_, t)| restore_self(t, owner)),
+        TypeKind::Strings(_) | TypeKind::Error => {}
     }
 }
 
 /// `Self` in `ty`, as the extended type.
 fn replace_self(ty: &mut TypeExpr, with: &TypeExpr) {
     match &mut ty.kind {
-        TypeKind::Named { name, args } => {
+        TypeKind::Named { name, args, .. } => {
             if name.name == "Self" && args.is_empty() {
                 *ty = with.clone();
                 return;
@@ -147,6 +190,94 @@ struct Owner<'a> {
     value_init: bool,
     /// `extension Titled where Self: Equatable`: what each member also needs of `Self`.
     constraints: Vec<(Ident, TypeExpr)>,
+    /// `extension Array where Element == String`: each member's type parameters lack the name,
+    /// which stands for the type in it (`FnDecl.same_types`).
+    same_types: Vec<(Ident, TypeExpr)>,
+}
+
+/// The setter a stored property's observers lower to: `let oldValue = self.name`, the `willSet`
+/// body, the store, then the `didSet` body (`set(newValue) { … }`).
+fn observed_setter(name: &Ident, observers: &Observers, ids: &mut Ids) -> Setter {
+    let span = observers.span;
+    let value = observers
+        .will_set
+        .as_ref()
+        .and_then(|w| w.param.clone())
+        .unwrap_or(Ident { name: "newValue".into(), span });
+    let expr = |ids: &mut Ids, kind: ExprKind| Expr { id: ids.next(), kind, span };
+    let field = |ids: &mut Ids| {
+        let this = expr(ids, ExprKind::Name("self".into()));
+        expr(ids, ExprKind::Field(Box::new(this), name.clone()))
+    };
+    let mut stmts = Vec::new();
+    // The old value, when `didSet` reads it (Swift's: only then is it kept).
+    if let Some(did) = &observers.did_set
+        && let old = did.param.clone().unwrap_or(Ident { name: "oldValue".into(), span })
+        && reads_name(&did.body.stmts, &old.name)
+    {
+        let pattern = Pattern { kind: PatternKind::Bind(old), span };
+        let value = field(ids);
+        stmts.push(Stmt {
+            kind: StmtKind::Let(LetStmt { pattern, ty: None, value, span, is_async: false }),
+            span,
+        });
+    }
+    if let Some(will) = &observers.will_set {
+        stmts.extend(will.body.stmts.iter().cloned());
+    }
+    let target = field(ids);
+    let given = expr(ids, ExprKind::Name(value.name.clone()));
+    stmts.push(Stmt {
+        kind: StmtKind::Assign(AssignStmt { target, op: AssignOp::Set, value: given, span }),
+        span,
+    });
+    if let Some(did) = &observers.did_set {
+        stmts.extend(did.body.stmts.iter().cloned());
+    }
+    Setter { param: Some(value), body: Block { stmts, span }, span }
+}
+
+/// Whether `stmts` read the name `name`.
+fn reads_name(stmts: &[Stmt], name: &str) -> bool {
+    let mut found = false;
+    crate::check::walk_stmts(stmts, &mut |n, _| found |= n == name);
+    found
+}
+
+/// A literal's type, written for an observed property declared without one (`var n = 0 { … }`).
+fn literal_type(value: &Expr) -> Option<TypeExpr> {
+    let name = match &value.kind {
+        ExprKind::Int(_) => "Int",
+        ExprKind::Float(_) => "Double",
+        ExprKind::Bool(_) => "Bool",
+        ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => "String",
+        ExprKind::Unary(UnaryOp::Neg, inner) => return literal_type(inner),
+        _ => return None,
+    };
+    Some(named(name, Vec::new(), value.span))
+}
+
+/// A built-in type's own instance members (`count`, `filter`), which a member of an extension of
+/// it reads on `self` (Swift's implicit `self`).
+fn builtin_members(key: &str) -> Vec<String> {
+    use crate::types::Ty;
+    let (ty, props): (Ty, &[&str]) = match key {
+        "Array" => (Ty::List(Box::new(Ty::Unknown)), &["count", "isEmpty", "first", "last"]),
+        "String" => (Ty::Str, &["count", "isEmpty", "utf16"]),
+        "Dictionary" => (Ty::Map(Box::new(Ty::Unknown)), &["count", "isEmpty", "keys", "values"]),
+        "Set" => (Ty::Set(Box::new(Ty::Unknown)), &["count", "isEmpty"]),
+        _ => return Vec::new(),
+    };
+    let methods = crate::check::method_names(&ty);
+    props.iter().chain(methods.iter()).map(|n| n.to_string()).collect()
+}
+
+/// A function's type parameters without the names its same-type requirements fix.
+fn fixed_generics(f: &mut FnDecl) {
+    if !f.same_types.is_empty() {
+        let fixed: Vec<String> = f.same_types.iter().map(|(n, _)| n.name.clone()).collect();
+        f.generics.retain(|g| !fixed.contains(&g.name));
+    }
 }
 
 /// Fresh expression ids for the nodes lowering adds (`self`, `T.case`), past the parser's.
@@ -203,6 +334,9 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
             };
             f.name = Ident { name, span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
+            f.constraints.extend(owner.constraints.iter().cloned());
+            f.same_types.extend(owner.same_types.iter().cloned());
+            fixed_generics(&mut f);
             for p in &mut f.params {
                 replace_self(&mut p.ty, &owner.self_ty);
             }
@@ -219,11 +353,18 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         }
         TypeMemberKind::Func(f) => {
             let mut f = f.clone();
-            f.name = Ident { name: mangle(&owner.key, &f.name.name, is_static), span: f.name.span };
+            // `static func <` (Swift's `Comparable`): `T$$lt`, which `a < b` of the type calls.
+            let member_name = if f.name.name == "<" { "lt" } else { f.name.name.as_str() };
+            f.name = Ident { name: mangle(&owner.key, member_name, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
+            f.same_types.extend(owner.same_types.iter().cloned());
+            fixed_generics(&mut f);
             if !is_static {
-                f.params.insert(0, self_param(f.name.span));
+                let mut this = self_param(f.name.span);
+                // `mutating func` of a value type: `self` is the caller's place, written back.
+                this.inout = member.modifiers.is_mutating && owner.value_init;
+                f.params.insert(0, this);
             }
             for p in &mut f.params {
                 replace_self(&mut p.ty, &owner.self_ty);
@@ -238,7 +379,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         }
         TypeMemberKind::Computed { name, ty, body, setter } => {
             if let (Some(setter), false) = (setter, is_static) {
-                out.push(lower_setter(owner, member, name, ty, setter, visibility, &modifiers, ids));
+                out.push(lower_setter(owner, member, name, ty, setter, visibility, &modifiers, ids, &[]));
             }
             let mut ret = ty.clone();
             replace_self(&mut ret, &owner.self_ty);
@@ -251,6 +392,7 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 is_async: false,
                 func: true,
                 constraints: owner.constraints.clone(),
+                same_types: owner.same_types.clone(),
                 // A static computed property is read without a call: `T$$get$p()`.
                 name: Ident {
                     name: if is_static {
@@ -267,6 +409,55 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
                 body,
                 span: member.span,
             })
+        }
+        // `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`: `T$subscript(self, row,
+        // col)` and its setter `T$set$subscript(self, row, col, newValue)`. Its parameters are
+        // positional (`x[r, c]`) unless written with a label (`subscript(row r: Int)`).
+        TypeMemberKind::Subscript { params, ret, body, setter, span: at } => {
+            let params: Vec<Param> = params
+                .iter()
+                .map(|p| {
+                    let mut p = p.clone();
+                    p.label.get_or_insert(Ident { name: "_".into(), span: p.name.span });
+                    replace_self(&mut p.ty, &owner.self_ty);
+                    p
+                })
+                .collect();
+            let name = Ident { name: "subscript".into(), span: *at };
+            if let (Some(setter), false) = (setter, is_static) {
+                out.push(lower_setter(
+                    owner, member, &name, ret, setter, visibility, &modifiers, ids, &params,
+                ));
+            }
+            let mut ret = ret.clone();
+            replace_self(&mut ret, &owner.self_ty);
+            let mut all = if is_static { Vec::new() } else { vec![self_param(*at)] };
+            all.extend(params);
+            let mut body = body.clone();
+            if !is_static {
+                implicit_self(&mut all, &mut body, owner.members, ids);
+            }
+            ItemKind::Fn(FnDecl {
+                is_async: false,
+                func: true,
+                constraints: owner.constraints.clone(),
+                same_types: owner.same_types.clone(),
+                name: Ident { name: mangle(&owner.key, "subscript", is_static), span: *at },
+                generics: owner.generics.clone(),
+                params: all,
+                throws: None,
+                ret: Some(ret),
+                body,
+                span: member.span,
+            })
+        }
+        // `var count: Int = 0 { willSet { … } didSet { … } }`: its setter, which runs them around
+        // the store (the field itself is the type's).
+        TypeMemberKind::Stored { name, ty, value, observers: Some(observers), .. } if !is_static => {
+            let Some(ty) = ty.clone().or_else(|| value.as_ref().and_then(literal_type)) else { return };
+            let setter = observed_setter(name, observers, ids);
+            out.push(lower_setter(owner, member, name, &ty, &setter, visibility, &modifiers, ids, &[]));
+            return;
         }
         TypeMemberKind::Stored { name, ty, value: Some(value), .. } if is_static => {
             let mut ty = ty.clone();
@@ -300,6 +491,8 @@ fn lower_setter(
     visibility: Visibility,
     modifiers: &Modifiers,
     ids: &mut Ids,
+    // A subscript's parameters, between `self` and the new value.
+    extra: &[Param],
 ) -> Item {
     let span = setter.span;
     let mut value_ty = ty.clone();
@@ -339,10 +532,16 @@ fn lower_setter(
         let end = Stmt { kind: StmtKind::Return(Some(read(ids, "self"))), span };
         body.stmts.insert(0, start);
         body.stmts.push(end);
-        (vec![positional(copy, owner.self_ty.clone()), value], Some(owner.self_ty.clone()))
+        let mut params = vec![positional(copy, owner.self_ty.clone())];
+        params.extend(extra.iter().cloned());
+        params.push(value);
+        (params, Some(owner.self_ty.clone()))
     } else {
         let this = positional(Ident { name: "self".into(), span: name.span }, owner.self_ty.clone());
-        (vec![this, value], None)
+        let mut params = vec![this];
+        params.extend(extra.iter().cloned());
+        params.push(value);
+        (params, None)
     };
     implicit_self(&mut params, &mut body, owner.members, ids);
     Item {
@@ -354,6 +553,7 @@ fn lower_setter(
             name: Ident { name: mangle(&owner.key, &format!("set${}", name.name), false), span: name.span },
             generics: owner.generics.clone(),
             constraints: owner.constraints.clone(),
+            same_types: owner.same_types.clone(),
             params,
             throws: None,
             ret,
@@ -375,7 +575,7 @@ fn view_statics(file: &mut File, ids: &mut Ids) {
         let ItemKind::View(v) = &mut item.kind else { continue };
         let Some(surface) = v.surface.as_deref() else { continue };
         for member in &surface.members {
-            let TypeMemberKind::Stored { name, ty, value: Some(_), mutable: false } = &member.kind else {
+            let TypeMemberKind::Stored { name, ty, value: Some(_), mutable: false, .. } = &member.kind else {
                 continue;
             };
             if !member.modifiers.is_static {
@@ -573,10 +773,12 @@ fn queued(visibility: Visibility, modifiers: &Modifiers, at: Span, f: &FnDecl, i
     TypeMember { visibility, modifiers: modifiers.clone(), kind: TypeMemberKind::Func(wrapper), span: at }
 }
 
-/// Whether `body` lowers members: a method, a computed property, an `init` or a `static let`.
+/// Whether `body` lowers members: a method, a computed property, an `init`, a `static let` or a
+/// stored property's observers.
 fn has_members(members: &[TypeMember]) -> bool {
     members.iter().any(|m| match &m.kind {
-        TypeMemberKind::Computed { .. } => true,
+        TypeMemberKind::Computed { .. } | TypeMemberKind::Subscript { .. } => true,
+        TypeMemberKind::Stored { observers: Some(_), .. } => true,
         TypeMemberKind::Func(f) => f.name.name != "==",
         TypeMemberKind::Stored { value: Some(_), .. } => m.modifiers.is_static,
         _ => false,
@@ -648,6 +850,12 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
     let diagnostics = crate::nested::hoist(file);
     lower_members(file);
+    // `func f<T, U>(…) where U == T`: `U` is no type parameter of its own, but `T` in it.
+    for item in &mut file.items {
+        if let ItemKind::Fn(f) = &mut item.kind {
+            fixed_generics(f);
+        }
+    }
     overloads(file);
     diagnostics
 }
@@ -704,6 +912,13 @@ pub fn protocol_members(file: &mut File, protocols: &std::collections::BTreeSet<
         let Some(first) = f.params.first_mut().filter(|p| p.name.name == "self") else { continue };
         let span = first.span;
         first.ty = named("Self", Vec::new(), span);
+        // `func doubled() -> Self`, `func same(_ other: Self)`: the conforming type, not `any P`.
+        for p in f.params.iter_mut().skip(1) {
+            restore_self(&mut p.ty, &owner);
+        }
+        if let Some(ret) = &mut f.ret {
+            restore_self(ret, &owner);
+        }
         f.generics.insert(0, Ident { name: "Self".into(), span });
         f.constraints.insert(0, (Ident { name: "Self".into(), span }, named(&owner, Vec::new(), span)));
     }
@@ -827,6 +1042,22 @@ fn lower_members(file: &mut File) {
             _ => None,
         })
         .collect();
+    let local_constraints: Vec<(String, Vec<(Ident, TypeExpr)>)> = file
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            ItemKind::Struct(s) if !s.constraints.is_empty() => {
+                Some((s.name.name.clone(), s.constraints.clone()))
+            }
+            ItemKind::Enum(e) if !e.constraints.is_empty() => {
+                Some((e.name.name.clone(), e.constraints.clone()))
+            }
+            ItemKind::Class(c) if !c.constraints.is_empty() => {
+                Some((c.name.name.clone(), c.constraints.clone()))
+            }
+            _ => None,
+        })
+        .collect();
     // A class declared here: an `extension` of it adds members, its `init` makes `self`.
     let classes: Vec<String> = file
         .items
@@ -862,6 +1093,9 @@ fn lower_members(file: &mut File) {
         );
         // `extension Titled where Self: Pinned`: `Pinned`'s requirements read on `self` too.
         let mut members_with_constraints = names_of(key(&name.name)).clone();
+        // `extension Array { func evens() -> [Int] { filter { … } } }`: a built-in type's own
+        // members are read on `self` too, as Swift's are.
+        members_with_constraints.extend(builtin_members(key(&name.name)));
         if let ItemKind::Extension(x) = &item.kind {
             for (_, protocol) in &x.constraints {
                 if let TypeKind::Named { name: protocol, .. } = &protocol.kind {
@@ -869,17 +1103,38 @@ fn lower_members(file: &mut File) {
                 }
             }
         }
+        // `extension Array where Element == String`: `Element` is `String` in each member.
+        let same_types = match &item.kind {
+            ItemKind::Extension(x) => x.same_types.clone(),
+            _ => Vec::new(),
+        };
+        let generics: Vec<Ident> =
+            generics.into_iter().filter(|g| !same_types.iter().any(|(n, _)| n.name == g.name)).collect();
         let owner = Owner {
             key: key(&name.name).to_string(),
             self_ty,
             generics,
+            same_types,
             visibility: item.visibility,
             written: extension && item.modifiers.visibility_span.is_some(),
             span: item.modifiers.visibility_span.unwrap_or(name.span),
             name,
             members: &members_with_constraints,
+            // A constrained struct's (`struct Cache<K: Hashable, V>`) members, and an extension's
+            // of it in this file, are constrained as it is; an extension adds its `where`.
             constraints: match &item.kind {
-                ItemKind::Extension(x) => x.constraints.clone(),
+                ItemKind::Extension(x) => {
+                    let mut all = local_constraints
+                        .iter()
+                        .find(|(n, _)| *n == name.name)
+                        .map(|(_, c)| c.clone())
+                        .unwrap_or_default();
+                    all.extend(x.constraints.iter().cloned());
+                    all
+                }
+                ItemKind::Struct(s) => s.constraints.clone(),
+                ItemKind::Enum(e) => e.constraints.clone(),
+                ItemKind::Class(c) => c.constraints.clone(),
                 _ => Vec::new(),
             },
             value_init: BUILTIN.contains(&key(&name.name))
@@ -928,7 +1183,10 @@ fn all_cases(e: &EnumDecl, item: &Item, ids: &mut Ids, out: &mut Vec<Item>) {
             Expr { id: ids.next(), kind: ExprKind::Field(Box::new(ty), v.name.clone()), span: v.name.span }
         })
         .collect();
-    let element = TypeExpr { kind: TypeKind::Named { name: e.name.clone(), args: Vec::new() }, span };
+    let element = TypeExpr {
+        kind: TypeKind::Named { name: e.name.clone(), args: Vec::new(), split: Vec::new() },
+        span,
+    };
     out.push(Item {
         visibility: item.visibility,
         modifiers: Modifiers::default(),
@@ -1007,11 +1265,14 @@ fn walk_block(block: &mut Block, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn Fn
 }
 
 fn walk_cond(cond: &mut Cond, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&str)) {
-    match cond {
-        Cond::Expr(e) => walk_expr(e, f, bind),
-        Cond::Let(pattern, e) => {
-            names(pattern, bind);
-            walk_expr(e, f, bind);
+    for clause in cond.clauses_mut() {
+        match clause {
+            Cond::Expr(e) => walk_expr(e, f, bind),
+            Cond::Let(pattern, e) | Cond::Case(pattern, e) => {
+                names(pattern, bind);
+                walk_expr(e, f, bind);
+            }
+            Cond::List(_) => {}
         }
     }
 }
@@ -1037,7 +1298,7 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
         }
         StmtKind::Defer(b) => walk_block(b, f, bind),
         StmtKind::While(w) => {
-            walk_expr(&mut w.cond, f, bind);
+            walk_cond(&mut w.cond, f, bind);
             walk_block(&mut w.body, f, bind);
         }
         StmtKind::For(x) => {

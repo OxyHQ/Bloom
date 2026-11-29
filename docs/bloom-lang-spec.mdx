@@ -121,7 +121,7 @@ generics      = "<" TYPE_NAME { "," TYPE_NAME } ">" ;
 
 fn            = [ "async" ] "fn" IDENT [ generics ] "(" [ params ] ")" [ "->" type ] block ;
 params        = param { "," param } [ "," ] ;
-param         = [ ".." ] IDENT ":" type [ "=" expr ] ;   (* "..": a rest parameter, last *)
+param         = [ ".." ] IDENT ":" type [ "..." ] [ "=" expr ] ;  (* "..", "T...": a rest parameter, last *)
 
 view          = "view"   TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a param may be ".." TYPE: props spread *)
 screen        = "screen" TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a route: default export *)
@@ -138,19 +138,22 @@ let_stmt      = "let" pattern [ ":" type ] "=" expr ;
 var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
-while         = "while" expr_no_trailing block ;
-for           = "for" pattern "in" expr_no_trailing block ;
+while         = "while" conds block ;             (* `while let x = next()` *)
+for           = "for" [ "case" ] pattern "in" expr_no_trailing [ "where" expr_no_trailing ] block ;
 
 type          = base_type [ "?" ] ;
-base_type     = TYPE_NAME [ "<" type { "," type } ">" ]
+base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Paged<Int>.Page (4.1a) *)
               | "[" type "]"                       (* List<T> *)
               | "[" type ":" type "]"              (* Map<K, V> *)
               | "(" type "," type { "," type } ")" (* tuple *)
               | [ "async" ] "(" [ type { "," type } ] ")" "->" type ;
+type_args     = "<" type { "," type } ">" ;
 
 expr          = if_expr | match_expr | closure | binary ;
-if_expr       = "if" cond block [ "else" ( if_expr | block ) ] ;
+if_expr       = "if" conds block [ "else" ( if_expr | block ) ] ;
+conds         = cond { "," cond } ;                 (* Swift's condition list *)
 cond          = expr_no_trailing | "let" pattern "=" expr_no_trailing
+              | "case" pattern "=" expr_no_trailing  (* `if case .ready(let x) = load` *)
               | "let" IDENT ;                       (* `if let x`: `if let x = x` *)
 match_expr    = "match" expr_no_trailing "{" { "case" pattern [ "if" expr ] "=>" ( block | expr ) NL } "}" ;
                 (* after "=>", "{" always opens a block; "{}" is the empty block, of type Unit;
@@ -218,7 +221,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
 | `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
 | `enum E { a, b }` (no payloads) | | string literal | `"a" \| "b"` |
-| `enum E { a, b(T) }` | tagged union | `"a"` or `{ tag: "b", _0: T }` (named payloads keep their names) | the union |
+| `enum E { a, b(T), c(post: P) }` | tagged union | `{ kind: "a" }`, `{ kind: "b", _0: T }`, `{ kind: "c", post: P }` (TS's discriminated union; `@jsTag("type")` picks the tag field) | the union |
 | `(A) -> R`, `async (A) -> R` | a Bloom function (async: one that awaits) | JS function (async → returns a Promise) | `(a: A) => R` / `Promise<R>` |
 | `Promise<T>` | a TS promise (it may reject) | the promise | `Promise<T>` |
 | `Error` | a JS error: `message: String`, `name: String` | the `Error` object | `Error` |
@@ -237,8 +240,16 @@ view or `extension`, as in Swift. Outside it is named by its path, in types and 
 `extension Locale.HourCycle { … }`. Inside its parent (the parent's members, its nested types, and
 an `extension` of the parent in any file) the unqualified name is the nested type, innermost first,
 before a top-level type of that name. A nested type and a member of one name are a redeclaration
-(B0217). A type nested in a generic type is an error for now (B0106): Swift's capture of the
-parent's type parameters is a later step.
+(B0217).
+
+A type nested in a generic type captures the parent's type parameters, as in Swift. Inside
+`struct Paged<T>`, `Page` is `Paged<T>.Page` and sees `T`. Outside, it is named with the parent's
+arguments, `Paged<Int>.Page` (a call too: `Paged<Int>.Page(items: [1])`), or with none where they
+are inferred (`Paged.Page(items: [1])`). It is hoisted as `Paged.Page<T>`, the parent's parameters
+first and then its own, so `Paged<Int>.Pair<String>` is `Paged.Pair<Int, String>`. Its own
+parameters are named apart from the parent's (B0217). A protocol is not nested in a generic type
+(B0106, Swift's rule), and a type nested in an `extension` of a generic type is not supported yet
+(B0106).
 
 Each one is hoisted before checking to a type of its own named by its path (`crate::nested`): its
 members lower as any type's (`Locale.HourCycle$label`), and every backend sees an ordinary
@@ -434,6 +445,15 @@ fn area(s: Shape) -> Float {
 }
 ```
 
+**An enum's TS form.** An enum of plain cases is a string union (`"loading" | "ready"`). One with
+payloads is TS's discriminated union, both ways: `enum Rows { case lane(post: Post); case
+sources(sources: [Source]); case empty }` is `{ kind: "lane"; post: Post } | { kind: "sources";
+sources: readonly Source[] } | { kind: "empty" }`, a labelled payload a field of its name and an
+unlabelled one `_0`, `_1`. TS builds and reads such values as it does any union of its own, and
+a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag("type")` before
+the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
+is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
+
 `Option<T>` is written `T?`: `none`, `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
 `b?.label.uppercased()` the `.uppercased()` reads `b`'s label and the whole is `String?`. A
@@ -492,8 +512,20 @@ A type parameter may instead be bounded by a **shape**: a struct, a record type 
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
 is, which is what it compiles to: a `T` value reads the shape's fields from itself and passes
 where the shape is expected, and a call passes nothing for it. A call's type argument that
-lacks one of the shape's fields (or has it with another type) is B0232. A data struct's own type
-parameters take no constraints (B0106); a function's and a view's do.
+lacks one of the shape's fields (or has it with another type) is B0232.
+
+A struct's, an enum's and a class's type parameters are constrained as a function's are (Swift's):
+`struct Cache<K: Hashable, V>`, `final class Store<T: Equatable>`, `struct Tagged<T> where T:
+Equatable`. Each member, and each member of an `extension` of the type in its file, is constrained
+the same: `Cache$get<K, V>(self, key, $w_K_Equatable)`. A type written with arguments meets the
+constraints, `Cache<Point, Int>` with `Point` not `Hashable` being B0232, and a constraint names one
+of the type's own parameters (B0202). `bloom fmt` writes a type's `where` inside its `<…>`.
+
+A **same-type requirement** (Swift's `==`) is a function's or an extension's: `func pair<T, U>(_ a:
+T, _ b: U) -> [T] where U == T` makes `U` the function's `T`. `extension Array where Element ==
+String { func shout() -> String { … } }` gives the member to `[String]` only, with `Element` being
+`String` in it (`Array$shout(self: readonly string[])`), and calling it on an `[Int]` is B0201. On a
+type's own declaration it is B0106: write the type with that argument instead.
 
 ### 4.7 The foreign boundary
 
@@ -519,7 +551,11 @@ whose parameter is typed where the expected one is a TS value (`bans.map(renderB
 function's TS type when TS's is written out). Nothing crosses unchecked: Bloom code
 is checked by bloomc, and every crossing by `tsc`.
 
-**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code never makes a `null`. A TS
+**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code makes a `null` only where it
+crosses out into a TS slot typed `T | null` that admits no `undefined` (not `?:`, `| undefined`,
+`| void`, `any` or `unknown`): a TS function's parameter, a TS object type's field, and the result
+of a Bloom closure or function given for a TS callback typed `=> T | null`. There `none` is written
+`null` and an optional `x` is `x ?? null`, since the TS side may test `=== null`. A TS
 value typed `T | null` (or `T | null | undefined`) crosses in as `T?`, and every test of an
 optional is loose: `if let`, `x == none`, `case .some`, `?`, `!`, `??` and optional equality
 compile to `!= null` / `== null`, so a TS `null` is `none` at run time. Where such a value goes
@@ -699,8 +735,11 @@ language's `text.ts`, a `Map` subclass), keyed by `hashKey`, a canonical text eq
 `==` is: a struct by its fields in any order (an absent optional is `none`), an enum by its tag and
 payload, an array in order, a dictionary or set in any order, a `Date` by its instant. As Swift's
 `Double`, `-0.0` is `0.0`, and `NaN` is a key of its own each time that no lookup finds. A `Set` of
-such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) takes a `Map`
-(a literal is one), not a `[String: V]` (a JS object) yet.
+such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) holds a `Map`.
+A `[String: V]` (a JS object) given for one is bridged, as it is one Swift type, a value: it crosses
+as a copy (`new Map(Object.entries(x))`), and a `[K: V]` whose `K` is `String` given back for a
+`[String: V]` crosses as `Object.fromEntries(x)`. That includes an optional and an `inout` argument,
+which is written back as an object.
 
 **Computed properties with `get` and `set`** (Swift's): `var full: String { get { … } set(value) {
 … } }` (`set { … }` names the new value `newValue`). `x.full = v` calls the setter: a class's sets
@@ -708,6 +747,37 @@ its fields in place (`T$set$full(x, v)`), a value type's runs on a copy and the 
 back to the place, `x = T$set$full(x, v)` (Swift's mutating setter), so it needs a `var` place
 (B0403), as a mutating member does. `x.full += v` reads the getter first. Assigning a computed
 property with no `set` is B0403.
+
+**Property observers** (Swift's): `var count: Int = 0 { willSet { … } didSet(old) { … } }`.
+`willSet` sees the new value (`newValue`, or the name written) and `didSet` the old one (`oldValue`,
+or the name written). Both run around every write of the property, `+=` and a mutating call such
+as `items.append(x)` included, except in the type's own `init` and in the observers themselves: a
+`didSet` that clamps (`if count > 10 { count = 10 }`) does not recurse. They lower to the
+property's setter (`T$set$count`), as a computed property's `set` does, so a struct's write runs on
+a copy that is written back to its place. A `let` has no observers (B0106).
+
+**`mutating func`** (Swift's): a struct's or an enum's member that changes `self`. It lowers with an
+`inout self` and gives the changed copy back, and a call on a `var` (or a `var`'s field, `p.left.
+bump()`) writes the copy back to its place, as an `&arg` is. Calling one on a `let` or a value that is
+no place is B0403; a class's methods change it in place, so `mutating` there is B0106.
+
+**`Comparable`** (Swift's): `static func < (a: Version, b: Version) -> Bool { … }` orders a type
+(`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
+(`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
+enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
+generic `T: Comparable` passes only `==` yet; its `<` is a JS comparison (numbers, strings).
+
+**Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
+getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
+r, c)`) and `grid[r, c] = v` writes it (`T$set$subscript(grid, r, c, v)`): a class's in place, a
+struct's on a copy written back to its place, as a computed property's `set`; `grid[r, c] += 1`
+reads first. Its parameters are positional unless written with a label. A type may have several,
+told apart by their parameters; assigning through one with no `set` is B0403, and an index with no
+subscript of its count is B0207. A view has no subscript (B0106).
+
+A member of an extension of a built-in type reads that type's own members on its implicit `self`,
+as Swift's do: `extension Array where Element == Int { func evens() -> [Int] { filter { $0 % 2 ==
+0 } } }`.
 
 **Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
 gives every conforming type the member, its body reading the protocol's requirements on `self`
@@ -719,6 +789,12 @@ requirement is its default implementation: a conformer that has none gets it as 
 (`badge: (self) => Titled$badge(self, Post$$Titled)`). `extension Titled where Self: Pinned` gives its
 members only to a type that is both, and reads `Pinned`'s requirements too. A conformance's witness
 is offered with the type's other names, so another file or module that passes it imports it.
+
+`Self` in a protocol is the conforming type, in a requirement (`func with(factor: Int) -> Self`)
+and in an extension member's signature (`func doubled() -> Self`, `func same(_ other: Self) ->
+Bool`). On a `Size` the result is a `Size`, and on a `T: P` it is a `T` (the witness's TS type is
+`P$Witness<Self>`). Through an `any P`, a requirement's `Self` result is not typed yet (Swift
+opens and re-packs it).
 
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
@@ -819,7 +895,7 @@ and `const x = x` reads the new `x` before it is set.
 A list given where a node takes its rest children (`Text(runs)`, `RawText(parts)`) is spread
 into them, as TS's `Text(...runs)`.
 
-A rest parameter `..xs: [T]` comes last, has no default, and takes any number of `T`s after
+A rest parameter, Swift's variadic `_ xs: T...` (or `..xs: [T]`), comes last, has no default, and takes any number of `T`s after
 the other positional arguments; in the body it is a `[T]`. A call spreads a list into a rest
 parameter (Bloom's or a TS function's `...args`) with `..`: `total(1, ..xs)`,
 `joinClasses("row", ..names)` compiles to `joinClasses("row", ...names)`. A spread where no rest
@@ -937,6 +1013,17 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   is in scope after it. The same ends a path anywhere a value is expected: a function or closure
   whose last statement is one, or a `do`/`catch` whose body and catches each end with one, needs
   no value after it. It compiles to `if (!(cond)) { … }`.
+- A condition is a list, as in Swift: `if let user = user, let name = user.name, user.age > 2 {
+  … }`, and the same in `else if`, `guard … , … else` and `while` (`while let item = queue.next(),
+  item < 10 { … }`, tested at the top of each turn). Each clause holds in turn. What one
+  binds or narrows is in scope for the clauses after it and for the block (for `guard`, after
+  it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&`
+  chain, and a value read more than once is a temp set inside it (`($t1 = lookup(id)) != null`).
+- `case pattern = value` is a clause too (Swift's `if case`, `guard case`, `while case`): `if case
+  let .ready(n) = load, n > 1 { … }`. It matches the value against the pattern, a bare name binding
+  it whole (no unwrap, unlike `let`), and needs no exhaustiveness. `for case let .ready(n) in all`
+  skips each element that does not match, and `for x in xs where x > 0` each one the condition
+  rejects. In a view's builder `for` takes every element (B0106): filter the list first.
 - An `enum` may write Swift's `case` before its cases (`case loading, failed(Error)`).
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);
@@ -1334,6 +1421,12 @@ inherit as in the embedded language.
 
 ## 8. Effects, tasks and concurrency
 
+**`await` covers what follows it** (Swift's). At an expression's start, `await` covers the operators
+to its right: `await one() + two() * 3` awaits both calls, each where it is (`(await one()) +
+((await two()) * 3)`). To the right of an operator it covers its operand only (`1 + (await two())`).
+An `await` covering no async call is B0215. A TS promise is still awaited one by one, as each gives
+a `Result`.
+
 **Sync throws.** `catching { … }` runs its block and gives `Result<T, Error>`: the last line's
 value is `.ok`, and what TS code in it throws synchronously (`URL(link)`, `JSON.parse(s)`) is
 `.err`. It is emitted as an inline `try`/`catch`, with no helper; the block cannot `return`, and
@@ -1516,6 +1609,7 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 
 | Type | Members (each compiles to the JS intrinsic, inline) |
 |---|---|
+| `Character` | a `String` of one character (a grapheme cluster), Swift's: `for ch in s` walks a string's characters, `s.first`/`s.last` are a `Character?`, and `ch.isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase`, `isPunctuation` read it. `String(x)` is any value as text, as `"\(x)"` writes it |
 | `String` | `count` (user-perceived characters, Swift's: `"👍🏽".count` is 1 on every backend; `s.utf16.count` is JS's `length`, 4), `isEmpty`, `slice(a, b)` (in characters), `contains`, `startsWith`, `endsWith`, `lowercased()`, `uppercased()`, `trimmed()`, `split(sep)`, `replace(a, b)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`), `toInt() -> Int?`, `toFloat() -> Float?`. Every offset and length of a string API is in characters, as `count` is: `firstIndex(of:)`, `lastIndex(of:)`, `prefix`/`suffix`/`dropFirst`/`dropLast`, `paddingStart(to:)`/`paddingEnd(to:)` and a regex match's `start`/`end`, so one read off one API indexes another. `s.utf16` (Swift's `UTF16View`, the string itself at run time) has JS's units: `count`, `slice(a, b)`, `prefix`/`suffix`, `firstIndex(of:)`/`lastIndex(of:)`, `paddingStart`/`paddingEnd`, for what counts UTF-16 units (a server's length limit). The TS backend counts with `characterCount` (`@oxy.so/bloom-language`: `Intl.Segmenter`, or UAX #29's rules where the engine has none, as Hermes; a string with nothing at or past U+0300 is counted without segmenting) |
 | `Int`/`Float` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); a range `a...b` where a `ClosedRange` is expected is that value, `{ lowerBound, upperBound }`, and an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
 | `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `find -> T?`, `findIndex -> Int?`, `contains`, `sorted(by:)`, `sorted()`/`min()`/`max()` (numbers, strings and dates, in their natural order; `min(by:)`/`max(by:)` otherwise), `reversed()`, `prefix(n)`, `suffix(n)`, `dropFirst(n)`, `dropLast(n)` (`dropFirst()`/`dropLast()` drop one; past either end they give what there is, a count below zero none, as Swift's; never JS `slice`'s negative index), `appending(x)`, `inserting(x, at:)`, `removing(at:)`; on a `var` (or any place: a `@State`, a field), Swift's mutating members, written in place (section 4.9, copy-on-write): `append(x)`, `append(contentsOf: ys)`, `insert(x, at: i)`, `remove(at: i) -> T`, `removeFirst() -> T`, `removeLast() -> T`, `removeFirst(k)`, `removeLast(k)`, `popLast() -> T?`, `removeAll()`, `removeAll(where:)`, `swapAt(i, j)`, `sort()`, `sort(by:)`, `reverse()` (an index out of range traps); `Array(repeating: v, count: n)` (`v` once, in each slot); `joined(sep)`, `flatMap`, `any { }` / `all { }` (`some`/`every`), `slice(a, b)`, `indexOf(x) -> Int?`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `at(i) -> T?` (the element, or `none` out of range or for a negative `i`, unlike JS's `at`); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`) |
@@ -1618,7 +1712,8 @@ the `effect` member, `@ref`, `equal(old, new)` and `..Props`.
 5. Derived values are `let` members; handlers are `fn` members or closures. Never memoise by hand.
 6. No null: `T?`, `none`, `??`, `?.`, `if let`. No exceptions: `Result`, `?`, `match`.
 7. `match` arms start with `case`; an enum case at the start of a line is `Type.case`.
-8. Awaiting a TS promise gives `Result<T, Error>`.
+8. Awaiting a TS promise gives `Result<T, Error>`. An optional one (TS's `void | Promise<void>`, read
+   `Promise<Unit>?`, or `Promise<T> | undefined`) is awaited as JS awaits it, giving `T?` (`Unit`).
 9. TS: `import { x } from "pkg"`; hooks (`useX`) only as view members; TS components are nodes
    with named-argument props; named arguments to a TS function become one options object; a TS
    value goes straight into any typed position (tsc checks it there).

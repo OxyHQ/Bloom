@@ -346,8 +346,9 @@ impl<'a> Formatter<'a> {
             self.modifiers(item.visibility, &item.modifiers, false),
         ]);
         let kind = match &item.kind {
-            ItemKind::Struct(StructDecl { name, generics: g, surface: Some(body), .. }) => {
-                self.type_body("struct ", name, g, body, item.span)
+            ItemKind::Struct(StructDecl { name, generics: g, constraints, surface: Some(body), .. }) => {
+                let g = self.constrained_generics(g, constraints);
+                self.type_body_with("struct ", name, g, body, item.span)
             }
             ItemKind::View(ViewDecl { name, generics: g, constraints, surface: Some(body), .. }) => {
                 let g = self.constrained_generics(g, constraints);
@@ -371,14 +372,17 @@ impl<'a> Formatter<'a> {
                 let keyword = if c.mutable { "var " } else { "let " };
                 self.binding_decl(keyword, text(c.name.name.clone()), c.ty.as_ref(), &c.value)
             }
-            ItemKind::Extension(e) if !e.constraints.is_empty() => {
-                // `extension Titled where Self: Pinned`, after its conformances.
+            ItemKind::Extension(e) if !e.constraints.is_empty() || !e.same_types.is_empty() => {
+                // `extension Titled where Self: Pinned`, `extension Array where Element == String`,
+                // after its conformances.
                 let mut parts = vec![text(" where ")];
-                for (index, (name, ty)) in e.constraints.iter().enumerate() {
+                let written =
+                    e.constraints.iter().map(|c| (c, ": ")).chain(e.same_types.iter().map(|c| (c, " == ")));
+                for (index, ((name, ty), op)) in written.enumerate() {
                     if index > 0 {
                         parts.push(text(", "));
                     }
-                    parts.push(text(format!("{}: ", name.name)));
+                    parts.push(text(format!("{}{op}", name.name)));
                     parts.push(self.ty(ty));
                 }
                 self.type_body_where(
@@ -393,7 +397,8 @@ impl<'a> Formatter<'a> {
             ItemKind::Extension(e) => self.type_body("extension ", &e.name, &e.generics, &e.body, item.span),
             ItemKind::Class(c) => {
                 let keyword = if c.actor { "actor " } else { "class " };
-                self.type_body(keyword, &c.name, &c.generics, &c.body, item.span)
+                let g = self.constrained_generics(&c.generics, &c.constraints);
+                self.type_body_with(keyword, &c.name, g, &c.body, item.span)
             }
             ItemKind::Protocol(p) => self.protocol_decl(p, item.span),
             // A binding module's declarations stay as written (they are curated by hand).
@@ -432,11 +437,15 @@ impl<'a> Formatter<'a> {
         if modifiers.is_final {
             parts.push(text("final "));
         }
+        if modifiers.is_mutating {
+            parts.push(text("mutating "));
+        }
         concat(parts)
     }
 
     fn struct_decl(&mut self, s: &StructDecl, span: Span) -> Doc {
-        let head = concat(vec![text("struct "), text(s.name.name.clone()), generics(&s.generics), text(" ")]);
+        let g = self.constrained_generics(&s.generics, &s.constraints);
+        let head = concat(vec![text("struct "), text(s.name.name.clone()), g, text(" ")]);
         let fields = self.lines(
             &s.fields,
             |f| f.span,
@@ -504,7 +513,7 @@ impl<'a> Formatter<'a> {
         }
         let modifiers = self.modifiers(member.visibility, &member.modifiers, true);
         let kind = match &member.kind {
-            TypeMemberKind::Stored { mutable, name, ty, value } => {
+            TypeMemberKind::Stored { mutable, name, ty, value, observers } => {
                 let mut parts = vec![text(if *mutable { "var " } else { "let " }), text(name.name.clone())];
                 if let Some(ty) = ty {
                     parts.push(text(": "));
@@ -513,6 +522,29 @@ impl<'a> Formatter<'a> {
                 if let Some(value) = value {
                     parts.push(text(" = "));
                     parts.push(self.expr(value));
+                }
+                // `{ willSet { … } didSet(old) { … } }`, one observer per line.
+                if let Some(observers) = observers {
+                    let mut lines = Vec::new();
+                    for (word, observer) in [("willSet", &observers.will_set), ("didSet", &observers.did_set)]
+                    {
+                        let Some(observer) = observer else { continue };
+                        if !lines.is_empty() {
+                            lines.push(hardline());
+                        }
+                        let param =
+                            observer.param.as_ref().map_or(String::new(), |p| format!("({})", p.name));
+                        lines.push(concat(vec![
+                            text(format!("{word}{param} ")),
+                            self.block(&observer.body, Layout::Own),
+                        ]));
+                    }
+                    parts.extend([
+                        text(" {"),
+                        indent(concat(vec![hardline(), concat(lines)])),
+                        hardline(),
+                        text("}"),
+                    ]);
                 }
                 concat(parts)
             }
@@ -537,6 +569,33 @@ impl<'a> Formatter<'a> {
                     hardline(),
                     text("}"),
                 ])
+            }
+            // `subscript(i: Int) -> T { … }`, or with `get`/`set` one accessor per line.
+            TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                let head = concat(vec![
+                    text("subscript"),
+                    self.params(params),
+                    text(" -> "),
+                    self.ty(ret),
+                    text(" "),
+                ]);
+                match setter {
+                    None => concat(vec![head, self.block(body, Layout::Broken)]),
+                    Some(setter) => {
+                        let get = concat(vec![text("get "), self.block(body, Layout::Own)]);
+                        let param = setter.param.as_ref().map_or(String::new(), |p| format!("({})", p.name));
+                        let set =
+                            concat(vec![text(format!("set{param} ")), self.block(&setter.body, Layout::Own)]);
+                        let lines = concat(vec![get, hardline(), set]);
+                        concat(vec![
+                            head,
+                            text("{"),
+                            indent(concat(vec![hardline(), lines])),
+                            hardline(),
+                            text("}"),
+                        ])
+                    }
+                }
             }
             TypeMemberKind::Func(f) if f.name.name == "init" => {
                 // `init?` (failable: the parser gave it `Self?`), its parameters, `throws`.
@@ -567,7 +626,7 @@ impl<'a> Formatter<'a> {
         let head = concat(vec![
             text("enum "),
             text(e.name.name.clone()),
-            generics(&e.generics),
+            self.constrained_generics(&e.generics, &e.constraints),
             conformances,
             text(" "),
         ]);
@@ -650,7 +709,11 @@ impl<'a> Formatter<'a> {
             parts.push(text("async "));
         }
         parts.push(text(if func { "func " } else { "fn " }));
-        parts.push(text(if f.name.name == "==" { "== ".to_string() } else { f.name.name.clone() }));
+        parts.push(text(if matches!(f.name.name.as_str(), "==" | "<") {
+            format!("{} ", f.name.name)
+        } else {
+            f.name.name.clone()
+        }));
         parts.push(self.constrained_generics(&f.generics, &f.constraints));
         let labels = self.migrate.as_ref().and_then(|m| m.labels.get(&f.name.name)).cloned();
         parts.push(self.params_labelled(&f.params, labels.as_deref()));
@@ -666,6 +729,12 @@ impl<'a> Formatter<'a> {
         if let Some(ret) = &f.ret {
             parts.push(text(" -> "));
             parts.push(self.ty(ret));
+        }
+        // `where U == T` (a same-type requirement; the conformances are inside `<…>`).
+        for (index, (name, ty)) in f.same_types.iter().enumerate() {
+            parts.push(text(if index == 0 { " where " } else { ", " }));
+            parts.push(text(format!("{} == ", name.name)));
+            parts.push(self.ty(ty));
         }
         concat(parts)
     }
@@ -693,15 +762,25 @@ impl<'a> Formatter<'a> {
                     let whole = param.whole.as_ref().map_or(String::new(), |w| format!("{}: ", w.name));
                     return concat(vec![text(format!("..{whole}")), this.ty(&param.ty)]);
                 }
-                let mut name =
-                    if param.rest { format!("..{}", param.name.name) } else { param.name.name.clone() };
+                // `_ xs: Int...` (Swift's variadic) as written; else 0.x's `..xs: [Int]`.
+                let variadic = param.rest
+                    && matches!(param.ty.kind, TypeKind::List(_))
+                    && this.slice(param.span).contains("...");
+                let mut name = if param.rest && !variadic {
+                    format!("..{}", param.name.name)
+                } else {
+                    param.name.name.clone()
+                };
                 if let Some(label) = &param.label {
                     name = format!("{} {name}", label.name);
                 } else if unlabelled.contains(&param.span) {
                     name = format!("_ {name}");
                 }
-                let mut parts =
-                    vec![text(name), text(if param.inout { ": inout " } else { ": " }), this.ty(&param.ty)];
+                let ty = match (&param.ty.kind, variadic) {
+                    (TypeKind::List(inner), true) => concat(vec![this.ty(inner), text("...")]),
+                    _ => this.ty(&param.ty),
+                };
+                let mut parts = vec![text(name), text(if param.inout { ": inout " } else { ": " }), ty];
                 if let Some(default) = &param.default {
                     parts.push(text(" = "));
                     parts.push(this.expr(default));
@@ -955,16 +1034,24 @@ impl<'a> Formatter<'a> {
             StmtKind::While(w) => concat(vec![
                 text(label_text(w.label.as_ref())),
                 text("while "),
-                self.expr(&w.cond),
+                self.cond(&w.cond),
                 text(" "),
                 self.block(&w.body, Layout::Own),
             ]),
             StmtKind::For(f) => concat(vec![
                 text(label_text(f.label.as_ref())),
-                text("for "),
+                text(match (f.case, binds(&f.pattern)) {
+                    (true, true) => "for case let ",
+                    (true, false) => "for case ",
+                    (false, _) => "for ",
+                }),
                 self.pattern(&f.pattern),
                 text(" in "),
                 self.expr(&f.iter),
+                match &f.filter {
+                    Some(filter) => concat(vec![text(" where "), self.expr(filter)]),
+                    None => Doc::Nil,
+                },
                 text(" "),
                 self.block(&f.body, Layout::Own),
             ]),
@@ -1223,7 +1310,14 @@ impl<'a> Formatter<'a> {
                     }
                 }
                 Link::Index(index, optional) => {
-                    let index = self.expr(index);
+                    // `grid[r, c]`: a subscript's arguments (read as a tuple of them), unparenthesized.
+                    let index = match &index.kind {
+                        ExprKind::Tuple(items) => {
+                            let items = items.iter().map(|i| self.expr(i)).collect();
+                            join(items, || text(", "))
+                        }
+                        _ => self.expr(index),
+                    };
                     let open = if *optional { "?[" } else { "[" };
                     lines.last_mut().expect("head").extend([text(open), index, text("]")]);
                 }
@@ -1360,6 +1454,18 @@ impl<'a> Formatter<'a> {
             }
             Cond::Let(pattern, value) => {
                 concat(vec![text("let "), self.pattern(pattern), text(" = "), self.expr(value)])
+            }
+            // `case let .ready(n) = load`, as a `switch`'s case binds.
+            Cond::Case(pattern, value) => concat(vec![
+                text(if binds(pattern) { "case let " } else { "case " }),
+                self.pattern(pattern),
+                text(" = "),
+                self.expr(value),
+            ]),
+            // `let a = x, let b = a.y, b > 0`: Swift's condition list, as written.
+            Cond::List(clauses) => {
+                let clauses = clauses.iter().map(|c| self.cond(c)).collect();
+                join(clauses, || text(", "))
             }
         }
     }
@@ -1505,7 +1611,7 @@ impl<'a> Formatter<'a> {
 
     fn ty(&mut self, t: &TypeExpr) -> Doc {
         // `any P`: an existential, read as `any` applied to `P`.
-        if let TypeKind::Named { name, args } = &t.kind
+        if let TypeKind::Named { name, args, .. } = &t.kind
             && name.name == "any"
             && let [inner] = args.as_slice()
         {
@@ -1521,8 +1627,24 @@ impl<'a> Formatter<'a> {
             return concat(vec![text(word), self.ty(&inner)]);
         }
         match &t.kind {
-            TypeKind::Named { name, args } if args.is_empty() => text(name.name.clone()),
-            TypeKind::Named { name, args } => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => text(name.name.clone()),
+            // `Paged<Int>.Page`: each name of the path with the arguments written after it.
+            TypeKind::Named { name, args, split } if !split.is_empty() => {
+                let mut parts = Vec::new();
+                let mut rest = args.iter();
+                for (index, (segment, count)) in name.name.split('.').zip(split).enumerate() {
+                    if index > 0 {
+                        parts.push(text("."));
+                    }
+                    parts.push(text(segment.to_string()));
+                    if *count > 0 {
+                        let written = rest.by_ref().take(*count as usize).map(|a| self.ty(a)).collect();
+                        parts.extend([text("<"), join(written, || text(", ")), text(">")]);
+                    }
+                }
+                concat(parts)
+            }
+            TypeKind::Named { name, args, .. } => {
                 let args = args.iter().map(|a| self.ty(a)).collect();
                 concat(vec![text(name.name.clone()), text("<"), join(args, || text(", ")), text(">")])
             }

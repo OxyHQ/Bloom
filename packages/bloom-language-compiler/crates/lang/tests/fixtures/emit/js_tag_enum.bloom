@@ -1,0 +1,25 @@
+// An enum with payloads is TS's discriminated union, tagged by `kind` or its `@jsTag`: `{ type: "lane";
+// post: P } | … | { type: "empty" }`, which TS builds and reads as its own, and a `switch` matches.
+public struct P {
+  public let id: String
+}
+
+@jsTag("type")
+public enum Rows {
+  case lane(post: P)
+  case sources(sources: [String])
+  case empty
+}
+
+public func size(_ rows: Rows) -> Int {
+  switch rows {
+  case let .lane(post):
+    return post.id.count
+  case let .sources(s):
+    return s.count
+  case .empty:
+    return 0
+  }
+}
+
+public func make() -> [Rows] { [.lane(post: P(id: "a")), .empty, Rows.sources(sources: [])] }

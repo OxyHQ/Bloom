@@ -447,3 +447,151 @@ func f(x: Int?) -> Int {
             (identifier))))
       (return_statement
         (identifier)))))
+
+================================================================================
+Condition lists
+================================================================================
+
+func f() {
+  if let user = user, let name = user.name, user.age > 2 {
+    greet(name)
+  }
+  guard let id = ids.first, id.isEmpty else { return }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (if_expression
+        (optional_binding
+          (identifier)
+          (identifier))
+        (optional_binding
+          (identifier)
+          (navigation_expression
+            (identifier)
+            (identifier)))
+        (binary_expression
+          (navigation_expression
+            (identifier)
+            (identifier))
+          (integer_literal))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments
+              (value_argument
+                (identifier))))))
+      (guard_statement
+        (optional_binding
+          (identifier)
+          (navigation_expression
+            (identifier)
+            (identifier)))
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (block
+          (return_statement))))))
+
+================================================================================
+while let, with a condition list
+================================================================================
+
+func f() {
+  while let item = queue.next(), item < 10 {
+    total += item
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (while_statement
+        (optional_binding
+          (identifier)
+          (call_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (value_arguments)))
+        (binary_expression
+          (identifier)
+          (integer_literal))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+Case conditions and for case … where
+================================================================================
+
+func f(_ load: Load, _ all: [Load]) {
+  if case let .ready(n) = load, n > 1 {
+    use(n)
+  }
+  for case let .ready(n) in all where n > 0 {
+    use(n)
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))))
+    (block
+      (if_expression
+        (case_condition
+          (value_binding_pattern
+            (case_pattern
+              (identifier)
+              (pattern_arguments
+                (identifier))))
+          (identifier))
+        (binary_expression
+          (identifier)
+          (integer_literal))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments
+              (value_argument
+                (identifier))))))
+      (for_statement
+        (value_binding_pattern
+          (case_pattern
+            (identifier)
+            (pattern_arguments
+              (identifier))))
+        (identifier)
+        (binary_expression
+          (identifier)
+          (integer_literal))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments
+              (value_argument
+                (identifier)))))))))

@@ -1,0 +1,6 @@
+// A member of an extension `where Element == String` is a `[String]`'s only (B0201).
+extension Array where Element == String {
+  public func shout() -> String { self.joined(separator: "!") }
+}
+
+public func bad() -> Int { [1, 2].shout().count }

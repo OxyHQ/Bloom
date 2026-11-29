@@ -47,6 +47,14 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 ### `extension String`
 
 - `var characters: [Character]`: The user-perceived characters: `"👍🏽".characters == ["👍🏽"]`.
+- `var first: Character?`: Its first character (Swift's `s.first`), or `none` when it is empty.
+- `var last: Character?`: Its last character, or `none` when it is empty.
+- `var isLetter: Bool`: Whether it is one letter (`ch.isLetter`, Swift's `Character`'s), of any script.
+- `var isNumber: Bool`: Whether it is one digit or other number character (`ch.isNumber`).
+- `var isWhitespace: Bool`: Whether it is whitespace (`ch.isWhitespace`): a space, a tab, a line break.
+- `var isUppercase: Bool`: Whether it is an uppercase letter (`ch.isUppercase`).
+- `var isLowercase: Bool`: Whether it is a lowercase letter (`ch.isLowercase`).
+- `var isPunctuation: Bool`: Whether it is punctuation (`ch.isPunctuation`).
 - `var characterCount: Int`: How many user-perceived characters the string has: `count`, by its older name.
 - `var utf16: UTF16View`: The string's UTF-16 code units: `s.utf16.count` is JS's `length`.
 - `var isBlank: Bool`: Whether the string is empty or only whitespace.
@@ -120,6 +128,10 @@ The strings deduplicated, in first-seen order.
 ### `func stride(from: Int, to: Int, by: Int = 1) -> [Int]`
 
 `from`, `from + by`, … up to and not including `to` (`by` may be negative).
+
+### `func stride(from: Int, through: Int, by: Int = 1) -> [Int]`
+
+`from`, `from + by`, … up to and including `through` (`by` may be negative).
 
 ### `func range(_ n: Int) -> [Int]`
 

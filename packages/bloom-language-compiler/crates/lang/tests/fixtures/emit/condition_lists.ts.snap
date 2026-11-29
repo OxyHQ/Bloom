@@ -1,0 +1,32 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export interface User {
+  readonly name: string | undefined;
+  readonly age: number;
+}
+
+function lookup(id: string): User | undefined {
+return (id.length === 0) ? undefined : { name: id, age: 3 };
+}
+
+export function greet(user: User | undefined, id: string): string {
+if ((user != null) && (user.name != null) && (user.age > 2)) {
+return user.name;
+} else {
+const $t0 = lookup(id);
+if (($t0 != null) && ($t0.name != null)) {
+return "found " + $t0.name;
+} else {
+return "nobody";
+}
+}
+}
+
+export function first(ids: readonly string[]): number {
+let $t1: User | undefined;
+if (!((ids[0] != null) && (($t1 = lookup(ids[0])) != null) && ($t1.age > 0))) {
+return 0;
+}
+return $t1.age + $characterCount(ids[0]);
+}
+

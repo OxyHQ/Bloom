@@ -1042,3 +1042,335 @@ let cycle: Locale.HourCycle? = Locale.HourCycle.oneToTwelve
         (identifier)
         (identifier))
       (identifier))))
+
+================================================================================
+Same-type requirements
+================================================================================
+
+extension Array where Element == String {
+  func shout() -> String { joined() }
+}
+
+func pair<T, U>(_ a: T, _ b: U) -> [T] where U == T { [a, b] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extension_declaration
+    (type_identifier)
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (class_body
+      (function_declaration
+        (identifier)
+        (parameters)
+        (user_type
+          (type_identifier))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments))))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (array_type
+      (user_type
+        (type_identifier)))
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (block
+      (array_literal
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Accessors: get and set, willSet and didSet
+================================================================================
+
+public struct Gauge {
+  public var level: Int = 0 {
+    willSet {
+      note(newValue)
+    }
+    didSet(old) {
+      changes += 1
+    }
+  }
+  public var full: String {
+    get { level.description }
+    set { level = 1 }
+  }
+  public var name: String { first }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal)
+        (accessor_block
+          (accessor
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments
+                  (value_argument
+                    (identifier))))))
+          (accessor
+            (identifier)
+            (block
+              (assignment
+                (identifier)
+                (integer_literal))))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (accessor_block
+          (accessor
+            (block
+              (navigation_expression
+                (identifier)
+                (identifier))))
+          (accessor
+            (block
+              (assignment
+                (identifier)
+                (integer_literal))))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (identifier))))))
+
+================================================================================
+Subscripts
+================================================================================
+
+public struct Grid {
+  public var cells: [Int]
+
+  public subscript(row: Int, col: Int) -> Int {
+    get { cells[row * 2 + col] }
+    set { cells[row * 2 + col] = newValue }
+  }
+}
+
+func corner(_ grid: Grid) -> Int { grid[0, 0] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (subscript_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (accessor_block
+          (accessor
+            (block
+              (subscript_expression
+                (identifier)
+                (binary_expression
+                  (binary_expression
+                    (identifier)
+                    (integer_literal))
+                  (identifier)))))
+          (accessor
+            (block
+              (assignment
+                (subscript_expression
+                  (identifier)
+                  (binary_expression
+                    (binary_expression
+                      (identifier)
+                      (integer_literal))
+                    (identifier)))
+                (identifier))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (subscript_expression
+        (identifier)
+        (integer_literal)
+        (integer_literal)))))
+
+================================================================================
+A variadic parameter
+================================================================================
+
+func sum(_ xs: Int...) -> Int { xs.count }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (navigation_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+A Comparable type's static func <
+================================================================================
+
+public struct Version: Comparable {
+  public let major: Int
+
+  public static func < (a: Version, b: Version) -> Bool { a.major < b.major }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (function_declaration
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (binary_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (navigation_expression
+              (identifier)
+              (identifier))))))))
+
+================================================================================
+A mutating func
+================================================================================
+
+public struct Counter {
+  public var n: Int = 0
+
+  public mutating func bump(by k: Int) { n += k }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal))
+      (function_declaration
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))

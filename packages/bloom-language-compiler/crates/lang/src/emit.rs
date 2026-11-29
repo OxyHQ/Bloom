@@ -13,8 +13,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::Options;
 use crate::ast::*;
 use crate::check::{
-    AssignRes, AwaitRes, Bound, CallRes, CheckResult, FieldRes, LocalId, LocalKind, NameRes, Recv, TryRes,
-    WitnessArg, Witnessed, plain_text,
+    AssignRes, AwaitRes, Bound, CallRes, CheckResult, DictBridge, FieldRes, LocalId, LocalKind, NameRes,
+    Ordering, Recv, TryRes, WitnessArg, Witnessed, plain_text,
 };
 use crate::diagnostic::Diagnostic;
 use crate::sourcemap::Mappings;
@@ -238,6 +238,9 @@ struct Emitter<'a> {
     options_fn: bool,
     /// Emitting an `init`'s own body (not a closure in it): `return` gives `self`.
     in_init: bool,
+    /// Emitting the body of a closure given for a TS `=> T | null` (`ClosureInfo.null_ret`): a
+    /// result of `none` crosses as `null`.
+    null_ret: bool,
     /// Emitting a function's result (its expression body, a `return`, its last line), through
     /// parentheses and a ternary's branches: an absent view there crosses as `null`, which a TS
     /// render callback's `ReactElement | null` takes; anywhere else as `undefined`.
@@ -328,6 +331,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         range_index: false,
         options_fn: false,
         in_init: false,
+        null_ret: false,
         result_position: false,
         int_checked: None,
         guarded: HashSet::default(),
@@ -981,6 +985,10 @@ impl<'a> Emitter<'a> {
             Ty::Tuple(items) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
+            // TS's `void | Promise<void>`: a callback that may finish later.
+            Ty::Option(t) if matches!(&**t, Ty::Promise(v) if **v == Ty::Unit) => {
+                "Promise<void> | void".into()
+            }
             Ty::Option(t) => format!("{} | undefined", self.ts_operand(t)),
             Ty::Any(def) => js_name(&self.ck.defs[*def].name),
             Ty::Result(a, b) => {
@@ -1566,32 +1574,58 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// An enum's representation: a string per fieldless case, `{ tag, … }` per payload case.
+    /// An enum's representation: an enum of plain cases is a union of their names (TS's string
+    /// union); one with payloads is TS's discriminated union, `{ kind: "lane"; post: P } | { kind:
+    /// "empty" }`, tagged by `kind` or its `@jsTag`.
     fn enum_type(&mut self, def: DefId) -> String {
         let variants = self.ck.defs[def].variants().to_vec();
         if variants.is_empty() {
             return "never".into();
         }
+        let tag = prop_key(&self.enum_tag(def));
+        let plain = self.ck.defs[def].is_fieldless();
         variants
             .iter()
             .map(|v| {
-                if v.payload.is_empty() {
-                    string_literal(&v.name)
-                } else {
-                    let fields: Vec<String> = (0..v.payload.len())
-                        .map(|i| {
-                            format!("readonly {}: {}", prop_key(&v.key(i)), self.ts_type(&v.payload[i].1))
-                        })
-                        .collect();
-                    format!("{{ readonly tag: {}; {} }}", string_literal(&v.name), fields.join("; "))
+                if plain {
+                    return string_literal(&v.name);
                 }
+                let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
+                fields.extend(
+                    (0..v.payload.len()).map(|i| {
+                        format!("readonly {}: {}", prop_key(&v.key(i)), self.ts_type(&v.payload[i].1))
+                    }),
+                );
+                format!("{{ {} }}", fields.join("; "))
             })
             .collect::<Vec<_>>()
             .join(" | ")
     }
 
+    /// The field a Bloom enum with payloads is tagged by in TS: its `@jsTag`, else `kind`.
+    fn enum_tag(&self, def: DefId) -> String {
+        self.ck.defs[def].js_tag.as_deref().unwrap_or("kind").to_string()
+    }
+
+    /// A payload-less case as a value: its name in an enum of plain cases, `{ kind: "empty" }` in
+    /// one with payloads.
+    fn plain_case(&self, def: DefId, name: &str) -> String {
+        if self.ck.defs[def].is_fieldless() {
+            string_literal(name)
+        } else {
+            format!("{{ {}: {} as const }}", prop_key(&self.enum_tag(def)), string_literal(name))
+        }
+    }
+
     /// `function name(params): Ret { body }`; `name`: a closure's own name (a handler).
     fn function(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
+        let outer = std::mem::replace(&mut self.null_ret, false);
+        let out = self.function_inner(f, as_arrow);
+        self.null_ret = outer;
+        out
+    }
+
+    fn function_inner(&mut self, f: &FnDecl, as_arrow: Option<()>) -> Frag {
         let params = self.ck.fn_params.get(&f.span).cloned().unwrap_or_default();
         let mut list = Vec::new();
         let mut inouts: Vec<(String, Ty)> = Vec::new();
@@ -1853,7 +1887,7 @@ impl<'a> Emitter<'a> {
             }
             (_, Tail::Return) => {
                 let outer = std::mem::replace(&mut self.result_position, true);
-                let mut value = self.expr(expr);
+                let mut value = if self.null_ret { self.null_for_none(expr) } else { self.expr(expr) };
                 self.result_position = outer;
                 if self.inout_ret.is_some() {
                     value = self.inout_result(Some(value));
@@ -1945,9 +1979,22 @@ impl<'a> Emitter<'a> {
                 // An owned `var`'s own storage, written in place: TS's mutable array or record.
                 let annotation = match (owned, annotation) {
                     (Some(local), _) => format!(": {}", self.ts_mutable(&self.ck.locals[local].ty.clone())),
-                    (None, annotation) => {
-                        annotation.map(|ty| format!(": {}", self.ts_type(&ty))).unwrap_or_default()
-                    }
+                    (None, Some(ty)) => format!(": {}", self.ts_type(&ty)),
+                    // A struct built here: its type, so a copy written back to the `var` later
+                    // (a setter's, a subscript's) fits it, `readonly` fields and all.
+                    (None, None) => match self.ck.types.get(&v.value.id).cloned() {
+                        Some(ty @ Ty::Adt(def, _))
+                            if matches!(self.ck.calls.get(&v.value.id), Some(CallRes::Struct(_)))
+                                && self.ck.defs[def].class.is_none()
+                                && matches!(
+                                    self.ck.defs[def].origin,
+                                    Origin::Local | Origin::Bloom { .. }
+                                ) =>
+                        {
+                            format!(": {}", self.ts_type(&ty))
+                        }
+                        _ => String::new(),
+                    },
                 };
                 let value = self.value_expr(&v.value);
                 let mut line =
@@ -1971,14 +2018,30 @@ impl<'a> Emitter<'a> {
                 None => self.push_stmt(Frag::at(stmt.span, "return;")),
             },
             StmtKind::While(w) => {
-                let cond = self.expr(&w.cond);
+                self.bufs.push(Vec::new());
+                let cond = self.condition(&w.cond);
+                let before = self.bufs.pop().expect("the condition");
                 let body = self.block_body(&w.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(w.label.as_ref()));
-                line.s("while (").f(cond).s(") ").f(body);
+                if before.is_empty() && matches!(w.cond, Cond::Expr(_)) {
+                    line.s("while (").f(cond).s(") ").f(body);
+                } else {
+                    // `while let x = next()`: the condition, with what it computes first, at the
+                    // top of each turn.
+                    line.s("while (true) {\n");
+                    for l in before {
+                        line.f(l).s("\n");
+                    }
+                    line.s("if (!(").f(cond).s(")) break;\n").f(body).s("\n}");
+                }
                 self.push_stmt(line);
             }
             // `for i in a..<b`: a counting loop, no array.
-            StmtKind::For(f) if let Some((lo, hi, closed)) = range_of(&f.iter) => {
+            StmtKind::For(f)
+                if !f.case
+                    && f.filter.is_none()
+                    && let Some((lo, hi, closed)) = range_of(&f.iter) =>
+            {
                 let target = match self.binding_target(&f.pattern) {
                     t if t == "_" => self.temp(),
                     t => t,
@@ -2019,11 +2082,39 @@ impl<'a> Emitter<'a> {
                 if matches!(iter_ty, Ty::Map(_)) {
                     iter = iter.wrap("Object.entries(", ")");
                 }
-                let target = self.binding_target(&f.pattern);
+                // `for ch in s`: its characters (grapheme clusters, as `s.count` counts them).
+                if matches!(iter_ty, Ty::Str | Ty::Strings(_)) {
+                    self.import_text("characters as $characters");
+                    iter = iter.wrap("$characters(", ")");
+                }
+                // `for case let .item(x) in items`: each element in a name, skipped unless it
+                // matches (its tests set the names it binds first).
+                let (target, mut skip) = if f.case {
+                    let name = self.temp();
+                    let tests = self.pattern_test(&f.pattern, &name);
+                    (name, (!tests.is_empty()).then(|| tests.join(" && ")))
+                } else {
+                    (self.binding_target(&f.pattern), None)
+                };
+                // `where cond`: read with the element's names, at the top of each turn.
+                if let Some(filter) = &f.filter {
+                    let cond = self.lazy(|e| e.expr(filter)).text;
+                    skip = Some(match skip {
+                        Some(tests) => format!("{tests} && ({cond})"),
+                        None => cond,
+                    });
+                }
                 let body = self.block_body(&f.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(f.label.as_ref()));
                 line.s(&format!("for (const {target} of "));
-                line.f(iter).s(") ").f(body);
+                match skip {
+                    Some(tests) => {
+                        line.f(iter).s(&format!(") {{\nif (!({tests})) continue;\n")).f(body).s("\n}");
+                    }
+                    None => {
+                        line.f(iter).s(") ").f(body);
+                    }
+                }
                 self.push_stmt(line);
             }
             StmtKind::Expr(expr) => self.tail_expr(expr, &Tail::Discard),
@@ -2335,13 +2426,38 @@ impl<'a> Emitter<'a> {
             // Through a computed property's `set`: a class's is the call; a value type's writes
             // its place back with the copy the setter gives (`x = T$set$name(x, v)`).
             AssignRes::Setter { func, getter, place } => {
-                let ExprKind::Field(object, _) = &a.target.kind else { return };
+                // `x.name = v` (a computed or observed property), or `x[i, j] = v` (a subscript,
+                // its index the setter's and getter's arguments).
+                let (object, field, indices): (&Expr, Option<&Ident>, Vec<Frag>) = match &a.target.kind {
+                    ExprKind::Field(object, field) => (object, Some(field), Vec::new()),
+                    ExprKind::Index(object, index) => {
+                        let call = crate::check::subscript_call(object, index);
+                        let indices = call.args.iter().map(|arg| self.expr(&arg.value)).collect();
+                        (object, None, indices)
+                    }
+                    _ => return,
+                };
                 let receiver = self.expr(object);
-                let mut current = Frag::of(format!("{}(", js_name(&getter)));
-                current.f(receiver.clone()).s(")");
+                let mut args = receiver.clone();
+                for index in &indices {
+                    args.s(", ").f(index.clone());
+                }
+                // A stored property with observers is read as the field; a computed one by its getter.
+                let stored = field.is_some_and(|field| {
+                    matches!(self.expr_ty(object), Ty::Adt(def, _)
+                        if self.ck.defs[def].fields().iter().any(|f| f.name == field.name))
+                });
+                let current = match field {
+                    Some(field) if stored => Frag::of(member_path(&receiver.text, &field.name)),
+                    _ => {
+                        let mut current = Frag::of(format!("{}(", js_name(&getter)));
+                        current.f(args.clone()).s(")");
+                        current
+                    }
+                };
                 let new = combine(current, value);
                 let mut call = Frag::of(format!("{}(", js_name(&func)));
-                call.f(receiver).s(", ").f(new).s(")");
+                call.f(args).s(", ").f(new).s(")");
                 match place {
                     None => {
                         let mut line = Frag::at(span, "");
@@ -2350,7 +2466,7 @@ impl<'a> Emitter<'a> {
                     }
                     Some(place) => {
                         let target = AssignStmt {
-                            target: (**object).clone(),
+                            target: object.clone(),
                             op: AssignOp::Set,
                             value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
                             span: a.span,
@@ -2641,6 +2757,18 @@ impl<'a> Emitter<'a> {
     /// A condition's test; the names an `if let` binds become aliases of their paths.
     fn condition(&mut self, cond: &Cond) -> Frag {
         match cond {
+            // Swift's condition list: one `&&` chain. A clause after the first is evaluated only
+            // when the ones before it hold: its subject is a path read in place, or a temp set in
+            // the chain (`($t1 = f(a)) != null`), and anything it would compute beforehand is
+            // computed in the chain too (`lazy_clause`).
+            Cond::List(clauses) => {
+                let mut parts = Vec::new();
+                for (index, clause) in clauses.iter().enumerate() {
+                    let part = if index == 0 { self.condition(clause) } else { self.lazy_clause(clause) };
+                    parts.push(part.wrap("(", ")"));
+                }
+                Frag::join(parts, " && ")
+            }
             Cond::Expr(expr) => self.expr(expr),
             Cond::Let(pattern, value) => {
                 let subject = self.subject(value, &[pattern]);
@@ -2653,7 +2781,75 @@ impl<'a> Emitter<'a> {
                 let tests = self.pattern_test(pattern, &subject);
                 Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
             }
+            // `case .ready(let x) = load`: its pattern's tests (a bare name matches anything).
+            Cond::Case(pattern, value) => {
+                let subject = self.subject(value, &[pattern]);
+                if let PatternKind::Bind(name) = &pattern.kind {
+                    self.alias(name, &subject);
+                    return Frag::of("true");
+                }
+                let tests = self.pattern_test(pattern, &subject);
+                Frag::of(if tests.is_empty() { "true".to_string() } else { tests.join(" && ") })
+            }
         }
+    }
+
+    /// A condition list's later clause, evaluated in its place in the `&&` chain, never before
+    /// the clauses ahead of it hold.
+    fn lazy_clause(&mut self, clause: &Cond) -> Frag {
+        match clause {
+            Cond::Let(pattern, value) | Cond::Case(pattern, value)
+                if !(is_path(value)
+                    && !matches!(value.kind, ExprKind::Call(_))
+                    && !self.var_rooted(value)) =>
+            {
+                // `let x = v` unwraps; `case x = v` binds it whole.
+                let unwraps = matches!(clause, Cond::Let(..));
+                let value_ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                let name = self.temp();
+                let ts = self.ts_type(&value_ty);
+                self.push_stmt(Frag::of(format!("let {name}: {ts};")));
+                let assigned = self.in_place(value);
+                let mut set = Frag::of(format!("({name} = "));
+                set.f(assigned).s(")");
+                if let (true, PatternKind::Bind(bound), Ty::Option(_)) = (unwraps, &pattern.kind, &value_ty) {
+                    self.alias(bound, &name);
+                    set.s(" != null");
+                    return set;
+                }
+                let tests = self.pattern_test(pattern, &name);
+                let tests = if tests.is_empty() { "true".to_string() } else { tests.join(" && ") };
+                set.wrap("(", &format!(", {tests})"))
+            }
+            Cond::Let(..) | Cond::Case(..) => self.lazy(|e| e.condition(clause)),
+            Cond::Expr(expr) => self.lazy(|e| e.expr(expr)),
+            Cond::List(_) => self.condition(clause),
+        }
+    }
+
+    /// `value` computed where it is read: what it would compute first (statements it pushes)
+    /// is computed with it, in a function called there.
+    fn in_place(&mut self, value: &Expr) -> Frag {
+        self.lazy(|e| e.expr(value))
+    }
+
+    fn lazy(&mut self, emit: impl FnOnce(&mut Self) -> Frag) -> Frag {
+        self.bufs.push(Vec::new());
+        let value = emit(self);
+        let before = self.bufs.pop().expect("the clause");
+        if before.is_empty() {
+            return value;
+        }
+        let awaits = before.iter().any(|f| f.text.contains("await ")) || value.text.contains("await ");
+        let mut out = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
+        for line in before {
+            out.f(line).s("\n");
+        }
+        out.s("return ").f(value).s(";\n})())");
+        if awaits {
+            out.s(")");
+        }
+        out
     }
 
     /// The type of what `expr` evaluates to.
@@ -2841,13 +3037,15 @@ impl<'a> Emitter<'a> {
                         let Some(variant) = d.variants().iter().find(|v| v.name == case).cloned() else {
                             return tests;
                         };
-                        if variant.payload.is_empty() {
+                        if d.is_fieldless() {
                             tests.push(format!("{subject} === {}", string_literal(case)));
                         } else {
-                            if !d.is_fieldless() && d.variants().iter().any(|v| v.payload.is_empty()) {
-                                tests.push(format!("typeof {subject} === \"object\""));
-                            }
-                            tests.push(format!("{subject}.tag === {}", string_literal(case)));
+                            let tag = self.enum_tag(*def);
+                            tests.push(format!(
+                                "{} === {}",
+                                member_path(subject, &tag),
+                                string_literal(case)
+                            ));
                             for index in 0..variant.payload.len() {
                                 sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
                             }
@@ -3083,7 +3281,12 @@ impl<'a> Emitter<'a> {
         }
         let result = self.result_position;
         self.result_position = result && matches!(expr.kind, ExprKind::Paren(_) | ExprKind::Ternary(..));
-        out.f(self.expr_inner(expr));
+        // `await a() + b()`: each async call the `await` covers is awaited where it is.
+        if self.ck.implicit_awaits.contains(&expr.id) {
+            out.f(self.expr_inner(expr).wrap("(await ", ")"));
+        } else {
+            out.f(self.expr_inner(expr));
+        }
         self.result_position = result;
         // An owned `var`'s read that escapes, or the shared value one is set from: a copy, so a
         // write in place is never seen through another name (`crate::cow`).
@@ -3095,6 +3298,26 @@ impl<'a> Emitter<'a> {
                     out.wrap("$mapCopy(", ")")
                 }
                 _ => out.wrap("[...", "]"),
+            };
+        }
+        // A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map`: a copy in
+        // the other representation (it is a value).
+        if let Some(bridge) = self.ck.dict_bridges.get(&expr.id).copied() {
+            let (convert, optional) = match bridge {
+                DictBridge::ToDict { optional } => ("new Map(Object.entries(", optional),
+                DictBridge::ToRecord { optional } => ("Object.fromEntries((", optional),
+            };
+            out = if !optional {
+                out.wrap(convert, "))")
+            } else if is_path_text(&out.text) {
+                let text = out.text.clone();
+                Frag::of(format!("({text} == null ? undefined : {convert}{text})))"))
+            } else {
+                let name = self.temp();
+                let mut stmt = Frag::of(format!("const {name} = "));
+                stmt.f(out).s(";");
+                self.push_stmt(stmt);
+                Frag::of(format!("({name} == null ? undefined : {convert}{name})))"))
             };
         }
         // A Bloom view where TS takes a React element.
@@ -3257,7 +3480,13 @@ impl<'a> Emitter<'a> {
             ExprKind::ImplicitMember(name) => match self.ck.fields.get(&expr.id) {
                 Some(FieldRes::StaticGet(func)) => Frag::at(expr.span, format!("{}()", js_name(func))),
                 Some(FieldRes::Static(func)) => Frag::at(expr.span, js_name(func)),
-                _ => Frag::of(string_literal(&name.name)),
+                // `.empty` of an enum with payloads: `{ kind: "empty" }`; else its name.
+                _ => match self.ck.types.get(&expr.id) {
+                    Some(Ty::Adt(def, _)) if matches!(self.ck.defs[*def].kind, DefKind::Enum(_)) => {
+                        Frag::of(self.plain_case(*def, &name.name))
+                    }
+                    _ => Frag::of(string_literal(&name.name)),
+                },
             },
             ExprKind::Binding(path) => {
                 let Some((local, fields)) = self.ck.bindings.get(&expr.id).cloned() else {
@@ -3470,6 +3699,8 @@ impl<'a> Emitter<'a> {
                 };
                 Frag::join(items, ", ").wrap("(await Promise.all([", "]))")
             }
+            // `await a() + b()`: the operand, its calls awaited each (`implicit_awaits`).
+            ExprKind::Await(inner) if self.ck.covering_awaits.contains(&expr.id) => self.expr(inner),
             ExprKind::Await(inner) => match self.ck.awaits.get(&expr.id) {
                 // A `Result` that escapes (bound, passed, returned): built in place.
                 Some(AwaitRes::Ts) => {
@@ -3580,6 +3811,13 @@ impl<'a> Emitter<'a> {
                     out
                 }
             },
+            // `grid[r, c]` of a type with a `subscript`: `T$subscript(grid, r, c)`.
+            ExprKind::Index(object, index)
+                if matches!(self.ck.calls.get(&expr.id), Some(CallRes::Extension { .. })) =>
+            {
+                let call = crate::check::subscript_call(object, index);
+                self.call(expr, &call)
+            }
             // `table[k]` of a `[K: V]`: the `Map`'s value, or `undefined`.
             ExprKind::Index(object, index) if matches!(self.ck.types.get(&object.id), Some(Ty::Dict(..))) => {
                 let mut out = self.operand(object);
@@ -3674,7 +3912,32 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `a < b` in `order` (a `Comparable` type's): its `T$$lt(a, b)`, or its cases' order.
+    fn ordered_lt(&self, order: &Ordering, a: &str, b: &str) -> String {
+        match order {
+            Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
+            Ordering::Cases(def) => {
+                let names: Vec<String> =
+                    self.ck.defs[*def].variants().iter().map(|v| string_literal(&v.name)).collect();
+                let order = format!("[{}]", names.join(", "));
+                format!("({order}.indexOf({a}) < {order}.indexOf({b}))")
+            }
+        }
+    }
+
     fn binary(&mut self, op: BinaryOp, lhs: &Expr, rhs: &Expr, expr: &Expr) -> Frag {
+        // `a < b` of a `Comparable` type: `>`, `<=` and `>=` through its `<`, as Swift derives them.
+        if let Some(order) = self.ck.orderings.get(&expr.id).cloned() {
+            let a = self.operand(lhs).text;
+            let b = self.operand(rhs).text;
+            return Frag::of(match op {
+                BinaryOp::Lt => self.ordered_lt(&order, &a, &b),
+                BinaryOp::Gt => self.ordered_lt(&order, &b, &a),
+                BinaryOp::Le => format!("!{}", self.ordered_lt(&order, &b, &a)),
+                _ => format!("!{}", self.ordered_lt(&order, &a, &b)),
+            })
+            .wrap("(", ")");
+        }
         // A tree of them (`(h &* p) & mask`, `a << 24 | b`): one BigInt expression, 64-bit
         // throughout, so only the result has to be within ±(2^53 − 1).
         if bit_helper(op).is_some() && [lhs, rhs].iter().any(|side| is_bit_tree(side)) {
@@ -3995,7 +4258,8 @@ impl<'a> Emitter<'a> {
         };
         match res {
             Some(FieldRes::EnumCase(def, index)) => {
-                Frag::of(string_literal(&self.ck.defs[def].variants()[index].name))
+                let name = self.ck.defs[def].variants()[index].name.clone();
+                Frag::of(self.plain_case(def, &name))
             }
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
@@ -4209,7 +4473,10 @@ impl<'a> Emitter<'a> {
     fn closure(&mut self, c: &Closure) -> Frag {
         let outer_init = std::mem::replace(&mut self.in_init, false);
         let outer_inout = self.inout_ret.take();
+        let null_ret = self.ck.closures.get(&c.span).is_some_and(|i| i.null_ret);
+        let outer_null = std::mem::replace(&mut self.null_ret, null_ret);
         let out = self.closure_inner(c);
+        self.null_ret = outer_null;
         self.in_init = outer_init;
         self.inout_ret = outer_inout;
         out
@@ -4320,7 +4587,11 @@ impl<'a> Emitter<'a> {
             {
                 self.bufs.push(Vec::new());
                 let outer = std::mem::replace(&mut self.result_position, true);
-                let value = self.expr(e);
+                let value = if self.null_ret && matches!(tail, Tail::Return) {
+                    self.null_for_none(e)
+                } else {
+                    self.expr(e)
+                };
                 self.result_position = outer;
                 let stmts = self.bufs.pop().expect("the closure");
                 if stmts.is_empty() {
@@ -4705,9 +4976,10 @@ impl<'a> Emitter<'a> {
     }
 
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
-        // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
-        let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
-            Ty::Fn(f) if f.ts => f.params.iter().map(|p| p.null).collect(),
+        // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
+        // crosses as `null`.
+        let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
+            Ty::Fn(f) if f.ts => f.params.clone(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order
@@ -4717,11 +4989,10 @@ impl<'a> Emitter<'a> {
                 Some(i) if *i == call.args.len() => {
                     self.closure(call.trailing.as_ref().expect("a trailing closure"))
                 }
-                Some(i) if nulls.get(slot_index).copied().unwrap_or(false) => {
-                    let value = &call.args[*i].value;
-                    self.null_for_none(value)
-                }
-                Some(i) => self.expr(&call.args[*i].value),
+                Some(i) => match slots.get(slot_index) {
+                    Some(p) => self.ts_slot(&call.args[*i].value, p.null, &p.ty),
+                    None => self.expr(&call.args[*i].value),
+                },
                 None => Frag::of("undefined"),
             })
             .collect();
@@ -4744,6 +5015,31 @@ impl<'a> Emitter<'a> {
         values
     }
 
+    /// `value` given for a TS slot: `null` where it is typed `T | null` (no `undefined`). A Bloom
+    /// function given for a callback typed `=> T | null` (`FnTy.ret_null`) is wrapped so that
+    /// its `none` crosses as `null`; a closure does that itself (`ClosureInfo.null_ret`).
+    fn ts_slot(&mut self, value: &Expr, null: bool, slot: &Ty) -> Frag {
+        if null {
+            return self.null_for_none(value);
+        }
+        let callback_null = match slot {
+            Ty::Fn(f) => f.ret_null,
+            Ty::Option(inner) => matches!(&**inner, Ty::Fn(f) if f.ret_null),
+            _ => false,
+        };
+        if callback_null
+            && !matches!(value.kind, ExprKind::Closure(_))
+            && let Some(Ty::Fn(given)) = self.ck.types.get(&value.id)
+            && !given.ts
+            && !given.is_async
+            && matches!(given.ret, Ty::Option(_))
+        {
+            let f = self.expr(value);
+            return f.wrap("((...$a) => (", ")(...$a) ?? null)");
+        }
+        self.expr(value)
+    }
+
     /// `value` where TS takes `T | null` and no `undefined`: `none` is `null`, an optional
     /// `x ?? null`.
     fn null_for_none(&mut self, value: &Expr) -> Frag {
@@ -4751,10 +5047,18 @@ impl<'a> Emitter<'a> {
             return Frag::at(value.span, "null");
         }
         let out = self.expr(value);
-        if matches!(self.ck.types.get(&value.id), Some(Ty::Option(_))) {
-            out.wrap("(", " ?? null)")
-        } else {
-            out
+        match self.ck.types.get(&value.id) {
+            // An absent view or element already crosses as `null` where a result is
+            // (`result_position`).
+            Some(Ty::Option(inner))
+                if (matches!(**inner, Ty::View(_)) || crate::check::is_element(inner))
+                    && self.result_position =>
+            {
+                out
+            }
+            Some(Ty::Option(_)) if is_simple_operand(&out.text) => out.wrap("(", " ?? null)"),
+            Some(Ty::Option(_)) => out.wrap("((", ") ?? null)"),
+            _ => out,
         }
     }
 
@@ -4769,7 +5073,20 @@ impl<'a> Emitter<'a> {
                 .collect(),
             _ => call.args.iter().map(|a| &a.value).filter(|v| self.ck.inouts.contains_key(&v.id)).collect(),
         };
-        if inout_args.is_empty() {
+        // Each place written back, in the parameters' order: a `mutating func`'s receiver (its
+        // `inout self`) first, then each `&arg`; whether a `[String: V]` comes back as a `Map`.
+        let mut places: Vec<(Expr, AssignRes, bool)> = Vec::new();
+        if let Some(res) = self.ck.mutating_receivers.get(&expr.id).cloned()
+            && let ExprKind::Field(object, _) | ExprKind::OptField(object, _) = &call.callee.kind
+        {
+            places.push(((**object).clone(), res, false));
+        }
+        for arg in &inout_args {
+            let ExprKind::InOut(place) = &arg.kind else { continue };
+            let bridged = self.ck.dict_bridges.contains_key(&arg.id);
+            places.push(((**place).clone(), self.ck.inouts[&arg.id].clone(), bridged));
+        }
+        if places.is_empty() {
             return self.call_inner(expr, call);
         }
         // `f(&xs)`: the call, then each place written back from what it gives.
@@ -4779,17 +5096,19 @@ impl<'a> Emitter<'a> {
         line.f(value).s(";");
         self.push_stmt(line);
         let unit = matches!(self.ck.types.get(&expr.id), Some(Ty::Unit) | None);
-        let single = unit && inout_args.len() == 1;
-        for (k, arg) in inout_args.iter().enumerate() {
-            let ExprKind::InOut(place) = &arg.kind else { continue };
-            let back =
+        let single = unit && places.len() == 1;
+        for (k, (place, res, bridged)) in places.into_iter().enumerate() {
+            let mut back =
                 if single { temp.clone() } else { format!("{temp}[{}]", if unit { k } else { k + 1 }) };
-            let res = self.ck.inouts[&arg.id].clone();
+            // A `[String: V]` passed to a generic `[K: V]` as a `Map` comes back as one.
+            if bridged {
+                back = format!("Object.fromEntries({back})");
+            }
             let target = AssignStmt {
-                target: (**place).clone(),
+                target: place.clone(),
                 op: AssignOp::Set,
                 value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: place.span },
-                span: arg.span,
+                span: place.span,
             };
             self.assign_override = Some((res, Frag::of(back)));
             self.assign(&target, expr.span);
@@ -4918,9 +5237,10 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Ts => {
-                // A TS parameter typed `T | null` (no `undefined`): `none` crosses as `null`.
-                let nulls: Vec<bool> = match self.expr_ty(&call.callee) {
-                    Ty::Fn(f) => f.params.iter().map(|p| p.null).collect(),
+                // A TS parameter typed `T | null` (no `undefined`), or a callback giving one:
+                // `none` crosses as `null`.
+                let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
+                    Ty::Fn(f) => f.params.clone(),
                     _ => Vec::new(),
                 };
                 let mut values: Vec<Frag> = call
@@ -4928,12 +5248,9 @@ impl<'a> Emitter<'a> {
                     .iter()
                     .filter(|a| a.label.is_none())
                     .enumerate()
-                    .map(|(i, a)| {
-                        if !a.spread && nulls.get(i).copied().unwrap_or(false) {
-                            self.null_for_none(&a.value)
-                        } else {
-                            self.spread_arg(a)
-                        }
+                    .map(|(i, a)| match slots.get(i) {
+                        Some(p) if !a.spread && !p.rest => self.ts_slot(&a.value, p.null, &p.ty),
+                        _ => self.spread_arg(a),
                     })
                     .collect();
                 let named: Vec<Frag> = call
@@ -5018,7 +5335,8 @@ impl<'a> Emitter<'a> {
             }
             CallRes::EnumCase(def, index) => {
                 let variant = self.ck.defs[def].variants()[index].clone();
-                let mut out = Frag::of(format!("{{ tag: {} as const", string_literal(&variant.name)));
+                let tag = prop_key(&self.enum_tag(def));
+                let mut out = Frag::of(format!("{{ {tag}: {} as const", string_literal(&variant.name)));
                 for (position, arg) in call.args.iter().enumerate() {
                     let slot = match &arg.label {
                         Some(label) => variant
@@ -5303,6 +5621,11 @@ impl<'a> Emitter<'a> {
                 let value = call.args.first().map_or(Frag::of("\"\""), |a| self.expr(&a.value));
                 value.wrap(&format!("${helper}("), ")")
             }
+            // `String(x)`: the value as text, as its interpolation `"\(x)"` writes it.
+            CallRes::Describe => {
+                let value = call.args[0].value.clone();
+                self.string(&[StrPart::Interp(value)])
+            }
             CallRes::Convert { int } => {
                 let value = call.args.first().map_or(Frag::of("0"), |a| self.expr(&a.value));
                 if int { value.wrap("Math.trunc(", ")") } else { value }
@@ -5500,9 +5823,15 @@ impl<'a> Emitter<'a> {
                 }
                 let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
                 let saved = if literal { self.field_value.replace(arg.value.id) } else { self.field_value };
-                // A TS field typed `T | null` (no `undefined`): `none` crosses as `null`.
-                let null = fields.iter().any(|f| f.name == label.name && f.null);
-                let value = if null { self.null_for_none(&arg.value) } else { self.expr(&arg.value) };
+                // A TS field typed `T | null` (no `undefined`), or a callback giving one: `none`
+                // crosses as `null`.
+                let value = match fields.iter().find(|f| f.name == label.name) {
+                    Some(f) => {
+                        let (null, ty) = (f.null, f.ty.clone());
+                        self.ts_slot(&arg.value, null, &ty)
+                    }
+                    None => self.expr(&arg.value),
+                };
                 self.field_value = saved;
                 entry.f(value);
                 entries.push(entry);
@@ -5523,6 +5852,25 @@ impl<'a> Emitter<'a> {
             ExprKind::OptField(receiver, _) => (receiver, true),
             _ => unreachable!("a method's callee is a member"),
         };
+        // `xs.sorted()`, `min()`, `max()` of a `Comparable` type's values: in its order.
+        if let Some(order) = self.ck.orderings.get(&expr.id).cloned()
+            && recv == Recv::List
+            && matches!(name, "sorted" | "min" | "max")
+        {
+            self.helpers.insert("sorted");
+            let object = self.operand(receiver);
+            let before = if name == "max" {
+                self.ordered_lt(&order, "$b", "$a")
+            } else {
+                self.ordered_lt(&order, "$a", "$b")
+            };
+            let mut out = Frag::of("$sorted(");
+            out.f(object).s(&format!(", ($a, $b) => {before})"));
+            if name != "sorted" {
+                out.s("[0]");
+            }
+            return out;
+        }
         // `a?.s.toInt()`: `s` is `none` when `a` is, by the chain, so it is guarded as `?.` is.
         let chained = !optional && self.ck.chain_links.contains(&receiver.id);
         // `x?.m(…)`: a JS method is `x?.m(…)`; any other lowering reads `x` once, then
@@ -6134,16 +6482,15 @@ impl Emitter<'_> {
                         and(parts)
                     }
                     DefKind::Protocol(_) => "false".into(),
+                    // An enum of plain cases: their names.
+                    DefKind::Enum(_) if d.is_fieldless() => format!("{a} === {b}"),
                     DefKind::Enum(variants) => {
-                        // The same case (`tag`), then its payload; a fieldless case is its string.
+                        // The same case (its tag), then its payload.
+                        let field = self.enum_tag(*def);
+                        let (ta, tb) = (member_path(a, &field), member_path(b, &field));
                         let mut out = format!("{a} === {b} || ");
-                        if variants.iter().any(|v| v.payload.is_empty()) {
-                            out.push_str(&format!(
-                                "typeof {a} === \"object\" && typeof {b} === \"object\" && "
-                            ));
-                        }
                         let mut arms = String::new();
-                        for variant in variants.iter().filter(|v| !v.payload.is_empty()) {
+                        for variant in variants.iter() {
                             let tag = string_literal(&variant.name);
                             let parts = (0..variant.payload.len())
                                 .map(|i| {
@@ -6156,10 +6503,7 @@ impl Emitter<'_> {
                                     )
                                 })
                                 .collect();
-                            arms.push_str(&format!(
-                                "{a}.tag === {tag} && {b}.tag === {tag} ? {} : ",
-                                and(parts)
-                            ));
+                            arms.push_str(&format!("{ta} === {tag} && {tb} === {tag} ? {} : ", and(parts)));
                         }
                         out.push_str(&format!("({arms}false)"));
                         out
@@ -6378,11 +6722,16 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
         StmtKind::Var(v) => visit(&v.value),
         StmtKind::Assign(a) => visit(&a.value),
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => visit(e),
-        StmtKind::While(w) => visit(&w.cond),
+        StmtKind::While(w) => w.cond.exprs().for_each(&mut visit),
         StmtKind::For(f) => visit(&f.iter),
-        StmtKind::Guard(g) => match &g.cond {
-            Cond::Expr(e) | Cond::Let(_, e) => visit(e),
-        },
+        StmtKind::Guard(g) => {
+            for clause in g.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => visit(e),
+                    Cond::List(_) => {}
+                }
+            }
+        }
         StmtKind::Break(_) | StmtKind::Continue(_) => {}
         StmtKind::Throw(e) => visit(e),
         StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) => {}
@@ -6412,7 +6761,10 @@ fn expr_awaits(expr: &Expr) -> bool {
         ExprKind::Ternary(a, b, c) => expr_awaits(a) || expr_awaits(b) || expr_awaits(c),
         ExprKind::Call(call) => expr_awaits(&call.callee) || call.args.iter().any(|a| expr_awaits(&a.value)),
         ExprKind::If(i) => {
-            matches!(&i.cond, Cond::Expr(e) | Cond::Let(_, e) if expr_awaits(e))
+            i.cond
+                .clauses()
+                .iter()
+                .any(|c| matches!(c, Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) if expr_awaits(e)))
                 || i.then.stmts.iter().any(stmt_awaits)
         }
         ExprKind::Match(m) => expr_awaits(&m.scrutinee),
@@ -6497,7 +6849,7 @@ impl<'a> Emitter<'a> {
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
             StmtKind::Defer(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::While(w) => {
-                self.collect(&w.cond, out);
+                w.cond.exprs().for_each(|e| self.collect(e, out));
                 w.body.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
             StmtKind::For(f) => {
@@ -6505,8 +6857,11 @@ impl<'a> Emitter<'a> {
                 f.body.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.collect(e, out),
+                        Cond::List(_) => {}
+                    }
                 }
                 g.otherwise.stmts.iter().for_each(|s| self.stmt_deps(s, out));
             }
@@ -6676,8 +7031,11 @@ impl<'a> Emitter<'a> {
             ExprKind::Closure(c) => c.body.iter().for_each(|s| self.stmt_deps(s, out)),
             ExprKind::Task(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             ExprKind::If(i) => {
-                match &i.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.collect(e, out),
+                for clause in i.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.collect(e, out),
+                        Cond::List(_) => {}
+                    }
                 }
                 i.then.stmts.iter().for_each(|s| self.stmt_deps(s, out));
                 match i.otherwise.as_deref() {
@@ -8500,4 +8858,35 @@ fn ts_atomic(text: &str) -> bool {
         i += 1;
     }
     true
+}
+
+/// Whether emitted TS `text` is one operand that `?? null` can follow without parentheses: a
+/// name, a member chain or a call, with no operator outside brackets or strings.
+fn is_simple_operand(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let mut depth = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i];
+        if let Some(q) = quote {
+            if c == b'\\' {
+                i += 1;
+            } else if c == q {
+                quote = None;
+            }
+        } else {
+            match c {
+                b'"' | b'\'' | b'`' => quote = Some(c),
+                b'(' | b'[' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth = depth.saturating_sub(1),
+                _ if depth > 0 => {}
+                b'?' if bytes.get(i + 1) == Some(&b'.') => {}
+                c if c.is_ascii_alphanumeric() || c == b'_' || c == b'$' || c == b'.' => {}
+                _ => return false,
+            }
+        }
+        i += 1;
+    }
+    !text.is_empty() && quote.is_none()
 }

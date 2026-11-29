@@ -1,0 +1,8 @@
+error[B0215]: `await` waits for an async call, and this has none
+ --> check/await_covers_nothing.bloom:2:38
+  |
+2 | public func f() async -> Int { await 1 + 2 }
+  |                                      ^^^^^ nothing to wait for
+  |
+help: remove `await`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency

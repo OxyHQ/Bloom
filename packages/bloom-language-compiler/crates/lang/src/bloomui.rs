@@ -533,8 +533,11 @@ impl Lowering<'_> {
             }
             ExprKind::List(xs) | ExprKind::Tuple(xs) => xs.iter_mut().for_each(|x| self.expr(x)),
             ExprKind::If(i) => {
-                match &mut i.cond {
-                    Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                for clause in i.cond.clauses_mut() {
+                    match clause {
+                        Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
+                        Cond::List(_) => {}
+                    }
                 }
                 self.stmts(&mut i.then.stmts);
                 match i.otherwise.as_deref_mut() {
@@ -579,7 +582,7 @@ impl Lowering<'_> {
                 StmtKind::Break(_) | StmtKind::Continue(_) => {}
                 StmtKind::Defer(b) => self.stmts(&mut b.stmts),
                 StmtKind::While(w) => {
-                    self.expr(&mut w.cond);
+                    w.cond.exprs_mut().for_each(|e| self.expr(e));
                     self.stmts(&mut w.body.stmts);
                 }
                 StmtKind::For(f) => {
@@ -605,7 +608,10 @@ fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
         None => Pattern { kind: PatternKind::Wildcard, span: fresh(span) },
     };
     let body = Block { stmts: closure.body, span: closure.span };
-    Stmt { kind: StmtKind::For(ForStmt { pattern, iter: items, body, label: None }), span }
+    Stmt {
+        kind: StmtKind::For(ForStmt { pattern, case: false, filter: None, iter: items, body, label: None }),
+        span,
+    }
 }
 
 /// Lowers `file`'s BloomUI names in place; returns the standard library names it introduced.

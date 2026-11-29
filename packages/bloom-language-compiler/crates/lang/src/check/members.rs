@@ -94,11 +94,21 @@ impl Checker<'_> {
     /// A class's stored properties: its fields, typed as written or by their literal value.
     pub(super) fn class_fields(&mut self, c: &ClassDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { return };
+        // A class's methods change it in place (Swift's: `mutating` is a value type's).
+        for member in c.body.members.iter().filter(|m| m.modifiers.is_mutating) {
+            self.report(
+                Diagnostic::error("B0106", member.span, "a class's methods change it in place")
+                    .label("`mutating` is a struct's or an enum's")
+                    .help("remove `mutating`")
+                    .spec("49-classes-and-observable-models"),
+            );
+        }
+        self.record_type_bounds(def, &c.generics, &c.constraints);
         self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
         let mut class = self.out.defs[def].class.clone().unwrap_or_default();
         for member in &c.body.members {
-            let TypeMemberKind::Stored { mutable, name, ty, value } = &member.kind else { continue };
+            let TypeMemberKind::Stored { mutable, name, ty, value, .. } = &member.kind else { continue };
             if member.modifiers.is_static {
                 continue;
             }
@@ -189,10 +199,11 @@ impl Checker<'_> {
         }
     }
 
-    /// A protocol's requirements, typed (`Self` is the conforming type, unknown here).
+    /// A protocol's requirements, typed. `Self` is the conforming type: `Ty::Param(SELF_PARAM)`,
+    /// which `requirement` reads as the receiver's type (`T` for a `T: P`).
     pub(super) fn protocol_requirements(&mut self, p: &ProtocolDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&p.name.name).cloned() else { return };
-        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Unknown));
+        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Param(SELF_PARAM, "Self".into())));
         let mut requirements = Vec::new();
         for requirement in &p.requirements {
             let (name, ty, method) = match requirement {
@@ -768,10 +779,48 @@ impl Checker<'_> {
             if let Some(requirement) = self.out.defs[protocol].requirements().iter().find(|r| r.name == name)
             {
                 let witness = param.as_ref().map(|p| witness_param(p, &self.out.defs[protocol].name));
-                return Some((witness, requirement.clone()));
+                // `Self` is the receiver's type: `T` for a `T: P`. Through an `any P` a `Self`
+                // result would be the opened type, re-packed: not typed yet (unknown).
+                let receiver = if param.is_some() { ty.clone() } else { Ty::Unknown };
+                let ty = crate::types::map_ty(&requirement.ty, &mut |t| match t {
+                    Ty::Param(SELF_PARAM, _) => Some(receiver.clone()),
+                    _ => None,
+                });
+                return Some((witness, RequirementDef { ty, ..requirement.clone() }));
             }
         }
         None
+    }
+
+    /// A constrained type's argument (`Cache<Key, Int>` of `struct Cache<K: Hashable, V>`) meets
+    /// its parameter's constraint (B0232).
+    pub(super) fn type_bound(&mut self, ty: &Ty, protocol: &str, span: Span) {
+        let ty = self.zonk(ty);
+        if matches!(ty, Ty::Param(..) | Ty::Unknown | Ty::Var(_) | Ty::Foreign(_)) {
+            // A type parameter's own constraint is checked where its function is (B0232 there).
+            return;
+        }
+        let fails = match protocol {
+            "Hashable" => self.hashable(&ty).is_err(),
+            "Equatable" | "Comparable" => {
+                matches!(super::equality(&self.out.defs, &ty), super::Equality::None(_))
+            }
+            "Codable" | "Decodable" | "Encodable" => self.codec(&ty).is_none(),
+            other => match self.type_names.get(other).cloned() {
+                Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => {
+                    !self.conforms(&ty, other)
+                }
+                _ => false,
+            },
+        };
+        if fails {
+            let shown = self.show(&ty);
+            self.report(
+                Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
+                    .label("a constraint of the type's parameter")
+                    .spec("46-generics"),
+            );
+        }
     }
 
     /// Whether `ty` is a type parameter constrained `Equatable`: `==` calls its witness.
@@ -783,6 +832,11 @@ impl Checker<'_> {
             .then(|| witness_param(name, "Equatable"))
     }
 }
+
+/// A protocol requirement's `Self`, the conforming type: a type parameter of no definition's,
+/// read as the receiver's type where a requirement is (`Checker::requirement`), and written `Self`
+/// in the witness's TS type (`P$Witness<Self>`).
+pub const SELF_PARAM: u32 = u32::MAX;
 
 /// A literal's type, for a stored property written without one (`var isLoading = false`).
 fn literal_type(value: &Expr) -> Option<Ty> {

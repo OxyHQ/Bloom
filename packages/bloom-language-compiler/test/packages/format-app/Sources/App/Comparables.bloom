@@ -1,0 +1,35 @@
+// Swift's `Comparable` at run time: a `static func <`, and an enum's case order.
+
+public struct SemVersion: Comparable {
+  public let major: Int
+  public let minor: Int
+
+  public static func < (a: SemVersion, b: SemVersion) -> Bool {
+    a.major < b.major || a.major == b.major && a.minor < b.minor
+  }
+}
+
+public enum Priority: Comparable {
+  case low
+  case medium
+  case high
+}
+
+/// Versions sorted, the largest, the operators, and an enum's order.
+public func comparableRun() -> ([String], String, [Bool], [Priority]) {
+  let versions = [
+    SemVersion(major: 2, minor: 0),
+    SemVersion(major: 1, minor: 5),
+    SemVersion(major: 1, minor: 2),
+  ]
+  let sorted = versions.sorted().map { "\($0.major).\($0.minor)" }
+  let top = versions.max().map { "\($0.major).\($0.minor)" } ?? ""
+  let a = SemVersion(major: 1, minor: 2)
+  let b = SemVersion(major: 1, minor: 5)
+  return (
+    sorted,
+    top,
+    [a < b, a > b, a <= a, b >= a, Priority.low < Priority.high],
+    [Priority.high, .low, .medium].sorted(),
+  )
+}

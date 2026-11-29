@@ -1,0 +1,25 @@
+// A `mutating func` changes a `var` (B0403); a class's methods change it in place (B0106).
+public struct Counter {
+  public var n: Int = 0
+
+  public mutating func bump() {
+    n += 1
+  }
+}
+
+public final class Box {
+  public var n: Int = 0
+
+  public init() {}
+
+  public mutating func bump() {
+    n += 1
+  }
+}
+
+public func fixed() -> Int {
+  let c = Counter()
+  c.bump()
+  Counter().bump()
+  return c.n
+}

@@ -1,0 +1,42 @@
+import { KeyedMap as $KeyedMap } from "@oxy.so/bloom-language";
+function $eq0(a: string, b: string): boolean {
+  return a === b;
+}
+
+function lookup<K, V>(table: ReadonlyMap<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined {
+return table.get(key);
+}
+
+function kept<K, V>(table: ReadonlyMap<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): ReadonlyMap<K, V> {
+let out: Map<K, V> = new $KeyedMap<K, V>();
+const $t0 = table.get(key);
+if ($t0 != null) {
+out.set(key, $t0);
+}
+return out;
+}
+
+function maybe<K, V>(table: ReadonlyMap<K, V> | undefined, $w_K_Equatable: (a: K, b: K) => boolean): number {
+return (table == null ? undefined : table.size) ?? 0;
+}
+
+export function use(names: Readonly<Record<string, number>>, other: Readonly<Record<string, number>> | undefined): Readonly<Record<string, number>> {
+const a = lookup(new Map(Object.entries(names)), "a", $eq0) ?? 0;
+const b = kept(new Map(Object.entries(names)), "b", $eq0);
+const c: Readonly<Record<string, number>> = Object.fromEntries((kept(new Map(Object.entries(names)), "c", $eq0)));
+const n = maybe((other == null ? undefined : new Map(Object.entries(other))), $eq0) + maybe(new Map(Object.entries(names)), $eq0);
+return (((a + n) + (b.get("b") ?? 0)) > 0) ? Object.fromEntries((kept(new Map(Object.entries(names)), "a", $eq0))) : c;
+}
+
+function bump<K>(table: Map<K, number>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): Map<K, number> {
+table.set(key, (table.get(key) ?? 0) + 1);
+return table;
+}
+
+export function counted(names: Readonly<Record<string, number>>): Readonly<Record<string, number>> {
+let mine: Record<string, number> = ({ ...names });
+const $t1 = bump(new Map(Object.entries(mine)), "a", $eq0);
+mine = Object.fromEntries($t1);
+return mine;
+}
+

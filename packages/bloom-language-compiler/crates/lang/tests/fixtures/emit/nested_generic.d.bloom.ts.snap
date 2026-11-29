@@ -1,0 +1,11 @@
+export interface Paged<T> {
+  readonly pages: readonly Paged$Page<T>[];
+}
+export declare function Paged$first<T>(self: Paged<T>): Paged$Page<T> | undefined;
+export declare function Paged$step<T>(self: Paged<T>, i: number): Paged$Step<T>;
+export interface Paged$Page<T> {
+  readonly items: readonly T[];
+  readonly number: number;
+}
+export type Paged$Step<T> = { readonly kind: "next"; readonly _0: T } | { readonly kind: "done" };
+export declare function make(): Paged$Page<string>;

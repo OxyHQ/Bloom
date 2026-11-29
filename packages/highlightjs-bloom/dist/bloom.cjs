@@ -79,6 +79,7 @@ var hljsGrammar = (() => {
         "some",
         "static",
         "struct",
+        "subscript",
         "switch",
         "task",
         "throw",
@@ -201,6 +202,11 @@ var hljsGrammar = (() => {
       },
       { scope: "keyword", match: /\b(?:public|internal|private|fileprivate)\(set\)/ },
       { scope: "keyword", match: /\b(?:get|set)\b(?=\s*(?:set\s*)?\})/ },
+      // A property's accessor opening its block: `get {`, `set(v) {`, `willSet {`, `didSet(old) {`.
+      {
+        scope: "keyword",
+        match: /(?<=^[ \t]*)(?:get|set|willSet|didSet)(?=\s*(?:\{|\(\s*[a-z_]\w*\s*\)\s*\{))/m
+      },
       // `try?`, `try!`, `as?`, `as!`.
       { scope: "keyword", match: /\b(?:try|as)[?!]/ }
     ];

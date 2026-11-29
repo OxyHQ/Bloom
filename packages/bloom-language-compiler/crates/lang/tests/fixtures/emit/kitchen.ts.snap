@@ -12,7 +12,7 @@ function $toInt(text: string): number | undefined {
   return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
 }
 
-type Load<T> = "loading" | { readonly tag: "failed"; readonly message: string } | { readonly tag: "ready"; readonly _0: T };
+type Load<T> = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly _0: T };
 
 type Tone = "calm" | "loud";
 
@@ -27,11 +27,11 @@ return items[0];
 }
 
 function describe(load: Load<number>): string {
-if (load === "loading") {
+if (load.kind === "loading") {
 return "Loading";
-} else if (typeof load === "object" && load.tag === "failed") {
+} else if (load.kind === "failed") {
 return `Failed: ${load.message}`;
-} else if (typeof load === "object" && load.tag === "ready" && (load._0 > 99)) {
+} else if (load.kind === "ready" && (load._0 > 99)) {
 return "Many";
 } else {
 return `${load._0} items`;

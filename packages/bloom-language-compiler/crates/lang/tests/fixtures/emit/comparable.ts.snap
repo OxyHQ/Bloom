@@ -1,0 +1,24 @@
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+
+export interface Version {
+  readonly major: number;
+  readonly minor: number;
+}
+
+export function Version$$lt(a: Version, b: Version): boolean {
+return (a.major < b.major) || ((a.major === b.major) && (a.minor < b.minor));
+}
+
+export type Size = "small" | "large";
+
+export function cmp(a: Version, b: Version): boolean {
+let $t1: boolean = (((Version$$lt(a, b))) && ((!Version$$lt(b, a))));
+if ($t1) {
+const $t0 = $sorted([b, a], ($a, $b) => Version$$lt($a, $b))[0];
+$t1 = ($t0 == null || a == null ? ($t0 == null) === (a == null) : $t0.major === a.major && $t0.minor === a.minor);
+}
+return ($t1) && (((["small", "large"].indexOf("small") < ["small", "large"].indexOf("large"))));
+}
+

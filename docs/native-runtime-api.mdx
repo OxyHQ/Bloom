@@ -382,7 +382,7 @@ the FAB. The evidence is part of M1. iOS does the same on the Mac lane.
 
 A natively compiled `.bloom` screen runs inside today's React Native app as one native view.
 
-- **Marking.** `.module("FeedIsland", native: .island)` in `Package.bloom`. The island is the view
+- **Marking (experimental).** `.module("FeedIsland", native: .island)` in `Package.bloom`. It is experimental until #1067 lands and `bloom-native` ships in the compiler's platform packages: 1.9.0 has no native backend, so a build with islands asks for `BLOOM_NATIVE`. The island is the view
   named after its module (`FeedIsland`): its `Codable` props are its data, and each event prop
   (`(T) -> Void`) an intent. State lives native.
 - **The host side.** The stdlib's `Island(name, props:, onEvent:)` (`stdlib/Bloom/Island.bloom`)

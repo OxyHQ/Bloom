@@ -90,6 +90,7 @@ const CONTEXTUAL_KEYWORDS = [
   'catch',
   'class',
   'continue',
+  'didSet',
   'do',
   'effect',
   'equal',
@@ -104,6 +105,7 @@ const CONTEXTUAL_KEYWORDS = [
   'internal',
   'is',
   'module',
+  'mutating',
   'native',
   'open',
   'private',
@@ -113,6 +115,7 @@ const CONTEXTUAL_KEYWORDS = [
   'set',
   'some',
   'static',
+  'subscript',
   'switch',
   'test',
   'throw',
@@ -120,6 +123,7 @@ const CONTEXTUAL_KEYWORDS = [
   'try',
   'typealias',
   'where',
+  'willSet',
 ];
 
 export default grammar({
@@ -154,9 +158,14 @@ export default grammar({
     [$._closure_parameter, $._expression],
     // `{ }` after an expression in a member's getter: a block or a trailing closure.
     [$.block, $.closure_expression],
+    // `var x: T { get { … } }`, `var n = 0 { didSet { … } }`: accessors, or a getter (a block,
+    // or a trailing closure on the value) whose first statement calls `get` with a closure.
+    [$._name, $.accessor],
     // `case private(x)` (a case named so) or `private(set) var …`; `case init(x)` or `init(…) {`.
     [$._case_name, $.visibility_modifier],
     [$._case_name, $.init_declaration],
+    // `case subscript(x)` (a case named so) or `subscript(i: Int) -> T { … }`.
+    [$._case_name, $.subscript_declaration],
     // `{ outer: for … }` (a labelled loop in a closure) or `{ a: b }` (a record).
     [$._name, $._label_name, $.labeled_statement],
     [$._name, $.labeled_statement],
@@ -268,7 +277,7 @@ export default grammar({
         'pub',
       ),
 
-    member_modifier: (_) => choice('static', 'final'),
+    member_modifier: (_) => choice('static', 'final', 'mutating'),
 
     /** `pub default view X`: the file's default export. */
     default_modifier: (_) => 'default',
@@ -301,6 +310,7 @@ export default grammar({
         $.property_declaration,
         $.function_declaration,
         $.init_declaration,
+        $.subscript_declaration,
         alias($._destructuring_member, $.let_declaration),
         // A nested type (Swift's): `Locale.HourCycle` outside its parent.
         $.struct_declaration,
@@ -318,8 +328,29 @@ export default grammar({
           choice('let', 'var'),
           field('name', $._label_name),
           optional(seq(':', field('type', $._type))),
-          optional(choice(seq('=', field('value', $._expression)), field('getter', $.block))),
+          optional(
+            choice(
+              seq(
+                '=',
+                field('value', $._expression),
+                // `var count = 0 { didSet { … } }`: a stored property's observers.
+                optional(field('accessors', $.accessor_block)),
+              ),
+              field('accessors', $.accessor_block),
+              field('getter', $.block),
+            ),
+          ),
         ),
+      ),
+
+    /** `{ get { … } set(v) { … } }`, `{ willSet { … } didSet(old) { … } }` (Swift's accessors). */
+    accessor_block: ($) => prec.dynamic(1, seq('{', repeat1($.accessor), '}')),
+
+    accessor: ($) =>
+      seq(
+        field('kind', choice('get', 'set', 'willSet', 'didSet')),
+        optional(seq('(', field('parameter', $.identifier), ')')),
+        field('body', $.block),
       ),
 
     /** `let { a, b } = useThing()` among a type's members (a view's). */
@@ -330,6 +361,17 @@ export default grammar({
         optional(seq(':', field('type', $._type))),
         '=',
         field('value', $._expression),
+      ),
+
+    /** `subscript(row: Int, col: Int) -> Int { get { … } set { … } }` (Swift's). */
+    subscript_declaration: ($) =>
+      seq(
+        optional($.modifiers),
+        'subscript',
+        field('parameters', $.parameters),
+        '->',
+        field('type', $._type),
+        choice(field('accessors', $.accessor_block), field('getter', $.block)),
       ),
 
     init_declaration: ($) =>
@@ -445,7 +487,8 @@ export default grammar({
           optional($.modifiers),
           optional('async'),
           choice('func', 'fn'),
-          field('name', choice($._name, alias('==', $.operator))),
+          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`).
+          field('name', choice($._name, alias('==', $.operator), alias('<', $.operator))),
           optional(field('type_parameters', $.type_parameters)),
           field('parameters', $.parameters),
           optional('async'),
@@ -474,6 +517,8 @@ export default grammar({
           ':',
           optional(field('inout', 'inout')),
           field('type', $._type),
+          // `_ xs: Int...` (Swift's variadic).
+          optional(field('variadic', '...')),
           optional(seq('=', field('default', $._expression))),
         ),
       ),
@@ -493,11 +538,15 @@ export default grammar({
         seq(
           'where',
           commaSep1(
-            seq(
-              field('name', $._type_name),
-              ':',
-              field('constraint', $._type),
-              repeat(seq('&', field('constraint', $._type))),
+            choice(
+              seq(
+                field('name', $._type_name),
+                ':',
+                field('constraint', $._type),
+                repeat(seq('&', field('constraint', $._type))),
+              ),
+              // Swift's same-type requirement: `where Element == String`, `U == T`.
+              seq(field('name', $._type_name), '==', field('type', $._type)),
             ),
           ),
         ),
@@ -637,15 +686,33 @@ export default grammar({
 
     defer_statement: ($) => seq('defer', field('body', $.block)),
 
+    /** `while c`, `while let x = next()`, and a condition list: `while let x = next(), x > 0`. */
     while_statement: ($) =>
-      seq('while', field('condition', $._head_expression), field('body', $.block)),
+      seq(
+        'while',
+        commaSep1(
+          field(
+            'condition',
+            choice(
+              $._head_expression,
+              alias($._head_optional_binding, $.optional_binding),
+              $.case_condition,
+            ),
+          ),
+        ),
+        field('body', $.block),
+      ),
 
     for_statement: ($) =>
       seq(
         'for',
+        // `for case let .item(x) in items`: an element that does not match is skipped.
+        optional('case'),
         field('pattern', $._pattern),
         'in',
         field('value', $._head_expression),
+        // `for x in xs where x > 0`.
+        optional(seq('where', field('filter', $._head_expression))),
         field('body', $.block),
       ),
 
@@ -653,7 +720,8 @@ export default grammar({
     guard_statement: ($) =>
       seq(
         'guard',
-        field('condition', choice($._expression, $.optional_binding)),
+        // Swift's condition list: `guard let a = x, let b = a.y, b > 0 else { … }`.
+        commaSep1(field('condition', choice($._expression, $.optional_binding, $.case_condition))),
         'else',
         field('body', $.block),
       ),
@@ -807,9 +875,16 @@ export default grammar({
       prec.right(
         seq(
           'if',
-          field(
-            'condition',
-            choice($._head_expression, alias($._head_optional_binding, $.optional_binding)),
+          // Swift's condition list: `if let a = x, let b = a.y, b > 0 { … }`.
+          commaSep1(
+            field(
+              'condition',
+              choice(
+                $._head_expression,
+                alias($._head_optional_binding, $.optional_binding),
+                $.case_condition,
+              ),
+            ),
           ),
           field('consequence', $.block),
           optional(seq('else', field('alternative', choice($.if_expression, $.block)))),
@@ -822,6 +897,10 @@ export default grammar({
         seq('let', field('pattern', $._pattern), '=', field('value', $._expression)),
         seq('let', field('pattern', $.identifier)),
       ),
+
+    /** `case .ready(let x) = load` (Swift's): a pattern the value matches. */
+    case_condition: ($) =>
+      seq('case', field('pattern', $._pattern), '=', field('value', $._head_expression)),
 
     _head_optional_binding: ($) =>
       choice(
@@ -938,13 +1017,20 @@ export default grammar({
     /** `Named & Counted`: a value of a type conforming to both. */
     composition_type: ($) => prec.left(-1, seq($._type, '&', $._type)),
 
-    /** `Post`, `Result<T, E>`, a nested type's path `Locale.HourCycle`. */
+    /** `Post`, `Result<T, E>`, a nested type's path `Locale.HourCycle`, and one nested in a
+     * generic type with its owner's arguments, `Paged<Int>.Page`. */
     user_type: ($) =>
       prec.right(
         seq(
           field('name', $._type_name),
-          repeat(seq(token.immediate('.'), field('name', $._type_name))),
           optional(field('arguments', $.type_arguments)),
+          repeat(
+            seq(
+              token.immediate('.'),
+              field('name', $._type_name),
+              optional(field('arguments', $.type_arguments)),
+            ),
+          ),
         ),
       ),
 
@@ -1227,7 +1313,8 @@ function expressionFamily(head) {
           field('target', expr($)),
           '[',
           optional(seq(field('label', alias('keyPath', $.identifier)), ':')),
-          field('index', $._expression),
+          // `grid[r, c]`: a subscript's arguments.
+          commaSep1(field('index', $._expression)),
           ']',
         ),
       ),

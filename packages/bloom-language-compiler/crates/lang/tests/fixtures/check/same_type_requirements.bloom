@@ -1,0 +1,4 @@
+// A same-type requirement is a function's or an extension's (B0106).
+public struct Box<T> where T == Int {
+  public let value: T
+}

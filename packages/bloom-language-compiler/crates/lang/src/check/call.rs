@@ -57,6 +57,7 @@ impl Checker<'_> {
                 throws: false,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }));
             let ty = self.expr(&call.callee, Some(&fn_ty));
             return self.value_call(expr, call, &ty);
@@ -213,6 +214,15 @@ impl Checker<'_> {
                     "all" | "race" => return self.all_or_race(expr, call, name == "all"),
                     "Map" | "Set" => return self.collection(expr, call, name == "Map", None, expected),
                     "min" | "max" | "abs" | "round" | "floor" | "ceil" => return self.math(expr, call, name),
+                    // `String(42)`, `String(ch)`: the value as text, as `"\(x)"` writes it.
+                    "String"
+                        if matches!(call.args.as_slice(), [arg] if arg.label.is_none() && !arg.spread)
+                            && call.trailing.is_none() =>
+                    {
+                        self.expr(&call.args[0].value, None);
+                        self.out.calls.insert(expr.id, CallRes::Describe);
+                        return Ty::Str;
+                    }
                     "Int" | "Float" | "Double" => {
                         let int = name == "Int";
                         // `Int(3.7)` / `Double(n)`: a number converted (Swift's), never `none`.
@@ -474,7 +484,7 @@ impl Checker<'_> {
             }
             ExprKind::TypeApply { name, args } if matches!(name.name.as_str(), "Map" | "Set") => {
                 let ty = self.resolve_type(&TypeExpr {
-                    kind: TypeKind::Named { name: name.clone(), args: args.clone() },
+                    kind: TypeKind::Named { name: name.clone(), args: args.clone(), split: Vec::new() },
                     span: call.callee.span,
                 });
                 self.collection(expr, call, name.name == "Map", Some(ty), expected)
@@ -823,7 +833,13 @@ impl Checker<'_> {
 
     /// `x.m(…)` with `m` an extension method of `x`'s type (`crate::extensions`), unless the
     /// type has a field, a built-in method or a modifier of that name.
-    fn extension_call(&mut self, expr: &Expr, call: &Call, recv: &Ty, member: &Ident) -> Option<Ty> {
+    pub(super) fn extension_call(
+        &mut self,
+        expr: &Expr,
+        call: &Call,
+        recv: &Ty,
+        member: &Ident,
+    ) -> Option<Ty> {
         let shadowed = match recv {
             Ty::Adt(def, _) => self.out.defs[*def].fields().iter().any(|f| f.name == member.name),
             Ty::View(_) | Ty::Foreign(_) | Ty::Unknown => true,
@@ -862,6 +878,37 @@ impl Checker<'_> {
         self.used(&func, member.span);
         if !self.unify(&first.ty, recv) {
             self.mismatch(member.span, recv, &first.ty);
+        }
+        // A `mutating func` (its `self` is `inout`): the receiver is a `var`'s place, written back.
+        if first.inout
+            && let ExprKind::Field(object, _) | ExprKind::OptField(object, _) = &call.callee.kind
+        {
+            let target = AssignStmt {
+                target: (**object).clone(),
+                op: AssignOp::Set,
+                value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                span: call.callee.span,
+            };
+            self.mutating_receiver = Some(true);
+            self.assign(&target);
+            self.mutating_receiver = None;
+            match self.out.assigns.remove(&call.callee.span) {
+                Some(res) => {
+                    self.out.mutating_receivers.insert(expr.id, res);
+                }
+                None => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0403",
+                            object.span,
+                            format!("`{}` is `mutating`: it changes a `var`, and this is none", member.name),
+                        )
+                        .label("not a `var`'s place")
+                        .help("copy it into a `var` first: `var next = …`, then `next.m(…)`")
+                        .spec("44-structs"),
+                    );
+                }
+            }
         }
         self.throwing_call(expr.span, &f);
         self.witnesses_of(expr, member.span, &f);
@@ -1243,7 +1290,7 @@ impl Checker<'_> {
         shown
     }
 
-    fn overload_locals(&self, base: &str) -> Vec<LocalId> {
+    pub(super) fn overload_locals(&self, base: &str) -> Vec<LocalId> {
         let mut names: Vec<&String> = self
             .scopes
             .iter()
@@ -2429,6 +2476,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }));
         let labels: Vec<Option<&str>> =
             call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
@@ -2679,6 +2727,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }));
         self.closure(row, Some(&expected), false);
         self.out.row_closures.insert(row.span, enumerated);
@@ -2744,6 +2793,7 @@ impl Checker<'_> {
             throws: false,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         })))
     }
 
@@ -2801,6 +2851,7 @@ impl Checker<'_> {
                         throws: false,
                         bounds: Vec::new(),
                         shapes: Vec::new(),
+                        ret_null: false,
                     })),
                     "value" => Ty::Unknown,
                     set => Ty::Strings(ui::str_set(set)),
@@ -2864,7 +2915,13 @@ impl Checker<'_> {
         self.builder(&closure.body);
         self.out.closures.insert(
             closure.span,
-            ClosureInfo { params: Vec::new(), is_async: false, ret: Ty::View(None), builder: true },
+            ClosureInfo {
+                params: Vec::new(),
+                is_async: false,
+                ret: Ty::View(None),
+                builder: true,
+                null_ret: false,
+            },
         );
     }
 
@@ -2992,6 +3049,7 @@ impl Checker<'_> {
                                 is_async: false,
                                 ret: Ty::View(None),
                                 builder: true,
+                                null_ret: false,
                             },
                         );
                     } else {
@@ -3613,6 +3671,7 @@ impl Checker<'_> {
                         throws: false,
                         bounds: Vec::new(),
                         shapes: Vec::new(),
+                        ret_null: false,
                     }))),
                     false,
                 );
@@ -3709,6 +3768,7 @@ impl Checker<'_> {
                     throws: false,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }));
                 self.closure(trailing, Some(&handler), false);
             }
@@ -3834,10 +3894,17 @@ impl Checker<'_> {
                 Ty::List(item) => self.resolve(&item),
                 _ => Ty::Unknown,
             };
-            if !matches!(
-                element,
-                Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date | Ty::Unknown | Ty::Var(_)
-            ) {
+            // A `Comparable` type's values: in its order.
+            let ordered = self.ordering(&element);
+            if let Some(order) = &ordered {
+                self.out.orderings.insert(expr.id, order.clone());
+            }
+            if ordered.is_none()
+                && !matches!(
+                    element,
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date | Ty::Unknown | Ty::Var(_)
+                )
+            {
                 let shown = self.show(&element);
                 self.report(
                     Diagnostic::error(
@@ -3939,6 +4006,7 @@ impl Checker<'_> {
                 throws: false,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }))
         };
         let (recv_kind, canonical, params, ret): (Recv, &'static str, Vec<Ty>, Ty) = match recv {
@@ -4096,6 +4164,7 @@ impl Checker<'_> {
                 throws: true,
                 bounds: Vec::new(),
                 shapes: Vec::new(),
+                ret_null: false,
             }))
         };
         let opt = |t: Ty| Ty::Option(Box::new(t));

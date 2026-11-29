@@ -854,6 +854,14 @@ fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
             }
             TypeMemberKind::Let(l) => walk_let(l, f),
             TypeMemberKind::Type(item) => walk_item(item, f),
+            TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                params.iter().for_each(|p| walk_type(&p.ty, f));
+                walk_type(ret, f);
+                walk_block(body, f);
+                if let Some(setter) = setter {
+                    walk_block(&setter.body, f);
+                }
+            }
         }
     }
 }
@@ -909,7 +917,16 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
         }
         StmtKind::Defer(b) => walk_block(b, f),
         StmtKind::While(w) => {
-            walk_expr(&w.cond, f);
+            for clause in w.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
+                }
+            }
             walk_block(&w.body, f);
         }
         StmtKind::For(fs) => {
@@ -918,11 +935,14 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             walk_block(&fs.body, f);
         }
         StmtKind::Guard(g) => {
-            match &g.cond {
-                Cond::Expr(e) => walk_expr(e, f),
-                Cond::Let(p, e) => {
-                    walk_pattern(p, f);
-                    walk_expr(e, f);
+            for clause in g.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
                 }
             }
             walk_block(&g.otherwise, f);
@@ -1052,11 +1072,14 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
 }
 
 fn walk_if<'a>(i: &'a IfExpr, f: &mut dyn FnMut(Node<'a>)) {
-    match &i.cond {
-        Cond::Expr(e) => walk_expr(e, f),
-        Cond::Let(p, e) => {
-            walk_pattern(p, f);
-            walk_expr(e, f);
+    for clause in i.cond.clauses() {
+        match clause {
+            Cond::Expr(e) => walk_expr(e, f),
+            Cond::Let(p, e) | Cond::Case(p, e) => {
+                walk_pattern(p, f);
+                walk_expr(e, f);
+            }
+            Cond::List(_) => {}
         }
     }
     walk_block(&i.then, f);

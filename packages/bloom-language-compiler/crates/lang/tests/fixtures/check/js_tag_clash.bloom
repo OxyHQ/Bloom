@@ -1,0 +1,11 @@
+// A payload label equal to the enum's TS tag field (`kind`, or its `@jsTag`) is B0217.
+public enum Clash {
+  case item(kind: String)
+  case nothing
+}
+
+@jsTag("variant")
+public enum Typed {
+  case shape(variant: String)
+  case other(kind: String)
+}

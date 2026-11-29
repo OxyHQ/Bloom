@@ -1,0 +1,22 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+function $eq0(a: number, b: number): boolean {
+  return a === b;
+}
+
+export function Array$shout(self: readonly string[]): string {
+return self.join("!");
+}
+
+export function Array$countOf<Element>(self: readonly Element[], x: Element, $w_Element_Equatable: (a: Element, b: Element) => boolean): number {
+return self.filter(($0: Element) => $w_Element_Equatable($0, x)).length;
+}
+
+export function pair<T>(a: T, b: T): readonly T[] {
+return [a, b];
+}
+
+export function use(): number {
+const words = ["a", "b"];
+return ($characterCount(Array$shout(words)) + Array$countOf([1, 2, 1], 1, $eq0)) + pair(1, 2).length;
+}
+

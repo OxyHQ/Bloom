@@ -403,8 +403,11 @@ impl Lowering<'_> {
     }
 
     fn if_expr(&mut self, i: &mut IfExpr) {
-        match &mut i.cond {
-            Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+        for clause in i.cond.clauses_mut() {
+            match clause {
+                Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
+                Cond::List(_) => {}
+            }
         }
         self.block(&mut i.then);
         match i.otherwise.as_deref_mut() {
@@ -429,7 +432,7 @@ impl Lowering<'_> {
                 StmtKind::Break(_) | StmtKind::Continue(_) => {}
                 StmtKind::Defer(b) => self.block(b),
                 StmtKind::While(w) => {
-                    self.expr(&mut w.cond);
+                    w.cond.exprs_mut().for_each(|e| self.expr(e));
                     self.block(&mut w.body);
                 }
                 StmtKind::For(f) => {
@@ -437,8 +440,11 @@ impl Lowering<'_> {
                     self.block(&mut f.body);
                 }
                 StmtKind::Guard(g) => {
-                    match &mut g.cond {
-                        Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                    for clause in g.cond.clauses_mut() {
+                        match clause {
+                            Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
+                            Cond::List(_) => {}
+                        }
                     }
                     self.block(&mut g.otherwise);
                 }

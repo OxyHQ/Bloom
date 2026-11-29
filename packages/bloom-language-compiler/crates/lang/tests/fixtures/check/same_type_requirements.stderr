@@ -1,0 +1,8 @@
+error[B0106]: a same-type requirement is a function's or an extension's
+ --> check/same_type_requirements.bloom:2:28
+  |
+2 | public struct Box<T> where T == Int {
+  |                            ^^^^^^^^ `==` here would fix the type's own parameter
+  |
+help: write the type with that argument, or put the requirement on an `extension` of it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics

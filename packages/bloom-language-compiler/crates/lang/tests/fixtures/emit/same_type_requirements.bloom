@@ -1,0 +1,16 @@
+// Swift's same-type requirements: `extension Array where Element == String` gives `[String]` its
+// members (`Element` is `String` in them), and `where U == T` makes `U` the function's `T`.
+extension Array where Element == String {
+  public func shout() -> String { self.joined(separator: "!") }
+}
+
+extension Array where Element: Equatable {
+  public func countOf(_ x: Element) -> Int { self.filter { $0 == x }.count }
+}
+
+public func pair<T, U>(_ a: T, _ b: U) -> [T] where U == T { [a, b] }
+
+public func use() -> Int {
+  let words = ["a", "b"]
+  return words.shout().count + [1, 2, 1].countOf(1) + pair(1, 2).count
+}

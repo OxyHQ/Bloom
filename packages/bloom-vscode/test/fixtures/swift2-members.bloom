@@ -81,3 +81,29 @@ func packed(_ a: Int, _ b: Int) -> Int {
 //                       ^^ keyword.operator.bitwise.bloom
   return ~argb
 }
+
+/// Property observers (Swift's): `willSet` sees the new value, `didSet` the old one.
+public struct Gauge {
+  public var changes: Int = 0
+  public var level: Int = 0 {
+    willSet {
+//  ^^^^^^^ keyword.other.accessor.bloom
+      changes += newValue
+    }
+    didSet(old) {
+//  ^^^^^^ keyword.other.accessor.bloom
+      changes += old
+    }
+  }
+}
+
+/// A subscript (Swift's): `grid[r, c]` reads it, `grid[r, c] = v` writes it.
+public struct Grid {
+  public var cells: [Int]
+
+  public subscript(row: Int, col: Int) -> Int {
+//       ^^^^^^^^^ storage.type.bloom
+    get { cells[row * 2 + col] }
+    set { cells[row * 2 + col] = newValue }
+  }
+}

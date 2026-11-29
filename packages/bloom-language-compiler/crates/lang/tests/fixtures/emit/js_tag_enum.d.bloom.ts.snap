@@ -1,0 +1,6 @@
+export interface P {
+  readonly id: string;
+}
+export type Rows = { readonly type: "lane"; readonly post: P } | { readonly type: "sources"; readonly sources: readonly string[] } | { readonly type: "empty" };
+export declare function size(rows: Rows): number;
+export declare function make(): readonly Rows[];

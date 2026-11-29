@@ -1,0 +1,2 @@
+// `$0.0` is a closure argument's tuple index, as `t.0.1` is two: never `$` and the float `0.0`.
+public func sums(_ pairs: [(Int, Int)]) -> [Int] { pairs.map { $0.0 + $0.1 } }

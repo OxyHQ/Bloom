@@ -1,0 +1,8 @@
+error[B0106]: a view's `for` takes each element
+  --> check/builder_for_case.bloom:12:20
+   |
+12 |       for case let .row(title) in items {
+   |                    ^^^^^^^^^^^ `for case` and `where` are a statement's, not a builder's yet
+   |
+help: filter the list first: `ForEach(items.filter { … })`, or `if case` inside
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#71-a-view

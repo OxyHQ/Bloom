@@ -3,7 +3,7 @@ export interface Point {
   readonly y: number;
 }
 export type Tab = "home" | "search";
-export type Shape = "dot" | { readonly tag: "box"; readonly _0: number };
+export type Shape = { readonly kind: "dot" } | { readonly kind: "box"; readonly _0: number };
 export declare function counts(words: readonly number[]): ReadonlyMap<number, number>;
 export declare function grid(): ReadonlyMap<Point, string>;
 export declare function tabs(): ReadonlyMap<Tab, number>;

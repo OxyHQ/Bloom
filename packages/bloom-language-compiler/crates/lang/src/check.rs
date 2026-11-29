@@ -20,6 +20,7 @@ use crate::ts;
 use crate::types::*;
 use crate::ui;
 
+pub(crate) use call::method_names;
 pub use exhaust::Pat;
 pub use members::{Bound, Conformance, Read, WitnessArg, Witnessed, witness_param};
 
@@ -117,6 +118,8 @@ pub enum CallRes {
     },
     /// `Int(x)` / `Double(n)` of a number (Swift's): `Int` truncates toward zero, `Double` is the
     /// number itself.
+    /// `String(x)` (Swift's `String(describing:)` of a value): as `"\(x)"` writes it.
+    Describe,
     Convert {
         int: bool,
     },
@@ -281,6 +284,27 @@ pub enum AwaitRes {
     Ts,
 }
 
+/// How a `Comparable` type's values are ordered (`CheckResult::orderings`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ordering {
+    /// Its `static func <`, `T$$lt(a, b)`: `>`, `<=` and `>=` are read through it, as Swift's are.
+    Lt(Rc<str>),
+    /// An enum of plain cases declared `Comparable`: the order its cases are declared in.
+    Cases(DefId),
+}
+
+/// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
+/// object (`Ty::Map`), and the `Map` a generic `[K: V]` holds (`Ty::Dict` with `K` a `String`).
+/// Both are Swift's one `Dictionary<String, V>`, a value, so the crossing copies. Natively there
+/// is one representation and nothing to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DictBridge {
+    /// An object given for a generic `[K: V]`: `new Map(Object.entries(x))`.
+    ToDict { optional: bool },
+    /// A generic `[K: V]` with `K` a `String` given for a `[String: V]`: `Object.fromEntries(x)`.
+    ToRecord { optional: bool },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TryRes {
     Result,
@@ -296,6 +320,8 @@ pub struct ClosureInfo {
     pub ret: Ty,
     /// A builder: each line is a child.
     pub builder: bool,
+    /// Given for a TS callback typed `=> T | null` (`FnTy.ret_null`): it returns `none` as `null`.
+    pub null_ret: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -368,12 +394,25 @@ pub struct CheckResult {
     /// fn's span).
     pub fn_rets: HashMap<Span, Ty>,
     pub awaits: HashMap<ExprId, AwaitRes>,
+    /// A Bloom async call under an `await` that covers more than it (Swift's `await a() + b()`):
+    /// awaited where it is.
+    pub implicit_awaits: HashSet<ExprId>,
+    /// An `await` that covers such calls (its own operand is no promise): its operand as it is.
+    pub covering_awaits: HashSet<ExprId>,
     /// `await (a, b)` of `async let`s: every one awaited together (`Promise.all`).
     pub await_all: HashSet<ExprId>,
     /// The `async let` locals (each holds its call's promise).
     pub async_lets: HashSet<LocalId>,
     pub tries: HashMap<ExprId, TryRes>,
     pub closures: HashMap<Span, ClosureInfo>,
+    /// A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map` (`DictBridge`).
+    pub dict_bridges: HashMap<ExprId, DictBridge>,
+    /// `a < b` (`<=`, `>`, `>=`) of a `Comparable` type, and `xs.sorted()`/`min()`/`max()` of
+    /// its values: how they are ordered.
+    pub orderings: HashMap<ExprId, Ordering>,
+    /// `c.bump(by: 2)` of a `mutating func`: the receiver's place, written back with the copy the
+    /// member gives (its `inout self`), as an `&arg`'s is.
+    pub mutating_receivers: HashMap<ExprId, AssignRes>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -558,6 +597,10 @@ enum Breakable {
 /// where it is, and the constrained type parameters in scope there.
 type PendingWitnesses = (ExprId, Vec<(Ty, Rc<str>)>, Span, Vec<(String, Bound)>);
 
+/// A constrained type's argument waiting for its check (`Checker::type_bound`): it, the
+/// protocol, where, and the bounds in scope there.
+type PendingTypeBound = (Ty, String, Span, Vec<(String, Bound)>);
+
 /// A shape-bounded type argument waiting for its check: it, its shape, where, and the shapes
 /// in scope there.
 type PendingShape = (Ty, Ty, Span, Vec<(String, Ty)>);
@@ -738,6 +781,16 @@ pub struct Checker<'o> {
     /// Generic calls whose witnesses are found once their type arguments are known: the
     /// call, its type arguments, its constraints, where, and the bounds in scope there.
     pending_witnesses: Vec<PendingWitnesses>,
+    /// The enums declared `Comparable` (`enum Size: Comparable`).
+    comparable: HashSet<DefId>,
+    /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
+    covering: u32,
+    /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
+    /// index and protocol, by its def. A type naming it with arguments is checked against them.
+    type_bounds: HashMap<DefId, Vec<(usize, String)>>,
+    /// Each type argument waiting for that check (when every conformance is known): it, the
+    /// protocol, where, and the bounds in scope there.
+    pending_type_bounds: Vec<PendingTypeBound>,
     /// When analysing for an editor: each checked expression's expected type.
     pub expected: Option<Vec<(Span, Ty)>>,
     /// Whether every typed span is kept (for hover and analysis; a compile does not read them).
@@ -859,6 +912,10 @@ impl<'o> Checker<'o> {
             env_values: HashMap::default(),
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
+            comparable: HashSet::default(),
+            covering: 0,
+            type_bounds: HashMap::default(),
+            pending_type_bounds: Vec::new(),
             expected: None,
             spans: true,
         }
@@ -1135,6 +1192,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            js_tag: None,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name, def);
@@ -1155,6 +1213,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            js_tag: None,
         });
         let def = self.out.defs.len() - 1;
         self.records.insert(name.to_string(), def);
@@ -1614,6 +1673,7 @@ impl<'o> Checker<'o> {
                     throws: *throws,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }))
             }
             TypeKind::Optional(inner) => {
@@ -1629,7 +1689,7 @@ impl<'o> Checker<'o> {
                 }
                 Ty::Option(Box::new(inner_ty))
             }
-            TypeKind::Named { name, args } => self.named_type(name, args, te.span),
+            TypeKind::Named { name, args, .. } => self.named_type(name, args, te.span),
         }
     }
 
@@ -1657,6 +1717,22 @@ impl<'o> Checker<'o> {
             && let [TypeExpr { kind: TypeKind::Strings(texts), .. }] = args
             && let [text] = texts.as_slice()
         {
+            // A discriminated union written out (`{ kind: 'a'; … } | { kind: 'b'; … }`): the TS
+            // type it is, as a `.ts` file's would be (its fields typed, a `switch` on its tag).
+            if let Some(file) = ts::foreign_literal(text) {
+                let mut mapper = ts::Mapper {
+                    defs: &mut self.out.defs,
+                    options: self.options,
+                    named: &mut self.ts_named,
+                    reads: &mut self.out.dependencies,
+                    module: None,
+                    from: Some(&self.path),
+                };
+                let path = format!("({text})");
+                if let Some(ty) = mapper.export(&file, ts::FOREIGN_LITERAL, &path, 0).and_then(|m| m.ty) {
+                    return ty;
+                }
+            }
             return Ty::Foreign(text.as_str().into());
         }
         // `any P`: a value of some type conforming to `P`, with its witness.
@@ -1807,7 +1883,17 @@ impl<'o> Checker<'o> {
                     if !arity(self, want) {
                         return Ty::Unknown;
                     }
-                    let args = args.iter().map(|a| self.resolve_type(a)).collect();
+                    let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                    // `Cache<Key, Int>`: each argument meets its parameter's constraint, checked
+                    // once every conformance is known.
+                    if let Some(bounds) = self.type_bounds.get(&def).cloned() {
+                        for (index, protocol) in bounds {
+                            if let Some(arg) = args.get(index) {
+                                let scope = self.bounds_in_scope.clone();
+                                self.pending_type_bounds.push((arg.clone(), protocol, span, scope));
+                            }
+                        }
+                    }
                     Ty::Adt(def, args)
                 }
                 TypeName::Alias(ty, want) => {
@@ -1918,6 +2004,30 @@ impl<'o> Checker<'o> {
                 self.out.defs[def].hashable = true;
             }
         }
+        // `enum Size: Comparable` (Swift's synthesis for an enum of plain cases: case order).
+        for item in &file.items {
+            let (name, conformances) = match &item.kind {
+                ItemKind::Enum(e) => (&e.name, &e.conformances),
+                ItemKind::Extension(x) => (&x.name, &x.body.conformances),
+                _ => continue,
+            };
+            let comparable = conformances
+                .iter()
+                .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Comparable"));
+            if comparable && let Some(TypeName::Def(def)) = self.type_names.get(&name.name).cloned() {
+                self.comparable.insert(def);
+            }
+        }
+    }
+
+    /// How values of `ty` are ordered, Swift's `Comparable`: its `static func <` (`T$$lt`), or an
+    /// enum of plain cases declared `Comparable`, by case order.
+    pub(super) fn ordering(&self, ty: &Ty) -> Option<Ordering> {
+        let Ty::Adt(def, _) = self.resolve(ty) else { return None };
+        if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
+            return Some(Ordering::Lt(func));
+        }
+        (self.comparable.contains(&def) && self.out.defs[def].is_fieldless()).then_some(Ordering::Cases(def))
     }
 
     // ---- the module -----------------------------------------------------
@@ -1965,6 +2075,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -2102,6 +2213,11 @@ impl<'o> Checker<'o> {
             }
         }
         self.observed();
+        for (ty, protocol, span, scope) in std::mem::take(&mut self.pending_type_bounds) {
+            let outer = std::mem::replace(&mut self.bounds_in_scope, scope);
+            self.type_bound(&ty, &protocol, span);
+            self.bounds_in_scope = outer;
+        }
         for (id, bounds, span, scope) in std::mem::take(&mut self.pending_witnesses) {
             let outer = std::mem::replace(&mut self.bounds_in_scope, scope);
             let witnesses = bounds
@@ -2207,6 +2323,7 @@ impl<'o> Checker<'o> {
 
     fn struct_fields(&mut self, s: &StructDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { return };
+        self.record_type_bounds(def, &s.generics, &s.constraints);
         self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
         // Its `let`s, as written Swift's way (2.0); a 0.x struct's fields are `var`s.
@@ -2249,8 +2366,31 @@ impl<'o> Checker<'o> {
         self.generics.clear();
     }
 
+    /// A constrained type's parameters (`struct Cache<K: Hashable, V>`), for `type_bound`.
+    pub(super) fn record_type_bounds(
+        &mut self,
+        def: DefId,
+        generics: &[Ident],
+        constraints: &[(Ident, TypeExpr)],
+    ) {
+        // A constraint names one of the type's own parameters (B0202), as a function's does.
+        self.bounds(generics, constraints);
+        let bounds: Vec<(usize, String)> = constraints
+            .iter()
+            .filter_map(|(param, protocol)| {
+                let index = generics.iter().position(|g| g.name == param.name)?;
+                let TypeKind::Named { name, .. } = &protocol.kind else { return None };
+                Some((index, name.name.clone()))
+            })
+            .collect();
+        if !bounds.is_empty() {
+            self.type_bounds.insert(def, bounds);
+        }
+    }
+
     fn enum_variants(&mut self, e: &EnumDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
+        self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
         let mut variants: Vec<VariantDef> = Vec::new();
         for variant in &e.variants {
@@ -2264,8 +2404,48 @@ impl<'o> Checker<'o> {
                 .collect();
             variants.push(VariantDef { name: variant.name.name.clone(), payload });
         }
+        // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
+        // label may be the tag's field.
+        if e.variants.iter().any(|v| !v.payload.is_empty()) {
+            let tag = self.out.defs[def].js_tag.clone().unwrap_or_else(|| "kind".into());
+            for payload in e.variants.iter().flat_map(|v| &v.payload) {
+                if let Some(name) = payload.name.as_ref().filter(|n| *n.name == *tag) {
+                    self.report(
+                        Diagnostic::error(
+                            "B0217",
+                            name.span,
+                            format!("`{tag}` is this enum's tag in TS, and a payload's label here"),
+                        )
+                        .label("the TS union's tag field")
+                        .help(format!("rename the label, or tag the enum by another field: `@jsTag(\"type\") enum {} {{ … }}`", e.name.name))
+                        .spec("45-enums-option-and-result"),
+                    );
+                }
+            }
+        }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// `where Element == String` (Swift's same-type requirement): in the function, each name is
+    /// that type. What the names stood for before, for `unfix`.
+    fn same_types(&mut self, f: &FnDecl) -> Vec<(String, Option<TypeName>)> {
+        let mut saved = Vec::new();
+        for (name, ty) in &f.same_types {
+            let ty = self.resolve_type(ty);
+            let before = self.type_names.insert(name.name.clone(), TypeName::Ty(ty));
+            saved.push((name.name.clone(), before));
+        }
+        saved
+    }
+
+    fn unfix(&mut self, saved: Vec<(String, Option<TypeName>)>) {
+        for (name, before) in saved.into_iter().rev() {
+            match before {
+                Some(before) => self.type_names.insert(name, before),
+                None => self.type_names.remove(&name),
+            };
+        }
     }
 
     fn fn_signature(&mut self, f: &FnDecl) -> Ty {
@@ -2274,6 +2454,7 @@ impl<'o> Checker<'o> {
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
         }
+        let fixed = self.same_types(f);
         let params = f
             .params
             .iter()
@@ -2330,6 +2511,7 @@ impl<'o> Checker<'o> {
         if !shaped.is_empty() {
             self.out.shapes.insert(f.span, shaped);
         }
+        self.unfix(fixed);
         self.generics = outer_generics;
         Ty::Fn(Rc::new(FnTy {
             params,
@@ -2341,6 +2523,7 @@ impl<'o> Checker<'o> {
             throws: f.throws.is_some(),
             bounds,
             shapes,
+            ret_null: false,
         }))
     }
 
@@ -2536,6 +2719,7 @@ impl<'o> Checker<'o> {
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
         }
+        let fixed = self.same_types(f);
         let raises = match f.throws.as_ref().map(|t| t.ty.as_ref()) {
             Some(Some(ty)) => Some(self.resolve_type(ty)),
             Some(None) => Some(Ty::Unknown),
@@ -2642,6 +2826,7 @@ impl<'o> Checker<'o> {
         self.shapes_in_scope = outer_shapes;
         self.in_init = outer_init;
         self.member_fn = outer_member;
+        self.unfix(fixed);
         self.generics = outer_generics;
         let _ = member;
         signature
@@ -2808,6 +2993,7 @@ impl<'o> Checker<'o> {
             throws: false,
             bounds,
             shapes,
+            ret_null: false,
         }))
     }
 
@@ -3054,6 +3240,7 @@ impl<'o> Checker<'o> {
                     throws: false,
                     bounds: Vec::new(),
                     shapes: Vec::new(),
+                    ret_null: false,
                 }));
                 self.block(&v.body, Some(&Ty::Map(Box::new(action))));
             }
@@ -3506,6 +3693,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
@@ -3856,16 +4044,29 @@ impl<'o> Checker<'o> {
                 }
             }
             StmtKind::While(w) => {
-                self.expr(&w.cond, Some(&Ty::Bool));
+                // `while let x = next()`: what it binds is the loop's.
+                self.push();
+                self.cond(&w.cond);
                 self.breakables
                     .push((self.frames.len(), Breakable::Loop(w.label.as_ref().map(|l| l.name.clone()))));
                 self.block(&w.body, Some(&Ty::Unit));
                 self.breakables.pop();
+                self.pop();
             }
             StmtKind::For(f) => {
                 let elem = self.iterable(&f.iter);
                 self.push();
-                self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
+                if f.case {
+                    // `for case let .item(x) in items`: an element that does not match is skipped.
+                    let mut locals = Vec::new();
+                    self.bind(&f.pattern, &elem, &LocalKind::Let, &mut locals);
+                } else {
+                    self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
+                }
+                // `for x in xs where cond`: an element is skipped unless `cond` holds.
+                if let Some(filter) = &f.filter {
+                    self.expr(filter, Some(&Ty::Bool));
+                }
                 self.breakables
                     .push((self.frames.len(), Breakable::Loop(f.label.as_ref().map(|l| l.name.clone()))));
                 self.stmts(&f.body.stmts, Some(&Ty::Unit), f.body.span);
@@ -3987,6 +4188,8 @@ impl<'o> Checker<'o> {
         let ty = self.expr(expr, None);
         match self.resolve(&ty) {
             Ty::List(elem) => *elem,
+            // `for ch in s` (Swift's): its characters, each a `Character` (grapheme cluster).
+            Ty::Str | Ty::Strings(_) => Ty::Str,
             Ty::Map(value) => Ty::Tuple(vec![Ty::Str, *value]),
             Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::Tuple(vec![*key, *value]),
             Ty::Set(elem) => *elem,
@@ -4342,7 +4545,7 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
-        if self.assign_setter(a) {
+        if self.assign_setter(a) || self.assign_subscript(a) {
             return;
         }
         if self.assign_key_path(a) {
@@ -4530,11 +4733,18 @@ impl<'o> Checker<'o> {
             );
             return ty;
         }
-        // Swift's `inout` is invariant: the place holds exactly the parameter's type.
+        // Swift's `inout` is invariant: the place holds exactly the parameter's type. A
+        // `[String: V]` place given for a generic `[K: V]` is passed as a `Map` and written back
+        // as an object (`DictBridge`).
         if let Some(want) = expected
             && !self.unify(&ty, want)
         {
-            self.mismatch(place.span, &ty, want);
+            match self.dict_bridge(&ty, want) {
+                Some(bridge @ DictBridge::ToDict { optional: false }) => {
+                    self.out.dict_bridges.insert(expr.id, bridge);
+                }
+                _ => self.mismatch(place.span, &ty, want),
+            }
         }
         let target = AssignStmt {
             target: place.clone(),
@@ -4606,6 +4816,14 @@ impl<'o> Checker<'o> {
             StmtKind::Let(_) => self.stmt(stmt),
             StmtKind::Expr(expr) => self.child(expr),
             StmtKind::For(f) => {
+                if f.case || f.filter.is_some() {
+                    self.report(
+                        Diagnostic::error("B0106", f.pattern.span, "a view's `for` takes each element")
+                            .label("`for case` and `where` are a statement's, not a builder's yet")
+                            .help("filter the list first: `ForEach(items.filter { … })`, or `if case` inside")
+                            .spec("71-a-view"),
+                    );
+                }
                 let elem = self.iterable(&f.iter);
                 self.push();
                 self.bind_irrefutable(&f.pattern, &elem, LocalKind::Let);
@@ -5319,6 +5537,8 @@ impl<'o> Checker<'o> {
 
     fn cond(&mut self, cond: &Cond) {
         match cond {
+            // Each clause in turn: its bindings and narrowing hold for the ones after it.
+            Cond::List(clauses) => clauses.iter().for_each(|c| self.cond(c)),
             Cond::Expr(expr) => {
                 self.expr(expr, Some(&Ty::Bool));
                 // `if x is T { … }`: `x` is a `T` in the block.
@@ -5365,6 +5585,13 @@ impl<'o> Checker<'o> {
                 let mut locals = Vec::new();
                 self.bind(pattern, &bound, &LocalKind::Let, &mut locals);
                 // The value it unwraps, for the emitter.
+                self.out.pattern_tys.insert(value.span, ty);
+            }
+            // `case .ready(let x) = load`: the value matched as it is (a bare name binds it whole).
+            Cond::Case(pattern, value) => {
+                let ty = self.expr(value, None);
+                let mut locals = Vec::new();
+                self.bind(pattern, &ty, &LocalKind::Let, &mut locals);
                 self.out.pattern_tys.insert(value.span, ty);
             }
         }
@@ -5640,6 +5867,14 @@ impl<'o> Checker<'o> {
             recorded.push((expr.span, expected.clone()));
         }
         let mut ty = self.infer(expr, expected);
+        // `await a() + b()`: each Bloom async call the `await` covers is awaited where it is.
+        if self.covering > 0
+            && !matches!(expr.kind, ExprKind::Await(_) | ExprKind::Paren(_))
+            && let Ty::Async(inner) = self.resolve(&ty)
+        {
+            self.out.implicit_awaits.insert(expr.id);
+            ty = *inner;
+        }
         // A function value that does not await, where a Bloom `async` one is expected
         // (`let load: () async -> Int = count`): the emitter wraps it in an `async` function.
         if !matches!(expr.kind, ExprKind::Closure(_) | ExprKind::Paren(_))
@@ -5733,6 +5968,12 @@ impl<'o> Checker<'o> {
                     self.out.foreign_checks.insert(expr.id, check);
                     return expected;
                 }
+                // `[String: V]` given for a generic `[K: V]`, or the other way: one Swift type in
+                // two representations, bridged.
+                if let Some(bridge) = self.dict_bridge(&ty, expected) {
+                    self.out.dict_bridges.insert(expr.id, bridge);
+                    return expected.clone();
+                }
                 if !self.coerce(&ty, expected) {
                     self.mismatch(expr.span, &ty, expected);
                     return Ty::Unknown;
@@ -5749,6 +5990,40 @@ impl<'o> Checker<'o> {
                 if matches!(self.resolve(&ty), Ty::Never) { ty } else { expected.clone() }
             }
             None => ty,
+        }
+    }
+
+    /// Whether `actual` crosses into `expected` as a `[String: V]` in its other representation:
+    /// a JS object for a generic `[K: V]` (binding `K` to `String`), or a `[K: V]` whose `K` is a
+    /// `String` for a `[String: V]`. Each optional too (`[String: V]?`).
+    fn dict_bridge(&mut self, actual: &Ty, expected: &Ty) -> Option<DictBridge> {
+        let (actual, expected) = (self.resolve(actual), self.resolve(expected));
+        let (actual, expected, optional) = match (&actual, &expected) {
+            (Ty::Option(a), Ty::Option(e)) => (self.resolve(a), self.resolve(e), true),
+            (_, Ty::Option(e)) => (actual.clone(), self.resolve(e), false),
+            _ => (actual, expected, false),
+        };
+        let stringy = |ty: &Ty| matches!(ty, Ty::Str | Ty::Strings(_));
+        match (&actual, &expected) {
+            (Ty::Map(value), Ty::Dict(key, want)) => {
+                let key = self.resolve(key);
+                if !(matches!(key, Ty::Var(_)) || stringy(&key)) {
+                    return None;
+                }
+                let (value, want) = ((**value).clone(), (**want).clone());
+                if !self.coerce(&value, &want) {
+                    return None;
+                }
+                if matches!(key, Ty::Var(_)) {
+                    self.unify(&key, &Ty::Str);
+                }
+                Some(DictBridge::ToDict { optional })
+            }
+            (Ty::Dict(key, value), Ty::Map(want)) if stringy(&self.resolve(key)) => {
+                let (value, want) = ((**value).clone(), (**want).clone());
+                self.coerce(&value, &want).then_some(DictBridge::ToRecord { optional })
+            }
+            _ => None,
         }
     }
 
@@ -6505,6 +6780,13 @@ impl<'o> Checker<'o> {
                     Ty::Dict(key, value) => {
                         self.expr(index, Some(&key));
                         Ty::Option(value)
+                    }
+                    // `grid[r, c]` of a type with a `subscript` (Swift's): its `T$subscript`.
+                    ref root @ Ty::Adt(..) if self.has_subscript(root) => {
+                        let call = subscript_call(object, index);
+                        let member = Ident { name: "subscript".into(), span: index.span };
+                        let root = root.clone();
+                        self.extension_call(expr, &call, &root, &member).unwrap_or(Ty::Unknown)
                     }
                     // `prefs[key]`: a key path's field.
                     ref root @ (Ty::Adt(..) | Ty::Partial(_)) if self.is_struct(root) => {
@@ -7500,6 +7782,12 @@ impl<'o> Checker<'o> {
                     }
                     return Ty::Bool;
                 }
+                // `a < b` of a `Comparable` type: its `static func <`, or its cases' order.
+                if let Some(order) = self.ordering(&left) {
+                    self.expr(rhs, Some(&left));
+                    self.out.orderings.insert(expr.id, order);
+                    return Ty::Bool;
+                }
                 if !matches!(
                     left,
                     Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date | Ty::Unknown | Ty::Var(_)
@@ -7806,6 +8094,39 @@ impl<'o> Checker<'o> {
     }
 
     fn await_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
+        // `await a() + b()`: an operand that is no call of its own covers the calls in it.
+        let mut core = inner;
+        while let ExprKind::Paren(e) = &core.kind {
+            core = e;
+        }
+        if matches!(core.kind, ExprKind::Binary(..)) {
+            let frame = self.frames.last_mut().expect("a frame");
+            if frame.closure {
+                frame.is_async = true;
+            } else if !frame.is_async {
+                self.report(
+                    Diagnostic::error("B0215", expr.span, "`await` is only allowed in an async function")
+                        .label("this function is not async")
+                        .help("mark the function `async fn`, or await in a closure (`.onPress { await … }`)")
+                        .spec("8-effects-tasks-and-concurrency"),
+                );
+            }
+            let before = self.out.implicit_awaits.len();
+            self.covering += 1;
+            let ty = self.expr(inner, None);
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+            self.report(
+                Diagnostic::error("B0215", inner.span, "`await` waits for an async call, and this has none")
+                    .label("nothing to wait for")
+                    .help("remove `await`")
+                    .spec("8-effects-tasks-and-concurrency"),
+            );
+            return ty;
+        }
         if let Some(ty) = self.await_pending(expr, inner) {
             let frame = self.frames.last_mut().expect("a frame");
             if frame.closure {
@@ -7833,6 +8154,19 @@ impl<'o> Checker<'o> {
             Ty::Promise(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
                 Ty::Result(t, Box::new(Ty::JsError))
+            }
+            // An optional TS promise: TS's `void | Promise<void>` (a callback that may finish
+            // later) or `Promise<T> | undefined`. JS awaits either, so the call is awaited and
+            // a rejection reaches the `catch`; the result is `T?` (`Unit` for `void`).
+            Ty::Option(inner) if matches!(self.resolve(&inner), Ty::Promise(_)) => {
+                let Ty::Promise(t) = self.resolve(&inner) else { unreachable!() };
+                self.out.awaits.insert(expr.id, AwaitRes::Ts);
+                let value = match self.resolve(&t) {
+                    Ty::Unit => Ty::Unit,
+                    Ty::Option(t) => Ty::Option(t),
+                    t => Ty::Option(Box::new(t)),
+                };
+                Ty::Result(Box::new(value), Box::new(Ty::JsError))
             }
             Ty::Foreign(text) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
@@ -8181,15 +8515,135 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether `ty` declares a `subscript` (one, or several told apart by their labels).
+    fn has_subscript(&self, ty: &Ty) -> bool {
+        if self.extension_fn(ty, "subscript", false).is_some() {
+            return true;
+        }
+        self.extension_owner(ty).is_some_and(|owner| {
+            !self.overload_locals(&crate::extensions::mangle(&owner, "subscript", false)).is_empty()
+        })
+    }
+
+    /// `grid[r, c] = v` (`+=`, …) of a type with a `subscript` (Swift's): its `T$set$subscript`,
+    /// as a computed property's `set` (`AssignRes::Setter`, the index its arguments).
+    fn assign_subscript(&mut self, a: &AssignStmt) -> bool {
+        let ExprKind::Index(object, index) = &a.target.kind else { return false };
+        let Some(Ty::Adt(def, _)) = self.peek_place(object) else { return false };
+        let owner = self.out.defs[def].name.clone();
+        let arity = subscript_call(object, index).args.len();
+        // Each by its arity, among subscripts told apart by their labels (`T$subscript$0$_`).
+        let getter = self.subscript_fn(&owner, "subscript", arity + 1);
+        let Some((func, local)) = self.subscript_fn(&owner, "set$subscript", arity + 2) else {
+            if getter.is_none() {
+                if !self.has_subscript(&Ty::Adt(def, Vec::new())) {
+                    return false;
+                }
+                self.expr(object, None);
+                self.expr(&a.value, None);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        index.span,
+                        format!("no `subscript` of `{owner}` takes {arity} argument(s)"),
+                    )
+                    .label("its subscripts take other arguments")
+                    .spec("5-values-functions-and-closures"),
+                );
+                return true;
+            }
+            self.expr(object, None);
+            self.expr(&a.value, None);
+            self.report(
+                Diagnostic::error("B0403", a.target.span, "cannot assign through a get-only `subscript`")
+                    .label("no `set`")
+                    .help("give it one: `subscript(…) -> T { get { … } set { … newValue … } }`")
+                    .spec("44-structs"),
+            );
+            return true;
+        };
+        let getter =
+            getter.map_or_else(|| crate::extensions::mangle(&owner, "subscript", false).into(), |(g, _)| g);
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return false };
+        let Some((this, rest)) = f.params.split_first() else { return false };
+        let Some((value, indices)) = rest.split_last() else { return false };
+        let class = self.out.defs[def].class.is_some();
+        let object_ty = self.expr(object, None);
+        if !self.unify(&this.ty, &object_ty) {
+            self.mismatch(object.span, &object_ty, &this.ty);
+        }
+        self.used(&func, index.span);
+        let call = subscript_call(object, index);
+        if call.args.len() != indices.len() {
+            self.report(
+                Diagnostic::error(
+                    "B0207",
+                    index.span,
+                    format!("this `subscript` takes {} argument(s), not {}", indices.len(), call.args.len()),
+                )
+                .label("the subscript's arguments")
+                .spec("5-values-functions-and-closures"),
+            );
+        }
+        for (arg, param) in call.args.iter().zip(indices) {
+            self.expr(&arg.value, Some(&param.ty));
+        }
+        let given = self.expr(&a.value, Some(&value.ty));
+        if !self.coerce(&given, &value.ty) {
+            self.mismatch(a.value.span, &given, &value.ty);
+        }
+        let place = if class {
+            None
+        } else {
+            // The value's own place, written back with the copy the setter gives.
+            let target = AssignStmt {
+                target: (**object).clone(),
+                op: AssignOp::Set,
+                value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                span: a.span,
+            };
+            self.mutating_receiver = Some(true);
+            self.assign(&target);
+            self.mutating_receiver = None;
+            match self.out.assigns.remove(&a.span) {
+                Some(res) => Some(Box::new(res)),
+                None => return true,
+            }
+        };
+        self.out.assigns.insert(a.span, AssignRes::Setter { func, getter, place });
+        true
+    }
+
+    /// `owner`'s subscript function `member` (`subscript`, `set$subscript`) taking `arity`
+    /// parameters, `self` included: the one of the name, or the overload of it.
+    fn subscript_fn(&self, owner: &str, member: &str, arity: usize) -> Option<(Rc<str>, LocalId)> {
+        let base = crate::extensions::mangle(owner, member, false);
+        let mut locals = self.overload_locals(&base);
+        locals.extend(self.lookup(&base));
+        locals.into_iter().find_map(|local| match &self.out.locals[local].ty {
+            Ty::Fn(f) if f.params.len() == arity => {
+                Some((self.out.locals[local].name.as_str().into(), local))
+            }
+            _ => None,
+        })
+    }
+
     /// `x.name = v` (`+=`, …) with `name` a computed property that has a `set` (Swift's).
     fn assign_setter(&mut self, a: &AssignStmt) -> bool {
         let ExprKind::Field(object, name) = &a.target.kind else { return false };
         let Some(Ty::Adt(def, _)) = self.peek_place(object) else { return false };
-        if self.out.defs[def].fields().iter().any(|f| f.name == name.name) {
-            return false;
-        }
         let owner = self.out.defs[def].name.clone();
         let func = crate::extensions::mangle(&owner, &format!("set${}", name.name), false);
+        // A stored property with observers (`didSet`) is set through its setter, but in the
+        // setter itself and in the type's `init` (Swift's: no observer runs there).
+        if self.out.defs[def].fields().iter().any(|f| f.name == name.name) {
+            let init = crate::extensions::mangle(&owner, "init", true);
+            let inside = self.member_fn.as_deref().is_some_and(|f| f == func || f.starts_with(&init));
+            if inside || self.lookup(&func).is_none() {
+                return false;
+            }
+        }
         let getter = crate::extensions::mangle(&owner, &name.name, false);
         let Some(local) = self.lookup(&func) else {
             // A get-only computed property (Swift's: no `set`).
@@ -8657,7 +9111,13 @@ impl<'o> Checker<'o> {
             self.builder(&c.body);
             self.out.closures.insert(
                 c.span,
-                ClosureInfo { params: Vec::new(), is_async: false, ret: Ty::View(None), builder: true },
+                ClosureInfo {
+                    params: Vec::new(),
+                    is_async: false,
+                    ret: Ty::View(None),
+                    builder: true,
+                    null_ret: false,
+                },
             );
             return Ty::Fn(f.clone());
         }
@@ -8837,7 +9297,8 @@ impl<'o> Checker<'o> {
         // A closure where a Bloom `async` function is expected is one, `await` or not (Swift's):
         // the call site gets its promise.
         let is_async = frame.is_async || expected_fn.as_ref().is_some_and(|f| f.is_async && !f.ts);
-        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false };
+        let null_ret = expected_fn.as_ref().is_some_and(|f| f.ret_null);
+        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false, null_ret };
         self.out.closures.insert(c.span, info);
         let throws = escaped && expected_fn.as_ref().is_none_or(|f| f.throws);
         if throws {
@@ -8857,6 +9318,7 @@ impl<'o> Checker<'o> {
             throws,
             bounds: Vec::new(),
             shapes: Vec::new(),
+            ret_null: false,
         }))
     }
 }
@@ -9058,6 +9520,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             tagged: None,
             own_init: own_init(item),
             hashable: false,
+            js_tag: None,
         });
     }
     Some(Rc::new(Signatures {
@@ -9555,11 +10018,14 @@ fn walk_pattern(pattern: &Pattern, f: &mut dyn FnMut(&str, ExprId)) {
 }
 
 fn walk_if(i: &IfExpr, f: &mut dyn FnMut(&str, ExprId)) {
-    match &i.cond {
-        Cond::Expr(e) => walk_names(e, f),
-        Cond::Let(p, e) => {
-            walk_pattern(p, f);
-            walk_names(e, f);
+    for clause in i.cond.clauses() {
+        match clause {
+            Cond::Expr(e) => walk_names(e, f),
+            Cond::Let(p, e) | Cond::Case(p, e) => {
+                walk_pattern(p, f);
+                walk_names(e, f);
+            }
+            Cond::List(_) => {}
         }
     }
     walk_stmts(&i.then.stmts, f);
@@ -9584,12 +10050,15 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
             StmtKind::Defer(block) => walk_stmts(&block.stmts, f),
             StmtKind::While(w) => {
-                walk_names(&w.cond, f);
+                w.cond.exprs().for_each(|e| walk_names(e, f));
                 walk_stmts(&w.body.stmts, f);
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => walk_names(e, f),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => walk_names(e, f),
+                        Cond::List(_) => {}
+                    }
                 }
                 walk_stmts(&g.otherwise.stmts, f);
             }
@@ -9613,6 +10082,42 @@ pub(crate) fn is_element(ty: &Ty) -> bool {
         Ty::Foreign(text) => text.starts_with("import(\"react\")."),
         Ty::Option(inner) => is_element(inner),
         _ => false,
+    }
+}
+
+/// An enum's `@jsTag("type")`: the field its TS discriminated union is tagged by (else `kind`).
+fn js_tag_of(item: &Item) -> Option<Rc<str>> {
+    let attr = item.modifiers.attrs.iter().find(|a| a.name.name == "jsTag")?;
+    match &attr.args.first()?.value.kind {
+        ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
+            Some(plain_text(parts).into())
+        }
+        _ => None,
+    }
+}
+
+/// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are
+/// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
+pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
+    let items = match &index.kind {
+        ExprKind::Tuple(items) => items.clone(),
+        _ => vec![index.clone()],
+    };
+    let member = Ident { name: "subscript".into(), span: index.span };
+    let callee = Expr {
+        id: ExprId(u32::MAX - 2),
+        kind: ExprKind::Field(Box::new(object.clone()), member),
+        span: object.span.to(index.span),
+    };
+    Call {
+        callee: Box::new(callee),
+        args: items
+            .into_iter()
+            .map(|value| Arg { label: None, spread: false, span: value.span, value })
+            .collect(),
+        parens: true,
+        trailing: None,
+        optional: false,
     }
 }
 

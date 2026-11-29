@@ -1,0 +1,23 @@
+// Swift's condition lists: `if let a = x, let b = a.y, cond`, in `if`, `else if` and `guard`. Each
+// clause holds in turn, and one after the first is evaluated only when the ones before it hold.
+public struct User {
+  public let name: String?
+  public let age: Int
+}
+
+func lookup(_ id: String) -> User? { id.isEmpty ? none : User(name: id, age: 3) }
+
+public func greet(_ user: User?, _ id: String) -> String {
+  if let user = user, let name = user.name, user.age > 2 {
+    return name
+  } else if let found = lookup(id), let name = found.name {
+    return "found " + name
+  } else {
+    return "nobody"
+  }
+}
+
+public func first(_ ids: [String]) -> Int {
+  guard let id = ids.first, let user = lookup(id), user.age > 0 else { return 0 }
+  return user.age + id.count
+}

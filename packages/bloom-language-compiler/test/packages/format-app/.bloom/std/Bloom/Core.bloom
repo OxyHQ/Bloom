@@ -18,6 +18,7 @@ extern module "./runtime" {
   private func utf16PadStart(_ s: String, _ length: Int, _ pad: String) -> String
   private func utf16PadEnd(_ s: String, _ length: Int, _ pad: String) -> String
   private func repeatString(_ s: String, _ count: Int) -> String
+  private func isOne(_ s: String, _ kind: String) -> Bool
   private func compareStrings(_ a: String, _ b: String, _ locale: String) -> Int
   private func trimStart(_ s: String) -> String
   private func trimEnd(_ s: String) -> String
@@ -72,6 +73,30 @@ public struct UTF16View: Equatable, Hashable {
 extension String {
   /// The user-perceived characters: `"👍🏽".characters == ["👍🏽"]`.
   public var characters: [Character] { graphemes(self) }
+
+  /// Its first character (Swift's `s.first`), or `none` when it is empty.
+  public var first: Character? { graphemes(self).first }
+
+  /// Its last character, or `none` when it is empty.
+  public var last: Character? { graphemes(self).last }
+
+  /// Whether it is one letter (`ch.isLetter`, Swift's `Character`'s), of any script.
+  public var isLetter: Bool { isOne(self, "letter") }
+
+  /// Whether it is one digit or other number character (`ch.isNumber`).
+  public var isNumber: Bool { isOne(self, "number") }
+
+  /// Whether it is whitespace (`ch.isWhitespace`): a space, a tab, a line break.
+  public var isWhitespace: Bool { isOne(self, "whitespace") }
+
+  /// Whether it is an uppercase letter (`ch.isUppercase`).
+  public var isUppercase: Bool { isOne(self, "uppercase") }
+
+  /// Whether it is a lowercase letter (`ch.isLowercase`).
+  public var isLowercase: Bool { isOne(self, "lowercase") }
+
+  /// Whether it is punctuation (`ch.isPunctuation`).
+  public var isPunctuation: Bool { isOne(self, "punctuation") }
 
   /// How many user-perceived characters the string has: `count`, by its older name.
   public var characterCount: Int { self.count }
@@ -326,6 +351,11 @@ public func concat<T>(_ a: [T], _ b: [T]) -> [T] { [..a, ..b] }
 
 /// `from`, `from + by`, … up to and not including `to` (`by` may be negative).
 public func stride(from: Int, to: Int, by: Int = 1) -> [Int] { arrayOfRange(from, to, by) }
+
+/// `from`, `from + by`, … up to and including `through` (`by` may be negative).
+public func stride(from: Int, through: Int, by: Int = 1) -> [Int] {
+  arrayOfRange(from, by > 0 ? through + 1 : through - 1, by)
+}
 
 /// `0..<n`.
 public func range(_ n: Int) -> [Int] { arrayOfRange(0, n, 1) }

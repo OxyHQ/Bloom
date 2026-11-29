@@ -91,6 +91,7 @@ pub fn lower(file: &mut File, source: &str, allowed: bool) -> Vec<Diagnostic> {
                 name: name.clone(),
                 generics: Vec::new(),
                 constraints: Vec::new(),
+                same_types: Vec::new(),
                 params: Vec::new(),
                 // A test may `try`: what it throws fails it (as a Swift test function).
                 throws: Some(Throws { span: item.span, ty: None }),

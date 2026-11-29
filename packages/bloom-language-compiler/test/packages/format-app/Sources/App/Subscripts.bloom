@@ -1,0 +1,33 @@
+// Swift's subscripts at run time: a struct's written on a copy, a class's in place.
+
+public struct SubscriptGrid {
+  public var cells: [Int]
+  public let width: Int
+
+  public subscript(row: Int, col: Int) -> Int {
+    get { cells[row * width + col] }
+    set { cells[row * width + col] = newValue }
+  }
+}
+
+public final class SubscriptBoard {
+  private var marks: [String: String] = [:]
+
+  public init() {}
+
+  public subscript(key: String) -> String {
+    get { marks[key] ?? "" }
+    set(mark) { marks[key] = mark }
+  }
+}
+
+/// A grid written twice (`+=` reads first), a copy kept from before, and a board's mark.
+public func subscriptRun() -> (Int, Int, String) {
+  var grid = SubscriptGrid(cells: [0, 0, 0, 0], width: 2)
+  let before = grid
+  grid[1, 0] = 5
+  grid[1, 0] += 2
+  let board = SubscriptBoard()
+  board["a"] = "x"
+  return (grid[1, 0], before[1, 0], board["a"])
+}

@@ -127,6 +127,9 @@
   "test"
   "get"
   "set"
+  "willSet"
+  "didSet"
+  "subscript"
 ] @keyword
 
 [

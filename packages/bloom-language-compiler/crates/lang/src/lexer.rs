@@ -618,8 +618,10 @@ impl Lexer<'_> {
 
     fn number(&mut self, space: bool) {
         let start = self.pos;
+        // `t.0.1` reads two tuple indices, and `$0.0` a closure argument's tuple index: never a float.
         let after_dot =
-            matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dot | P::QuestionDot), .. }));
+            matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dot | P::QuestionDot), .. }))
+                || (!space && matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dollar), .. })));
         if self.peek(0) == b'0' && matches!(self.peek(1), b'x' | b'X') {
             self.pos += 2;
             while self.peek(0).is_ascii_hexdigit() || self.peek(0) == b'_' {

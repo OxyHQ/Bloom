@@ -1,4 +1,4 @@
-export type Load = "loading" | { readonly tag: "failed"; readonly message: string } | { readonly tag: "ready"; readonly count: number };
+export type Load = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly count: number };
 export declare function describe(load: Load): string;
 export declare function first(names: readonly string[]): string;
 export declare function total(counts: readonly number[]): number;

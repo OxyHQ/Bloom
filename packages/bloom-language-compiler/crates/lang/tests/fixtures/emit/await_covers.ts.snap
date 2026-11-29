@@ -1,0 +1,16 @@
+
+async function one(): Promise<number> {
+return 1;
+}
+
+async function two(): Promise<number> {
+return 2;
+}
+
+export async function sum(): Promise<number> {
+const a = (await one()) + ((await two()) * 3);
+const b = await (one());
+const c = 1 + (await (two()));
+return (a + b) + c;
+}
+

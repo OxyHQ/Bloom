@@ -131,7 +131,10 @@ impl Gen {
 
     pub(crate) fn named_type(&mut self, name: &str, args: Vec<TypeExpr>) -> TypeExpr {
         self.names.insert(name.to_string());
-        TypeExpr { kind: TypeKind::Named { name: self.ident(name), args }, span: self.fresh() }
+        TypeExpr {
+            kind: TypeKind::Named { name: self.ident(name), args, split: Vec::new() },
+            span: self.fresh(),
+        }
     }
 
     fn param(&mut self, name: &str, ty: TypeExpr) -> Param {
@@ -157,7 +160,7 @@ impl Gen {
     /// The function that decodes a `ty` (`(JSONValue, String) throws -> T`).
     fn decoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => self.member(&name.name, "decode"),
+            TypeKind::Named { name, args, .. } if args.is_empty() => self.member(&name.name, "decode"),
             TypeKind::List(e) => {
                 let inner = self.decoder(e)?;
                 let f = self.member("Array", "decoder");
@@ -181,7 +184,7 @@ impl Gen {
     fn decode(&mut self, ty: &TypeExpr, value: Expr, at: &str) -> Result<Expr, String> {
         let at = self.str(at);
         let call = match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => {
                 let f = self.member(&name.name, "decode");
                 self.call(f, vec![(None, value), (None, at)])
             }
@@ -204,7 +207,7 @@ impl Gen {
     /// The function that encodes a `ty` (`(T) -> JSONValue`).
     fn encoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => self.member(&name.name, "encode"),
+            TypeKind::Named { name, args, .. } if args.is_empty() => self.member(&name.name, "encode"),
             TypeKind::List(e) | TypeKind::Optional(e) => {
                 let owner = if matches!(ty.kind, TypeKind::List(_)) { "Array" } else { "Optional" };
                 let inner = self.encoder(e)?;
@@ -223,7 +226,7 @@ impl Gen {
     /// `value` (a `ty`) as a `JSONValue`.
     fn encode(&mut self, ty: &TypeExpr, value: Expr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => {
                 let f = self.member(&name.name, "encode");
                 self.call(f, vec![(None, value)])
             }
@@ -265,6 +268,7 @@ impl Gen {
                 name: Ident { name, span },
                 generics: Vec::new(),
                 constraints: Vec::new(),
+                same_types: Vec::new(),
                 params,
                 throws: throws.then_some(Throws { span, ty: None }),
                 ret: Some(ret),
@@ -277,13 +281,13 @@ impl Gen {
 }
 
 fn is_string(ty: &TypeExpr) -> bool {
-    matches!(&ty.kind, TypeKind::Named { name, args } if name.name == "String" && args.is_empty())
+    matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
 
 /// A type as an error message writes it.
 fn written(ty: &TypeExpr) -> String {
     match &ty.kind {
-        TypeKind::Named { name, args } if args.is_empty() => name.name.clone(),
+        TypeKind::Named { name, args, .. } if args.is_empty() => name.name.clone(),
         TypeKind::Named { name, .. } => format!("{}<…>", name.name),
         TypeKind::List(e) => format!("[{}]", written(e)),
         TypeKind::Optional(e) => format!("{}?", written(e)),

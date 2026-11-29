@@ -124,6 +124,8 @@ pub struct Modifiers {
     pub setter: Option<(Visibility, Span)>,
     pub is_static: bool,
     pub is_final: bool,
+    /// `mutating func` (Swift's): a value type's member that changes `self`, called on a `var`.
+    pub is_mutating: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -172,6 +174,8 @@ pub struct TestDecl {
 pub struct ClassDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `<T: Codable>`, `where T: P` (Swift's): what each type parameter conforms to.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// `@Observable`: its fields are a store a view subscribes to, field by field.
     pub observable: bool,
     /// `actor` (2.0): a class whose methods run one at a time, awaited from outside.
@@ -194,7 +198,7 @@ pub struct ProtocolDecl {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Requirement {
     Property { name: Ident, ty: TypeExpr, settable: bool, is_static: bool, span: Span },
-    Func { decl: FnDecl, is_static: bool },
+    Func { decl: Box<FnDecl>, is_static: bool },
 }
 
 impl Requirement {
@@ -214,6 +218,9 @@ pub struct ExtensionDecl {
     /// `extension Titled where Self: Equatable` (a protocol's): what its members also need of
     /// the conforming type.
     pub constraints: Vec<(Ident, TypeExpr)>,
+    /// `extension Array where Element == String`: its members are the type with that argument
+    /// (`Array$joined(self: [String])`), the name standing for the type in them.
+    pub same_types: Vec<(Ident, TypeExpr)>,
     /// Its conformances and members as written.
     pub body: TypeBody,
 }
@@ -251,6 +258,9 @@ impl ItemKind {
 pub struct StructDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `struct Cache<K: Hashable, V>`, `where K: Hashable` (Swift's): what each type parameter
+    /// conforms to. Its members (and an extension of it in its file) are constrained the same.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     pub fields: Vec<Field>,
     /// Written Swift's way (2.0): its conformances and members as written, for the
     /// formatter; `fields` are its stored properties.
@@ -277,18 +287,39 @@ pub struct TypeMember {
 #[derive(Debug, Clone, PartialEq)]
 pub enum TypeMemberKind {
     /// `let name: T`, `var name: T = v`, `var name = v`.
-    Stored { mutable: bool, name: Ident, ty: Option<TypeExpr>, value: Option<Expr> },
+    Stored {
+        mutable: bool,
+        name: Ident,
+        ty: Option<TypeExpr>,
+        value: Option<Expr>,
+        observers: Option<Box<Observers>>,
+    },
     /// `var body: some View { … }`: a computed property; `{ get { … } set { … } }` with a
     /// setter (Swift's), `body` the getter's.
     Computed { name: Ident, ty: TypeExpr, body: Block, setter: Option<Setter> },
     /// `func`, `static func ==`, `init(…)`.
     Func(FnDecl),
+    /// `subscript(row: Int, col: Int) -> Int { get { … } set { … } }` (Swift's): `x[r, c]` reads
+    /// it (`T$subscript`) and `x[r, c] = v` writes it (`T$set$subscript`). Its parameters are
+    /// positional unless written with a label.
+    Subscript { params: Vec<Param>, ret: TypeExpr, body: Block, setter: Option<Setter>, span: Span },
     /// `let { t } = useTranslation()`: a destructuring constant, per render (a view's).
     Let(LetStmt),
     /// `enum HourCycle { … }` inside `struct Locale` (Swift's nested type): a struct, enum, class,
     /// protocol or `typealias` named `Locale.HourCycle` outside it. Hoisted before checking
     /// (`crate::extensions::lower`) to a top-level item of that name.
     Type(Box<Item>),
+}
+
+/// A stored `var`'s observers (Swift's): `{ willSet { … } didSet { … } }`. `willSet` sees the
+/// new value (`newValue`, or the name written), `didSet` the old one (`oldValue`, or the name).
+/// Lowered to the property's setter (`T$set$name`), which every write but the type's own `init`'s
+/// and the setter's own goes through.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Observers {
+    pub will_set: Option<Setter>,
+    pub did_set: Option<Setter>,
+    pub span: Span,
 }
 
 /// A computed property's `set { … }` (`set(name) { … }`): the new value is `newValue`, or the
@@ -312,6 +343,8 @@ pub struct Field {
 pub struct EnumDecl {
     pub name: Ident,
     pub generics: Vec<Ident>,
+    /// `<T: Codable>`, `where T: P` (Swift's): what each type parameter conforms to.
+    pub constraints: Vec<(Ident, TypeExpr)>,
     /// `: Equatable, CaseIterable` (2.0).
     pub conformances: Vec<TypeExpr>,
     /// Written with Swift's `case` before its cases (2.0).
@@ -354,6 +387,9 @@ pub struct FnDecl {
     pub generics: Vec<Ident>,
     /// `<T: Equatable>`, `where T: P`: the protocols a type parameter conforms to.
     pub constraints: Vec<(Ident, TypeExpr)>,
+    /// `where U == T`, `where Element == String` (Swift's same-type requirements): in its
+    /// signature and body each name is that type, and it is not one of `generics`.
+    pub same_types: Vec<(Ident, TypeExpr)>,
     pub params: Vec<Param>,
     /// `throws`, or `throws(E)` with the error type it throws.
     pub throws: Option<Throws>,
@@ -668,7 +704,8 @@ pub struct AssignStmt {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct WhileStmt {
-    pub cond: Expr,
+    /// `while c`, `while let x = next()`, `while let x = next(), x > 0` (a condition list).
+    pub cond: Cond,
     pub body: Block,
     /// `outer: while …` (2.0): the name `break outer` and `continue outer` give.
     pub label: Option<Ident>,
@@ -677,6 +714,10 @@ pub struct WhileStmt {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ForStmt {
     pub pattern: Pattern,
+    /// `for case let .item(x) in items` (Swift's): an element that does not match is skipped.
+    pub case: bool,
+    /// `for x in xs where x > 0` (Swift's): an element is skipped unless it holds.
+    pub filter: Option<Expr>,
     pub iter: Expr,
     pub body: Block,
     /// `outer: for …` (2.0): the name `break outer` and `continue outer` give.
@@ -985,6 +1026,45 @@ pub enum Cond {
     Expr(Box<Expr>),
     /// `let pattern = value`
     Let(Pattern, Box<Expr>),
+    /// `case pattern = value` (Swift's `if case .ready(let x) = load`): the value matches the
+    /// pattern, a bare name binding it whole (no unwrap, unlike `let`).
+    Case(Pattern, Box<Expr>),
+    /// `let a = x, let b = a.y, b > 0` (Swift's condition list): each clause holds in turn, and
+    /// each one's bindings are in scope for the clauses after it and the block. Two or more
+    /// clauses, none of them a list.
+    List(Vec<Cond>),
+}
+
+impl Cond {
+    /// Its clauses in order: itself, or a list's (`Cond::List`).
+    pub fn clauses(&self) -> &[Cond] {
+        match self {
+            Cond::List(clauses) => clauses,
+            _ => std::slice::from_ref(self),
+        }
+    }
+
+    pub fn clauses_mut(&mut self) -> &mut [Cond] {
+        match self {
+            Cond::List(clauses) => clauses,
+            _ => std::slice::from_mut(self),
+        }
+    }
+
+    /// Each clause's expression (a `Bool`, or the value a `let` matches), in order.
+    pub fn exprs(&self) -> impl Iterator<Item = &Expr> {
+        self.clauses().iter().filter_map(|c| match c {
+            Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => Some(&**e),
+            Cond::List(_) => None,
+        })
+    }
+
+    pub fn exprs_mut(&mut self) -> impl Iterator<Item = &mut Expr> {
+        self.clauses_mut().iter_mut().filter_map(|c| match c {
+            Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => Some(&mut **e),
+            Cond::List(_) => None,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -1055,6 +1135,11 @@ pub enum TypeKind {
     Named {
         name: Ident,
         args: Vec<TypeExpr>,
+        /// A nested type's path with arguments before its last name (Swift's
+        /// `Paged<Int>.Page<String>`): how many of `args` each name of the path was written with,
+        /// in order. Empty when all are written after the last name (`Paged.Page<Int, String>`
+        /// is the same type: a nested type takes its owners' parameters first).
+        split: Vec<u32>,
     },
     List(Box<TypeExpr>),
     Map(Box<TypeExpr>, Box<TypeExpr>),

@@ -98,8 +98,8 @@ let package = Package(
 | `Package(…)` | `name:` (required), `platforms:` (default: all three), `dependencies:`, `targets:` (required) |
 | `.iOS(v)`, `.android(api)`, `.web` | the platforms the app builds for |
 | `.package(name, from:\|exact:\|path:, npm:)` | a Bloom package; `npm:` names the npm package under a package the toolchain does not know |
-| `.app(name, dependencies:)` | the app; its root view is `public view App` (or `<Name>App`) |
-| `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:` |
+| `.app(name, dependencies:)` | the app; its root view is `public struct App: View` (or `<Name>App`) |
+| `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
 

@@ -1,0 +1,30 @@
+// Swift's `mutating func`: a value type's member changes `self` (its `inout self`), and a call on a `var`
+// (or a `var`'s field) writes the copy back, as an `&arg` is.
+public struct Counter {
+  public var n: Int = 0
+
+  public mutating func bump(by k: Int) {
+    n += k
+  }
+
+  public mutating func take() -> Int {
+    let was = n
+    n = 0
+    return was
+  }
+}
+
+public struct Pair {
+  public var left: Counter
+  public var right: Counter
+}
+
+public func m() -> Int {
+  var c = Counter()
+  c.bump(by: 2)
+  c.bump(by: 3)
+  let taken = c.take()
+  var p = Pair(left: Counter(), right: Counter())
+  p.left.bump(by: 7)
+  return taken * 100 + c.n * 10 + p.left.n
+}

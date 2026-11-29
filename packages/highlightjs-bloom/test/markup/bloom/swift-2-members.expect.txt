@@ -47,3 +47,26 @@
   <span class="hljs-keyword">let</span> argb <span class="hljs-operator">=</span> a <span class="hljs-operator">&lt;&lt;</span> <span class="hljs-number">24</span> <span class="hljs-operator">|</span> b <span class="hljs-operator">&amp;+</span> <span class="hljs-number">1</span>
   <span class="hljs-keyword">return</span> <span class="hljs-operator">~</span>argb
 }
+
+<span class="hljs-comment">/// Property observers (Swift&#x27;s): `willSet` sees the new value, `didSet` the old one.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Gauge</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> changes: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> <span class="hljs-number">0</span>
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> level: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> <span class="hljs-number">0</span> {
+    <span class="hljs-keyword">willSet</span> {
+      changes <span class="hljs-operator">+=</span> newValue
+    }
+    <span class="hljs-keyword">didSet</span>(old) {
+      changes <span class="hljs-operator">+=</span> old
+    }
+  }
+}
+
+<span class="hljs-comment">/// A subscript (Swift&#x27;s): `grid[r, c]` reads it, `grid[r, c] = v` writes it.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Grid</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> cells: [<span class="hljs-type">Int</span>]
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">subscript</span>(row: <span class="hljs-type">Int</span>, col: <span class="hljs-type">Int</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Int</span> {
+    <span class="hljs-keyword">get</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] }
+    <span class="hljs-keyword">set</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] <span class="hljs-operator">=</span> newValue }
+  }
+}

@@ -1,0 +1,27 @@
+// Swift's `mutating func` at run time: a call on a `var` changes it, a copy kept before does not.
+
+public struct Tally {
+  public var count: Int = 0
+  public var log: [String] = []
+
+  public mutating func add(_ k: Int) {
+    count += k
+    log.append("+\(k)")
+  }
+
+  public mutating func reset() -> Int {
+    let was = count
+    count = 0
+    return was
+  }
+}
+
+/// A tally added to twice, a copy from before, and a reset's result.
+public func mutatingRun() -> (Int, Int, Int, [String]) {
+  var tally = Tally()
+  tally.add(2)
+  let before = tally
+  tally.add(5)
+  let was = tally.reset()
+  return (tally.count, before.count, was, tally.log)
+}

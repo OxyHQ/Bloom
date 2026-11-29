@@ -24,11 +24,3 @@ error[B0231]: `Bad` does not conform to `Hashable`: it has no `==`: `() -> Int` 
    |
 help: add it to `Bad`, or in `extension Bad: Hashable { … }`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols
-
-error[B0201]: expected `[_: Int]`, found `[String: Int]`
-  --> check/dictionary_keys.bloom:21:82
-   |
-21 | public func strings(_ names: [String: Int]) -> Int { generic(["a": 1]) + generic(names) }
-   |                                                                                  ^^^^^ this is `[String: Int]`
-   |
-   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

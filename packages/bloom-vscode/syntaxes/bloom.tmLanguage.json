@@ -223,6 +223,11 @@
         {
           "match": "\\b(body)\\s*(?=\\{)",
           "captures": { "1": { "name": "keyword.other.body.bloom" } }
+        },
+        {
+          "comment": "A property's accessor, Swift's: `get { … }`, `set(v) { … }`, `willSet { … }`, `didSet(old) { … }`.",
+          "match": "^\\s*(get|set|willSet|didSet)\\s*(?=\\{|\\(\\s*[a-z_][A-Za-z0-9_]*\\s*\\)\\s*\\{)",
+          "captures": { "1": { "name": "keyword.other.accessor.bloom" } }
         }
       ]
     },
@@ -341,7 +346,7 @@
         { "name": "storage.modifier.throws.bloom", "match": "\\b(throws|rethrows)\\b" },
         {
           "name": "storage.type.bloom",
-          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b"
+          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
         },
         { "name": "keyword.other.body.bloom", "match": "\\bbody\\b" }
       ]
@@ -425,6 +430,14 @@
           "captures": {
             "1": { "name": "punctuation.accessor.bloom" },
             "2": { "name": "variable.other.property.bloom" }
+          }
+        },
+        {
+          "comment": "A type nested in a generic type, after its owner's arguments: `Paged<Int>.Page`.",
+          "match": "(?<=>)(\\.)([A-Z][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "punctuation.accessor.bloom" },
+            "2": { "name": "entity.name.type.bloom" }
           }
         },
         {

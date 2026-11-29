@@ -12,6 +12,7 @@ const m = require('./packages/format-app/Sources/App/Dictionaries.bloom') as {
   doubles: () => [number, number, boolean];
   shared: () => [number, number];
   tones: (n: number) => number;
+  stringKeys: () => [number, Record<string, number>, Record<string, number>];
 };
 
 it('finds a struct or a payload-enum key by ==', () => {
@@ -30,4 +31,11 @@ it("writes a class's private [Double: Int] cache in place", () => {
   const start = performance.now();
   expect(m.tones(20000)).toBeGreaterThan(0);
   expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it('passes a [String: V] to a generic [K: V], and takes it back as an object', () => {
+  const [found, kept, counts] = m.stringKeys();
+  expect(found).toBe(2);
+  expect(kept).toEqual({ b: 2 });
+  expect(counts).toEqual({ a: 2, c: 1 });
 });
