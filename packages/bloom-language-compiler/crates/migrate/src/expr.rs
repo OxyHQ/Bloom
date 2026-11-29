@@ -1268,6 +1268,18 @@ impl Tr<'_> {
         }
         let ts = self.ts_callee(&call.callee);
         let saved = std::mem::replace(&mut self.ts_args, ts);
+        // An async closure handed to a local function that awaits it (`Tr::awaited_params`).
+        if let Expression::Identifier(id) = &call.callee
+            && let Some(at) = self.awaited_params.get(id.name.as_str())
+        {
+            for &i in at {
+                if let Some(Argument::ArrowFunctionExpression(a)) = call.arguments.get(i)
+                    && a.r#async
+                {
+                    self.awaited_args.insert(a.span.start);
+                }
+            }
+        }
         let text = self.call_inner(call);
         self.ts_args = saved;
         text
@@ -2674,7 +2686,9 @@ impl Tr<'_> {
         let ts = std::mem::replace(&mut self.ts_args, false);
         let propagate = std::mem::replace(&mut self.propagate, ts && arrow.r#async);
         let returning = std::mem::replace(&mut self.try_return, false);
-        let in_do = std::mem::replace(&mut self.in_do, false);
+        // An async closure a local function awaits (`Tr::awaited_params`): `async throws`.
+        let rejects = self.awaited_args.contains(&arrow.span.start);
+        let in_do = std::mem::replace(&mut self.in_do, rejects);
         self.closures += 1;
         let text = self.closure_inner(arrow);
         self.closures -= 1;
