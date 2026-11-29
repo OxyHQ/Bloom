@@ -10,7 +10,12 @@
  *   ones the renderer draws itself (`CORE`): a family is an entry of its own,
  *   so an app pays for it only by importing it (`scripts/generate-entries.mjs`);
  * - the root exceeds its budget (minified bytes and gzip);
- * - a family's entry does not reach its family's module.
+ * - a family's entry does not reach its family's module;
+ * - the core (`/core`, the root without its chrome, what bloomc imports a view
+ *   from) reaches a chrome family's module or a Bloom family only the chrome
+ *   draws, or exceeds its budget: on native, where nothing is tree-shaken, a
+ *   view pays for the chrome only by importing its slice (`/command`…);
+ * - a chrome slice does not reach its chrome module.
  *
  * `--report` also prints what each family's entry adds over the root.
  *
@@ -21,7 +26,7 @@
  *   repository root and in this package)
  */
 import { build } from 'esbuild';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,11 +41,31 @@ const KiB = 1024;
 const CORE = new Set(['confirmation-dialog', 'draw', 'overlays', 'product']);
 /** The root's budget: minified bytes and gzip of the language and the Bloom it reaches. */
 const ROOT_BUDGET = { bytes: 2160 * KiB, gzip: 740 * KiB };
+/** The core's budget: the root without its chrome (`/core`). */
+const CORE_BUDGET = { bytes: 1480 * KiB, gzip: 500 * KiB };
 
+/** The root's slices (`/core` and each chrome family), from generate-entries.mjs. */
+const slices = Object.keys(
+  JSON.parse(readFileSync(join(packageRoot, 'spec/entries.generated.json'), 'utf8')).slices ?? {},
+);
 const families = readdirSync(join(packageRoot, 'src/entries'))
   .filter((file) => file.endsWith('.ts'))
   .map((file) => file.slice(0, -'.ts'.length))
+  .filter((entry) => !slices.includes(entry))
   .sort();
+/** Each chrome slice's module (`src/chrome/<module>.ts`) and the Bloom families only it draws. */
+const CHROME = {
+  command: { module: 'command', bloom: ['command'] },
+  'settings-modal': { module: 'settings', bloom: ['settings-modal'] },
+  sidebar: { module: 'sidebar', bloom: ['sidebar'] },
+  rail: { module: 'rail', bloom: ['rail'] },
+  'page-footer': { module: 'page-footer', bloom: ['page-footer'] },
+  layout: { module: 'layout', bloom: [] },
+};
+const chromeOf = (input) =>
+  input.match(
+    /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|layout)(-hosts?)?\.js$/,
+  )?.[1];
 
 /** Bare imports other than Bloom's and the language's are the app's: external. */
 const externals = {
@@ -158,8 +183,40 @@ for (const family of families) {
     problems.push(`${family}: its entry does not reach controls/${family}`);
 }
 
+const core = await measure('@oxy.so/bloom-language/core');
+const coreInputs = new Set(core.inputs);
+console.log(`core: ${kib(core.bytes)} (gzip ${kib(core.gzip)}), ${core.inputs.length} modules`);
+for (const module of new Set(core.inputs.map(chromeOf).filter(Boolean)))
+  problems.push(
+    `the core reaches chrome/${module}: the chrome is drawn only once its slice is imported`,
+  );
+const chromeBloom = Object.values(CHROME).flatMap(({ bloom }) => bloom);
+for (const family of new Set(core.inputs.map(bloomOf).filter(Boolean)))
+  if (chromeBloom.includes(family))
+    problems.push(`the core reaches Bloom's ${family}, which only the chrome draws`);
+for (const key of ['bytes', 'gzip'])
+  if (core[key] > CORE_BUDGET[key])
+    problems.push(`the core's ${key} ${kib(core[key])} exceed the budget ${kib(CORE_BUDGET[key])}`);
+for (const slice of slices) {
+  if (slice === 'core') continue;
+  const chrome = CHROME[slice];
+  if (chrome === undefined) {
+    problems.push(`${slice}: a slice of the root with no CHROME row here`);
+    continue;
+  }
+  const entry = await measure('@oxy.so/bloom-language/core', `@oxy.so/bloom-language/${slice}`);
+  if (report)
+    console.log(
+      `${slice}: +${kib(entry.bytes - core.bytes)} over the core (gzip +${kib(entry.gzip - core.gzip)})`,
+    );
+  if (!entry.inputs.some((input) => !coreInputs.has(input) && chromeOf(input) === chrome.module))
+    problems.push(`${slice}: its slice does not reach chrome/${chrome.module}`);
+}
+
 if (problems.length) {
   console.error(problems.map((problem) => `- ${problem}`).join('\n'));
   process.exit(1);
 }
-console.log(`${families.length} family entries, each drawn only once imported`);
+console.log(
+  `${families.length} family entries, each drawn only once imported; the core draws no chrome`,
+);

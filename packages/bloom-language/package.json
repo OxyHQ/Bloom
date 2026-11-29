@@ -1554,6 +1554,104 @@
         "default": "./lib/commonjs/entries/zoomable-media-gallery.js"
       }
     },
+    "./core": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/core.d.ts",
+        "default": "./src/entries/core.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/core.d.ts",
+        "default": "./lib/module/entries/core.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/core.d.ts",
+        "default": "./lib/commonjs/entries/core.js"
+      }
+    },
+    "./command": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/command.d.ts",
+        "default": "./src/entries/command.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/command.d.ts",
+        "default": "./lib/module/entries/command.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/command.d.ts",
+        "default": "./lib/commonjs/entries/command.js"
+      }
+    },
+    "./settings-modal": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/settings-modal.d.ts",
+        "default": "./src/entries/settings-modal.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/settings-modal.d.ts",
+        "default": "./lib/module/entries/settings-modal.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/settings-modal.d.ts",
+        "default": "./lib/commonjs/entries/settings-modal.js"
+      }
+    },
+    "./sidebar": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/sidebar.d.ts",
+        "default": "./src/entries/sidebar.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/sidebar.d.ts",
+        "default": "./lib/module/entries/sidebar.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/sidebar.d.ts",
+        "default": "./lib/commonjs/entries/sidebar.js"
+      }
+    },
+    "./rail": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/rail.d.ts",
+        "default": "./src/entries/rail.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/rail.d.ts",
+        "default": "./lib/module/entries/rail.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/rail.d.ts",
+        "default": "./lib/commonjs/entries/rail.js"
+      }
+    },
+    "./page-footer": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/page-footer.d.ts",
+        "default": "./src/entries/page-footer.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/page-footer.d.ts",
+        "default": "./lib/module/entries/page-footer.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/page-footer.d.ts",
+        "default": "./lib/commonjs/entries/page-footer.js"
+      }
+    },
+    "./layout": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/layout.d.ts",
+        "default": "./src/entries/layout.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/layout.d.ts",
+        "default": "./lib/module/entries/layout.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/layout.d.ts",
+        "default": "./lib/commonjs/entries/layout.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
