@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4.0
+
+### Added
+
+- The opacity scale gains a `55` rung (0.55), for Mention's island, where the video mute button is 55% black. `.opacity(0.55)` gets a fix-it to `"55"`. The class-name table now maps the apps' two 55% uses.
+- `.scrollLinked({ over, scale, x, y, opacity, anchor })` ties a view's transform and opacity to the nearest enclosing scroll's offset (Bloom's `useScrollOffset`). As the offset runs through `over`, each value goes linearly from the identity to the one given, clamped outside the range. A scale or opacity the chain also sets is multiplied, and an offset added.
+  - It runs on the UI thread: Reanimated worklets derive each value, and Bloom's motion mapper writes them.
+  - With no enclosing scroll, the view stays at the identity.
+  - In `.bloom`: `.scrollLinked(over: 0...170, scale: 0.45, y: 16, anchor: .center)`.
+
+### Fixed
+
+- A `.glass()` or `.buttonStyle('glass')` button is sized by its input, matching Bloom's floating chrome: 44 (`lg`) under a finger (native, or the web with a coarse pointer) and 36 (`md`) under a fine pointer. It was always 44, even with a mouse. It follows a change of input device, through the runtime's `useTouchInput`, which mirrors Bloom's.
+
 ## 2.3.0
 
 ### Added
