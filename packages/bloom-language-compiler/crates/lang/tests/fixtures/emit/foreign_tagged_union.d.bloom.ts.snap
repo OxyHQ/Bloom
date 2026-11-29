@@ -1,0 +1,2 @@
+export type Rows = ({ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] });
+export declare function count(rows: ({ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] })): number;

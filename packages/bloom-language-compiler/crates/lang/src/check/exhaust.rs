@@ -23,7 +23,7 @@ pub fn ctors(ty: &Ty, defs: &[Def]) -> Option<Vec<(String, Vec<Ty>)>> {
         Ty::Result(ok, err) => {
             vec![("ok".into(), vec![(**ok).clone()]), ("err".into(), vec![(**err).clone()])]
         }
-        Ty::Tuple(items) => vec![("tuple".into(), items.clone())],
+        Ty::Tuple(items, _) => vec![("tuple".into(), items.clone())],
         Ty::Strings(set) => set.values.iter().map(|v| (format!("\"{v}\""), vec![])).collect(),
         Ty::Adt(def, args) => match &defs[*def].kind {
             DefKind::Enum(variants) => variants

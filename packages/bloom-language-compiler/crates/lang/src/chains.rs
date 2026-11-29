@@ -121,9 +121,10 @@ impl Walker<'_> {
                 self.expr(&a.value);
             }
             StmtKind::Return(value) => value.iter().for_each(|v| self.expr(v)),
+            StmtKind::Func(func) => self.stmts(&func.body.stmts),
             StmtKind::Defer(block) => self.stmts(&block.stmts),
             StmtKind::While(w) => {
-                self.expr(&w.cond);
+                w.cond.exprs().for_each(|e| self.expr(e));
                 self.stmts(&w.body.stmts);
             }
             StmtKind::For(f) => {
@@ -131,11 +132,15 @@ impl Walker<'_> {
                 self.stmts(&f.body.stmts);
             }
             StmtKind::Guard(g) => {
-                match &g.cond {
-                    Cond::Expr(e) | Cond::Let(_, e) => self.expr(e),
+                for clause in g.cond.clauses() {
+                    match clause {
+                        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => self.expr(e),
+                        Cond::List(_) => {}
+                    }
                 }
                 self.stmts(&g.otherwise.stmts);
             }
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Throw(e) => self.expr(e),
             StmtKind::Do(d) => {
                 self.stmts(&d.body.stmts);
@@ -191,7 +196,7 @@ impl Walker<'_> {
             ExprKind::Paren(a)
             | ExprKind::Spread(a)
             | ExprKind::Is(a, _)
-            | ExprKind::CastAs(a, _)
+            | ExprKind::CastAs(a, ..)
             | ExprKind::Unary(_, a)
             | ExprKind::Await(a)
             | ExprKind::Try(a)
@@ -199,13 +204,13 @@ impl Walker<'_> {
             | ExprKind::Throwing(_, a)
             | ExprKind::Field(a, _)
             | ExprKind::OptField(a, _) => self.expr(a),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|a| self.expr(a)),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|a| self.expr(a)),
             ExprKind::Record(entries) => entries.iter().for_each(|e| self.expr(e.value())),
             ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
                 self.expr(k);
                 self.expr(v);
             }),
-            ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) => {
+            ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => {
                 self.expr(a);
                 self.expr(b);
             }
@@ -247,9 +252,12 @@ impl Walker<'_> {
     }
 
     fn if_expr(&mut self, i: &IfExpr) {
-        match &i.cond {
-            Cond::Expr(e) => self.expr(e),
-            Cond::Let(_, e) => self.expr(e),
+        for clause in i.cond.clauses() {
+            match clause {
+                Cond::Expr(e) => self.expr(e),
+                Cond::Let(_, e) | Cond::Case(_, e) => self.expr(e),
+                Cond::List(_) => {}
+            }
         }
         self.block_or_builder(&i.then.stmts);
         match i.otherwise.as_deref() {

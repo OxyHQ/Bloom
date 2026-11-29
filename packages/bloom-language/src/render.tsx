@@ -27,6 +27,7 @@ import { Loading as BloomLoading } from '@oxy.so/bloom/loading';
 import * as BloomSkeleton from '@oxy.so/bloom/skeleton';
 import { hoverGroupProps, pressHighlight, SubtleHover } from '@oxy.so/bloom/subtle-hover';
 import { Button as BloomButton, FLOATING_CONTROL_SIZE } from '@oxy.so/bloom/button';
+import { useTouchInput } from './touch';
 import { EngagementAction, EngagementBar, EngagementGroup } from '@oxy.so/bloom/engagement-bar';
 import { BloomImage } from '@oxy.so/bloom/image';
 import { Fab as BloomFab, FAB_SHAPES, fabCornerRadius, useFabDiameter } from '@oxy.so/bloom/fab';
@@ -236,6 +237,7 @@ import { carrying, deriveEnv, EnvContext, materialEnv, ROOT_ENV, type Env } from
 import { inheritedModifiers } from './environment';
 import type { TextTraits } from './style';
 import { paintedHost } from './painted-host';
+import { rising, risingOf } from './rising-chrome';
 import { ContentSafeAreaPadded, SafeAreaPadded } from './safe-area';
 import { adoptLanguageSheet, languageSheets } from './web-sheet';
 import {
@@ -1524,6 +1526,15 @@ function drawNode(
   );
 }
 
+/** Whether a view's own frame sets `side` (`.frame({ width })`), at rest. */
+function hasSide(layer: Layer | undefined, side: 'width' | 'height'): boolean {
+  return (
+    layer?.modifiers.some(
+      (modifier) => modifier.kind === 'frame' && modifier.value[side] !== undefined,
+    ) ?? false
+  );
+}
+
 function boxStyle(layer: Layer | undefined, flex: string, p: Plan): Resolved {
   const style = layerStyle(layer);
   return flex ? Object.assign(style, placeStyle(p.place)) : style;
@@ -2417,6 +2428,17 @@ function glassStates(layers: readonly Layer[]): LiveCondition[] {
   return [...states];
 }
 
+/**
+ * A button on glass at the input's size: Apple's 44pt (`lg`) under a finger, 36 (`md`) under a fine
+ * pointer, Bloom's `floatingControlSize` (docs/control-sizing.mdx). Its hit area is its box.
+ */
+function glassSized(host: (props: Record<string, unknown>) => ReactElement | null) {
+  return function GlassSized(props: Record<string, unknown>): ReactElement {
+    const touch = useTouchInput();
+    return draw(host, { ...props, size: touch ? FLOATING_CONTROL_SIZE : 'md' });
+  };
+}
+
 /** A Button and a FAB on a glass that varies with their state: each reports it to the box around the glass. */
 function ReportingButton(props: Record<string, unknown>): ReactElement {
   return draw(Reporting, { host: BloomButton, ...props });
@@ -2424,6 +2446,13 @@ function ReportingButton(props: Record<string, unknown>): ReactElement {
 function ReportingFab(props: Record<string, unknown>): ReactElement {
   return draw(Reporting, { host: BloomFab, ...props });
 }
+const GlassButton = glassSized(
+  BloomButton as unknown as (props: Record<string, unknown>) => ReactElement,
+);
+const GlassReportingButton = glassSized(ReportingButton);
+const GlassPairedButton = glassSized(
+  PairedButton as unknown as (props: Record<string, unknown>) => ReactElement,
+);
 
 function renderHost(
   node: Node,
@@ -2681,13 +2710,24 @@ function renderHost(
       const interactive = p.pressable || p.hoverGroup;
       const imageFlex = interactive ? '' : flex;
       const aspectRatio = ownValue(p, 'aspectRatio')?.value;
-      const styleKey = `IM|${aspectRatio ?? ''}|${layerKey}|${imageFlex}`;
+      // SwiftUI's: an image of a ratio with no width or height takes the width a stack offers
+      // (a `VStack(alignment: .leading)`'s too), and its height from the ratio. A column that
+      // does not stretch its children would leave it no width (it has none until it loads), so
+      // it stretches itself, unless it is placed (`alignSelf`) or in an `HStack`.
+      const stretch =
+        aspectRatio !== undefined &&
+        !inRow &&
+        p.place.alignSelf === undefined &&
+        !hasSide(layer, 'width') &&
+        !hasSide(layer, 'height');
+      const styleKey = `IM|${aspectRatio ?? ''}|${layerKey}|${imageFlex}|${stretch ? 'S' : ''}`;
       const out = cachedStyle(
         'component',
         styleKey,
         () => {
           const style = boxStyle(layer, imageFlex, p);
           if (aspectRatio !== undefined) style.aspectRatio = aspectRatio;
+          if (stretch && !interactive) style.alignSelf = 'stretch';
           return style;
         },
         () => boxVariants(layer, imageFlex, p),
@@ -2711,7 +2751,11 @@ function renderHost(
         props,
       );
       if (!interactive) return image;
-      const placement = cachedStyle('host', `IMP|${flex}`, () => boxStyle(undefined, flex, p));
+      const placement = cachedStyle('host', `IMP|${flex}|${stretch ? 'S' : ''}`, () => {
+        const style = boxStyle(undefined, flex, p);
+        if (stretch) style.alignSelf = 'stretch';
+        return style;
+      });
       return drawOutermost(palette, box, hostFor(p), placement, hostProps(behaviour, key), image);
     }
     case 'button': {
@@ -2737,8 +2781,9 @@ function renderHost(
       Object.assign(props, {
         appearance: ownValue(p, 'style')?.value,
         tone: ownValue(p, 'tint')?.value,
-        // A button on glass is Bloom's one floating size (44), whatever its chain says.
-        size: p.control ? FLOATING_CONTROL_SIZE : ownValue(p, 'size')?.value,
+        // A button on glass is at the input's size (44 under a finger, 36 under a fine pointer:
+        // `glassSized`), whatever its chain says.
+        size: p.control ? undefined : ownValue(p, 'size')?.value,
         leadingIcon: inked || content ? undefined : icon,
         icon: inked && glyph && !content ? renderNode(glyph, ctx, undefined) : undefined,
         trailingIcon: content ? undefined : trailing,
@@ -2776,13 +2821,20 @@ function renderHost(
         const out = boxOf('component', 'B');
         return drawHost(
           palette,
-          PairedButton,
+          p.control ? GlassPairedButton : PairedButton,
           painted(out, pairPaint(`B|${layerKey}|${flex}`, out, colors)),
           props,
         );
       }
-      const button = p.control?.reports.length ? ReportingButton : BloomButton;
-      if (button === ReportingButton) props.reports = p.control?.reports;
+      const reporting = Boolean(p.control?.reports.length);
+      if (reporting) props.reports = p.control?.reports;
+      const button = p.control
+        ? reporting
+          ? GlassReportingButton
+          : GlassButton
+        : reporting
+          ? ReportingButton
+          : BloomButton;
       // Its ink at rest and under the pointer, painted from their roles: Bloom's `color` and `hoverColor`.
       const inks = buttonInks(p);
       if (inks.length > 0) {
@@ -3324,10 +3376,27 @@ function drawPresentedDialog(
  * reaches the body, as it reaches the nodes of this one.
  */
 function viewElement(node: Node, ctx: Context, key: string | number | undefined): ReactElement {
-  const { component, props } = node.props as ViewNodeProps;
+  const view = node.props as ViewNodeProps;
+  // The screen chrome the view's own call declares (`Post().title(post.title)`), and an inlined
+  // view's body's: it rises to the screen drawing it (`rising-chrome.ts`). A view with a
+  // component of its own writes its body's from there (`view.ts`).
+  const own = risingOf(node);
+  const body = view.component === undefined ? risingOf(view.body) : undefined;
+  const values = own === undefined ? body : body === undefined ? own : { ...body, ...own };
+  // An inlined view (`inlineView`): its body, drawn here in this tree, as a view's body is drawn in its own.
+  if (view.component === undefined) {
+    const element = renderChild(
+      view.body,
+      ctx,
+      values === undefined ? key : undefined,
+    ) as ReactElement;
+    return (values === undefined ? element : rising(values, element, key)) as ReactElement;
+  }
+  const { component, props } = view;
   let element: ReactElement = draw(component, props as Record<string, unknown>);
   if (ctx.env !== ctx.provided || ctx.animation !== ctx.scoped)
     element = draw(EnvContext.Provider, { value: carrying(ctx.env, ctx.animation) }, element);
+  if (values !== undefined) return rising(values, element, key) as ReactElement;
   return key === undefined ? element : cloneElement(element, { key });
 }
 
@@ -3834,9 +3903,21 @@ function renderChildren(children: readonly Child[], ctx: Context): ReactNode[] {
   const out: ReactNode[] = [];
   for (const child of children) {
     if (Array.isArray(child)) out.push(draw(Presence, { items: renderList(child, ctx) }));
-    else out.push(isNode(child) ? renderNode(child, ctx, undefined) : null);
+    else
+      out.push(isNode(child) ? renderNode(child, ctx, undefined) : embedded(child, ctx, undefined));
   }
   return out;
+}
+
+/**
+ * A React element where a view goes (TS handing `slot={<Text … />}` to a Bloom view's `View?`
+ * prop): drawn as an `Embed` of it, as Swift takes a value as the type its receiver declares.
+ * Anything else that is not a node draws nothing.
+ */
+function embedded(child: unknown, ctx: Context, key: string | number | undefined): ReactNode {
+  if (!isValidElement(child)) return null;
+  const element = drawEmbedded(child, ctx);
+  return key === undefined ? element : draw(Fragment, { key }, element);
 }
 
 function renderList(children: readonly Child[], ctx: Context): ReactNode[] {
@@ -3845,6 +3926,7 @@ function renderList(children: readonly Child[], ctx: Context): ReactNode[] {
     const child = children[i];
     if (Array.isArray(child)) out.push(draw(Fragment, { key: `l${i}` }, ...renderList(child, ctx)));
     else if (isNode(child)) out.push(renderNode(child, ctx, i));
+    else if (isValidElement(child)) out.push(embedded(child, ctx, i));
   }
   return out;
 }
@@ -3880,7 +3962,7 @@ function renderTree(child: Child, ctx: Context): ReactNode {
 /** Draws any child in a context: what `Embed`'s render function hands out. */
 function renderChild(child: Child, ctx: Context, key: string | number | undefined): ReactNode {
   if (Array.isArray(child)) return renderList(child, ctx);
-  return isNode(child) ? renderNode(child, ctx, key) : null;
+  return isNode(child) ? renderNode(child, ctx, key) : embedded(child, ctx, key);
 }
 
 // ── Entry points ─────────────────────────────────────────────────
@@ -4000,7 +4082,8 @@ function readsOf(child: Child): number {
     for (const item of child) reads |= readsOf(item);
     return reads;
   }
-  if (!isNode(child)) return 0;
+  // A React element is its own; a language root placed here reads where it is drawn.
+  if (!isNode(child)) return isValidElement(child) && child.type === LanguageRoot ? READS_BOTH : 0;
   let reads = child.reads;
   if (reads === undefined) {
     reads = nodeReads(child);
@@ -4041,6 +4124,11 @@ function nodeReads(node: Node): number {
       return READS_BOTH;
   }
   let reads = modifierReads(node.kind, node.modifiers);
+  // An inlined view's body is drawn in this tree: what it reads, this tree reads.
+  if (node.kind === 'view') {
+    const view = node.props as ViewNodeProps;
+    if (view.component === undefined) reads |= readsOf(view.body);
+  }
   for (const child of node.children) {
     if (reads === READS_BOTH) break;
     reads |= readsOf(child);
@@ -4201,7 +4289,9 @@ function LanguageSheets(): ReactNode {
 export function toElement(node: Child, key?: string | number): ReactElement {
   adoptLanguageSheet();
   if (isNode(node) && node.kind === 'view' && node.modifiers.length === 0) {
-    const { component, props } = node.props as ViewNodeProps;
+    const view = node.props as ViewNodeProps;
+    if (view.component === undefined) return toElement(view.body, key);
+    const { component, props } = view;
     return draw(
       component,
       key === undefined ? (props as Record<string, unknown>) : { ...props, key },
@@ -4209,6 +4299,13 @@ export function toElement(node: Child, key?: string | number): ReactElement {
   }
   if (isNode(node) && hostViews(node) && readsOf(node) === 0)
     return renderBody(node, ROOT_ENV, ROOT_ENV.animation, NO_PALETTE, key) as ReactElement;
+  // `Embed(<X a="b" />)` with no modifiers is the element itself: a TS consumer reads its `props`
+  // (a prop typed `ReactNode`), and it draws as it would have in TSX.
+  if (isNode(node) && node.kind === 'embed' && node.modifiers.length === 0) {
+    const { content } = node.props as { content: unknown };
+    if (isValidElement(content))
+      return key === undefined ? content : cloneElement(content, { key });
+  }
   return draw(LanguageRoot, { node, key });
 }
 

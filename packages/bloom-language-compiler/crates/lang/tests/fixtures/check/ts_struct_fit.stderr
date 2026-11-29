@@ -1,0 +1,8 @@
+error[B0201]: `Stranger` does not fit `Member`: its `id` does not
+ --> check/ts_struct_fit.bloom:8:49
+  |
+8 | public func memberOf(_ s: Stranger) -> Member { s }
+  |                                                 ^ a TS value, fit to `Member` by its fields
+  |
+help: give it a `id` of `Member`'s type, or make the field optional
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#10-modules-and-interop

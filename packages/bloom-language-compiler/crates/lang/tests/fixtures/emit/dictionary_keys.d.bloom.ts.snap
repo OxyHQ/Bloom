@@ -1,0 +1,20 @@
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+export type Tab = "home" | "search";
+export type Shape = { readonly kind: "dot" } | { readonly kind: "box"; readonly _0: number };
+export declare function counts(words: readonly number[]): ReadonlyMap<number, number>;
+export declare function grid(): ReadonlyMap<Point, string>;
+export declare function tabs(): ReadonlyMap<Tab, number>;
+export declare function shapes(): number;
+export declare function same(a: ReadonlyMap<Point, number>, b: ReadonlyMap<Point, number>): boolean;
+export declare function points(ps: readonly Point[]): ReadonlySet<Point>;
+export declare function shared(given: ReadonlyMap<number, number>): readonly [ReadonlyMap<number, number>, ReadonlyMap<number, number>];
+export interface Palette {
+  cache: ReadonlyMap<number, number>;
+}
+export declare const Palette: new () => Palette;
+export declare function Palette$$init(): Palette;
+export declare function Palette$tone(self: Palette, t: number): number;
+export declare function lookup<K>(table: ReadonlyMap<K, string>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): string;

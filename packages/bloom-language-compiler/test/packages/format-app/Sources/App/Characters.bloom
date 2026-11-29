@@ -1,0 +1,15 @@
+// Swift's `Character` at run time: a string walked by its characters (grapheme clusters).
+
+/// The characters of `text`, its uppercase and letter counts, its first and last, and `String(x)`.
+public func characterRun(_ text: String) -> ([String], Int, Int, String, String, String) {
+  var chars: [String] = []
+  var upper = 0
+  var letters = 0
+  for ch in text {
+    chars.append(String(ch))
+    if ch.isUppercase { upper += 1 }
+    if ch.isLetter { letters += 1 }
+  }
+  let first: Character = text.first ?? "?"
+  return (chars, upper, letters, String(first), text.last ?? "?", String(42) + String(true))
+}

@@ -1,0 +1,4 @@
+// A tuple labels every element or none, and a tuple of one takes no label (B0101).
+public func partial() -> (min: Int, Int) { (1, 2) }
+
+public func one() -> Int { (only: 1) }

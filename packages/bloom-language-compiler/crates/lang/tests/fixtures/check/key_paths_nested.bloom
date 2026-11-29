@@ -1,0 +1,18 @@
+// A nested key path's errors: `.` through an optional, `?.` through a value, a `let` written.
+public struct Author {
+  public let id: String
+  public var name: String
+}
+
+public struct Post {
+  public var author: Author
+  public var editor: Author? = none
+}
+
+public func bad(_ post: Post) -> String {
+  let a = post[keyPath: \.editor.name]
+  let b = post[keyPath: \.author?.name]
+  var next = post
+  next[keyPath: \.author.id] = "x"
+  return a + b
+}

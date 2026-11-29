@@ -1,0 +1,3 @@
+import type { HydratedPost } from "@/post-menu";
+export type MenuRows = ({ kind: 'lane'; post: HydratedPost } | { kind: 'sources'; sources: string[] });
+export declare function rowWeight(rows: MenuRows): number;

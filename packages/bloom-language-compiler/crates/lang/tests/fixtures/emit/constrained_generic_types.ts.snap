@@ -1,0 +1,71 @@
+function $eq0(a: string, b: string): boolean {
+  return a === b;
+}
+function $eq1(a: number, b: number): boolean {
+  return a === b;
+}
+
+export interface Cache<K, V> {
+  readonly table: ReadonlyMap<K, V>;
+}
+
+export function Cache$get<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): V | undefined {
+return self.table.get(key);
+}
+
+export function Cache$has<K, V>(self: Cache<K, V>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): boolean {
+return Cache$get(self, key, $w_K_Equatable) != null;
+}
+
+export function Cache$count<K, V>(self: Cache<K, V>, $w_K_Equatable: (a: K, b: K) => boolean): number {
+return self.table.size;
+}
+
+export interface Tagged<T> {
+  readonly value: T;
+}
+
+export function Tagged$same<T>(self: Tagged<T>, other: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean {
+return $w_T_Equatable(self.value, other);
+}
+
+export function use(): number {
+const cache = { table: new Map<string, number>([["a", 1]]) };
+const tagged = { value: 3 };
+return (((Cache$get(cache, "a", $eq0) ?? 0) + Cache$count(cache, $eq0)) + (Cache$has(cache, "b", $eq0) ? 1 : 0)) + (Tagged$same(tagged, 3, $eq1) ? 1 : 0);
+}
+
+export class Store<T> {
+  value!: T;
+}
+
+export function Store$$init<T>(value: T, $w_T_Equatable: (a: T, b: T) => boolean): Store<T> {
+const self: Store<T> = new Store();
+self.value = value;
+return self;
+}
+
+export function Store$set<T>(self: Store<T>, next: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean {
+if ($w_T_Equatable(next, self.value)) {
+return false;
+}
+self.value = next;
+return true;
+}
+
+export type Change<T> = { readonly kind: "same" } | { readonly kind: "changed"; readonly _0: T };
+
+export function Change$isTo<T>(self: Change<T>, v: T, $w_T_Equatable: (a: T, b: T) => boolean): boolean {
+if (self.kind === "same") {
+return false;
+} else {
+return $w_T_Equatable(self._0, v);
+}
+}
+
+export function store(): boolean {
+const s = Store$$init(1, $eq1);
+const c: Change<number> = { kind: "changed" as const, _0: 2 };
+return Store$set(s, 2, $eq1) && Change$isTo(c, 2, $eq1);
+}
+

@@ -1,0 +1,8 @@
+error[B0106]: `@Clamped` wraps no view's property yet
+ --> check/property_wrapper_view.bloom:4:3
+  |
+4 |   @Clamped(hi: 2) var n: Int = 1
+  |   ^^^^^^^^^^^^^^^ a view's properties take `@State`, `@Binding`, `@Environment` or `@Query`
+  |
+help: keep the value in a `@State var`, or in a model the view reads
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#73-reactivity-compile-time

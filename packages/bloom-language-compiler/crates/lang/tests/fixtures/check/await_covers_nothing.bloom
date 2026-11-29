@@ -1,0 +1,2 @@
+// An `await` covering no async call waits for nothing (B0215).
+public func f() async -> Int { await 1 + 2 }

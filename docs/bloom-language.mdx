@@ -1246,9 +1246,12 @@ ButtonGroup(Button(Text('Day')), Button(Text('Week'))).separated().size('sm')
   on `.glass()`, `glassProminent` `.style('solid').tint('accent')` on `.glass()`,
   whose untinted glass takes the button's fill. A `.tint()` the chain names
   wins, and a `.glass()` it names (`clear`, a tint) is the glass instead. A
-  button on glass is Apple's size, the 44pt `lg` rung (Bloom's
-  `FLOATING_CONTROL_SIZE`, measured on iOS 26 and 27), whatever size its
-  chain or its environment names: the control decides it, never its caller.
+  button on glass is sized by its input: Apple's 44pt `lg` rung under a finger
+  (native, and the web with a coarse pointer; Bloom's `FLOATING_CONTROL_SIZE`,
+  measured on iOS 26 and 27), and 36 (`md`) under a fine pointer, its box its
+  hit area (Bloom's `floatingControlSize`, docs/control-sizing.mdx). It follows a
+  change of input device, and whatever size its chain or its environment names,
+  the control decides it, never its caller.
 
   | | Android, OxyOS | iOS (not verified) | Web |
   | --- | --- | --- | --- |
@@ -1962,6 +1965,57 @@ Screen's header in the page on every platform),
 `Dialog` from the bottom and centred from `md`, its content built while open
 and kept while it closes. The root's `.testID` names the Screen itself, not a
 box around the content.
+
+**Chrome rises from any drawn view**, as SwiftUI's `navigationTitle` and `toolbar` are
+preferences of any view a screen draws: a view's `.title`, `.titleDisplay`, `.subtitle`,
+`.toolbar`, `.toolbarLeading`, `.backLabel` and `.scrollEdge` (on its call, `Detail(id).title(…)`,
+or on its body's root) title the screen whatever its depth, for what the screen's root does not
+say itself (the root's own wins, and an outer view's over an inner one's). Only views rise: a
+menu section's or a settings row's own `.title` stays theirs. A view that changes its title
+redraws the screen's header only.
+
+### The screen host, without the router
+
+`@oxy.so/bloom-language/screen-host` is what `screen()` draws its body with,
+for a navigator that is not expo-router's: the Bloom router of a Bloom build
+(`bloom build android`, which has no expo-router) draws each route with it, and
+any other navigator of an app's own can. Nothing it reaches imports
+expo-router. On iOS the header asks for expo-router lazily, inside a `try`, to
+be the system navigation bar in expo-router's native stack. Without
+expo-router it is Bloom's `PageHeader`, as it is on Android and the web. That
+is the same file the language's root reaches.
+
+```ts
+import type { Child } from '@oxy.so/bloom-language';
+import { drawScreen } from '@oxy.so/bloom-language/screen-host';
+
+// One route of a navigator of the app's own: its view, with its chrome.
+function Route({ view, depth, pop }: { view: Child; depth: number; pop: () => void }) {
+  return drawScreen(view, { back: depth > 0 ? pop : undefined });
+}
+```
+
+- **`drawScreen(root, { back }?)`.** It is what `screen()` returns for a
+  branch: a Bloom `Screen` with the root's chrome (the modifiers above:
+  `.title`, `.toolbar`, `.header`, `.footer`, `.sheet`, …). A root with
+  `.ownScreen()` is drawn as it is, and `null` draws nothing.
+- **`ScreenHost`.** The component behind it, `<ScreenHost root={view} back={pop} />`,
+  for a root that is always a Screen.
+- **`back`.** The Back the header offers when the root names none: the
+  navigator's own, for a screen pushed over another. A root's `.onBack(fn)`
+  wins, and `.onBack(null)` shows none. Without `back`, the header's Back is
+  Bloom's own (`BloomProvider back`, a panel's history), as for any `Screen`.
+- **`throughViews`.** A root that is a `view()` is drawn through: its body
+  runs as the screen's component, and its body's root is the screen, with its
+  chrome. This matches SwiftUI, where a `navigationTitle` set in a view's
+  body is its stack's. Modifiers on the view itself come after its body's.
+  A Bloom build's screens are views (`struct PostScreen: View`), so the
+  Bloom router draws them this way. Without the option, a view is the
+  Screen's content, as under `screen()`, and its chrome still rises to the screen.
+
+It sets no navigator for `navigate()`. In a Bloom build, `push()` and
+`dismiss()` are the standard library's. A host of an app's own provides one, as
+`layout()` and `screen()` do with expo-router's.
 
 ## Overlays and feedback
 
@@ -5023,23 +5077,23 @@ the owner's decision, or an app's `defineTokens`) before a codemod moves it.
 
 |  | Utilities | Uses | Share of uses |
 | --- | ---: | ---: | ---: |
-| Maps to a modifier and a token | 1090 | 47358 | 88.2% |
-| Expressed by the view’s structure | 48 | 3426 | 6.4% |
+| Maps to a modifier and a token | 1090 | 46585 | 88.2% |
+| Expressed by the view’s structure | 48 | 3341 | 6.3% |
 | Redundant in the language | 28 | 407 | 0.8% |
-| Needs a named token (raw value) | 258 | 608 | 1.1% |
+| Needs a named token (raw value) | 256 | 606 | 1.1% |
 | An app’s own token (a brand colour) | 30 | 76 | 0.1% |
 | Maps to the motion layer | 13 | 236 | 0.4% |
 | Needs a modifier the language lacks | 26 | 63 | 0.1% |
-| An app’s own class | 427 | 1546 | 2.9% |
+| An app’s own class | 418 | 1479 | 2.8% |
 
-53720 uses of 1920 utilities across 28 apps. Of the
+52793 uses of 1909 utilities across 27 apps. Of the
 2061 variant prefixes written over them, 1739 (84.4%) are a `when()`
 condition. The values with no rung, by scale (the owner names each as a token or keeps it out):
 
 | Scale | Uses | Raw values with no rung (uses) |
 | --- | ---: | --- |
 | color | 219 | --primary-subtle (20), --ring (18), --sidebar-foreground (14), green-500 (12), --sidebar-border (12), red-500 (10), --sidebar-accent (9), red-400 (9), --sidebar-accent-foreground (9), --sidebar (8), --sidebar-ring (8), --accent-foreground (8) |
-| space | 199 | 18px (9), 600px (8), 144px (8), 520px (7), 100px (7), 220px (7), 565px (6), 52px (6), 112px (6), 7px (6), 150px (6), 88px (6) |
+| space | 197 | 600px (8), 144px (8), 520px (7), 100px (7), 18px (7), 220px (7), 565px (6), 52px (6), 112px (6), 7px (6), 150px (6), 88px (6) |
 | opacity | 58 | --ring at 50% (16), black at [0.04]% (7), white at [0.06]% (6), white at 15% (4), --primary at 15% (3), black at [0.025]% (2), black at [0.07]% (2), white at [0.02]% (2), white at [0.07]% (2), --sidebar-foreground at 70% (2), black at [0.06]% (2), black at 35% (1) |
 | leading | 42 | 1 (15), 29px (6), 17px (5), 15px (2), 41px (2), 12px (1), 13px (1), 19px (1), 21px (1), 23px (1), 26px (1), 27px (1) |
 | font | 37 | 10.5px (8), 23px (5), 34px (4), 48px / 48px (2), 11.5px (2), 13.5px (2), 15.5px (2), 21px (2), 29px (2), 28px / 34px (2), 60px / 60px (1), 19px (1) |

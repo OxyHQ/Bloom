@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, HStack, Spacer, Text, VStack, toast, view } from "@oxy.so/bloom-language";
+import { Button, HStack, Spacer, Text, VStack, characterCount as $characterCount, inlineView, toast, view } from "@oxy.so/bloom-language";
 import { TextField, Toggle } from "@oxy.so/bloom-language/inputs";
 import { useEffect, useState } from "react";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
@@ -12,7 +12,7 @@ function $toInt(text: string): number | undefined {
   return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
 }
 
-type Load<T> = "loading" | { readonly tag: "failed"; readonly message: string } | { readonly tag: "ready"; readonly _0: T };
+type Load<T> = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly _0: T };
 
 type Tone = "calm" | "loud";
 
@@ -27,11 +27,11 @@ return items[0];
 }
 
 function describe(load: Load<number>): string {
-if (load === "loading") {
+if (load.kind === "loading") {
 return "Loading";
-} else if (typeof load === "object" && load.tag === "failed") {
+} else if (load.kind === "failed") {
 return `Failed: ${load.message}`;
-} else if (typeof load === "object" && load.tag === "ready" && (load._0 > 99)) {
+} else if (load.kind === "ready" && (load._0 > 99)) {
 return "Many";
 } else {
 return `${load._0} items`;
@@ -40,7 +40,7 @@ return `${load._0} items`;
 
 function parse(text: string): $Result<number, string> {
 const $t0 = $toInt(text);
-if ($t0 !== undefined) {
+if ($t0 != null) {
 return { ok: true as const, value: $t0 };
 } else {
 return { ok: false as const, error: `not a number: ${text}` };
@@ -79,7 +79,7 @@ const { maxLength = 280, onSend } = props;
 const [draft, setDraft] = useState<Draft>(() => ({ text: "", sensitive: false, tags: [] }));
 const [sending, setSending] = useState<boolean>(false);
 const [sent, setSent] = useState<number>(0);
-const left = maxLength - draft.text.length;
+const left = maxLength - $characterCount(draft.text);
 const canSend = ((!sending) && (left >= 0)) && (!(draft.text.length === 0));
 let tone: Tone;
 if ($[0] !== left) {
@@ -126,7 +126,7 @@ if ($[21] !== draft.text || $[22] !== draft.sensitive || $[23] !== left || $[24]
 const $t3 = first(draft.tags);
 $t4 = VStack(($[5] !== draft.text ? ($[5] = draft.text, $[6] = TextField([draft.text, (value: string) => setDraft((draft) => ({ ...draft, text: value }))] as const, "What is new?")) : $[6]), ($[14] !== draft.sensitive || $[15] !== left || $[16] !== canSend || $[17] !== send ? ($[14] = draft.sensitive, $[15] = left, $[16] = canSend, $[17] = send, $[18] = HStack(($[7] !== draft.sensitive ? ($[7] = draft.sensitive, $[8] = Toggle([draft.sensitive, (value: boolean) => setDraft((draft) => ({ ...draft, sensitive: value }))] as const).label("Sensitive")) : $[8]), $view0, ($[9] !== left ? ($[9] = left, $[10] = Text(`${left}`).foreground((left < 0) ? "error" : "muted")) : $[10]), ($[11] !== canSend || $[12] !== send ? ($[11] = canSend, $[12] = send, $[13] = $view1.disabled(!canSend).onPress(() => void (async () => {
 await (send());
-})())) : $[13])).spacing("sm")) : $[18]), ($t3 !== undefined) ? Text($t3).foreground("muted") : null, draft.tags.map((tag) => Text(tag)), ($[19] !== tone ? ($[19] = tone, $[20] = Text(`${loudness(tone)}`)) : $[20])).spacing("md").padding("lg");
+})())) : $[13])).spacing("sm")) : $[18]), ($t3 != null) ? Text($t3).foreground("muted") : null, draft.tags.map((tag) => Text(tag)), ($[19] !== tone ? ($[19] = tone, $[20] = Text(`${loudness(tone)}`)) : $[20])).spacing("md").padding("lg");
 $[21] = draft.text;
 $[22] = draft.sensitive;
 $[23] = left;
@@ -142,7 +142,7 @@ return $t4;
 });
 
 const $view2 = Text("a");
-export const Badge = view(function Badge() {
+export const Badge = inlineView(function Badge() {
 "use no memo";
 return $view2;
 });

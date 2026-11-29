@@ -33,6 +33,35 @@ describe('glass on the web is Bloom’s frosted Surface', () => {
     expect(only(r, 'BloomButton').props.material).toBe('shared');
   });
 
+  it('a Button on glass is 36 (md) under a fine pointer and 44 (lg) under a finger', () => {
+    const coarse = { matches: false };
+    const listeners = new Set<() => void>();
+    const matchMedia = jest.fn(() => ({
+      get matches() {
+        return coarse.matches;
+      },
+      addEventListener: (_: string, l: () => void) => listeners.add(l),
+      removeEventListener: (_: string, l: () => void) => listeners.delete(l),
+    }));
+    // The tests run in Node: a browser's `window`, with its pointer query.
+    const global = globalThis as { window?: unknown };
+    const saved = global.window;
+    global.window = { matchMedia };
+    try {
+      const r = mount(toElement(Button(Text('Done')).glass()));
+      expect(only(r, 'BloomButton').props.size).toBe('md');
+      expect(matchMedia).toHaveBeenCalledWith('(pointer: coarse)');
+      // A touchscreen attached: the button follows the input device.
+      act(() => {
+        coarse.matches = true;
+        for (const l of listeners) l();
+      });
+      expect(only(r, 'BloomButton').props.size).toBe('lg');
+    } finally {
+      global.window = saved;
+    }
+  });
+
   it('a FAB: on its Surface, tinted from a role at a named transparency', () => {
     const r = mount(toElement(FAB(Icon(Glyph)).glass(clear.tint('primary', 'subtle'))));
     expect(only(r, 'Surface').props).toMatchObject({ sheen: false });

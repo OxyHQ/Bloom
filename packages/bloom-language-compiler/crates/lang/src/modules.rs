@@ -84,8 +84,7 @@ impl PackageGraph {
 
     /// The `.bloom` files of target `index`, sorted.
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        collect_bloom(&self.dir(index), &mut out);
+        let mut out = bloom_files(&self.dir(index));
         // A nested target's files are its own.
         let nested: Vec<PathBuf> = (0..self.manifest.targets.len())
             .filter(|&i| i != index && self.dir(i).starts_with(self.dir(index)))
@@ -97,7 +96,35 @@ impl PackageGraph {
     }
 }
 
-fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
+/// The `.bloom` files under `dir` (its dot directories and `node_modules` aside), walked once and
+/// kept while no directory of it changed (a file added, removed or renamed changes its directory's
+/// modified time): each file's compile asked for its module's files again, walking the tree.
+fn bloom_files(dir: &Path) -> Vec<PathBuf> {
+    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>);
+    thread_local! {
+        static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::new(HashMap::new());
+    }
+    let modified = |d: &Path| std::fs::metadata(d).and_then(|m| m.modified()).ok();
+    let kept = WALKED.with(|w| w.borrow().get(dir).cloned());
+    if let Some(walked) = kept
+        && walked.0.iter().all(|(d, at)| modified(d) == *at)
+    {
+        return walked.1.clone();
+    }
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+    walk_bloom(dir, &mut dirs, &mut files);
+    let dirs = dirs.into_iter().map(|d| {
+        let at = modified(&d);
+        (d, at)
+    });
+    let walked = Rc::new((dirs.collect(), files.clone()));
+    WALKED.with(|w| w.borrow_mut().insert(dir.to_path_buf(), walked));
+    files
+}
+
+fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
+    dirs.push(dir.to_path_buf());
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -107,7 +134,7 @@ fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
             continue;
         }
         if path.is_dir() {
-            collect_bloom(&path, out);
+            walk_bloom(&path, dirs, out);
         } else if path.extension().is_some_and(|e| e == "bloom") {
             out.push(path);
         }
@@ -177,6 +204,13 @@ pub fn clear() {
 #[derive(Debug, Default)]
 pub struct Summary {
     pub items: Vec<(String, Access, Span)>,
+    /// The instance member names of each type it declares or extends: what another file's
+    /// `extension` of the type reads with an implicit `self`.
+    pub members: Vec<(String, Vec<String>)>,
+    /// The protocols it declares: an extension of one in any file makes generic members.
+    pub protocols: Vec<String>,
+    /// Its conformances' witnesses (`Post$$Titled`), with their protocols and who sees them.
+    pub witnesses: Vec<(String, String, Access)>,
 }
 
 /// The top-level items of the file at `path` (read once per change).
@@ -190,16 +224,30 @@ pub fn summary(path: &Path) -> Rc<Summary> {
     let source = std::fs::read_to_string(path).unwrap_or_default();
     let (mut file, _, _) = crate::parser::parse(&source);
     crate::externs::lower(&mut file);
+    crate::nested::hoist(&mut file);
+    let members = crate::extensions::member_names(&file);
     // Its members as the functions other files call (`T$m`).
     crate::extensions::lower(&mut file);
     crate::codable::lower(&mut file, &mut Vec::new());
-    let summary = Rc::new(summarize(&file));
+    let witnesses = crate::extensions::witnesses(&file)
+        .into_iter()
+        .map(|(name, protocol, visibility)| (name, protocol, Access::of(visibility)))
+        .collect();
+    let summary = Rc::new(Summary { members, witnesses, ..summarize(&file) });
     SUMMARIES.with(|s| s.borrow_mut().insert(path.to_path_buf(), (stamp, summary.clone())));
     summary
 }
 
 fn summarize(file: &File) -> Summary {
     Summary {
+        members: Vec::new(),
+        witnesses: Vec::new(),
+        protocols: file
+            .items
+            .iter()
+            .filter(|i| matches!(i.kind, crate::ast::ItemKind::Protocol(_)))
+            .map(|i| i.kind.name().name.clone())
+            .collect(),
         items: file
             .items
             .iter()
@@ -237,6 +285,15 @@ enum Hidden {
 /// Rewrites `file`'s module imports (see the module docs) and checks its
 /// string imports. Without a package above `filename`, does nothing.
 pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
+    let out = prepare_imports(file, source, filename, options);
+    // A file outside a package: the protocols it declares itself.
+    protocol_members(file, &BTreeMap::new());
+    // Its names against the nested types it can now see (`Locale.HourCycle`).
+    crate::nested::qualify(file);
+    out
+}
+
+fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Options) -> Resolution {
     let mut out = Resolution { diagnostics: crate::externs::lower(file), ..Resolution::default() };
     let mut derived = crate::codable::lower(file, &mut out.diagnostics);
     derived.extend(crate::model::query_names(file));
@@ -264,6 +321,9 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
                 }
             }
         }
+        foreign_self(file, &offered, &mut derived);
+        protocol_members(file, &offered);
+        offer_witnesses(&mut offered, Access::Internal);
         import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
         return out;
     }
@@ -296,13 +356,15 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
     };
     out.in_module = true;
     derived.extend(crate::bloomui::lower(file, &mut out.diagnostics));
-    if crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics) {
-        derived.insert(crate::i18n::LOOKUP.to_string());
-    }
+    derived.extend(
+        crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
+    );
     let target = &graph.manifest.targets[index];
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
+    // The module's files, as walked; canonicalized only if an import names one another way.
+    let mut own_files = OwnFiles::new(graph.files(index));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -310,6 +372,39 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
     for import in std::mem::take(&mut file.imports) {
         if let ImportKind::Module(segments) = &import.kind {
             written.push(ModuleImport { segments: segments.clone(), span: import.span });
+            continue;
+        }
+        // `import { type ListCardData } from "@/components/ListCard"` of a file of this module
+        // (a TS import the codemod kept, written before that file was Bloom too): its names are
+        // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
+        // which would hide them.
+        if let Some(sibling) = own_file_import(&import, &path, options)
+            && own_files.contains(&sibling)
+        {
+            // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
+            // a renaming is the only way to rename, so the renamed names stay, imported from the
+            // `.bloom` file itself (`./ListCard.bloom`); the others are in scope already.
+            if let ImportKind::Named(specs) = &import.kind
+                && specs.iter().any(|spec| spec.alias.is_some())
+            {
+                let renamed: Vec<ImportSpec> =
+                    specs.iter().filter(|spec| spec.alias.is_some()).cloned().collect();
+                let mut kept_import = import.clone();
+                kept_import.kind = ImportKind::Named(renamed);
+                kept_import.source = relative_specifier(&dir, &sibling);
+                kept.push(kept_import);
+                continue;
+            }
+            out.diagnostics.push(
+                Diagnostic::warning(
+                    "B0901",
+                    import.source_span,
+                    format!("\"{}\" is a file of this module: its names are in scope", import.source),
+                )
+                .label("remove this import")
+                .help("a module's files see each other's declarations without importing them")
+                .toolchain(SPEC),
+            );
             continue;
         }
         let bloom_file = import.source.ends_with(".bloom") || import.source == crate::testing::RUNTIME;
@@ -336,6 +431,7 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
                         format!("`{}` is imported twice", found.name),
                     )
                     .label("remove this import")
+                    .help("remove the second import")
                     .toolchain(SPEC),
                 );
                 continue;
@@ -447,9 +543,17 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
         });
     }
 
+    foreign_self(file, &offered, &mut derived);
+    protocol_members(file, &offered);
+    offer_witnesses(&mut offered, Access::Public);
     import_uses(file, source, &dir, &own, &offered, &derived, &mut out);
-    // Two files of a module declaring one name.
+    // Two files of a module declaring one name. A `private` declaration is its file's only,
+    // as TS's file scope is: it shadows a sibling's internal or public name inside this file
+    // (the sibling's is never imported here), and the sibling never sees it.
     for item in &file.items {
+        if item.visibility == Visibility::Private {
+            continue;
+        }
         let name = &item.kind.name().name;
         if let Some(offers) = offered.get(name)
             && let Some(Offer::Bloom { file: other, .. }) =
@@ -462,7 +566,11 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
                     format!("`{name}` is also declared in {}", display(other, &graph.root)),
                 )
                 .label("a second declaration in this module")
-                .help("a module's files share one namespace: rename one of them")
+                .help(if matches!(item.kind, crate::ast::ItemKind::Fn(_)) {
+                    "a module's files share one namespace: rename one of them, or declare a function's overloads (told apart by their labels) in one file"
+                } else {
+                    "a module's files share one namespace: rename one of them"
+                })
                 .toolchain(SPEC),
             );
         }
@@ -471,10 +579,132 @@ pub fn prepare(file: &mut File, source: &str, filename: &str, options: &Options)
     out
 }
 
+/// The witnesses of the conformances the offered files declare (`Post$$Titled`), offered as the
+/// files' other names are: an import of one is kept only where a call passes it. Only a declared
+/// protocol's (a built-in one has none). `other`: what another module's must be (its own
+/// module's are offered when not private).
+fn offer_witnesses(offered: &mut BTreeMap<String, Vec<Offer>>, other: Access) {
+    let mut files: Vec<(PathBuf, Offer)> = Vec::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o
+                && !files.iter().any(|(f, _)| f == file)
+            {
+                files.push((file.clone(), o.clone()));
+            }
+        }
+    }
+    let protocols: BTreeSet<String> =
+        files.iter().flat_map(|(path, _)| summary(path).protocols.clone()).collect();
+    for (path, offer) in files {
+        let own = matches!(offer, Offer::Bloom { own: true, .. });
+        for (name, protocol, access) in &summary(&path).witnesses {
+            let visible = if own { *access != Access::Private } else { *access >= other };
+            if visible && protocols.contains(protocol) && !offered.contains_key(name) {
+                offered.entry(name.clone()).or_default().push(offer.clone());
+            }
+        }
+    }
+}
+
+/// The members the file's extensions of protocols add (its own and those `offered`'s files
+/// declare), generic over the conforming type (`crate::extensions::protocol_members`).
+fn protocol_members(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>) {
+    use crate::ast::ItemKind;
+    let mut protocols: BTreeSet<String> = file
+        .items
+        .iter()
+        .filter(|i| matches!(i.kind, ItemKind::Protocol(_)))
+        .map(|i| i.kind.name().name.clone())
+        .collect();
+    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o {
+                files.insert(file);
+            }
+        }
+    }
+    for path in files {
+        protocols.extend(summary(path).protocols.iter().cloned());
+    }
+    crate::extensions::protocol_members(file, &protocols);
+}
+
+/// Implicit `self` in the file's extensions of types declared in other files (`crate::extensions`
+/// rewrote only the members it could see): their members, from the files that offer the type
+/// and its extensions, and each member method the rewrite names imported as if written.
+fn foreign_self(file: &mut File, offered: &BTreeMap<String, Vec<Offer>>, derived: &mut BTreeSet<String>) {
+    use crate::ast::ItemKind;
+    let declared: BTreeSet<&str> = file
+        .items
+        .iter()
+        .filter(|i| {
+            matches!(
+                i.kind,
+                ItemKind::Struct(_)
+                    | ItemKind::Enum(_)
+                    | ItemKind::Class(_)
+                    | ItemKind::View(_)
+                    | ItemKind::Protocol(_)
+            )
+        })
+        .map(|i| i.kind.name().name.as_str())
+        .collect();
+    let mut owners: BTreeSet<String> = BTreeSet::new();
+    for item in &file.items {
+        if let ItemKind::Fn(f) = &item.kind
+            && let Some((owner, _, false)) = crate::extensions::demangle(&f.name.name)
+            && f.params.first().is_some_and(|p| p.name.name == "self")
+            && !declared.contains(owner)
+            && offered.contains_key(owner)
+        {
+            owners.insert(owner.to_string());
+        }
+    }
+    if owners.is_empty() {
+        return;
+    }
+    let mut files: BTreeSet<&PathBuf> = BTreeSet::new();
+    for offers in offered.values() {
+        for o in offers {
+            if let Offer::Bloom { file, .. } = o {
+                files.insert(file);
+            }
+        }
+    }
+    let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for path in files {
+        for (owner, names) in &summary(path).members {
+            if owners.contains(owner) {
+                members.entry(owner.clone()).or_default().extend(names.iter().cloned());
+            }
+        }
+    }
+    // This file's own extension members of the type.
+    for item in &file.items {
+        if let Some((owner, member, false)) = crate::extensions::demangle(&item.kind.name().name)
+            && owners.contains(owner)
+        {
+            let member = crate::extensions::overload_base(member).unwrap_or(member);
+            members.entry(owner.to_string()).or_default().insert(member.to_string());
+        }
+    }
+    let members: Vec<(String, Vec<String>)> =
+        members.into_iter().map(|(owner, names)| (owner, names.into_iter().collect())).collect();
+    for (owner, member) in crate::extensions::foreign_implicit_self(file, &members) {
+        derived.insert(crate::extensions::mangle(&owner, &member, false));
+    }
+}
+
 /// The embedded language's names a package file uses as BloomUI's, without an import.
 pub const BLOOM_UI_NAMES: &[&str] = &["IconComponent", "ViewModifier", "defineModifier", "defineTokens"];
 /// Those of [`BLOOM_UI_NAMES`] that are TS types only (imported `type`).
 const BLOOM_UI_TYPES: &[&str] = &["IconComponent", "ViewModifier"];
+
+/// The members operators' `static func`s lower to (`extensions::operator_name`).
+const OPERATOR_MEMBERS: &[&str] =
+    &["lt", "add", "sub", "mul", "div", "rem", "neg", "not", "addAssign", "subAssign", "mulAssign"];
 
 /// Imports, into `file`, each name it uses (`free_names`, and the extension members
 /// written after a dot) from the one place `offered` has it.
@@ -500,7 +730,9 @@ fn import_uses(
         if own.contains(name) {
             continue;
         }
-        if let Some((owner, "init", true)) = crate::extensions::demangle(name)
+        // A built-in type's (`Date$$init$timeIntervalSince1970`) too, by its labels.
+        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+            && (member == "init" || member.starts_with("init$"))
             && let Some(span) = called.get(owner)
         {
             // Its own span: the class may be imported as a type only, its `init` never is.
@@ -515,15 +747,78 @@ fn import_uses(
             uses.push((name.clone(), crate::codable::synthetic(*span)));
             continue;
         }
+        // `describe(count: 2)`: each overload of a free function the file calls
+        // (`describe$0$count`), picked among by the checker.
+        if let Some(base) = crate::extensions::overload_base(name)
+            && !base.contains('$')
+            && let Some(span) = called.get(base)
+        {
+            uses.push((name.clone(), *span));
+            continue;
+        }
         if let Some((_, member, _)) = crate::extensions::demangle(name)
             && let Some(span) = members.get(member)
         {
             uses.push((name.clone(), *span));
         }
     }
+    // A nested type (`Locale.HourCycle`), where its parent is used and its own name is written
+    // (`Locale.HourCycle`, or `HourCycle` alone in an `extension Locale`), parents first.
+    for _ in 0..4 {
+        let used: BTreeSet<String> = uses.iter().map(|(n, _)| n.clone()).collect();
+        let mut added = false;
+        for name in offered.keys() {
+            if used.contains(name) || own.contains(name) || name.contains('$') {
+                continue;
+            }
+            let Some((parent, short)) = name.rsplit_once('.') else { continue };
+            if !(used.contains(parent) || own.contains(parent)) {
+                continue;
+            }
+            if let Some(span) = members.get(short).or_else(|| called.get(short)) {
+                uses.push((name.clone(), *span));
+                added = true;
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+    // A generic call's codec witness names a type's codec the source never writes
+    // (`Post$$self`, `Page$$codec`, through `<T: Decodable>`): offered with the type.
+    let types: BTreeMap<String, Span> = uses.iter().map(|(n, s)| (n.clone(), *s)).collect();
+    for name in offered.keys() {
+        // A conformance's witness (`Post$$Titled`), which a protocol extension's member passes.
+        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+            && (matches!(member, "self" | "codec" | "init")
+                || member.starts_with(|c: char| c.is_ascii_uppercase()) && types.contains_key(owner)
+                // An operator's function (`Money$$add`, `Money$$lt`), which `a + b` calls.
+                || OPERATOR_MEMBERS.contains(&member) && types.contains_key(owner))
+            && (types.contains_key(owner) || builtin_codec(owner).is_some())
+        {
+            // A span of its own: a value, never the type's (type-only) import.
+            let at = types.get(owner).copied().unwrap_or_default();
+            uses.push((name.clone(), crate::codable::synthetic(at)));
+        }
+    }
+    if let Some(span) = ["Codable", "Decodable", "Encodable"].iter().find_map(|p| types.get(*p)) {
+        uses.push(("Codec".to_string(), *span));
+    }
     let mut seen = BTreeSet::new();
     uses.retain(|(name, _)| seen.insert(name.clone()));
     let mut synthesized: BTreeMap<String, (String, Vec<ImportSpec>)> = BTreeMap::new();
+    // `Date` is the standard library's (a JS `Date` itself): a `"js"` import of JS's does not
+    // shadow it, and is dropped.
+    if offered.get("Date$$get$now").is_some_and(|offers| offers.iter().any(Offer::is_std)) {
+        for import in &mut file.imports {
+            if import.source == "js"
+                && let ImportKind::Named(specs) = &mut import.kind
+            {
+                specs.retain(|s| s.local().name != "Date");
+            }
+        }
+        file.imports.retain(|i| !matches!(&i.kind, ImportKind::Named(specs) if specs.is_empty()));
+    }
     // A name the file imports itself (a TS import kept in the migration mode) is that import.
     let written: BTreeSet<String> = file
         .imports
@@ -970,7 +1265,7 @@ fn offer(offered: &mut BTreeMap<String, Vec<Offer>>, name: &str, offer: Offer) {
 }
 
 /// `./Row.bloom` or `../Posts/Row.bloom`: `to` from the directory `from`.
-fn relative_specifier(from: &Path, to: &Path) -> String {
+pub(crate) fn relative_specifier(from: &Path, to: &Path) -> String {
     let from: Vec<Component> = from.components().collect();
     let to_parts: Vec<Component> = to.components().collect();
     let common = from.iter().zip(&to_parts).take_while(|(a, b)| a == b).count();
@@ -989,6 +1284,49 @@ fn relative_specifier(from: &Path, to: &Path) -> String {
 
 fn display(path: &Path, root: &Path) -> String {
     path.strip_prefix(root).unwrap_or(path).display().to_string()
+}
+
+/// A built-in type whose codec a `<T: Codable>` call may pass without naming it.
+fn builtin_codec(owner: &str) -> Option<()> {
+    matches!(owner, "String" | "Int" | "Double" | "Bool" | "Array" | "Optional" | "Dictionary").then_some(())
+}
+
+/// The `.bloom` file a TS-style import names (`"@/zz/Card"` or `"./Card"`, no extension,
+/// resolved through the `paths` map as `Card.bloom`), when it names one; `None` for an import
+/// that renames a name (`{ Card as C }`), which only an import can do.
+fn own_file_import(import: &Import, from: &Path, options: &Options) -> Option<PathBuf> {
+    let ImportKind::Named(_) = &import.kind else { return None };
+    let source = import.source.as_str();
+    if source.ends_with(".bloom") || Path::new(source).extension().is_some() || source.is_empty() {
+        return None;
+    }
+    let found = crate::ts::resolve(from, &format!("{source}.bloom"), options)?;
+    (found.extension().is_some_and(|e| e == "bloom") && found.is_file()).then_some(found)
+}
+
+/// A module's files, for whether an import names one of them: by its path as walked, else (a
+/// symlink, a path through `..`) canonicalized, each file once. Each import compared itself with
+/// every file of the module, canonicalizing both, which was most of a compile's module resolution.
+struct OwnFiles {
+    files: std::collections::HashSet<PathBuf>,
+    canonical: Option<std::collections::HashSet<PathBuf>>,
+}
+
+impl OwnFiles {
+    fn new(files: Vec<PathBuf>) -> OwnFiles {
+        OwnFiles { files: files.into_iter().collect(), canonical: None }
+    }
+
+    fn contains(&mut self, path: &Path) -> bool {
+        if self.files.contains(path) {
+            return true;
+        }
+        let Ok(wanted) = path.canonicalize() else { return false };
+        let files = &self.files;
+        self.canonical
+            .get_or_insert_with(|| files.iter().filter_map(|f| f.canonicalize().ok()).collect())
+            .contains(&wanted)
+    }
 }
 
 #[cfg(test)]

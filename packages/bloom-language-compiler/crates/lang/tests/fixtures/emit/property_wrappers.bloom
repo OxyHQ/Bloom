@@ -1,0 +1,60 @@
+// Swift's property wrappers: `@Clamped(hi: 10) var level = 5` stores `_level = Clamped(wrappedValue: 5,
+// hi: 10)` and reads and writes `level` through `_level.wrappedValue`, `$level` its `projectedValue`; on a
+// struct, a class and a local, and composed (`@Logged @Clamped`, Swift's order).
+@propertyWrapper
+struct Clamped {
+  var value: Int
+  let hi: Int
+
+  var wrappedValue: Int {
+    get { value }
+    set { value = newValue > hi ? hi : newValue }
+  }
+
+  var projectedValue: Int { hi }
+
+  init(wrappedValue: Int, hi: Int) {
+    self.value = wrappedValue > hi ? hi : wrappedValue
+    self.hi = hi
+  }
+}
+
+@propertyWrapper
+struct Logged<T> {
+  var wrappedValue: T
+  var projectedValue: Int { 1 }
+}
+
+struct Volume {
+  @Clamped(hi: 10) var level: Int = 5
+
+  func limit() -> Int { $level }
+}
+
+final class Mixer {
+  @Clamped(hi: 3) var gain: Int = 1
+  @Logged var name: String = "mix"
+}
+
+public func run() -> (Int, Int, Int, String, Int) {
+  var v = Volume()
+  v.level = 42
+  let m = Mixer()
+  m.gain = 9
+  m.name = "out"
+  @Clamped(hi: 4) var local = 2
+  local += 10
+  return (v.level, v.limit(), m.gain, m.name, local)
+}
+
+struct Both {
+  @Logged @Clamped(hi: 5) var x: Int = 9
+
+  func projected() -> Int { $x }
+}
+
+public func both() -> Int {
+  var b = Both()
+  b.x = 100
+  return b.x + b.projected()
+}

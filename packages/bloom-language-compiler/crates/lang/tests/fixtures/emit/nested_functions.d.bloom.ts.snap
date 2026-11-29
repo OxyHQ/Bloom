@@ -1,0 +1,1 @@
+export declare function outer(n: number, scale: number): number;

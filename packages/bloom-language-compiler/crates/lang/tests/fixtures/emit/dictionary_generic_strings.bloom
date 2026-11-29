@@ -1,0 +1,28 @@
+// A `[String: V]` (a JS object) given to a generic `[K: V]` (a `Map`) crosses as a copy in the
+// other representation, both ways, and through an optional: one Swift type, two JS shapes.
+func lookup<K: Hashable, V>(_ table: [K: V], _ key: K) -> V? {
+  return table[key]
+}
+func kept<K: Hashable, V>(_ table: [K: V], _ key: K) -> [K: V] {
+  var out: [K: V] = [:]
+  if let v = table[key] {
+    out[key] = v
+  }
+  return out
+}
+func maybe<K: Hashable, V>(_ table: [K: V]?) -> Int { table?.count ?? 0 }
+public func use(_ names: [String: Int], _ other: [String: Int]?) -> [String: Int] {
+  let a = lookup(names, "a") ?? 0
+  let b = kept(names, "b")
+  let c: [String: Int] = kept(names, "c")
+  let n = maybe(other) + maybe(names)
+  return a + n + (b["b"] ?? 0) > 0 ? kept(names, "a") : c
+}
+
+func bump<K: Hashable>(_ table: inout [K: Int], _ key: K) { table[key] = (table[key] ?? 0) + 1 }
+
+public func counted(_ names: [String: Int]) -> [String: Int] {
+  var mine = names
+  bump(&mine, "a")
+  return mine
+}

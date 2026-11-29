@@ -1,0 +1,26 @@
+error[B0204]: `Tagged` has an associated type: it is a constraint, not a type of its own
+  --> check/associated_types.bloom:26:21
+   |
+26 | func boxed(_ c: any Tagged) -> Int { 0 }
+   |                     ^^^^^^ each conformer's associated type differs
+   |
+help: make the function generic: `func f<C: Tagged>(_ x: C)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols
+
+error[B0232]: `Point` does not conform to `Hashable`
+  --> check/associated_types.bloom:12:17
+   |
+12 | struct ByPoint: Keyed {
+   |                 ^^^^^ a constraint of the type's parameter
+   |
+help: make the type conform to it (`extension T: P { … }`), or use one that does
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics
+
+error[B0231]: `Plain` does not say what its `Tag` is
+  --> check/associated_types.bloom:24:15
+   |
+24 | struct Plain: Tagged {}
+   |               ^^^^^^ `Tagged`'s associated type
+   |
+help: write it in `Plain`: `typealias Tag = …`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols

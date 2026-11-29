@@ -1,0 +1,30 @@
+
+export interface Scaled$Witness<Self> {
+  factor(self: Self): number;
+  with(self: Self, factor: number): Self;
+}
+export type Scaled = { readonly self: unknown; readonly w: Scaled$Witness<unknown> };
+
+export function Scaled$doubled<Self>(self: Self, $w_Self_Scaled: Scaled$Witness<Self>): Self {
+return $w_Self_Scaled.with(self, $w_Self_Scaled.factor(self) * 2);
+}
+
+export function Scaled$same<Self>(self: Self, other: Self, $w_Self_Scaled: Scaled$Witness<Self>): boolean {
+return $w_Self_Scaled.factor(self) === $w_Self_Scaled.factor(other);
+}
+
+export interface Size {
+  readonly factor: number;
+}
+
+export function Size$with(self: Size, factor: number): Size {
+return { factor: factor };
+}
+
+export function use(): number {
+const s = Scaled$doubled({ factor: 2 }, Size$$Scaled);
+const t: Size = s;
+return t.factor + (Scaled$same(s, t, Size$$Scaled) ? 1 : 0);
+}
+
+export const Size$$Scaled: Scaled$Witness<Size> = { factor: (self: Size) => self.factor, with: Size$with };

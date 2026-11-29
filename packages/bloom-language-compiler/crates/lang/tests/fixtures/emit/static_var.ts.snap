@@ -1,0 +1,46 @@
+function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }) => unknown): T {
+  const copy = (value instanceof Map || value instanceof Set ? new (value.constructor as new (v: T) => T)(value) : Array.isArray(value) ? [...value] : { ...value }) as { -readonly [K in keyof T]: T[K] };
+  change(copy);
+  return copy as T;
+}
+
+interface Counter {
+
+}
+
+let Counter$$count = 0;
+
+const Counter$$step = 2;
+
+function Counter$$bump(): number {
+Counter$$count = Counter$$count + (Counter$$step);
+return Counter$$count;
+}
+
+export function run(): number {
+Counter$$count = 10;
+Counter$$count = Counter$$count + (1);
+return Counter$$bump() + Counter$$count;
+}
+
+interface Ids {
+
+}
+
+let Ids$$next = 1;
+
+let Ids$$names: readonly string[] = [];
+
+function Ids$$make(name: string): number {
+const id = Ids$$next;
+Ids$$next = Ids$$next + (1);
+Ids$$names = $mutated(Ids$$names, ($copy) => $copy.push(name));
+return id;
+}
+
+export function ids(): readonly [number, number, number] {
+const a = Ids$$make("a");
+const b = Ids$$make("b");
+return [a, b, Ids$$names.length] as const;
+}
+

@@ -2,6 +2,7 @@ import { memo, type ComponentType, type ReactNode } from 'react';
 
 import { Node, type Child, type ComposedView } from './node';
 import { drawRead } from './render';
+import { rising, risingOf } from './rising-chrome';
 
 const NO_CHILDREN: readonly Child[] = [];
 const NO_PROPS = Object.freeze({});
@@ -54,9 +55,33 @@ export function view<P extends object = Record<string, never>>(
   // biome-ignore lint/correctness/noComponentHookFactories: view() defines one component per call by design
   function ViewHost(props: P): ReactNode {
     const built = body(props);
-    return drawRead(typeof built === 'function' ? built() : built);
+    const tree = typeof built === 'function' ? built() : built;
+    // The screen chrome its body declares rises to the screen drawing it (`rising-chrome.ts`),
+    // through a wrapper only when there is some: a body without chrome costs no hook (the
+    // cost gate's `view()` body, Mention's dots and frames).
+    const values = risingOf(tree);
+    const drawn = drawRead(tree);
+    return values === undefined ? drawn : rising(values, drawn);
   }
   ViewHost.displayName = body.name || 'View';
   const component = memo(ViewHost, equal) as unknown as ComponentType<object>;
-  return (...args) => new Node('view', { component, props: args[0] ?? NO_PROPS }, NO_CHILDREN);
+  const read = body as (props: object) => Child | (() => Child);
+  return (...args) =>
+    new Node('view', { component, props: args[0] ?? NO_PROPS, body: read }, NO_CHILDREN);
+}
+
+/**
+ * A view with no component of its own: what the language compiler emits for
+ * a stateless view whose body is one node (no state, hooks, effects or
+ * comparator). Calling it builds the body there, in the caller's render, and
+ * the view is drawn where it is placed, in its caller's tree, so it costs no
+ * fiber and no hook slot. Modifiers chained on it apply around its body, as
+ * they do around a `view()`'s, and its `.id()` is its key.
+ *
+ * The body must call no hook: it runs wherever the view is called.
+ */
+export function inlineView<P extends object = Record<string, never>>(
+  body: (props: P) => Child,
+): (...props: Record<string, never> extends P ? [props?: P] : [props: P]) => ComposedView {
+  return (...args) => new Node('view', { body: body((args[0] ?? NO_PROPS) as P) }, NO_CHILDREN);
 }

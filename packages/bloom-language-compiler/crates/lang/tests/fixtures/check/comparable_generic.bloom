@@ -1,0 +1,8 @@
+// A generic `T: Comparable` takes a type that orders (B0232).
+public struct Point {
+  public let x: Int
+}
+
+func largest<T: Comparable>(_ a: T, _ b: T) -> T { a < b ? b : a }
+
+public func bad() -> Int { largest(Point(x: 1), Point(x: 2)).x }

@@ -1,0 +1,52 @@
+import { Embed, Header, Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { Child } from "@oxy.so/bloom-language";
+import type { ComponentProps } from "react";
+import { Action, EngagementBar } from "@/ui/bars";
+import { Slot } from "@/ui/bars";
+import { Box } from "@/ui/rn";
+import { Toolbar } from "@/ui/bars";
+import * as Skeleton from "@/ui/skeleton";
+
+const $view0 = Embed($jsx(Action, { label: "a" } satisfies ComponentProps<typeof Action>));
+const $view1 = Text("b");
+const $view2 = Text("liked");
+const $view3 = Embed($jsx(EngagementBar, { children: $jsx(Action, { label: "one" } satisfies ComponentProps<typeof Action>) } satisfies ComponentProps<typeof EngagementBar>));
+export interface BarProps {
+  readonly liked: boolean;
+}
+export const Bar = inlineView(function Bar(props: BarProps) {
+"use no memo";
+const { liked } = props;
+return VStack(Embed(($render) => $jsx(EngagementBar, { size: "md", children: $render([$view0, $view1, (liked) ? $view2 : null]) } satisfies ComponentProps<typeof EngagementBar>)), $view3);
+});
+
+const $view4 = Text("inside");
+const $view5 = Embed(($render) => $jsx(Slot, { title: "t", content: $render($view4) } satisfies ComponentProps<typeof Slot>));
+export const Slotted = inlineView(function Slotted() {
+"use no memo";
+return $view5;
+});
+
+const $view6 = Embed($jsx(Skeleton.Circle, { size: 36 } satisfies ComponentProps<typeof Skeleton.Circle>));
+const $view7 = Text("loading");
+const $view8 = Embed(($render) => $jsx(Skeleton.Region, { children: $render([$view6, $view7]) } satisfies ComponentProps<typeof Skeleton.Region>));
+const $view9 = Text("tools");
+const $view10 = Embed(($render) => $jsx(Toolbar.Group, { children: $render($view9) } satisfies ComponentProps<typeof Toolbar.Group>));
+const $view11 = Header("Loading");
+const $view12 = Text("open");
+export interface PlaceholderProps {
+  readonly open: boolean;
+}
+export const Placeholder = inlineView(function Placeholder(props: PlaceholderProps) {
+"use no memo";
+const { open } = props;
+let $t0: Child;
+if (open) {
+$t0 = $view12;
+} else {
+$t0 = undefined;
+}
+return Embed(($render) => $jsx(Box, { testID: "box", children: $render([$view8, $view10, Embed($jsx(EngagementBar, { children: open ? "open" : "closed" } satisfies ComponentProps<typeof EngagementBar>))]) } satisfies ComponentProps<typeof Box>)).header($view11.accessory($t0));
+});
+

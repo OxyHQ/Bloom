@@ -1326,6 +1326,14 @@ export const ENUMS = {
     "contain",
     "cover"
   ],
+  "videoGravity": [
+    "fill",
+    "fit"
+  ],
+  "videoControls": [
+    "hidden",
+    "automatic"
+  ],
   "justify": [
     "start",
     "center",
@@ -1508,6 +1516,11 @@ export const ENUMS = {
     "start",
     "end",
     "bottom"
+  ],
+  "dialogActionColor": [
+    "default",
+    "cancel",
+    "destructive"
   ],
   "alertDefault": [
     "confirm",
@@ -3029,6 +3042,30 @@ export const HOST_VIEWS: readonly string[] = [
 
 /** The object parameters (`frame`, `position`'s edges, `offset`): their keys and the token set of each value. */
 export const OBJECTS = {
+  "dialogButton": {
+    "keys": [
+      "label",
+      "color",
+      "onPress",
+      "disabled",
+      "loading",
+      "shouldCloseOnPress",
+      "initialFocus",
+      "testID"
+    ],
+    "tokens": "value",
+    "$comment": "A dialog's button: Bloom's DialogAction.",
+    "fields": {
+      "label": "string",
+      "color": "dialogActionColor?",
+      "onPress": "action?",
+      "disabled": "boolean?",
+      "loading": "boolean?",
+      "shouldCloseOnPress": "boolean?",
+      "initialFocus": "boolean?",
+      "testID": "string?"
+    }
+  },
   "refresh": {
     "keys": [
       "refreshing",
@@ -4687,6 +4724,18 @@ export const MODIFIERS = {
   ],
   "nativeControls": [
     "value"
+  ],
+  "poster": [
+    "value"
+  ],
+  "videoGravity": [
+    "videoGravity"
+  ],
+  "controls": [
+    "videoControls"
+  ],
+  "loops": [
+    "value?"
   ],
   "allowsPictureInPicture": [
     "value"
@@ -19071,7 +19120,13 @@ export type NodeModifiers = {
     "phases",
     "contentFit",
     "nativeControls",
-    "allowsPictureInPicture"
+    "allowsPictureInPicture",
+    "poster",
+    "videoGravity",
+    "controls",
+    "muted",
+    "loops",
+    "autoplay"
   ],
   "inputOtp": [
     "padding",

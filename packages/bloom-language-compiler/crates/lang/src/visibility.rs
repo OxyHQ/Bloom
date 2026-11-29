@@ -47,6 +47,9 @@ pub fn check(file: &File, source: &str) -> Vec<Diagnostic> {
                 Requirement::Func { decl, .. } => {
                     decl.params.iter().map(|p| &p.ty).chain(decl.ret.iter()).collect()
                 }
+                Requirement::AssociatedType { bound, default, .. } => {
+                    bound.iter().chain(default.iter()).collect()
+                }
             })),
         }
         let mut seen: Vec<&str> = Vec::new();
@@ -91,7 +94,7 @@ pub fn exposed(file: &File, source: &str) -> Vec<String> {
 
 fn names<'a>(ty: &'a TypeExpr, f: &mut impl FnMut(&'a Ident)) {
     match &ty.kind {
-        TypeKind::Named { name, args } => {
+        TypeKind::Named { name, args, .. } => {
             f(name);
             args.iter().for_each(|arg| names(arg, f));
         }
@@ -100,12 +103,13 @@ fn names<'a>(ty: &'a TypeExpr, f: &mut impl FnMut(&'a Ident)) {
             names(k, f);
             names(v, f);
         }
-        TypeKind::Tuple(items) => items.iter().for_each(|item| names(item, f)),
+        TypeKind::Tuple(items, _) => items.iter().for_each(|item| names(item, f)),
         TypeKind::Fn { params, ret, .. } => {
             params.iter().for_each(|p| names(p, f));
             names(ret, f);
         }
         TypeKind::Record(fields) => fields.iter().for_each(|(_, ty)| names(ty, f)),
+        TypeKind::Composition(parts) => parts.iter().for_each(|p| names(p, f)),
         TypeKind::Strings(_) | TypeKind::Error => {}
     }
 }

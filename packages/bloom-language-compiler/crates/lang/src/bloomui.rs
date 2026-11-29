@@ -65,9 +65,11 @@ fn call(callee: Expr, args: Vec<Arg>, trailing: Option<Closure>, span: Span) -> 
 
 fn node(name: &str, args: Vec<Arg>, children: Option<Vec<Stmt>>, span: Span) -> Expr {
     let trailing = children.map(|body| Closure {
+        ret: None,
         params: Vec::new(),
         has_in: false,
         tuple: false,
+        operator: None,
         body,
         span: fresh(span),
     });
@@ -120,7 +122,18 @@ fn icon_and_text(text: Expr, icon: Expr) -> Vec<Stmt> {
 }
 
 /// Mention's own glyphs in Bloom's icon set; every other name is a Remix icon.
-const OWN_ICONS: &[&str] = &["Like", "LikeFill", "Reply", "Repost", "MediaAttachment", "GifAttachment"];
+const OWN_ICONS: &[&str] = &[
+    "Like",
+    "LikeFill",
+    "Reply",
+    "Repost",
+    "Share",
+    "Bookmark",
+    "BookmarkFill",
+    "Menu",
+    "MediaAttachment",
+    "GifAttachment",
+];
 
 /// Names written for a glyph of another name in Bloom's set (SwiftUI's, or the obvious one).
 const ICON_ALIASES: &[(&str, &str)] = &[("verified", "verifiedBadge"), ("verifiedFill", "verifiedBadgeFill")];
@@ -508,8 +521,8 @@ impl Lowering<'_> {
             | ExprKind::Field(x, _)
             | ExprKind::OptField(x, _)
             | ExprKind::Is(x, _)
-            | ExprKind::CastAs(x, _) => self.expr(x),
-            ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) => {
+            | ExprKind::CastAs(x, ..) => self.expr(x),
+            ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) | ExprKind::OptIndex(a, b) => {
                 self.expr(a);
                 self.expr(b);
             }
@@ -518,10 +531,13 @@ impl Lowering<'_> {
                 self.expr(b);
                 self.expr(c);
             }
-            ExprKind::List(xs) | ExprKind::Tuple(xs) => xs.iter_mut().for_each(|x| self.expr(x)),
+            ExprKind::List(xs) | ExprKind::Tuple(xs, _) => xs.iter_mut().for_each(|x| self.expr(x)),
             ExprKind::If(i) => {
-                match &mut i.cond {
-                    Cond::Expr(x) | Cond::Let(_, x) => self.expr(x),
+                for clause in i.cond.clauses_mut() {
+                    match clause {
+                        Cond::Expr(x) | Cond::Let(_, x) | Cond::Case(_, x) => self.expr(x),
+                        Cond::List(_) => {}
+                    }
                 }
                 self.stmts(&mut i.then.stmts);
                 match i.otherwise.as_deref_mut() {
@@ -563,9 +579,11 @@ impl Lowering<'_> {
                 StmtKind::Assign(x) => self.expr(&mut x.value),
                 StmtKind::Return(Some(x)) | StmtKind::Expr(x) | StmtKind::Throw(x) => self.expr(x),
                 StmtKind::Return(None) => {}
+                StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
+                StmtKind::Func(func) => self.stmts(&mut func.body.stmts),
                 StmtKind::Defer(b) => self.stmts(&mut b.stmts),
                 StmtKind::While(w) => {
-                    self.expr(&mut w.cond);
+                    w.cond.exprs_mut().for_each(|e| self.expr(e));
                     self.stmts(&mut w.body.stmts);
                 }
                 StmtKind::For(f) => {
@@ -591,7 +609,10 @@ fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
         None => Pattern { kind: PatternKind::Wildcard, span: fresh(span) },
     };
     let body = Block { stmts: closure.body, span: closure.span };
-    Stmt { kind: StmtKind::For(ForStmt { pattern, iter: items, body }), span }
+    Stmt {
+        kind: StmtKind::For(ForStmt { pattern, case: false, filter: None, iter: items, body, label: None }),
+        span,
+    }
 }
 
 /// Lowers `file`'s BloomUI names in place; returns the standard library names it introduced.

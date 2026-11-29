@@ -208,10 +208,17 @@ impl Analysis {
                     ty: None,
                 }));
             }
-            Ty::Str | Ty::Strings(_) | Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Set(_) => {
+            Ty::Str
+            | Ty::Strings(_)
+            | Ty::List(_)
+            | Ty::Map(_)
+            | Ty::JsMap(..)
+            | Ty::Dict(..)
+            | Ty::Set(_) => {
                 let props: &[&str] = match ty {
                     Ty::List(_) => &["count", "isEmpty", "first", "last"],
                     Ty::Map(_) | Ty::JsMap(..) => &["count", "isEmpty", "keys", "values", "entries"],
+                    Ty::Dict(..) => &["count", "isEmpty", "keys", "values"],
                     Ty::Set(_) => &["count", "isEmpty", "values"],
                     _ => &["count", "isEmpty"],
                 };
@@ -846,6 +853,15 @@ fn walk_members<'a>(members: &'a [TypeMember], f: &mut dyn FnMut(Node<'a>)) {
                 }
             }
             TypeMemberKind::Let(l) => walk_let(l, f),
+            TypeMemberKind::Type(item) => walk_item(item, f),
+            TypeMemberKind::Subscript { params, ret, body, setter, .. } => {
+                params.iter().for_each(|p| walk_type(&p.ty, f));
+                walk_type(ret, f);
+                walk_block(body, f);
+                if let Some(setter) = setter {
+                    walk_block(&setter.body, f);
+                }
+            }
         }
     }
 }
@@ -899,9 +915,19 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
                 walk_expr(v, f);
             }
         }
+        StmtKind::Func(func) => walk_fn(func, f),
         StmtKind::Defer(b) => walk_block(b, f),
         StmtKind::While(w) => {
-            walk_expr(&w.cond, f);
+            for clause in w.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
+                }
+            }
             walk_block(&w.body, f);
         }
         StmtKind::For(fs) => {
@@ -910,15 +936,19 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
             walk_block(&fs.body, f);
         }
         StmtKind::Guard(g) => {
-            match &g.cond {
-                Cond::Expr(e) => walk_expr(e, f),
-                Cond::Let(p, e) => {
-                    walk_pattern(p, f);
-                    walk_expr(e, f);
+            for clause in g.cond.clauses() {
+                match clause {
+                    Cond::Expr(e) => walk_expr(e, f),
+                    Cond::Let(p, e) | Cond::Case(p, e) => {
+                        walk_pattern(p, f);
+                        walk_expr(e, f);
+                    }
+                    Cond::List(_) => {}
                 }
             }
             walk_block(&g.otherwise, f);
         }
+        StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
         StmtKind::Throw(e) => walk_expr(e, f),
         StmtKind::Do(d) => {
             walk_block(&d.body, f);
@@ -937,6 +967,7 @@ pub fn walk_pattern<'a>(p: &'a Pattern, f: &mut dyn FnMut(Node<'a>)) {
     f(Node::Pattern(p));
     match &p.kind {
         PatternKind::Literal(e) => walk_expr(e, f),
+        PatternKind::Range { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| walk_expr(e, f)),
         PatternKind::Case { args, .. } => args.iter().flatten().for_each(|a| walk_pattern(a, f)),
         PatternKind::Tuple(items) | PatternKind::Or(items) => items.iter().for_each(|a| walk_pattern(a, f)),
         PatternKind::Record(fields) => {
@@ -955,8 +986,9 @@ pub fn walk_type<'a>(t: &'a TypeExpr, f: &mut dyn FnMut(Node<'a>)) {
             walk_type(k, f);
             walk_type(v, f);
         }
-        TypeKind::Tuple(items) => items.iter().for_each(|a| walk_type(a, f)),
+        TypeKind::Tuple(items, _) => items.iter().for_each(|a| walk_type(a, f)),
         TypeKind::Record(fields) => fields.iter().for_each(|(_, t)| walk_type(t, f)),
+        TypeKind::Composition(parts) => parts.iter().for_each(|t| walk_type(t, f)),
         TypeKind::Strings(_) => {}
         TypeKind::Fn { params, ret, .. } => {
             params.iter().for_each(|a| walk_type(a, f));
@@ -987,21 +1019,25 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
         ExprKind::Paren(a)
         | ExprKind::Spread(a)
         | ExprKind::Is(a, _)
-        | ExprKind::CastAs(a, _)
+        | ExprKind::CastAs(a, ..)
         | ExprKind::Unary(_, a)
         | ExprKind::Await(a)
         | ExprKind::Try(a)
         | ExprKind::Force(a)
+        | ExprKind::InOut(a)
         | ExprKind::Throwing(_, a)
         | ExprKind::Field(a, _)
         | ExprKind::OptField(a, _) => walk_expr(a, f),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|a| walk_expr(a, f)),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|a| walk_expr(a, f)),
         ExprKind::Record(entries) => entries.iter().for_each(|e| walk_expr(e.value(), f)),
         ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
             walk_expr(k, f);
             walk_expr(v, f);
         }),
-        ExprKind::Binary(_, a, b) | ExprKind::Index(a, b) => {
+        ExprKind::Binary(_, a, b)
+        | ExprKind::Index(a, b)
+        | ExprKind::OptIndex(a, b)
+        | ExprKind::KeyPathIndex(a, b) => {
             walk_expr(a, f);
             walk_expr(b, f);
         }
@@ -1038,11 +1074,14 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
 }
 
 fn walk_if<'a>(i: &'a IfExpr, f: &mut dyn FnMut(Node<'a>)) {
-    match &i.cond {
-        Cond::Expr(e) => walk_expr(e, f),
-        Cond::Let(p, e) => {
-            walk_pattern(p, f);
-            walk_expr(e, f);
+    for clause in i.cond.clauses() {
+        match clause {
+            Cond::Expr(e) => walk_expr(e, f),
+            Cond::Let(p, e) | Cond::Case(p, e) => {
+                walk_pattern(p, f);
+                walk_expr(e, f);
+            }
+            Cond::List(_) => {}
         }
     }
     walk_block(&i.then, f);

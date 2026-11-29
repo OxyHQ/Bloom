@@ -1,0 +1,15 @@
+// Swift's `fallthrough`: a case's last statement, after which the next case's body runs too.
+public func ft(_ n: Int) -> Int {
+  var r = 0
+  switch n {
+  case 0:
+    r += 1
+    fallthrough
+  case 1:
+    r += 2
+  default:
+    r = 9
+  }
+  return r
+}
+

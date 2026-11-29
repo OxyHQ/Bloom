@@ -2,9 +2,10 @@
 //!
 //! ```text
 //! bloom new <name> [--template app|module]
+//! bloom init --adopt
 //! bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
-//! bloom fmt [--check] [--jobs N] [paths…]
-//! bloom build web|android|ios [--release] [--with-expo] [--generate]
+//! bloom fmt [--check] [--fix] [--jobs N] [paths…]
+//! bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
 //! bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
@@ -23,6 +24,7 @@
 //! parallelism by default); output and diagnostics come out in path order, so a
 //! run is deterministic.
 
+mod adopt;
 mod android;
 mod bind;
 mod build;
@@ -46,9 +48,10 @@ use std::process::ExitCode;
 
 const USAGE: &str = "usage:
   bloom new <name> [--template app|module]
+  bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
-  bloom fmt [--check] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--with-expo] [--generate]
+  bloom fmt [--check] [--fix] [--jobs N] [paths…]
+  bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
@@ -66,6 +69,8 @@ struct Args {
     out: Option<PathBuf>,
     jobs: Option<usize>,
     check: bool,
+    /// `fmt --fix`: apply the fix-its of deprecations first.
+    fix: bool,
     no_cache: bool,
     dev: bool,
     release: bool,
@@ -74,7 +79,12 @@ struct Args {
     with_expo: bool,
     /// `build android --generate`: write the Gradle project (for Android Studio) and stop.
     generate: bool,
+    /// `build android --store`: a release for the stores, the app bundle (AAB) and one APK per
+    /// ABI, signed and checked against `$BLOOM_ANDROID_CERT_SHA256` when it is set.
+    store: bool,
     tsc: bool,
+    /// `init --adopt`: an existing Expo app becomes a Bloom package.
+    adopt: bool,
     /// `check --tsc --project <dir>` outside a package: the tsconfig project to check against.
     project: Option<PathBuf>,
     allow_ts_imports: bool,
@@ -97,6 +107,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
     while let Some(arg) = raw.next() {
         match arg.as_str() {
             "--check" => args.check = true,
+            "--fix" => args.fix = true,
             "--write" => args.write = true,
             "--report" => args.report = true,
             "--print" => args.print = true,
@@ -105,7 +116,12 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--release" => args.release = true,
             "--with-expo" => args.with_expo = true,
             "--generate" => args.generate = true,
+            "--store" => {
+                args.store = true;
+                args.release = true;
+            }
             "--tsc" => args.tsc = true,
+            "--adopt" => args.adopt = true,
             "--project" | "-p" => args.project = Some(value(&mut raw, "--project", "a directory")?.into()),
             "--allow-ts-imports" => args.allow_ts_imports = true,
             "--out" => args.out = Some(value(&mut raw, "--out", "a directory")?.into()),
@@ -174,6 +190,10 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
     let check_options =
         project::CheckOptions { jobs, tsc: args.tsc, allow_ts_imports: args.allow_ts_imports };
     match args.command.as_str() {
+        "init" if args.adopt => adopt::adopt(&std::env::current_dir().map_err(|e| e.to_string())?),
+        "init" => {
+            Err("init takes --adopt (an existing Expo app); a new package is `bloom new <Name>`".into())
+        }
         "new" => scaffold::new(&one(args, "a package name")?, args.template.as_deref().unwrap_or("app")),
         "check" => match project::find(&args.paths)? {
             Some(package) if args.paths.is_empty() => project::check(&package, &check_options),
@@ -182,9 +202,11 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => build::check(&args.paths, jobs, args.allow_ts_imports),
         },
         "fmt" => match project::find(&args.paths)? {
-            Some(package) if args.paths.is_empty() => build::fmt(&package.source_dirs(), args.check, jobs),
+            Some(package) if args.paths.is_empty() => {
+                build::fmt(&package.source_dirs(), args.check, args.fix, jobs)
+            }
             _ if args.paths.is_empty() => Err("fmt takes paths outside a package".into()),
-            _ => build::fmt(&args.paths, args.check, jobs),
+            _ => build::fmt(&args.paths, args.check, args.fix, jobs),
         },
         "build" => match (args.paths.as_slice(), &args.out) {
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
@@ -258,6 +280,12 @@ mod tests {
         assert_eq!(a.device.as_deref(), Some("emulator-5554"));
         let a = args("new Demo --template module").unwrap();
         assert_eq!(a.template.as_deref(), Some("module"));
+    }
+
+    #[test]
+    fn store_is_a_release() {
+        let a = args("build android --store").unwrap();
+        assert!(a.store && a.release);
     }
 
     #[test]

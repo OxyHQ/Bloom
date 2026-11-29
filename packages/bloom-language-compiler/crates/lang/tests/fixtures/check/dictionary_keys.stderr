@@ -1,0 +1,26 @@
+error[B0232]: a dictionary's key is `Hashable`, and `Cell` is not
+  --> check/dictionary_keys.bloom:14:29
+   |
+14 | public func keyed(_ cells: [Cell: Int]) -> Int { cells.count }
+   |                             ^^^^ not `Hashable`
+   |
+help: declare it `Hashable`: `struct Cell: Hashable`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols
+
+error[B0232]: a set's element is `Hashable`, and `Node` is not
+  --> check/dictionary_keys.bloom:16:31
+   |
+16 | public func nodes(_ seen: Set<Node>) -> Int { seen.count }
+   |                               ^^^^ not `Hashable`
+   |
+help: a key or an element is a value that hashes: a number, a string, a `Hashable` struct or enum
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols
+
+error[B0231]: `Bad` does not conform to `Hashable`: it has no `==`: `() -> Int` cannot be compared
+  --> check/dictionary_keys.bloom:10:20
+   |
+10 | public struct Bad: Hashable {
+   |                    ^^^^^^^^ a requirement is not met
+   |
+help: add it to `Bad`, or in `extension Bad: Hashable { … }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols

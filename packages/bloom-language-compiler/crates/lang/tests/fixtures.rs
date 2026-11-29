@@ -91,6 +91,38 @@ fn emit_fixtures() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// An untyped `Foreign` (TS's `unknown`) stays untyped through a call, a member and an index:
+/// `setOpen(none)` with `setOpen: Foreign` was `ReturnType<>` in the hook's inferred return type,
+/// which Babel refuses ("Type argument list cannot be empty"). Not a golden: tsc refuses any use
+/// of an `unknown`, which is why such a value is typed (`Foreign<"…">`) where TS checks it.
+#[test]
+fn an_untyped_foreign_stays_untyped() {
+    let source = r#"import { useCallback, useState } from "react"
+
+public func useModel() {
+  let (open, setOpen): (String?, Foreign) = useState(none)
+  let close = useCallback({ setOpen(none) }, [])
+  return { open: open, close: close }
+}
+
+public func useRead(_ value: Foreign) {
+  return { name: value.name, first: value[0] }
+}
+"#;
+    let output = compile(source, "emit/foreign_untyped.bloom", &options());
+    assert!(output.diagnostics.is_empty(), "{:?}", output.diagnostics);
+    let dts = output.dts.unwrap_or_default();
+    for code in [&output.code, &dts] {
+        assert!(!code.contains("<>") && !code.contains(": [\""), "{code}");
+    }
+    assert!(
+        output.code.contains("useModel(): { open: string | undefined; close: () => unknown }"),
+        "{}",
+        output.code
+    );
+    assert!(dts.contains("useRead(value: unknown): { name: unknown; first: unknown }"), "{dts}");
+}
+
 #[test]
 fn check_fixtures() {
     let mut failures = Vec::new();
@@ -213,4 +245,66 @@ fn routes_follow_the_app_tree() {
     let after = compile(source, "Link.bloom", &options);
     let _ = std::fs::remove_dir_all(&root);
     assert!(after.diagnostics.is_empty(), "the new route is seen: {:?}", after.diagnostics);
+}
+
+/// A 2.0 screen is its route's default export under the app's router folder, and its named
+/// export anywhere else (`emit/screen_named`), so a route that renders it can import it.
+#[test]
+fn a_screen_is_default_only_in_a_route() {
+    let source = "public struct Welcome: Screen {\n  var body: some View { Text(\"hi\") }\n}\n";
+    let route = compile(source, "app/welcome.bloom", &options());
+    assert!(route.code.contains("export default screen(function Welcome"), "{}", route.code);
+    let elsewhere = compile(source, "components/Welcome.bloom", &options());
+    assert!(elsewhere.code.contains("export const Welcome = screen(function Welcome"), "{}", elsewhere.code);
+}
+
+/// A package's `exports` patterns (`"./icons/Ri*"`), resolved as Node and TS do: the longest
+/// matching prefix, its `*` replaced, `types` read before `react-native`, `import`, `default`.
+#[test]
+fn package_exports_patterns() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("exports_patterns");
+    let _ = std::fs::remove_dir_all(&root);
+    let bloom = root.join("node_modules/@oxy.so/bloom");
+    let files = [
+        (
+            "package.json",
+            r#"{
+  "name": "@oxy.so/bloom",
+  "exports": {
+    "./icons/*": { "types": "./lib/typescript/module/icons/wrong/*.d.ts" },
+    "./icons/Ri*": {
+      "react-native": {
+        "types": "./lib/typescript/module/icons/remix/Ri*.d.ts",
+        "default": "./src/icons/remix/Ri*.tsx"
+      },
+      "import": { "types": "./lib/typescript/module/icons/remix/Ri*.d.ts", "default": "./lib/module/icons/remix/Ri*.js" }
+    },
+    "./icons/LikeIcon": [{ "import": { "types": "./lib/typescript/module/icons/LikeIcon.d.ts" } }]
+  }
+}"#,
+        ),
+        (
+            "lib/typescript/module/icons/remix/RiHeart3Line.d.ts",
+            "export declare const RiHeart3Line: import(\"react\").ForwardRefExoticComponent<{ size?: number }>;\n",
+        ),
+        (
+            "lib/typescript/module/icons/LikeIcon.d.ts",
+            "export declare function LikeIcon({ size }: { size?: number }): import(\"react\").JSX.Element;\n",
+        ),
+    ];
+    for (path, text) in files {
+        let path = bloom.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let source = std::fs::read_to_string(fixtures().join("packages/exports_patterns.bloom")).unwrap();
+    let file = root.join("Liked.bloom");
+    let options = Options { root: Some(root.clone()), ..Default::default() };
+    let output = compile(&source, &file.to_string_lossy(), &options);
+    let all: Vec<&str> =
+        output.diagnostics.iter().chain(&output.warnings).map(|d| d.rendered.as_str()).collect();
+    assert!(all.is_empty(), "{}", all.join("\n\n"));
+    if let Err(failure) = snapshot(&fixtures().join("packages/exports_patterns.ts.snap"), &output.code) {
+        panic!("{failure}");
+    }
 }

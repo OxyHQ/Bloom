@@ -1,0 +1,35 @@
+// A type nested in a generic type captures its parameters (Swift's): inside `Paged<T>`, `Page` is
+// `Paged<T>.Page`; outside, `Paged<String>.Page` names it, in a type and in a call alike.
+public struct Paged<T> {
+  public struct Page {
+    public let items: [T]
+    public let number: Int
+  }
+  public enum Step {
+    case next(T)
+    case done
+  }
+  public var pages: [Page]
+
+  public func first() -> Page? { pages.first }
+
+  public func step(_ i: Int) -> Step {
+    if let page = pages.first {
+      if let item = page.items.first {
+        return i > 0 ? .next(item) : .done
+      }
+    }
+    return .done
+  }
+}
+
+public func make() -> Paged<String>.Page {
+  let paged = Paged(pages: [Paged<String>.Page(items: ["a"], number: 1)])
+  let page: Paged<String>.Page = paged.first() ?? Paged<String>.Page(items: [], number: 0)
+  switch paged.step(1) {
+  case .next(let item):
+    return Paged<String>.Page(items: [item], number: page.number)
+  case .done:
+    return page
+  }
+}

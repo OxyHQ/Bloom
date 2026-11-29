@@ -1082,6 +1082,12 @@ export interface ValueModifiers {
   // Video playback (controls/video-playback.tsx)
   autoplay: boolean;
 
+  // Videos (controls/video-view.tsx)
+  poster: string | { readonly absoluteString: string };
+  videoGravity: 'fill' | 'fit';
+  controls: 'hidden' | 'automatic';
+  loops: boolean;
+
   // Activity heatmaps (controls/activity-heatmap.tsx)
   colorScale: readonly ColorToken[];
   // Phone inputs (controls/phone-input.tsx)
@@ -2083,12 +2089,27 @@ export interface MenuActionsProps {
   readonly body: (props: object) => MenuActionTable;
   readonly props: object;
 }
-export interface ViewNodeProps {
-  /** The view's component: React's own memo of its host, so props compare key by key. */
-  readonly component: ComponentType<object>;
-  /** The props object the view was called with, handed to its body as is. */
-  readonly props: object;
-}
+export type ViewNodeProps =
+  | {
+      /** The view's component: React's own memo of its host, so props compare key by key. */
+      readonly component: ComponentType<object>;
+      /** The props object the view was called with, handed to its body as is. */
+      readonly props: object;
+      /**
+       * The view's body, for a host that draws what it returns itself: the screen
+       * host's `throughViews`, which takes a screen's chrome from its body's root.
+       */
+      readonly body?: (props: object) => Child | (() => Child);
+    }
+  | {
+      readonly component?: undefined;
+      readonly props?: undefined;
+      /**
+       * An inlined view's body (`inlineView`), built where it is called: drawn
+       * where the view is, in its caller's tree, with no component of its own.
+       */
+      readonly body: Child;
+    };
 
 /**
  * What a node last rendered as, and where: the same node in the same
@@ -4134,8 +4155,22 @@ export class Node {
   }
 
   // Video playback (controls/video-playback.tsx)
-  autoplay(value: boolean): Node {
+  autoplay(value = true): Node {
     return this.set('autoplay', value);
+  }
+
+  // Videos (controls/video-view.tsx)
+  poster(value: string | { readonly absoluteString: string }): Node {
+    return this.set('poster', value);
+  }
+  videoGravity(value: 'fill' | 'fit'): Node {
+    return this.set('videoGravity', value);
+  }
+  controls(value: 'hidden' | 'automatic'): Node {
+    return this.set('controls', value);
+  }
+  loops(value = true): Node {
+    return this.set('loops', value);
   }
 
   // Activity heatmaps (controls/activity-heatmap.tsx)

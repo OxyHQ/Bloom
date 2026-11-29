@@ -1,0 +1,15 @@
+export interface Grid {
+  readonly cells: readonly number[];
+  readonly width: number;
+}
+export declare function Grid$set$subscript($self: Grid, row: number, col: number, newValue: number): Grid;
+export declare function Grid$subscript$0$_$_(self: Grid, row: number, col: number): number;
+export declare function Grid$subscript$0$_(self: Grid, i: number): number;
+export interface Board {
+  marks: Readonly<Record<string, string>>;
+}
+export declare const Board: new () => Board;
+export declare function Board$$init(): Board;
+export declare function Board$set$subscript(self: Board, key: string, mark: string): void;
+export declare function Board$subscript(self: Board, key: string): string;
+export declare function play(): readonly [number, number, string];

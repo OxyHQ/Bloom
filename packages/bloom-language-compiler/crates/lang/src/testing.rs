@@ -91,6 +91,7 @@ pub fn lower(file: &mut File, source: &str, allowed: bool) -> Vec<Diagnostic> {
                 name: name.clone(),
                 generics: Vec::new(),
                 constraints: Vec::new(),
+                same_types: Vec::new(),
                 params: Vec::new(),
                 // A test may `try`: what it throws fails it (as a Swift test function).
                 throws: Some(Throws { span: item.span, ty: None }),
@@ -109,6 +110,7 @@ pub fn lower(file: &mut File, source: &str, allowed: bool) -> Vec<Diagnostic> {
             visibility: Visibility::Private,
             modifiers: Modifiers::default(),
             kind: ItemKind::Const(ConstDecl {
+                mutable: false,
                 name: Ident { name: format!("__registered{count}"), span },
                 ty: None,
                 value: register,
@@ -144,6 +146,8 @@ fn expect_in_stmt(stmt: &mut Stmt, source: &str) {
         StmtKind::Assign(s) => expect_in(&mut s.value, source),
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => expect_in(e, source),
         StmtKind::Return(None) => {}
+        StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
+        StmtKind::Func(func) => expect_in_block(&mut func.body, source),
         StmtKind::Defer(b) => expect_in_block(b, source),
         StmtKind::While(w) => expect_in_block(&mut w.body, source),
         StmtKind::For(f) => expect_in_block(&mut f.body, source),

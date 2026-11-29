@@ -12,14 +12,67 @@ if [ ! -f "$std/Core.ts" ]; then
 fi
 out="$here/out-stdlib"
 rm -rf "$out" && mkdir -p "$out"
-# The runtime files (runtime.ts, routing.ts) as written, the emitted files beside them.
+# The runtime files (runtime.ts, routing.ts, router.ts, …) as written, the emitted files beside them.
 cp "$compiler"/stdlib/Bloom/*.ts "$out/"
+# The language's string helpers the standard library carries (`text.ts`, embedded: the source
+# tree's `text.ts` is a re-export for checks in place) and their break table.
+cp "$std/text.ts" "$out/text.ts"
+mkdir -p "$out/generated" && cp "$std"/generated/*.ts "$out/generated/"
 # The language's runtime, as far as the standard library names it.
 cat > "$out/bloom-language.d.ts" <<'TS'
 declare module '@oxy.so/bloom-language' {
   export type Child = { readonly kind: string } | string | number | null | undefined;
   export type Binding<T> = readonly [value: T, set: (value: T) => void];
   export function Embed(content: unknown): Child;
+  export function toElement(view: Child): import('react').ReactElement | null;
+  export function characterCount(s: string): number;
+  export function characterSlice(s: string, start: number, end?: number): string;
+  export function characters(s: string): string[];
+  export function characterOffset(s: string, u: number): number;
+  export function utf16Offset(s: string, n: number): number;
+  export class Observable {
+    $set(field: string, value: unknown): void;
+    $subscribe(fields: readonly string[], listener: () => void): () => void;
+  }
+}
+declare module '@oxy.so/bloom-language/video-view' {
+  export function videoAttach(model: object, url?: string): void;
+  export function videoPlay(model: object): void;
+  export function videoPause(model: object): void;
+  export function videoSeek(model: object, seconds: number): void;
+}
+TS
+# What the Bloom router (router.ts) draws with beyond React and React Native, as far as it
+# names it.
+cat > "$out/router-deps.d.ts" <<'TS'
+declare module 'react-native-pager-view' {
+  import { Component } from 'react';
+  export default class PagerView extends Component<Record<string, unknown>> {
+    setPage(index: number): void;
+  }
+}
+declare module 'react-native-reanimated' {
+  export function useSharedValue<T>(initial: T): { value: T };
+}
+declare module 'react-native-screens' {
+  import type { ComponentType } from 'react';
+  export const ScreenStack: ComponentType<Record<string, unknown>>;
+  export const ScreenStackItem: ComponentType<Record<string, unknown>>;
+}
+declare module '@oxy.so/bloom/bottom-bar' {
+  import type { ComponentType } from 'react';
+  export const BottomBar: ComponentType<Record<string, unknown>>;
+}
+declare module '@oxy.so/bloom-language/screen-host' {
+  import type { ReactNode } from 'react';
+  import type { Child } from '@oxy.so/bloom-language';
+  export function drawScreen(
+    root: Child,
+    options?: { readonly back?: () => void; readonly throughViews?: boolean },
+  ): ReactNode;
+}
+declare module '@oxy.so/bloom/theme' {
+  export function useThemeColor(key: string): string;
 }
 TS
 for ts in "$std"/*.ts; do

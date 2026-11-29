@@ -77,6 +77,8 @@ type S = {
   "toolbarSpacer": "fixed" | "flexible";
   "contentFit": "cover" | "contain" | "fill" | "none" | "scale-down";
   "mediaContentFit": "contain" | "cover";
+  "videoGravity": "fill" | "fit";
+  "videoControls": "hidden" | "automatic";
   "justify": "start" | "center" | "end" | "between" | "around" | "evenly";
   "axis": "horizontal" | "vertical";
   "ringExtra": "none";
@@ -107,6 +109,7 @@ type S = {
   "cornerSide": "all" | "top" | "bottom" | "leading" | "trailing" | "top-leading" | "top-trailing" | "bottom-leading" | "bottom-trailing" | "left" | "right" | "top-left" | "top-right" | "bottom-left" | "bottom-right";
   "dividerStyle": "single" | "double" | "fill";
   "dialogPlacement": "center" | "left" | "right" | "start" | "end" | "bottom";
+  "dialogActionColor": "default" | "cancel" | "destructive";
   "alertDefault": "confirm" | "cancel";
   "floatingSide": "top" | "bottom" | "left" | "right";
   "floatingAlign": "start" | "center" | "end";
@@ -630,6 +633,7 @@ type alertChecks = [
 ];
 
 type dialogChecks = [
+  Expect<"dialog.buttons arity", Same<Lengths<View<'Dialog'>['buttons']>, 1>>,
   Expect<"dialog.presentAt(dialogPlacement)", Ok<At<View<'Dialog'>['presentAt'], '0'>, S['dialogPlacement']>>,
   Expect<"dialog.padding arity", Same<Lengths<View<'Dialog'>['padding']>, 1>>,
   Expect<"dialog.padding(space)", Ok<At<View<'Dialog'>['padding'], '0'>, S['space']>>,
@@ -1425,6 +1429,9 @@ type fileUploadChecks = [
 type videoChecks = [
   Expect<'video: the universal modifiers', Universal<View<'Video'>>>,
   Expect<"video.contentFit(contentFit)", Ok<At<View<'Video'>['contentFit'], '0'>, S['contentFit']>>,
+  Expect<"video.videoGravity(videoGravity)", Ok<At<View<'Video'>['videoGravity'], '0'>, S['videoGravity']>>,
+  Expect<"video.controls(videoControls)", Ok<At<View<'Video'>['controls'], '0'>, S['videoControls']>>,
+  Expect<"video.autoplay arity", Same<Lengths<View<'Video'>['autoplay']>, 0 | 1>>,
 ];
 
 type inputOtpChecks = [

@@ -5,6 +5,12 @@
  * bar), a header node of the screen's own, or none; each `.sheet()` is a
  * sheet over it (see sheet-bloom.tsx: Bloom's Dialog or BottomSheet, the system
  * sheet on iOS).
+ *
+ * Nothing it reaches imports expo-router (iOS's header asks for it lazily, in a
+ * `try`, as the language's root does): it is also
+ * `@oxy.so/bloom-language/screen-host`, for a navigator that is not
+ * expo-router's (the Bloom router of a Bloom build). A test walks its imports
+ * (__tests__/screen-host.test.tsx).
  */
 import {
   type ComponentProps,
@@ -12,6 +18,8 @@ import {
   type ReactElement,
   type ReactNode,
   useMemo,
+  useState,
+  useSyncExternalStore,
 } from 'react';
 import { KeyboardAvoidingView, Platform } from 'react-native';
 import { Screen } from '@oxy.so/bloom/screen';
@@ -27,8 +35,10 @@ import {
   type ReselectTop,
   type ScreenFooter,
   type ScreenHeader,
+  type ViewNodeProps,
 } from '../node';
 import { valuesOf } from '../platform/values';
+import { createRisingStore, RISING_KEYS, RisingContext, type RisingValues } from '../rising-chrome';
 import { GROUP_MODIFIERS } from '../generated/spec.generated';
 import { ink, flexStyle, type RoleRef } from '../style';
 import { isSurfaceFill, surfaced, themeColor, withSurface } from '../paint';
@@ -64,8 +74,81 @@ interface ScreenChrome {
   content: Child;
 }
 
+/** The header a screen composes from its root's values (`chromeOf`). */
+const HEADER_VALUES = [
+  'title',
+  'titleDisplay',
+  'subtitle',
+  'header',
+  'toolbar',
+  'toolbarLeading',
+  'onBack',
+  'backLabel',
+  'headingLevel',
+  'scrollEdge',
+] as const;
+
+/** A `Group`'s one drawn child (through nested groups), or none when it draws several or none. */
+function drawnBranch(group: Node): Node | undefined {
+  const drawn: Child[] = [];
+  const collect = (child: Child) => {
+    if (Array.isArray(child)) for (const item of child) collect(item);
+    else if (child !== null && child !== undefined && child !== false) drawn.push(child);
+  };
+  for (const child of group.children) collect(child);
+  const [only] = drawn;
+  if (drawn.length !== 1 || !isNode(only)) return undefined;
+  return only.kind === 'group' ? (drawnBranch(only) ?? only) : only;
+}
+
+/** `node` without its test id. */
+function withoutTestID(node: Node): Node {
+  return new Node(
+    node.kind,
+    node.props,
+    node.children,
+    node.modifiers.filter((modifier) => modifier.kind !== 'testID'),
+  );
+}
+
+/** `children` with `branch` (through nested groups) replaced by `replacement`. */
+function withBranch(children: readonly Child[], branch: Node, replacement: Node): Child[] {
+  return children.map((child): Child => {
+    if (child === branch) return replacement;
+    if (Array.isArray(child)) return withBranch(child, branch, replacement) as unknown as Child;
+    if (isNode(child) && child.kind === 'group') {
+      return new Node(
+        child.kind,
+        child.props,
+        withBranch(child.children, branch, replacement),
+        child.modifiers,
+      );
+    }
+    return child;
+  });
+}
+
+/**
+ * A screen whose root is a `Group` drawing one branch (`Group { if loading { Skeleton()
+ * .header(false) } else { Page().title("Job") } }`): the header the drawn branch declares, as
+ * SwiftUI's `.navigationTitle` works from any branch, with the group's own taking precedence.
+ */
+function withBranchChrome(root: Node, values: Record<string, unknown>): Record<string, unknown> {
+  if (root.kind !== 'group') return values;
+  const branch = drawnBranch(root);
+  if (branch === undefined) return values;
+  const own = valuesOf(branch);
+  const merged: Record<string, unknown> = { ...values };
+  for (const key of HEADER_VALUES) if (!(key in merged) && key in own) merged[key] = own[key];
+  return merged;
+}
+
 /** The chrome a body's root declares. */
-function chromeOf(root: Child): ScreenChrome {
+function chromeOf(
+  root: Child,
+  back: (() => void) | undefined,
+  risen: RisingValues = {},
+): ScreenChrome {
   const chrome: ScreenChrome = {
     header: null,
     custom: false,
@@ -78,19 +161,38 @@ function chromeOf(root: Child): ScreenChrome {
     content: root,
   };
   if (!isNode(root)) return chrome;
-  const values = valuesOf(root);
+  // The root's own, then its drawn branch's, then what the views it draws declare.
+  const values = withBranchChrome(root, valuesOf(root));
+  for (const key of RISING_KEYS) if (!(key in values) && key in risen) values[key] = risen[key];
   chrome.values = values;
-  for (const modifier of root.modifiers) {
+  // The drawn branch's chrome too (a root `Group`'s, as SwiftUI reads it from any branch): its
+  // sheets, and its footer, floating action and test id where the root has none of its own.
+  const branch = root.kind === 'group' ? drawnBranch(root) : undefined;
+  const rootHas = (kind: string) => root.modifiers.some((m) => m.kind === kind);
+  const branchChrome = (branch?.modifiers ?? []).filter(
+    (modifier) =>
+      modifier.kind === 'sheet' ||
+      ((modifier.kind === 'footer' ||
+        modifier.kind === 'floatingAction' ||
+        modifier.kind === 'testID') &&
+        !rootHas(modifier.kind)),
+  );
+  for (const modifier of [...root.modifiers, ...branchChrome]) {
     if (modifier.kind === 'sheet') chrome.sheets.push(modifier);
     else if (modifier.kind === 'footer') chrome.footer = modifier;
     else if (modifier.kind === 'floatingAction') chrome.action = modifier;
     else if (modifier.kind === 'testID') chrome.testID = modifier.value;
   }
   if (chrome.testID !== undefined) {
+    // The test id names the screen: off the root, and off the branch that gave it.
+    const branchTestID = branch !== undefined && branchChrome.some((m) => m.kind === 'testID');
+    const children = branchTestID
+      ? withBranch(root.children, branch, withoutTestID(branch))
+      : root.children;
     chrome.content = new Node(
       root.kind,
       root.props,
-      root.children,
+      children,
       root.modifiers.filter((modifier) => modifier.kind !== 'testID'),
     );
   }
@@ -112,6 +214,7 @@ function chromeOf(root: Child): ScreenChrome {
     composed = composed.toolbarLeading(...(values.toolbarLeading as Child[]));
   if ('onBack' in values)
     composed = composed.onBack(values.onBack as (() => void) | null | undefined);
+  else if (back) composed = composed.onBack(back);
   if (values.backLabel !== undefined) composed = composed.backLabel(values.backLabel as string);
   if (values.headingLevel !== undefined) {
     composed = composed.headingLevel(values.headingLevel as HeadingLevel);
@@ -122,14 +225,49 @@ function chromeOf(root: Child): ScreenChrome {
   return chrome;
 }
 
+/** What the navigator drawing a screen hands it, beyond the screen's own view. */
+export interface ScreenHostOptions {
+  /**
+   * The Back the screen's header offers when its root says none
+   * (`.onBack()`): the navigator's own, for a screen pushed over another.
+   * Omitted, the header's Back is Bloom's (`BloomProvider back`, a panel's
+   * history) as it is for any Screen. A root's `.onBack()` wins, and
+   * `.onBack(null)` shows none.
+   */
+  readonly back?: () => void;
+  /**
+   * A root that is a `view()` is drawn through: its body runs as the screen's
+   * component and its body's root is the screen (its chrome the screen's), as
+   * a SwiftUI view's `navigationTitle` is its navigation stack's. Modifiers on
+   * the view itself come after its body's. A Bloom build's screens are views
+   * (`struct PostScreen: View`), so the Bloom router draws them so. Without
+   * it, a view is the Screen's content and its body's chrome draws nothing,
+   * as under `screen()`.
+   */
+  readonly throughViews?: boolean;
+}
+
 /**
  * What a `screen()` body's branch draws: a Bloom `Screen` around its root, or
  * the root as it is when it is a surface of its own (`.ownScreen()`), or
  * nothing for `null`.
+ *
+ * ```ts
+ * // a navigator of its own: each route's view as a Bloom screen
+ * function Route({ route }) {
+ *   return drawScreen(destination(route), { back: depth > 0 ? pop : undefined });
+ * }
+ * ```
  */
-export function drawScreen(root: Child): ReactNode {
+export function drawScreen(root: Child, options?: ScreenHostOptions): ReactNode {
   if (root === null || root === undefined || root === false) return null;
-  if (!isNode(root) || valuesOf(root).ownScreen !== true) return <ScreenHost root={root} />;
+  if (options?.throughViews && isNode(root) && root.kind === 'view') {
+    const view = root.props as ViewNodeProps;
+    if (view.component !== undefined && view.body)
+      return <ViewScreen body={view.body} props={view.props} outer={root} options={options} />;
+  }
+  if (!isNode(root) || valuesOf(root).ownScreen !== true)
+    return <ScreenHost root={root} back={options?.back} />;
   const sheets: Extract<Modifier, { kind: 'sheet' }>[] = [];
   for (const modifier of root.modifiers) if (modifier.kind === 'sheet') sheets.push(modifier);
   // The root is the surface: what the Screen would take is dropped, what it would sit in is drawn.
@@ -151,6 +289,31 @@ export function drawScreen(root: Child): ReactNode {
 }
 
 /**
+ * A `view()` drawn as a screen (`throughViews`): its body runs here, as the
+ * view's component would run it, and its root is drawn as the screen, the
+ * view's own modifiers after its body's.
+ */
+function ViewScreen({
+  body,
+  props,
+  outer,
+  options,
+}: {
+  body: NonNullable<Extract<ViewNodeProps, { component: object }>['body']>;
+  props: object;
+  outer: Node;
+  options: ScreenHostOptions;
+}): ReactNode {
+  const built = body(props);
+  const root = typeof built === 'function' ? built() : built;
+  const drawn =
+    outer.modifiers.length > 0 && isNode(root)
+      ? new Node(root.kind, root.props, root.children, [...root.modifiers, ...outer.modifiers])
+      : root;
+  return drawScreen(drawn, options);
+}
+
+/**
  * A screen root's own modifiers (a `Group`'s, which is a screen's children:
  * its chrome and what it sits in), less its identity and test id, which are
  * the view's.
@@ -159,8 +322,16 @@ const AROUND_A_SCREEN: ReadonlySet<string> = new Set(
   GROUP_MODIFIERS.filter((name) => name !== 'id' && name !== 'testID'),
 );
 
-export function ScreenHost({ root }: { root: Child }) {
-  const chrome = chromeOf(root);
+/**
+ * A screen's view as a Bloom `Screen`: its root's chrome (title, toolbar,
+ * header, footer, sheets, …) drawn around its content. `drawScreen` is the
+ * same with `.ownScreen()` and `null` roots answered first.
+ */
+export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) {
+  // The chrome the views it draws declare (`rising-chrome.ts`), for what the root does not say.
+  const [store] = useState(createRisingStore);
+  const risen = useSyncExternalStore(store.subscribe, store.snapshot, store.snapshot);
+  const chrome = chromeOf(root, back, risen);
   // Undecided (the navigator is read after the first render): no header yet, in the page or the bar.
   const bar = useSystemBar();
   const system = bar === true && chrome.header !== null && !chrome.custom;
@@ -201,7 +372,7 @@ export function ScreenHost({ root }: { root: Child }) {
     bottomBar: footer ? toElement(footer.content) : undefined,
     bottomBarPlacement: footerOptions?.placement,
     bottomBarKeyboardBehavior: footerOptions?.keyboard,
-    children: toElement(chrome.content),
+    children: createElement(RisingContext.Provider, { value: store }, toElement(chrome.content)),
   };
   const painted = background === undefined ? undefined : ink(background);
   // A fill of its own is drawn by the leaf that reads the theme, `OnSurface` when it is the surface fill.

@@ -1,0 +1,43 @@
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+function $eq0(a: Version, b: Version): boolean {
+  return a.major === b.major;
+}
+function $eq1(a: number, b: number): boolean {
+  return a === b;
+}
+function $eq2(a: string, b: string): boolean {
+  return a === b;
+}
+function $eq3(a: Size, b: Size): boolean {
+  return a === b;
+}
+
+export interface Version {
+  readonly major: number;
+}
+
+export function Version$$lt(a: Version, b: Version): boolean {
+return a.major < b.major;
+}
+
+export type Size = "small" | "large";
+
+function largest<T>(a: T, b: T, $w_T_Equatable: (a: T, b: T) => boolean, $w_T_Comparable: (a: T, b: T) => boolean): T {
+return (($w_T_Comparable(a, b))) ? b : a;
+}
+
+function smallestOf<T>(xs: readonly T[], $w_T_Equatable: (a: T, b: T) => boolean, $w_T_Comparable: (a: T, b: T) => boolean): T | undefined {
+return $sorted(xs, ($a, $b) => $w_T_Comparable($a, $b))[0];
+}
+
+function same<T>(a: T, b: T, $w_T_Equatable: (a: T, b: T) => boolean, $w_T_Comparable: (a: T, b: T) => boolean): boolean {
+return ($w_T_Equatable(a, b)) || ((!(($w_T_Comparable(a, b)))) && (!(($w_T_Comparable(b, a)))));
+}
+
+export function run(): readonly [number, string, number, Size, boolean] {
+const v = largest({ major: 1 }, { major: 3 }, $eq0, Version$$lt);
+return [largest(2, 5, $eq1, (a, b) => (a < b)), largest("a", "b", $eq2, (a, b) => (a < b)), (smallestOf([{ major: 4 }, { major: 2 }], $eq0, Version$$lt) ?? v).major, largest("large", "small", $eq3, (a, b) => (["small", "large"].indexOf(a) < ["small", "large"].indexOf(b))), same(1, 1, $eq1, (a, b) => (a < b))] as const;
+}
+

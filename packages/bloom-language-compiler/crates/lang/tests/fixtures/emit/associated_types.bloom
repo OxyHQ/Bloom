@@ -1,0 +1,36 @@
+// Swift's associated types: `associatedtype Item` is the witness's type parameter after `Self`; a
+// conformer gives it (`typealias Item = String`, or as its members show), `C.Item` of a `C: Container`
+// is a type parameter of its own (TS's `C$Item`), and a call gives it as its `C`'s conformance does.
+protocol Container {
+  associatedtype Item
+  var items: [Item] { get }
+  func first() -> Item?
+}
+
+struct IntBag: Container {
+  let items: [Int]
+  func first() -> Int? { items.first }
+}
+
+struct Names: Container {
+  typealias Item = String
+  let items: [String]
+  func first() -> String? { items.last }
+}
+
+func count<C: Container>(_ c: C) -> Int { c.items.count }
+
+func head<C: Container>(_ c: C) -> C.Item? { c.first() }
+
+public func run() -> (Int, Int?, String?) {
+  (count(IntBag(items: [1, 2])), head(IntBag(items: [3])), head(Names(items: ["a", "b"])))
+}
+
+func twice<C: Container>(_ c: C) -> [C.Item] {
+  var out: [C.Item] = []
+  if let x = head(c) {
+    out.append(x)
+    out.append(x)
+  }
+  return out
+}

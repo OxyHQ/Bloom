@@ -23,8 +23,10 @@
  *
  * Usage:
  *   node scripts/changelog.mjs plan            each package's fragments and the version they ask for
- *   node scripts/changelog.mjs release         compile the fragments under each package's package.json
- *                                              version (bump the versions first) and delete them
+ *   node scripts/changelog.mjs release [package...]
+ *                                              compile the fragments under each package's package.json
+ *                                              version (bump the versions first) and delete them; with
+ *                                              packages named, only theirs (the others stay pending)
  *   node scripts/changelog.mjs check [--base <rev>]
  *                                              CI: every fragment is well formed, and a CHANGELOG.md
  *                                              changes since <rev> (default HEAD^1) only with its
@@ -214,9 +216,20 @@ export function releaseSection(release, beside = []) {
   return lines.join('\n');
 }
 
-/** Writes every package's release section under its package.json version and deletes the fragments. */
-export function release(root) {
-  const { releases, errors } = plan(root);
+/**
+ * Writes each package's release section under its package.json version and deletes its fragments:
+ * every package with fragments, or only those in `only` (a release of one package while others'
+ * fragments wait for theirs).
+ */
+export function release(root, only = []) {
+  const planned = plan(root);
+  const errors = planned.errors;
+  for (const name of only)
+    if (!planned.releases.some((entry) => entry.name === name))
+      errors.push(`${name} has no fragments to release`);
+  const releases = only.length
+    ? planned.releases.filter((entry) => only.includes(entry.name))
+    : planned.releases;
   for (const entry of releases) {
     const changelog = readChangelog(root, entry.dir);
     if (/^## Unreleased\s*$/m.test(changelog))
@@ -315,7 +328,7 @@ function main([command = 'plan', ...args]) {
         console.log(`  ${fragment.section.padEnd(13)} ${fragment.file}`);
     }
   } else if (command === 'release') {
-    const { releases, errors } = release(root);
+    const { releases, errors } = release(root, args);
     if (errors.length) fail(errors);
     if (!releases.length) console.log('changelog: no fragments in changes/');
     for (const entry of releases)

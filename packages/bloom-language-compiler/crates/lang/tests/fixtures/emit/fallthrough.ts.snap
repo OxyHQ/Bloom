@@ -1,0 +1,14 @@
+
+export function ft(n: number): number {
+let r = 0;
+if (n === 0) {
+r = r + (1);
+r = r + (2);
+} else if (n === 1) {
+r = r + (2);
+} else {
+r = 9;
+}
+return r;
+}
+

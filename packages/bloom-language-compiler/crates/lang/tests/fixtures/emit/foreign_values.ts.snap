@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, RawText, Text, VStack, view } from "@oxy.so/bloom-language";
+import { Button, RawText, Text, VStack, characterCount as $characterCount, inlineView, view } from "@oxy.so/bloom-language";
 import { GroupedSectionItem } from "@oxy.so/bloom-language/containers";
 import { useInsets, useList, useMods, usePlayer } from "@/hooks/useInsets";
 
@@ -45,7 +45,7 @@ return $t0;
 });
 
 export function end(onEnd: (() => void) | undefined, label: string | undefined): string {
-if ((onEnd !== undefined) && (label !== undefined)) {
+if ((onEnd != null) && (label != null)) {
 onEnd();
 return label;
 }
@@ -57,34 +57,24 @@ export interface RowProps {
   readonly title: string;
   readonly active: boolean;
 }
-export const Row = view(function Row(props: RowProps) {
+export const Row = inlineView(function Row(props: RowProps) {
 "use no memo";
-const $ = $c(3);
 const { title, active } = props;
-let $t1;
-if ($[0] !== title || $[1] !== active) {
-$t1 = GroupedSectionItem(title).trailing(active ? $view0 : undefined);
-$[0] = title;
-$[1] = active;
-$[2] = $t1;
-} else {
-$t1 = $[2];
-}
-return $t1;
+return GroupedSectionItem(title).trailing(active ? $view0 : undefined);
 });
 
 export function shown(name: string | undefined, bio: string | undefined): string {
-if ((name === undefined) || (bio === undefined)) {
+if ((name == null) || (bio == null)) {
 return "";
 }
-const full = ((name !== undefined) && (!(name.length === 0))) ? name : "?";
+const full = ((name != null) && (!(name.length === 0))) ? name : "?";
 return `${full}: ${bio}`;
 }
 
 export function initial(name: string | undefined, fallback: string): string {
-const first = (name !== undefined) ? name : fallback;
-const second = (name === undefined) ? fallback : name;
-const blank = (name === undefined) || (name.length === 0);
+const first = (name != null) ? name : fallback;
+const second = (name == null) ? fallback : name;
+const blank = (name == null) || (name.length === 0);
 return blank ? first : second;
 }
 
@@ -92,16 +82,16 @@ export const ListTitle = view(function ListTitle() {
 "use no memo";
 const $ = $c(2);
 const list = useList();
-const title = ((list.title || "Untitled") satisfies string);
-let $t2;
+const title = list.title || "Untitled";
+let $t1;
 if ($[0] !== title) {
-$t2 = Text(title.toUpperCase());
+$t1 = Text(title.toUpperCase());
 $[0] = title;
-$[1] = $t2;
+$[1] = $t1;
 } else {
-$t2 = $[1];
+$t1 = $[1];
 }
-return $t2;
+return $t1;
 });
 
 interface Author {
@@ -114,25 +104,25 @@ interface Avatar {
 }
 
 function width(s: string): number {
-return s.length;
+return $characterCount(s);
 }
 
 export function named(u: Author): number {
-if ((u.name !== undefined) && (!(u.name!.length === 0))) {
+if ((u.name != null) && (!(u.name!.length === 0))) {
 return width(u.name!);
 }
 return 0;
 }
 
 export function present(u: Author | undefined): number {
-if (u?.name === undefined) {
+if (u?.name == null) {
 return 0;
 }
 return width(u?.name!);
 }
 
 export function pictured(u: Author): number {
-return (u.avatar?.url !== undefined) ? width(u.avatar?.url!) : 0;
+return (u.avatar?.url != null) ? width(u.avatar?.url!) : 0;
 }
 
 const $view1 = Button(Text("Loop"));
@@ -140,35 +130,26 @@ export const Player = view(function Player() {
 "use no memo";
 const $ = $c(1);
 const player = usePlayer();
-let $t3;
+let $t2;
 if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
-$t3 = $view1.onPress(() => {
+$t2 = $view1.onPress(() => {
 player.loop = true;
 player.currentTime += 5;
 player.source.uri = "a.mp4";
 });
-$[0] = $t3;
+$[0] = $t2;
 } else {
-$t3 = $[0];
+$t2 = $[0];
 }
-return $t3;
+return $t2;
 });
 
 export interface TipProps {
   readonly tip: Author;
 }
-export const Tip = view(function Tip(props: TipProps) {
+export const Tip = inlineView(function Tip(props: TipProps) {
 "use no memo";
-const $ = $c(2);
 const { tip } = props;
-let $t4;
-if ($[0] !== tip.name) {
-$t4 = VStack((tip.name !== undefined) ? RawText(tip.name!) : null);
-$[0] = tip.name;
-$[1] = $t4;
-} else {
-$t4 = $[1];
-}
-return $t4;
+return VStack((tip.name != null) ? RawText(tip.name!) : null);
 });
 

@@ -25,7 +25,7 @@ import { ViewThatFits } from '../src/controls/view-that-fits';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { defineTokens } from '../src/tokens';
-import { type ParityCase, Themed, ThemedRgb } from './support/cases';
+import { floatingSize, type ParityCase, Themed, ThemedRgb } from './support/cases';
 
 const { space, borderRadius } = tokens;
 const TIERS = ['base', 'sm', 'md', 'lg', 'xl', '2xl'];
@@ -78,12 +78,12 @@ const surface: ParityCase[] = [
           .when('pressed', (v) => v.background('error')),
       ),
     // The glass's fill is the button's tone; the press the button reports holds none at rest. A
-    // button on glass is Bloom's floating size (`lg`).
+    // button on glass is Bloom's floating size (`floatingSize`).
     bloom: () => (
       <Themed>
         {(colors) => (
           <Surface fill={colors.primary}>
-            <Button size="lg" material="shared" onPress={onPress}>
+            <Button size={floatingSize()} material="shared" onPress={onPress}>
               Go
             </Button>
           </Surface>

@@ -22,7 +22,7 @@ error[B0209]: `String?` has no method `trimmed`
 20 |   b?.note.trimmed()
    |           ^^^^^^^ no such method
    |
-help: it may be `none`: write `?.trimmed`
+help: call a method the type declares, or extend it (`extension T { func … }`)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft
 
 error[B0201]: expected `[Int]`, found `[String]`

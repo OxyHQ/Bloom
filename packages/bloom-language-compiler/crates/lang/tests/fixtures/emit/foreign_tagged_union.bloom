@@ -1,0 +1,19 @@
+// A `Foreign<"…">` alias of a TS discriminated union is the TS type it is: a `switch` on its tag
+// narrows it, and each member's fields are typed (`rows.sources` is `[String]`). Mention's
+// postMenuActions `PostMenuSubmenuRows`, from lang-mention-18. Any other `Foreign` stays TS's.
+public typealias Rows = Foreign<"{ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] }">
+
+public func count(_ rows: Rows) -> Int {
+  switch rows.kind {
+  case "sources":
+    var n = 0
+    for (i, s) in rows.sources.enumerated() {
+      n += i + s.count
+    }
+    return n
+  case "lane":
+    return rows.id.count
+  default:
+    return 0
+  }
+}

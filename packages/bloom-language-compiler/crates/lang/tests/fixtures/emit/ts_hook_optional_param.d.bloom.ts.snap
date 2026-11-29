@@ -1,0 +1,3 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Tile())`), or from TSX as `toElement(Tile())`. */
+export declare const Tile: () => ComposedView;

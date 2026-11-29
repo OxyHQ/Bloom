@@ -1,0 +1,48 @@
+// Swift's property wrappers at run time: a struct's, a class's and a local's, through
+// `wrappedValue`, `$x` the `projectedValue`, and two composed in Swift's order.
+
+@propertyWrapper
+public struct Bounded {
+  public var stored: Int
+  public let top: Int
+
+  public var wrappedValue: Int {
+    get { stored }
+    set { stored = newValue > top ? top : newValue }
+  }
+
+  public var projectedValue: Int {
+    top
+  }
+
+  public init(wrappedValue: Int, top: Int) {
+    self.stored = wrappedValue > top ? top : wrappedValue
+    self.top = top
+  }
+}
+
+@propertyWrapper
+public struct Counted<T> {
+  public var wrappedValue: T
+}
+
+public struct Speaker {
+  @Bounded(top: 10) public var volume: Int = 5
+
+  public func ceiling() -> Int { $volume }
+}
+
+public final class Board {
+  @Counted @Bounded(top: 3) public var gain: Int = 1
+}
+
+/// Each wrapper written to past its bound, read back, and a speaker's ceiling.
+public func wrappersRun() -> (Int, Int, Int, Int) {
+  var s = Speaker()
+  s.volume = 42
+  let b = Board()
+  b.gain = 9
+  @Bounded(top: 4) var local = 2
+  local += 10
+  return (s.volume, s.ceiling(), b.gain, local)
+}

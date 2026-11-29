@@ -109,16 +109,19 @@ class         = { "@" TYPE_NAME } [ "final" ] "class" TYPE_NAME [ generics ] [ c
                 "{" { member NL } "}" ;
 protocol      = "protocol" TYPE_NAME [ conforms ] "{" { requirement NL } "}" ;
 requirement   = [ "static" ] "var" IDENT ":" type "{" "get" [ "set" ] "}" | [ "static" ] func_sig ;
-extension     = "extension" TYPE_NAME [ generics ] [ conforms ] "{" { member NL } "}" ;
+extension     = "extension" TYPE_PATH [ generics ] [ conforms ] "{" { member NL } "}" ;
 conforms      = ":" type { "," type } ;
 member        = { attr } [ visibility ] [ "static" ] ( ( "let" | "var" ) IDENT [ ":" type ] [ "=" expr ]
-              | "var" IDENT ":" type block | func | "init" params block ) ;
-alias         = "type" TYPE_NAME [ generics ] "=" type ;
+              | "var" IDENT ":" type block | func | "init" params block
+              | struct | enum | class | protocol | alias ) ;   (* a nested type (4.1a) *)
+alias         = ( "typealias" | "type" ) TYPE_NAME [ generics ] "=" type ;   (* `type`: 0.x, B0951 *)
+TYPE_PATH     = TYPE_NAME { "." TYPE_NAME } ;   (* `Locale.HourCycle`; no space around the "." *)
+attr          = "@" NAME [ "(" args ")" ]       (* `@available(*, deprecated, renamed: "X")` (13) *)
 generics      = "<" TYPE_NAME { "," TYPE_NAME } ">" ;
 
 fn            = [ "async" ] "fn" IDENT [ generics ] "(" [ params ] ")" [ "->" type ] block ;
 params        = param { "," param } [ "," ] ;
-param         = [ ".." ] IDENT ":" type [ "=" expr ] ;   (* "..": a rest parameter, last *)
+param         = [ ".." ] IDENT ":" type [ "..." ] [ "=" expr ] ;  (* "..", "T...": a rest parameter, last *)
 
 view          = "view"   TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a param may be ".." TYPE: props spread *)
 screen        = "screen" TYPE_NAME [ "(" [ params ] ")" ] view_block ;   (* a route: default export *)
@@ -135,19 +138,25 @@ let_stmt      = "let" pattern [ ":" type ] "=" expr ;
 var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
-while         = "while" expr_no_trailing block ;
-for           = "for" pattern "in" expr_no_trailing block ;
+while         = "while" conds block ;             (* `while let x = next()` *)
+repeat        = "repeat" block "while" expr ;     (* Swift's: the body first, at least once *)
+for           = "for" [ "case" ] pattern "in" expr_no_trailing [ "where" expr_no_trailing ] block ;
 
 type          = base_type [ "?" ] ;
-base_type     = TYPE_NAME [ "<" type { "," type } ">" ]
+base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Paged<Int>.Page (4.1a) *)
               | "[" type "]"                       (* List<T> *)
               | "[" type ":" type "]"              (* Map<K, V> *)
               | "(" type "," type { "," type } ")" (* tuple *)
+              | "(" IDENT ":" type { "," IDENT ":" type } ")"  (* labelled tuple, every element *)
               | [ "async" ] "(" [ type { "," type } ] ")" "->" type ;
+type_args     = "<" type { "," type } ">" ;
 
 expr          = if_expr | match_expr | closure | binary ;
-if_expr       = "if" cond block [ "else" ( if_expr | block ) ] ;
-cond          = expr_no_trailing | "let" pattern "=" expr_no_trailing ;
+if_expr       = "if" conds block [ "else" ( if_expr | block ) ] ;
+conds         = cond { "," cond } ;                 (* Swift's condition list *)
+cond          = expr_no_trailing | "let" pattern "=" expr_no_trailing
+              | "case" pattern "=" expr_no_trailing  (* `if case .ready(let x) = load` *)
+              | "let" IDENT ;                       (* `if let x`: `if let x = x` *)
 match_expr    = "match" expr_no_trailing "{" { "case" pattern [ "if" expr ] "=>" ( block | expr ) NL } "}" ;
                 (* after "=>", "{" always opens a block; "{}" is the empty block, of type Unit;
                    an arm may also be one statement: case .ok(_) => draft = Draft() *)
@@ -159,14 +168,18 @@ closure_params= IDENT [ ":" type ] { "," IDENT [ ":" type ] }
 binary        = unary { BINOP unary } ;           (* precedence table in 6.1 *)
 unary         = [ "!" | "-" | "await" ] postfix ;   (* "await" binds tighter than a trailing "?":
                                                       await f()? is (await f())? *)
-postfix       = primary { call | "." NAME | "?." NAME | "?." "(" [ args ] ")" | "[" expr "]" | "?" } ;
+postfix       = primary { call | "." ( NAME | INT ) | "?." ( NAME | INT ) | "?." "(" [ args ] ")"
+                        | "[" expr "]" | "[" "keyPath" ":" expr "]" | "?" } ;
+                                     (* `t.0`, `t?.0`: a tuple's member; `x[keyPath: k]` *)
 call          = "(" [ args ] ")" [ closure ] | closure ;   (* a trailing closure; never in
                                                           expr_no_trailing heads *)
 args          = arg { "," arg } [ "," ] ;
-arg           = [ IDENT ":" ] expr | ".." expr ;  (* named argument; a struct spread, or a
-                                                   list spread into a rest parameter *)
+arg           = [ IDENT ":" ] ( expr | opfn ) | ".." expr ;  (* named argument; a struct spread,
+                                                   or a list spread into a rest parameter *)
+opfn          = "+" | "-" | "*" | "/" | "%" | "<" | "<=" | ">" | ">=" | "==" | "!=" ;
+                                    (* an operator function, directly before "," or ")" *)
 primary       = literal | "()" | task_expr | STRING | NAME | "." IDENT | "$" IDENT { "." IDENT }
-              | "(" expr ")" | "(" expr "," expr { "," expr } ")"
+              | "(" expr ")" | "(" opfn ")" | "(" expr "," expr { "," expr } ")"
               | "[" [ item { "," item } ] "]" | "[" expr ":" expr { "," expr ":" expr } "]" | "[:]" ;
 
 item          = expr | ".." expr ;                  (* `[..a, b]`: a list's items in place *)
@@ -180,8 +193,10 @@ Three grammar rules keep it unambiguous, as in Swift:
 
 A keyword that never starts an expression (`type`, `body`, `view`, `screen`, `layout`, `from`)
 may name a parameter, a struct field or a value, so a TS API's props and fields keep their
-names (`view NoticeRow(type: String, body: String)`, `Text(body)`). Record keys, labels and
-members after `.` may be any keyword.
+names (`view NoticeRow(type: String, body: String)`, `Text(body)`). Record keys, labels,
+members after `.` and the names of a struct's or a protocol's properties may be any keyword
+(`public let none: String`, read `copy.none`): a TS record's own field names cross unchanged.
+`none` is the literal only where an expression starts.
 
 1. **No trailing closure in a head.** `if x { … }`, `match x {`, `for p in xs {` and `while`
    never read the `{` as a trailing closure of `x`.
@@ -195,19 +210,22 @@ members after `.` may be any keyword.
 
 | Bloom | Meaning | Runtime representation (zero-cost) | `.d.ts` emitted |
 |---|---|---|---|
-| `Int` | 53-bit safe integer | JS number | `number` |
+| `Int` | 64-bit signed integer (Swift's `Int`); exact within ±(2^53 − 1) on the JS backend (4.3) | JS number (Kotlin `Long`, Swift `Int` on the native backends) | `number` |
 | `Float` | IEEE double | JS number | `number` |
 | `Bool`, `String`, `Unit` | | boolean, string, `undefined` | `boolean`, `string`, `void` |
 | `[T]` | immutable list | frozen-in-dev JS array | `readonly T[]` |
 | `[String: V]` | immutable dictionary | plain object | `Readonly<Record<string, V>>` |
+| `[K: V]` (`K: Hashable`, not `String`) | Swift's `Dictionary<K, V>`, its key found by `==` | `Map` (an `Int`, `Bool` or fieldless-enum key), else the runtime's `KeyedMap` | `ReadonlyMap<K, V>` |
 | `Map<K, V>` | immutable map, any key | `Map` | `ReadonlyMap<K, V>` |
 | `Set<T>` | immutable set | `Set` | `ReadonlySet<T>` |
 | `(A, B)` | tuple | array | `readonly [A, B]` |
+| `(key: A, value: B)` | labelled tuple (Swift's): `t.key` is `t.0`; it converts to and from `(A, B)`; a dictionary's element, and `enumerated()`'s `(offset:, element:)` | array | `readonly [key: A, value: B]` |
 | `T?` | `Option<T>` | the value or `undefined` | `T \| undefined` |
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
 | `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
 | `enum E { a, b }` (no payloads) | | string literal | `"a" \| "b"` |
-| `enum E { a, b(T) }` | tagged union | `"a"` or `{ tag: "b", _0: T }` (named payloads keep their names) | the union |
+| `enum Tab: String { home, search = "srch" }`, `enum L: Int { low = 1, mid }` | raw-value enum | its raw value | `"home" \| "srch"`, `1 \| 2` |
+| `enum E { a, b(T), c(post: P) }` | tagged union | `{ kind: "a" }`, `{ kind: "b", _0: T }`, `{ kind: "c", post: P }` (TS's discriminated union; `@jsTag("type")` picks the tag field) | the union |
 | `(A) -> R`, `async (A) -> R` | a Bloom function (async: one that awaits) | JS function (async → returns a Promise) | `(a: A) => R` / `Promise<R>` |
 | `Promise<T>` | a TS promise (it may reject) | the promise | `Promise<T>` |
 | `Error` | a JS error: `message: String`, `name: String` | the `Error` object | `Error` |
@@ -218,28 +236,73 @@ members after `.` may be any keyword.
 
 `T??` is rejected (B0203): an optional is never nested, so `undefined` alone can represent it.
 
+### 4.1a Nested types (2.0)
+
+A `struct`, `enum`, `class`, `protocol` or `typealias` may be declared inside a struct, enum, class,
+view or `extension`, as in Swift. Outside it is named by its path, in types and in expressions:
+`let c: Locale.HourCycle = .oneToTwelve`, `Locale.HourCycle.oneToTwelve`, `Outer.Inner(x: 1)`,
+`extension Locale.HourCycle { … }`. Inside its parent (the parent's members, its nested types, and
+an `extension` of the parent in any file) the unqualified name is the nested type, innermost first,
+before a top-level type of that name. A nested type and a member of one name are a redeclaration
+(B0217).
+
+A type nested in a generic type captures the parent's type parameters, as in Swift. Inside
+`struct Paged<T>`, `Page` is `Paged<T>.Page` and sees `T`. Outside, it is named with the parent's
+arguments, `Paged<Int>.Page` (a call too: `Paged<Int>.Page(items: [1])`), or with none where they
+are inferred (`Paged.Page(items: [1])`). It is hoisted as `Paged.Page<T>`, the parent's parameters
+first and then its own, so `Paged<Int>.Pair<String>` is `Paged.Pair<Int, String>`. Its own
+parameters are named apart from the parent's (B0217). A protocol is not nested in a generic type
+(B0106, Swift's rule), and a type nested in an `extension` of a generic type is not supported yet
+(B0106).
+
+Each one is hoisted before checking to a type of its own named by its path (`crate::nested`): its
+members lower as any type's (`Locale.HourCycle$label`), and every backend sees an ordinary
+definition whose name contains `.`. TS writes the path with `$` (`export type Locale$HourCycle =
+…`). The standard library's `Locale.HourCycle` is the first: its old top-level name is a
+`@available(*, deprecated, renamed: "Locale.HourCycle") typealias`.
+
 ### 4.2 Inference
 
 Local bidirectional inference with unification (Hindley–Milner without let-generalisation of
 locals). Signatures are required at module level (parameters and results of `fn`, fields,
 view parameters), inferred everywhere inside: `let`, closure parameters (from the expected
-function type), generic arguments at call sites, empty collections from use. A literal
+function type), generic arguments at call sites, empty collections from use. What is expected
+reaches in: a closure called at once (`let all: [Item] = { … }()`) gives it, so each `return` is
+checked against `[Item]`, and a generic method's result meets it before its arguments are read
+(`uris.map { u in ({ id: u }) }` builds `Item`s). Only a declared type (an annotation, a
+parameter's, a modifier's) reaches a generic method's result this way, never one inferred from a
+sibling (a list literal's earlier item, a ternary's first branch). A record a closure gives (its
+last line or a `return`, its result type not written) takes an expected struct or TS type with
+any extra fields, as TS checks no excess property on a callback's result; a literal written where
+the type is declared (`let x: [T] = [{ … }]`) is checked for them (B0205). Swift's signature writes a closure's result
+type by hand: `{ () -> [Item] in … }`, `{ (n: Int) -> Int in n * 2 }`. A list or record literal
+is checked against its context as Swift checks one: each element and each ternary branch on its
+own against the expected type (an annotation, a TS parameter's, or a spec object parameter's),
+never against its sibling's. A spec object parameter is a record of its keys:
+`.accessibilityValue(c ? { text } : { min, max, now })`, and a typed one names each key's type
+(`Dialog().buttons([…])` takes `[dialogButton]`, `{ label: String, color?, onPress?, … }`: a
+button without `label` is B0206, an unknown key B0205). Where a TS type is expected, each list
+element and each field of a record literal is TS's to check on its own (tsc does, on the emitted
+code): `let s: Style = { transform: [{ scale: 0.5 }, { translateY: y }] }`. A literal
 `"md"` checks against an expected token set; `none` against an expected `T?`. A `T` is
 promoted to `T?` where a `T?` is expected (never the reverse; unwrap with `if let`, `??`,
 `?.`, `match` or `?`). In `if x != none { … }` (also `none != x`, and each side of `&&`) a
-local, parameter or prop `x` is present in the block, as TS narrows it: `if onEnd != none {
+local, parameter, prop or `@State` `x` is present in the block, as TS narrows it (a state's value
+is the render's, as a `let`'s is; only its reads narrow, so `x = none` and `$x` there are the
+state's, `$x` a binding of the narrowed type): `if onEnd != none {
 onEnd() }`. So it is on the right of `&&` (`name != none && !name.isEmpty`) and, for `x == none`,
 on the right of `||` (`x == none || x.isEmpty`); in the branch of `?:` that knows (`p != none ?
-p.x : d`, `p == none ? d : p.x`); and after a guard
+p.x : d`, `p == none ? d : p.x`); in the `else` of an `if` whose test fails only when it is
+present (`if x == none || x.isEmpty { … } else { use(x) }`); and after a guard
 that returns (`if x == none { return … }`, also `a == none || b == none`), in the rest of the
-block. Values are immutable, so a member chain of such a name narrows the same way
+block. A test in parentheses narrows as one without (`(p.x != none) ? p.x : d`). Values are immutable, so a member chain of such a name narrows the same way
 (`u.name != none && !u.name.isEmpty`, `u?.name`, `u.avatar?.url`); the emitter writes `u.name!`,
 since TS does not keep a property's narrowing inside a closure.
 
 Numbers: an `Int` widens to `Float` wherever a `Float` is expected, Bloom to Bloom and at the
 TS boundary (a TS `number` reads as `Float`), inside lists, optionals, dictionaries and record
 fields too (`[Int]` fits `[Float]`). It costs nothing and loses nothing: both are JS numbers
-and an `Int` stays within 2^53, so no conversion is emitted. An integer literal is a `Float`
+and an `Int` is exact within 2^53 on the JS backend (4.3), so no conversion is emitted. An integer literal is a `Float`
 where one is expected (`let x: Float = 0`). Arithmetic with an `Int` and a `Float` operand
 is `Float`; `i / j` of two `Int`s stays integer division (it truncates) even where a `Float`
 is expected, while `7 / 2` there is `3.5` (its literals are `Float`s). A conditional with an
@@ -257,14 +320,31 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
 - No `any`, no implicit null, no implicit narrowing: `Float` → `Int` is `.rounded()`,
   `.floor()`, `.ceil()` or `.truncated()` (B0201). `Int` → `Float` widens implicitly (4.2).
 - Exhaustive `match` (B0301 lists the missing cases); unreachable arms warn (B0302).
-- Values are immutable. `var` exists only as a function-local; it cannot be captured by a
-  closure (B0402), so no closure observes a mutation.
+- Values are immutable. `var` exists only as a local, and as a file's own `private var x: T = v`
+  (2.0), a JS module `let` any of its functions and closures may write (a registry callback); it
+  is no dependency and no state, so nothing re-renders on it. Any other module `var` is B0106.
+  Swift's `f?()` calls an optional function when it is present (`f?.()` in JS). A closure may capture, read and write a
+  function's (or a closure's, a handler's) own `var`, as Swift's does: `handlers[tag] = run` in a
+  closure is seen by the function once it ran, and each write is a new value (a `var` holding
+  another name's list or dictionary never changes it). A `var` of a view's render or of a hook
+  function is not capturable (B0402): their closures are cached across renders, and would keep a
+  stale binding.
 - Equality `==` is defined on `Int`, `Float`, `Bool`, `String`, fieldless enums and `none`
   checks; on structs and payload enums it is structural and compiled to a field comparison
   (phase 1; phase 0 rejects it with B0210). `x == none` / `x != none` tests presence on any
   optional, a function's too. `T == T?` compares as optionals (`a == b` with `b: Int?`), as
   Swift does.
 - Integer division `/` on `Int` truncates toward zero; `%` follows the dividend's sign.
+- `Int` is a 64-bit signed integer, as Swift's is on every platform Bloom targets: the native
+  backends (ADR 0003) compile it to Kotlin's `Long` and Swift's `Int`. The JS backend keeps it a
+  JS `number` (zero-cost, and what TS reads), which is exact within ±(2^53 − 1)
+  (`Number.MAX_SAFE_INTEGER`). A program whose `Int` leaves that range is in error there: an
+  integer literal outside it is B0105, `Int(s)` of text outside it is `none`, and a dev build
+  traps an `Int` `+`, `-` or `*` (and `+=`, `-=`, `*=`) whose result leaves it (`$int`, a
+  `RangeError`), as Swift traps an overflow; a release build does not check.
+- `a + b` of two arrays of one element type is a new array, `a`'s elements then `b`'s (Swift's),
+  and `xs += ys` is `xs = xs + ys`. The JS backend writes a spread with a literal's items in
+  place: `["first"] + a + ["last"]` is `["first", ...a, "last"]`, `xs += [x]` is `xs = [...xs, x]`.
 - An array's subscript `xs[i]` is a `T` (2.0, Swift's rule): reading past the end is a
   programming error, a trap, not a `none`. A dev build checks the bounds (`$get(xs, i)`, a
   `RangeError` naming the index and the count); a release build emits `xs[i]` and does not.
@@ -286,8 +366,73 @@ A field without a default is required at construction. `Partial<S>` is the struc
 field optional (a patch), built with `S.patch(field: v, …)`. Construction compiles to an object
 literal (no function call). A spread `..p` of a `Partial<S>` fills only the fields `p` has: an
 absent or `undefined` field keeps the default (compiled per field, `p?.likes ?? true`), unlike a
-JS object spread; an optional patch (`Partial<S>?`) spreads the same way. Keyed field access (`prefs[key]`, key paths) is phase 1; until then an
-exhaustive `match` on a fieldless enum maps a key to a field.
+JS object spread; an optional patch (`Partial<S>?`) spreads the same way. A field whose
+default is `none` that a construction leaves out (or gives as `none`) is left out of the
+object, as TS's `x?: T` is: `QueryOptions(queryKey: k, queryFn: f)` is `{ queryKey: k,
+queryFn: f }`, never `{ staleTime: undefined, … }`, which overrides a library's default where
+it merges `{ ...defaults, ...options }`. The record literal `{ ..p, likes: false }` is the same
+copy-and-change: a key written after the spread replaces the spread's field (JS's
+`{ ...p, likes: false }`, Rust's struct update), only a key written twice is B0208, and when the
+first entry spreads a struct and every key written is one of its fields, the literal is that
+struct, each key checked against its field's type, with or without an expected type.
+
+A stored `let` is set once, when the struct is made (Swift's): `next.id = 4` is B0403 outside the
+struct's own `init`, in a `var` copy too; a new value is a new struct, `Prefs(..next, id: 4)`.
+
+**Initializers** (Swift's): a struct's `init(…)` sets `self`, field by field (`self.celsius =
+v`, or `celsius = v`) or whole (`self = Temperature(…)`), starting from the fields' defaults. It
+returns nothing: `return` ends it, and the call gives `self`. Every stored field without a
+default (an optional `var` starts as `none`) is set on every path before it returns, and none,
+nor `self` itself, is read before it is set: B0405, Swift's definite initialization. `init?(…)`
+is failable: it gives `T?`, and `return none` fails it. Inits are told apart by their labels
+(`Temperature(fahrenheit:)`, `Temperature(reading:)`). A struct whose own body declares an `init`
+has no memberwise one, so `Temperature(celsius: 1)` is B0207, while an `init` in an
+`extension` keeps it. An enum's `init` sets `self` to a case (`self = .large`), and a built-in
+type's sets it whole. In TS an init is a function, `Temperature$$init$fahrenheit(98.6)`.
+
+**Key paths** (Swift's) name a struct's field as a value: `\.hideLikes` (its root from what is
+expected) or `\Prefs.hideLikes`. The key path of a stored `var` is a `WritableKeyPath<Prefs, Bool>`,
+Swift's subtype of `KeyPath<Prefs, Bool>`, which fits wherever a `KeyPath` is expected; a `let`'s
+(and a class's field's) is a `KeyPath`, which reads only. `p[keyPath: key]` reads the field, and
+`next[keyPath: key] = v` (or `+=`, as on any place) on a `var` or a `@State` writes a copy with it
+(value semantics) through a `WritableKeyPath`; through a `KeyPath` it is B0403. A key path may be
+nested, `\.author.name`, and read through optionals, `\.editor?.name` (a `KeyPath<Post, String?>`:
+a `none` on the way gives `none`; `.` through an optional or `?.` through a value is B0201). It
+writes when every segment is a struct's stored `var` (B0403 names the one that is not), and a write
+through a `none` changes nothing. Where a function is expected, a key path is one (Swift's SE-0249):
+`posts.map(\.author.name)` is `posts.map { $0.author.name }`. In TS a key path is its field's name,
+of the type `$KeyPath<Prefs, boolean>` (the keys whose value is a `boolean`, or a nested key path's
+names, `["author", "name"]`): a literal reads as its chain (`p.author?.name`), a key path value
+through `$keyPath(p, key)`, and a write is `$keyPathSet(next, key, v)`, a copy with each level it
+crosses rebuilt (`{ ...next, [key]: v }` for one literal field).
+
+**`@Transparent` structs** (Rust's `#[repr(transparent)]`, a Swift tagged type):
+
+```bloom
+@Transparent
+public struct UserID: Codable, Equatable, Hashable {
+  public let raw: String
+  public var isGuest: Bool { raw.hasPrefix("guest-") }
+}
+let id = UserID(raw: "u1")   // the string "u1" at run time
+id.raw                        // the value itself
+```
+
+A struct marked `@Transparent` has exactly one stored property, a `let` (B0106 for none, a
+second one or a `var`; B0106 on anything that is not a struct). It is a type of its own to the
+checker (a `UserID` is not a `String`), and that field at run time: its TS type is the field's
+(`export type UserID = string`), `UserID(raw: v)` is `v`, `id.raw` is `id`, `id.with(raw: v)` is
+`v`, and `==` (`Equatable`, `Hashable`) compares the field. A derived `Codable` is the field's
+codec (`"u1"`, not `{ "raw": "u1" }`). Computed properties and methods are its own, called with
+the field's value as `self`. The Kotlin backend writes a `@JvmInline value class`, the Swift
+one a struct (`CheckResult.transparent`).
+
+**`UniqueID`** is the standard library's transparent identity, `struct UniqueID { let string:
+String }`. `@State private var id = UniqueID()` (a view's state, or a hook function's
+`@State var`) is the view's identity for its life, made once when it first appears: React's
+`useId()` on the TS backend (`const id = useId()`, no setter, hydration-safe), read as
+`id.string` (a label paired with its field, a key into a registry). `UniqueID()` anywhere else
+is B0420, and assigning the state is B0403.
 
 ### 4.5 Enums, Option and Result
 
@@ -304,13 +449,43 @@ fn area(s: Shape) -> Float {
 }
 ```
 
+**Raw-value enums** (Swift's): `enum Tab: String { case home; case search = "srch" }` and `enum Level:
+Int { case low = 1; case mid }`. A `String` case's raw value is its name unless written, an `Int`
+one's the one before plus one (from 0); each is a literal of the raw type, and unique (B0217). In TS
+a case is its raw value, so the enum is TS's own string or number union. `tab.rawValue` is the value
+and `Tab(rawValue: s)` the case of that value, or `none`. A raw-value case has no payload (B0106).
+
+**An enum's TS form.** An enum of plain cases is a string union (`"loading" | "ready"`). One with
+payloads is TS's discriminated union, both ways: `enum Rows { case lane(post: Post); case
+sources(sources: [Source]); case empty }` is `{ kind: "lane"; post: Post } | { kind: "sources";
+sources: readonly Source[] } | { kind: "empty" }`, a labelled payload a field of its name and an
+unlabelled one `_0`, `_1`. TS builds and reads such values as it does any union of its own, and
+a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag("type")` before
+the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
+is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
+
 `Option<T>` is written `T?`: `none`, `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
 `b?.label.uppercased()` the `.uppercased()` reads `b`'s label and the whole is `String?`. A
 link whose own type is optional is not read through (`b?.note.trimmed()` with `note: String?`
-is B0209; write `b?.note?.trimmed()`). `?.` on a value that is never `none` is B0201. A method
+is B0209; write `b?.note?.trimmed()`). `xs?[i]` is Swift's optional subscript (JS's
+`xs?.[i]`), `none` from there through the chain. `?.`, `?[…]` and `??` on a value that is never
+`none` are B0201, for a Bloom type: **Bloom's types are guarantees, TS's are claims.** On a
+value whose type comes from TS (a `Foreign`, a type read from a `.d.ts`, or what is read from
+one, `viewPost.authors`), TS may say it is always there while the data at run time lacks it, so
+`viewPost?.authors?.map { … } ?? []` keeps each guard as written, silently, and a guarded link
+is optional from there on. `{}` is the empty record where a struct, or its optional, is
+expected (`viewPost?.metadata ?? {}`); where a TS type with required fields is expected, `ts.state
+?? {}` is TS's `State | {}`, a `Partial<State>` whose fields read as optional. A `let` (a view member too) keeps the
+claim of the TS value it holds. A closure's parameter may be wider than the one expected (`{ file:
+File? in … }` for `(File) -> Unit`), as Swift's `(T?) -> U` fits `(T) -> U`. A method
 JS has compiles to `x?.m(…)`; any other (`s?.toInt()`) reads `x` once and runs only when it
-is not `none`. An optional call of a Unit function is Unit.
+is not `none`. A member Bloom respells keeps its spelling through `?.` and the chain after it,
+whatever the generic it came through: `query.data?.count` with `data: T?` and `T = [Post]` is
+`query.data?.length`, `xs?.first` is `xs?.[0]`. A member that wraps its object (`isEmpty`, a
+dictionary's `keys`, an extension's property, `a?.s.toInt()`) reads it once and is `none` when
+it is, so `feed?.items.isEmpty ?? true` is `true` for no feed; a cache depends on the object,
+not on the respelled member. An optional call of a Unit function is Unit.
 `x!` (2.0, Swift's force unwrap, written against its operand) is the value of an optional;
 `none` there is a trap. A dev build checks it (`$unwrap(x)`, a `TypeError`); a release build
 emits TS's `x!`, so it costs nothing. `!` on a value that is never `none` is B0201.
@@ -324,10 +499,15 @@ TS awaits rejects (`queryFn: { let page = (await api.list())?; page.items }`). M
 ### 4.6 Generics
 
 `fn first<T>(xs: [T]) -> T?`, `struct Page<T> { items: [T], cursor: String? }`,
-`enum Load<T>`. Type parameters are inferred at call sites.
+`enum Load<T>`. Type parameters are inferred at call sites. String literals given for a
+parameter that names one (`choices(["a", "b"], chosen, onChoose)`) are read after the call's
+other arguments, so `T` is what a typed argument says (a TS literal union) and the literals are
+checked against it; alone, they make it a `String`.
 
 A type parameter may be constrained (2.0): `func firstIndex<T: Equatable>(_ xs: [T], of x: T)`,
-`<T: Titled & Equatable>`, `where T: Titled`. Inside the function, a `T: P` value reads `P`'s
+`<T: Titled & Equatable>`, `where T: Titled & Equatable`, or a module's `typealias TitledValue =
+Titled & Equatable` named in one (`<T: TitledValue>`): a composition is one constraint per
+protocol, and only a constraint (B0232 as a value's type; `any P & Q` is not yet). Inside the function, a `T: P` value reads `P`'s
 requirements (section 4.8) and a `T: Equatable` value compares with `==`. Dispatch is static:
 each constraint is one more parameter, a *witness* (`$w_T_P`), which the call site fills for
 the type it inferred: the conformance's witness object `Post$$Titled`, or for `Equatable` the
@@ -342,32 +522,82 @@ A type parameter may instead be bounded by a **shape**: a struct, a record type 
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
 is, which is what it compiles to: a `T` value reads the shape's fields from itself and passes
 where the shape is expected, and a call passes nothing for it. A call's type argument that
-lacks one of the shape's fields (or has it with another type) is B0232. A data struct's own type
-parameters take no constraints (B0106); a function's and a view's do.
+lacks one of the shape's fields (or has it with another type) is B0232.
+
+A struct's, an enum's and a class's type parameters are constrained as a function's are (Swift's):
+`struct Cache<K: Hashable, V>`, `final class Store<T: Equatable>`, `struct Tagged<T> where T:
+Equatable`. Each member, and each member of an `extension` of the type in its file, is constrained
+the same: `Cache$get<K, V>(self, key, $w_K_Equatable)`. A type written with arguments meets the
+constraints, `Cache<Point, Int>` with `Point` not `Hashable` being B0232, and a constraint names one
+of the type's own parameters (B0202). `bloom fmt` writes a type's `where` inside its `<…>`.
+
+A **same-type requirement** (Swift's `==`) is a function's or an extension's: `func pair<T, U>(_ a:
+T, _ b: U) -> [T] where U == T` makes `U` the function's `T`. `extension Array where Element ==
+String { func shout() -> String { … } }` gives the member to `[String]` only, with `Element` being
+`String` in it (`Array$shout(self: readonly string[])`), and calling it on an `[Int]` is B0201. On a
+type's own declaration it is B0106: write the type with that argument instead.
 
 ### 4.7 The foreign boundary
 
 A TS import is typed from its `.d.ts` (section 10). Declarations bloomc can map (primitives,
 arrays, `T | undefined | null`, object types, interfaces, string-literal unions, function
 types, `Promise<T>`, generic functions and interfaces without conditional or mapped types)
-get Bloom types. Anything else is `Foreign`: a value you may pass back to TS, call, or read
+get Bloom types. A discriminated union of object types (`{ kind: "sources"; sources: … } | {
+kind: "lane"; … }`, a field every member has as a distinct string literal) is a type whose one
+field is the tag: a `match` on it (`switch rows.kind { case "sources": … }`) is exhaustive over
+the tags, and each arm reads its member's fields (`rows.sources`), as an `if rows.kind ==
+"sources"` block and the rest after `if rows.kind != "lane" { return … }` do, the way TS narrows
+it. Anything else is `Foreign`: a value you may pass back to TS, call, or read
 members from (each read is `Foreign` again). **A `Foreign` value is accepted wherever a Bloom
 type is expected** (an argument, a modifier, a condition, an annotated `let`, a field, a
 return), and there the emitter writes a checked boundary, `(expr satisfies T)`, so the
 TypeScript checker verifies it against the real `.d.ts` and its diagnostic maps back to the
 `.bloom` span. Where nothing is expected (`let x = foreignCall()`) the value stays `Foreign`,
 and using it as a Bloom value with no expected type (an operator, a `match`, a member of a Bloom
-type) is B0601 with the fix "annotate it: `let x: T = …`". Nothing crosses unchecked: Bloom code
+type) is B0601 with the fix "annotate it: `let x: T = …`". A list of TS values where a typed
+list is expected (`accounts: data ?? []` for an `[Account]`, `Set<String>(ids)`), and a function
+whose parameter is typed where the expected one is a TS value (`bans.map(renderBan)` with
+`renderBan(_ ban: CommunityBan)`) are accepted too, each checked by `satisfies` (`readonly Account[]`, the
+function's TS type when TS's is written out). Nothing crosses unchecked: Bloom code
 is checked by bloomc, and every crossing by `tsc`.
+
+**`null` (2.0).** Bloom's `T?` is `T | undefined`, and Bloom code makes a `null` only where it
+crosses out into a TS slot typed `T | null` that admits no `undefined` (not `?:`, `| undefined`,
+`| void`, `any` or `unknown`): a TS function's parameter, a TS object type's field, and the result
+of a Bloom closure or function given for a TS callback typed `=> T | null`. There `none` is written
+`null` and an optional `x` is `x ?? null`, since the TS side may test `=== null`. A TS
+value typed `T | null` (or `T | null | undefined`) crosses in as `T?`, and every test of an
+optional is loose: `if let`, `x == none`, `case .some`, `?`, `!`, `??` and optional equality
+compile to `!= null` / `== null`, so a TS `null` is `none` at run time. Where such a value goes
+on to a Bloom `T?` parameter, prop or field, TS's `null` is not its `undefined`: write
+`value ?? none` (`undefined` for a `null`). `title || "Untitled"` of an optional that is not a
+`Bool` is JS's value `||`, as for a TS value; when the other side may be absent too
+(`user.username || user.handle`), so may the whole, a `String?`, while a chain that ends in a
+present value is present (`a || (b || c)` with `c: String`). A TS value in a record's field fits the field's
+type (`{ avatar: user.avatar }` where a `PostUser` is expected): TS checks the record where it
+lands, and a `T?` field's check takes TS's `null` (`satisfies T | undefined | null`). Anywhere
+else a `Foreign` value checked as a `T?` reads TS's `null` as `none`: `((x) ?? undefined)
+satisfies T | undefined`, written once (a `??` chain whose last operand is already so checked is
+not given a second `?? undefined`, which TS calls always nullish).
+
+`x ?? e` whose two sides both fit what is expected is that type (`authors ?? []` where a
+`[Person]` is taken and `authors: [Author]?`, `Author` extending `Person`).
 
 `foreign ?? e` takes `e`'s type (the left side may be `null` in TS as well as `undefined`);
 TS checks the whole where it lands; a TS value compared with `none` is compared loosely
 (`!= null`), as TS's absence may be `null`. Where `e` says less than TS knows (`data ?? []`), its items
 are the TS value's (`NonNullable<…>[number]`), so `.map { m in m.name }` reads TS members. A TS
 value beside a number in arithmetic is a number (`insets.top + 4` is a `Float`; for `+` beside
-a string, a `String`), and the emitter writes `(insets.top satisfies number)`. So does a TS value beside `none` or a Bloom value in a
+a string, a `String`), and the emitter writes `(insets.top satisfies number)`; so is one beside
+an `Int` (`2 * Math.PI` is a `Float`), negated (`-event.translationY`), or compared with a number or
+a string (`item.pokeCount > 1`, checked as a `number`; two TS values compare as TS compares them). So does a TS value beside `none` or a Bloom value in a
 branch (`on ? none : presets.find { … }`), and `for x in foreign` walks TS items. A TS tuple
-of string literals (`['a', 'b'] as const`) is a list of their union, `[("a" | "b")]`. `f || b`
+of string literals (`['a', 'b'] as const`, declared or inferred) is a list of their union,
+`[("a" | "b")]`, and its element type `(typeof C)[number]` is that union. A TS union of literals and
+`number`/`string`/`boolean` kept as it is (`width: Foreign<"number | '100%'">?`) narrows by `==` on
+its literals as TS narrows it: where `width == "100%"` fails it is the other members (`Float?`), so
+`.frame(width: width == "100%" ? "full" : width)` takes each branch (a frame's side, Swift's
+`frame(width: CGFloat?)`, may be `none`). `f || b`
 of a TS value `f` is JS's `||` (`list.title || "Untitled"`): `b`'s type, checked by
 `satisfies`. A field of a TS value is TS's to write (`player.loop = true`, `p.time += 5`),
 emitted as written and checked by tsc. A node's argument TS types (a signature's `value`) takes `none` where TS takes
@@ -383,7 +613,10 @@ returns says nothing of its data; a binding module gives it a generic signature
 (`public func useQuery<T>(_ options: QueryOptions<T>) -> QueryResult<T>` with `queryFn: () async
 -> T`), and `T` is then the `queryFn` closure's result. A TS
 class that extends nothing (`ViewModifier`) is a value
-and a type, both `Foreign`: `look: ViewModifier? = none` then `.modifier(look ?? card)`.
+and a type, both `Foreign`: `look: ViewModifier? = none` then `.modifier(look ?? card)`. So is an
+error class, one whose base's name ends in `Error` (`class PollContractError extends Error`), never
+a component: `err is PollContractError` and `err as? PollContractError` of a caught error or a TS
+value are JS's `instanceof` (Swift's `e is C`).
 
 `x is T` tests a TS value of no Bloom type (`unknown`, a union) at run time, for the types JS
 can test: `String`, `Int` (an integer number), `Float`, `Bool` and `[T]` (`Array.isArray`; its
@@ -393,8 +626,13 @@ cases are an enum's, matched with `match`. A Bloom file reads no JS global impli
 come from the prelude (section 12), timers are `task { await sleep(ms) … }`, and any other global
 is imported by name, `import { encodeURIComponent, JSON } from "js"`: nothing is emitted for
 the import, and its names are `Foreign`, typed by TypeScript (lib.es, lib.dom) where they cross.
-A JS class imported so (`Date`, `URL`, `AbortController`, `URLSearchParams`, `Error`, …) is
-built by a call: `Date(at)` is `new Date(at)`; Bloom has no `new`. `Foreign<"T">` writes out a
+A JS class imported so (`URL`, `AbortController`, `URLSearchParams`, `Error`, …) is
+built by a call: `URL(at)` is `new URL(at)`; Bloom has no `new`. `Date` is the standard library's
+(Swift's), a JS `Date` at runtime and in TS in both directions, as Swift's `Date` bridges to
+`NSDate`: a TS `Date` parameter takes it and a TS `Date` result is one. Its initializers are told
+apart by their labels, `Date()`, `Date(timeIntervalSince1970:)`, `Date(millisecondsSince1970:)`,
+`try Date(text, strategy: .iso8601)` (JS's `Date.parse`); two are `==` at the same instant, compare
+with `<`, and move with `+`/`-` in seconds. A `"js"` import of `Date` does not shadow it. `Foreign<"T">` writes out a
 TS type Bloom does not express (`Foreign<"ReturnType<typeof setTimeout>">`,
 `Foreign<"AvatarProps['source']">`, `Foreign<"string | number">`): its values are `Foreign`,
 and the emitted TS names the type as written, so TS checks every use.
@@ -426,16 +664,33 @@ is checked as a `V` (a TS value as any other), and `..d` spreads a dictionary in
 (`let ICONS: [String: BloomIcon] = { mixed: RiGitMergeLine }`). A record, or a TS object type,
 fits a dictionary when each of its fields fits `V` (`let GAPS: [String: Float] = SPACING`).
 
+A TS indexed access type (`socialContext?: FeedPostSlice['socialContext']`) is the member it
+names, through interfaces (and those they extend), object type aliases and chains
+(`X['a']['b']`); an optional member is its type's optional, and its parts are named through
+`NonNullable<…>` in emitted TS. A member it cannot find is `Foreign`.
+
 A TS type named through re-exports (`export type { SurfaceRenderFn } from './types'` in a
 module's index, an `import`/`export` pair, `export *`) is the declaration it names, so a
 callback alias types a closure's parameters: with `presentSheet(render: SurfaceRenderFn)` and
 `SurfaceRenderFn = (surface: SurfaceControls) => ReactNode`, `presentSheet { surface in …
 surface.dismiss() }` reads `surface` as a `SurfaceControls`. TS's object types are structural:
 one fits another when its fields do (a `PostUser` where a `ProfileCardData` is expected), a
+Bloom struct fits one at the TS boundary only (`normalizedHandle(card)` with `user:
+UserHandleInput`) when each of its required fields is a stored field of the struct of a fitting
+type and, for an all-optional TS type, one field is in common (TS's weak types; a
+`@Transparent` struct and a class do not fit this way, and Bloom to Bloom stays nominal), a
 `Foreign?` passes where TS takes an optional, and the embedded language's `ViewNode` and
 `AnyView` are views. A Bloom view where TS takes a React element (`ReactNode`, `ReactElement`,
 `JSX.Element`: a prop, an argument, what a TS callback returns, as `presentSheet { surface in
-… }` does) crosses as one: the emitter writes `toElement(view)`.
+… }` does) crosses as one: the emitter writes `toElement(view)`. An optional one crosses branch
+by branch (`footer: bare ? none : Text("foot")` is `bare ? undefined : toElement(…)`). A view given
+to a prop of a TS component whose props Bloom cannot read (`ScreenProps extends ViewProps`) crosses
+as an element too, as a React component's props take one; `import("./types.js").ScreenProps` in a
+declaration names that module's type. A TS `view(function X(props: P) { … })` of the embedded
+language is a node factory, a function from `P` to a view: `Badge(label: "a")` is
+`Badge({ label: "a" })`, not a mounted component. An UpperCamel arrow in a `.tsx`
+(`const List = (props: ListProps) => <… />`) is a component as a function declaration is, and so
+is its `memo(List, eq)`.
 
 TS declarations as libraries write them (react-native's): `export * as X from "…"` is a
 namespace, `Foreign` (`StyleSheet.create({ … })`); a value and a type of one name (`declare const
@@ -444,6 +699,15 @@ typed, the type `Foreign`; a const whose type is, through aliases and `&`, a fun
 to a node is a component (`TextInput(value: v)`). As a type, such a component is its instance,
 as a ref holds it (`@ref input: TextInput? = none`; read from its `ref` prop, else React's
 `ComponentRef`), and `ref: input` passes a TS component the `@ref` itself.
+
+An untyped `Foreign` is TS's `unknown`, and so is what a call, a member read or an index of one
+gives (never `ReturnType<>`); TS refuses to use an `unknown`, so a value TS checks is typed
+(`Foreign<"(value: string | undefined) => void">`).
+An unannotated `.tsx` function is a component, unless what it returns is an embedded-language
+`view()`'s node (or `null` beside one): that is a node factory, called as TS calls it.
+A TS value given where a TS generic takes its type parameter (`mergeIdentity<T extends
+IdentityHolder>(actor: T, …): T` called with a `Foreign` actor) makes `T` that value's type, so
+the result is one too and its members are read as TS's.
 
 ### 4.8 Protocols
 
@@ -471,6 +735,123 @@ title: Post$title, badge: Post$badge }`), exported with its type. The built-in p
 checked as such: `Identifiable` needs an `id`, `CaseIterable` an enum whose cases carry nothing
 (and gives `T.allCases`, in order), `Equatable` and `Hashable` a type `==` compares.
 
+**Associated types** (Swift's): `associatedtype Item` (`: Hashable` its bound, `= Int` its
+default) is a type each conformer gives. It gives it with `typealias Item = String`, or its members
+show it (`let items: [Int]` meets `var items: [Item] { get }`), or the default applies; none is
+B0231, and one that misses its bound is B0232. In a generic function `<C: Container>`, `C.Item` is a
+type parameter of its own (TS's `C$Item`), which a call gives as its `C`'s conformance does:
+`func head<C: Container>(_ c: C) -> C.Item?` called with an `IntBag` is an `Int?`. The witness's TS
+type carries it (`Container$Witness<Self, Item>`, `IntBag$$Container: Container$Witness<IntBag,
+number>`). A protocol with an associated type is a constraint and never a type (`any Container`
+is B0204), as in Swift before 5.7.
+
+`Hashable` (Swift's) is what a dictionary's key and a set's element are (B0232 otherwise): `Int`,
+`Double`, `Bool`, `String`, `Date`, a fieldless enum, a struct or enum declared `Hashable` whose
+stored properties and payloads are `Hashable` (synthesized: hashed as its `==` compares, B0231
+when a member is not), and an optional, array, set or dictionary of them. A class is not one (its
+`==` is identity; key it by its `id`). A `[K: V]` other than `[String: V]` is a JS `Map`: keyed
+by the value itself for an `Int`, a `Bool` or a fieldless enum (a string), else a `KeyedMap` (the
+language's `text.ts`, a `Map` subclass), keyed by `hashKey`, a canonical text equal exactly when
+`==` is: a struct by its fields in any order (an absent optional is `none`), an enum by its tag and
+payload, an array in order, a dictionary or set in any order, a `Date` by its instant. As Swift's
+`Double`, `-0.0` is `0.0`, and `NaN` is a key of its own each time that no lookup finds. A `Set` of
+such elements is the runtime's `KeyedSet`. A generic `[K: V]` (`<K: Hashable>`) holds a `Map`.
+A `[String: V]` (a JS object) given for one is bridged, as it is one Swift type, a value: it crosses
+as a copy (`new Map(Object.entries(x))`), and a `[K: V]` whose `K` is `String` given back for a
+`[String: V]` crosses as `Object.fromEntries(x)`. That includes an optional and an `inout` argument,
+which is written back as an object.
+
+**Computed properties with `get` and `set`** (Swift's): `var full: String { get { … } set(value) {
+… } }` (`set { … }` names the new value `newValue`). `x.full = v` calls the setter: a class's sets
+its fields in place (`T$set$full(x, v)`), a value type's runs on a copy and the copy is written
+back to the place, `x = T$set$full(x, v)` (Swift's mutating setter), so it needs a `var` place
+(B0403), as a mutating member does. `x.full += v` reads the getter first. Assigning a computed
+property with no `set` is B0403.
+
+**Property observers** (Swift's): `var count: Int = 0 { willSet { … } didSet(old) { … } }`.
+`willSet` sees the new value (`newValue`, or the name written) and `didSet` the old one (`oldValue`,
+or the name written). Both run around every write of the property, `+=` and a mutating call such
+as `items.append(x)` included, except in the type's own `init` and in the observers themselves: a
+`didSet` that clamps (`if count > 10 { count = 10 }`) does not recurse. They lower to the
+property's setter (`T$set$count`), as a computed property's `set` does, so a struct's write runs on
+a copy that is written back to its place. A `let` has no observers (B0106).
+
+**`mutating func`** (Swift's): a struct's or an enum's member that changes `self`. It lowers with an
+`inout self` and gives the changed copy back, and a call on a `var` (or a `var`'s field, `p.left.
+bump()`) writes the copy back to its place, as an `&arg` is. Calling one on a `let` or a value that is
+no place is B0403; a class's methods change it in place, so `mutating` there is B0106.
+
+**`Comparable`** (Swift's): `static func < (a: Version, b: Version) -> Bool { … }` orders a type
+(`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
+(`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
+enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
+generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS's for numbers,
+strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
+`min()` and `max()` call it; a type that does not order is B0232.
+
+**Property wrappers** (Swift's): `@propertyWrapper struct Clamped { var wrappedValue: Int { get
+set }; var projectedValue: Int }` wraps a stored `var` of a struct or a class, or a local (Swift
+5.4's) at its function's top level. `@Clamped(hi: 10) var level = 5` stores `_level =
+Clamped(wrappedValue: 5, hi: 10)` (its type `Clamped`, or `Box<Int>` of a generic `Box<T>`), and
+`level` is read and written through `_level.wrappedValue`; `$level` is `_level.projectedValue`, and
+`self._level` the storage, in the type. Wrappers compose in Swift's order (`@A @B var x = v` is
+`A(wrappedValue: B(wrappedValue: v))`). Static dispatch, no reflection: the storage and the
+computed property are lowered before checking. A wrapped property is a `var` that names its type
+(or has a literal value) and starts with a value (B0106); a wrapper not in scope is B0204.
+**Current limits:** a user's wrapper wraps no view's property (B0106): a view's state is its
+built-in `@State`, `@Binding` and `@Environment`, and a wrapper that would change what a view draws
+(Swift's `DynamicProperty`) is not yet. A wrapped local inside a nested block is B0106. A struct's
+memberwise construction takes the storage (`_level`), not the wrapped value, so a wrapped property
+starts with its declared value.
+
+**`lazy var`** (Swift's), a class's: `lazy var total: Int = rows.reduce(0, +)` is computed on its
+first read, once, and set as a `var` is. Its value reads the class's members (`self` implicit). It
+lowers to an empty field `lazy$total: Int?` and the computed `total`, which fills the field. In an
+`@Observable` class the field is never observed, as Swift's `@Observable` takes a `lazy var` only
+`@ObservationIgnored`: its first read may fill it while a view draws. A `lazy var` whose value is
+no literal names its type (B0106). **Current limit:** a struct has no `lazy var` (B0106). Swift's
+getter is `mutating`, and a Bloom value has no place to fill; a computed property is the struct's
+form.
+
+**Operators** (Swift's): a type's `static func + (a: Vec2, b: Vec2) -> Vec2 { … }` is `Vec2$$add`,
+and `a + b` of a `Vec2` calls it; so do `-` (`sub`), `*` (`mul`), `/` (`div`), `%` (`rem`) and
+`static prefix func - (a: Vec2) -> Vec2` (`neg`, `-a`). Its operands take its parameters' types
+(`a * 2.0` of `static func * (a: Vec2, k: Double)`), and an operator a type lacks is B0201. `p += q`
+calls `static func += (a: inout Vec2, b: Vec2)` (`p = Vec2$$addAssign(p, q)`: the `inout` gives `p`
+back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=` and `*=` alike. A file that
+names the type imports its operators' functions (and its `<`) with it. Not yet: an operator through
+a generic constraint (`T: AdditiveArithmetic`), and a custom operator's declaration (`infix
+operator`).
+
+**Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
+getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
+r, c)`) and `grid[r, c] = v` writes it (`T$set$subscript(grid, r, c, v)`): a class's in place, a
+struct's on a copy written back to its place, as a computed property's `set`; `grid[r, c] += 1`
+reads first. Its parameters are positional unless written with a label. A type may have several,
+told apart by their parameters; assigning through one with no `set` is B0403, and an index with no
+subscript of its count is B0207. A view has no subscript (B0106).
+
+A member of an extension of a built-in type reads that type's own members on its implicit `self`,
+as Swift's do: `extension Array where Element == Int { func evens() -> [Int] { filter { $0 % 2 ==
+0 } } }`.
+
+**Protocol extensions** (Swift's): `extension Titled { func shout() -> String { title.uppercased() } }`
+gives every conforming type the member, its body reading the protocol's requirements on `self`
+(implicitly, as a type's members do). It is statically dispatched over the conforming type,
+`Titled$shout<Self: Titled>(self, $w)`. On a `Post` it is `Titled$shout(post, Post$$Titled)`, on a
+`T: Titled` it passes `T`'s witness, and on an `any Titled` its own (`Titled$shout(item.self,
+item.w)`). The conformer's own member of the name wins. A protocol extension's member that is a
+requirement is its default implementation: a conformer that has none gets it as its witness
+(`badge: (self) => Titled$badge(self, Post$$Titled)`). `extension Titled where Self: Pinned` gives its
+members only to a type that is both, and reads `Pinned`'s requirements too. A conformance's witness
+is offered with the type's other names, so another file or module that passes it imports it.
+
+`Self` in a protocol is the conforming type, in a requirement (`func with(factor: Int) -> Self`)
+and in an extension member's signature (`func doubled() -> Self`, `func same(_ other: Self) ->
+Bool`). On a `Size` the result is a `Size`, and on a `T: P` it is a `T` (the witness's TS type is
+`P$Witness<Self>`). Through an `any P`, a requirement's `Self` result is not typed yet (Swift
+opens and re-packs it).
+
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
 `item.w.title(item.self)`. A protocol written bare as a type (`Titled`) means `any Titled`.
@@ -478,6 +859,10 @@ checked as such: `Identifiable` needs an `id`, `CaseIterable` an enum whose case
 Members and extensions (section 5) are statically dispatched: an instance member `m` of `T`
 compiles to the function `T$m(self, …)`, a static one to `T$$m`, and inside a member a name of
 one of `T`'s members that the body binds nowhere itself reads `self` (Swift's implicit `self`).
+A view's `static let x = v` is the type's constant `T$$x` too: `Card.fallback` reads it anywhere,
+and the view's own body reads it unqualified. A value type's `init` in an extension is
+`T$$init$<labels>` (`Regex$$init$_`), called by its labels beside the memberwise one, its body
+giving the value it makes; a class's `init` makes `self` (`T$$init`).
 
 ### 4.9 Classes and observable models
 
@@ -502,8 +887,30 @@ A `class` is a reference type: a TS class with its stored properties as fields (
 written without a type takes its literal's), `init` (lowered to `T$$init`, which makes `self`
 and returns it; without one, `T()` is `new T()`), and members lowered as a struct's. A `let`
 property is assigned only in `init` (B0403); a `private(set)` or `private` one only in the
-class's own members (B0404). A write into a field's element or sub-field (`posts[i].likes += 1`,
-also on a `var`'s list) rebuilds the path with fresh objects, so values stay values.
+class's own members (B0404). A write into a field's element or sub-field (`posts[i].likes += 1`)
+rebuilds the path with fresh objects, so values stay values.
+
+**Arrays and dictionaries are values, written in place (copy-on-write, Swift's).** A local `var`
+holding a `[T]` or a `[String: V]` that is written in place (an element `xs[i] = v`, `table[k] = v`,
+`xs[i] += 1`; a mutating member `xs.append(v)`; `xs += ys`; or passed as `&xs`) owns its storage,
+and on TypeScript each such write is one JS write, O(1): n writes take O(n). The `var` is copied
+only where its storage could be shared: when it is set from a value another name may hold
+(`var xs = ys`, `xs = f()`; not from a literal, `Array(repeating:count:)`, `map`, `filter` or
+another fresh result), and where it escapes (`let b = xs`, an argument, a field, a literal's
+element, a closure's result). Reading it keeps it in place: `xs[i]`, `xs.count`, a standard
+library member's receiver, `for x in xs` (copied first when the loop writes `xs`), `==`, `+`, and
+the function's own `return xs`. A write is never seen through another name: `let before = xs;
+xs[0] = 9` leaves `before` as it was. Only the top level is the `var`'s own: `grid[i][j] = v`
+writes `grid[i]` in place with a rebuilt row, so a row read earlier (`let row = grid[i]`) keeps
+its value. A closure that captures the `var` shares it, as Swift's capture does. A class's
+`private var` of a `[T]` or a `[String: V]` that the file writes in place (`self.cache[k] = v`,
+`self.order.append(k)`, `self.seen += xs`) owns its storage the same way, by its class and name
+(an `@Observable` class's fields excepted: its store tells a change by a new value). `private`,
+every read of it is in its file: `self.cache[k]`, `.count`, a member that takes no closure and
+`==` read it in place; any other read (a result, an argument, a loop over it, a member taking a
+closure, since a method it calls may write it) is a copy, and so is a value it is set from that
+another name may hold. Any other place (a `@State`, a struct's field, a class's other fields) is
+written with a changed copy. Kotlin and Swift have value semantics of their own.
 
 `@Observable` makes the class a store with field-level subscriptions and no proxies: writes go
 through `$set(field, value)` (a write of the same value notifies nobody), and bloomc computes at
@@ -529,14 +936,26 @@ A class declared in another file of the module is imported with its `init` (`Box
 
 ```bloom
 let x = 1                  // immutable
-var total = 0              // function-local, mutable, not capturable
+var total = 0              // local, mutable; a closure of its function may write it
 fn double(x: Int) -> Int { x * 2 }       // the last expression is the result
 async fn load(id: String) -> Result<Post, String> { … }
 let inc = { n in n + 1 }                 // closure: (Int) -> Int from use
 xs.map { p in p.title }                  // trailing closure
 ```
 
-A rest parameter `..xs: [T]` comes last, has no default, and takes any number of `T`s after
+A `let` or `var` may shadow a parameter, a view's prop or an outer local, as in Swift (`let
+isNested = isNested ?? false`): its initializer reads the outer one, and the new binding takes
+a JS name of its own (`isNested$1`), since JS has one scope for a function's parameters and body
+and `const x = x` reads the new `x` before it is set.
+
+A list given where a node takes its rest children (`Text(runs)`, `RawText(parts)`) is spread
+into them, as TS's `Text(...runs)`.
+
+A `func` declared in a body is a nested function (Swift's): it sees the names around it and
+itself (so it may recurse), and is called by its labels as any `func` is; it is a JS function
+where it is. A nested function is not generic yet (B0106).
+
+A rest parameter, Swift's variadic `_ xs: T...` (or `..xs: [T]`), comes last, has no default, and takes any number of `T`s after
 the other positional arguments; in the body it is a `[T]`. A call spreads a list into a rest
 parameter (Bloom's or a TS function's `...args`) with `..`: `total(1, ..xs)`,
 `joinClasses("row", ..names)` compiles to `joinClasses("row", ...names)`. A spread where no rest
@@ -546,12 +965,36 @@ props, never a rest parameter.
 Named arguments: a Bloom function's parameters can be passed by name (`f(1, label: "x")`)
 in any order after the positional ones.
 
+**`inout` (Swift's).** `func fill(_ xs: inout [Int], with v: Int) { xs[0] = v }` takes a place,
+written `&xs` at the call (`fill(&grid, with: 1)`, `swap(&a, &b)`, `bump(&bag.count)`); the
+function's parameter is its `var`, and the place is written back when it returns. The place is
+a `var`, a `@State`, or a field or element of one, of exactly the parameter's type (B0201); a
+`let` is B0403; an `inout` parameter given no `&`, or `&` anywhere else, is B0406 (with the fix),
+and so is `inout` in an `async` function. An array or dictionary passed from a `var` is that
+`var`'s own storage, written in place (copy-on-write, above); from any other place, a copy. On
+TypeScript the function gives the parameters back after its result: `xs` (a `Unit` function with
+one), `[a, b]` (with several), `[result, xs]` (with a result), which the call assigns to each
+place.
+
 **2.0 (`func`): argument labels.** A `func` parameter is called by its label, which is its name
 unless written before it, and `_` drops it: `func move(_ p: Point, to target: Point, by step: Int = 1)`
 is called `move(p, to: q)`. A positional argument where a label is due is B0207 ("missing
-argument label `to:`", with the fix). A 0.x `fn` keeps positional calls. A closure without
+argument label `to:`", with the fix). A 0.x `fn` keeps positional calls. **Overloading by labels
+(Swift's rule):** functions of one name in one file, free functions or one type's methods (static
+or instance), may differ by their labels: `func describe(count: Int)` beside
+`func describe(name: String)`, `func formatted(digits:)` beside `formatted(currency:)`. A call
+takes the overload its labels fit (defaults may be left out; the one leaving out fewest wins); none
+fitting, or two fitting equally, is B0207 with the overloads listed. Two with the same labels are
+B0217 (overloads differ by labels, not by types), and so is an overloaded name read without a call
+(B0202). Each overload is emitted named by its labels (`describe$0$count`,
+`Double$formatted$0$digits`); a name declared once keeps its name. A directory module's files share
+one namespace, so a function's overloads are declared in one file (B0807 otherwise). That is a
+current limit, not the design: Swift takes a name's overloads from anywhere in its module. A closure without
 `in` names its arguments `$0`, `$1`…: `points.map { $0.x }`, `reduce(0) { $0 + $1 }` (B0101
-outside a closure). A string interpolates with `\(expr)`: `"at \(p.x)"` (0.x `${expr}` still
+outside a closure). An arithmetic or comparison operator passed as a function is that closure
+(Swift's operator functions): `xs.reduce(0, +)`, `xs.sorted(by: >)`, and `(+)` in parentheses
+anywhere a value goes (`let add: (Int, Int) -> Int = (+)`); it is typed by the function type
+expected there, and is `{ $0 + $1 }` to every backend. A string interpolates with `\(expr)`: `"at \(p.x)"` (0.x `${expr}` still
 parses). Visibility is `public` (other modules), `internal` (unwritten: the module) and
 `private` (the file), plus `private(set)` for who assigns; a `public` declaration that names an
 `internal` or `private` type of its file is B0108. `import Bloom` and `import Mention.Posts` name
@@ -568,15 +1011,24 @@ react-i18next's `useTranslation()` (declared with a conditional type) is read as
 | Level | Operators | Assoc. |
 |---|---|---|
 | postfix | call, `.x`, `?.x`, `[i]`, `?`, `!` (no space before it) | left |
-| prefix | `!` `-` `await` | right |
-| multiplicative | `*` `/` `%` | left |
-| additive | `+` `-` (`+` also joins `String`s) | left |
+| prefix | `!` `-` `~` `await` (`&x` passes an `inout` argument) | right |
+| shift | `<<` `>>` | left |
+| multiplicative | `*` `/` `%` `&` `&*` | left |
+| additive | `+` `-` `\|` `^` `&+` `&-` (`+` also joins `String`s) | left |
+| range | `..<` `...` | none |
 | comparison | `<` `<=` `>` `>=` | none |
-| equality | `==` `!=` | none |
+| equality | `==` `!=` `===` `!==` | none |
 | and | `&&` | left |
 | or | `\|\|` | left |
 | default | `??` | right |
 | conditional | `c ? a : b` | right |
+
+**`Int`'s bit and overflow operators (Swift's).** `a & b`, `a | b`, `a ^ b`, `~a`, `a << n` and `a >> n`, the wrapping `a &+ b`, `a &- b` and `a &* b`, and the compound `&=`, `|=`, `^=`, `<<=` and `>>=` all take `Int`s and give an `Int`. They use 64-bit two's complement semantics on every backend. Shifts are Swift's smart shifts: a negative count shifts the other way, and a count of 64 or more shifts every bit out (`>>` of a negative gives `-1`). Precedence is Swift's too: shifts bind above multiplication, `&` and `&*` sit with `*`, and `|`, `^`, `&+` and `&-` sit with `+`. `&+` needs spaces around it, because `f(&x)` is an `inout` argument.
+
+**The TS cost:** an `Int` is a JS number there, exact within ±(2^53 − 1).
+- A lone `a & b`, `a | b` or `a ^ b` of two 32-bit values is JS's own operator, and so is a `>>`. Anything else goes through BigInt.
+- A tree of these operators (`(h &* 16777619) & 0xffffffff`, `a << 24 | r << 16`) is one BigInt expression, 64-bit at every step. Only the result has to be within ±(2^53 − 1): a dev build traps outside that range, as `+` does, and a release build rounds.
+- So a 32-bit hash or an ARGB colour is exact on TS, and a full 64-bit hash value is not. Kotlin's `Long` and Swift's `Int` are 64-bit natively.
 
 `if`/`else` and `match` are expressions; every branch has the same type (an `if` without
 `else` in a builder yields an optional child).
@@ -610,13 +1062,36 @@ do {
 let value = try? check(code: 1)                       // Int?: `none` when it throws
 ```
 
+- `switch (a, b)` matches a tuple (`case (0, true):`, `case (_, false):`), and a range pattern
+  matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
+  also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
+  needs its `default:`.
+- `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
+  `do … while`); `continue` goes to the condition, and a label names it as a `while`'s does.
+- `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern
+  untested; the next case binds nothing (B0106), and `fallthrough` anywhere else is B0106.
 - `switch` replaces 0.x `match` (which still parses). Each `case` runs to the next one, with no
   fallthrough; `case .a, .b:` matches either, `case let .x(v)` and `.x(let v)` bind (a Bloom
   pattern's lowercase names bind either way), `where` adds a condition, `default:` matches the
   rest, and `break` is an empty case. Exhaustiveness is checked as for `match` (B0301).
-- `guard cond else { … }` and `guard let x = optional else { … }`: the block must leave with
-  `return`, `throw`, `break`, `continue` or `fatalError(…)` (B0110), and what the condition binds
-  is in scope after it. It compiles to `if (!(cond)) { … }`.
+- `guard cond else { … }` and `guard let x = optional else { … }` (Swift 5.7's `guard let x else
+  { … }` and `if let x { … }` unwrap the name into itself): the block must leave with
+  `return`, `throw`, `break`, `continue`, a call that returns `Never` (`fatal(…)`, Swift's
+  `fatalError`) or a `do` whose body and every `catch` leave (B0110), and what the condition binds
+  is in scope after it. The same ends a path anywhere a value is expected: a function or closure
+  whose last statement is one, or a `do`/`catch` whose body and catches each end with one, needs
+  no value after it. It compiles to `if (!(cond)) { … }`.
+- A condition is a list, as in Swift: `if let user = user, let name = user.name, user.age > 2 {
+  … }`, and the same in `else if`, `guard … , … else` and `while` (`while let item = queue.next(),
+  item < 10 { … }`, tested at the top of each turn). Each clause holds in turn. What one
+  binds or narrows is in scope for the clauses after it and for the block (for `guard`, after
+  it). A clause after the first is evaluated only when the ones before it hold: TS gets one `&&`
+  chain, and a value read more than once is a temp set inside it (`($t1 = lookup(id)) != null`).
+- `case pattern = value` is a clause too (Swift's `if case`, `guard case`, `while case`): `if case
+  let .ready(n) = load, n > 1 { … }`. It matches the value against the pattern, a bare name binding
+  it whole (no unwrap, unlike `let`), and needs no exhaustiveness. `for case let .ready(n) in all`
+  skips each element that does not match, and `for x in xs where x > 0` each one the condition
+  rejects. In a view's builder `for` takes every element (B0106): filter the list first.
 - An `enum` may write Swift's `case` before its cases (`case loading, failed(Error)`).
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);
@@ -626,15 +1101,82 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   `static func cast(_ error: Error) -> T?`, as the standard library's `HTTPError` has) is tested:
   `catch let e as HTTPError { … e.response.status … }` runs for an `HTTPError` only (one
   `HTTPClient` threw, or a TS client's, as Axios throws it), and `error as? HTTPError` is the
-  `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). `as?` to a type
-  with no `cast` is B0213; an `Error`'s own members are `message` and `httpStatus`/`httpBody`. A function's last statement may be a `do` whose body and catches all return.
+  `HTTPError?` (Swift's conditional cast, at the comparisons' precedence). A cast to a string
+  literal union tests membership: `raw as? Tab` (with `typealias Tab = "videos" | "following"`) is
+  `raw` when it is one of `Tab`'s values and `none` otherwise (`raw === "videos" || raw ===
+  "following" ? raw : undefined`, `raw` read once); its subject is a `String`, a `String?`,
+  another literal union or a TS value. `raw as! Tab` is the `Tab` itself: a dev build traps
+  when it is not one (`$cast(raw, [...])` throws a `TypeError`), and a release build is TS's
+  plain `raw as Tab`, at no cost, as `x!` is. `as!` to anything else, and a cast of a
+  non-string to a literal union, are B0213. `as?` to a type with no `cast` is B0213; an `Error`'s own members are `message` and `httpStatus`/`httpBody`. A function's last statement may be a `do` whose body and catches all return.
   A call of a function that `throws` is written under a `try` (`try f()`, `try await f()`,
-  `try?`, `try!`; one `try` covers the whole expression to its right), or it is B0223. A plain
+  `try?`, `try!`; one `try` or `try!` covers the whole expression to its right: `try g(a) + h(b)`,
+  `try ok() ? a() : b()`), or it is B0223. A `try?` does too (Swift's reading): `try? f() ?? x` is
+  `try? (f() ?? x)`, so of an `f()` that is never `none` the `??` never falls back, which is
+  B0225 (a warning) with `(try? f()) ?? x` as its fix. A plain
   `try` is caught: in a function that `throws`, inside `do { … } catch`, or in a closure;
   elsewhere it is B0224 (write `try?`, or handle it). In a `func … throws(E)`, a `throw` outside a
   `do` throws an `E` (`throw .offline`). `Result` and 0.x `?` stay.
+  **A function type keeps its effects** (Swift's): `(String) throws -> Int` and
+  `() async throws -> T` are types of their own. A call of a value of a throwing type is a
+  throwing call (`try f(s)`); a function that does not await fits an `async` type (`let one: ()
+async -> Int = { 1 }`, `run(count)`; the emit gives it as an `async` function, so the caller
+still gets a promise), a function that does not throw fits a throwing type, and one that
+  throws where a non-throwing one is expected is B0201 (a TS callback may throw: JS has no checked
+  errors). A closure whose `try` or `throw` nothing in it catches is throwing where a throwing
+  type, or none, is expected (`let load = { try parse(s) }` is called `try load()`). The standard
+  library's list methods rethrow: `try xs.map(parse)`. `Codec.decode` is
+  `(JSONValue, String) throws -> T`, and `JSON.decode(_:from:)` throws.
+- A thrown JS `Error` (a `TypeError`, a TS library's own) is the standard library's `JSError`:
+  `error as? JSError` and `catch let e as JSError` give its `name`, `message` and `stack`
+  (`String?`). Any thrown value is `error.jsValue`, a `JSONValue?` (`none` for `null` or
+  `undefined`), read leniently where no type fits it: `value["key"]` is an object's own member and
+  `value[i]` an array's element, each `none` when the value is not one or has nothing there (a
+  JSON `null` too), and `.string`, `.number`, `.int`, `.bool`, `.array`, `.object` are the value
+  as that type or `none`, so `error.jsValue?["response"]?["data"]?["error"]?.string ?? "Could
+  not save"` never throws, whatever the server sent. Any other key is B0205.
+- `a === b` / `a !== b` (Swift's identity) is whether two references are the same object: a class
+  instance, a TS object or an `Error`, an optional of one too (JS's `===`). A struct, an enum, a
+  number, a string or a collection is a value with no identity: B0210 (compare it with `==`).
+
+An `if … else` or a `switch` on a line of its own is a statement, its branches' lines statements,
+and so is the last one of a closure TS calls whose type is unknown (a handler, `.onPress { … }`): an
+`if` is a value only where one is expected. `break` and `continue` are Swift's, emitted as JS's own: `continue` starts the innermost loop's
+next turn, `break` leaves the innermost loop, and an unnamed `break` in a `switch` case leaves the
+`switch` (a `break` last in a case, or alone, is an empty case). A loop may be named,
+`outer: for row in grid { … }`, and `break outer` / `continue outer` leave or continue it from a
+loop inside. Outside a loop (or `switch`), and inside a closure whose loop is outside it, either
+is B0219, as is a name no loop around it has.
 
 ## 7. Views
+
+### 6.3 Ranges
+
+Swift's ranges: `a..<b` holds the `Int`s from `a` up to, not including, `b`; `a...b` includes `b`.
+Both bounds are `Int`s (B0201 otherwise), and a range is a collection of them, typed `[Int]`: every
+list method reads it (`(0..<n).filter { … }`, `.count`, `.contains(i)`). Ranges bind below `+`
+and above the comparisons, so `0..<n + 1` is `0..<(n + 1)`, and they do not chain (B0101).
+`bloom fmt` writes them with no spaces.
+
+```bloom
+for i in 0..<count { total += i }          // for (let i = 0; i < count; i++)
+let squares = (0..<n).map { i in i * i }   // Array.from({ length: n }, ($_, i) => i * i)
+let all = Array(1...n)                     // Array.from({ length: n }, ($_, i) => 1 + i)
+HStack { for _ in 1...rating { Star() } }  // Array.from({ length: rating }, ($_) => …)
+```
+
+No range builds an array it does not return:
+
+- a `for` statement over a range is a counting loop; its bound is read once, as Swift builds the
+  range once (a literal or a `let` inline, anything else into a temp);
+- `(0..<n).map { … }` and a builder's `for i in 0..<n` (or `for _ in a..<b`) are one
+  `Array.from({ length })`, the array they return;
+- `Array(r)` is the range's array, and `Array(xs)` / `Array(set)` copy a list's or a set's
+  elements;
+- a range read as any other value is its array, `Array.from({ length: b - a }, ($_, i) => a + i)`.
+
+A reversed range (`5..<3`) traps when its array is built, as Swift's does (JS's `RangeError` for a
+negative length); a `for` over one runs no times.
 
 ### 7.1 A view
 
@@ -702,9 +1244,37 @@ fiber as 0.x `view X(…)`: its stored `let`s, and `var`s with a default, are th
 is the body; `static func ==` is the memo comparator (0.x `equal(old, new)`); and `.onAppear` /
 `.onDisappear` at the end of the body are an effect with no dependencies and its cleanup.
 `.task`, `.task(id:)` and `.onChange(of:) { old, new in }` stay node modifiers (section 8).
+React's `useMemo`/`useCallback` written as a member (`let f = useCallback({ … }, [deps])`), or as
+a hook function's top-level `let` (section 7.3), is a plain member, memoised in the view's (or the
+hook function's) cache on its exact dependencies, with no hook slot; the written dependencies are
+not read.
+A prop's default is written on it (`var isNested: Bool = false`, emitted `const { isNested =
+false } = props`, TS's own default); a member of a stored property's name (`let isNested =
+isNested ?? false`) declares it twice and is B0217.
+A menu's actions and content conform to `MenuActions` and `MenuContent`, as a view conforms to
+`View`. Their stored `let`s are the props, their members may call hooks, and `body` is the result.
+`struct PostMenuActions: MenuActions { let post: Post; let router = useRouter(); var body: [String:
+() -> Unit] { ["open": { router.push("/p/\\(post.id)") }] } }` is the embedded language's
+`actions(function PostMenuActions(props) { … })`: the tag → action table a chosen row runs, given
+as `Menu(…) { Item("Open").tag("open") }.actions(PostMenuActions(post: post))`. A `struct PostMenu:
+MenuContent` is `menu(function PostMenu(props) { … })`: its `body` is the rows (builder lines), built
+only while the menu is open, given as a `Menu`'s child. Neither has a memo cache or a fiber of its
+own, and neither takes a view's modifiers (B0501).
+A `struct X: Screen` (or `Layout`) is the file's default export only in a route, a file under the
+app's router folder (`app/`), as Expo Router takes it; anywhere else it is its named export, so a
+route that renders it imports it by name (`import { WelcomeScreen }`).
 A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`):
-they are its fields; its methods, computed properties and `static` members, and an `enum`'s,
-are statically dispatched functions (section 4.8). A `@Binding var isOn: Bool` is read as a
+they are its fields (one whose default is `none` is optional in the emitted TS, `readonly
+boosts?: number`, so a TS caller may leave it out; any other default stays required, since
+Bloom's own construction writes it); its methods, computed properties and `static` members, and an `enum`'s,
+are statically dispatched functions (section 4.8). A `static var` (Swift's) is the module's
+value `T$$x`, a JS module `let`: `Counter.count = v` and `+=` write it, and in a static member a
+bare `count` is `Self.count` (in a type's own body, `Self.count` and `Self(…)` name the type). A
+list, dictionary or set in one is copied on write. **Current limit:** only the file that declares
+the type writes its `static var`; another file reads its current value (the import's live
+binding), and its write is B0403, with the help to call a `static func` of the type. The reason:
+a module holds no shared mutable state (shared state lives in bloom-data stores), and the
+file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
 and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
@@ -738,7 +1308,15 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
 - A trailing closure passed to a parameter of type `Children` is a **builder**: each line is a
   child (`View`, `View?` or `[View]`); `if`/`else`, `match` and `for … in` lines build
   conditional and repeated children; `let` lines bind locals. `VStack { a; b }` is
-  `VStack(a, b)`. A conditional keeps its slot (structural identity, as SwiftUI does).
+  `VStack(a, b)`. A conditional keeps its slot (structural identity, as SwiftUI does). A
+  `[View]` line that is a builder's last fills the rest parameter as its items, as a last `for`
+  does (`HStack { title; rows }` is `HStack(title, ...rows)`: siblings, no wrapper); elsewhere
+  it is one child, a list. A `[View]` is a child wherever one goes: a conditional's branch
+  (`loading ? Text("…") : names.map(row)`), a node's children argument, and `Embed`'s value,
+  which takes a React node (`toElement(…)`). So is a list of TS values (`Menu { glyph; rows }`
+  with `rows` from a TS function: TS checks its items where they land), an optional list (`c ?
+  rows : none`, one child, never spread), and a list literal line (`[row, c ? sheet : none]`,
+  its items `View?`).
 - **Modifiers are methods on `View`**, typed from `spec/language.json`: each node accepts its
   own modifiers plus the universal ones (B0501 otherwise, with the closest name). Order is
   nesting, as in the embedded language. A modifier that takes a view takes a `View?` too
@@ -762,6 +1340,9 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
   (`c ? "md" : gutter`), so either fits a token set. A module constant's record literal written
   without a type keeps its string literals' types (`let SIDES = { small: "fit", large: "full" }`
   is `{ small: "fit", large: "full" }`, emitted `as const`), so `SIDES[size]` fits a token set.
+  A module constant's list of string literals is a list of their union (`let TABS = ["videos",
+  "following"]` is `["videos" | "following"]`, emitted `as const`, frozen inside in a dev
+  build), so `for tab in TABS` gives a `"videos" | "following"`, as TS's `as const` tab lists.
   With nothing expected, `c ? s : opt?.x` is the optional of `s`'s type: an optional chain may be
   `none`, as a branch written `none` is. `defineModifier { v in … }` reads `v` as a
   `View` (TS's `V extends ViewModifiers<V>`); the recipe is a value (`.modifier(look ?? card)`).
@@ -772,7 +1353,21 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
   `Binding(get: v, set: { v in … })`.
 - **TS React components are nodes**: an imported component `OxyAuthPrompt` is called with its
   props as named arguments, `OxyAuthPrompt(label: t("x"), description: t("y"))`, and a
-  trailing builder as `children`.
+  trailing builder as `children`. A TS function is a component when it is UpperCamel, takes at
+  most its props and returns a React element (`JSX.Element`, `ReactElement`, `ReactNode`, also as
+  emitted declarations write them: `import("react").JSX.Element`), and so is a `const` typed
+  `typeof` one (react-native's `View`) and a namespace's member (`import * as Skeleton`,
+  `Skeleton.Region { … }`) or a component's UpperCamel static (`Button.Group { … }`):
+  `EngagementBar(size: "md") {
+  Action(…) }` draws the bar with the actions inside, built in the caller's render. A component
+  whose props declare no `children` passes the builder to the one node prop (`ReactNode`, a
+  `View`) it declares and the call does not give (`Slot(title:) { … }` is its `content`); with
+  none, or several, the builder is B0506, and `children:` given beside a builder is B0207. One
+  line of text is the component's text children (`TextFieldLabel { label }`, JSX's
+  `<TextFieldLabel>{label}</TextFieldLabel>`); a builder line is otherwise a view. A
+  builder's nodes are never dropped: a trailing closure past a TS function's parameters is B0207,
+  and a node on a line of its own in a closure or function that is not a builder (`func f() {
+  Text("x") }`) is B0506 (built and never drawn).
 
 - A token parameter whose TypeScript type also takes a boolean takes a `Bool` (or an optional
   one): `.allowsHitTesting(false)` (`HitTesting`), `.when(on) { … }` (`Condition | boolean`),
@@ -800,6 +1395,40 @@ condition may choose between two tokens (`.tint(isLiked ? .danger : .neutral)`).
 set is B0502 with the closest name; an opacity not on the scale is B0502. The string tokens still compile. SwiftUI's modifier names (`.foregroundStyle`,
 `.background(_:)` as a style) are BloomUI's, phase B.
 
+### 7.2b View modifiers
+
+`struct X: ViewModifier` (SwiftUI's) is a reusable wrapper: its stored properties are its
+props, it may keep `@State`, read `@Environment` and call hooks in `let` members as a view does,
+and `func body(content: Content) -> some View` draws it around `content`, the view it is applied
+to. `view.modifier(X(…))` applies it:
+
+```swift
+struct SupervisedGate: ViewModifier {
+  var allowSupervised = false
+  let state = useSupervisionState()
+  func body(content: Content) -> some View {
+    if !state.ready { DetailSkeleton().header(false) }
+    else if state.supervised && !allowSupervised { LockedState().header(false) }
+    else { content }
+  }
+}
+
+FeedsList().title("Feeds").modifier(SupervisedGate())
+```
+
+- Its result is the view's place in the tree. On a screen's root it is the root, so the screen's
+  chrome is the drawn view's: `content` keeps its `.title`/`.toolbar`/`.header`, and a state
+  drawn instead declares its own (`.header(false)` hides the header and its toolbar).
+- A modifier with no member but `func`s (and no `.task`/`.onChange` on its body) keeps no
+  state: it is called where it is applied (`X({ … })(view)`), rows included.
+- One that keeps state is called once per render at the top of the view applying it (`const
+  $mod0 = X({ … })`, before the body), so its state and hooks are that view's. It is applied in
+  the view's `body` itself (an `if` branch is fine), not in a closure, a `for` row or a member,
+  and its arguments read only names declared before the body (props, state, members): B0422.
+- `X(…)` anywhere but `.modifier(X(…))` is B0421: a modifier is not a view.
+- TS sees `function X(props): (content: ComposedView) => Child`. The native backends emit a
+  Swift `ViewModifier` and a Kotlin `@Composable` wrapper.
+
 ### 7.3 Reactivity (compile-time)
 
 | Declaration | Meaning | Compiles to |
@@ -817,18 +1446,38 @@ checker: state, props, hook results and other members. The emitter then writes t
 itself (`react/compiler-runtime`'s `c(n)`, the slot array the React Compiler uses) with exact
 dependencies, and marks the body `"use no memo"` so the React Compiler skips it. Because values
 are immutable, a dependency is the value itself (no mutation analysis, no proxies, no
-subscriptions at runtime). Static subtrees are hoisted to module scope by the existing language
+subscriptions at runtime). A narrowed name (`sliceKey` inside `if sliceKey != none`, `x` inside
+`if x is T`) is the value it narrows, so a child that reads it depends on it. Static subtrees are hoisted to module scope by the existing language
 compiler pass, which runs on bloomc's output in the same process.
+
+The cache is kept small. Members written one after another on the same dependencies share one
+test (`let label = t("a")`, `let show = t("b")` and `let hide = t("c")` are one `if ($[0] !== t)`
+with three value slots, not three tests). A child view is cached on its own when it reads less
+than its parent, except a leaf (a node and its modifiers, with no child view, closure or call
+among its arguments) that reads its one dependency once (`RawText(hide).font("sm")`): building it
+costs about what its test does, so it is built with its parent and takes no slots.
 
 **Writes.** Assigning a state member in a closure is `setX(v)`; when the right side reads the
 state (`count += 1`, `count = count + 1`) it is the functional update `setX(count => count + 1)`.
 Reading a state member after assigning it in the same closure is B0410 (it would read the
 render's value); bind the new value to a `let` first. Hook calls are only allowed as view
 members and at the top level of a hook function (B0420), so the rules of hooks hold by
-construction. A **hook function** is a `fn` named `use[A-Z]…`: its top-level `let`s and its
+construction. A hook given directly as an argument of such a call is one too
+(`let account = useProfileAccount(useRoutedProfileUsername())`): it runs on every render, in the
+same order. One in a branch (`c ? useA() : useB()`) or on the right of `&&`, `||` or `??` runs on
+only some renders, and is B0420 even as a view member's value. A **hook function** is a `fn` named `use[A-Z]…`: its top-level `let`s and its
 result may call hooks (not a branch, a loop or a closure), and calling it is calling a hook. A
-`.bloom` module of `pub fn useX(…)` is a module of hooks. A hook function written without
-`-> T` has the type of its last line (nothing when that is not a value).
+`.bloom` module of `pub fn useX(…)` is a module of hooks. A hook function's state is
+`@State var x = v` at the top of its body (2.0), as a view's `@State` is: one `useState`, read as
+`x`, written as `x = …` (or `x += 1`) in its closures, never in its body itself (B0401), and `$x`
+its binding; the setter is never a value of its own. Anywhere else (a branch, a loop, a closure,
+a function that is not a hook) it is B0420. A hook function written without
+`-> T` has the type of its last line (nothing when that is not a value). Its top-level `let`s are
+memoised in one cache on their exact dependencies, as a view's members are (its parameters, and
+what it binds, are what changes between calls); a `let` that calls a hook, a cheap read (a name,
+a field, a short string), a class instance and a value a later statement writes in place
+(`m.set(k, v)`) stay plain. So React's `useMemo`/`useCallback` there are plain `let`s too, with no
+hook slot, and the function holds no hook of its own for them.
 
 **Refs.** `@ref x = v` keeps a value across renders without causing one (`useRef`). It is read
 and written as `x` (emitted `x.current`; Bloom code never writes `.current`), in handlers,
@@ -846,6 +1495,13 @@ never a memo dependency.
 inherit as in the embedded language.
 
 ## 8. Effects, tasks and concurrency
+
+**`await` covers what follows it** (Swift's). At an expression's start, `await` covers the operators
+to its right: `await one() + two() * 3` awaits both calls, each where it is (`(await one()) +
+((await two()) * 3)`). To the right of an operator it covers its operand only (`1 + (await two())`).
+It covers `async let`s read there too: `await a + b` reads both (a throwing one still needs
+`try`, B0223). An `await` covering no async call is B0215. A TS promise is still awaited one by
+one, as each gives a `Result`.
 
 **Sync throws.** `catching { … }` runs its block and gives `Result<T, Error>`: the last line's
 value is `.ok`, and what TS code in it throws synchronously (`URL(link)`, `JSON.parse(s)`) is
@@ -885,7 +1541,13 @@ in those closures throws the same way (4.5).
   start async work with `task { … }`, or use `.task`. It compiles to exactly one `useEffect`.
 - **`.task { … }` on a view's body** starts when the view appears and is cancelled when it
   disappears. `.task(id: value) { … }` restarts when `value` changes. Inside, `Task.signal` is the
-  `AbortSignal` to hand to `fetch`/bloom-data, and after every `await` a cancelled task stops.
+  `AbortSignal` to hand to `fetch`/bloom-data, and after every `await` a cancelled task stops. A
+  Bloom call in it that takes `cancellation: TaskSignal?` and is given none takes `Task.signal`
+  (`sleep(for:)`, `HTTPClient`'s calls), as Swift's child work is cancelled with its task.
+  `await Task.cancellation` returns once the task is cancelled: a top-level `defer` before it
+  runs exactly then (the id changes, the view leaves), as a React effect's cleanup does
+  (`let s = start(); defer { stop(s) }; await Task.cancellation`). Without it, the `defer` runs
+  when the body returns, as any `defer` does.
   Compiles to one `useEffect` with an `AbortController` (what a careful hand-written effect does).
 - **`.onChange(of: value) { old, new in … }`** runs after a change (one `useEffect`, comparing in a
   ref only when `old` is used).
@@ -932,6 +1594,11 @@ so a wrong path is a compile error.
   per platform as Metro picks them, not siblings: they declare the same names without B0807. The
   module's other files import them by the base name (`./X`), which the checker reads from the
   first of `native`, `ios`, `android`, `web` that exists.
+- **File scope (2.0):** a directory module's files share one namespace, so two `internal` or
+  `public` declarations of one name are B0807. A `private` declaration is its file's only, as
+  TS's file scope is: it may share a sibling's name, which it shadows inside its own file (the
+  sibling's is not imported there), and every other file of the module reads the sibling's.
+  `bloom migrate` writes a TS file's non-exported declarations `private`.
 - **Bloom standard modules:** `import { … } from "bloom/data"` (bloom-data),
   `"bloom/router"`, `"bloom/motion"`; they compile to the matching `@oxy.so/*` import.
 - **TS/npm modules:** `import { useAuth } from "@oxy.so/services/ui/client"`; typed from its
@@ -945,7 +1612,12 @@ so a wrong path is a compile error.
   returning an element, `memo(Inner)` or `memo(function Inner(props: P) { … })` (`Inner`'s
   props), or an `UpperCamel` class (`extends Component<P>` gives `P`; any other's
   props are TS's to check), or, when it is `Foreign`, when its name is `UpperCamel` and it is
-  used as a node. A TS interface with a call signature (`ToastFn`) or an index signature
+  used as a node. A TS object type with call signatures beside members (zustand's store hook,
+  `{ (): S; <U>(selector: (state: S) => U): U; getState(): S }`) is callable by each signature,
+  as a Swift value with `callAsFunction` overloads is: a call takes the first signature its
+  arguments fit by count, a generic one instantiated (`useStore { s in s.items }` is the
+  selector's `[Item]`), and the members stay members (`useStore.getState()`). One with only a
+  call signature (`ToastFn`), a construct signature or an index signature
   (`[key: string]: unknown`) is `Foreign`: callable, and taking any keys, checked by TS.
 - **Resolution:** relative paths; the project's `tsconfig.json` `compilerOptions.paths` (`@/*`);
   packages through `node_modules` and their `exports` (`types`, then `react-native`, `import`).
@@ -956,8 +1628,32 @@ so a wrong path is a compile error.
   `bloom-lang-dts --root . <dirs>` writes them beside the sources (`bloomc build --out` writes
   them into its out directory). A `view` is a node factory, as in the embedded language: TSX draws it with
   `toElement(Composer({ maxLength: 280 }))`, not `<Composer />`; inside the embedded language it
-  is a node like any other.
+  is a node like any other. A module constant that names a view (`public let PostItem =
+  PostItemContent`, TS's `memo(PostItemContent, eq)`) is declared as that view, `typeof
+  PostItemContent`, and a private view it names is declared beside it, unexported. A view's
+  `T?` prop and a function's `T?` parameter are declared `T | undefined | null`: TS's `null`
+  is `none` to Bloom, so a TS caller may pass either.
+- **`@jsOptions` functions:** a function migrated from a TS options-object signature keeps that
+  ABI for its TS callers. `@jsOptions func shouldScroll(tab: Tab, isWeb: Bool = false)` is
+  called with labels in Bloom, as any function (`shouldScroll(tab: t)`), and is emitted taking one
+  object of its labels, `shouldScroll({ tab, isWeb = false }: { readonly tab: Tab; readonly
+  isWeb?: boolean })`. A defaulted parameter is an optional field, and when every one is, the
+  object may be left out. The label is the field, so a parameter labelled `_` and a rest
+  parameter are B0106, and so is a type's member. Without the attribute a function's TS
+  parameters are positional. Natively (Swift, Kotlin) it is a function of labelled parameters.
 - **Gradual:** a `.bloom` file and a `.tsx` file import each other freely, one file at a time.
+
+**A TS value where a Bloom struct is expected** (the interop rule): a value of a TS-declared type
+(an interface or an object type, `PostUser`) fits where a Bloom struct is expected
+(`ProfileCard(profile: user)` of `profile: ProfileCardData`) when every stored field the struct
+declares is in it with a type that fits (through nested structs, optionals and lists); an
+optional field of the struct may be absent. TS's types are structural, and so is this rule at the
+TS boundary only: a Bloom struct to another is nominal, as in Swift. The struct is made of its
+declared fields alone, a copy (`{ id: user.id, username: user.username }`): a field the TS object
+carries and the struct does not declare never reaches its `==` or `Hashable`, its Codable
+encoding, its `description` or a copy of it, and a write to the struct never reaches the TS
+object (value semantics). A field that does not fit is B0201, naming it. Natively it is a
+construction of the struct, field by field.
 
 ## 11. What bloomc emits
 
@@ -1001,15 +1697,21 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 
 | Type | Members (each compiles to the JS intrinsic, inline) |
 |---|---|
-| `String` | `count`, `isEmpty`, `slice(a, b)`, `contains`, `startsWith`, `endsWith`, `lowercased()`, `uppercased()`, `trimmed()`, `split(sep)`, `replace(a, b)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`), `toInt() -> Int?`, `toFloat() -> Float?` |
-| `Int`/`Float` | `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `format(…)` (Intl) |
-| `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `find -> T?`, `findIndex -> Int?`, `contains`, `sorted(by:)`, `reversed()`, `prefix(n)`, `dropFirst(n)`, `appending(x)`, `inserting(x, at:)`, `removing(at:)`, `joined(sep)`, `flatMap`, `any { }` / `all { }` (`some`/`every`), `slice(a, b)`, `indexOf(x) -> Int?`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `at(i) -> T?` (the element, or `none` out of range or for a negative `i`, unlike JS's `at`); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`) |
-| `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)` |
+| `Array` (Swift's API) | `xs.reduce(into: initial) { acc, x in … }` changes `acc`, a copy of `initial`, and gives it back; `xs.contains(where:)`; an array literal is a `Set` where a `Set<T>` is expected (`let s: Set<Int> = [1, 2]`); `Int.max`/`Int.min` are JS's safe-integer bounds |
+| `Character` | a `String` of one character (a grapheme cluster), Swift's: `for ch in s` walks a string's characters, `s.first`/`s.last` are a `Character?`, and `ch.isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase`, `isPunctuation` read it. `String(x)` is any value as text, as `"\(x)"` writes it |
+| `String` | `count` (user-perceived characters, Swift's: `"👍🏽".count` is 1 on every backend; `s.utf16.count` is JS's `length`, 4), `isEmpty`, `slice(a, b)` (in characters), `contains`, `startsWith`, `endsWith`, `lowercased()`, `uppercased()`, `trimmed()`, `split(sep)`, `replace(a, b)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`), `toInt() -> Int?`, `toFloat() -> Float?`. Every offset and length of a string API is in characters, as `count` is: `firstIndex(of:)`, `lastIndex(of:)`, `prefix`/`suffix`/`dropFirst`/`dropLast`, `paddingStart(to:)`/`paddingEnd(to:)` and a regex match's `start`/`end`, so one read off one API indexes another. `s.utf16` (Swift's `UTF16View`, the string itself at run time) has JS's units: `count`, `slice(a, b)`, `prefix`/`suffix`, `firstIndex(of:)`/`lastIndex(of:)`, `paddingStart`/`paddingEnd`, for what counts UTF-16 units (a server's length limit). The TS backend counts with `characterCount` (`@oxy.so/bloom-language`: `Intl.Segmenter`, or UAX #29's rules where the engine has none, as Hermes; a string with nothing at or past U+0300 is counted without segmenting) |
+| `Int`/`Float` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); a range `a...b` where a `ClosedRange` is expected is that value, `{ lowerBound, upperBound }`, and an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
+| `[T]` | `count`, `isEmpty`, `first`, `last`, `map`, `filter`, `compactMap`, `reduce`, `find -> T?`, `findIndex -> Int?`, `contains`, `sorted(by:)`, `sorted()`/`min()`/`max()` (numbers, strings and dates, in their natural order; `min(by:)`/`max(by:)` otherwise), `reversed()`, `prefix(n)`, `suffix(n)`, `dropFirst(n)`, `dropLast(n)` (`dropFirst()`/`dropLast()` drop one; past either end they give what there is, a count below zero none, as Swift's; never JS `slice`'s negative index), `appending(x)`, `inserting(x, at:)`, `removing(at:)`; on a `var` (or any place: a `@State`, a field), Swift's mutating members, written in place (section 4.9, copy-on-write): `append(x)`, `append(contentsOf: ys)`, `insert(x, at: i)`, `remove(at: i) -> T`, `removeFirst() -> T`, `removeLast() -> T`, `removeFirst(k)`, `removeLast(k)`, `popLast() -> T?`, `removeAll()`, `removeAll(where:)`, `swapAt(i, j)`, `sort()`, `sort(by:)`, `reverse()` (an index out of range traps); `Array(repeating: v, count: n)` (`v` once, in each slot); `joined(sep)`, `flatMap`, `any { }` / `all { }` (`some`/`every`), `slice(a, b)`, `indexOf(x) -> Int?`, `enumerated() -> [(Int, T)]` (`xs.enumerated().map { (i, x) in … }` and `for (i, x) in xs.enumerated()` build no pairs: `xs.map((x, i) => …)`, `xs.entries()`), `[i] -> T` (2.0, as Swift: out of range is a trap; a dev build checks it and throws `RangeError("Index out of range: …")`, a release build reads `xs[i]` as is), `at(i) -> T?` (the element, or `none` out of range or for a negative `i`, unlike JS's `at`); there is no `forEach` (write `for`); the literal `[..a, b]` spreads a list in place (`[...a, b]`) |
+| `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)`; on a `var`, `table[k] = v` and the mutating `removeValue(forKey: k) -> V?`, `updateValue(v, forKey: k) -> V?`, `removeAll()`, written in place |
+| `[K: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys -> [K]`, `values -> [V]`, `for (k, v) in table`, `==`; on a `var` (or an owned class field), `table[k] = v`, `removeValue(forKey:)`, `updateValue(_:forKey:)`, `removeAll()`, written in place |
 | `Map<K, V>` | `Map(entries)` / `Map()` / `Map<K, V>()` (`new Map`), `count`, `isEmpty`, `get(k) -> V?`, `contains(k)`, `keys`, `values`, `entries` (lists), `setting(k, v)`, `removing(k)`; `for (k, v) in m` |
-| `Set<T>` | `Set(values)` / `Set()` (`new Set`), `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s` |
-| prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
+| `Set<T>` | `Set(values)` / `Set()` / `Set<T>()` (`new Set`), an array literal where a `Set<T>` is expected, `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s`; on a `var` (Swift's, written in place), `insert(x)` (giving nothing, not Swift's `(inserted:, memberAfterInsert:)`), `remove(x) -> T?`, `removeAll()`, `formUnion(s)`, `formIntersection(s)`, `subtract(s)` |
+| sequences | A dictionary's and a set's `map`, `compactMap`, `flatMap`, `filter`, `sorted(by:)`, `reduce`, `forEach`, `allSatisfy`, `contains(where:)`, `first(where:)`, `count(where:)`, `min(by:)`/`max(by:)` (a set's `min()`/`max()` too), `enumerated()`, `reversed()` are its elements' array's (a dictionary's are `(key: K, value: V)`), and `filter` gives back a dictionary or a set (Swift's). A closure `{ k, v in … }` where a function of one tuple is expected takes it apart, as `{ (k, v) in … }` does. `[T]()`, `[K: V]()` are empty ones. |
+| prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)`/`Float(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
 | `Option`/`Result` | as in 4.5 |
-| tasks | `Task.signal`, `all`, `race`, `sleep`, `Task.isCancelled` |
+| math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |
+| video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
+| tasks | `Task.signal`, `Task.cancellation`, `all`, `race`, `sleep`, `Task.isCancelled` |
 | UI | the nodes, modifiers and tokens of `spec/language.json`; `defineTokens` in a `let` |
 | data (BloomData) | `@Model` stores, `@Query`, `Source`, `Realtime`, and `Mutation.make(name, optimistic:) { … }` with `run(input)`, an optimistic change (named as Services' `run`; `Action` is BloomUI's action-bar node) |
 
@@ -1018,6 +1720,13 @@ collections: a method that changes one gives a new one (`setting`, `inserting`, 
 copy it), so a `var` or `@state` holding one is assigned as any other value
 (`picked = picked.inserting(id)`), and they have no `==` (B0210). A TS `Map`/`ReadonlyMap`/
 `Set`/`ReadonlySet` reads as one.
+
+`String(localized:)` and `Text("key")` in a view look the key up in the locale the view read
+with `useLocalization()`, a hook the compiler adds to the view (`const bloom$locale =
+useLocalization()`) and passes to each lookup (`locale:`). The strings are then memoised on the
+locale, so `Locale.prefer` re-draws a mounted view in the new language. A plural lookup with
+a count of exactly 0 takes the catalog's `zero` form where it has one, in every language (as
+i18next's `_zero`), before the CLDR category.
 
 ## 13. Diagnostics
 
@@ -1036,14 +1745,19 @@ help: did you mean `"md"`?
 ```
 
 Code ranges: B01xx syntax, B02xx types, B03xx patterns, B04xx state and effects, B05xx UI
-(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. Assigned so far include B0201
+(nodes, modifiers, tokens), B06xx interop, B09xx style warnings. A declaration marked `@available(*, deprecated)` warns where
+it is used (B0951), one marked `@available(*, unavailable)` is an error there (B0952); each takes
+`message: "…"` and `renamed: "NewName"`, whose rename is the fix-it the editor's quick fix and
+`bloom fmt --fix` apply (a use inside a deprecated declaration is not reported, Swift's rule). 0.x's
+`type X = T` is B0951 too, its fix-it `typealias`. Assigned so far include B0201
 (mismatched type, with the annotation to write), B0203 (nested optional), B0210 (structural
-`==`), B0223/B0224 (a throwing call without `try` / a `try` nothing catches), B0231 (a
+`==`), B0223/B0224 (a throwing call without `try` / a `try` nothing catches), B0225 (a warning: a `??`
+the `try?` before it covers, which never falls back), B0231 (a
 requirement of a conformance not met), B0232 (a type argument or `any P` value that does not
 conform), B0220 (`?` inside a condition), B0301/B0302 (non-exhaustive / unreachable `match`), B0402
 (captured `var`), B0403/B0404 (an immutable place / a `private(set)` field written outside its class), B0410 (state read after write), B0411 (a `@ref` used while the view draws), B0420 (hook not a view member), B0430 (async
 call neither awaited nor spawned), B0431 (`.task` not on the body's root), B0432 (`Task.signal`
-outside a task), B0434 (an effect returns after its cleanup is set), B0435 (a second `equal`, or one without props), B0501/B0502 (modifier / token), B0601 (untyped `Foreign` use), B0602 (no
+outside a task), B0434 (an effect returns after its cleanup is set), B0435 (a second `equal`, or one without props), B0501/B0502 (modifier / token), B0506 (a node that would never be drawn), B0601 (untyped `Foreign` use), B0602 (no
 declarations found for a TS import), B0610 (`X.tsx` beside `X.bloom`). Parsing recovers at item,
 statement and closing-brace boundaries, so one typo reports one error.
 
@@ -1067,7 +1781,8 @@ and a positional argument to a labelled one gets the label), `pub` → `public` 
 types a `public` declaration names become `public`), `pub default view X` → the named `public
 struct X` (2.0's only default export is a route's; the TS files under the working directory that
 import or `jest.mock` it take it by name), `${x}` → `\(x)`, `match … =>` → `switch …:`,
-enum cases → `case`, struct fields → `let` / `var` (a field with a default), and
+enum cases → `case`, `type X = T` → `typealias X = T`, struct fields → `let` / `var` (a field with
+a default), and
 `view X(p: T) { @state s = v; body { … } }` → `struct X: View { let p: T; @State private var s = v;
 var body: some View { … } }` (`@env` → `@Environment(…)`, `equal(a, b)` → `static func ==`). What
 2.0 cannot say mechanically stays 0.x, with a note: a view with `..Props`, an `effect`, an `@ref`,
@@ -1089,7 +1804,8 @@ the `effect` member, `@ref`, `equal(old, new)` and `..Props`.
 5. Derived values are `let` members; handlers are `fn` members or closures. Never memoise by hand.
 6. No null: `T?`, `none`, `??`, `?.`, `if let`. No exceptions: `Result`, `?`, `match`.
 7. `match` arms start with `case`; an enum case at the start of a line is `Type.case`.
-8. Awaiting a TS promise gives `Result<T, Error>`.
+8. Awaiting a TS promise gives `Result<T, Error>`. An optional one (TS's `void | Promise<void>`, read
+   `Promise<Unit>?`, or `Promise<T> | undefined`) is awaited as JS awaits it, giving `T?` (`Unit`).
 9. TS: `import { x } from "pkg"`; hooks (`useX`) only as view members; TS components are nodes
    with named-argument props; named arguments to a TS function become one options object; a TS
    value goes straight into any typed position (tsc checks it there).

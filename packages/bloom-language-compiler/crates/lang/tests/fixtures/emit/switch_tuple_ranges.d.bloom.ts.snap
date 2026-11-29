@@ -1,0 +1,3 @@
+export declare function grade(score: number): string;
+export declare function band(x: number): number;
+export declare function tm(a: number, b: boolean): number;

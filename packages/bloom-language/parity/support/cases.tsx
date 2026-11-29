@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { ReactElement, ReactNode } from 'react';
 import { useTheme, useThemePaint, type ThemeColors } from '@oxy.so/bloom/theme';
 
@@ -53,4 +54,13 @@ export function ThemedRgb({
   children: (colors: ThemeColors) => ReactNode;
 }): ReactNode {
   return children(useTheme().colors);
+}
+
+/**
+ * The size of a button on glass in this run, as Bloom's floating chrome sizes it
+ * (`floatingControlSize(useTouchInput())`, #1097): `lg` (44) under a finger, the native runs, and `md`
+ * (36) under the web runs' fine pointer.
+ */
+export function floatingSize(): 'md' | 'lg' {
+  return Platform.OS === 'web' ? 'md' : 'lg';
 }

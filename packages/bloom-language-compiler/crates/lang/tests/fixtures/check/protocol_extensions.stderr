@@ -1,0 +1,26 @@
+error[B0231]: `Note` does not conform to `Titled`: it has no `func badge`
+  --> check/protocol_extensions.bloom:16:21
+   |
+16 | public struct Note: Titled {
+   |                     ^^^^^^ a requirement is not met
+   |
+help: add it to `Note`, or in `extension Note: Titled { … }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#48-protocols
+
+error[B0205]: `Note` has no field `marker`
+  --> check/protocol_extensions.bloom:24:64
+   |
+24 | public func use(_ note: Note, _ plain: Plain) -> String { note.marker() + plain.badge() }
+   |                                                                ^^^^^^ no such field
+   |
+help: match a field the type declares
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+error[B0205]: `Plain` has no field `badge`
+  --> check/protocol_extensions.bloom:24:81
+   |
+24 | public func use(_ note: Note, _ plain: Plain) -> String { note.marker() + plain.badge() }
+   |                                                                                 ^^^^^ no such field
+   |
+help: match a field the type declares
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

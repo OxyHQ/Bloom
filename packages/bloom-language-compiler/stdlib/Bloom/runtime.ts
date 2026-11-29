@@ -3,40 +3,79 @@
 // app code never does. Each export is small and typed: the Bloom declaration of
 // each one states its type, and tsc checks the crossing.
 
-// ---- strings ----------------------------------------------------------------
+import { useSyncExternalStore } from 'react';
+// The language's string helpers, written beside this file (`text.ts`, the same source): not the
+// language's index, which loads the whole UI runtime.
+import { characterCount, characterOffset, characters as segment, utf16Offset } from './text';
 
-type Segmenter = { segment(s: string): Iterable<{ segment: string }> };
-const IntlWithSegmenter = Intl as unknown as {
-  Segmenter?: new (locale?: string, options?: { granularity: string }) => Segmenter;
-};
-let graphemeSegmenter: Segmenter | undefined;
+// ---- strings ----------------------------------------------------------------
+//
+// Bloom's strings count user-perceived characters, as Swift's do: offsets and lengths here are
+// in characters (`@oxy.so/bloom-language`'s `characterCount`), and the `utf16` view's are JS's.
 
 /** The user-perceived characters of `s` (extended grapheme clusters). */
 export function characters(s: string): readonly string[] {
-  if (IntlWithSegmenter.Segmenter) {
-    graphemeSegmenter ??= new IntlWithSegmenter.Segmenter(undefined, { granularity: 'grapheme' });
-    return Array.from(graphemeSegmenter.segment(s), (x) => x.segment);
-  }
-  return Array.from(s);
+  return segment(s);
 }
 
+/** The character offset of the first `sub` at or after character `from`, or -1. */
 export function indexOf(s: string, sub: string, from: number): number {
-  return s.indexOf(sub, from);
+  const at = s.indexOf(sub, utf16Offset(s, from));
+  return at < 0 ? -1 : characterOffset(s, at);
 }
 
+/** The character offset of the last `sub`, or -1. */
 export function lastIndexOf(s: string, sub: string): number {
-  return s.lastIndexOf(sub);
+  const at = s.lastIndexOf(sub);
+  return at < 0 ? -1 : characterOffset(s, at);
 }
 
 export function replaceAll(s: string, target: string, replacement: string): string {
   return s.split(target).join(replacement);
 }
 
+/** The characters of `pad`, repeated, that bring `s` to `length` characters. */
+function padding(s: string, length: number, pad: string): string {
+  const missing = length - characterCount(s);
+  if (missing <= 0 || pad === '') return '';
+  const unit = segment(pad);
+  let out = '';
+  for (let i = 0; i < missing; i++) out += unit[i % unit.length];
+  return out;
+}
+
 export function padStart(s: string, length: number, pad: string): string {
-  return s.padStart(length, pad);
+  return padding(s, length, pad) + s;
 }
 
 export function padEnd(s: string, length: number, pad: string): string {
+  return s + padding(s, length, pad);
+}
+
+// The `utf16` view: JS's own offsets and lengths, for what counts UTF-16 units (a server's
+// length limit).
+
+export function utf16Length(s: string): number {
+  return s.length;
+}
+
+export function utf16Slice(s: string, start: number, end: number): string {
+  return s.slice(start, end);
+}
+
+export function utf16IndexOf(s: string, sub: string, from: number): number {
+  return s.indexOf(sub, from);
+}
+
+export function utf16LastIndexOf(s: string, sub: string): number {
+  return s.lastIndexOf(sub);
+}
+
+export function utf16PadStart(s: string, length: number, pad: string): string {
+  return s.padStart(length, pad);
+}
+
+export function utf16PadEnd(s: string, length: number, pad: string): string {
   return s.padEnd(length, pad);
 }
 
@@ -68,6 +107,20 @@ export function formatNumber(
   });
 }
 
+/** `n` in `currency`; a negative fraction bound is the currency's own. */
+export function formatCurrency(
+  n: number,
+  locale: string,
+  currency: string,
+  minFraction: number,
+  maxFraction: number,
+): string {
+  const options: Intl.NumberFormatOptions = { style: 'currency', currency };
+  if (minFraction >= 0) options.minimumFractionDigits = minFraction;
+  if (maxFraction >= 0) options.maximumFractionDigits = maxFraction;
+  return n.toLocaleString(locale || undefined, options);
+}
+
 export function formatCompact(n: number, locale: string): string {
   return new Intl.NumberFormat(locale || undefined, {
     notation: 'compact',
@@ -87,6 +140,20 @@ export function sortedBy<T>(xs: readonly T[], before: (a: T, b: T) => boolean): 
 
 export function uniqueStrings(xs: readonly string[]): readonly string[] {
   return [...new Set(xs)];
+}
+
+/** Whether `s` is one character of `kind` (Swift's `Character.isLetter`, …): a grapheme cluster
+ * whose first scalar has the property, its marks after it. */
+export function isOne(s: string, kind: string): boolean {
+  const pattern: Record<string, RegExp> = {
+    letter: /^\p{L}\p{M}*$/u,
+    number: /^\p{N}\p{M}*$/u,
+    whitespace: /^\s$/u,
+    uppercase: /^\p{Lu}\p{M}*$/u,
+    lowercase: /^\p{Ll}\p{M}*$/u,
+    punctuation: /^\p{P}$/u,
+  };
+  return pattern[kind]?.test(s) ?? false;
 }
 
 export function arrayOfRange(from: number, to: number, step: number): readonly number[] {
@@ -120,6 +187,8 @@ export function subtracting<T>(a: ReadonlySet<T>, b: ReadonlySet<T>): ReadonlySe
 
 export const PI = Math.PI;
 export const E = Math.E;
+export const INFINITY = Number.POSITIVE_INFINITY;
+export const NAN = Number.NaN;
 export const sqrt = Math.sqrt;
 export const cbrt = Math.cbrt;
 export const pow = Math.pow;
@@ -135,6 +204,18 @@ export const acos = Math.acos;
 export const atan = Math.atan;
 export const atan2 = Math.atan2;
 export const hypot = (a: number, b: number): number => Math.hypot(a, b);
+export const sinh = Math.sinh;
+export const cosh = Math.cosh;
+export const tanh = Math.tanh;
+export const asinh = Math.asinh;
+export const acosh = Math.acosh;
+export const atanh = Math.atanh;
+export const exp2 = (x: number): number => 2 ** x;
+export const expm1 = Math.expm1;
+export const log1p = Math.log1p;
+export const trunc = Math.trunc;
+/** C's `fmod`: JS's `%` on numbers is exactly it (the result has `x`'s sign). */
+export const fmod = (x: number, y: number): number => x % y;
 export const random = Math.random;
 export const isFiniteNumber = (n: number): boolean => Number.isFinite(n);
 export const isNaNNumber = (n: number): boolean => Number.isNaN(n);
@@ -146,6 +227,19 @@ export function randomInt(from: number, to: number): number {
 }
 
 // ---- time ---------------------------------------------------------------------
+
+/** The standard library's `Date` is a JS `Date`. */
+export function dateNow(): Date {
+  return new Date();
+}
+
+export function dateOfMs(ms: number): Date {
+  return new Date(ms);
+}
+
+export function msOfDate(date: Date): number {
+  return date.getTime();
+}
 
 export function nowMs(): number {
   return Date.now();
@@ -174,10 +268,55 @@ export function formatDate(
   timeZone: string,
 ): string {
   const options: Intl.DateTimeFormatOptions = {};
-  if (date !== 'omitted') options.dateStyle = date as Intl.DateTimeFormatOptions['dateStyle'];
-  if (time !== 'omitted') options.timeStyle = time as Intl.DateTimeFormatOptions['timeStyle'];
+  if (date === 'numeric') {
+    // Swift's `.numeric` is the numeric date with the full year ("11/26/2026"), not Intl's
+    // `short` ("11/26/26"); Intl takes no style beside fields, so the time is its fields too.
+    options.year = 'numeric';
+    options.month = 'numeric';
+    options.day = 'numeric';
+    if (time !== 'omitted') {
+      options.hour = 'numeric';
+      options.minute = '2-digit';
+      if (time !== 'short') options.second = '2-digit';
+      if (time === 'long') options.timeZoneName = 'short';
+    }
+  } else {
+    if (date !== 'omitted') options.dateStyle = date as Intl.DateTimeFormatOptions['dateStyle'];
+    if (time !== 'omitted') options.timeStyle = time as Intl.DateTimeFormatOptions['timeStyle'];
+  }
   if (timeZone) options.timeZone = timeZone;
   return new Intl.DateTimeFormat(locale || undefined, options).format(ms);
+}
+
+/**
+ * `ms` with the fields `options` names (Intl's own options: `{ month: 'short', day: 'numeric' }`).
+ * An hour is in the locale's clock, as Swift's is. Three keys are the standard library's: `locale`
+ * (a style's `.locale(_:)`, over `locale`), `hourCycle` (its clock: Intl's `h11`, `h12`, `h23` or
+ * `h24`), and `amPM: 'omitted'`, which drops the day period from the text (Swift's `amPM: .omitted`).
+ */
+export function formatDateFields(
+  ms: number,
+  locale: string,
+  options: Readonly<Record<string, string>>,
+  timeZone: string,
+): string {
+  const { amPM, hourCycle, locale: styleLocale, ...fields } = options;
+  const all: Intl.DateTimeFormatOptions = { ...fields };
+  if (hourCycle) all.hourCycle = hourCycle as Intl.DateTimeFormatOptions['hourCycle'];
+  if (timeZone) all.timeZone = timeZone;
+  const format = new Intl.DateTimeFormat(styleLocale || locale || undefined, all);
+  if (amPM !== 'omitted') return format.format(ms);
+  // The parts without the day period, and the space that set it apart.
+  const parts = format.formatToParts(ms);
+  const kept = parts.filter((part, i) => {
+    if (part.type === 'dayPeriod') return false;
+    if (part.type !== 'literal' || part.value.trim() !== '') return true;
+    return parts[i + 1]?.type !== 'dayPeriod' && parts[i - 1]?.type !== 'dayPeriod';
+  });
+  return kept
+    .map((part) => part.value)
+    .join('')
+    .trim();
 }
 
 export function formatRelative(value: number, unit: string, locale: string, style: string): string {
@@ -323,6 +462,38 @@ export function jsonMember(value: JSONValue, key: string): JSONValue {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, JSONValue>)[key]
     : undefined;
+}
+
+/** Lenient reads (`value.string`, `value.int`, …): the value as that type, or `undefined`. */
+export function jsonAsString(value: JSONValue): string | undefined {
+  return typeof value === 'string' ? value : undefined;
+}
+
+export function jsonAsNumber(value: JSONValue): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+export function jsonAsInt(value: JSONValue): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) ? value : undefined;
+}
+
+export function jsonAsBool(value: JSONValue): boolean | undefined {
+  return typeof value === 'boolean' ? value : undefined;
+}
+
+export function jsonAsArray(value: JSONValue): readonly JSONValue[] | undefined {
+  return Array.isArray(value) ? value : undefined;
+}
+
+export function jsonAsObject(value: JSONValue): Readonly<Record<string, JSONValue>> | undefined {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, JSONValue>)
+    : undefined;
+}
+
+/** What was thrown, as is (`error.jsValue`): `undefined` for `null` or `undefined`. */
+export function errorValue(error: unknown): JSONValue {
+  return error ?? undefined;
 }
 
 export function jsonKeys(value: JSONValue): readonly string[] {
@@ -535,6 +706,27 @@ export function isCancellation(error: unknown): boolean {
   );
 }
 
+/** A JS `Error` (`as? JSError`): its name, message and stack, or `undefined`. */
+export function jsErrorFrom(
+  error: unknown,
+): { name: string; message: string; stack: string | undefined } | undefined {
+  if (error instanceof Error) {
+    return { name: error.name, message: error.message, stack: error.stack ?? undefined };
+  }
+  // Another realm's `Error` (an iframe's, a VM context's): its shape.
+  if (error !== null && typeof error === 'object') {
+    const e = error as { name?: unknown; message?: unknown; stack?: unknown };
+    if (
+      typeof e.name === 'string' &&
+      typeof e.message === 'string' &&
+      typeof e.stack === 'string'
+    ) {
+      return { name: e.name, message: e.message, stack: e.stack };
+    }
+  }
+  return undefined;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (
@@ -583,9 +775,17 @@ export function channel<T>(): Channel<T> {
 export type RegexMatch = {
   readonly text: string;
   readonly start: number;
-  readonly groups: readonly string[];
+  readonly groups: readonly (string | undefined)[];
   readonly named: Readonly<Record<string, string>>;
 };
+
+/** `m` of `s`, its `start` in characters (JS's `index` is a UTF-16 offset). */
+function matchOf(m: RegExpMatchArray, s: string): RegexMatch {
+  const named: Record<string, string> = {};
+  for (const [name, value] of Object.entries(m.groups ?? {}))
+    if (value !== undefined) named[name] = value;
+  return { text: m[0], start: characterOffset(s, m.index ?? 0), groups: m.slice(1), named };
+}
 
 const compiled = new Map<string, RegExp>();
 
@@ -619,15 +819,16 @@ export function regexMatches(
   const re = regex(pattern, flags);
   const out: RegexMatch[] = [];
   for (const m of s.matchAll(re)) {
-    out.push({
-      text: m[0],
-      start: m.index ?? 0,
-      groups: m.slice(1).map((g) => g ?? ''),
-      named: (m.groups ?? {}) as Record<string, string>,
-    });
+    out.push(matchOf(m, s));
     if (limit > 0 && out.length >= limit) break;
   }
   return out;
+}
+
+/** The match of `pattern` spanning all of `s` (Swift's `wholeMatch(of:)`), or `undefined`. */
+export function regexWhole(pattern: string, flags: string, s: string): RegexMatch | undefined {
+  const m = new RegExp(`^(?:${pattern})$`, flags.replace(/[gmy]/g, '')).exec(s);
+  return m ? matchOf(m, s) : undefined;
 }
 
 export function regexReplace(
@@ -688,6 +889,18 @@ type Catalog = Readonly<Record<string, string | Readonly<Record<string, string>>
 
 const catalogs = new Map<string, Catalog>();
 let preferred: string | undefined;
+/** The views reading the preferred locale (`useLocalization`), told when it changes. */
+const localeListeners = new Set<() => void>();
+
+function subscribeLocale(listener: () => void): () => void {
+  localeListeners.add(listener);
+  return () => localeListeners.delete(listener);
+}
+
+/** `useLocalization()`: the preferred locale, re-read by the view when it changes. */
+export function useLocaleIdentifier(): string {
+  return useSyncExternalStore(subscribeLocale, preferredLocale, preferredLocale);
+}
 
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
@@ -695,7 +908,9 @@ export function registerCatalog(locale: string, catalog: unknown): void {
 }
 
 export function setPreferredLocale(locale: string): void {
+  const before = preferredLocale();
   preferred = locale || undefined;
+  if (preferredLocale() !== before) for (const listener of [...localeListeners]) listener();
 }
 
 export function preferredLocale(): string {
@@ -719,14 +934,24 @@ export function localize(
   key: string,
   args: Readonly<Record<string, string>>,
   count: number | undefined,
+  inLocale?: string,
+  defaultValue?: string,
 ): string {
-  const locale = preferredLocale();
+  const locale = inLocale ?? preferredLocale();
   const found = lookup(key, locale);
   let text: string;
-  if (found === undefined) text = key;
+  // A key no catalog has: its default (filled as a catalog's string is), else the key itself.
+  if (found === undefined) text = defaultValue ?? key;
   else if (typeof found === 'string') text = found;
   else {
-    const category = count === undefined ? 'other' : new Intl.PluralRules(locale).select(count);
+    // A count of exactly 0 takes a `zero` form where the catalog has one, in every language
+    // (as i18next's `_zero`), before the CLDR category (only Arabic's has `zero`).
+    const category =
+      count === undefined
+        ? 'other'
+        : count === 0 && found.zero !== undefined
+          ? 'zero'
+          : new Intl.PluralRules(locale).select(count);
     text = found[category] ?? found.other ?? key;
   }
   return text.replace(

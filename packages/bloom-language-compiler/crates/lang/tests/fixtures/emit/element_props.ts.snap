@@ -1,0 +1,20 @@
+import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { ComponentProps } from "react";
+import { default as Badge, NamedBadge } from "@/elements/Badge";
+import { Frame } from "@/elements/Frame";
+import { Shell } from "@/elements/Shell";
+
+const $view0 = Text("head");
+const $view1 = Text("foot");
+const $view2 = Text("body");
+export interface ElementPropsProps {
+  readonly bare?: boolean;
+  readonly title?: string;
+}
+export const ElementProps = inlineView(function ElementProps(props: ElementPropsProps) {
+"use no memo";
+const { bare = false, title = "title" } = props;
+return VStack(Embed(($render) => $jsx(Frame, { header: toElement($view0), footer: bare ? undefined : toElement($view1), children: $render($view2) } satisfies ComponentProps<typeof Frame>)), Embed(($render) => $jsx(Shell, { header: toElement(Text(title)), children: $render($view2) } satisfies ComponentProps<typeof Shell>)), Badge({ label: "a" }), NamedBadge({ label: "b" }));
+});
+

@@ -62,11 +62,47 @@ pub fn check(paths: &[PathBuf], jobs: usize, allow_ts_imports: bool) -> Result<b
 
 /// Formats every file in place, or with `check` lists the ones that are not
 /// formatted; false when a file does not parse or (`check`) is not formatted.
-pub fn fmt(paths: &[PathBuf], check: bool, jobs: usize) -> Result<bool, String> {
+/// The codes whose fix-it `fmt --fix` applies: a deprecated declaration's rename
+/// (`@available(*, deprecated, renamed:)`) and `type` → `typealias` (B0951).
+const FIXED: &[&str] = &["B0951"];
+
+/// `source` with the fix-its of its deprecations applied, checked again until none is left.
+fn fixed(source: &str, path: &Path) -> String {
+    let mut text = source.to_string();
+    for _ in 0..4 {
+        let checked = bloom_lang::check(&text, &path.to_string_lossy(), &bloom_lang::Options::default());
+        let mut edits: Vec<(bloom_lang::ast::Span, String)> = checked
+            .diagnostics
+            .iter()
+            .chain(&checked.warnings)
+            .filter(|d| FIXED.contains(&d.code))
+            .filter_map(|d| d.fix.clone())
+            .collect();
+        if edits.is_empty() {
+            break;
+        }
+        // Last first, so each edit's span is still the text's; an overlapping one waits a round.
+        edits.sort_by_key(|(span, _)| std::cmp::Reverse((span.start, span.end)));
+        let mut before = u32::MAX;
+        for (span, replacement) in edits {
+            if span.end > before || span.end as usize > text.len() {
+                continue;
+            }
+            text.replace_range(span.start as usize..span.end as usize, &replacement);
+            before = span.start;
+        }
+    }
+    text
+}
+
+/// `bloom fmt [--check] [--fix]`: formats each file; `--fix` first applies the fix-its of its
+/// deprecations (B0951).
+pub fn fmt(paths: &[PathBuf], check: bool, fix: bool, jobs: usize) -> Result<bool, String> {
     let files = bloom_files(paths)?;
     let results = parallel::map(&files, jobs, |path| -> Result<_, String> {
         let source = read(path)?;
-        Ok(match bloom_fmt::format(&source, &shown(path)) {
+        let input = if fix { fixed(&source, path) } else { source.clone() };
+        Ok(match bloom_fmt::format(&input, &shown(path)) {
             Ok(formatted) if formatted == source => Ok(false),
             Ok(formatted) => {
                 if !check {

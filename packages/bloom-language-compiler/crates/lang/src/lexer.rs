@@ -49,6 +49,37 @@ pub const KEYWORDS: &[&str] = &[
     "true", "type", "var", "view", "while",
 ];
 
+/// The 2.0 words that are keywords where they stand but names elsewhere (Swift's contextual
+/// keywords): what an editor offers and highlights beside `KEYWORDS`.
+pub const CONTEXTUAL_KEYWORDS: &[&str] = &[
+    "actor",
+    "any",
+    "break",
+    "catch",
+    "class",
+    "continue",
+    "do",
+    "extension",
+    "fileprivate",
+    "final",
+    "func",
+    "guard",
+    "init",
+    "internal",
+    "private",
+    "protocol",
+    "public",
+    "rethrows",
+    "self",
+    "some",
+    "static",
+    "switch",
+    "throw",
+    "throws",
+    "try",
+    "typealias",
+];
+
 impl Kw {
     pub fn from_word(word: &str) -> Option<Kw> {
         Some(match word {
@@ -135,6 +166,10 @@ pub enum P {
     Semi,
     Dot,
     DotDot,
+    /// `..<`: a half-open range (`0..<n`).
+    DotDotLt,
+    /// `...`: a closed range (`1...n`).
+    DotDotDot,
     Question,
     QuestionDot,
     QuestionQuestion,
@@ -143,6 +178,10 @@ pub enum P {
     Eq,
     EqEq,
     Ne,
+    /// `===`: reference identity (Swift's).
+    EqEqEq,
+    /// `!==`.
+    NeEq,
     Lt,
     Le,
     Gt,
@@ -161,8 +200,18 @@ pub enum P {
     At,
     Dollar,
     Pipe,
-    /// `&`: a protocol composition (`T: Equatable & Hashable`).
+    /// `&`: a protocol composition (`T: Equatable & Hashable`), an `Int`'s bits (`a & b`), and
+    /// an `inout` argument (`&x`).
     Amp,
+    /// `&=`, `|=`, `^`, `^=`, `~` and Swift's overflow operators `&+`, `&-`, `&*`.
+    AmpEq,
+    PipeEq,
+    Caret,
+    CaretEq,
+    Tilde,
+    AmpPlus,
+    AmpMinus,
+    AmpStar,
     /// `\`: a key path (`\.likes`).
     Backslash,
 }
@@ -181,6 +230,8 @@ impl P {
             P::Semi => ";",
             P::Dot => ".",
             P::DotDot => "..",
+            P::DotDotLt => "..<",
+            P::DotDotDot => "...",
             P::Question => "?",
             P::QuestionDot => "?.",
             P::QuestionQuestion => "??",
@@ -189,6 +240,8 @@ impl P {
             P::Eq => "=",
             P::EqEq => "==",
             P::Ne => "!=",
+            P::EqEqEq => "===",
+            P::NeEq => "!==",
             P::Lt => "<",
             P::Le => "<=",
             P::Gt => ">",
@@ -207,6 +260,14 @@ impl P {
             P::At => "@",
             P::Dollar => "$",
             P::Amp => "&",
+            P::AmpEq => "&=",
+            P::PipeEq => "|=",
+            P::Caret => "^",
+            P::CaretEq => "^=",
+            P::Tilde => "~",
+            P::AmpPlus => "&+",
+            P::AmpMinus => "&-",
+            P::AmpStar => "&*",
             P::Pipe => "|",
             P::Backslash => "\\",
         }
@@ -217,6 +278,13 @@ impl P {
         matches!(
             self,
             P::AndAnd
+                | P::Caret
+                | P::AmpPlus
+                | P::AmpMinus
+                | P::AmpStar
+                | P::AmpEq
+                | P::PipeEq
+                | P::CaretEq
                 | P::OrOr
                 | P::QuestionQuestion
                 | P::Plus
@@ -226,6 +294,8 @@ impl P {
                 | P::Percent
                 | P::EqEq
                 | P::Ne
+                | P::EqEqEq
+                | P::NeEq
                 | P::Lt
                 | P::Le
                 | P::Ge
@@ -254,6 +324,8 @@ impl P {
                 | P::Percent
                 | P::EqEq
                 | P::Ne
+                | P::EqEqEq
+                | P::NeEq
                 | P::Lt
                 | P::Le
                 | P::Gt
@@ -418,17 +490,47 @@ impl Lexer<'_> {
 
     fn punct(&mut self) -> Option<P> {
         let (p, len) = match (self.peek(0), self.peek(1)) {
+            (b'.', b'.') if self.peek(2) == b'<' => (P::DotDotLt, 3),
+            (b'.', b'.') if self.peek(2) == b'.' => (P::DotDotDot, 3),
             (b'.', b'.') => (P::DotDot, 2),
-            (b'?', b'.') if !self.peek(2).is_ascii_digit() => (P::QuestionDot, 2),
+            // `x?.0` (Swift's optional chaining to a tuple member) when the `?` is against what
+            // it chains; `c ? .5 : 1` keeps its spaces.
+            (b'?', b'.')
+                if !self.peek(2).is_ascii_digit()
+                    || (self.pos > 0 && !self.src[self.pos - 1].is_ascii_whitespace()) =>
+            {
+                (P::QuestionDot, 2)
+            }
             (b'?', b'?') => (P::QuestionQuestion, 2),
             (b'-', b'>') => (P::Arrow, 2),
             (b'=', b'>') => (P::FatArrow, 2),
+            (b'=', b'=') if self.peek(2) == b'=' => (P::EqEqEq, 3),
+            (b'!', b'=') if self.peek(2) == b'=' => (P::NeEq, 3),
             (b'=', b'=') => (P::EqEq, 2),
             (b'!', b'=') => (P::Ne, 2),
             (b'<', b'=') => (P::Le, 2),
             (b'>', b'=') => (P::Ge, 2),
             (b'&', b'&') => (P::AndAnd, 2),
             (b'|', b'|') => (P::OrOr, 2),
+            (b'&', b'=') => (P::AmpEq, 2),
+            (b'|', b'=') => (P::PipeEq, 2),
+            (b'^', b'=') => (P::CaretEq, 2),
+            // `a &+ b`: an overflow operator, written with a space before it (`f(&x)` is an
+            // `inout` argument, never one).
+            (b'&', b'+' | b'-' | b'*')
+                if self.pos > 0
+                    && self.src[self.pos - 1].is_ascii_whitespace()
+                    && self.src.get(self.pos + 2).is_some_and(|c| c.is_ascii_whitespace()) =>
+            {
+                (
+                    match self.peek(1) {
+                        b'+' => P::AmpPlus,
+                        b'-' => P::AmpMinus,
+                        _ => P::AmpStar,
+                    },
+                    2,
+                )
+            }
             (b'+', b'=') => (P::PlusEq, 2),
             (b'-', b'=') => (P::MinusEq, 2),
             (b'*', b'=') => (P::StarEq, 2),
@@ -456,6 +558,8 @@ impl Lexer<'_> {
             (b'$', _) => (P::Dollar, 1),
             (b'|', _) => (P::Pipe, 1),
             (b'&', _) => (P::Amp, 1),
+            (b'^', _) => (P::Caret, 1),
+            (b'~', _) => (P::Tilde, 1),
             (b'\\', _) => (P::Backslash, 1),
             _ => return None,
         };
@@ -514,8 +618,10 @@ impl Lexer<'_> {
 
     fn number(&mut self, space: bool) {
         let start = self.pos;
+        // `t.0.1` reads two tuple indices, and `$0.0` a closure argument's tuple index: never a float.
         let after_dot =
-            matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dot | P::QuestionDot), .. }));
+            matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dot | P::QuestionDot), .. }))
+                || (!space && matches!(self.out.tokens.last(), Some(Token { tok: Tok::P(P::Dollar), .. })));
         if self.peek(0) == b'0' && matches!(self.peek(1), b'x' | b'X') {
             self.pos += 2;
             while self.peek(0).is_ascii_hexdigit() || self.peek(0) == b'_' {
@@ -572,9 +678,9 @@ impl Lexer<'_> {
             Diagnostic::error(
                 "B0105",
                 Span::new(start as u32, self.pos as u32),
-                "this integer does not fit in an Int",
+                "this integer is not exact on the JS backend",
             )
-            .label("an Int is a 53-bit safe integer")
+            .label("an Int is 64-bit; on the JS backend it is exact within ±(2^53 − 1)")
             .help("use a Float (`2e60`) or a smaller number")
             .spec("41-the-types"),
         );

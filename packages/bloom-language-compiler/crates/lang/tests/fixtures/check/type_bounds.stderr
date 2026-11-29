@@ -1,0 +1,8 @@
+error[B0232]: `Point` does not conform to `Hashable`
+  --> check/type_bounds.bloom:15:12
+   |
+15 |   let bad: Cache<Point, Int> = Cache(table: [:])
+   |            ^^^^^^^^^^^^^^^^^ a constraint of the type's parameter
+   |
+help: make the type conform to it (`extension T: P { … }`), or use one that does
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics

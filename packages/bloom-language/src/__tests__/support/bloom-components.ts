@@ -113,6 +113,7 @@ export const StoryRing = 'StoryRing';
 export const TypingDots = 'TypingDots';
 /** Bloom's FAB shapes and glass rung, read from its source. */
 export { FAB_SHAPES, fabCornerRadius } from '../../../../../src/fab/constants';
+/** Bloom's floating rung under a finger (`lg`, 44pt); a glass button is `md` under a fine pointer. */
 export const FLOATING_CONTROL_SIZE = 'lg';
 /** A FAB's diameter as Bloom resolves it outside a bottom bar: its size's (`md` by default). */
 export function useFabDiameter(size?: 'xs' | 'sm' | 'md' | 'lg'): number {

@@ -134,6 +134,26 @@ test('a release compiles the fragments under the new versions and deletes them',
   assert.ok(existsSync(join(root, 'changes/README.md')));
 });
 
+test('a release of named packages compiles only theirs; the others stay pending', () => {
+  write('changes/fix.md', fragment('@oxy.so/bloom', 'patch', 'Fixed', '- Fix.'));
+  write('changes/lang.md', fragment('@oxy.so/bloom-language', 'minor', 'Added', '- Lang.'));
+  setVersion('.', '23.9.2');
+  assert.match(
+    release(root, ['@oxy.so/nope']).errors.join('\n'),
+    /@oxy\.so\/nope has no fragments to release/,
+  );
+  assert.deepEqual(release(root, ['@oxy.so/bloom']).errors, []);
+  assert.match(read('CHANGELOG.md'), /^# Changelog\n\n## 23\.9\.2\n\n### Fixed\n\n- Fix\.\n/);
+  assert.equal(
+    read('packages/bloom-language/CHANGELOG.md'),
+    '# Changelog\n\n## 1.7.0\n\n### Added\n\n- Old.\n',
+  );
+  assert.deepEqual(
+    readFragments(root).fragments.map((f) => f.package),
+    ['@oxy.so/bloom-language'],
+  );
+});
+
 test('a release of a package with no CHANGELOG.md yet writes its first one', () => {
   write('changes/first.md', fragment('@oxy.so/no-changelog', 'minor', 'Added', '- First.'));
   setVersion('packages/no-changelog', '1.1.0');

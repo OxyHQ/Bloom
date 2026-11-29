@@ -1,0 +1,1 @@
+export declare function open(onLoad: (id: string) => Promise<void> | void, id: string): Promise<string>;

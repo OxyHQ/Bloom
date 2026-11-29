@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+### Added
+
+- `bloom-language-codemod imports <dir> [--write]` moves each TS import of the language to the entry that exports it now. Since 2.0.0's family entries, `Row` comes from `@oxy.so/bloom-language/containers`, `TextField` from `/inputs` and `VirtualList` from `/list`. The language's `package.json#exports` is the source of truth, for values and types. Aliases and `type` imports are kept, and a second run changes nothing. Mention's 139 files moved 352 names.
+
+## 0.7.0
+
+### Compatibility
+
+- Its peer is `@oxy.so/bloom-language` 2.1.0 or newer, whose root under an `asChild` element takes the element's props (what an `asChild` child it converts relies on).
+
+### Changed
+
+- The child of an `asChild` element outside a language view converts (`<Link asChild>{toElement(…)}</Link>`): its root takes the element's props on its outermost host. Inside a view it is still `Embed((render) => …)`, and a file that names `render` keeps it JSX (`as-child`).
+
 ## 0.6.0
 
 ### Compatibility

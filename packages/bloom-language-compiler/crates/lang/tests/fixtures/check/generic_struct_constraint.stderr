@@ -1,8 +1,8 @@
-error[B0106]: a struct's type parameters take no constraints
- --> check/generic_struct_constraint.bloom:6:19
+error[B0202]: `U` is not a type parameter here
+ --> check/generic_struct_constraint.bloom:2:28
   |
-6 | public struct Box<T: Tag> {
-  |                   ^^^^^^ only a view's (`struct X<T: P>: View`) and a function's are constrained
+2 | public struct Box<T> where U: Equatable {
+  |                            ^ not declared in `<…>`
   |
-help: write `<T>`, and constrain the functions that need it
+help: declare it in the type's or function's `<…>`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics

@@ -1,0 +1,16 @@
+error[B0101]: label every element of this tuple, or none
+ --> check/labelled_tuple_syntax.bloom:2:26
+  |
+2 | public func partial() -> (min: Int, Int) { (1, 2) }
+  |                          ^^^^^^^^^^^^^^^ 1 of 2 elements are labelled
+  |
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types
+
+error[B0101]: a tuple of one element takes no label
+ --> check/labelled_tuple_syntax.bloom:4:29
+  |
+4 | public func one() -> Int { (only: 1) }
+  |                             ^^^^ a label names one of several elements
+  |
+help: remove the label, or add the other elements
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types

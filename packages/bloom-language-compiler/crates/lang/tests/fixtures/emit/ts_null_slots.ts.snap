@@ -1,0 +1,7 @@
+import { openMedia, openMaybe, show } from "@/navigation/media";
+
+export function open(id: string | undefined): string {
+const media: { id: string } | undefined = undefined;
+return ((openMedia(null) + openMaybe(undefined)) + openMedia((media ?? null))) + show({ media: null });
+}
+

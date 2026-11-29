@@ -1,0 +1,12 @@
+// Swift's nested functions: a `func` in a body sees the names around it (`scale`) and itself (`fact`
+// recurses), called by its labels; a JS function where it is.
+public func outer(_ n: Int, scale: Int) -> Int {
+  func doubled(_ k: Int) -> Int { k * 2 * scale }
+
+  func fact(of k: Int) -> Int {
+    if k <= 1 { return 1 }
+    return k * fact(of: k - 1)
+  }
+
+  return doubled(n) + fact(of: 4)
+}

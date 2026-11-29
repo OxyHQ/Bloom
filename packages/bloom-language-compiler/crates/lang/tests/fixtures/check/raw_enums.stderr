@@ -1,0 +1,35 @@
+error[B0106]: a raw value needs the enum's raw type
+ --> check/raw_enums.bloom:4:12
+  |
+4 |   case a = "a"
+  |            ^^^ this enum has none
+  |
+help: write it: `enum Plain: String { … }` (or `: Int`)
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0217]: `other` has the raw value of `home`
+ --> check/raw_enums.bloom:9:8
+  |
+9 |   case other = "home"
+  |        ^^^^^ raw values are unique
+  |
+help: give each case its own raw value
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0201]: a raw value of `Tab` is a String literal
+  --> check/raw_enums.bloom:10:16
+   |
+10 |   case count = 3
+   |                ^ not a literal of the raw type
+   |
+help: write the case's raw value as the enum's raw type: `case home = "home"` for a `String` enum
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result
+
+error[B0106]: a raw-value enum's case has no payload
+  --> check/raw_enums.bloom:14:8
+   |
+14 |   case dot(Int)
+   |        ^^^ a case is its raw value
+   |
+help: drop the payload, or the enum's raw type
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#45-enums-option-and-result

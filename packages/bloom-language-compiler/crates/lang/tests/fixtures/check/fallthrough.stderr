@@ -1,0 +1,25 @@
+error[B0106]: this `fallthrough` has no case to run
+ --> check/fallthrough.bloom:5:5
+  |
+5 |     fallthrough
+  |     ^^^^^^^^^^^ the next case binds names it would not have
+  |
+help: fall through into a next case that binds nothing, or remove it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
+
+error[B0201]: expected `Int`, found `Unit`
+ --> check/fallthrough.bloom:3:3
+  |
+3 |   switch n {
+  |   ^^^^^^^^^^ this is `Unit`
+  |
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0106]: `fallthrough` is a `switch` case's last statement
+  --> check/fallthrough.bloom:13:5
+   |
+13 |     fallthrough
+   |     ^^^^^^^^^^^ not the end of a case
+   |
+help: end a `switch` case with it, before the next `case`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow

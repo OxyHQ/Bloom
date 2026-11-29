@@ -9,12 +9,14 @@
 //! and the package's Bloom native modules (`.native` targets, the standard library's
 //! among them), each a Gradle library whose TurboModule spec React Native's codegen reads.
 //! Metro is driven by `bloom` too (`bloom-metro.js`, which the Gradle plugin calls to
-//! bundle). No Expo prebuild, CLI, EAS or Expo module is involved: the JS of an Expo
-//! package that remains under Bloom (expo-router, until the Bloom router replaces it) runs
-//! over small shims of the Expo surface it reads (`shims/`). `--with-expo` keeps the Expo
+//! bundle). No Expo prebuild, CLI, EAS or Expo module is involved: navigation is the Bloom
+//! router (`stdlib/Bloom/router.ts`, see `routed_entry`), and the few Expo imports Bloom's own
+//! components still make are answered by small shims (`shims/`). `--with-expo` keeps the Expo
 //! path (`crate::expo`) until every module is replaced.
 
 mod autolink;
+pub mod hybrid;
+mod islands;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -26,18 +28,16 @@ use crate::expo::{Mode, application_id, run_in, shown_rel};
 use crate::json::{self, Value};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
-/// The shims of the Expo surface a Bloom build answers, by file.
+/// The shims of the Expo surface a Bloom build answers, by file: what Bloom's own components
+/// still read (`expo-blur`, `expo-font`, `expo`'s lens check), until their Bloom modules land,
+/// and `expo-video`, over the standard library's `BloomVideo`.
 const SHIM_FILES: &[(&str, &str)] = &[
     ("expo.js", include_str!("shims/expo.js")),
     ("expo-modules-core.js", include_str!("shims/expo-modules-core.js")),
-    ("expo-constants.js", include_str!("shims/expo-constants.js")),
-    ("expo-linking.js", include_str!("shims/expo-linking.js")),
     ("expo-blur.js", include_str!("shims/expo-blur.js")),
     ("expo-font.js", include_str!("shims/expo-font.js")),
+    ("expo-video.js", include_str!("shims/expo-video.js")),
     ("expo-splash-screen.js", include_str!("shims/expo-splash-screen.js")),
-    ("expo-dom.js", include_str!("shims/expo-dom.js")),
-    ("expo-dom-global.js", include_str!("shims/expo-dom-global.js")),
-    ("empty.js", include_str!("shims/empty.js")),
     ("url.js", include_str!("shims/url.js")),
 ];
 
@@ -45,21 +45,16 @@ const SHIM_FILES: &[(&str, &str)] = &[
 const SHIMMED: &[(&str, &str)] = &[
     ("expo", "expo.js"),
     ("expo-modules-core", "expo-modules-core.js"),
-    ("expo-constants", "expo-constants.js"),
-    ("expo-linking", "expo-linking.js"),
     ("expo-blur", "expo-blur.js"),
     ("expo-font", "expo-font.js"),
+    ("expo-video", "expo-video.js"),
     ("expo-splash-screen", "expo-splash-screen.js"),
-    ("expo/dom", "expo-dom.js"),
-    ("expo/dom/global", "expo-dom-global.js"),
-    ("@expo/metro-runtime", "empty.js"),
 ];
 
-/// Expo packages whose JS a Bloom build keeps, over the shims, until their Bloom
-/// replacement lands: expo-router (the Bloom router, phase F step 3) and the two it draws
-/// with. Every other `expo*` request does not resolve: an optional `require` falls back,
-/// an import fails the build, naming the way out.
-const KEPT: &[&str] = &["expo-router", "expo-status-bar", "expo-glass-effect"];
+/// Expo packages whose JS a Bloom build keeps, over the shims: none since the Bloom router
+/// replaced expo-router (phase F step 3). Every `expo*` request that no shim answers does not
+/// resolve: an optional `require` falls back, an import fails the build, naming the way out.
+const KEPT: &[&str] = &[];
 
 /// React Native's own Metro config and Babel preset: what a Bloom build bundles with
 /// (React Native's version, as React Native pins them).
@@ -82,49 +77,32 @@ fn quote(s: &str) -> String {
     json::write(&Value::String(s.to_string()))
 }
 
-/// The app's config as the shims read it (`expo-constants`' `expoConfig`, the scheme).
-fn app_config(package: &Package) -> String {
-    let m = &package.manifest;
-    let schemes = schemes(package);
-    json::write(&json::object([
-        ("name", Value::String(display_name(package))),
-        ("slug", Value::String(slug(&m.name))),
-        ("version", Value::String(version(package))),
-        ("scheme", Value::String(schemes.first().cloned().unwrap_or_default())),
-        ("schemes", Value::Array(schemes.into_iter().map(Value::String).collect())),
-        ("android", json::object([("package", Value::String(app_id(package)))])),
-    ]))
+/// What the entry of an app with a `NavigationStack` is written from.
+pub struct RoutedEntry<'a> {
+    /// The standard library's directory, from the build directory.
+    pub std: &'a str,
+    pub entry_name: &'a str,
+    pub entry: &'a str,
+    pub catalogs: &'a str,
+    pub table: &'a crate::navigation::Table,
 }
 
-/// The root of an app with a `NavigationStack`: today's router over the route files under
-/// `app/`, whose context `bloom` writes (no `require.context`, no Expo entry).
-pub fn routed_entry(header: &str, app: &Path) -> Result<String, String> {
-    let mut files = Vec::new();
-    list_js(app, app, &mut files);
-    files.sort();
-    if files.is_empty() {
-        return Err(format!("{}: no route files", app.display()));
+/// The entry of an app with a `NavigationStack`: the Bloom router (`stdlib/Bloom/router.ts`)
+/// installed with the app's routes, and the root view (whose `NavigationStack` draws it)
+/// under Bloom's provider, registered as `main`. No expo-router, no file routes.
+pub fn routed_entry(header: &str, r: &RoutedEntry) -> String {
+    let (icons, spec) = crate::navigation::router_spec(r.table);
+    let mut imports = String::new();
+    for icon in &icons {
+        imports.push_str(&format!("import {{ {icon} }} from '@oxy.so/bloom/icons/{icon}';\n"));
     }
-    let modules: Vec<String> = files
-        .iter()
-        .map(|f| format!("  {}: require({}),", quote(&format!("./{f}")), quote(&format!("./app/{f}"))))
-        .collect();
-    Ok(format!(
-        "{header}import './shims/url';\nimport {{ createElement }} from 'react';\nimport {{ AppRegistry }} from 'react-native';\nimport {{ ExpoRoot }} from 'expo-router';\n\n// The route files (written from the app's routes enum), as the router's context.\nconst modules = {{\n{}\n}};\nfunction context(key) {{\n  return modules[key];\n}}\ncontext.keys = () => Object.keys(modules);\ncontext.resolve = (key) => key;\ncontext.id = './app';\n\nfunction Root() {{\n  return createElement(ExpoRoot, {{ context }});\n}}\n\nAppRegistry.registerComponent('main', () => Root);\n",
-        modules.join("\n")
-    ))
-}
-
-fn list_js(root: &Path, dir: &Path, out: &mut Vec<String>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            list_js(root, &path, out);
-        } else if path.extension().is_some_and(|e| e == "js") {
-            out.push(path.strip_prefix(root).unwrap_or(&path).to_string_lossy().replace('\\', "/"));
-        }
-    }
+    format!(
+        "{header}import './shims/url';\nimport {{ createElement }} from 'react';\nimport {{ AppRegistry }} from 'react-native';\nimport {{ GestureHandlerRootView }} from 'react-native-gesture-handler';\nimport {{ SafeAreaProvider }} from 'react-native-safe-area-context';\nimport {{ BloomProvider }} from '@oxy.so/bloom/provider';\nimport {{ toElement }} from '@oxy.so/bloom-language';\n{imports}import {{ registerCatalog }} from '{std}/runtime';\nimport {{ registerNavigation }} from '{std}/routing';\nimport {{ bloomRouter }} from '{std}/router';\nimport {{ {entry_name} }} from '{entry}';\n\n{catalogs}\n// The Bloom router, over the routes of `NavigationStack` (the app's routes enum).\nregisterNavigation(bloomRouter({spec}));\n\n// The app's root view, whose `NavigationStack` draws the router. Each route is a Bloom\n// screen, drawn edge to edge. Bloom's tab bar and sheets take their taps and drags through\n// the gesture handler's root (without it, Android delivers none).\nfunction Root() {{\n  return createElement(\n    GestureHandlerRootView,\n    {{ style: {{ flex: 1 }} }},\n    createElement(SafeAreaProvider, null, createElement(BloomProvider, null, toElement({entry_name}()))),\n  );\n}}\n\nAppRegistry.registerComponent('main', () => Root);\n",
+        std = r.std,
+        entry_name = r.entry_name,
+        entry = r.entry,
+        catalogs = r.catalogs,
+    )
 }
 
 /// Metro and Babel config, the shims and `bloom-metro.js`: a Bloom build's JS layer.
@@ -134,7 +112,6 @@ pub fn write_js(package: &Package, header: &str) -> Result<(), String> {
     for (name, text) in SHIM_FILES {
         write(&shims.join(name), text)?;
     }
-    write(&shims.join("app-config.json"), &app_config(package))?;
     let shimmed: Vec<String> =
         SHIMMED.iter().map(|(n, f)| format!("  {}: {},", quote(n), quote(f))).collect();
     let kept: Vec<String> = KEPT.iter().map(|n| quote(n)).collect();
@@ -251,11 +228,16 @@ if (typeof args.maxWorkers === 'string') args.maxWorkers = Number(args.maxWorker
 function bundle() {
   const { bundleCommand } = require('@react-native/community-cli-plugin');
   const ctx = {
-    root: __dirname,
+    root: process.env.BLOOM_METRO_ROOT || __dirname,
     reactNativePath: path.dirname(require.resolve('react-native/package.json')),
     platforms: { android: {}, ios: {} },
   };
   args.dev = args.dev === true;
+  // Every Bloom Android build runs Hermes: transform for it (as Expo's CLI does), not for an
+  // older engine. Without this the bundle carries the transforms for the 'default' profile.
+  if (args.unstableTransformProfile === undefined && args.platform !== 'web') {
+    args.unstableTransformProfile = 'hermes-stable';
+  }
   return bundleCommand.func([], ctx, args);
 }
 
@@ -335,14 +317,9 @@ pub fn native_modules(package: &Package) -> Result<Vec<NativeModule>, String> {
             for module in bloom_lang::native::modules(&source)? {
                 // The bridge and the spec sit beside the interface, where its import finds them.
                 let dir = file.parent().unwrap_or(&package.root);
-                write(
-                    &dir.join(bloom_lang::native::spec_file(&module.name)),
-                    &bloom_lang::native::spec(&module),
-                )?;
-                write(
-                    &dir.join(bloom_lang::native::bridge_file(&module.name)),
-                    &bloom_lang::native::bridge(&module),
-                )?;
+                for (file, text) in module.generated() {
+                    write(&dir.join(file), &text)?;
+                }
                 if module.name == target.name {
                     found = Some(module);
                 }
@@ -397,17 +374,16 @@ fn write_native_library(build: &Path, native: &NativeModule) -> Result<autolink:
                 "codegenConfig",
                 json::object([
                     ("name", Value::String(name.clone())),
-                    ("type", Value::String("modules".into())),
+                    ("type", Value::String(native.module.codegen_type().into())),
                     ("jsSrcsDir", Value::String("js".into())),
                     ("android", json::object([("javaPackageName", Value::String(java_package.clone()))])),
                 ]),
             ),
         ])),
     )?;
-    write(
-        &root.join("js").join(bloom_lang::native::spec_file(name)),
-        &bloom_lang::native::spec(&native.module),
-    )?;
+    for (file, text) in native.module.specs() {
+        write(&root.join("js").join(file), &text)?;
+    }
     let android = root.join("android");
     write(
         &android.join("build.gradle"),
@@ -440,9 +416,10 @@ react {{
 
 dependencies {{
   implementation("com.facebook.react:react-android")
-}}
+{extra}}}
 "#,
             kotlin = quote(&native.kotlin.to_string_lossy()),
+            extra = native_dependencies(&native.kotlin)?,
         ),
     )?;
     write(
@@ -456,9 +433,24 @@ dependencies {{
         import: format!("import {java_package}.{name}Package;"),
         instance: format!("new {name}Package()"),
         library_name: Some(name.clone()),
-        component_descriptors: Vec::new(),
+        component_descriptors: native.module.component_descriptors(),
         cmake_lists: android.join("build/generated/source/codegen/jni/CMakeLists.txt"),
     })
+}
+
+/// The libraries a native module links besides React Native: its `android/dependencies.gradle`
+/// (Gradle `dependencies { }` lines, such as `implementation("androidx.media3:…")`), when it
+/// has one, indented into the module's `dependencies` block.
+fn native_dependencies(android: &Path) -> Result<String, String> {
+    let file = android.join("dependencies.gradle");
+    if !file.is_file() {
+        return Ok(String::new());
+    }
+    let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+    Ok(text
+        .lines()
+        .map(|line| if line.is_empty() { "\n".to_string() } else { format!("  {line}\n") })
+        .collect())
 }
 
 // ---- the Gradle project --------------------------------------------------------
@@ -487,6 +479,18 @@ fn schemes(package: &Package) -> Vec<String> {
     }
 }
 
+/// The package managers' lockfiles beside the `node_modules` directories the bundle resolves
+/// from, as they are now.
+fn lockfiles(modules: &[PathBuf]) -> Vec<PathBuf> {
+    const NAMES: &[&str] = &["bun.lock", "bun.lockb", "package-lock.json", "yarn.lock", "pnpm-lock.yaml"];
+    modules
+        .iter()
+        .filter_map(|m| m.parent())
+        .flat_map(|dir| NAMES.iter().map(move |n| dir.join(n)))
+        .filter(|p| p.is_file())
+        .collect()
+}
+
 fn xml(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -496,9 +500,8 @@ fn xml(s: &str) -> String {
 }
 
 /// React Native's own version catalog: the SDK, NDK and build tools it is built with.
-fn versions(build: &Path) -> BTreeMap<String, String> {
-    let text = std::fs::read_to_string(build.join("node_modules/react-native/gradle/libs.versions.toml"))
-        .unwrap_or_default();
+fn versions(react_native: &Path) -> BTreeMap<String, String> {
+    let text = std::fs::read_to_string(react_native.join("gradle/libs.versions.toml")).unwrap_or_default();
     let mut out = BTreeMap::new();
     let mut in_versions = false;
     for line in text.lines() {
@@ -624,8 +627,9 @@ fn write_icon(package: &Package, res: &Path) -> Result<(), String> {
 
 /// Bloom's fonts in the APK's assets (`assets/fonts/<family>.ttf`, which React Native finds
 /// by family name), from Bloom's own font table.
-fn write_fonts(build: &Path, assets: &Path) -> Result<(), String> {
-    let fonts = build.join("node_modules/@oxy.so/bloom/lib/commonjs/fonts");
+fn write_fonts(bloom: Option<PathBuf>, assets: &Path) -> Result<(), String> {
+    let Some(bloom) = bloom else { return Ok(()) };
+    let fonts = bloom.join("lib/commonjs/fonts");
     let (Ok(table), Ok(faces)) = (
         std::fs::read_to_string(fonts.join("font-assets.native.js")),
         std::fs::read_to_string(fonts.join("display-face.js")),
@@ -659,18 +663,39 @@ fn write_fonts(build: &Path, assets: &Path) -> Result<(), String> {
 }
 
 /// Writes `.bloom/build/android/`.
-fn write_gradle(package: &Package, libraries: &[autolink::Library], release: bool) -> Result<(), String> {
+/// A package React Native depends on: under its own `node_modules`, else where the app's resolve.
+fn react_native_dependency(layout: &hybrid::Layout, react_native: &Path, name: &str) -> Option<PathBuf> {
+    Some(react_native.join("node_modules").join(name))
+        .filter(|d| d.join("package.json").is_file())
+        .or_else(|| layout.resolve(name))
+}
+
+/// What the Gradle project is written from besides the package.
+struct GradleInputs<'a> {
+    layout: &'a hybrid::Layout,
+    libraries: &'a [autolink::Library],
+    release: bool,
+    /// The stopgaps of a hybrid build, linked through Expo's autolinking.
+    expo: Option<&'a hybrid::ExpoLink>,
+    overrides: &'a hybrid::Overrides,
+    /// The app has `.island` modules: Compose's compiler plugin is on the classpath.
+    islands: bool,
+}
+
+fn write_gradle(package: &Package, inputs: &GradleInputs) -> Result<(), String> {
+    let (layout, libraries, release, islands) =
+        (inputs.layout, inputs.libraries, inputs.release, inputs.islands);
     let build = package.build_dir();
     let android = build.join("android");
     let header = "// Generated by bloom from Package.bloom: regenerated on every build, never edited.\n";
-    let modules = build.join("node_modules");
-    let gradle_plugin = modules.join("@react-native/gradle-plugin");
-    if !gradle_plugin.is_dir() {
-        return Err(
-            "React Native's Gradle plugin is not installed (node_modules/@react-native/gradle-plugin)".into(),
-        );
-    }
-    let v = versions(&build);
+    let react_native = layout.require("react-native")?;
+    let gradle_plugin = react_native_dependency(layout, &react_native, "@react-native/gradle-plugin")
+        .ok_or("React Native's Gradle plugin is not installed (node_modules/@react-native/gradle-plugin)")?;
+    let codegen = react_native_dependency(layout, &react_native, "@react-native/codegen")
+        .unwrap_or_else(|| react_native.join("../@react-native/codegen"));
+    let hermes_compiler = react_native_dependency(layout, &react_native, "hermes-compiler")
+        .unwrap_or_else(|| react_native.join("../hermes-compiler"));
+    let v = versions(&react_native);
     let get = |k: &str, d: &str| v.get(k).cloned().unwrap_or_else(|| d.to_string());
     let min_sdk = package
         .manifest
@@ -706,11 +731,29 @@ fn write_gradle(package: &Package, libraries: &[autolink::Library], release: boo
         write(&android.join("local.properties"), &format!("sdk.dir={}\n", Path::new(&sdk).display()))?;
     }
 
-    write(&build.join("autolinking.json"), &autolink::config_json(&build, &id, libraries))?;
+    write(&build.join("autolinking.json"), &autolink::config_json(&build, &react_native, &id, libraries))?;
+    let expo_management = inputs.expo.map(hybrid::settings_plugin_management).unwrap_or_default();
+    let expo_plugin = if inputs.expo.is_some() { "  id(\"expo-autolinking-settings\")\n" } else { "" };
+    let expo_body = inputs.expo.map(hybrid::settings_body).unwrap_or_default();
+    let what = if inputs.expo.is_some() {
+        "Bloom native modules, beside the stopgaps below."
+    } else {
+        "Bloom native modules. No Expo module."
+    };
+    // `reactNativeFromSource: true`: React Native's Android libraries built from the installed
+    // `react-native` (its patches included), as React Native documents building from source.
+    let from_source = if package.manifest.app.react_native_from_source {
+        format!(
+            "\n// React Native from source (App(reactNativeFromSource: true)).\nincludeBuild({rn}) {{\n  dependencySubstitution {{\n    substitute(module(\"com.facebook.react:react-android\")).using(project(\":packages:react-native:ReactAndroid\"))\n    substitute(module(\"com.facebook.react:react-native\")).using(project(\":packages:react-native:ReactAndroid\"))\n    substitute(module(\"com.facebook.react:hermes-android\")).using(project(\":packages:react-native:ReactAndroid:hermes-engine\"))\n    substitute(module(\"com.facebook.react:hermes-engine\")).using(project(\":packages:react-native:ReactAndroid:hermes-engine\"))\n  }}\n}}\n",
+            rn = quote(&react_native.to_string_lossy())
+        )
+    } else {
+        String::new()
+    };
     write(
         &android.join("settings.gradle"),
         &format!(
-            "{header}pluginManagement {{\n  includeBuild({plugin})\n}}\n\nplugins {{\n  id(\"com.facebook.react.settings\")\n}}\n\n// The libraries bloom links (autolinking.json): the app's React Native libraries and its\n// Bloom native modules. No Expo module.\nextensions.configure(com.facebook.react.ReactSettingsExtension) {{ ex ->\n  ex.autolinkLibrariesFromConfigFile(new File(rootDir, \"../autolinking.json\"))\n}}\n\nrootProject.name = {name}\ninclude ':app'\nincludeBuild({plugin})\n",
+            "{header}pluginManagement {{\n  includeBuild({plugin})\n{expo_management}}}\n\nplugins {{\n  id(\"com.facebook.react.settings\")\n{expo_plugin}}}\n\n// The libraries bloom links (autolinking.json): the app's React Native libraries and its\n// {what}\nextensions.configure(com.facebook.react.ReactSettingsExtension) {{ ex ->\n  ex.autolinkLibrariesFromConfigFile(new File(rootDir, \"../autolinking.json\"))\n}}\n{expo_body}\nrootProject.name = {name}\ninclude ':app'\nincludeBuild({plugin})\n{from_source}",
             plugin = quote(&gradle_plugin.to_string_lossy()),
             name = quote(&package.manifest.name),
         ),
@@ -718,22 +761,43 @@ fn write_gradle(package: &Package, libraries: &[autolink::Library], release: boo
     write(
         &android.join("build.gradle"),
         &format!(
-            "{header}buildscript {{\n  ext {{\n    buildToolsVersion = {bt}\n    minSdkVersion = {min_sdk}\n    compileSdkVersion = {csdk}\n    targetSdkVersion = {tsdk}\n    ndkVersion = {ndk}\n    kotlinVersion = {kotlin}\n  }}\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n  dependencies {{\n    classpath('com.android.tools.build:gradle')\n    classpath('com.facebook.react:react-native-gradle-plugin')\n    classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')\n  }}\n}}\n\nallprojects {{\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n}}\n\napply plugin: \"com.facebook.react.rootproject\"\n",
+            "{header}buildscript {{\n  ext {{\n    buildToolsVersion = {bt}\n    minSdkVersion = {min_sdk}\n    compileSdkVersion = {csdk}\n    targetSdkVersion = {tsdk}\n    ndkVersion = {ndk}\n    kotlinVersion = {kotlin}\n  }}\n  repositories {{\n    google()\n    mavenCentral()\n  }}\n  dependencies {{\n    classpath('com.android.tools.build:gradle')\n    classpath('com.facebook.react:react-native-gradle-plugin')\n    classpath('org.jetbrains.kotlin:kotlin-gradle-plugin')\n{compose_plugin}{gms}  }}\n}}\n\nallprojects {{\n  repositories {{\n    google()\n    mavenCentral()\n{jitpack}  }}\n}}\n\n{expo_root}apply plugin: \"com.facebook.react.rootproject\"\n",
+            // The stopgaps build with Expo's root project plugin (their KSP and Kotlin versions,
+            // Expo's version catalog) and the repositories Expo's template lists.
+            gms = if inputs.overrides.google_services.is_some() {
+                "    classpath('com.google.gms:google-services:4.4.4')\n"
+            } else {
+                ""
+            },
+            jitpack = if inputs.expo.is_some() { "    maven { url 'https://www.jitpack.io' }\n" } else { "" },
+            expo_root = if inputs.expo.is_some() { "apply plugin: \"expo-root-project\"\n" } else { "" },
             bt = quote(&get("buildTools", "36.0.0")),
             csdk = get("compileSdk", "36"),
             tsdk = get("targetSdk", "36"),
             ndk = quote(&get("ndkVersion", "27.1.12297006")),
             kotlin = quote(&get("kotlin", "2.2.0")),
+            // The Compose compiler, at Kotlin's own version, for `:bloom-islands`.
+            compose_plugin = if islands {
+                "    classpath(\"org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion\")\n"
+            } else {
+                ""
+            },
         ),
     )?;
     let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| "x86_64".into());
     write(
         &android.join("gradle.properties"),
         &format!(
-            "# Generated by bloom from Package.bloom.\norg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m\norg.gradle.parallel=true\nandroid.useAndroidX=true\nreactNativeArchitectures={abis}\nnewArchEnabled=true\nhermesEnabled=true\nedgeToEdgeEnabled=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\n"
+            "# Generated by bloom from Package.bloom.\norg.gradle.jvmargs=-Xmx3072m -XX:MaxMetaspaceSize=768m\norg.gradle.parallel=true\nandroid.useAndroidX=true\nreactNativeArchitectures={abis}\nnewArchEnabled=true\nhermesEnabled=true\nedgeToEdgeEnabled=true\nandroid.builtInKotlin=false\nandroid.newDsl=false\n{extra}",
+            extra = inputs
+                .overrides
+                .gradle_properties
+                .as_ref()
+                .map(|p| format!("\n# The app's own (Package.bloom `adopt:` overrides).\n{p}"))
+                .unwrap_or_default(),
         ),
     )?;
-    let hermes = modules.join("hermes-compiler/hermesc/%OS-BIN%/hermesc");
+    let hermes = hermes_compiler.join("hermesc/%OS-BIN%/hermesc");
     let debug = signing(package, false)?;
     let release_signing = if release { Some(signing(package, true)?) } else { None };
     let signing_block = |name: &str, s: &Signing| {
@@ -759,15 +823,35 @@ apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 
 react {{
-  root = file("../..")
-  reactNativeDir = file("../../node_modules/react-native")
-  codegenDir = file("../../node_modules/@react-native/codegen")
-  entryFile = file("../../index.js")
+  root = file({react_root})
+  reactNativeDir = file({react_native})
+  codegenDir = file({codegen})
+  entryFile = file({entry})
   // Metro, as bloom drives it.
   cliFile = file("../../bloom-metro.js")
   bundleCommand = "bundle"
   hermesCommand = {hermes}
   autolinkLibrariesWithApp()
+}}
+
+// The bundle's inputs beyond the JS and TS files React Native's plugin tracks under `root`:
+// the package's `.bloom` sources, its string catalogs and the standard library, which live
+// outside the build directory. Without them an edited `.bloom` file leaves the bundle
+// UP-TO-DATE and the APK ships the old JS.
+tasks.matching {{ it.name.startsWith("createBundle") && it.name.endsWith("JsAndAssets") }}.configureEach {{
+  inputs.files(fileTree({package_root}) {{
+    include "**/*.bloom", "**/*.ts", "**/*.tsx", "**/*.js", "**/*.json"
+    exclude ".bloom/build/**", ".bloom/cache/**", ".bloom/dist/**", ".bloom/modules/**", "**/node_modules/**"
+    // Native projects inside the package (an adopted app's own modules) are Gradle's outputs.
+    exclude "**/android/**", "**/ios/**", "**/build/**"
+  }}).withPropertyName("bloomSources").withPathSensitivity(PathSensitivity.RELATIVE)
+  // How bloom bundles (its Metro driver and config, an adopted app's Babel transformer): a
+  // change there is a new bundle too.
+  inputs.files(fileTree(file("../..")) {{ include "*.js" }}).withPropertyName("bloomMetro").withPathSensitivity(PathSensitivity.RELATIVE)
+  // What the package manager installed (the lockfiles beside each `node_modules` the bundle
+  // resolves from): a dependency bumped or swapped for a local pack is a new bundle. Without
+  // them `node_modules` (left out above) changes under an UP-TO-DATE bundle.
+  inputs.files({lockfiles}).withPropertyName("bloomLockfiles").withPathSensitivity(PathSensitivity.ABSOLUTE)
 }}
 
 android {{
@@ -800,33 +884,99 @@ android {{
       useLegacyPackaging false
     }}
   }}
+  // A store release's APKs, one per ABI (`bloom build android --store`). Off while building
+  // the app bundle: AGP refuses split APKs next to a bundle (issuetracker.google.com/402800800).
+  splits {{
+    abi {{
+      enable findProperty("bloomAbiSplits") == "true"
+      reset()
+      include(*((findProperty("reactNativeArchitectures") ?: "x86_64").toString().split(",")))
+      universalApk false
+    }}
+  }}
 }}
 
 dependencies {{
   implementation("com.facebook.react:react-android")
   implementation("com.facebook.react:hermes-android")
 }}
-"#,
+{res}{app_gradle}{firebase}"#,
+            firebase = if inputs.overrides.google_services.is_some() {
+                "\n// The app's Firebase config (google-services.json in the `adopt:` overrides).\napply plugin: \"com.google.gms.google-services\"\n"
+            } else {
+                ""
+            },
+            res = inputs
+                .overrides
+                .res
+                .as_ref()
+                .map(|r| format!("\n// The app's own resources (Package.bloom `adopt:` overrides).\nandroid.sourceSets.main.res.srcDirs += [{}]\n", quote(&r.to_string_lossy())))
+                .unwrap_or_default(),
+            app_gradle = inputs
+                .overrides
+                .app_gradle
+                .as_ref()
+                .map(|f| format!("\n// The app's own build additions (Package.bloom `adopt:` overrides).\napply from: {}\n", quote(&f.to_string_lossy())))
+                .unwrap_or_default(),
+            lockfiles = lockfiles(&layout.modules).iter().map(|p| quote(&p.to_string_lossy())).collect::<Vec<_>>().join(", "),
+            react_root = quote(&layout.root.to_string_lossy()),
+            react_native = quote(&react_native.to_string_lossy()),
+            codegen = quote(&codegen.to_string_lossy()),
+            entry = quote(&layout.entry.to_string_lossy()),
             hermes = quote(&hermes.to_string_lossy()),
+            package_root = quote(&package.root.to_string_lossy()),
             id = quote(&id),
             version = quote(&version(package)),
         ),
     )?;
     write(
         &android.join("app/proguard-rules.pro"),
-        "# Generated by bloom. React Native's own rules come with its AAR.\n",
+        &format!(
+            "# Generated by bloom. React Native's own rules come with its AAR.\n{}",
+            inputs.overrides.proguard.as_deref().unwrap_or_default()
+        ),
     )?;
+    // Google's services plugin reads the Firebase config beside the app module's build file.
+    let firebase = android.join("app/google-services.json");
+    match &inputs.overrides.google_services {
+        Some(from) => {
+            std::fs::copy(from, &firebase).map_err(|e| format!("{}: {e}", from.display()))?;
+        }
+        None => {
+            let _ = std::fs::remove_file(&firebase);
+        }
+    }
     let kotlin_dir = android.join("app/src/main/java").join(id.replace('.', "/"));
+    let expo = inputs.expo.is_some();
     write(
         &kotlin_dir.join("MainApplication.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.app.Application\nimport com.facebook.react.PackageList\nimport com.facebook.react.ReactApplication\nimport com.facebook.react.ReactHost\nimport com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative\nimport com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost\n\nclass MainApplication : Application(), ReactApplication {{\n  override val reactHost: ReactHost by lazy {{\n    getDefaultReactHost(context = applicationContext, packageList = PackageList(this).packages)\n  }}\n\n  override fun onCreate() {{\n    super.onCreate()\n    loadReactNative(this)\n  }}\n}}\n"
+            "{header}package {id}\n\nimport android.app.Application\nimport android.os.Process\nimport com.facebook.react.PackageList\nimport com.facebook.react.ReactApplication\nimport com.facebook.react.ReactHost\nimport com.facebook.react.ReactInstanceEventListener\nimport com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative\nimport com.facebook.react.bridge.ReactContext\n{host_import}\nimport com.facebook.react.modules.network.ForwardingCookieHandler\nimport com.facebook.react.modules.network.OkHttpClientFactory\nimport com.facebook.react.modules.network.OkHttpClientProvider\nimport java.io.File\nimport java.net.URI\nimport okhttp3.Cache\nimport okhttp3.Request\n\nclass MainApplication : Application(), ReactApplication {{\n  override val reactHost: ReactHost by lazy {{\n    {host}(context = applicationContext, packageList = PackageList(this).packages).also {{ host ->\n      // The warm-up starts once the host's first instance is up: its native libraries are\n      // loaded and its bundle runs on the JS thread. Started in `onCreate`, it ran beside\n      // React Native's own start and delayed it.\n      host.addReactInstanceEventListener(\n        object : ReactInstanceEventListener {{\n          override fun onReactContextInitialized(context: ReactContext) {{\n            host.removeReactInstanceEventListener(this)\n            warmUp()\n          }}\n        }}\n      )\n    }}\n  }}\n\n  override fun onCreate() {{\n    super.onCreate()\n    // The app's HTTP clients (fetch's and the image pipeline's): React Native's, sharing\n    // one HTTP cache (OkHttp allows one `Cache` per directory, and React Native makes a\n    // client per module). They keep OkHttp's 5 requests per host: a screen of images\n    // loads its first and its 45th photo sooner at 5 than at 16.\n    val cache = Cache(File(cacheDir, \"http-cache\"), 10L * 1024 * 1024)\n    OkHttpClientProvider.setOkHttpClientFactory(\n      OkHttpClientFactory {{\n        OkHttpClientProvider.createClientBuilder(this, 0)\n          .cache(cache)\n          .build()\n      }}\n    )\n    loadReactNative(this)\n{app_created}  }}\n\n  // What the first requests would otherwise wait for, loaded on a thread of its own while\n  // the bundle runs: the WebView cookie store React Native's clients read cookies from\n  // (~100 ms to load, the first image requests all waiting on it), then OkHttp's call path\n  // (~50 ms for its classes), by a request to a closed local port.\n  private fun warmUp() {{\n    Thread {{\n      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)\n      runCatching {{ ForwardingCookieHandler().get(URI(\"http://127.0.0.1/\"), emptyMap()) }}\n      runCatching {{\n        OkHttpClientProvider.createClient(this)\n          .newCall(Request.Builder().url(\"http://127.0.0.1:9/\").build())\n          .execute()\n          .close()\n      }}\n    }}.start()\n  }}\n{app_configuration}}}\n",
+            host_import = if expo {
+                "import android.content.res.Configuration\nimport expo.modules.ApplicationLifecycleDispatcher\nimport expo.modules.ExpoReactHostFactory"
+            } else {
+                "import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost"
+            },
+            // The stopgaps' lifecycle listeners and host handlers (Expo's), while they are linked.
+            host = if expo { "ExpoReactHostFactory.getDefaultReactHost" } else { "getDefaultReactHost" },
+            app_created =
+                if expo { "    ApplicationLifecycleDispatcher.onApplicationCreate(this)\n" } else { "" },
+            app_configuration = if expo {
+                "\n  override fun onConfigurationChanged(newConfig: Configuration) {\n    super.onConfigurationChanged(newConfig)\n    ApplicationLifecycleDispatcher.onConfigurationChanged(this, newConfig)\n  }\n"
+            } else {
+                ""
+            },
         ),
     )?;
     write(
         &kotlin_dir.join("MainActivity.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.os.Bundle\nimport com.facebook.react.ReactActivity\nimport com.facebook.react.ReactActivityDelegate\nimport com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled\nimport com.facebook.react.defaults.DefaultReactActivityDelegate\n\nclass MainActivity : ReactActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    // The app's theme replaces the launch theme (the splash) with the first frame. A saved\n    // state is not restored: react-native-screens rebuilds its fragments from JS.\n    setTheme(R.style.AppTheme)\n    super.onCreate(null)\n  }}\n\n  override fun getMainComponentName(): String = \"main\"\n\n  override fun createReactActivityDelegate(): ReactActivityDelegate =\n    DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)\n}}\n"
+            "{header}package {id}\n\nimport android.os.Bundle\nimport com.facebook.react.ReactActivity\nimport com.facebook.react.ReactActivityDelegate\nimport com.facebook.react.defaults.DefaultNewArchitectureEntryPoint.fabricEnabled\nimport com.facebook.react.defaults.DefaultReactActivityDelegate\n\nclass MainActivity : ReactActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    // The app's theme replaces the launch theme (the splash) with the first frame. A saved\n    // state is not restored: react-native-screens rebuilds its fragments from JS.\n    setTheme(R.style.AppTheme)\n    super.onCreate(null)\n    // No frame before the first content (or the app's `Splash.hide()`): the splash stays.\n    so.oxy.bloom.splash.SplashHold.install(this)\n  }}\n\n  override fun getMainComponentName(): String = \"main\"\n\n  override fun createReactActivityDelegate(): ReactActivityDelegate =\n{delegate}\n}}\n",
+            delegate = if expo {
+                "    expo.modules.ReactActivityDelegateWrapper(\n      this,\n      true,\n      object : DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled) {}\n    )"
+            } else {
+                "    DefaultReactActivityDelegate(this, mainComponentName, fabricEnabled)"
+            },
         ),
     )?;
     let mut permissions = vec!["android.permission.INTERNET".to_string()];
@@ -853,13 +1003,23 @@ dependencies {{
     write(
         &android.join("app/src/main/AndroidManifest.xml"),
         &format!(
-            "<!-- Generated by bloom from Package.bloom: regenerated on every build, never edited. -->\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n{uses}  <application android:name=\".MainApplication\" android:label=\"@string/app_name\" android:icon=\"@mipmap/ic_launcher\"{round} android:allowBackup=\"false\" android:theme=\"@style/AppTheme\" android:supportsRtl=\"true\" android:enableOnBackInvokedCallback=\"true\">\n    <activity android:name=\".MainActivity\" android:configChanges=\"keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize\" android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:theme=\"@style/LaunchTheme\" android:exported=\"true\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.MAIN\" />\n        <category android:name=\"android.intent.category.LAUNCHER\" />\n      </intent-filter>\n{deep_links}    </activity>\n  </application>\n</manifest>\n"
+            "<!-- Generated by bloom from Package.bloom: regenerated on every build, never edited. -->\n<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:tools=\"http://schemas.android.com/tools\">\n{uses}  <application android:name=\".MainApplication\" android:label=\"@string/app_name\" android:icon=\"@mipmap/ic_launcher\"{round} android:allowBackup=\"false\" tools:replace=\"android:allowBackup\" android:theme=\"@style/AppTheme\" android:supportsRtl=\"true\" android:enableOnBackInvokedCallback=\"true\">\n    <activity android:name=\".MainActivity\" android:configChanges=\"keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize\" android:launchMode=\"singleTask\" android:windowSoftInputMode=\"adjustResize\" android:theme=\"@style/LaunchTheme\" android:exported=\"true\">\n      <intent-filter>\n        <action android:name=\"android.intent.action.MAIN\" />\n        <category android:name=\"android.intent.category.LAUNCHER\" />\n      </intent-filter>\n{deep_links}    </activity>\n  </application>\n</manifest>\n"
         ),
     )?;
-    write(
-        &android.join("app/src/debug/AndroidManifest.xml"),
-        "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:tools=\"http://schemas.android.com/tools\">\n  <!-- Metro's dev server over adb reverse. -->\n  <application android:usesCleartextTraffic=\"true\" tools:replace=\"android:usesCleartextTraffic\" />\n</manifest>\n",
-    )?;
+    // Metro's dev server over the device's reverse port; and, for an adopted app, its own
+    // manifest (the overrides) as the build type's, which merges over the main one.
+    let cleartext = "android:usesCleartextTraffic=\"true\" tools:replace=\"android:usesCleartextTraffic\"";
+    let debug_manifest = inputs.overrides.build_type_manifest(cleartext).unwrap_or_else(|| {
+        format!("<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" xmlns:tools=\"http://schemas.android.com/tools\">\n  <!-- Metro's dev server over the device's reverse port. -->\n  <application {cleartext} />\n</manifest>\n")
+    });
+    write(&android.join("app/src/debug/AndroidManifest.xml"), &debug_manifest)?;
+    let release_manifest = android.join("app/src/release/AndroidManifest.xml");
+    match inputs.overrides.build_type_manifest("") {
+        Some(text) => write(&release_manifest, &text)?,
+        None => {
+            let _ = std::fs::remove_file(&release_manifest);
+        }
+    }
     let res = android.join("app/src/main/res");
     let splash = package.manifest.app.splash.clone().unwrap_or_else(|| "#FFFFFF".into());
     write(
@@ -896,7 +1056,7 @@ dependencies {{
         "<resources>\n  <style name=\"AppTheme\" parent=\"Theme.AppCompat.DayNight.NoActionBar\">\n    <item name=\"android:statusBarColor\">@android:color/transparent</item>\n    <item name=\"android:navigationBarColor\">@android:color/transparent</item>\n    <item name=\"android:windowBackground\">@color/splash_background</item>\n  </style>\n  <!-- The launch theme: the splash, until the app's theme takes over. -->\n  <style name=\"LaunchTheme\" parent=\"AppTheme\">\n    <item name=\"android:windowBackground\">@drawable/launch_background</item>\n  </style>\n</resources>\n",
     )?;
     write_icon(package, &res)?;
-    write_fonts(&build, &android.join("app/src/main/assets"))?;
+    write_fonts(layout.resolve("@oxy.so/bloom"), &android.join("app/src/main/assets"))?;
     write(&android.join(".gitignore"), "*\n")?;
     Ok(())
 }
@@ -909,15 +1069,65 @@ fn prepare(package: &Package, mode: &Mode) -> Result<bool, String> {
     if !check_modules(package, &options, false)?.ok {
         return Ok(false);
     }
-    crate::expo::generate_for(package, true)?;
-    crate::deps::install(package)?;
     let build = package.build_dir();
+    let header = "// Generated by bloom from Package.bloom: regenerated on every build, never edited.\n";
+    // A Bloom app's JS and packages are generated and installed in the build directory; an
+    // adopted Expo app's stay where its own package manager installed them (hybrid mode).
+    let (layout, manifest_dir) = match &package.manifest.adopt {
+        Some(adopt) => (hybrid::Layout::adopted(package, adopt)?, package.root.clone()),
+        None => {
+            crate::expo::generate_for(package, true)?;
+            crate::deps::install(package)?;
+            (hybrid::Layout::bloom(&build), build.clone())
+        }
+    };
+    let link = hybrid::expo_link(package, &layout)?;
+    if package.manifest.adopt.is_some() {
+        hybrid::write_js(package, link.as_ref(), SHIM_FILES, SHIMMED, header, METRO_DRIVER)?;
+    }
     let natives = native_modules(package)?;
-    let mut libraries = autolink::libraries(&build, KEPT)?;
+    let skip = |name: &str| link.as_ref().is_some_and(|l| l.is_expo(name));
+    let mut libraries = autolink::libraries(&manifest_dir, &layout, KEPT, &skip)?;
+    if let Some(link) = &link {
+        // Expo's own package list (the linked modules), as a React Native package.
+        let expo = layout.require("expo")?;
+        libraries.push(autolink::Library {
+            name: "expo".into(),
+            root: expo.clone(),
+            source_dir: expo.join("android"),
+            import: "import expo.modules.ExpoModulesPackage;".into(),
+            instance: "new ExpoModulesPackage()".into(),
+            library_name: None,
+            component_descriptors: Vec::new(),
+            cmake_lists: expo.join("android/build/generated/source/codegen/jni/CMakeLists.txt"),
+        });
+        println!(
+            "bloom: hybrid build: {} Expo module(s) linked as stopgaps ({}), {} left out",
+            link.linked.len(),
+            link.linked.iter().cloned().collect::<Vec<_>>().join(", "),
+            link.excluded.len()
+        );
+    }
     for native in &natives {
         libraries.push(write_native_library(&build, native)?);
     }
-    write_gradle(package, &libraries, mode.release)?;
+    let has_islands = match islands::write_library(&build, package)? {
+        Some(library) => {
+            libraries.push(library);
+            true
+        }
+        None => false,
+    };
+    let overrides = hybrid::Overrides::read(package);
+    let inputs = GradleInputs {
+        layout: &layout,
+        libraries: &libraries,
+        release: mode.release,
+        expo: link.as_ref(),
+        overrides: &overrides,
+        islands: has_islands,
+    };
+    write_gradle(package, &inputs)?;
     Ok(true)
 }
 
@@ -935,6 +1145,9 @@ pub fn build(package: &Package, mode: &Mode) -> Result<Option<PathBuf>, String> 
         );
         return Ok(Some(android));
     }
+    if mode.store {
+        return store_build(package, &android).map(Some);
+    }
     let variant = if mode.release { "Release" } else { "Debug" };
     let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| "x86_64".into());
     run_in(
@@ -950,6 +1163,95 @@ pub fn build(package: &Package, mode: &Mode) -> Result<Option<PathBuf>, String> 
     std::fs::copy(&built, &apk).map_err(|e| format!("{}: {e}", built.display()))?;
     println!("bloom: Android build in {}", shown_rel(package, &apk));
     Ok(Some(apk))
+}
+
+/// The ABIs a store release carries unless `$BLOOM_ANDROID_ABIS` names others: React Native's.
+const STORE_ABIS: &str = "armeabi-v7a,arm64-v8a,x86,x86_64";
+
+/// `bloom build android --store`: the signed app bundle, `.bloom/dist/android/<Name>.aab`, and
+/// one APK per ABI, `<Name>-<abi>.apk` (no universal APK). With `$BLOOM_ANDROID_CERT_SHA256`
+/// set, every artifact must carry that signing certificate, or the build fails.
+fn store_build(package: &Package, android: &Path) -> Result<PathBuf, String> {
+    let abis = std::env::var("BLOOM_ANDROID_ABIS").unwrap_or_else(|_| STORE_ABIS.into());
+    let arch = format!("-PreactNativeArchitectures={abis}");
+    // Two invocations: the bundle without splits, then the split APKs.
+    run_in(android, "./gradlew", &["bundleRelease", &arch, "-PbloomAbiSplits=false"])?;
+    run_in(android, "./gradlew", &["assembleRelease", &arch, "-PbloomAbiSplits=true"])?;
+    let dist = package.dot().join("dist/android");
+    std::fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
+    let name = &package.manifest.name;
+    let copy = |from: PathBuf, to: PathBuf| -> Result<PathBuf, String> {
+        std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
+        Ok(to)
+    };
+    let outputs = android.join("app/build/outputs");
+    let aab = copy(outputs.join("bundle/release/app-release.aab"), dist.join(format!("{name}.aab")))?;
+    let mut apks = Vec::new();
+    for abi in abis.split(',').map(str::trim).filter(|a| !a.is_empty()) {
+        let from = outputs.join(format!("apk/release/app-{abi}-release.apk"));
+        apks.push(copy(from, dist.join(format!("{name}-{abi}.apk")))?);
+    }
+    if let Ok(expected) = std::env::var("BLOOM_ANDROID_CERT_SHA256") {
+        let expected = hex_digest(&expected);
+        for artifact in std::iter::once(&aab).chain(&apks) {
+            let found = signing_certificate(artifact)?;
+            if found != expected {
+                return Err(format!(
+                    "{}: signed with the certificate {found}, not $BLOOM_ANDROID_CERT_SHA256 ({expected})",
+                    artifact.display()
+                ));
+            }
+        }
+        println!("bloom: every artifact carries the certificate {expected}");
+    }
+    println!("bloom: store release in {} (the AAB and {} APKs)", shown_rel(package, &dist), apks.len());
+    Ok(aab)
+}
+
+/// A SHA-256 digest as lowercase hex, without separators (`AB:CD…` or `abcd…`).
+fn hex_digest(text: &str) -> String {
+    text.chars().filter(char::is_ascii_hexdigit).map(|c| c.to_ascii_lowercase()).collect()
+}
+
+/// The SHA-256 of the certificate `artifact` is signed with: `keytool` reads an app bundle's
+/// JAR signature, `apksigner` an APK's (whose v2/v3 signature keytool cannot read).
+fn signing_certificate(artifact: &Path) -> Result<String, String> {
+    let path = artifact.to_string_lossy();
+    let aab = artifact.extension().is_some_and(|e| e == "aab");
+    let output = if aab {
+        Command::new("keytool").args(["-printcert", "-jarfile", &path]).output()
+    } else {
+        Command::new(apksigner()).args(["verify", "--print-certs", &path]).output()
+    }
+    .map_err(|e| format!("reading the signature of {path}: {e}"))?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let digest = text.lines().find_map(|line| {
+        let line = line.trim();
+        if aab {
+            line.strip_prefix("SHA256:")
+        } else {
+            line.split_once("certificate SHA-256 digest:").map(|(_, d)| d)
+        }
+    });
+    match digest {
+        Some(d) if output.status.success() => Ok(hex_digest(d)),
+        _ => Err(format!("{path} is not signed (or its signature cannot be read)")),
+    }
+}
+
+/// `apksigner` from the newest build tools of `$ANDROID_HOME`, else the one on `PATH`.
+fn apksigner() -> PathBuf {
+    let sdk = std::env::var_os("ANDROID_HOME").or_else(|| std::env::var_os("ANDROID_SDK_ROOT"));
+    let newest = sdk.and_then(|sdk| {
+        let mut tools: Vec<PathBuf> = std::fs::read_dir(PathBuf::from(sdk).join("build-tools"))
+            .ok()?
+            .filter_map(|e| e.ok().map(|e| e.path().join("apksigner")))
+            .filter(|p| p.is_file())
+            .collect();
+        tools.sort();
+        tools.pop()
+    });
+    newest.unwrap_or_else(|| PathBuf::from("apksigner"))
 }
 
 /// `bloom run android`: build, install and start on the emulator; a debug build with Metro.
@@ -976,6 +1278,25 @@ pub fn run(package: &Package, mode: &Mode) -> Result<bool, String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_certificate_digest_reads_with_or_without_separators() {
+        assert_eq!(super::hex_digest("B8:AB:37:46"), "b8ab3746");
+        assert_eq!(super::hex_digest(" b8ab3746 "), "b8ab3746");
+    }
+
+    #[test]
+    fn the_bundle_tracks_the_lockfiles_beside_each_node_modules() {
+        let dir = std::env::temp_dir().join(format!("bloom-lockfiles-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("app/node_modules")).unwrap();
+        std::fs::create_dir_all(dir.join("node_modules")).unwrap();
+        std::fs::write(dir.join("bun.lock"), "{}").unwrap();
+        std::fs::write(dir.join("app/package-lock.json"), "{}").unwrap();
+        let found = lockfiles(&[dir.join("app/node_modules"), dir.join("node_modules")]);
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(found, [dir.join("app/package-lock.json"), dir.join("bun.lock")]);
+    }
+
     use super::*;
 
     fn package(name: &str, manifest: &str, files: &[(&str, &str)]) -> Package {
@@ -1010,31 +1331,78 @@ mod tests {
         let metro = read("metro.config.js");
         assert!(metro.contains("require('@react-native/metro-config')"), "{metro}");
         assert!(!metro.contains("expo/metro-config"), "{metro}");
-        assert!(metro.contains("\"expo-linking\": \"expo-linking.js\""), "{metro}");
+        assert!(metro.contains("\"expo-blur\": \"expo-blur.js\""), "{metro}");
+        assert!(!metro.contains("expo-linking"), "{metro}");
         let babel = read("babel.config.js");
         assert!(
             babel.contains("module:@react-native/babel-preset")
                 && babel.contains("react-native-worklets/plugin")
         );
-        let config = json::parse(&read("shims/app-config.json")).unwrap();
-        assert_eq!(config.get("scheme").as_str(), Some("shop"));
         assert!(read("bloom-metro.js").contains("bundleCommand"));
         let _ = std::fs::remove_dir_all(&package.root);
     }
 
+    /// A routed app's entry installs the Bloom router with its routes enum as the spec: no
+    /// file routes, no expo-router, each case's reader typing its parameters.
     #[test]
-    fn a_routed_app_gets_its_route_context() {
-        let dir = std::env::temp_dir().join(format!("bloom-android-routes-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        for f in ["_layout.js", "(tabs)/index.js", "post/[id].js"] {
-            std::fs::create_dir_all(dir.join(f).parent().unwrap()).unwrap();
-            std::fs::write(dir.join(f), "").unwrap();
-        }
-        let entry = routed_entry("", &dir).unwrap();
-        assert!(entry.contains("\"./(tabs)/index.js\": require(\"./app/(tabs)/index.js\"),"), "{entry}");
-        assert!(entry.contains("\"./post/[id].js\": require(\"./app/post/[id].js\"),"), "{entry}");
-        assert!(entry.contains("createElement(ExpoRoot, { context })"), "{entry}");
-        let _ = std::fs::remove_dir_all(&dir);
+    fn a_routed_app_gets_the_bloom_router() {
+        let package = crate::navigation::tests::package("bloom-router", crate::navigation::tests::APP);
+        crate::expo::generate_for(&package, true).unwrap();
+        let build = package.build_dir();
+        assert!(!build.join("app").exists(), "a Bloom build writes no file routes");
+        let index = std::fs::read_to_string(build.join("index.js")).unwrap();
+        assert!(
+            index.contains("import { bloomRouter } from './../std/Bloom/router';")
+                || index.contains("std/Bloom/router'"),
+            "{index}"
+        );
+        assert!(index.contains("registerNavigation(bloomRouter({"), "{index}");
+        assert!(index.contains("sheets: [\"compose\"]"), "{index}");
+        assert!(
+            index.contains("\"post\": (p) => ({ tag: \"post\", \"id\": (p[\"id\"] ?? ''), \"page\": Number(p[\"page\"]) }),"),
+            "{index}"
+        );
+        assert!(
+            index.contains("{ route: \"feed\", title: \"Home\", icon: RiHomeLine, activeIcon: RiHomeFill },"),
+            "{index}"
+        );
+        assert!(index.contains("import { RiHomeLine } from '@oxy.so/bloom/icons/RiHomeLine';"), "{index}");
+        assert!(index.contains("AppRegistry.registerComponent('main', () => Root);"), "{index}");
+        assert!(!index.contains("expo"), "{index}");
+        let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    /// The video module links androidx media3 from its `dependencies.gradle`, and a Bloom
+    /// build answers `expo-video` with the shim over it.
+    #[test]
+    fn the_video_module_links_media3_behind_the_expo_video_shim() {
+        let package = package(
+            "video",
+            "let package = Package(name: \"Shop\", platforms: [.android(26)], targets: [.app(\"Shop\")])",
+            &[("Sources/Shop/App.bloom", APP)],
+        );
+        let natives = native_modules(&package).unwrap();
+        let video = natives.iter().find(|n| n.module.name == "BloomVideo").unwrap();
+        let build = package.build_dir();
+        let lib = write_native_library(&build, video).unwrap();
+        assert_eq!(lib.import, "import so.oxy.bloom.video.BloomVideoPackage;");
+        assert_eq!(lib.component_descriptors, ["BloomVideoViewComponentDescriptor"]);
+        let gradle = std::fs::read_to_string(build.join("native/BloomVideo/android/build.gradle")).unwrap();
+        assert!(
+            gradle.contains("  implementation(\"com.facebook.react:react-android\")\n  // The libraries"),
+            "{gradle}"
+        );
+        assert!(
+            gradle.contains("  implementation(\"androidx.media3:media3-exoplayer:1.9.1\")\n"),
+            "{gradle}"
+        );
+        let spec = std::fs::read_to_string(build.join("native/BloomVideo/js/NativeBloomVideo.ts")).unwrap();
+        assert!(spec.contains("readonly onStatus: CodegenTypes.EventEmitter<"), "{spec}");
+        write_js(&package, "").unwrap();
+        let metro = std::fs::read_to_string(build.join("metro.config.js")).unwrap();
+        assert!(metro.contains("\"expo-video\": \"expo-video.js\""), "{metro}");
+        let shim = std::fs::read_to_string(build.join("shims/expo-video.js")).unwrap();
+        assert!(shim.contains("TurboModuleRegistry.get('BloomVideo')"), "{shim}");
     }
 
     /// The standard library's storage module is linked: its Kotlin sources, its codegen
@@ -1047,7 +1415,10 @@ mod tests {
             &[("Sources/Shop/App.bloom", APP)],
         );
         let natives = native_modules(&package).unwrap();
-        assert_eq!(natives.iter().map(|n| n.module.name.as_str()).collect::<Vec<_>>(), ["BloomStorage"]);
+        assert_eq!(
+            natives.iter().map(|n| n.module.name.as_str()).collect::<Vec<_>>(),
+            ["BloomStorage", "BloomImage", "BloomVideo", "BloomSplash"]
+        );
         assert!(
             natives[0].kotlin.join("so/oxy/bloom/storage/BloomStorageModule.kt").is_file(),
             "{:?}",
@@ -1068,6 +1439,34 @@ mod tests {
             pkg.get("codegenConfig").get("android").get("javaPackageName").as_str(),
             Some("so.oxy.bloom.storage")
         );
+        assert_eq!(pkg.get("codegenConfig").get("type").as_str(), Some("modules"));
+        assert!(lib.component_descriptors.is_empty());
+        let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    #[test]
+    fn a_native_view_is_a_fabric_component_library() {
+        let package = package(
+            "native-view",
+            "let package = Package(name: \"Shop\", platforms: [.android(26)], targets: [.app(\"Shop\")])",
+            &[("Sources/Shop/App.bloom", APP)],
+        );
+        let natives = native_modules(&package).unwrap();
+        let image = natives.iter().find(|n| n.module.name == "BloomImage").unwrap();
+        let build = package.build_dir();
+        let lib = write_native_library(&build, image).unwrap();
+        assert_eq!(lib.import, "import so.oxy.bloom.image.BloomImagePackage;");
+        // The app registers the view's component descriptor (autolinking.json).
+        assert_eq!(lib.component_descriptors, ["BloomImageViewComponentDescriptor"]);
+        let js = build.join("native/BloomImage/js");
+        let component = std::fs::read_to_string(js.join("BloomImageViewNativeComponent.ts")).unwrap();
+        assert!(component.contains("codegenNativeComponent<NativeProps>('BloomImageView')"), "{component}");
+        assert!(js.join("NativeBloomImage.ts").is_file());
+        let pkg =
+            json::parse(&std::fs::read_to_string(build.join("native/BloomImage/package.json")).unwrap())
+                .unwrap();
+        // A module with functions and a view: codegen writes both.
+        assert_eq!(pkg.get("codegenConfig").get("type").as_str(), Some("all"));
         let _ = std::fs::remove_dir_all(&package.root);
     }
 }

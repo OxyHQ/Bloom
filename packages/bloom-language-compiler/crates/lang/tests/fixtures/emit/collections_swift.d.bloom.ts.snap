@@ -1,0 +1,2 @@
+export declare function sums(xs: readonly number[]): readonly [number, Readonly<Record<string, number>>];
+export declare function tags(): ReadonlySet<string>;

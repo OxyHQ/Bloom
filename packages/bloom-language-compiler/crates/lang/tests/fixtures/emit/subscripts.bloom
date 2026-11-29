@@ -1,0 +1,35 @@
+// Swift's subscripts: `grid[r, c]` reads `T$subscript` and `grid[r, c] = v` writes `T$set$subscript`
+// (a struct's on a copy written back to its place, a class's in place); several are told apart.
+public struct Grid {
+  public var cells: [Int]
+  public let width: Int
+
+  public subscript(row: Int, col: Int) -> Int {
+    get { cells[row * width + col] }
+    set { cells[row * width + col] = newValue }
+  }
+
+  public subscript(_ i: Int) -> Int {
+    cells[i]
+  }
+}
+
+public final class Board {
+  private var marks: [String: String] = [:]
+
+  public init() {}
+
+  public subscript(key: String) -> String {
+    get { marks[key] ?? "" }
+    set(mark) { marks[key] = mark }
+  }
+}
+
+public func play() -> (Int, Int, String) {
+  var grid = Grid(cells: [0, 0, 0, 0], width: 2)
+  grid[1, 0] = 5
+  grid[1, 0] += 2
+  let board = Board()
+  board["a"] = "x"
+  return (grid[1, 0], grid[2], board["a"])
+}

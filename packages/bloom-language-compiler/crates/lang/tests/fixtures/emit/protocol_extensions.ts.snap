@@ -1,0 +1,57 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export interface Titled$Witness<Self> {
+  title(self: Self): string;
+  badge(self: Self): string;
+}
+export type Titled = { readonly self: unknown; readonly w: Titled$Witness<unknown> };
+
+export function Titled$badge<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): string {
+return `[${$w_Self_Titled.title(self)}]`;
+}
+
+export function Titled$shout<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): string {
+return $w_Self_Titled.title(self).toUpperCase();
+}
+
+export function Titled$length<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>): number {
+return $characterCount($w_Self_Titled.title(self));
+}
+
+export interface Pinned$Witness<Self> {
+  pinned(self: Self): boolean;
+}
+export type Pinned = { readonly self: unknown; readonly w: Pinned$Witness<unknown> };
+
+export function Titled$marker<Self>(self: Self, $w_Self_Titled: Titled$Witness<Self>, $w_Self_Pinned: Pinned$Witness<Self>): string {
+return $w_Self_Pinned.pinned(self) ? `📌 ${$w_Self_Titled.title(self)}` : $w_Self_Titled.title(self);
+}
+
+export interface Post {
+  readonly title: string;
+  readonly pinned: boolean;
+}
+
+export interface Note {
+  readonly title: string;
+}
+
+export function Note$badge(self: Note): string {
+return "note";
+}
+
+export function describe(post: Post, note: Note): string {
+return `${Titled$shout(post, Post$$Titled)} ${Titled$badge(post, Post$$Titled)} ${Note$badge(note)} ${Titled$length(note, Note$$Titled)} ${Titled$marker(post, Post$$Titled, Post$$Pinned)}`;
+}
+
+export function generic<T>(item: T, $w_T_Titled: Titled$Witness<T>): string {
+return Titled$shout(item, $w_T_Titled) + $w_T_Titled.badge(item);
+}
+
+export function existential(item: Titled): string {
+return `${Titled$shout(item.self, item.w)} ${Titled$length(item.self, item.w)}`;
+}
+
+export const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title, badge: (self: Post) => Titled$badge(self, Post$$Titled) };
+export const Post$$Pinned: Pinned$Witness<Post> = { pinned: (self: Post) => self.pinned };
+export const Note$$Titled: Titled$Witness<Note> = { title: (self: Note) => self.title, badge: Note$badge };

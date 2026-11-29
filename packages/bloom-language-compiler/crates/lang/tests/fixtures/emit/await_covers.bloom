@@ -1,0 +1,11 @@
+// Swift's `await` at an expression's start covers the operators to its right: `await one() + two()`
+// awaits both calls; to the right of an operator (`1 + (await two())`) it covers its operand.
+func one() async -> Int { 1 }
+func two() async -> Int { 2 }
+
+public func sum() async -> Int {
+  let a = await one() + two() * 3
+  let b = await one()
+  let c = 1 + (await two())
+  return a + b + c
+}

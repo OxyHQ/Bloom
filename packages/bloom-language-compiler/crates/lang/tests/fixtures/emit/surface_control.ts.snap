@@ -1,14 +1,14 @@
 
-export type Load = "loading" | { readonly tag: "failed"; readonly message: string } | { readonly tag: "ready"; readonly count: number };
+export type Load = { readonly kind: "loading" } | { readonly kind: "failed"; readonly message: string } | { readonly kind: "ready"; readonly count: number };
 
-type APIError = "offline" | { readonly tag: "status"; readonly code: number };
+type APIError = { readonly kind: "offline" } | { readonly kind: "status"; readonly code: number };
 
 export function describe(load: Load): string {
-if (load === "loading") {
+if (load.kind === "loading") {
 return "…";
-} else if (typeof load === "object" && load.tag === "failed") {
+} else if (load.kind === "failed") {
 return `failed: ${load.message}`;
-} else if (typeof load === "object" && load.tag === "ready" && (load.count === 0)) {
+} else if (load.kind === "ready" && (load.count === 0)) {
 return "empty";
 } else {
 return `${load.count} items`;
@@ -16,7 +16,7 @@ return `${load.count} items`;
 }
 
 export function first(names: readonly string[]): string {
-if (!(names[0] !== undefined)) {
+if (!(names[0] != null)) {
 return "nobody";
 }
 return names[0];
@@ -36,7 +36,7 @@ return sum;
 
 function check(code: number): number {
 if (code >= 500) {
-throw { tag: "status" as const, code: code };
+throw { kind: "status" as const, code: code };
 }
 return code;
 }
@@ -45,8 +45,11 @@ export function status(code: number): string {
 try {
 const ok = check(code);
 return `ok ${ok}`;
-} catch (error) {
+} catch ($error) {
+const error = $error as Error;
+{
 return "failed";
+}
 }
 }
 

@@ -1,0 +1,35 @@
+function $setCopy<T>(set: ReadonlySet<T>): Set<T> {
+  return new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
+}
+function $setFormUnion<T>(set: Set<T>, other: ReadonlySet<T>): void {
+  for (const x of other) set.add(x);
+}
+function $setRemove<T>(set: Set<T>, x: T): T | undefined {
+  return set.delete(x) ? x : undefined;
+}
+function $setSubtract<T>(set: Set<T>, other: ReadonlySet<T>): void {
+  for (const x of other) set.delete(x);
+}
+
+export function empties(): readonly [readonly number[], Readonly<Record<string, number>>, ReadonlySet<string>, ReadonlyMap<number, string>, string | undefined] {
+let xs: number[] = ([] as number[]);
+xs.push(1);
+let d: Record<string, number> = ({} as Record<string, number>);
+const $t0 = "a";
+d[$t0] = 1;
+let s: Set<string> = new Set<string>();
+void s.add("x");
+void s.add("y");
+$setFormUnion(s, new Set<string>(["z"]));
+const gone = $setRemove(s, "y");
+$setSubtract(s, new Set<string>(["q"]));
+const g = new Map<number, string>();
+return [[...xs], ({ ...d }), $setCopy(s), g, gone] as const;
+}
+
+export function shared(base: ReadonlySet<number>): readonly [ReadonlySet<number>, ReadonlySet<number>] {
+let copy: Set<number> = $setCopy(base);
+void copy.add(9);
+return [base, $setCopy(copy)] as const;
+}
+

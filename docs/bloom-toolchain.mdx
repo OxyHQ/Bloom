@@ -46,7 +46,10 @@ in scope in the others with no import.
 - **No string paths in app modules**: `import { x } from "pkg"` is an error
   (B0806) outside binding modules, and so is writing `Foreign<"…">` (B0822). The
   migration mode, `bloom check --allow-ts-imports`, allows both while a codebase
-  moves over.
+  moves over. A path import of one of the module's own files (`import { type
+  CardData } from "@/Feed/Card"`, kept from before `Card.tsx` was Bloom) is dropped
+  with a warning (B0901): the file's names are in scope already. An import that
+  renames (`{ CardData as Card }`) is kept.
 
 Underneath, a file's module imports become named imports of exactly the names it
 uses, from the files that declare them, so a module still compiles file by file and
@@ -95,8 +98,8 @@ let package = Package(
 | `Package(…)` | `name:` (required), `platforms:` (default: all three), `dependencies:`, `targets:` (required) |
 | `.iOS(v)`, `.android(api)`, `.web` | the platforms the app builds for |
 | `.package(name, from:\|exact:\|path:, npm:)` | a Bloom package; `npm:` names the npm package under a package the toolchain does not know |
-| `.app(name, dependencies:)` | the app; its root view is `public view App` (or `<Name>App`) |
-| `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:` |
+| `.app(name, dependencies:)` | the app; its root view is `public struct App: View` (or `<Name>App`) |
+| `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
 
@@ -124,10 +127,11 @@ nothing published in the last week resolves, except first-party packages.
 | Command | Does |
 |---|---|
 | `bloom new <Name> [--template app\|module]` | a package with `Package.bloom`, `Sources/`, `Tests/` and a `.gitignore` |
+| `bloom init --adopt` | an existing Expo app becomes a package: `Package.bloom` and its native config's override layer (below) |
 | `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
-| `bloom lsp` | the language server, module-aware |
-| `bloom build web\|android [--release] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops |
+| `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
+| `bloom build web\|android [--release] [--store] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops  `--store` is a store release: the app bundle `<Name>.aab` and one APK per ABI, `<Name>-<abi>.apk` (React Native's four ABIs unless `BLOOM_ANDROID_ABIS` names others) |
 | `bloom run web\|android [--release] [--device <serial>]` | the dev server with fast refresh; with `--release`, the built app, installed and started |
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
@@ -155,6 +159,7 @@ modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json
 | `BLOOM_LINK` | `name=path,…`: first-party packages from a checkout, for working on Bloom itself. A `.tgz` is installed as is; a directory as it packs (its `pack:local` script when it has one, as the compiler's carries the addon the checkout built, else `bun pm pack`), never copied, so the checkout's examples and their `.bloom/build/` stay out. A rebuilt checkout is installed again on the next build. |
 | `BLOOM_KEYSTORES` | where the signing keystores live (default `~/.bloom/keystores/`) |
 | `BLOOM_ANDROID_KEYSTORE`, `…_PASSWORD`, `BLOOM_ANDROID_KEY_ALIAS` | a release keystore of your own (CI) |
+| `BLOOM_ANDROID_CERT_SHA256` | `--store`: the signing certificate every artifact must carry (`apksigner` and `keytool` read it), or the build fails |
 
 ### Android without Expo
 
@@ -178,10 +183,65 @@ Native's own Gradle plugin (ADR 0002, section 7):
   package's native modules. No Expo module is linked.
 - **Metro.** `bloom-metro.js` (`bundle` for Gradle, `start` for the dev server) runs Metro
   over React Native's own config and Babel preset.
-- **Expo packages.** The Expo JS that remains until its Bloom replacement lands
-  (expo-router, until the Bloom router) runs over small shims of the Expo surface it reads.
-  Any other Expo package does not resolve: an optional `require` falls back, and an import
-  fails the build.
+- **Navigation.** `NavigationStack` is the Bloom router (`stdlib/Bloom/router.ts`): each route
+  a native screen of react-native-screens' stack, `sheets:` as the platform's form sheet,
+  `tabs:` as Bloom's swipe pager under Bloom's `BottomBar`, Android's back (button and
+  predictive gesture) popping the route in front, and the manifest's schemes opening the route
+  their path names (`demo://post/2`). No expo-router and no file routes: the route table is
+  written into the entry from the app's `Routable` enum. The web and `--with-expo` keep
+  expo-router's file routes.
+- **Expo packages.** The few Expo imports Bloom's own components still make (`expo-blur`,
+  `expo-font`, `expo`'s lens check) are answered by small shims until their Bloom modules
+  land. Any other Expo package does not resolve: an optional `require` falls back, and an
+  import fails the build.
+
+### An existing Expo app (hybrid mode)
+
+An Expo app adopts the toolchain without a rewrite: `bloom init --adopt`, in the app's
+directory with its packages installed, writes `Package.bloom` from its `package.json` and app
+config (evaluated once by Expo's CLI):
+
+```swift
+let package = Package(
+  name: "Mention",
+  app: App(id: "org.mention.app", version: "2.2.0", build: 2002000, schemes: ["mention"],
+           icon: "assets/images/mention-icon.png", splash: "#0B0B0F", permissions: [.camera, .microphone],
+           reactNativeFromSource: true),
+  adopt: Expo(entry: "expo-router/entry", overrides: "Native"),
+  stopgaps: [
+    .expo("expo-image", until: "BloomUI.Image"),
+    .expo("expo-router", until: "the Bloom router"),
+    // …
+  ],
+  targets: []
+)
+```
+
+- **The app's JS stays where it is**, installed by its own package manager, and bundles over its
+  own `metro.config.js` (with its tsconfig path aliases, which Expo's CLI used to resolve).
+- **Stopgaps.** Each `.expo(…)` line is an Expo package with no Bloom module yet. `bloom build
+  android` links them through Expo Modules autolinking, limited to them and the Expo modules
+  they depend on, with Expo's lifecycle wrappers in the generated application and activity.
+  Every other Expo module is left out, and an import of one fails the bundle naming the line to
+  add, so the Expo surface that remains is the list. When a Bloom module replaces a package,
+  its line goes. `init` leaves out the packages a Bloom build already replaces (`expo-video`,
+  `expo-splash-screen`, `expo-dev-client`, `expo-build-properties`).
+- **Overrides.** What the app config's plugins write into the native project is kept in
+  `Native/android/`, a layer over the generated project: its `AndroidManifest.xml` merges over
+  the app's (as the build type's manifest), and its `res/`, `gradle.properties`,
+  `proguard-rules.pro` and `app.gradle` are added. `init` writes it from Expo's introspection
+  and reports what it left out (attributes naming resources a plugin generates). A
+  `google-services.json` there (a symlink to the app config's `googleServicesFile` will do) is
+  the app's Firebase config: the build applies Google's services plugin, as Expo's does.
+- **Store releases.** `bloom build android --store` writes the signed app bundle and one APK per
+  ABI. With `BLOOM_ANDROID_KEYSTORE` and `BLOOM_ANDROID_CERT_SHA256` it signs with your key and
+  fails unless every artifact carries that certificate; OxyHQ/oxy's `android-release.yml` runs
+  it for `builder: bloom`.
+- **OTA updates.** While `expo-updates` is a stopgap, give the Bloom build its own runtime
+  version (Mention's is `<version>-bloom`, in its overrides' `expo_runtime_version`): its native
+  layer is not the Expo build's, so neither build may take the other's updates.
+- **`reactNativeFromSource: true`** builds React Native's Android libraries from the installed
+  `react-native`, its patches included.
 
 ## Native modules
 
@@ -272,7 +332,7 @@ target is an error (B0823).
 | B0804 | a name `private` to another file |
 | B0805 | a dependency cycle |
 | B0806 | a string-path import (or an `extern module`) in an app module |
-| B0807 | one name declared twice in a module, or offered by two imports |
+| B0807 | one name declared twice in a module (a `private` one is its file's own), or offered by two imports |
 | B0810, B0811, B0812 | a manifest that does not evaluate: syntax, an unknown or mistyped argument, a missing one |
 | B0813, B0814, B0815, B0816 | a manifest name, version, unknown package or unknown target |
 | B0820, B0821 | an extern function with a body; an async extern function not declared `throws` |

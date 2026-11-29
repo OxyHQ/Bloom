@@ -1,0 +1,100 @@
+import { KeyedMap as $KeyedMap, KeyedSet as $KeyedSet } from "@oxy.so/bloom-language";
+function $mapCopy<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {
+  return new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);
+}
+function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {
+  const value = map.get(key);
+  map.delete(key);
+  return value;
+}
+function $mapUpdate<K, V>(map: Map<K, V>, value: V, key: K): V | undefined {
+  const old = map.get(key);
+  map.set(key, value);
+  return old;
+}
+function $setInserting<T>(set: ReadonlySet<T>, value: T): ReadonlySet<T> {
+  const copy = new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);
+  copy.add(value);
+  return copy;
+}
+
+export interface Point {
+  readonly x: number;
+  readonly y: number;
+}
+
+export type Tab = "home" | "search";
+
+export type Shape = { readonly kind: "dot" } | { readonly kind: "box"; readonly _0: number };
+
+export function counts(words: readonly number[]): ReadonlyMap<number, number> {
+let table: Map<number, number> = new Map<number, number>();
+for (const w of words) {
+table.set(w, (table.get(w) ?? 0) + 1);
+}
+return table;
+}
+
+export function grid(): ReadonlyMap<Point, string> {
+let cells: Map<Point, string> = new $KeyedMap<Point, string>([[{ x: 0, y: 0 }, "origin"]]);
+const $t0 = { x: 1, y: 2 };
+cells.set($t0, "a");
+const removed = $mapRemove(cells, { x: 0, y: 0 });
+const old = $mapUpdate(cells, "b", { x: 1, y: 2 });
+return (((removed ?? "") === "origin") && (old === "a")) ? $mapCopy(cells) : (new $KeyedMap<Point, string>());
+}
+
+export function tabs(): ReadonlyMap<Tab, number> {
+return new Map<Tab, number>([["home", 1], ["search", 2]]);
+}
+
+export function shapes(): number {
+const sizes: ReadonlyMap<Shape, number> = new $KeyedMap<Shape, number>([[{ kind: "dot" as const }, 1], [{ kind: "box" as const, _0: 2 }, 4]]);
+let total = 0;
+for (const [shape, size] of sizes) {
+const $t1 = { kind: "dot" as const } as Shape;
+total = total + (size + ((shape === $t1 || (shape.kind === "dot" && $t1.kind === "dot" ? true : shape.kind === "box" && $t1.kind === "box" ? shape._0 === $t1._0 : false)) ? 0 : 1));
+}
+return ((total + sizes.size) + [...sizes.keys()].length) + (sizes.get({ kind: "box" as const, _0: 2 }) ?? 0);
+}
+
+export function same(a: ReadonlyMap<Point, number>, b: ReadonlyMap<Point, number>): boolean {
+return a.size === b.size && [...a].every(([$k0, $x0]) => b.has($k0) && $x0 === b.get($k0)!);
+}
+
+export function points(ps: readonly Point[]): ReadonlySet<Point> {
+return $setInserting(new $KeyedSet<Point>(ps), { x: 9, y: 9 });
+}
+
+export function shared(given: ReadonlyMap<number, number>): readonly [ReadonlyMap<number, number>, ReadonlyMap<number, number>] {
+let mine: Map<number, number> = $mapCopy(given);
+const before = $mapCopy(mine);
+const $t2 = 0.5;
+mine.set($t2, 1);
+mine.clear();
+return [before, $mapCopy(mine)] as const;
+}
+
+export class Palette {
+  cache: Map<number, number> = new $KeyedMap<number, number>();
+}
+
+export function Palette$$init(): Palette {
+const self: Palette = new Palette();
+return self;
+}
+
+export function Palette$tone(self: Palette, t: number): number {
+const $t3 = self.cache.get(t);
+if ($t3 != null) {
+return $t3;
+}
+const value = Math.trunc(t * 2.0);
+self.cache.set(t, value);
+return value;
+}
+
+export function lookup<K>(table: ReadonlyMap<K, string>, key: K, $w_K_Equatable: (a: K, b: K) => boolean): string {
+return table.get(key) ?? "";
+}
+

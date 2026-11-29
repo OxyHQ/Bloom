@@ -1,0 +1,7 @@
+// A throwing `async let` read under a covering `await` still needs `try` (B0223).
+async func one() -> Int { 1 }
+async func two() throws -> Int { 2 }
+public async func untried() throws -> Int {
+  async let b = two()
+  return await b + 1
+}

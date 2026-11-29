@@ -70,11 +70,11 @@ it('resolves TextField and TextFieldInput size through wrappers, overrides and w
     draw();
     assertAll('36px');
     draw({ outerSize: 'xs' });
-    assertAll('28px');
+    assertAll('24px');
     draw({ outerSize: 'xs', fieldSize: 'lg', inputSize: 'md' });
     expect(height('field-input')).toBe('44px');
     expect(height('standalone-input')).toBe('36px');
-    expect(height('portalled-input')).toBe('28px');
+    expect(height('portalled-input')).toBe('24px');
     draw({ outerSize: 'lg' });
     assertAll('44px');
     draw({ nested: true });

@@ -1,0 +1,73 @@
+import { Observable } from "@oxy.so/bloom-language";
+
+class Report {
+  rows!: readonly number[];
+  computed: number = 0;
+  lazy$total: number | undefined = undefined;
+  lazy$label: string | undefined = undefined;
+}
+
+function Report$set$total(self: Report, newValue: number): void {
+self.lazy$total = newValue;
+}
+
+function Report$total(self: Report): number {
+if (self.lazy$total != null) {
+return self.lazy$total;
+}
+const lazy$value: number = (() => {
+self.computed = self.computed + (1);
+return self.rows.reduce(($0: number, $1: number) => $0 + $1, 0);
+})();
+self.lazy$total = lazy$value;
+return lazy$value;
+}
+
+function Report$set$label(self: Report, newValue: string): void {
+self.lazy$label = newValue;
+}
+
+function Report$label(self: Report): string {
+if (self.lazy$label != null) {
+return self.lazy$label;
+}
+const lazy$value: string = `rows: ${self.rows.length}`;
+self.lazy$label = lazy$value;
+return lazy$value;
+}
+
+function Report$$init(rows: readonly number[]): Report {
+const self: Report = new Report();
+self.rows = rows;
+return self;
+}
+
+export function run(): readonly [number, number, number, string] {
+const r = Report$$init([1, 2, 3]);
+const a = Report$total(r);
+const b = Report$total(r);
+return [a, b, r.computed, Report$label(r)] as const;
+}
+
+class Feed extends Observable {
+  items: readonly string[] = [];
+  lazy$summary: string | undefined = undefined;
+}
+
+function Feed$set$summary(self: Feed, newValue: string): void {
+self.lazy$summary = newValue;
+}
+
+function Feed$summary(self: Feed): string {
+if (self.lazy$summary != null) {
+return self.lazy$summary;
+}
+const lazy$value: string = `${self.items.length} items`;
+self.lazy$summary = lazy$value;
+return lazy$value;
+}
+
+export function peek(): string {
+return Feed$summary(new Feed());
+}
+

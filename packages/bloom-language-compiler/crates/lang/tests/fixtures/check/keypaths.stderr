@@ -4,13 +4,14 @@ error[B0204]: a key path is into a struct, not `Int`
 23 | fn notAStruct(key: KeyPath<Int, Bool>) -> Int {
    |                            ^^^ not a struct
    |
+help: start the key path at a struct: `\Post.title`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
-error[B0201]: expected `KeyPath<Prefs, Bool>`, found `KeyPath<Prefs, String>`
+error[B0201]: expected `KeyPath<Prefs, Bool>`, found `WritableKeyPath<Prefs, String>`
   --> check/keypaths.bloom:11:15
    |
 11 |   isOn(prefs, \.name)
-   |               ^^^^^^ this is `KeyPath<Prefs, String>`
+   |               ^^^^^^ this is `WritableKeyPath<Prefs, String>`
    |
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
@@ -20,7 +21,7 @@ error[B0205]: `Prefs` has no field `lieks`
 15 |   isOn(prefs, \.lieks)
    |                 ^^^^^ no such field
    |
-help: its fields are `likes`, `name`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0212]: which struct is this key path into?

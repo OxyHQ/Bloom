@@ -131,7 +131,10 @@ impl Gen {
 
     pub(crate) fn named_type(&mut self, name: &str, args: Vec<TypeExpr>) -> TypeExpr {
         self.names.insert(name.to_string());
-        TypeExpr { kind: TypeKind::Named { name: self.ident(name), args }, span: self.fresh() }
+        TypeExpr {
+            kind: TypeKind::Named { name: self.ident(name), args, split: Vec::new() },
+            span: self.fresh(),
+        }
     }
 
     fn param(&mut self, name: &str, ty: TypeExpr) -> Param {
@@ -141,6 +144,7 @@ impl Gen {
             rest: false,
             spread: false,
             whole: None,
+            inout: false,
             ty,
             default: None,
             span: self.fresh(),
@@ -156,7 +160,7 @@ impl Gen {
     /// The function that decodes a `ty` (`(JSONValue, String) throws -> T`).
     fn decoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => self.member(&name.name, "decode"),
+            TypeKind::Named { name, args, .. } if args.is_empty() => self.member(&name.name, "decode"),
             TypeKind::List(e) => {
                 let inner = self.decoder(e)?;
                 let f = self.member("Array", "decoder");
@@ -180,7 +184,7 @@ impl Gen {
     fn decode(&mut self, ty: &TypeExpr, value: Expr, at: &str) -> Result<Expr, String> {
         let at = self.str(at);
         let call = match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => {
                 let f = self.member(&name.name, "decode");
                 self.call(f, vec![(None, value), (None, at)])
             }
@@ -203,7 +207,7 @@ impl Gen {
     /// The function that encodes a `ty` (`(T) -> JSONValue`).
     fn encoder(&mut self, ty: &TypeExpr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => self.member(&name.name, "encode"),
+            TypeKind::Named { name, args, .. } if args.is_empty() => self.member(&name.name, "encode"),
             TypeKind::List(e) | TypeKind::Optional(e) => {
                 let owner = if matches!(ty.kind, TypeKind::List(_)) { "Array" } else { "Optional" };
                 let inner = self.encoder(e)?;
@@ -222,7 +226,7 @@ impl Gen {
     /// `value` (a `ty`) as a `JSONValue`.
     fn encode(&mut self, ty: &TypeExpr, value: Expr) -> Result<Expr, String> {
         Ok(match &ty.kind {
-            TypeKind::Named { name, args } if args.is_empty() => {
+            TypeKind::Named { name, args, .. } if args.is_empty() => {
                 let f = self.member(&name.name, "encode");
                 self.call(f, vec![(None, value)])
             }
@@ -264,6 +268,7 @@ impl Gen {
                 name: Ident { name, span },
                 generics: Vec::new(),
                 constraints: Vec::new(),
+                same_types: Vec::new(),
                 params,
                 throws: throws.then_some(Throws { span, ty: None }),
                 ret: Some(ret),
@@ -276,21 +281,22 @@ impl Gen {
 }
 
 fn is_string(ty: &TypeExpr) -> bool {
-    matches!(&ty.kind, TypeKind::Named { name, args } if name.name == "String" && args.is_empty())
+    matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
 
 /// A type as an error message writes it.
 fn written(ty: &TypeExpr) -> String {
     match &ty.kind {
-        TypeKind::Named { name, args } if args.is_empty() => name.name.clone(),
+        TypeKind::Named { name, args, .. } if args.is_empty() => name.name.clone(),
         TypeKind::Named { name, .. } => format!("{}<…>", name.name),
         TypeKind::List(e) => format!("[{}]", written(e)),
         TypeKind::Optional(e) => format!("{}?", written(e)),
         TypeKind::Map(k, v) => format!("[{}: {}]", written(k), written(v)),
-        TypeKind::Tuple(_) => "a tuple".into(),
+        TypeKind::Tuple(_, _) => "a tuple".into(),
         TypeKind::Fn { .. } => "a function".into(),
         TypeKind::Record(_) => "a record".into(),
         TypeKind::Strings(_) => "a string union".into(),
+        TypeKind::Composition(_) => "a protocol composition".into(),
         TypeKind::Error => "?".into(),
     }
 }
@@ -360,7 +366,14 @@ fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<Diagn
                 return Vec::new();
             }
             let mut g = Gen { span: s.name.span, names: BTreeSet::new() };
-            match derive_struct(&mut g, s, surface, item.visibility, dec, enc) {
+            let transparent =
+                item.modifiers.attrs.iter().any(|a| a.name.name == "Transparent") && s.fields.len() == 1;
+            let derived = if transparent {
+                derive_transparent(&mut g, s, item.visibility, dec, enc)
+            } else {
+                derive_struct(&mut g, s, surface, item.visibility, dec, enc)
+            };
+            match derived {
                 Ok(items) => {
                     names.extend(g.names);
                     items
@@ -471,6 +484,46 @@ fn derive_struct(
     Ok(items)
 }
 
+/// A `@Transparent` struct's codec is its field's: `UserID(raw: "u1")` is the JSON `"u1"`, as a
+/// Swift `RawRepresentable` with a single value container.
+fn derive_transparent(
+    g: &mut Gen,
+    s: &StructDecl,
+    visibility: Visibility,
+    dec: bool,
+    enc: bool,
+) -> Result<Vec<Item>, String> {
+    let ty = s.name.name.clone();
+    let field = &s.fields[0];
+    let self_ty = g.named_type(&ty, Vec::new());
+    let json = g.named_type("JSONValue", Vec::new());
+    let string = g.named_type("String", Vec::new());
+    let mut items = Vec::new();
+    if dec {
+        let value = g.local("value");
+        let decoded = g.decode(&field.ty, value, &ty)?;
+        let ctor = g.name(&ty);
+        let value = g.call(ctor, vec![(Some(field.name.name.as_str()), decoded)]);
+        let params = vec![g.param("value", json.clone()), g.param("at", string)];
+        let name = crate::extensions::mangle(&ty, "decode", true);
+        items.push(g.func(name, params, true, self_ty.clone(), value, visibility));
+    }
+    if enc {
+        let read = {
+            let base = g.local("value");
+            g.expr(ExprKind::Field(Box::new(base), g.ident(&field.name.name)))
+        };
+        let value = g.encode(&field.ty, read)?;
+        let params = vec![g.param("value", self_ty)];
+        let name = crate::extensions::mangle(&ty, "encode", true);
+        items.push(g.func(name, params, false, json, value, visibility));
+    }
+    if dec && enc {
+        items.push(codec(g, &ty, visibility));
+    }
+    Ok(items)
+}
+
 fn derive_enum(g: &mut Gen, e: &EnumDecl, visibility: Visibility, dec: bool, enc: bool) -> Vec<Item> {
     let ty = e.name.name.clone();
     let self_ty = g.named_type(&ty, Vec::new());
@@ -536,6 +589,7 @@ fn codec(g: &mut Gen, ty: &str, visibility: Visibility) -> Item {
         visibility,
         modifiers: Modifiers::default(),
         kind: ItemKind::Const(ConstDecl {
+            mutable: false,
             name: Ident { name: crate::extensions::mangle(ty, "self", true), span },
             ty: Some(codec_ty),
             value,

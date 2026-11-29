@@ -1,0 +1,36 @@
+
+export interface Counter {
+  readonly n: number;
+}
+
+export function Counter$bump(self: Counter, k: number): Counter {
+self = { ...self, n: self.n + (k) };
+return self;
+}
+
+export function Counter$take(self: Counter): [number, Counter] {
+const was = self.n;
+self = { ...self, n: 0 };
+return [was, self];
+}
+
+export interface Pair {
+  readonly left: Counter;
+  readonly right: Counter;
+}
+
+export function m(): number {
+let c: Counter = { n: 0 };
+const $t0 = Counter$bump(c, 2);
+c = $t0;
+const $t1 = Counter$bump(c, 3);
+c = $t1;
+const $t2 = Counter$take(c);
+c = $t2[1];
+const taken = $t2[0];
+let p: Pair = { left: { n: 0 }, right: { n: 0 } };
+const $t3 = Counter$bump(p.left, 7);
+p = { ...p, left: $t3 };
+return ((taken * 100) + (c.n * 10)) + p.left.n;
+}
+

@@ -18,14 +18,22 @@ pub enum Ty {
     Never,
     /// JavaScript's `Error`, the error of a rejected TS promise.
     JsError,
+    /// The standard library's `Date` (Swift's): a JS `Date`, which it is at runtime and in TS, in
+    /// both directions, as Swift's `Date` bridges to `NSDate`.
+    Date,
     List(Box<Ty>),
-    /// `[String: V]`.
+    /// `[String: V]`: a JS object (a `Record`).
     Map(Box<Ty>),
+    /// `[K: V]` with a key other than `String` (Swift's `Dictionary<K: Hashable, V>`): a JS `Map`
+    /// (`Int`, `Bool` and fieldless-enum keys), or the runtime's `KeyedMap` (a `Map` keyed by a
+    /// structural hash: `Double`, struct, payload-enum and generic keys).
+    Dict(Box<Ty>, Box<Ty>),
     /// `Map<K, V>`: a JS `Map`, keyed by any value.
     JsMap(Box<Ty>, Box<Ty>),
     /// `Set<T>`: a JS `Set`.
     Set(Box<Ty>),
-    Tuple(Vec<Ty>),
+    /// `(Int, String)`, or with labels (Swift's `(key: K, value: V)`): `t.key` is `t.0`.
+    Tuple(Vec<Ty>, Labels),
     Option(Box<Ty>),
     Result(Box<Ty>, Box<Ty>),
     /// A struct, enum or class, with its type arguments.
@@ -43,7 +51,9 @@ pub enum Ty {
     View(Option<&'static str>),
     Binding(Box<Ty>),
     /// `KeyPath<S, V>`: a field of the struct `S` whose type is `V` (at runtime, its name).
-    KeyPath(Box<Ty>, Box<Ty>),
+    /// `WritableKeyPath<S, V>` when the third is `true` (a stored `var`): Swift's subtype, which
+    /// fits where a `KeyPath` is expected and also writes, `x[keyPath: k] = v`.
+    KeyPath(Box<Ty>, Box<Ty>, bool),
     /// A closed set of strings: a token set of the spec, or a TS literal union.
     Strings(Rc<StrSet>),
     /// A TS value Bloom could not type: its TS type's text.
@@ -56,6 +66,47 @@ pub enum Ty {
     Unknown,
 }
 
+/// A tuple's element labels (`(key: K, value: V)`), each element's or none. They name the elements
+/// and no more: a labelled tuple and an unlabelled one of the same types are the same type, so they
+/// convert both ways (Swift's), and equality ignores them.
+#[derive(Debug, Clone, Default)]
+pub struct Labels(pub Option<Rc<[Rc<str>]>>);
+
+impl PartialEq for Labels {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Labels {
+    pub const NONE: Labels = Labels(None);
+
+    pub fn of(names: &[&str]) -> Labels {
+        Labels(Some(names.iter().map(|n| Rc::from(*n)).collect()))
+    }
+
+    /// The element `name` labels.
+    pub fn index(&self, name: &str) -> Option<usize> {
+        self.0.as_ref()?.iter().position(|l| &**l == name)
+    }
+
+    pub fn is_some(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
+impl Ty {
+    /// An unlabelled tuple.
+    pub fn tuple(items: Vec<Ty>) -> Ty {
+        Ty::Tuple(items, Labels::NONE)
+    }
+
+    /// A dictionary's element (Swift's `(key: Key, value: Value)`).
+    pub fn entry(key: Ty, value: Ty) -> Ty {
+        Ty::Tuple(vec![key, value], Labels::of(&["key", "value"]))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnTy {
     pub params: Vec<ParamTy>,
@@ -65,6 +116,10 @@ pub struct FnTy {
     pub generics: u32,
     /// A TS function: named arguments form one options object, passed last.
     pub ts: bool,
+    /// A `@jsOptions` Bloom function: called with labels in Bloom, and in TS with one object of
+    /// them (`f({ tab, isWeb })`), a defaulted parameter an optional field. Natively it is a
+    /// function of labelled parameters.
+    pub options: bool,
     /// `throws` (2.0): a call of it is written `try`.
     pub throws: bool,
     /// Its constrained type parameters that take a witness (2.0): each one's type
@@ -75,6 +130,9 @@ pub struct FnTy {
     /// or a TS interface): each one's type (`Ty::Param`, then what a call instantiates it with)
     /// and the shape it has. Structural, so a call passes nothing for them.
     pub shapes: Vec<(Ty, Ty)>,
+    /// A TS function whose result is typed `T | null` (no `undefined`): a Bloom closure or
+    /// function given for it returns `none` as `null`.
+    pub ret_null: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -89,6 +147,10 @@ pub struct ParamTy {
     pub optional: bool,
     /// A TS rest parameter (`...args: T[]`): takes any number of `T`.
     pub rest: bool,
+    /// Swift's `inout`: the argument is a place (`&x`), written back when the call returns.
+    pub inout: bool,
+    /// A TS parameter typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
+    pub null: bool,
 }
 
 #[derive(Debug, PartialEq)]
@@ -130,6 +192,12 @@ pub struct FieldDef {
     pub name: String,
     pub ty: Ty,
     pub default: FieldDefault,
+    /// A `var` (Swift's stored `var`): written in a `var` copy, and named by a
+    /// `WritableKeyPath`. A struct's `let` is set once, when the struct is made (Kotlin's `val`).
+    /// A TS object type's and a record's fields are `var`s.
+    pub mutable: bool,
+    /// A TS field typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
+    pub null: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -137,6 +205,16 @@ pub struct VariantDef {
     pub name: String,
     /// Named payloads keep their names in the representation; positional ones are `_0`, `_1`.
     pub payload: Vec<(Option<String>, Ty)>,
+    /// An `enum Tab: String`'s (or `: Int`'s) raw value (Swift's): written, or the case's name
+    /// (`String`), or the one before it plus one (`Int`, from 0). In TS the case is its raw value.
+    pub raw: Option<RawValue>,
+}
+
+/// A raw-value enum's case's value (`VariantDef::raw`).
+#[derive(Debug, Clone, PartialEq)]
+pub enum RawValue {
+    Str(String),
+    Int(i64),
 }
 
 impl VariantDef {
@@ -161,6 +239,19 @@ pub struct RequirementDef {
     pub name: String,
     pub ty: Ty,
     pub method: bool,
+    /// `associatedtype Item` (Swift's): a type each conformer gives (`ty`, its default, or
+    /// `Unknown`). In the other requirements it is `Ty::Param(assoc_param(k), name)`.
+    pub assoc: bool,
+}
+
+/// The type parameter the protocol's `k`th associated type is in its requirements: past `Self`.
+pub fn assoc_param(k: usize) -> u32 {
+    u32::MAX - 1 - k as u32
+}
+
+/// Which associated type a protocol's type parameter is (`assoc_param`'s inverse).
+pub fn assoc_index(param: u32) -> Option<usize> {
+    (u32::MAX - 64..u32::MAX).contains(&param).then(|| (u32::MAX - 1 - param) as usize)
 }
 
 /// What a class adds to its fields (2.0).
@@ -182,6 +273,25 @@ pub struct Def {
     pub origin: Origin,
     /// A class (a reference type): its fields are written in place.
     pub class: Option<ClassDef>,
+    /// A TS discriminated union (`{ kind: "a"; … } | { kind: "b"; … }`): its tag field and each
+    /// member's type by its tag. The def's own field is the tag, a union of the members' tags;
+    /// a `match` on it narrows the value to the member each arm names.
+    pub tagged: Option<std::rc::Rc<Tagged>>,
+    /// A struct whose own body declares an `init` (Swift's rule): it has no memberwise init, so
+    /// `P(x: 1)` is that `init`'s, or an error. An `init` in an extension keeps the memberwise one.
+    pub own_init: bool,
+    /// Declared `Hashable` (its own body, or an extension): a dictionary's key or a set's
+    /// element, hashed structurally as its `==` compares.
+    pub hashable: bool,
+    /// A Bloom enum with payloads, in TS a discriminated union: the tag field (`@jsTag("type")`;
+    /// `None` is `kind`). Natively it is a plain enum and this is unused.
+    pub js_tag: Option<std::rc::Rc<str>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tagged {
+    pub tag: String,
+    pub members: Vec<(String, Ty)>,
 }
 
 impl Def {
@@ -212,6 +322,13 @@ impl Def {
     }
 }
 
+/// A TS type built from a `Foreign`'s text (`ReturnType<T>`, `T["k"]`, `T[number]`). An
+/// untyped `Foreign` (no text, TS's `unknown`) stays untyped: `ReturnType<>` and `["k"]` are no
+/// TS types (Babel: "Type argument list cannot be empty").
+pub fn foreign_of(text: &str, f: impl FnOnce(&str) -> String) -> Ty {
+    if text.is_empty() { Ty::Foreign("".into()) } else { Ty::Foreign(f(text).into()) }
+}
+
 /// Replaces `Ty::Param(i)` with `args[i]`.
 pub fn substitute(ty: &Ty, args: &[Ty]) -> Ty {
     if args.is_empty() {
@@ -237,6 +354,10 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
             let k = go(k);
             Ty::JsMap(k, go(v))
         }
+        Ty::Dict(k, v) => {
+            let k = go(k);
+            Ty::Dict(k, go(v))
+        }
         Ty::Option(t) => Ty::Option(go(t)),
         Ty::Partial(t) => Ty::Partial(go(t)),
         Ty::Async(t) => Ty::Async(go(t)),
@@ -246,11 +367,11 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
             let a = go(a);
             Ty::Result(a, go(b))
         }
-        Ty::KeyPath(a, b) => {
+        Ty::KeyPath(a, b, writable) => {
             let a = go(a);
-            Ty::KeyPath(a, go(b))
+            Ty::KeyPath(a, go(b), *writable)
         }
-        Ty::Tuple(items) => Ty::Tuple(items.iter().map(|t| map_ty(t, f)).collect()),
+        Ty::Tuple(items, labels) => Ty::Tuple(items.iter().map(|t| map_ty(t, f)).collect(), labels.clone()),
         Ty::Adt(def, args) => Ty::Adt(*def, args.iter().map(|t| map_ty(t, f)).collect()),
         Ty::Fn(fn_ty) => Ty::Fn(Rc::new(FnTy {
             params: fn_ty
@@ -263,15 +384,19 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
                     ty: map_ty(&p.ty, f),
                     optional: p.optional,
                     rest: p.rest,
+                    inout: p.inout,
+                    null: p.null,
                 })
                 .collect(),
             ret: map_ty(&fn_ty.ret, f),
             is_async: fn_ty.is_async,
             generics: fn_ty.generics,
             ts: fn_ty.ts,
+            options: fn_ty.options,
             throws: fn_ty.throws,
             bounds: fn_ty.bounds.iter().map(|(t, p)| (map_ty(t, f), p.clone())).collect(),
             shapes: fn_ty.shapes.iter().map(|(t, s)| (map_ty(t, f), map_ty(s, f))).collect(),
+            ret_null: fn_ty.ret_null,
         })),
         other => other.clone(),
     }
@@ -307,12 +432,24 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
         Ty::Unit => f.write_str("Unit"),
         Ty::Never => f.write_str("Never"),
         Ty::JsError => f.write_str("Error"),
+        Ty::Date => f.write_str("Date"),
         Ty::List(t) => write!(f, "[{}]", Display { ty: t, defs }),
         Ty::Map(t) => write!(f, "[String: {}]", Display { ty: t, defs }),
+        Ty::Dict(k, v) => write!(f, "[{}: {}]", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::JsMap(k, v) => write!(f, "Map<{}, {}>", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::Set(t) => write!(f, "Set<{}>", Display { ty: t, defs }),
-        Ty::Tuple(items) if items.is_empty() => f.write_str("Unit"),
-        Ty::Tuple(items) => {
+        Ty::Tuple(items, _) if items.is_empty() => f.write_str("Unit"),
+        Ty::Tuple(items, Labels(Some(labels))) => {
+            f.write_str("(")?;
+            for (i, (item, label)) in items.iter().zip(labels.iter()).enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                write!(f, "{label}: {}", Display { ty: item, defs })?;
+            }
+            f.write_str(")")
+        }
+        Ty::Tuple(items, _) => {
             f.write_str("(")?;
             list(f, items)?;
             f.write_str(")")
@@ -341,15 +478,29 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
                 f.write_str("async ")?;
             }
             f.write_str("(")?;
-            let params: Vec<Ty> = fn_ty.params.iter().map(|p| p.ty.clone()).collect();
-            list(f, &params)?;
-            write!(f, ") -> {}", Display { ty: &fn_ty.ret, defs })
+            for (i, p) in fn_ty.params.iter().enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                if p.inout {
+                    f.write_str("inout ")?;
+                }
+                write_ty(f, &p.ty, defs)?;
+            }
+            let throws = if fn_ty.throws { " throws" } else { "" };
+            write!(f, "){throws} -> {}", Display { ty: &fn_ty.ret, defs })
         }
         Ty::Async(t) => write!(f, "async {}", Display { ty: t, defs }),
         Ty::Promise(t) => write!(f, "Promise<{}>", Display { ty: t, defs }),
         Ty::View(_) => f.write_str("View"),
         Ty::Binding(t) => write!(f, "Binding<{}>", Display { ty: t, defs }),
-        Ty::KeyPath(a, b) => write!(f, "KeyPath<{}, {}>", Display { ty: a, defs }, Display { ty: b, defs }),
+        Ty::KeyPath(a, b, writable) => write!(
+            f,
+            "{}KeyPath<{}, {}>",
+            if *writable { "Writable" } else { "" },
+            Display { ty: a, defs },
+            Display { ty: b, defs }
+        ),
         Ty::Strings(set) if set.token => f.write_str(&token_type_name(&set.name)),
         Ty::Strings(set) => f.write_str(&set.name),
         Ty::Foreign(text) if text.is_empty() => f.write_str("Foreign"),

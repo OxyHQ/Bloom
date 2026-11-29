@@ -18,7 +18,7 @@ use oxc_parser::Parser;
 use oxc_span::SourceType;
 
 use crate::Options;
-use crate::types::{Def, DefKind, FieldDef, FieldDefault, FnTy, Origin, ParamTy, StrSet, Ty};
+use crate::types::{Def, DefKind, FieldDef, FieldDefault, FnTy, Origin, ParamTy, StrSet, Tagged, Ty};
 
 mod infer;
 
@@ -53,6 +53,11 @@ pub enum TsType {
     Query(String),
     /// `ReturnType<F>`: what the function type `F` returns.
     Returns(Box<TsType>),
+    /// `X["k"]`: the member `k` of the object type `X`, as TS's indexed access reads it.
+    Index(Box<TsType>, String),
+    /// `X[number]`: the element type of the array (or `as const` tuple) type `X`
+    /// (`(typeof MEMBERSHIP_BENEFITS)[number]`).
+    Element(Box<TsType>),
     /// Anything else: foreign.
     Other,
 }
@@ -67,6 +72,9 @@ pub struct TsMember {
 #[derive(Debug, Clone)]
 pub struct TsFn {
     pub type_params: Vec<String>,
+    /// Each type parameter's constraint, when it has one other than a view's
+    /// (`<Style extends DefaultStyle>`): the soft context of a literal given for it.
+    pub bounded: Vec<bool>,
     pub params: Vec<TsParam>,
     pub ret: Option<TsType>,
     /// What an unannotated function returns, read from its body (`infer`): mapped where `ret`
@@ -102,6 +110,9 @@ pub enum TsDecl {
     Class {
         extends: bool,
         props: Option<TsType>,
+        /// `class PollContractError extends Error {}`: an error class, a value and a type
+        /// (`err is PollContractError` is `instanceof`), never a component.
+        error: bool,
     },
     /// `const X = memo(Inner)`: the component `Inner` is (its props).
     Memo(String),
@@ -231,6 +242,79 @@ fn cached<T: Clone>(
     Some(value)
 }
 
+/// The name a `Foreign<"…">` type's text is declared by in its virtual file (`foreign_literal`).
+pub const FOREIGN_LITERAL: &str = "$Foreign";
+
+/// A `Foreign<"…">` type's text as the TS type it is, when it is a discriminated union (`{ kind:
+/// 'a'; … } | { kind: 'b'; … }`, over primitives, literals, arrays, tuples and the types the
+/// declaring file imports, `names`): read as a file in the declaring file's directory `dir` that
+/// imports as it does (`imports`, TS's lines) and declares it, `export type $Foreign = …`, it
+/// maps as the same union in a `.ts` file does, so a `switch` on its tag narrows it. A name it
+/// imports from a `.bloom` module is that Bloom type. Anything else stays foreign (TS's to check).
+pub fn foreign_literal(
+    text: &str,
+    imports: &[String],
+    names: &rustc_hash::FxHashSet<String>,
+    dir: &Path,
+) -> Option<Rc<TsFile>> {
+    fn closed(ty: &TsType, names: &rustc_hash::FxHashSet<String>) -> bool {
+        match ty {
+            TsType::Ref(name, args) => names.contains(name) && args.iter().all(|a| closed(a, names)),
+            TsType::Query(_) | TsType::Returns(_) | TsType::Index(..) | TsType::Element(_) => false,
+            TsType::Fn(_) | TsType::Intersection(_) | TsType::Other => false,
+            TsType::Array(t) => closed(t, names),
+            TsType::Tuple(ts) | TsType::Union(ts) => ts.iter().all(|t| closed(t, names)),
+            TsType::Object(members) => members.iter().all(|m| closed(&m.ty, names)),
+            _ => true,
+        }
+    }
+    // Only the imports it names: one it does not is no dependency of it.
+    let used: Vec<&String> = imports
+        .iter()
+        .filter(|line| names.iter().any(|n| text.contains(n.as_str()) && line.contains(n.as_str())))
+        .collect();
+    let mut source = String::new();
+    for line in &used {
+        source.push_str(line);
+        source.push('\n');
+    }
+    source.push_str(&format!("export type {FOREIGN_LITERAL} = {text};"));
+    // A path of its own per text (and the imports it is read with): a mapped type is cached by
+    // its file and name. Beside the declaring file, so its relative imports resolve as there.
+    let hash = {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = rustc_hash::FxHasher::default();
+        source.hash(&mut hasher);
+        hasher.finish()
+    };
+    let path = if used.is_empty() {
+        PathBuf::from(format!("foreign-{hash:016x}.ts"))
+    } else {
+        dir.join(format!("foreign-{hash:016x}.ts"))
+    };
+    let file = summarise(&path, &source);
+    let Some(TsDecl::Alias { params, ty }) = file.decls.get(FOREIGN_LITERAL) else { return None };
+    // Two or more object types, each with one string-literal field of the same name: the tag.
+    let tagged = match ty {
+        TsType::Union(members) if members.len() >= 2 => {
+            let tags = |m: &TsType| -> Vec<String> {
+                match m {
+                    TsType::Object(fields) => fields
+                        .iter()
+                        .filter(|f| !f.optional && matches!(f.ty, TsType::StrLit(_)))
+                        .map(|f| f.name.clone())
+                        .collect(),
+                    _ => Vec::new(),
+                }
+            };
+            let first = tags(&members[0]);
+            first.iter().any(|tag| members.iter().all(|m| tags(m).contains(tag)))
+        }
+        _ => false,
+    };
+    (params.is_empty() && tagged && closed(ty, names)).then(|| Rc::new(file))
+}
+
 /// Reads and summarises a TS file (cached while it is unchanged on disk); a
 /// `.bloom` module is not one (see [`bloom_export`]).
 pub fn read(path: &Path) -> Option<Rc<TsFile>> {
@@ -253,9 +337,13 @@ fn summarise(path: &Path, text: &str) -> TsFile {
     };
     let parsed = Parser::new(&allocator, text, source_type).parse();
     let mut file = TsFile { path: path.to_path_buf(), tsx: name.ends_with(".tsx"), ..TsFile::default() };
-    let reader = Reader;
+    let reader = Reader::default();
     for statement in &parsed.program.body {
         reader.statement(statement, &mut file, false);
+    }
+    // `import("./types.js").ScreenProps` in a type: read as an import of that name.
+    for (local, specifier, imported) in reader.imported.take() {
+        file.imports.entry(local).or_insert((specifier, imported));
     }
     if let Some(members) = file.export_equals.as_ref().and_then(|n| file.namespaces.get(n)).cloned() {
         for member in members {
@@ -265,7 +353,11 @@ fn summarise(path: &Path, text: &str) -> TsFile {
     file
 }
 
-struct Reader;
+#[derive(Default)]
+struct Reader {
+    /// The names `import("…").X` types read, as imports: (local name, specifier, name).
+    imported: RefCell<Vec<(String, String, String)>>,
+}
 
 impl Reader {
     fn statement(&self, statement: &Statement, file: &mut TsFile, exported: bool) {
@@ -363,6 +455,10 @@ impl Reader {
             match file.decls.get(&name) {
                 // A function's first overload is the one Bloom reads.
                 Some(TsDecl::Fn(_)) if matches!(decl, TsDecl::Fn(_)) => {}
+                // `declare function Region(…)` and `declare namespace Region { … }` (a component
+                // with statics, as Bloom's own declare them): the function is the value.
+                Some(TsDecl::Fn(_) | TsDecl::Var(_) | TsDecl::Class { .. })
+                    if matches!(decl, TsDecl::Other) => {}
                 // A value and a type of one name: both are kept.
                 Some(TsDecl::Var(_) | TsDecl::Fn(_)) if is_type => {
                     file.types.insert(name, decl);
@@ -390,6 +486,15 @@ impl Reader {
             }
             Declaration::VariableDeclaration(variables) => {
                 for declarator in &variables.declarations {
+                    // `const Badge = view(function Badge(props: P) { … })`: a node factory, called
+                    // as a function of its props (not mounted as a React component).
+                    if let BindingPattern::BindingIdentifier(id) = &declarator.id
+                        && declarator.type_annotation.is_none()
+                        && let Some(function) = self.view_factory(declarator.init.as_ref(), file)
+                    {
+                        add(file, id.name.to_string(), TsDecl::Fn(function));
+                        continue;
+                    }
                     if let BindingPattern::BindingIdentifier(id) = &declarator.id
                         && declarator.type_annotation.is_none()
                         && let Some(decl) = self.memo(declarator.init.as_ref())
@@ -473,21 +578,23 @@ impl Reader {
             }
             Declaration::ClassDeclaration(class) => {
                 if let Some(id) = &class.id {
+                    let base = class.heritage.as_ref().and_then(|heritage| match &heritage.expression {
+                        oxc_ast::ast::Expression::Identifier(id) => Some(id.name.to_string()),
+                        oxc_ast::ast::Expression::StaticMemberExpression(member) => {
+                            Some(member.property.name.to_string())
+                        }
+                        _ => None,
+                    });
                     let props = class.heritage.as_ref().and_then(|heritage| {
-                        let base = match &heritage.expression {
-                            oxc_ast::ast::Expression::Identifier(id) => id.name.to_string(),
-                            oxc_ast::ast::Expression::StaticMemberExpression(member) => {
-                                member.property.name.to_string()
-                            }
-                            _ => return None,
-                        };
-                        if !matches!(base.as_str(), "Component" | "PureComponent") {
+                        if !matches!(base.as_deref(), Some("Component" | "PureComponent")) {
                             return None;
                         }
                         heritage.type_arguments.as_ref()?.params.first().map(|t| self.ty(t))
                     });
                     let extends = class.heritage.is_some();
-                    add(file, id.name.to_string(), TsDecl::Class { extends, props });
+                    // `extends Error`, `extends TypeError`, `extends HttpError`: an error class.
+                    let error = base.as_deref().is_some_and(|b| b.ends_with("Error"));
+                    add(file, id.name.to_string(), TsDecl::Class { extends, props, error });
                 }
             }
             Declaration::TSEnumDeclaration(enumeration) => {
@@ -510,6 +617,29 @@ impl Reader {
             }
             _ => {}
         }
+    }
+
+    /// `view(function X(props: P) { … })` or `view((props: P) => …)`, with the embedded
+    /// language's `view`: a function from `P` to a view node.
+    fn view_factory(&self, init: Option<&oxc_ast::ast::Expression>, file: &TsFile) -> Option<TsFn> {
+        use oxc_ast::ast::{Argument, Expression};
+        let Some(Expression::CallExpression(call)) = init else { return None };
+        let Expression::Identifier(callee) = &call.callee else { return None };
+        let (specifier, imported) = file.imports.get(callee.name.as_str())?;
+        if specifier != "@oxy.so/bloom-language" || imported != "view" {
+            return None;
+        }
+        let mut function = match call.arguments.first()? {
+            Argument::FunctionExpression(function) => {
+                self.function(&function.type_parameters, &function.params, None)
+            }
+            Argument::ArrowFunctionExpression(arrow) => {
+                self.function(&arrow.type_parameters, &arrow.params, None)
+            }
+            _ => return None,
+        };
+        function.ret = Some(TsType::Ref("ViewNode".into(), Vec::new()));
+        Some(function)
     }
 
     /// `memo(Inner)`, `memo(function Inner(props: P) { … })`, `memo((props: P) => …)` (also
@@ -576,6 +706,7 @@ impl Reader {
         }
         TsFn {
             type_params: fn_type_params(type_parameters),
+            bounded: fn_type_bounds(type_parameters),
             params: out,
             ret: ret.map(|t| self.ty(t)),
             inferred: None,
@@ -614,10 +745,22 @@ impl Reader {
                     let value = self.ty(&index.type_annotation.type_annotation);
                     members.push(TsMember { name: "[index]".into(), optional: false, ty: value });
                 }
-                // `(content: string) => void` inside an interface: the value is callable.
-                TSSignature::TSCallSignatureDeclaration(_)
-                | TSSignature::TSConstructSignatureDeclaration(_) => {
-                    members.push(TsMember { name: "[call]".into(), optional: false, ty: TsType::Other });
+                // `(content: string) => void` inside an interface: the value is callable, by each
+                // signature (zustand's `UseBoundStore`: `(): S` and `<U>(selector) => U`).
+                TSSignature::TSCallSignatureDeclaration(call) => {
+                    let function = self.function(
+                        &call.type_parameters,
+                        &call.params,
+                        call.return_type.as_ref().map(|t| &t.type_annotation),
+                    );
+                    members.push(TsMember {
+                        name: CALL.into(),
+                        optional: false,
+                        ty: TsType::Fn(Box::new(function)),
+                    });
+                }
+                TSSignature::TSConstructSignatureDeclaration(_) => {
+                    members.push(TsMember { name: "[new]".into(), optional: false, ty: TsType::Other });
                 }
             }
         }
@@ -683,11 +826,51 @@ impl Reader {
                 }
                 TsType::Object(members)
             }
+            // `import("react").JSX.Element`, as emitted declarations write React's types: the
+            // name `React.JSX.Element` reads (another module's `import(…)` stays foreign).
+            TSType::TSImportType(import) if import.source.value == "react" => match &import.qualifier {
+                Some(qualifier) => {
+                    let args = import
+                        .type_arguments
+                        .as_ref()
+                        .map(|a| a.params.iter().map(|t| self.ty(t)).collect())
+                        .unwrap_or_default();
+                    TsType::Ref(format!("React.{}", import_qualifier(qualifier)), args)
+                }
+                None => self.other(),
+            },
+            // `import("./types.js").ScreenProps`, as emitted declarations name another module's
+            // type: that module's declaration, as an `import type` of it would be.
+            TSType::TSImportType(import)
+                if let Some(oxc_ast::ast::TSImportTypeQualifier::Identifier(name)) = &import.qualifier =>
+            {
+                let specifier = import.source.value.as_str().unwrap_or_default().to_string();
+                let local = format!("import(\"{specifier}\").{}", name.name);
+                self.imported.borrow_mut().push((local.clone(), specifier, name.name.to_string()));
+                let args = import
+                    .type_arguments
+                    .as_ref()
+                    .map(|a| a.params.iter().map(|t| self.ty(t)).collect())
+                    .unwrap_or_default();
+                TsType::Ref(local, args)
+            }
             // `typeof useX`: the value's type, read where the summary is mapped.
             TSType::TSTypeQuery(query) if query.type_arguments.is_none() => match &query.expr_name {
                 oxc_ast::ast::TSTypeQueryExprName::IdentifierReference(id) => {
                     TsType::Query(id.name.to_string())
                 }
+                _ => self.other(),
+            },
+            // `FeedPostSlice['socialContext']`: that member's type, read where it is mapped.
+            TSType::TSIndexedAccessType(access) => match &access.index_type {
+                TSType::TSLiteralType(literal) => match &literal.literal {
+                    TSLiteral::StringLiteral(key) => TsType::Index(
+                        Box::new(self.ty(&access.object_type)),
+                        key.value.as_str().unwrap_or_default().to_string(),
+                    ),
+                    _ => self.other(),
+                },
+                TSType::TSNumberKeyword(_) => TsType::Element(Box::new(self.ty(&access.object_type))),
                 _ => self.other(),
             },
             TSType::TSFunctionType(function) => TsType::Fn(Box::new(self.function(
@@ -732,14 +915,55 @@ fn fn_type_params(declaration: &Option<oxc_allocator::Box<TSTypeParameterDeclara
         .unwrap_or_default()
 }
 
+/// Whether each type parameter has a constraint other than a view's (`<S extends DefaultStyle>`).
+fn fn_type_bounds(declaration: &Option<oxc_allocator::Box<TSTypeParameterDeclaration>>) -> Vec<bool> {
+    declaration
+        .as_ref()
+        .map(|d| {
+            d.params
+                .iter()
+                .map(|p| match &p.constraint {
+                    Some(TSType::TSTypeReference(r)) => {
+                        !matches!(type_name(&r.type_name).as_str(), "ViewModifiers" | "AnyView" | "ViewNode")
+                    }
+                    Some(TSType::TSUnknownKeyword(_) | TSType::TSAnyKeyword(_)) | None => false,
+                    Some(_) => true,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
 /// The mark of a type parameter bound by a view's modifiers.
 const VIEW_PARAM: &str = "\0view";
+
+/// The field a TS call signature becomes (one per signature, in order): a value of an object
+/// type with one is callable, as a Swift value with `callAsFunction` is (zustand's store hook,
+/// `useStore { s in s.items }`), and keeps its other members (`useStore.getState()`). Not a
+/// Bloom name, so no `.bloom` code reads it as a field.
+pub const CALL: &str = "[call]";
+
+/// Whether an object type's members are TS's to check (`Foreign`): an index signature takes any
+/// key, a construct signature makes a class, and one only callable stays the TS function it is.
+fn foreign_members(members: &[TsMember]) -> bool {
+    members.iter().any(|m| m.name == "[index]" || m.name == "[new]")
+        || members.iter().all(|m| m.name == CALL) && !members.is_empty()
+}
 
 fn type_name(name: &TSTypeName) -> String {
     match name {
         TSTypeName::IdentifierReference(id) => id.name.to_string(),
         TSTypeName::QualifiedName(q) => format!("{}.{}", type_name(&q.left), q.right.name),
         TSTypeName::ThisExpression(_) => "this".into(),
+    }
+}
+
+fn import_qualifier(qualifier: &oxc_ast::ast::TSImportTypeQualifier) -> String {
+    match qualifier {
+        oxc_ast::ast::TSImportTypeQualifier::Identifier(id) => id.name.to_string(),
+        oxc_ast::ast::TSImportTypeQualifier::QualifiedName(q) => {
+            format!("{}.{}", import_qualifier(&q.left), q.right.name)
+        }
     }
 }
 
@@ -860,15 +1084,92 @@ fn in_package(dir: &Path, sub: &str) -> Option<PathBuf> {
         }
         return json_field(&manifest, "source").and_then(|path| with_extensions(&dir.join(path)));
     }
-    // `exports["./sub"].types`, read without a JSON parser: the first `types` after the key.
-    let key = format!("\"./{sub}\"");
-    if let Some(at) = manifest.find(&key)
-        && let Some(path) = json_field(&manifest[at..], "types")
+    // `exports["./sub"]`, or a pattern of it (`"./icons/Ri*"`), as Node and TS resolve it.
+    if let Some(path) = export_target(&manifest, sub)
         && let Some(found) = with_extensions(&dir.join(path))
     {
         return Some(found);
     }
     with_extensions(&dir.join(sub))
+}
+
+/// What a package's `exports` gives for `./{sub}`: the exact key, else the pattern whose
+/// prefix before its one `*` is longest (Node's order), its `*` replaced by what it matched.
+/// A conditions object is read `types` first, then `react-native`, `import`, `default`.
+fn export_target(manifest: &str, sub: &str) -> Option<String> {
+    use oxc_ast::ast::{Expression, ObjectExpression, ObjectPropertyKind, PropertyKey};
+    fn key_of(property: &ObjectPropertyKind) -> Option<String> {
+        match property {
+            ObjectPropertyKind::ObjectProperty(p) => match &p.key {
+                PropertyKey::StringLiteral(s) => Some(s.value.as_str().unwrap_or_default().to_string()),
+                _ => None,
+            },
+            ObjectPropertyKind::SpreadProperty(_) => None,
+        }
+    }
+    fn value_of<'e, 'a>(object: &'e ObjectExpression<'a>, name: &str) -> Option<&'e Expression<'a>> {
+        object.properties.iter().find_map(|property| match property {
+            ObjectPropertyKind::ObjectProperty(p) if key_of(property).as_deref() == Some(name) => {
+                Some(&p.value)
+            }
+            _ => None,
+        })
+    }
+    let allocator = Allocator::default();
+    let text = format!("({manifest})");
+    let Ok(Expression::ParenthesizedExpression(root)) =
+        Parser::new(&allocator, &text, SourceType::mjs()).parse_expression()
+    else {
+        return None;
+    };
+    let Expression::ObjectExpression(root) = &root.expression else { return None };
+    let Some(Expression::ObjectExpression(exports)) = value_of(root, "exports") else { return None };
+    let wanted = format!("./{sub}");
+    if let Some(target) = value_of(exports, &wanted) {
+        return condition(target);
+    }
+    let mut best: Option<(usize, &Expression, String)> = None;
+    for property in &exports.properties {
+        let (Some(key), ObjectPropertyKind::ObjectProperty(p)) = (key_of(property), property) else {
+            continue;
+        };
+        let Some((prefix, suffix)) = key.split_once('*') else { continue };
+        if wanted.len() >= prefix.len() + suffix.len()
+            && wanted.starts_with(prefix)
+            && wanted.ends_with(suffix)
+            && best.as_ref().is_none_or(|(length, _, _)| prefix.len() > *length)
+        {
+            let middle = wanted[prefix.len()..wanted.len() - suffix.len()].to_string();
+            best = Some((prefix.len(), &p.value, middle));
+        }
+    }
+    let (_, target, middle) = best?;
+    Some(condition(target)?.replace('*', &middle))
+}
+
+/// A target of `exports`: a path, the first of a list that resolves, or a conditions object.
+fn condition(target: &oxc_ast::ast::Expression) -> Option<String> {
+    use oxc_ast::ast::{ArrayExpressionElement, Expression, ObjectPropertyKind, PropertyKey};
+    match target {
+        Expression::StringLiteral(s) => Some(s.value.as_str().unwrap_or_default().to_string()),
+        Expression::ArrayExpression(items) => items.elements.iter().find_map(|item| match item {
+            ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_) => None,
+            other => other.as_expression().and_then(condition),
+        }),
+        Expression::ObjectExpression(object) => {
+            ["types", "react-native", "import", "default"].iter().find_map(|name| {
+                object.properties.iter().find_map(|property| match property {
+                ObjectPropertyKind::ObjectProperty(p)
+                    if matches!(&p.key, PropertyKey::StringLiteral(k) if k.value.as_str() == Some(*name)) =>
+                {
+                    condition(&p.value)
+                }
+                _ => None,
+            })
+            })
+        }
+        _ => None,
+    }
 }
 
 /// The string value of the first `"field": "…"` in `json`.
@@ -910,6 +1211,9 @@ pub struct Mapped {
     pub ty: Option<Ty>,
     /// A component: a function from props to an element.
     pub component: Option<Ty>,
+    /// An error class (`class PollContractError extends Error`): its type is tested with
+    /// `instanceof` (`err is PollContractError`).
+    pub class: bool,
 }
 
 pub struct Mapper<'m> {
@@ -919,6 +1223,13 @@ pub struct Mapper<'m> {
     pub named: &'m mut HashMap<(PathBuf, String), Ty>,
     /// Every file the mapping reads (a compile's dependencies).
     pub reads: &'m mut std::collections::BTreeSet<PathBuf>,
+    /// The module a `.bloom` file imports, and the specifier it names it by: its exported
+    /// types are named `import("specifier").Name` where nothing else names them (a generic's
+    /// type argument, `UseBoundStore<TrendsState>`).
+    pub module: Option<(PathBuf, String)>,
+    /// The `.bloom` file being compiled: a TS type that names a `.bloom` module's own type
+    /// (`import type { Row } from './Row.bloom'`) is that Bloom type, imported from here.
+    pub from: Option<&'m Path>,
 }
 
 /// The type parameters in scope while mapping a generic declaration.
@@ -933,6 +1244,13 @@ const REACT_ELEMENTS: &[&str] = &[
     "React.JSX.Element",
     "Element",
 ];
+/// Whether a TS type's text is a component's (`ComponentType`, `React.FC<Props>`): a value of it
+/// is drawn as an element.
+pub fn is_component_type(text: &str) -> bool {
+    let base = text.split('<').next().unwrap_or("").trim();
+    COMPONENT_TYPES.contains(&base)
+}
+
 const COMPONENT_TYPES: &[&str] = &[
     "ComponentType",
     "FC",
@@ -1005,6 +1323,13 @@ impl Mapper<'_> {
                 ..Mapped::default()
             });
         }
+        // The language's node types (`ScrollViewNode`): a view of that kind (see `reference`).
+        if file.path.to_string_lossy().contains("bloom-language")
+            && let Some(constructor) = local.strip_suffix("Node")
+            && let Some(node) = crate::ui::node_by_constructor(constructor)
+        {
+            return Some(Mapped { ty: Some(Ty::View(Some(node.kind))), ..Mapped::default() });
+        }
         self.local(file, &local, path, depth)
     }
 
@@ -1020,6 +1345,7 @@ impl Mapper<'_> {
         };
         let t = TsFn {
             type_params: Vec::new(),
+            bounded: Vec::new(),
             params: vec![param("key", TsType::String, false), param("options", TsType::Other, true)],
             ret: Some(TsType::String),
             inferred: None,
@@ -1027,6 +1353,7 @@ impl Mapper<'_> {
         let member = |name: &str, ty: TsType| TsMember { name: name.into(), optional: false, ty };
         let hook = TsFn {
             type_params: Vec::new(),
+            bounded: Vec::new(),
             params: vec![param("ns", TsType::Other, true), param("options", TsType::Other, true)],
             ret: Some(TsType::Object(vec![
                 member("t", TsType::Fn(Box::new(t))),
@@ -1058,6 +1385,15 @@ impl Mapper<'_> {
                     mapped.value =
                         Some(self.declared_fn(file, name, &function, &format!("typeof {path}"), depth));
                 }
+            }
+            // `const List = (props: ListProps) => <Text … />` in a `.tsx`: a component, as the
+            // function declaration would be (`memo(List, eq)` then names it).
+            TsDecl::Var(Some(TsType::Fn(function))) if is_component_fn(file, name, &function) => {
+                let props = function.params.first().and_then(|p| p.ty.clone());
+                let props = props.map_or(Ty::Unit, |props| {
+                    self.ty(file, &props, &Vec::new(), &format!("Parameters<typeof {path}>[0]"), depth)
+                });
+                mapped.component = Some(props);
             }
             TsDecl::Var(Some(ty)) => {
                 if let TsType::Ref(reference, args) = &ty
@@ -1122,7 +1458,9 @@ impl Mapper<'_> {
             TsDecl::Interface { .. } | TsDecl::Alias { .. } => {
                 mapped.ty = Some(self.named(file, name, &[], path, depth));
             }
-            TsDecl::Class { extends: true, props } if name.starts_with(|c: char| c.is_ascii_uppercase()) => {
+            TsDecl::Class { extends: true, props, error: false }
+                if name.starts_with(|c: char| c.is_ascii_uppercase()) =>
+            {
                 let props = match props {
                     Some(props) => self.ty(
                         file,
@@ -1135,9 +1473,10 @@ impl Mapper<'_> {
                 };
                 mapped.component = Some(props);
             }
-            TsDecl::Class { .. } => {
+            TsDecl::Class { error, .. } => {
                 mapped.value = Some(Ty::Foreign(format!("typeof {path}").into()));
                 mapped.ty = Some(Ty::Foreign(path.into()));
+                mapped.class = error;
             }
             TsDecl::Memo(inner) => {
                 let mapped = self.local(file, &inner, path, depth + 1)?;
@@ -1159,6 +1498,9 @@ impl Mapper<'_> {
     fn memo_props(&mut self, file: &Rc<TsFile>, inner: &str, path: &str, depth: usize) -> Ty {
         let props = match file.decls.get(inner) {
             Some(TsDecl::Fn(function)) => function.params.first().and_then(|p| p.ty.clone()),
+            Some(TsDecl::Var(Some(TsType::Fn(function)))) => {
+                function.params.first().and_then(|p| p.ty.clone())
+            }
             _ => None,
         };
         match props {
@@ -1192,6 +1534,19 @@ impl Mapper<'_> {
             TsType::Intersection(members) => {
                 members.iter().find_map(|m| self.component_in(file, m, depth + 1))
             }
+            // `declare const $$View: typeof View` (react-native's `View`): the function it names.
+            TsType::Query(name) => match file.decls.get(name)? {
+                TsDecl::Fn(function) if function.params.len() <= 1 && returns_element(function) => {
+                    Some((file.clone(), function.params.first().and_then(|p| p.ty.clone())))
+                }
+                // `declare const Switch: (props: P) => React.ReactNode; declare const $$Switch:
+                // typeof Switch` (react-native 0.81+): the const's own type.
+                TsDecl::Var(Some(ty)) => {
+                    let ty = ty.clone();
+                    self.component_in(file, &ty, depth + 1)
+                }
+                _ => None,
+            },
             TsType::Ref(name, args) if args.is_empty() => {
                 let (target, decl) = self.type_decl(file, name, depth + 1)?;
                 match decl {
@@ -1206,6 +1561,42 @@ impl Mapper<'_> {
     }
 
     /// The type declaration a local name means in `file`, through its imports.
+    /// `X["k"]`'s member `k`, with the file its type's names resolve in: `X` an interface (or
+    /// one it extends), an alias of an object type, an object type, or itself `Y["j"]`.
+    fn index_member(
+        &mut self,
+        file: &Rc<TsFile>,
+        ty: &TsType,
+        key: &str,
+        depth: usize,
+    ) -> Option<(Rc<TsFile>, TsMember)> {
+        if depth > 12 {
+            return None;
+        }
+        match ty {
+            TsType::Object(members) => {
+                members.iter().find(|m| m.name == key).map(|m| (file.clone(), m.clone()))
+            }
+            TsType::Ref(name, args) if args.is_empty() => match self.type_decl(file, name, depth + 1)? {
+                (at, TsDecl::Interface { params, members, extends }) if params.is_empty() => {
+                    if let Some(member) = members.iter().find(|m| m.name == key) {
+                        return Some((at, member.clone()));
+                    }
+                    extends.iter().find_map(|parent| self.index_member(&at, parent, key, depth + 1))
+                }
+                (at, TsDecl::Alias { params, ty }) if params.is_empty() => {
+                    self.index_member(&at, &ty, key, depth + 1)
+                }
+                _ => None,
+            },
+            TsType::Index(object, inner) => {
+                let (at, member) = self.index_member(file, object, inner, depth + 1)?;
+                self.index_member(&at, &member.ty, key, depth + 1)
+            }
+            _ => None,
+        }
+    }
+
     fn type_decl(&mut self, file: &Rc<TsFile>, name: &str, depth: usize) -> Option<(Rc<TsFile>, TsDecl)> {
         if depth > 8 {
             return None;
@@ -1288,9 +1679,51 @@ impl Mapper<'_> {
                 ty,
                 optional: param.optional,
                 rest: param.rest,
+                inout: false,
+                null: !param.optional && param.ty.as_ref().is_some_and(null_only),
             });
         }
+        // A constrained type parameter (`<Style extends DefaultStyle>(updater: () => Style)`): the
+        // TS type a literal given for it is checked against, element by element, while the type
+        // itself is still inferred from the literal (TS's). Its path: the parameter TS reads with
+        // the constraint in place of the type parameter (`ReturnType<Parameters<f>[0]>`).
+        let mut shapes: Vec<(Ty, Ty)> = Vec::new();
+        for (index, param) in function.params.iter().enumerate() {
+            let param_path = format!("NonNullable<Parameters<{fn_path}>[{index}]>");
+            let bound = |name: &str| {
+                function
+                    .type_params
+                    .iter()
+                    .position(|p| p == name)
+                    .filter(|&k| function.bounded.get(k) == Some(&true))
+            };
+            let direct = |ty: &TsType| match ty {
+                TsType::Ref(name, args) if args.is_empty() => bound(name),
+                TsType::Intersection(items) => items.iter().find_map(|t| match t {
+                    TsType::Ref(name, args) if args.is_empty() => bound(name),
+                    _ => None,
+                }),
+                _ => None,
+            };
+            let found = match &param.ty {
+                Some(TsType::Fn(callback)) => {
+                    callback.ret.as_ref().and_then(direct).map(|k| (k, format!("ReturnType<{param_path}>")))
+                }
+                Some(ty) => direct(ty).map(|k| (k, param_path.clone())),
+                None => None,
+            };
+            if let Some((k, path)) = found
+                && !shapes.iter().any(|(p, _)| matches!(p, Ty::Param(i, _) if *i as usize == k))
+            {
+                shapes.push((
+                    Ty::Param(k as u32, function.type_params[k].clone().into()),
+                    Ty::Foreign(path.into()),
+                ));
+            }
+        }
         let ret_path = format!("ReturnType<{fn_path}>");
+        // `() => T | null`: a Bloom closure given for it returns `none` as `null`.
+        let ret_null = function.ret.as_ref().or(function.inferred.as_ref()).is_some_and(null_only);
         let ret = match function.ret.as_ref().or(function.inferred.as_ref()) {
             Some(TsType::Ref(promise, args)) if promise == "Promise" && args.len() == 1 => {
                 Ty::Promise(Box::new(self.ty(file, &args[0], &scope, &format!("Awaited<{ret_path}>"), depth)))
@@ -1304,9 +1737,11 @@ impl Mapper<'_> {
             is_async: false,
             generics,
             ts: true,
+            options: false,
             throws: false,
             bounds: Vec::new(),
-            shapes: Vec::new(),
+            shapes,
+            ret_null,
         }))
     }
 
@@ -1347,7 +1782,7 @@ impl Mapper<'_> {
                     token: false,
                 }))))
             }
-            TsType::Tuple(items) => Ty::Tuple(
+            TsType::Tuple(items) => Ty::tuple(
                 items
                     .iter()
                     .enumerate()
@@ -1360,9 +1795,29 @@ impl Mapper<'_> {
             TsType::Ref(name, args) => self.reference(file, name, args, scope, path, depth),
             TsType::Query(name) => self.value_ty(file, name, path, depth + 1),
             TsType::Returns(function) => self.returns(file, function, scope, path, depth + 1),
-            TsType::Null | TsType::Any | TsType::Unknown | TsType::Intersection(_) | TsType::Other => {
-                Ty::Foreign(path.into())
-            }
+            TsType::Index(object, key) => match self.index_member(file, object, key, depth + 1) {
+                Some((at, member)) => {
+                    // An inline object's member is in this scope; a declaration's is its own.
+                    let scope =
+                        if matches!(**object, TsType::Object(_)) { scope.clone() } else { Vec::new() };
+                    let mut ty = self.optional_member(&at, &member, &scope, path, depth + 1);
+                    if member.optional && !matches!(ty, Ty::Option(_) | Ty::Foreign(_)) {
+                        ty = Ty::Option(Box::new(ty));
+                    }
+                    ty
+                }
+                None => Ty::Foreign(path.into()),
+            },
+            // `(typeof C)[number]` of an `as const` list of strings: their union.
+            TsType::Element(object) => match self.ty(file, object, scope, path, depth + 1) {
+                Ty::List(element) => *element,
+                _ => Ty::Foreign(path.into()),
+            },
+            // `Req & { signal?: AbortSignal }` of object types: one record of every member's
+            // fields (the first member's where two name one), so a labelled call's arguments,
+            // and the literals in them, are checked against each field's type.
+            TsType::Intersection(items) => self.intersection(file, items, scope, path, depth),
+            TsType::Null | TsType::Any | TsType::Unknown | TsType::Other => Ty::Foreign(path.into()),
         }
     }
 
@@ -1391,16 +1846,24 @@ impl Mapper<'_> {
             Ty::Bool
         } else if let [only] = rest.as_slice() {
             self.ty(file, only, scope, &inner_path, depth)
+        } else if let Some(tagged) = self.tagged_union(file, &rest, scope, &inner_path, depth) {
+            tagged
         } else {
             return Ty::Foreign(path.into());
         };
-        // `null` is not `undefined`: a nullable TS value is foreign until checked. So is an
-        // optional of a TS type Bloom does not map (`Foreign`, not `Foreign?`): TS checks the
-        // whole where it lands, as a TS field's (`server?.robots` beside a `String?`).
-        if members.iter().any(|m| matches!(m, TsType::Null)) || matches!(inner, Ty::Foreign(_)) {
+        // `T | null` crosses in as `T?`: Bloom tests every optional loosely (`!= null`), so a TS
+        // `null` is `none`. An optional of a TS type Bloom does not map stays `Foreign` (not
+        // `Foreign?`): TS checks the whole where it lands, as a TS field's (`server?.robots`
+        // beside a `String?`).
+        // A React element's optional (`ReactElement | null`) stays one, so a Bloom view (or `none`)
+        // crosses into it as an element.
+        if matches!(&inner, Ty::Foreign(_)) && !crate::check::is_element(&inner) {
             return Ty::Foreign(path.into());
         }
-        if nullable { Ty::Option(Box::new(inner)) } else { inner }
+        // `T | undefined` of a `T` that is optional already (`c ? undefined : server`, `server`
+        // a `ReturnType` that may be `undefined`): TS's `undefined | undefined` is one, so one
+        // optional.
+        if nullable && !matches!(inner, Ty::Option(_)) { Ty::Option(Box::new(inner)) } else { inner }
     }
 
     fn reference(
@@ -1451,6 +1914,8 @@ impl Mapper<'_> {
             // `ReturnType<typeof useX>` (R7): what the hook returns, inferred or annotated.
             "ReturnType" if args.len() == 1 => return self.returns(file, &args[0], scope, path, depth + 1),
             "Error" => return Ty::JsError,
+            // A JS `Date` is the standard library's `Date` (the same value).
+            "Date" => return Ty::Date,
             "AbortSignal" => return Ty::Foreign("AbortSignal".into()),
             _ => {}
         }
@@ -1464,19 +1929,66 @@ impl Mapper<'_> {
         if matches!(name, "ViewNode" | "AnyView") {
             return Ty::View(None);
         }
+        // A node's own type (`ScrollViewNode`, what `ScrollView(…)` returns): a view of that kind,
+        // which takes its modifiers, as SwiftUI's `ScrollView<Content>` is its own view type.
+        if let Some(constructor) = name.strip_suffix("Node")
+            && let Some(node) = crate::ui::node_by_constructor(constructor)
+        {
+            return Ty::View(Some(node.kind));
+        }
         if file.decls.contains_key(name) {
-            let mapped: Vec<Ty> = args.iter().map(|a| self.ty(file, a, scope, path, depth)).collect();
+            let mapped: Vec<Ty> =
+                args.iter().map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth)).collect();
             return self.named(file, name, &mapped, path, depth + 1);
         }
         if let Some((specifier, imported)) = file.imports.get(name).cloned()
             && let Some(target) = self.open(&file.path, &specifier)
             && let Some(local) = self.exported_type(&target, &imported, depth)
         {
-            let mapped: Vec<Ty> = args.iter().map(|a| self.ty(file, a, scope, path, depth)).collect();
+            let mapped: Vec<Ty> =
+                args.iter().map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth)).collect();
             let (target, local) = local;
             return self.named(&target, &local, &mapped, path, depth + 1);
         }
+        // `import type { Row } from './Row.bloom'` in a TS file: the Bloom module's own type.
+        if let Some((specifier, imported)) = file.imports.get(name).cloned()
+            && let Some(from) = self.from
+            && let Some(module) = resolve(&file.path, &specifier, self.options)
+            && module.extension().is_some_and(|e| e == "bloom")
+        {
+            let named = crate::modules::relative_specifier(from.parent().unwrap_or(Path::new(".")), &module);
+            if let Some((def, generics)) =
+                crate::check::bloom_type(self.defs, &module, &named, &imported, self.options)
+                && generics == args.len()
+            {
+                self.reads.insert(module);
+                let mapped: Vec<Ty> = args
+                    .iter()
+                    .map(|a| self.ty(file, a, scope, &self.arg_path(file, a, path), depth))
+                    .collect();
+                return Ty::Adt(def, mapped);
+            }
+        }
         Ty::Foreign(path.into())
+    }
+
+    /// How emitted TS names a generic's type argument: an exported type of the imported module
+    /// by its name (`import("@/stores/trends").TrendsState`), else `path` (the reference's own).
+    fn arg_path(&self, file: &Rc<TsFile>, arg: &TsType, path: &str) -> String {
+        if let TsType::Ref(name, args) = arg
+            && args.is_empty()
+            && let Some((module, specifier)) = &self.module
+            && *module == file.path
+            && let Some(exported) = file
+                .exports
+                .iter()
+                .filter(|(_, e)| matches!(e, Export::Local(local) if local == name))
+                .map(|(k, _)| k)
+                .min()
+        {
+            return format!("import({}).{exported}", crate::emit::string_literal(specifier));
+        }
+        path.to_string()
     }
 
     /// The type of the module value `name` (`typeof name`), named `path` in emitted TS: a
@@ -1642,21 +2154,16 @@ impl Mapper<'_> {
                 if !params.is_empty() && params.len() != args.len() {
                     return Ty::Foreign(path.into());
                 }
+                // Each base's fields, and its bases' (`PickerProps extends BaseProps extends
+                // ConstraintProps`), as tsc reads the chain.
                 let mut all = Vec::new();
-                for parent in &extends {
-                    if let TsType::Ref(parent_name, _) = parent
-                        && let Some(TsDecl::Interface { members: inherited, .. }) =
-                            file.decls.get(parent_name)
-                    {
-                        all.extend(inherited.iter().cloned());
-                        continue;
-                    }
+                if !inherited_members(file, &extends, &mut all, 0) {
                     return Ty::Foreign(path.into());
                 }
                 all.extend(members);
-                // An index signature (`[key: string]: unknown`) takes any key, and a call
-                // signature makes it callable: TS checks those values (`Foreign`).
-                if all.iter().any(|m| m.name == "[index]" || m.name == "[call]") {
+                // An index signature (`[key: string]: unknown`) takes any key: TS checks those
+                // values (`Foreign`). One with call signatures beside members is callable.
+                if foreign_members(&all) {
                     return Ty::Foreign(path.into());
                 }
                 // Reserve the definition first, so a recursive field refers to it.
@@ -1667,6 +2174,10 @@ impl Mapper<'_> {
                     kind: DefKind::Struct(Vec::new()),
                     origin: Origin::Ts { path: path.to_string() },
                     class: None,
+                    tagged: None,
+                    own_init: false,
+                    hashable: false,
+                    js_tag: None,
                 });
                 let ty = Ty::Adt(id, Vec::new());
                 if args.is_empty() {
@@ -1674,15 +2185,39 @@ impl Mapper<'_> {
                 }
                 let scope: Scope = params.clone();
                 let fields = self.fields(file, &all, &scope, path, depth);
-                let fields = fields
-                    .into_iter()
-                    .map(|f| FieldDef { ty: crate::types::substitute(&f.ty, args), ..f })
-                    .collect();
+                // `SharedValue<Value>` where `Value` is the enclosing function's type parameter
+                // (`useSharedValue<Value>(…): SharedValue<Value>`): the definition stays generic
+                // and the reference carries its arguments, so instantiating the function reaches
+                // its fields (`progress.value` is the call's `Value`, not the name `Value`).
+                let mapped: Vec<Ty> = args.to_vec();
+                if mapped.iter().any(mentions_param) {
+                    self.defs[id].generics = params.clone();
+                    self.defs[id].kind = DefKind::Struct(fields);
+                    return Ty::Adt(id, mapped);
+                }
+                let fields = fields.into_iter().map(|f| FieldDef { ty: given(&f.ty, args), ..f }).collect();
                 self.defs[id].kind = DefKind::Struct(fields);
                 return ty;
             }
             TsDecl::Alias { params, ty } => {
                 if !params.is_empty() {
+                    // `type UseBoundStore<S> = { (): S; getState(): S }` given its arguments: the
+                    // object type with them, as a generic interface is.
+                    if let TsType::Object(members) = &ty
+                        && params.len() == args.len()
+                        && !args.iter().any(mentions_param)
+                    {
+                        let mapped = self.object(file, members, &params, path, name, depth);
+                        if let Ty::Adt(id, _) = mapped {
+                            let fields: Vec<FieldDef> = self.defs[id]
+                                .fields()
+                                .iter()
+                                .map(|f| FieldDef { ty: given(&f.ty, args), ..f.clone() })
+                                .collect();
+                            self.defs[id].kind = DefKind::Struct(fields);
+                        }
+                        return mapped;
+                    }
                     return Ty::Foreign(path.into());
                 }
                 match &ty {
@@ -1698,6 +2233,135 @@ impl Mapper<'_> {
         ty
     }
 
+    /// A discriminated union of object types (`{ kind: "a"; … } | { kind: "b"; … }`): a def whose
+    /// field is the tag, every member's own field with one distinct string literal, and that
+    /// knows each member's type (`Extract<T, { kind: "a" }>`), which a `match` on the tag narrows to.
+    fn tagged_union(
+        &mut self,
+        file: &Rc<TsFile>,
+        members: &[&TsType],
+        scope: &Scope,
+        path: &str,
+        depth: usize,
+    ) -> Option<Ty> {
+        if members.len() < 2 {
+            return None;
+        }
+        let objects: Vec<&[TsMember]> = members
+            .iter()
+            .map(|m| if let TsType::Object(fields) = m { Some(fields.as_slice()) } else { None })
+            .collect::<Option<_>>()?;
+        let literal = |fields: &[TsMember], name: &str| {
+            fields.iter().find(|f| f.name == name && !f.optional).and_then(|f| match &f.ty {
+                TsType::StrLit(value) => Some(value.clone()),
+                _ => None,
+            })
+        };
+        let tag = objects[0].iter().map(|f| f.name.clone()).find(|name| {
+            let values: Vec<Option<String>> = objects.iter().map(|o| literal(o, name)).collect();
+            values.iter().all(Option::is_some)
+                && values.iter().collect::<std::collections::HashSet<_>>().len() == values.len()
+        })?;
+        let mut tagged = Vec::new();
+        for fields in &objects {
+            let value = literal(fields, &tag).expect("every member has the tag");
+            let member_path = format!("Extract<{path}, {{ {}: \"{value}\" }}>", crate::emit::prop_key(&tag));
+            let ty = self.object(file, fields, scope, &member_path, &member_path, depth);
+            tagged.push((value, ty));
+        }
+        let values: Vec<String> = tagged.iter().map(|(v, _)| v.clone()).collect();
+        let name = values.iter().map(|v| format!("\"{v}\"")).collect::<Vec<_>>().join(" | ");
+        let mut fields = vec![FieldDef {
+            name: tag.clone(),
+            ty: Ty::Strings(Rc::new(StrSet { name, values, token: false })),
+            default: FieldDefault::None,
+            mutable: true,
+            null: false,
+        }];
+        // A field every member has, with one type, is the union's too (`block.domain`), as TS
+        // reads it without narrowing.
+        let member_fields: Vec<Vec<FieldDef>> = tagged
+            .iter()
+            .map(|(_, ty)| match ty {
+                Ty::Adt(def, _) => self.defs[*def].fields().to_vec(),
+                _ => Vec::new(),
+            })
+            .collect();
+        if let Some((first, rest)) = member_fields.split_first() {
+            for field in first {
+                if field.name != tag
+                    && rest.iter().all(|m| m.iter().any(|f| f.name == field.name && f.ty == field.ty))
+                {
+                    fields.push(field.clone());
+                }
+            }
+        }
+        let id = self.defs.len();
+        self.defs.push(Def {
+            name: path.to_string(),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Ts { path: path.to_string() },
+            class: None,
+            tagged: Some(Rc::new(Tagged { tag, members: tagged })),
+            own_init: false,
+            hashable: false,
+            js_tag: None,
+        });
+        Some(Ty::Adt(id, Vec::new()))
+    }
+
+    /// An intersection of object types as one record of their fields; `Foreign` when a member
+    /// is anything else (a type parameter, a function, a primitive).
+    fn intersection(
+        &mut self,
+        file: &Rc<TsFile>,
+        items: &[TsType],
+        scope: &Scope,
+        path: &str,
+        depth: usize,
+    ) -> Ty {
+        // Only an inline object or a named, non-generic type is flattened: a generic's props
+        // (`Parameters<typeof VirtualList>[0]`) type their fields by a type parameter TS infers at
+        // the use, which only TS can check.
+        let flat = |item: &TsType| match item {
+            TsType::Object(_) => true,
+            TsType::Ref(_, args) => args.is_empty(),
+            _ => false,
+        };
+        if depth > 8 || !items.iter().all(flat) {
+            return Ty::Foreign(path.into());
+        }
+        let mut fields: Vec<FieldDef> = Vec::new();
+        for item in items {
+            let Ty::Adt(def, args) = self.ty(file, item, scope, path, depth + 1) else {
+                return Ty::Foreign(path.into());
+            };
+            let DefKind::Struct(own) = &self.defs[def].kind else { return Ty::Foreign(path.into()) };
+            if !args.is_empty() || self.defs[def].class.is_some() {
+                return Ty::Foreign(path.into());
+            }
+            for field in own.clone() {
+                if !fields.iter().any(|f| f.name == field.name) {
+                    fields.push(field);
+                }
+            }
+        }
+        let id = self.defs.len();
+        self.defs.push(Def {
+            name: "{…}".to_string(),
+            generics: Vec::new(),
+            kind: DefKind::Struct(fields),
+            origin: Origin::Ts { path: path.to_string() },
+            class: None,
+            tagged: None,
+            own_init: false,
+            hashable: false,
+            js_tag: None,
+        });
+        Ty::Adt(id, Vec::new())
+    }
+
     fn object(
         &mut self,
         file: &Rc<TsFile>,
@@ -1707,7 +2371,7 @@ impl Mapper<'_> {
         name: &str,
         depth: usize,
     ) -> Ty {
-        if members.iter().any(|m| m.name == "[index]" || m.name == "[call]") {
+        if foreign_members(members) {
             return Ty::Foreign(path.into());
         }
         let id = self.defs.len();
@@ -1717,10 +2381,35 @@ impl Mapper<'_> {
             kind: DefKind::Struct(Vec::new()),
             origin: Origin::Ts { path: path.to_string() },
             class: None,
+            tagged: None,
+            own_init: false,
+            hashable: false,
+            js_tag: None,
         });
         let fields = self.fields(file, members, scope, path, depth);
         self.defs[id].kind = DefKind::Struct(fields);
         Ty::Adt(id, Vec::new())
+    }
+
+    /// A member's type; `path` names the member. An optional one's parts are named through
+    /// `NonNullable<…>` (`NonNullable<T["context"]>["actors"]`), as TS indexes only a present
+    /// value; a `Foreign` one is the member as TS has it, `undefined` and all.
+    fn optional_member(
+        &mut self,
+        file: &Rc<TsFile>,
+        member: &TsMember,
+        scope: &Scope,
+        path: &str,
+        depth: usize,
+    ) -> Ty {
+        if !member.optional {
+            return self.ty(file, &member.ty, scope, path, depth);
+        }
+        let present = format!("NonNullable<{path}>");
+        match self.ty(file, &member.ty, scope, &present, depth) {
+            Ty::Foreign(text) if *text == *present => Ty::Foreign(path.into()),
+            ty => ty,
+        }
     }
 
     fn fields(
@@ -1734,13 +2423,20 @@ impl Mapper<'_> {
         members
             .iter()
             .map(|member| {
-                let field_path = format!("{path}[\"{}\"]", member.name);
-                let mut ty = self.ty(file, &member.ty, scope, &field_path, depth);
+                // A call signature is the value's own (`Parameters<typeof useStore>`).
+                let field_path = if member.name == CALL {
+                    path.to_string()
+                } else {
+                    format!("{path}[\"{}\"]", member.name)
+                };
+                let mut ty = self.optional_member(file, member, scope, &field_path, depth);
                 if member.optional && !matches!(ty, Ty::Option(_) | Ty::Foreign(_)) {
                     ty = Ty::Option(Box::new(ty));
                 }
                 let default = if member.optional { FieldDefault::Undefined } else { FieldDefault::None };
-                FieldDef { name: member.name.clone(), ty, default }
+                // `media: T | null`: `none` crosses as `null` (TS may test `=== null`).
+                let null = !member.optional && null_only(&member.ty);
+                FieldDef { name: member.name.clone(), ty, default, mutable: true, null }
             })
             .collect()
     }
@@ -1787,13 +2483,26 @@ fn has_ref_prop(props: &TsType) -> bool {
 }
 
 /// Whether a function returns an element (or `null` beside one).
+/// A TS type that admits `null` and not `undefined` (`T | null`): where Bloom's `none` is `null`.
+pub(crate) fn null_only(ty: &TsType) -> bool {
+    matches!(ty, TsType::Union(members)
+        if members.iter().any(|m| matches!(m, TsType::Null))
+            && !members.iter().any(|m| matches!(m, TsType::Undefined | TsType::Void | TsType::Any | TsType::Unknown)))
+}
+
 fn returns_element(function: &TsFn) -> bool {
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
+        // A component that draws nothing (expo-router's `Redirect(props): null`).
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
         _ => false,
     }
 }
@@ -1804,11 +2513,85 @@ fn is_component_fn(file: &TsFile, name: &str, function: &TsFn) -> bool {
     }
     match &function.ret {
         Some(TsType::Ref(ret, _)) => REACT_ELEMENTS.contains(&ret.as_str()),
-        Some(TsType::Union(members)) => members.iter().all(|m| {
-            matches!(m, TsType::Null)
-                || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
-        }),
-        None => file.tsx,
+        // `function Redirect(props: RedirectProps): null` (expo-router): a component that draws
+        // nothing, its work done in its own hooks. Called as a function, those hooks would run in
+        // the caller's render.
+        Some(TsType::Null) => function.params.len() == 1,
+        // `JSX.Element | null`, `ReactNode | undefined`: an element, or nothing.
+        Some(TsType::Union(members)) => {
+            members.iter().any(|m| matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str())))
+                && members.iter().all(|m| {
+                    matches!(m, TsType::Null | TsType::Undefined)
+                        || matches!(m, TsType::Ref(r, _) if REACT_ELEMENTS.contains(&r.as_str()))
+                })
+        }
+        // An unannotated `.tsx` function is a component, unless what it returns is an
+        // embedded-language view's node (or nothing): `return AccountBadgeMarker(props)` with
+        // `AccountBadgeMarker = view(…)`. That is a node factory, called as TS calls it.
+        None => file.tsx && !function.inferred.as_ref().is_some_and(|ret| returns_view_node(file, ret)),
         _ => false,
     }
+}
+
+/// Whether an inferred result is a view node: a call of the file's `view()` factory, or
+/// `null` beside one.
+fn returns_view_node(file: &TsFile, ret: &TsType) -> bool {
+    let node = |ty: &TsType| match ty {
+        TsType::Ref(name, _) => name == "ViewNode",
+        TsType::Returns(inner) => matches!(&**inner, TsType::Query(name) if matches!(
+            file.decls.get(name),
+            Some(TsDecl::Fn(f)) if matches!(&f.ret, Some(TsType::Ref(r, _)) if r == "ViewNode")
+        )),
+        _ => false,
+    };
+    match ret {
+        TsType::Union(members) => {
+            members.iter().any(node)
+                && members.iter().all(|m| node(m) || matches!(m, TsType::Null | TsType::Undefined))
+        }
+        other => node(other),
+    }
+}
+
+/// Whether `ty` names a type parameter.
+/// A generic declaration's member type given its arguments: its own parameters (`Param(0..n)`)
+/// are the arguments, and a generic method's (`<U>(selector: (s: S) => U) => U`, mapped after
+/// them) become that method's own `Param(0..)`, as a call instantiates them.
+fn given(ty: &Ty, args: &[Ty]) -> Ty {
+    let n = args.len() as u32;
+    crate::types::map_ty(ty, &mut |t| match t {
+        Ty::Param(i, _) if *i < n => Some(args[*i as usize].clone()),
+        Ty::Param(i, name) => Some(Ty::Param(i - n, name.clone())),
+        _ => None,
+    })
+}
+
+fn mentions_param(ty: &Ty) -> bool {
+    let mut found = false;
+    crate::types::map_ty(ty, &mut |t| {
+        if matches!(t, Ty::Param(..)) {
+            found = true;
+        }
+        None
+    });
+    found
+}
+
+/// The members `extends` gives an interface, base by base and each base's own bases first: false
+/// when a base is not an interface of the same file (TS's to check then).
+fn inherited_members(file: &TsFile, extends: &[TsType], out: &mut Vec<TsMember>, depth: usize) -> bool {
+    if depth > 16 {
+        return false;
+    }
+    for parent in extends {
+        let TsType::Ref(parent_name, _) = parent else { return false };
+        let Some(TsDecl::Interface { members, extends: grand, .. }) = file.decls.get(parent_name) else {
+            return false;
+        };
+        if !inherited_members(file, grand, out, depth + 1) {
+            return false;
+        }
+        out.extend(members.iter().cloned());
+    }
+    true
 }

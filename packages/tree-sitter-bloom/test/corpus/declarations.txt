@@ -1,0 +1,1580 @@
+================================
+A 0.x struct with field defaults
+================================
+
+pub struct Draft {
+  text: String = ""
+  sensitive: Bool = false,
+  type: String
+}
+
+---
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (field_declaration
+        (identifier)
+        (user_type
+          (type_identifier))
+        (string_literal))
+      (field_declaration
+        (identifier)
+        (user_type
+          (type_identifier))
+        (boolean_literal))
+      (field_declaration
+        (identifier)
+        (user_type
+          (type_identifier))))))
+
+================================================
+A 2.0 struct with stored and computed properties
+================================================
+
+public struct Post: Codable, Equatable {
+  public let id: String
+  public var likes: Int = 0
+  @CodingKey("avatar") public let avatarURL: URL?
+  public var title: String { text }
+}
+
+---
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier))
+      (user_type
+        (type_identifier)))
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal))
+      (property_declaration
+        (modifiers
+          (attribute
+            (identifier)
+            (value_arguments
+              (value_argument
+                (string_literal
+                  (string_content)))))
+          (visibility_modifier))
+        (identifier)
+        (optional_type
+          (user_type
+            (type_identifier))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (identifier))))))
+
+========================
+A 0.x enum with payloads
+========================
+
+enum Load<T> {
+  loading
+  failed(message: String)
+  ready(T)
+}
+
+---
+
+(source_file
+  (enum_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (identifier)
+            (user_type
+              (type_identifier)))))
+      (enum_case
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (user_type
+              (type_identifier))))))))
+
+======================================
+A 2.0 enum with case lists and members
+======================================
+
+public enum PrefKey: Codable, CaseIterable {
+  case likes, boosts
+  case replies(count: Int)
+
+  public var title: String {
+    "x"
+  }
+}
+
+---
+
+(source_file
+  (enum_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier))
+      (user_type
+        (type_identifier)))
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (identifier)
+            (user_type
+              (type_identifier)))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (string_literal
+            (string_content)))))))
+
+====================
+An observable class
+====================
+
+@Observable
+public final class FeedModel {
+  public private(set) var posts: [Post] = []
+  private let api: MentionAPI
+
+  public init(api: MentionAPI) { self.api = api }
+
+  public func like(_ post: Post) async {
+    posts[i].likes += 1
+  }
+}
+
+---
+
+(source_file
+  (class_declaration
+    (modifiers
+      (attribute
+        (identifier))
+      (visibility_modifier)
+      (member_modifier))
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier)
+          (visibility_modifier))
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (array_literal))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (init_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (identifier))))
+      (function_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (navigation_expression
+              (subscript_expression
+                (identifier)
+                (identifier))
+              (identifier))
+            (integer_literal)))))))
+
+====================
+An actor
+====================
+
+actor Counter {
+  var count = 0
+  func increment() -> Int { count += 1; count }
+}
+
+---
+
+(source_file
+  (class_declaration
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (identifier)
+        (integer_literal))
+      (function_declaration
+        (identifier)
+        (parameters)
+        (user_type
+          (type_identifier))
+        (block
+          (assignment
+            (identifier)
+            (integer_literal))
+          (identifier))))))
+
+==================================================
+A protocol with property and function requirements
+==================================================
+
+public protocol Titled: Identifiable {
+  var id: String { get }
+  var title: String { get set }
+  static func make() -> Self
+  func badge(_ count: Int) -> String
+}
+
+---
+
+(source_file
+  (protocol_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (protocol_body
+      (protocol_property_requirement
+        (identifier)
+        (user_type
+          (type_identifier))
+        (accessors))
+      (protocol_property_requirement
+        (identifier)
+        (user_type
+          (type_identifier))
+        (accessors))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (identifier)
+        (parameters)
+        (user_type
+          (type_identifier)))
+      (function_declaration
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))))))
+
+=================================
+An extension adding a conformance
+=================================
+
+extension Post: Titled {
+  public var title: String { text }
+  public func badge(_ count: Int) -> String { "\(title) (\(count))" }
+  static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+}
+
+---
+
+(source_file
+  (extension_declaration
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (class_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (identifier)))
+      (function_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (string_literal
+            (interpolation
+              (identifier))
+            (string_content)
+            (interpolation
+              (identifier))
+            (string_content))))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (binary_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (navigation_expression
+              (identifier)
+              (identifier))))))))
+
+====================
+Type aliases
+====================
+
+type Handler = (String) -> Unit
+public type Character = String
+type Page<T> = { items: [T], cursor: String? }
+
+---
+
+(source_file
+  (typealias_declaration
+    (type_identifier)
+    (function_type
+      (user_type
+        (type_identifier))
+      (user_type
+        (type_identifier))))
+  (typealias_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (user_type
+      (type_identifier)))
+  (typealias_declaration
+    (type_identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (record_type
+      (record_type_field
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (record_type_field
+        (identifier)
+        (optional_type
+          (user_type
+            (type_identifier)))))))
+
+================================
+0.x functions, async and generic
+================================
+
+fn double(x: Int) -> Int { x * 2 }
+async fn load(id: String) -> Result<Post, String> { ok(post) }
+pub fn first<T>(xs: [T]) -> T? { xs.first }
+fn total(base: Int, step: Int = 1, ..xs: [Int]) -> Int { base }
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (binary_expression
+        (identifier)
+        (integer_literal))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier)
+      (type_arguments
+        (user_type
+          (type_identifier))
+        (user_type
+          (type_identifier))))
+    (block
+      (call_expression
+        (identifier)
+        (value_arguments
+          (value_argument
+            (identifier))))))
+  (function_declaration
+    (modifiers
+      (visibility_modifier))
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))))
+    (optional_type
+      (user_type
+        (type_identifier)))
+    (block
+      (navigation_expression
+        (identifier)
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal))
+      (parameter
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))))
+    (user_type
+      (type_identifier))
+    (block
+      (identifier))))
+
+==================================================
+2.0 functions with labels, effects and constraints
+==================================================
+
+public func move(_ p: Point, to target: Point, by step: Int = 1) -> Point { target }
+func check(code: Int) throws(APIError) -> Int { code }
+func load() async throws -> Feed { try await api.get() }
+func firstIndex<T: Equatable>(_ xs: [T], of x: T) -> Int? { none }
+func describe<T>(_ item: T) -> String where T: Titled & Equatable { item.title }
+
+---
+
+(source_file
+  (function_declaration
+    (modifiers
+      (visibility_modifier))
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal)))
+    (user_type
+      (type_identifier))
+    (block
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (throws_clause
+      (user_type
+        (type_identifier)))
+    (user_type
+      (type_identifier))
+    (block
+      (identifier)))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (throws_clause)
+    (user_type
+      (type_identifier))
+    (block
+      (try_expression
+        (await_expression
+          (call_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (value_arguments))))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (user_type
+          (type_identifier))))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (optional_type
+      (user_type
+        (type_identifier)))
+    (block
+      (none_literal)))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier))
+      (user_type
+        (type_identifier)))
+    (block
+      (navigation_expression
+        (identifier)
+        (identifier)))))
+
+====================
+Module constants
+====================
+
+let maxLength = 500
+public let allPrefKeys: [PrefKey] = [.likes, .boosts]
+pub default let x = 1
+
+---
+
+(source_file
+  (property_declaration
+    (identifier)
+    (integer_literal))
+  (property_declaration
+    (modifiers
+      (visibility_modifier))
+    (identifier)
+    (array_type
+      (user_type
+        (type_identifier)))
+    (array_literal
+      (implicit_member_expression
+        (identifier))
+      (implicit_member_expression
+        (identifier))))
+  (property_declaration
+    (modifiers
+      (visibility_modifier)
+      (default_modifier))
+    (identifier)
+    (integer_literal)))
+
+===========================================
+An extern module and an extern native block
+===========================================
+
+extern module "./runtime" {
+  @extern("characters") private func graphemes(_ s: String) -> [String]
+  public let SDK_VERSION: String
+}
+
+extern native "BloomStorage" {
+  @extern("get") private func nativeGet(_ key: String) -> String?
+}
+
+---
+
+(source_file
+  (extern_declaration
+    (string_literal
+      (string_content))
+    (function_declaration
+      (modifiers
+        (attribute
+          (identifier)
+          (value_arguments
+            (value_argument
+              (string_literal
+                (string_content)))))
+        (visibility_modifier))
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (identifier)
+          (user_type
+            (type_identifier))))
+      (array_type
+        (user_type
+          (type_identifier))))
+    (property_declaration
+      (modifiers
+        (visibility_modifier))
+      (identifier)
+      (user_type
+        (type_identifier))))
+  (extern_declaration
+    (string_literal
+      (string_content))
+    (function_declaration
+      (modifiers
+        (attribute
+          (identifier)
+          (value_arguments
+            (value_argument
+              (string_literal
+                (string_content)))))
+        (visibility_modifier))
+      (identifier)
+      (parameters
+        (parameter
+          (identifier)
+          (identifier)
+          (user_type
+            (type_identifier))))
+      (optional_type
+        (user_type
+          (type_identifier))))))
+
+====================
+A test
+====================
+
+test("a like counts once") {
+  let page = try await homeFeed()
+  #expect(page.items.count == 3)
+}
+
+---
+
+(source_file
+  (test_declaration
+    (string_literal
+      (string_content))
+    (block
+      (let_declaration
+        (identifier)
+        (try_expression
+          (await_expression
+            (call_expression
+              (identifier)
+              (value_arguments)))))
+      (call_expression
+        (identifier)
+        (value_arguments
+          (value_argument
+            (binary_expression
+              (navigation_expression
+                (navigation_expression
+                  (identifier)
+                  (identifier))
+                (identifier))
+              (integer_literal))))))))
+
+=====================================
+Contextual words as names
+=====================================
+
+public enum Visibility {
+  case public, followers, private
+  case open(since: Date)
+  static func parse(_ s: String) -> Visibility? { none }
+}
+
+func names(_ actors: [Actor]) -> [String] {
+  let type = "x"
+  return actors.map { actor in actor.name }.filter { (open, get) in open }
+}
+
+---
+
+(source_file
+  (enum_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier)
+        (enum_case_payload
+          (enum_case_payload_item
+            (identifier)
+            (user_type
+              (type_identifier)))))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (optional_type
+          (user_type
+            (type_identifier)))
+        (block
+          (none_literal)))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))))
+    (array_type
+      (user_type
+        (type_identifier)))
+    (block
+      (let_declaration
+        (identifier)
+        (string_literal
+          (string_content)))
+      (return_statement
+        (call_expression
+          (navigation_expression
+            (call_expression
+              (navigation_expression
+                (identifier)
+                (identifier))
+              (closure_expression
+                (closure_parameters
+                  (identifier))
+                (navigation_expression
+                  (identifier)
+                  (identifier))))
+            (identifier))
+          (closure_expression
+            (closure_parameters
+              (identifier)
+              (identifier))
+            (identifier)))))))
+
+====================
+A struct's init and a failable init
+====================
+
+public struct Temperature {
+  let celsius: Double
+
+  public init(fahrenheit: Double) {
+    celsius = fahrenheit
+  }
+
+  public init?(reading: String) {
+    return none
+  }
+}
+
+---
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (init_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier))))
+      (init_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (return_statement
+            (none_literal)))))))
+
+==================================================
+inout parameters and & arguments
+==================================================
+
+func fill(_ xs: inout [Int], with v: Int) { xs[0] = v }
+func run() { fill(&grid, with: 1) }
+
+---
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (block
+      (assignment
+        (subscript_expression
+          (identifier)
+          (integer_literal))
+        (identifier))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (block
+      (call_expression
+        (identifier)
+        (value_arguments
+          (value_argument
+            (prefix_expression
+              (identifier)))
+          (value_argument
+            (identifier)
+            (integer_literal)))))))
+
+=====================
+Nested types
+=====================
+
+public struct Locale {
+  public let hourCycle: HourCycle?
+
+  public enum HourCycle {
+    case oneToTwelve
+  }
+}
+
+extension Locale.HourCycle {
+  public var short: Bool { true }
+}
+
+@available(*, deprecated, renamed: "Locale.HourCycle")
+public typealias HourCycle = Locale.HourCycle
+
+let cycle: Locale.HourCycle? = Locale.HourCycle.oneToTwelve
+
+---
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (optional_type
+          (user_type
+            (type_identifier))))
+      (enum_declaration
+        (modifiers
+          (visibility_modifier))
+        (type_identifier)
+        (enum_body
+          (enum_case
+            (identifier))))))
+  (extension_declaration
+    (type_identifier)
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (boolean_literal)))))
+  (typealias_declaration
+    (modifiers
+      (attribute
+        (identifier)
+        (value_arguments
+          (value_argument
+            (operator_function))
+          (value_argument
+            (identifier))
+          (value_argument
+            (identifier)
+            (string_literal
+              (string_content)))))
+      (visibility_modifier))
+    (type_identifier)
+    (user_type
+      (type_identifier)
+      (type_identifier)))
+  (property_declaration
+    (identifier)
+    (optional_type
+      (user_type
+        (type_identifier)
+        (type_identifier)))
+    (navigation_expression
+      (navigation_expression
+        (identifier)
+        (identifier))
+      (identifier))))
+
+================================================================================
+Same-type requirements
+================================================================================
+
+extension Array where Element == String {
+  func shout() -> String { joined() }
+}
+
+func pair<T, U>(_ a: T, _ b: U) -> [T] where U == T { [a, b] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (extension_declaration
+    (type_identifier)
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (class_body
+      (function_declaration
+        (identifier)
+        (parameters)
+        (user_type
+          (type_identifier))
+        (block
+          (call_expression
+            (identifier)
+            (value_arguments))))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier))
+      (type_parameter
+        (type_identifier)))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (array_type
+      (user_type
+        (type_identifier)))
+    (where_clause
+      (type_identifier)
+      (user_type
+        (type_identifier)))
+    (block
+      (array_literal
+        (identifier)
+        (identifier)))))
+
+================================================================================
+Accessors: get and set, willSet and didSet
+================================================================================
+
+public struct Gauge {
+  public var level: Int = 0 {
+    willSet {
+      note(newValue)
+    }
+    didSet(old) {
+      changes += 1
+    }
+  }
+  public var full: String {
+    get { level.description }
+    set { level = 1 }
+  }
+  public var name: String { first }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal)
+        (accessor_block
+          (accessor
+            (block
+              (call_expression
+                (identifier)
+                (value_arguments
+                  (value_argument
+                    (identifier))))))
+          (accessor
+            (identifier)
+            (block
+              (assignment
+                (identifier)
+                (integer_literal))))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (accessor_block
+          (accessor
+            (block
+              (navigation_expression
+                (identifier)
+                (identifier))))
+          (accessor
+            (block
+              (assignment
+                (identifier)
+                (integer_literal))))))
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (block
+          (identifier))))))
+
+================================================================================
+Subscripts
+================================================================================
+
+public struct Grid {
+  public var cells: [Int]
+
+  public subscript(row: Int, col: Int) -> Int {
+    get { cells[row * 2 + col] }
+    set { cells[row * 2 + col] = newValue }
+  }
+}
+
+func corner(_ grid: Grid) -> Int { grid[0, 0] }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier))))
+      (subscript_declaration
+        (modifiers
+          (visibility_modifier))
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (accessor_block
+          (accessor
+            (block
+              (subscript_expression
+                (identifier)
+                (binary_expression
+                  (binary_expression
+                    (identifier)
+                    (integer_literal))
+                  (identifier)))))
+          (accessor
+            (block
+              (assignment
+                (subscript_expression
+                  (identifier)
+                  (binary_expression
+                    (binary_expression
+                      (identifier)
+                      (integer_literal))
+                    (identifier)))
+                (identifier))))))))
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (subscript_expression
+        (identifier)
+        (integer_literal)
+        (integer_literal)))))
+
+================================================================================
+A variadic parameter
+================================================================================
+
+func sum(_ xs: Int...) -> Int { xs.count }
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (navigation_expression
+        (identifier)
+        (identifier)))))
+
+================================================================================
+A Comparable type's static func <
+================================================================================
+
+public struct Version: Comparable {
+  public let major: Int
+
+  public static func < (a: Version, b: Version) -> Bool { a.major < b.major }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (function_declaration
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (binary_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (navigation_expression
+              (identifier)
+              (identifier))))))))
+
+================================================================================
+A mutating func
+================================================================================
+
+public struct Counter {
+  public var n: Int = 0
+
+  public mutating func bump(by k: Int) { n += k }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal))
+      (function_declaration
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+A raw-value enum
+================================================================================
+
+public enum Tab: String {
+  case home
+  case search = "srch"
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (enum_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (enum_body
+      (enum_case
+        (identifier))
+      (enum_case
+        (identifier)
+        (string_literal
+          (string_content))))))
+
+================================================================================
+Operator functions
+================================================================================
+
+struct V {
+  static prefix func - (a: V) -> V { a }
+  static func += (a: inout V, b: V) { a = b }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (struct_body
+      (function_declaration
+        (modifiers
+          (member_modifier)
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (identifier)))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+A lazy var
+================================================================================
+
+final class Report {
+  let rows: [Int] = []
+  lazy var total: Int = rows.count
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_declaration
+    (modifiers
+      (member_modifier))
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (array_literal))
+      (property_declaration
+        (modifiers
+          (member_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (navigation_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+An associated type
+================================================================================
+
+protocol Container {
+  associatedtype Item: Hashable = Int
+  var items: [Item] { get }
+}
+
+func head<C: Container>(_ c: C) -> C.Item? {
+  c.items.first
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (protocol_declaration
+    (type_identifier)
+    (protocol_body
+      (associated_type_requirement
+        (type_identifier)
+        (user_type
+          (type_identifier))
+        (user_type
+          (type_identifier)))
+      (protocol_property_requirement
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (accessors))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (user_type
+          (type_identifier))))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (optional_type
+      (user_type
+        (type_identifier)
+        (type_identifier)))
+    (block
+      (navigation_expression
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+================================================================================
+A property wrapper and a wrapped local
+================================================================================
+
+@propertyWrapper
+struct Capped {
+  var wrappedValue: Int
+}
+
+func healed() -> Int {
+  @Capped var hp = 10
+  return hp
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (attribute
+        (identifier)))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (identifier)
+        (user_type
+          (type_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (user_type
+      (type_identifier))
+    (block
+      (state_statement
+        (attribute
+          (identifier))
+        (var_declaration
+          (identifier)
+          (integer_literal)))
+      (return_statement
+        (identifier)))))

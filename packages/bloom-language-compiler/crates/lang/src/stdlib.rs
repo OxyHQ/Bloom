@@ -24,6 +24,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("JSON.bloom", include_str!("../../../stdlib/Bloom/JSON.bloom")),
     ("HTTP.bloom", include_str!("../../../stdlib/Bloom/HTTP.bloom")),
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
+    ("Image.bloom", include_str!("../../../stdlib/Bloom/Image.bloom")),
+    ("Video.bloom", include_str!("../../../stdlib/Bloom/Video.bloom")),
+    ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
@@ -32,7 +35,17 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
+    ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
+    ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
+    ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),
+    // The language's string helpers, as they are (one source): `runtime.ts` and a package's
+    // emitted files read them here, so counting a string never loads the UI runtime.
+    ("text.ts", include_str!("../../../../bloom-language/src/text.ts")),
+    (
+        "generated/graphemes.generated.ts",
+        include_str!("../../../../bloom-language/src/generated/graphemes.generated.ts"),
+    ),
 ];
 
 /// The standard library's own manifest: its module and its native modules (`.native`).
@@ -40,6 +53,10 @@ pub const MANIFEST: &str = include_str!("../../../stdlib/Package.bloom");
 
 /// The native modules' implementations, by path under the standard library's directory.
 pub const NATIVE_SOURCES: &[(&str, &str)] = &[
+    (
+        "Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Databases.kt"),
+    ),
     (
         "Native/BloomStorage/android/so/oxy/bloom/storage/BloomStorageModule.kt",
         include_str!(
@@ -56,6 +73,82 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
         "Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt",
         include_str!("../../../stdlib/Bloom/Native/BloomStorage/android/so/oxy/bloom/storage/Stores.kt"),
     ),
+    (
+        "Native/BloomImage/android/so/oxy/bloom/image/BloomImageModule.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomImage/android/so/oxy/bloom/image/BloomImageModule.kt"
+        ),
+    ),
+    (
+        "Native/BloomImage/android/so/oxy/bloom/image/BloomImagePackage.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomImage/android/so/oxy/bloom/image/BloomImagePackage.kt"
+        ),
+    ),
+    (
+        "Native/BloomImage/android/so/oxy/bloom/image/BloomImageView.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomImage/android/so/oxy/bloom/image/BloomImageView.kt"),
+    ),
+    (
+        "Native/BloomImage/android/so/oxy/bloom/image/BloomImageViewManager.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomImage/android/so/oxy/bloom/image/BloomImageViewManager.kt"
+        ),
+    ),
+    (
+        "Native/BloomImage/android/so/oxy/bloom/image/Pipeline.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomImage/android/so/oxy/bloom/image/Pipeline.kt"),
+    ),
+    (
+        "Native/BloomVideo/android/dependencies.gradle",
+        include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/dependencies.gradle"),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoModule.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoModule.kt"
+        ),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoPackage.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoPackage.kt"
+        ),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/Startup.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/Startup.kt"),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoView.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoView.kt"),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoViewManager.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/BloomVideoViewManager.kt"
+        ),
+    ),
+    (
+        "Native/BloomVideo/android/so/oxy/bloom/video/Players.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/Players.kt"),
+    ),
+    (
+        "Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashModule.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashModule.kt"
+        ),
+    ),
+    (
+        "Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashPackage.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashPackage.kt"
+        ),
+    ),
+    (
+        "Native/BloomSplash/android/so/oxy/bloom/splash/SplashHold.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomSplash/android/so/oxy/bloom/splash/SplashHold.kt"),
+    ),
 ];
 
 /// The `extern native` interfaces the standard library declares.
@@ -67,17 +160,9 @@ pub fn native_modules() -> Vec<crate::native::Module> {
         .collect()
 }
 
-/// The generated files beside the sources: each native interface's codegen spec and bridge.
+/// The generated files beside the sources: each native interface's codegen specs and bridge.
 fn generated() -> Vec<(String, String)> {
-    native_modules()
-        .iter()
-        .flat_map(|m| {
-            [
-                (crate::native::spec_file(&m.name), crate::native::spec(m)),
-                (crate::native::bridge_file(&m.name), crate::native::bridge(m)),
-            ]
-        })
-        .collect()
+    native_modules().iter().flat_map(crate::native::Module::generated).collect()
 }
 
 thread_local! {
@@ -122,6 +207,24 @@ pub fn ensure(root: &Path) -> Vec<PathBuf> {
         }
     }
     SOURCES.iter().filter(|(n, _)| n.ends_with(".bloom")).map(|(n, _)| dir.join(n)).collect()
+}
+
+/// Where the file at `path` imports the string helpers from: the standard library's `text.ts`
+/// in a package whose standard library is written (`./text` from the standard library itself),
+/// `None` elsewhere (the language's index has them too).
+pub fn text_module(path: &Path) -> Option<String> {
+    let path = crate::modules::absolute(path);
+    if contains(&path) {
+        return Some("./text".into());
+    }
+    let root = crate::modules::find_root(&path)?;
+    let text = dir(&root).join("text.ts");
+    if !text.is_file() {
+        return None;
+    }
+    let from = path.parent()?;
+    let specifier = crate::modules::relative_specifier(from, &dir(&root).join("text"));
+    Some(specifier)
 }
 
 /// `path` is one of the standard library's files.
@@ -209,6 +312,10 @@ pub fn reference() -> String {
         let mut docs: Vec<String> = Vec::new();
         // The open `extension X` / `struct X` / `enum X` at column 0, and whether it is listed.
         let mut container: Option<bool> = None;
+        // Its name (a nested type's section is `Outer.Inner`), and a nested type's open body:
+        // the line that closes it.
+        let mut outer: Option<String> = None;
+        let mut nested_close: Option<String> = None;
         let mut i = 0;
         while i < lines.len() {
             let line = lines[i];
@@ -220,6 +327,13 @@ pub fn reference() -> String {
             }
             if line == "}" {
                 container = None;
+                outer = None;
+                nested_close = None;
+                docs.clear();
+                continue;
+            }
+            if nested_close.as_deref() == Some(line.trim_end()) {
+                nested_close = None;
                 docs.clear();
                 continue;
             }
@@ -251,7 +365,27 @@ pub fn reference() -> String {
             docs.clear();
             let opens = line.trim_end().ends_with('{') && !line.trim_end().ends_with("{ }");
             let is_type = top && (sig.starts_with("struct ") || sig.starts_with("enum ") || extension);
+            // A nested type: a section of its own, under its path (`enum Locale.HourCycle`).
+            let nested = ["struct ", "enum ", "class ", "typealias "]
+                .iter()
+                .find(|k| sig.starts_with(**k))
+                .filter(|_| !top && container == Some(true) && nested_close.is_none());
+            if let (Some(keyword), Some(owner)) = (nested, &outer) {
+                out.push_str(&format!("\n### `{keyword}{owner}.{}`\n\n", &sig[keyword.len()..]));
+                if !doc.is_empty() {
+                    out.push_str(&format!("{doc}\n\n"));
+                }
+                if opens && !line.trim_end().ends_with('}') {
+                    let indent = &line[..line.len() - trimmed.len()];
+                    nested_close = Some(format!("{indent}}}"));
+                }
+                continue;
+            }
             if is_type {
+                outer = sig
+                    .split_whitespace()
+                    .nth(1)
+                    .map(|n| n.split(['<', ':']).next().unwrap_or(n).to_string());
                 out.push_str(&format!("\n### `{sig}`\n\n"));
                 if !doc.is_empty() {
                     out.push_str(&format!("{doc}\n\n"));

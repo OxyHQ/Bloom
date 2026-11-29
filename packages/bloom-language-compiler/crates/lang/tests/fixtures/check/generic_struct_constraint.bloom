@@ -1,8 +1,4 @@
-// A data struct's type parameters take no constraints (a view's and a function's do).
-public struct Tag {
-  public let id: String
-}
-
-public struct Box<T: Tag> {
+// A struct's constraint names one of its own type parameters (B0202), as a function's does.
+public struct Box<T> where U: Equatable {
   public let value: T
 }

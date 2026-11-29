@@ -1,0 +1,35 @@
+// A nested type's errors, and `@available(*, unavailable)`.
+public struct Box<T> {
+  public let value: T
+
+  // A nested type sees its owner's `T`: its own parameters are named apart.
+  public struct Pair<T> {
+    public let first: T
+  }
+
+  // Swift's rule: a protocol is not nested in a generic type.
+  public protocol Tagged {
+    var tag: String { get }
+  }
+}
+
+public struct Panel {
+  public let title: String
+
+  public func Kind() -> Int { 1 }
+
+  public enum Kind {
+    case plain
+  }
+}
+
+@available(*, unavailable, renamed: "count")
+public func length(_ s: String) -> Int { s.count }
+
+@available(iOS, deprecated)
+public func later() -> Int { 0 }
+
+public func use(_ panel: Panel) -> Int {
+  let missing: Panel.Missing = panel
+  return length(panel.title)
+}

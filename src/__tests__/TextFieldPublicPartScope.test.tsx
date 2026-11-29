@@ -58,11 +58,11 @@ it('resolves TextField and TextFieldInput size through wrappers, overrides and n
 
   assertAll(36);
   screen.rerender(<Subject outerSize="xs" />);
-  assertAll(28);
+  assertAll(24);
   screen.rerender(<Subject outerSize="xs" fieldSize="lg" inputSize="md" />);
   expect(height('field-input')).toBe(44);
   expect(height('standalone-input')).toBe(36);
-  expect(height('portalled-input')).toBe(28);
+  expect(height('portalled-input')).toBe(24);
   screen.rerender(<Subject outerSize="lg" />);
   assertAll(44);
   screen.rerender(<Subject nested />);

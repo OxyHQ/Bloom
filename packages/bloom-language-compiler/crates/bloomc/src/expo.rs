@@ -14,14 +14,14 @@ use bloom_lang::package::{Platform, TargetKind};
 use crate::project::{CheckOptions, Package, check_modules, write};
 
 /// The Bloom release this toolchain builds against (`bloom new` writes it).
-pub const BLOOM_VERSION: &str = "23.10.1";
+pub const BLOOM_VERSION: &str = "23.11.1";
 
 /// The runtime under a Bloom app, pinned as Bloom's own repository pins it
 /// (a test keeps this table equal to Bloom's `package.json` files).
 pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
-    ("@oxy.so/bloom-language", "2.0.0"),
-    ("@oxy.so/bloom-language-compiler", "1.7.0"),
+    ("@oxy.so/bloom-language", "2.3.0"),
+    ("@oxy.so/bloom-language-compiler", "1.10.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),
@@ -50,7 +50,7 @@ pub const STDLIB_NATIVE: &[(&str, &str)] =
 
 /// The data layer under the standard library's `@Model`, `@Query`, `Source` and `Action`
 /// (`stdlib/Bloom/models.ts`), its SQLite copy on `expo-sqlite` above. Bloom's own package.
-pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.1.2")];
+pub const STDLIB_DATA: &[(&str, &str)] = &[("@oxy.so/bloom-data", "0.1.3")];
 
 /// The native modules of today's router under `NavigationStack`: Bloom's tab pager swipes
 /// and selects its pages on `react-native-pager-view` (Bloom's optional peer, which an app
@@ -86,6 +86,8 @@ pub struct Mode {
     pub with_expo: bool,
     /// Write the native project and stop, without building it (`--generate`).
     pub generate: bool,
+    /// A store release (`--store`): the AAB and one APK per ABI (`android::build`).
+    pub store: bool,
     pub device: Option<String>,
     pub jobs: usize,
     pub allow_ts_imports: bool,
@@ -97,6 +99,7 @@ impl Mode {
             release: args.release,
             with_expo: args.with_expo,
             generate: args.generate,
+            store: args.store,
             device: args.device.clone(),
             jobs: check.jobs,
             allow_ts_imports: check.allow_ts_imports,
@@ -288,7 +291,7 @@ pub(crate) fn shown_rel(package: &Package, path: &Path) -> String {
     path.strip_prefix(&package.root).unwrap_or(path).display().to_string()
 }
 
-/// The app target's root view: a `public view App` in the app target's files.
+/// The app target's root view: a `public struct App: View` (or 0.x `public view App`) in the app target's files.
 pub(crate) fn entry(package: &Package) -> Result<(PathBuf, String), String> {
     let app = package
         .targets_of(|k| matches!(k, TargetKind::App))
@@ -306,7 +309,9 @@ pub(crate) fn entry(package: &Package) -> Result<(PathBuf, String), String> {
             }
         }
     }
-    Err(format!("the app target `{name}` has no root view: declare `public view App` in Sources/{name}/"))
+    Err(format!(
+        "the app target `{name}` has no root view: declare `public struct App: View` in Sources/{name}/"
+    ))
 }
 
 /// Writes `.bloom/build/`: everything the platform tools read (Expo's, for the web, tests
@@ -366,11 +371,30 @@ pub fn generate_for(package: &Package, bloom: bool) -> Result<(), String> {
                     &single_root(header, &runtime, &entry_name, &entry_rel, &catalogs, bloom),
                 )?;
             }
+            Some(table) if bloom => {
+                // The Bloom router: no file routes, the table its spec.
+                let _ = std::fs::remove_dir_all(build.join("app"));
+                write(
+                    &build.join("index.js"),
+                    &crate::android::routed_entry(
+                        header,
+                        &crate::android::RoutedEntry {
+                            std: &rel(&std_dir),
+                            entry_name: &entry_name,
+                            entry: &entry_rel,
+                            catalogs: &catalogs,
+                            table: &table,
+                        },
+                    ),
+                )?;
+            }
             Some(table) => {
-                // Today's router: expo-router's file routes, written from the app's routes enum.
+                // The Expo path: expo-router's file routes, written from the app's routes enum.
                 let routing = crate::files::relative_url(&build.join("app"), &std_dir.join("routing"));
+                let routing_expo =
+                    crate::files::relative_url(&build.join("app"), &std_dir.join("routing-expo"));
                 let registration =
-                    crate::navigation::write_routes(&build, routing.trim_start_matches("./"), &table)?;
+                    crate::navigation::write_routes(&build, routing_expo.trim_start_matches("./"), &table)?;
                 let (icons, destinations) = crate::navigation::destinations(&table);
                 write(
                     &build.join("app/_layout.js"),
@@ -382,6 +406,7 @@ pub fn generate_for(package: &Package, bloom: bool) -> Result<(), String> {
                                 &std_dir.join("runtime"),
                             ),
                             routing: &routing,
+                            routing_expo: &routing_expo,
                             entry_name: &entry_name,
                             entry: &crate::files::relative_url(&build.join("app"), &entry_file),
                             catalogs: &catalogs_from(&build.join("app")),
@@ -391,14 +416,7 @@ pub fn generate_for(package: &Package, bloom: bool) -> Result<(), String> {
                         },
                     ),
                 )?;
-                if bloom {
-                    write(
-                        &build.join("index.js"),
-                        &crate::android::routed_entry(header, &build.join("app"))?,
-                    )?;
-                } else {
-                    write(&build.join("index.js"), &format!("{header}import 'expo-router/entry';\n"))?;
-                }
+                write(&build.join("index.js"), &format!("{header}import 'expo-router/entry';\n"))?;
             }
         }
     }
@@ -499,6 +517,7 @@ pub(crate) fn single_root(
 struct RoutedRoot<'a> {
     runtime: &'a str,
     routing: &'a str,
+    routing_expo: &'a str,
     entry_name: &'a str,
     entry: &'a str,
     catalogs: &'a str,
@@ -528,9 +547,10 @@ fn routed_root(header: &str, r: &RoutedRoot) -> String {
         ),
     };
     format!(
-        "{header}import {{ createElement }} from 'react';\nimport {{ GestureHandlerRootView }} from 'react-native-gesture-handler';\nimport {{ SafeAreaProvider }} from 'react-native-safe-area-context';\nimport {{ BloomProvider }} from '@oxy.so/bloom/provider';\nimport {{ toElement }} from '@oxy.so/bloom-language';\nimport {{ layout, Sheet, Stack }} from '@oxy.so/bloom-language/router';\n{tab_import}{imports}import {{ registerCatalog }} from '{runtime}';\nimport {{ registerNavigation }} from '{routing}';\nimport {{ {entry_name} }} from '{entry}';\n\n{catalogs}\n// The routes of `NavigationStack`, from the app's routes enum.\n{registration}\n// The app's root view, whose `NavigationStack` draws the navigator. Each route is a Bloom\n// screen, drawn edge to edge. Bloom's tab bar takes its taps through the gesture handler's\n// root (without it, Android delivers none).\n{root}\nexport default function RootLayout() {{\n  return createElement(\n    GestureHandlerRootView,\n    {{ style: {{ flex: 1 }} }},\n    createElement(SafeAreaProvider, null, createElement(BloomProvider, null, createElement(Navigation))),\n  );\n}}\n",
+        "{header}import {{ createElement }} from 'react';\nimport {{ GestureHandlerRootView }} from 'react-native-gesture-handler';\nimport {{ SafeAreaProvider }} from 'react-native-safe-area-context';\nimport {{ BloomProvider }} from '@oxy.so/bloom/provider';\nimport {{ toElement }} from '@oxy.so/bloom-language';\nimport {{ layout, Sheet, Stack }} from '@oxy.so/bloom-language/router';\n{tab_import}{imports}import {{ registerCatalog }} from '{runtime}';\nimport {{ registerNavigation }} from '{routing}';\nimport {{ expoDriver }} from '{routing_expo}';\nimport {{ {entry_name} }} from '{entry}';\n\n{catalogs}\n// The routes of `NavigationStack`, from the app's routes enum.\n{registration}\n// The app's root view, whose `NavigationStack` draws the navigator. Each route is a Bloom\n// screen, drawn edge to edge. Bloom's tab bar takes its taps through the gesture handler's\n// root (without it, Android delivers none).\n{root}\nexport default function RootLayout() {{\n  return createElement(\n    GestureHandlerRootView,\n    {{ style: {{ flex: 1 }} }},\n    createElement(SafeAreaProvider, null, createElement(BloomProvider, null, createElement(Navigation))),\n  );\n}}\n",
         runtime = r.runtime,
         routing = r.routing,
+        routing_expo = r.routing_expo,
         entry_name = r.entry_name,
         entry = r.entry,
         catalogs = r.catalogs,

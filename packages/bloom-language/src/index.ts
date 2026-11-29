@@ -62,7 +62,7 @@ export {
   ZStack,
 } from './primitives';
 export type { SidebarRow, TreeRow } from './primitives';
-export { view } from './view';
+export { inlineView, view } from './view';
 export { Observable, useObserved } from './observable';
 export { clear, identity, regular, GlassValue } from './glass';
 export {
@@ -308,3 +308,16 @@ export type {
 
 export { toast } from './toast';
 export type { ToastContent } from './toast';
+
+// Strings in characters (Swift's): what compiled `.bloom` code counts, slices and indexes by.
+export {
+  characterBoundaries,
+  characterCount,
+  characterOffset,
+  characters,
+  characterSlice,
+  hashKey,
+  KeyedMap,
+  KeyedSet,
+  utf16Offset,
+} from './text';

@@ -34,7 +34,7 @@ fn is_unique(attrs: &[Attr]) -> bool {
 }
 
 fn is_string(ty: &TypeExpr) -> bool {
-    matches!(&ty.kind, TypeKind::Named { name, args } if name.name == "String" && args.is_empty())
+    matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
 
 fn error(span: Span, ty: &str, what: &str, label: &str) -> Diagnostic {
@@ -82,7 +82,11 @@ pub fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<D
     let mut g = Gen { span: s.name.span, names: BTreeSet::new() };
     let self_ty = g.named_type(ty, Vec::new());
     let store_ty = g.named_type("ModelStore", vec![self_ty]);
-    let path = g.expr(ExprKind::KeyPath { root: Some(g.ident(ty)), path: vec![g.ident(&key)] });
+    let path = g.expr(ExprKind::KeyPath {
+        root: Some(g.ident(ty)),
+        path: vec![g.ident(&key)],
+        chained: vec![false],
+    });
     let ctor = g.name("modelStore");
     let name = g.str(ty);
     let value = g.call(ctor, vec![(None, name), (Some("key"), path)]);
@@ -92,6 +96,7 @@ pub fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<D
         visibility: item.visibility,
         modifiers: Modifiers::default(),
         kind: ItemKind::Const(ConstDecl {
+            mutable: false,
             name: Ident { name: crate::extensions::mangle(ty, "store", true), span },
             ty: Some(store_ty),
             value,

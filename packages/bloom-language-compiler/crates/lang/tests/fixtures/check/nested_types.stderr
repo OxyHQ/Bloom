@@ -1,0 +1,53 @@
+error[B0106]: `@available` is `@available(*, deprecated)` or `@available(*, unavailable)`
+  --> check/nested_types.bloom:29:12
+   |
+29 | @available(iOS, deprecated)
+   |            ^^^ the platform is `*`: every platform
+   |
+help: write `@available(*, deprecated, renamed: "NewName")` or `@available(*, unavailable, message: "…")`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#13-diagnostics
+
+error[B0204]: cannot find type `Panel.Missing`
+  --> check/nested_types.bloom:33:16
+   |
+33 |   let missing: Panel.Missing = panel
+   |                ^^^^^^^^^^^^^ not a type in scope
+   |
+help: did you mean `Panel`?
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types
+
+error[B0952]: `length` is unavailable: renamed to `count`
+  --> check/nested_types.bloom:34:10
+   |
+34 |   return length(panel.title)
+   |          ^^^^^^ unavailable by its declaration's `@available`
+   |
+help: write `count` (`bloom fmt --fix` rewrites it)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#13-diagnostics
+
+error[B0217]: `T` is already `Box`'s type parameter
+ --> check/nested_types.bloom:6:22
+  |
+6 |   public struct Pair<T> {
+  |                      ^ a nested type sees its owner's type parameters
+  |
+help: rename it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#46-generics
+
+error[B0106]: `Tagged` is nested in `Box`, which is generic
+  --> check/nested_types.bloom:11:19
+   |
+11 |   public protocol Tagged {
+   |                   ^^^^^^ a protocol cannot be nested in a generic type
+   |
+help: declare `Tagged` outside `Box`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types
+
+error[B0217]: `Panel` declares `Kind` twice
+  --> check/nested_types.bloom:21:15
+   |
+21 |   public enum Kind {
+   |               ^^^^ a nested type and a member share one namespace
+   |
+help: rename one of them
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types

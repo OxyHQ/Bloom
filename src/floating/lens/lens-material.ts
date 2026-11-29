@@ -27,9 +27,10 @@ export function useControlMaterial(): ControlMaterial {
 
 /**
  * Whether a control floats: its material, said by its prop or by its region (a floating header, a
- * toolbar, a bar), is the lens, whether or not the lens can draw it here. A floating control is
- * Bloom's one floating size (`FLOATING_CONTROL_SIZE`, 44), whatever size it is given: the control
- * decides it, never its caller.
+ * toolbar, a bar), is the lens, whether or not the lens can draw it here. A control that says no
+ * material takes its region's, so in a page's content (no floating region) it does not float. A
+ * floating control is Bloom's floating size whatever size it is given (`floatingControlSize`: 44 under
+ * a finger, 36 under a fine pointer): the control decides it, never its caller.
  */
 export function useFloatingControl(material: string | undefined): boolean {
   const region = useContext(LensMaterialContext);

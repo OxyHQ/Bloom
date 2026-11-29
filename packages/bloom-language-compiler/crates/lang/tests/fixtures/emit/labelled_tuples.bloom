@@ -1,0 +1,33 @@
+// Swift's labelled tuples: `(min: Int, max: Int)`, `(min: lo, max: hi)`, `t.max` beside `t.0`; a
+// dictionary's elements are `(key: K, value: V)`, and `enumerated()` gives `(offset:, element:)`.
+public func bounds(_ xs: [Int]) -> (min: Int, max: Int) {
+  var lo = xs[0]
+  var hi = xs[0]
+  for x in xs {
+    if x < lo { lo = x }
+    if x > hi { hi = x }
+  }
+  return (min: lo, max: hi)
+}
+
+public func spread(_ xs: [Int]) -> Int {
+  let b = bounds(xs)
+  return b.max - b.min + b.0
+}
+
+public func plain() -> (min: Int, max: Int) { (1, 2) }
+
+public func keys(_ d: [String: Int]) -> [String] {
+  var out: [String] = []
+  for entry in d {
+    out.append("\(entry.key)=\(entry.value)")
+  }
+  for (k, v) in d where v > 1 {
+    out.append(k)
+  }
+  return out
+}
+
+public func offsets(_ xs: [String]) -> [Int] {
+  xs.enumerated().map { $0.offset + $0.element.count }
+}

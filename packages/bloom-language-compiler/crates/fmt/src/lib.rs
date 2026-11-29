@@ -178,7 +178,7 @@ fn effects_as_modifiers(source: &str, file: &bloom_lang::ast::File) -> Option<St
                 continue;
             };
             let runs_once = matches!(id.kind, ExprKind::Unit | ExprKind::Int(_))
-                || matches!(&id.kind, ExprKind::Tuple(values) if values.is_empty());
+                || matches!(&id.kind, ExprKind::Tuple(values, _) if values.is_empty());
             if !runs_once {
                 modifiers.push_str(&format!("\n.task(id: {}) {}", slice(id.span), task_body(effect)));
                 continue;

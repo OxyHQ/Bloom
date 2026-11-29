@@ -1,0 +1,18 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export function sum(...xs: readonly number[]): number {
+let total = 0;
+for (const x of xs) {
+total = total + (x);
+}
+return total;
+}
+
+export function label(prefix: string, ...parts: readonly string[]): string {
+return prefix + parts.join(",");
+}
+
+export function use(): number {
+return ((sum() + sum(1)) + sum(1, 2, 3)) + $characterCount(label("a", "b", "c"));
+}
+

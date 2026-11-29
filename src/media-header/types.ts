@@ -153,7 +153,10 @@ export interface DownloadButtonProps extends ToggleBase {
 export interface FollowButtonProps extends ToggleBase {
   /** Shared Button surface; defaults to subtle. */
   appearance?: ButtonProps['appearance'];
-  /** Shared Button material; a follow toggle is a pill on the lens by default (`'lens'`), Bloom's floating size. */
+  /**
+   * Shared Button material. Without one the toggle takes its region's: a button of the content at its
+   * `size` (default `sm`) in a list or a card, Bloom's floating size in a floating header or a bar.
+   */
   material?: ButtonProps['material'];
   /** Shared Button tone. Defaults to support (secondary). */
   tone?: BloomTone;

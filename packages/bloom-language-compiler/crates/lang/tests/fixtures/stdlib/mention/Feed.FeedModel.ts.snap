@@ -1,7 +1,7 @@
 import { type TaskSignal } from "../../.bloom/std/Bloom/Concurrency.bloom";
 import { Array$appendingAll, Array$uniqued, Array$updating } from "../../.bloom/std/Bloom/Core.bloom";
 import { type Logger, Logger$debug, Logger$error } from "../../.bloom/std/Bloom/Logger.bloom";
-import { type Date, type Duration, Date$$get$now, Date$distance, Duration$$minutes } from "../../.bloom/std/Bloom/Time.bloom";
+import { type Duration, Date$$get$now, Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$distance, Duration$$minutes } from "../../.bloom/std/Bloom/Time.bloom";
 import { percentEncoded } from "../../.bloom/std/Bloom/URL.bloom";
 import { type APIFailure, type MentionAPI, normalized, MentionAPI$delete, MentionAPI$get, MentionAPI$post } from "../API/MentionAPI.bloom";
 import { type Post, type FeedPage, FeedPage$$self, Post$liked } from "../Posts/Post.bloom";
@@ -10,16 +10,16 @@ export const log = { subsystem: "mention", category: "feed" };
 
 export interface FeedState {
   readonly posts: readonly Post[];
-  readonly cursor: string | undefined;
+  readonly cursor?: string | undefined;
   readonly hasMore: boolean;
   readonly isLoading: boolean;
-  readonly failure: APIFailure | undefined;
-  readonly loadedAt: Date | undefined;
+  readonly failure?: APIFailure | undefined;
+  readonly loadedAt?: Date | undefined;
 }
 
 export function FeedState$merging(self: FeedState, page: FeedPage, refresh: boolean, now: Date): FeedState {
 const posts = refresh ? page.items : Array$uniqued(Array$appendingAll(self.posts, page.items), ($0: Post) => $0.id);
-return { posts: posts, cursor: page.nextCursor, hasMore: page.hasMore && (page.nextCursor !== undefined), isLoading: false, failure: undefined, loadedAt: now };
+return { posts: posts, cursor: page.nextCursor, hasMore: page.hasMore && (page.nextCursor != null), isLoading: false, loadedAt: now };
 }
 
 export function FeedState$updating(self: FeedState, id: string, update: (p0: Post) => Post): FeedState {
@@ -27,7 +27,7 @@ return { posts: Array$updating(self.posts, ($0: Post) => $0.id === id, update), 
 }
 
 export function FeedState$isStale(self: FeedState, now: Date, maxAge: Duration = Duration$$minutes(5.0)): boolean {
-if (!(self.loadedAt !== undefined)) {
+if (!(self.loadedAt != null)) {
 return true;
 }
 return Date$distance(self.loadedAt, now).seconds > maxAge.seconds;
@@ -39,8 +39,11 @@ try {
 const page = await (MentionAPI$get(api, "feeds/home", FeedPage$$self, query, cancellation));
 Logger$debug(log, `loaded ${page.items.length} posts`);
 return FeedState$merging(state, page, refresh, Date$$get$now());
-} catch (error) {
+} catch ($error) {
+const error = $error as Error;
+{
 return { posts: state.posts, cursor: state.cursor, hasMore: state.hasMore, isLoading: false, failure: normalized(error), loadedAt: state.loadedAt };
+}
 }
 }
 
@@ -56,9 +59,12 @@ await (MentionAPI$delete(api, `posts/${percentEncoded(post.id)}/like`));
 await (MentionAPI$post(api, `posts/${percentEncoded(post.id)}/like`));
 }
 return state;
-} catch (error) {
+} catch ($error) {
+const error = $error as Error;
+{
 Logger$error(log, `like failed: ${normalized(error).message}`);
 return FeedState$updating(state, post.id, (_: Post) => post);
+}
 }
 }
 

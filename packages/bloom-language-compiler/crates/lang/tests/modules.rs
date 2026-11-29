@@ -60,6 +60,96 @@ fn a_module_sees_its_other_files() {
     assert!(out.dependencies.iter().any(|d| d.ends_with("Package.bloom")));
 }
 
+/// A TS-style import of a file of the module's own (`@/Feed/Card`, kept by the codemod from
+/// before `Card.tsx` was Bloom): dropped with a warning, so it never hides the sibling's
+/// declarations behind a TS import (Mention's lists, marketplace).
+#[test]
+fn a_path_import_of_an_own_file_is_dropped() {
+    let root = package(
+        "own-path",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Card.bloom",
+                "public struct CardData {\n  let id: String\n}\n\npublic func cardTitle(_ d: CardData) -> String { d.id }\n",
+            ),
+            (
+                "Sources/Feed/Use.bloom",
+                "import { type CardData } from \"@/Feed/Card\"\n\nfunc make(_ id: String) -> CardData { CardData(id: id) }\n",
+            ),
+        ],
+    );
+    let mut options = Options { allow_ts_imports: true, root: Some(root.clone()), ..Options::default() };
+    options.paths.insert("@/*".into(), vec!["Sources/*".into()]);
+    let out = build(&root, "Sources/Feed/Use.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert_eq!(out.warnings.iter().map(|d| d.code).collect::<Vec<_>>(), ["B0901"], "{:?}", out.warnings);
+    assert!(out.code.contains("from \"./Card.bloom\""), "{}", out.code);
+    // A renaming import is the only way to rename, so the renamed names are kept, imported from
+    // the `.bloom` file itself; the others are in scope already (Mention's lists:
+    // `ListCard as ListCardComponent, type ListCardData`).
+    std::fs::write(
+        root.join("Sources/Feed/Use.bloom"),
+        "import { cardTitle as title, type CardData } from \"@/Feed/Card\"\n\nfunc make(_ id: String) -> String { title(CardData(id: id)) }\n",
+    )
+    .unwrap();
+    let out = build(&root, "Sources/Feed/Use.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(!out.warnings.iter().any(|d| d.code == "B0602"), "{:?}", out.warnings);
+    assert!(out.code.contains("cardTitle as title"), "{}", out.code);
+    assert!(out.code.contains("from \"./Card.bloom\""), "{}", out.code);
+}
+
+/// A `@jsOptions` function of another file of the module is called with one object there too.
+#[test]
+fn a_js_options_function_is_called_with_an_object_from_a_sibling() {
+    let root = package(
+        "js-options",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Scroll.bloom",
+                "@jsOptions\npublic func shouldScroll(tab: String, isWeb: Bool = false) -> Bool { !isWeb && tab == \"a\" }\n",
+            ),
+            ("Sources/Feed/Use.bloom", "func use() -> Bool { shouldScroll(tab: \"a\") }\n"),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("shouldScroll({ tab: \"a\" })"), "{}", out.code);
+}
+
+/// Two files of a module naming each other's types (an import cycle: `Pair`'s fields are a
+/// `ColorRole`, and `ColorRole`'s file builds a `Pair`), the enum named as the language's token
+/// set is (`ColorRole`): a third file sees one `ColorRole` whatever order they are read in.
+/// The type is never the token set, and never two (theme engine, #1087's B0201 "expected
+/// `ColorRole`, found `ColorRole`").
+#[test]
+fn an_import_cycle_keeps_a_type_one_type() {
+    let root = package(
+        "cycle",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Contrast.bloom",
+                "public struct Pair: Equatable {\n  public let roleA: ColorRole\n  public let roleB: ColorRole\n}\n",
+            ),
+            (
+                "Sources/Feed/ColorRoles.bloom",
+                "public enum ColorRole {\n  case primary\n  case onPrimary\n}\n\npublic func pairOf(_ role: ColorRole) -> Pair { Pair(roleA: role, roleB: ColorRole.onPrimary) }\n",
+            ),
+            (
+                "Sources/Feed/ColorRole.bloom",
+                "public func nearer(_ role: ColorRole) -> Bool {\n  let pair = pairOf(role)\n  return role == pair.roleA && pair.roleB == ColorRole.onPrimary\n}\n",
+            ),
+        ],
+    );
+    for file in ["ColorRole", "ColorRoles", "Contrast"] {
+        let out = build(&root, &format!("Sources/Feed/{file}.bloom"), &Options::default());
+        assert!(out.diagnostics.is_empty(), "{file}: {:?}", out.diagnostics);
+    }
+}
+
 #[test]
 fn app_modules_import_no_paths() {
     let root = package(
@@ -105,6 +195,46 @@ fn two_files_of_a_module_share_one_namespace() {
     let out = build(&root, "Sources/Feed/Other.bloom", &Options::default());
     assert_eq!(codes(&out), ["B0807"], "{:?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("Sources/Feed/Row.bloom"));
+}
+
+/// A `private` declaration is its file's only, as TS's file scope is: it shadows a sibling's
+/// public name inside its own file, the sibling keeps its own, and a third file reads the
+/// public one. Two internal or public declarations of one name stay B0807.
+#[test]
+fn a_private_declaration_shadows_a_sibling_in_its_own_file() {
+    let public = "public struct PostActions: View {\n  let count: Int\n  var body: some View { Text(\"\\(count)\") }\n}\n";
+    let local = "private struct PostActions: View {\n  let label: String\n  var body: some View { Text(label) }\n}\n\npublic struct PostItem: View {\n  var body: some View { PostActions(label: \"row\") }\n}\n";
+    let third = "public struct Detail: View {\n  var body: some View { PostActions(count: 2) }\n}\n";
+    let root = package(
+        "private-shadow",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Feed/PostActions.bloom", public),
+            ("Sources/Feed/PostItem.bloom", local),
+            ("Sources/Feed/Detail.bloom", third),
+        ],
+    );
+    let item = build(&root, "Sources/Feed/PostItem.bloom", &Options::default());
+    assert!(item.diagnostics.is_empty(), "{:?}", item.diagnostics);
+    assert!(!item.code.contains("./PostActions.bloom"), "{}", item.code);
+    assert!(item.code.contains("PostActions({ label: \"row\" })"), "{}", item.code);
+    for file in ["Sources/Feed/PostActions.bloom", "Sources/Feed/Detail.bloom"] {
+        let out = build(&root, file, &Options::default());
+        assert!(out.diagnostics.is_empty(), "{file}: {:?}", out.diagnostics);
+    }
+    let detail = build(&root, "Sources/Feed/Detail.bloom", &Options::default());
+    assert!(detail.code.contains("import { PostActions } from \"./PostActions.bloom\";"), "{}", detail.code);
+    // An internal one beside the public one is still two declarations of the module's name.
+    let internal = local.replace("private struct", "struct");
+    let root = package(
+        "internal-twice",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Feed/PostActions.bloom", public),
+            ("Sources/Feed/PostItem.bloom", &internal),
+        ],
+    );
+    assert_eq!(codes(&build(&root, "Sources/Feed/PostItem.bloom", &Options::default())), ["B0807"]);
 }
 
 const INTERNAL_ROW: &str = "view Line(title: String) {\n  body {\n    Text(title)\n  }\n}\n";
@@ -388,4 +518,146 @@ fn foreign_types_stay_in_binding_modules() {
     );
     assert_eq!(codes(&build(&root, "Sources/Feed/Raw.bloom", &Options::default())), ["B0822"]);
     assert!(build(&root, "Bindings/Sentry/Raw.bloom", &Options::default()).diagnostics.is_empty());
+}
+
+/// Swift's nested types across files and modules: `Clock.Cycle` from another module, `Cycle`
+/// unqualified in another file's `extension Clock`, and the standard library's
+/// `Locale.HourCycle` beside its deprecated old name.
+#[test]
+fn a_nested_type_is_named_by_its_path_across_files_and_self_is_implicit() {
+    let root = package(
+        "nested",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Clock.bloom",
+                "public struct Clock {\n  public let cycle: Cycle\n\n  public enum Cycle {\n    case twelve\n    case twentyFour\n  }\n}\n",
+            ),
+            (
+                "Sources/Feed/More.bloom",
+                "extension Clock {\n  public func isTwelve() -> Bool { cycle == Cycle.twelve }\n\n  public func flipped() -> Clock { Clock.of(isTwelve() ? .twentyFour : .twelve) }\n\n  public static func of(_ cycle: Cycle) -> Clock { Clock(cycle: cycle) }\n}\n",
+            ),
+            (
+                "Sources/Feed/Label.bloom",
+                "extension Clock {\n  public func label() -> String { isTwelve() && cycle == .twelve ? \"12h\" : \"24h\" }\n}\n",
+            ),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\npublic func make() -> Clock.Cycle { Clock.Cycle.twelve }\n\npublic func twelve() -> Bool { Clock.of(.twelve).isTwelve() }\n\npublic func locale() -> Locale {\n  let cycle: Locale.HourCycle = Locale.HourCycle.zeroToTwentyThree\n  let old: HourCycle = .oneToTwelve\n  return Locale(identifier: \"en\", hourCycle: cycle == old ? cycle : .oneToTwelve)\n}\n",
+            ),
+        ],
+    );
+    let more = build(&root, "Sources/Feed/More.bloom", &Options::default());
+    assert!(more.diagnostics.is_empty(), "{:?}", more.diagnostics);
+    assert!(more.code.contains("export function Clock$$of(cycle: Clock$Cycle): Clock"), "{}", more.code);
+    // Implicit `self` in an extension of a type another file declares and extends.
+    let label = build(&root, "Sources/Feed/Label.bloom", &Options::default());
+    assert!(label.diagnostics.is_empty(), "{:?}", label.diagnostics);
+    assert!(label.code.contains("Clock$isTwelve(self) && (self.cycle === (\"twelve\"))"), "{}", label.code);
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("export function make(): Clock$Cycle"), "{}", app.code);
+    assert!(app.code.contains("Clock$isTwelve(Clock$$of(\"twelve\"))"), "{}", app.code);
+    let [old] = app.warnings.as_slice() else { panic!("one warning: {:?}", app.warnings) };
+    assert_eq!(old.code, "B0951");
+    assert_eq!(old.fix.as_ref().map(|(_, text)| text.as_str()), Some("Locale.HourCycle"));
+}
+
+/// A TS type that names a `.bloom` module's own type (`import type { ZzMenuActions } from
+/// './Menu.bloom'`, through its `.d.bloom.ts`) is that Bloom type, so a TS hook's function of it
+/// fits a Bloom parameter of it (lang-mention-17: Mention's useTrendItemMenu and TrendItemRow).
+#[test]
+fn a_ts_type_naming_a_bloom_type_is_that_type() {
+    let root = package(
+        "ts-names-bloom",
+        &[
+            (
+                "Menu.bloom",
+                "public struct ZzMenuActions {\n  let onHide: () -> Unit\n}\n\npublic struct ZzRow: View {\n  let title: String\n  var actions: ((String) -> ZzMenuActions)? = none\n\n  var body: some View { Text(title) }\n}\n",
+            ),
+            ("Menu.d.bloom.ts", "export interface ZzMenuActions {\n  readonly onHide: () => void;\n}\n"),
+            (
+                "useZzMenu.ts",
+                "import type { ZzMenuActions } from './Menu.bloom';\n\nexport function useZzMenu(): (title: string) => ZzMenuActions {\n  return () => ({ onHide: () => undefined });\n}\n",
+            ),
+            (
+                "use.bloom",
+                "import { ZzRow } from \"./Menu.bloom\"\nimport { useZzMenu } from \"./useZzMenu\"\n\npublic struct ZzList: View {\n  let menu = useZzMenu()\n\n  var body: some View { ZzRow(title: \"a\", actions: menu) }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+/// A protocol extension across files and modules: the protocol in one file, its extension in
+/// another, the conformer in a third, used from another module (`post.shout()` is
+/// `Titled$shout(post, Post$$Titled)`, both imported).
+#[test]
+fn a_protocol_extension_is_every_conformers_across_modules() {
+    let root = package(
+        "protocol-extensions",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Feed/Titled.bloom", "public protocol Titled {\n  var title: String { get }\n}\n"),
+            (
+                "Sources/Feed/Shout.bloom",
+                "extension Titled {\n  public func shout() -> String { title + \"!\" }\n}\n",
+            ),
+            ("Sources/Feed/Post.bloom", "public struct Post: Titled {\n  public let title: String\n}\n"),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\npublic func loud(_ post: Post) -> String { post.shout() }\n",
+            ),
+        ],
+    );
+    let shout = build(&root, "Sources/Feed/Shout.bloom", &Options::default());
+    assert!(shout.diagnostics.is_empty(), "{:?}", shout.diagnostics);
+    assert!(
+        shout.code.contains("export function Titled$shout<Self>(self: Self, $w_Self_Titled"),
+        "{}",
+        shout.code
+    );
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("Titled$shout(post, Post$$Titled)"), "{}", app.code);
+    assert!(app.code.contains("Post$$Titled } from"), "{}", app.code);
+}
+
+/// A `Foreign<"…">` alias of a TS union whose members name what its file imports (a TS type, a
+/// Bloom one): the union, read with those names, so another file's `switch` on its tag narrows
+/// it; and the alias's name in that file's TS (the text names what only its own file imports).
+/// lang-mention-18's repro (Mention's postMenuActions).
+#[test]
+fn a_foreign_union_naming_imports_is_that_type_where_it_is_imported() {
+    let root = package(
+        "foreign-union-imports",
+        &[
+            ("types.ts", "export interface HydratedPost {\n  id: string;\n  text: string;\n}\n"),
+            ("sources.bloom", "public struct PostSourceLink {\n  public let url: String\n}\n"),
+            (
+                "postMenuActions.bloom",
+                "import { type HydratedPost } from \"./types\"\nimport { type PostSourceLink } from \"./sources\"\n\npublic typealias PostMenuSubmenuRows = Foreign<\"{ kind: 'lane'; post: HydratedPost } | { kind: 'sources'; sources: PostSourceLink[] }\">\n",
+            ),
+            (
+                "PostMenu.bloom",
+                "import { type PostMenuSubmenuRows } from \"./postMenuActions\"\n\npublic func rowCount(_ rows: PostMenuSubmenuRows) -> Int {\n  switch rows.kind {\n  case \"sources\": return rows.sources.enumerated().count + rows.sources[0].url.count\n  case \"lane\": return rows.post.id.count\n  default: return 0\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "PostMenu.bloom", &Options::default());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+    assert!(out.code.contains("rowCount(rows: PostMenuSubmenuRows)"), "{}", out.code);
+    assert!(!out.code.contains("HydratedPost"), "{}", out.code);
+    let declaring = build(&root, "postMenuActions.bloom", &Options::default());
+    assert!(declaring.diagnostics.is_empty());
+    assert!(
+        declaring.code.contains("export type PostMenuSubmenuRows = ({ kind: 'lane'; post: HydratedPost }"),
+        "{}",
+        declaring.code
+    );
 }

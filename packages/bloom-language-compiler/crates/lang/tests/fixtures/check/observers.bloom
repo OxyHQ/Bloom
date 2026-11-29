@@ -1,0 +1,9 @@
+// An observed property is a `var` (B0106), and writes its type unless its value is a literal (B0101).
+public struct Bad {
+  public let fixed: Int = 0 {
+    didSet {}
+  }
+  public var made = [1] {
+    didSet {}
+  }
+}

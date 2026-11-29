@@ -1,0 +1,33 @@
+
+export function grade(score: number): string {
+if (score < 0) {
+return "invalid";
+} else if (score >= 0 && score < 50) {
+return "fail";
+} else if (score >= 50 && score <= 89) {
+return "pass";
+} else if (score >= 90) {
+return "top";
+} else {
+return "?";
+}
+}
+
+export function band(x: number): number {
+if (x >= 0.0 && x < 1.0) {
+return 0;
+}
+return 1;
+}
+
+export function tm(a: number, b: boolean): number {
+const $t0 = [a, b] as const;
+if ($t0[0] === 0 && $t0[1] === true) {
+return 1;
+} else if ($t0[1] === false) {
+return 2;
+} else {
+return 3;
+}
+}
+

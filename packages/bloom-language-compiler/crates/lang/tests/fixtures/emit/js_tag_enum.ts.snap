@@ -1,0 +1,22 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export interface P {
+  readonly id: string;
+}
+
+export type Rows = { readonly type: "lane"; readonly post: P } | { readonly type: "sources"; readonly sources: readonly string[] } | { readonly type: "empty" };
+
+export function size(rows: Rows): number {
+if (rows.type === "lane") {
+return $characterCount(rows.post.id);
+} else if (rows.type === "sources") {
+return rows.sources.length;
+} else {
+return 0;
+}
+}
+
+export function make(): readonly Rows[] {
+return [{ type: "lane" as const, post: { id: "a" } }, { type: "empty" as const }, { type: "sources" as const, sources: [] }];
+}
+

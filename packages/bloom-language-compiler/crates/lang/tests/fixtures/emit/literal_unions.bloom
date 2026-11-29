@@ -1,6 +1,6 @@
 // String-literal unions: TS-shaped choices, structural and zero-cost.
 
-pub type Tone = "calm" | "loud"
+pub typealias Tone = "calm" | "loud"
 
 fn volume(tone: Tone) -> Int {
   match tone {
@@ -20,7 +20,7 @@ pub fn uses() -> Int {
 
 // A conditional of string literals is their literal union (TS's `const` infers the same), so it
 // fits a token set; a literal beside a literal union joins it.
-type Gutter = "sm" | "md" | "lg"
+typealias Gutter = "sm" | "md" | "lg"
 
 pub view Inset(card: Bool, gutter: Gutter) {
   let inset = card ? "md" : gutter

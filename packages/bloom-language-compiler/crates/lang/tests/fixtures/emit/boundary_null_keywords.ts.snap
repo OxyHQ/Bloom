@@ -1,0 +1,50 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Text, VStack, view } from "@oxy.so/bloom-language";
+import { authorLabel, useAuthUser, useStats } from "@/corpus";
+
+export interface Engagement {
+  readonly likes: number | undefined;
+  readonly boosts?: number | undefined;
+  readonly shares: number;
+}
+
+export interface Copy {
+  readonly none: string;
+  readonly some: string;
+}
+
+export function total(e: Engagement): number {
+if (e.boosts != null) {
+return e.boosts + (e.likes ?? 0);
+}
+return e.likes ?? 0;
+}
+
+export interface BarProps {
+  readonly engagement: Engagement;
+  readonly copy: Copy;
+}
+export const Bar = view(function Bar(props: BarProps) {
+"use no memo";
+const $ = $c(14);
+const { engagement, copy } = props;
+const stats = useStats();
+const user = useAuthUser();
+let $t0;
+if ($[6] !== copy.none || $[7] !== user.id || $[8] !== user.avatar || $[9] !== user.name.displayName || $[10] !== stats.boosts || $[11] !== engagement.likes || $[12] !== copy.some) {
+$t0 = VStack(Text(copy.none), ($[0] !== user.id || $[1] !== user.avatar || $[2] !== user.name.displayName ? ($[0] = user.id, $[1] = user.avatar, $[2] = user.name.displayName, $[3] = Text(authorLabel({ id: user.id, avatar: (user.avatar satisfies string | undefined | null), name: { displayName: (user.name.displayName satisfies string | undefined | null) } }))) : $[3]), (stats.boosts != null) ? Text(`${stats.boosts}`) : null, (engagement.likes == null) ? Text(copy.some) : null, Text(`${total({ shares: 0, likes: 1 })}`), ($[4] !== stats.boosts ? ($[4] = stats.boosts, $[5] = Text(`${total({ shares: 0, likes: stats.boosts ?? undefined })}`)) : $[5]));
+$[6] = copy.none;
+$[7] = user.id;
+$[8] = user.avatar;
+$[9] = user.name.displayName;
+$[10] = stats.boosts;
+$[11] = engagement.likes;
+$[12] = copy.some;
+$[13] = $t0;
+} else {
+$t0 = $[13];
+}
+return $t0;
+});
+

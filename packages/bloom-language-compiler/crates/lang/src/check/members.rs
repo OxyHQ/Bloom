@@ -20,6 +20,8 @@ pub enum Bound {
     Equatable,
     /// `Codable` (`Decodable`, `Encodable`): its `Codec<T>`, which `T.self` is.
     Codable,
+    /// `Comparable`'s `<`, a function (beside its `Equatable`'s `==`): a generic's `a < b`.
+    Comparable,
 }
 
 impl Bound {
@@ -28,6 +30,7 @@ impl Bound {
         match name {
             "Equatable" => Bound::Equatable,
             "Codable" => Bound::Codable,
+            "Comparable" => Bound::Comparable,
             other => Bound::Protocol(other.into()),
         }
     }
@@ -36,6 +39,7 @@ impl Bound {
         match self {
             Bound::Protocol(name) => name.clone(),
             Bound::Equatable => "Equatable".into(),
+            Bound::Comparable => "Comparable".into(),
             Bound::Codable => "Codable".into(),
         }
     }
@@ -52,6 +56,11 @@ pub enum WitnessArg {
     Equal(Ty),
     /// A codec: `T$$self`, or a generic type's `T$$codec(…)` of its arguments' codecs.
     Codec(String),
+    /// An `any P`'s own witness (`item.w`), its value opened (`item.self`) for a protocol
+    /// extension's member (`crate::extensions::protocol_members`).
+    Opened,
+    /// `Comparable`'s `<` of a type: `(a, b) => a < b` in its order.
+    Lt(super::Ordering),
 }
 
 /// How a conforming type meets one requirement.
@@ -61,6 +70,9 @@ pub enum Witnessed {
     Field(String),
     /// A computed property or a method: its lowered function.
     Fn(String),
+    /// A protocol extension's default implementation (`Titled$badge<Self: Titled>`), called with
+    /// this conformance's own witness.
+    Default(String),
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -69,6 +81,8 @@ pub struct Conformance {
     pub protocol: DefId,
     pub members: Vec<(String, Witnessed)>,
     pub exported: bool,
+    /// Its protocol's associated types, each as this type gives it (`IntBag`'s `Item` is `Int`).
+    pub assoc: Vec<Ty>,
 }
 
 /// A read a view (or a model's member) makes of a model.
@@ -88,11 +102,21 @@ impl Checker<'_> {
     /// A class's stored properties: its fields, typed as written or by their literal value.
     pub(super) fn class_fields(&mut self, c: &ClassDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { return };
+        // A class's methods change it in place (Swift's: `mutating` is a value type's).
+        for member in c.body.members.iter().filter(|m| m.modifiers.is_mutating) {
+            self.report(
+                Diagnostic::error("B0106", member.span, "a class's methods change it in place")
+                    .label("`mutating` is a struct's or an enum's")
+                    .help("remove `mutating`")
+                    .spec("49-classes-and-observable-models"),
+            );
+        }
+        self.record_type_bounds(def, &c.generics, &c.constraints);
         self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();
         let mut class = self.out.defs[def].class.clone().unwrap_or_default();
         for member in &c.body.members {
-            let TypeMemberKind::Stored { mutable, name, ty, value } = &member.kind else { continue };
+            let TypeMemberKind::Stored { mutable, name, ty, value, .. } = &member.kind else { continue };
             if member.modifiers.is_static {
                 continue;
             }
@@ -133,7 +157,7 @@ impl Checker<'_> {
             if sealed {
                 class.sealed.push(name.name.clone());
             }
-            fields.push(FieldDef { name: name.name.clone(), ty, default });
+            fields.push(FieldDef { name: name.name.clone(), ty, default, mutable: *mutable, null: false });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
@@ -183,20 +207,49 @@ impl Checker<'_> {
         }
     }
 
-    /// A protocol's requirements, typed (`Self` is the conforming type, unknown here).
+    /// A protocol's requirements, typed. `Self` is the conforming type: `Ty::Param(SELF_PARAM)`,
+    /// which `requirement` reads as the receiver's type (`T` for a `T: P`).
     pub(super) fn protocol_requirements(&mut self, p: &ProtocolDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&p.name.name).cloned() else { return };
-        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Unknown));
+        self.type_names.insert("Self".into(), TypeName::Ty(Ty::Param(SELF_PARAM, "Self".into())));
+        // `associatedtype Item`: a type parameter of the protocol's, past `Self` (`Item`, `Self.Item`).
+        let assoc: Vec<&Ident> = p
+            .requirements
+            .iter()
+            .filter_map(|r| match r {
+                Requirement::AssociatedType { name, .. } => Some(name),
+                _ => None,
+            })
+            .collect();
+        for (k, name) in assoc.iter().enumerate() {
+            let param = Ty::Param(crate::types::assoc_param(k), name.name.as_str().into());
+            self.type_names.insert(name.name.clone(), TypeName::Ty(param.clone()));
+            self.type_names.insert(format!("Self.{}", name.name), TypeName::Ty(param));
+        }
         let mut requirements = Vec::new();
         for requirement in &p.requirements {
-            let (name, ty, method) = match requirement {
-                Requirement::Property { name, ty, .. } => (name, self.resolve_type(ty), false),
-                Requirement::Func { decl, .. } => (&decl.name, self.fn_signature(decl), true),
+            let (name, ty, method, is_assoc) = match requirement {
+                Requirement::Property { name, ty, .. } => (name, self.resolve_type(ty), false, false),
+                Requirement::Func { decl, .. } => (&decl.name, self.fn_signature(decl), true, false),
+                Requirement::AssociatedType { name, default, bound, .. } => {
+                    let ty = default.as_ref().map_or(Ty::Unknown, |d| self.resolve_type(d));
+                    if let Some(TypeExpr { kind: TypeKind::Named { name: protocol, .. }, .. }) = bound {
+                        self.assoc_bounds
+                            .entry(def)
+                            .or_default()
+                            .push((name.name.clone(), protocol.name.clone()));
+                    }
+                    (name, ty, false, true)
+                }
             };
             if requirements.iter().any(|r: &RequirementDef| r.name == name.name) {
                 self.duplicate(name);
             }
-            requirements.push(RequirementDef { name: name.name.clone(), ty, method });
+            requirements.push(RequirementDef { name: name.name.clone(), ty, method, assoc: is_assoc });
+        }
+        for name in &assoc {
+            self.type_names.remove(&name.name);
+            self.type_names.remove(&format!("Self.{}", name.name));
         }
         self.type_names.remove("Self");
         self.out.defs[def].kind = DefKind::Protocol(requirements);
@@ -262,6 +315,7 @@ impl Checker<'_> {
                             format!("`{}` is `CaseIterable` only when no case carries a value", d.name),
                         )
                         .label("a case with a payload")
+                        .help("declare `CaseIterable` only on an enum of plain cases")
                         .spec("48-protocols"),
                     );
                 }
@@ -273,6 +327,41 @@ impl Checker<'_> {
                 {
                     let shown = self.show(&part);
                     missing(self, format!("`==`: {shown} cannot be compared"));
+                    return;
+                }
+                // Hashed as `==` compares it, member by member (Swift's synthesized
+                // `hash(into:)`): each stored property and payload is `Hashable` too.
+                if protocol.name == "Hashable" {
+                    if d.class.is_some() {
+                        self.report(
+                            Diagnostic::error(
+                                "B0231",
+                                protocol.span,
+                                format!(
+                                    "`{}` is a class: `Hashable` is synthesized for a struct or an enum",
+                                    d.name
+                                ),
+                            )
+                            .label("a reference type")
+                            .help("key the dictionary by a value that identifies it (`id`)")
+                            .spec("48-protocols"),
+                        );
+                        return;
+                    }
+                    let parts: Vec<Ty> = match &d.kind {
+                        DefKind::Struct(fields) => fields.iter().map(|f| f.ty.clone()).collect(),
+                        DefKind::Enum(variants) => {
+                            variants.iter().flat_map(|v| v.payload.iter().map(|(_, t)| t.clone())).collect()
+                        }
+                        DefKind::Protocol(_) => Vec::new(),
+                    };
+                    for part in parts {
+                        if let Err(inner) = self.hashable(&part) {
+                            let shown = self.show(&inner);
+                            missing(self, format!("`hash(into:)`: {shown} is not `Hashable`"));
+                            return;
+                        }
+                    }
                 }
                 return;
             }
@@ -284,14 +373,20 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0204", protocol.span, format!("`{shown}` is not a protocol"))
                     .label("a type conforms to protocols")
+                    .help("conform to a protocol (declared with `protocol`)")
                     .spec("48-protocols"),
             );
             return;
         };
         let mut members = Vec::new();
-        for requirement in &requirements {
+        for requirement in requirements.iter().filter(|r| !r.assoc) {
+            // The conformer's own member wins; else the protocol extension's default.
+            let default = crate::extensions::mangle(&protocol.name, &requirement.name, false);
             match self.member_of(def, &requirement.name) {
                 Some(witness) => members.push((requirement.name.clone(), witness)),
+                None if self.lookup(&default).is_some() => {
+                    members.push((requirement.name.clone(), Witnessed::Default(default)));
+                }
                 None => {
                     let what = if requirement.method {
                         format!("`func {}`", requirement.name)
@@ -306,7 +401,230 @@ impl Checker<'_> {
                 }
             }
         }
-        self.out.conformances.push(super::Conformance { def, protocol: proto, members, exported });
+        let assoc = self.assoc_bindings(def, proto, Some(protocol));
+        // `associatedtype Item: Hashable`: what this type gives meets it (B0232).
+        let names: Vec<String> = requirements.iter().filter(|r| r.assoc).map(|r| r.name.clone()).collect();
+        for (assoc_name, bound) in self.assoc_bounds.get(&proto).cloned().unwrap_or_default() {
+            if let Some(k) = names.iter().position(|n| *n == assoc_name)
+                && let Some(ty) = assoc.get(k).cloned()
+            {
+                self.type_bound(&ty, &bound, protocol.span);
+            }
+        }
+        self.out.conformances.push(super::Conformance { def, protocol: proto, members, exported, assoc });
+    }
+
+    /// The implicit type parameters a generic declaration's bounds bring: `(C, Container, Item)`
+    /// for `C: Container` with `associatedtype Item`, in order.
+    pub(super) fn assoc_generics(
+        &self,
+        generics: &[Ident],
+        constraints: &[(Ident, TypeExpr)],
+    ) -> Vec<(String, String, String)> {
+        let mut out = Vec::new();
+        for (param, protocol) in constraints {
+            if !generics.iter().any(|g| g.name == param.name) {
+                continue;
+            }
+            let TypeKind::Named { name, .. } = &protocol.kind else { continue };
+            let Some(TypeName::Def(def)) = self.type_names.get(&name.name) else { continue };
+            for r in self.out.defs[*def].requirements().iter().filter(|r| r.assoc) {
+                out.push((param.name.clone(), name.name.clone(), r.name.clone()));
+            }
+        }
+        out
+    }
+
+    /// The associated types of the protocol `proto` as the type `def` gives them: its own
+    /// `typealias Item = T` (`Names.Item`), else what its members show (`items: [Int]` meets
+    /// `items: [Item]`), else the protocol's default. B0231 at `at` for one none gives.
+    pub(super) fn assoc_bindings(&mut self, def: DefId, proto: DefId, at: Option<&Ident>) -> Vec<Ty> {
+        let requirements = self.out.defs[proto].requirements().to_vec();
+        let names: Vec<(String, Ty)> =
+            requirements.iter().filter(|r| r.assoc).map(|r| (r.name.clone(), r.ty.clone())).collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let own = self.out.defs[def].name.clone();
+        let self_ty = Ty::Adt(def, Vec::new());
+        let vars: Vec<Ty> = names.iter().map(|_| self.fresh()).collect();
+        for (k, (name, _)) in names.iter().enumerate() {
+            if let Some(TypeName::Ty(ty) | TypeName::Alias(ty, 0)) =
+                self.type_names.get(&format!("{own}.{name}")).cloned()
+            {
+                self.unify(&vars[k], &ty);
+            }
+        }
+        for requirement in requirements.iter().filter(|r| !r.assoc) {
+            let Some(witness) = self.member_of(def, &requirement.name) else { continue };
+            let Some(have) = self.witness_type(def, &witness, requirement.method) else { continue };
+            let want = crate::types::map_ty(&requirement.ty, &mut |t| match t {
+                Ty::Param(SELF_PARAM, _) => Some(self_ty.clone()),
+                Ty::Param(i, _) => crate::types::assoc_index(*i).and_then(|k| vars.get(k).cloned()),
+                _ => None,
+            });
+            self.unify(&want, &have);
+        }
+        let mut out = Vec::new();
+        for (k, (name, default)) in names.iter().enumerate() {
+            let ty = match self.zonk(&vars[k]) {
+                Ty::Var(_) if !matches!(default, Ty::Unknown) => default.clone(),
+                Ty::Var(_) => {
+                    if let Some(at) = at {
+                        self.report(
+                            Diagnostic::error(
+                                "B0231",
+                                at.span,
+                                format!("`{own}` does not say what its `{name}` is"),
+                            )
+                            .label(format!("`{}`'s associated type", at.name))
+                            .help(format!("write it in `{own}`: `typealias {name} = …`"))
+                            .spec("48-protocols"),
+                        );
+                    }
+                    Ty::Unknown
+                }
+                ty => ty,
+            };
+            out.push(ty);
+        }
+        out
+    }
+
+    /// The type of the member `witness` of `def` meeting a requirement: a field's type, a
+    /// computed property's result, a method's type without its `self`.
+    fn witness_type(&mut self, def: DefId, witness: &Witnessed, method: bool) -> Option<Ty> {
+        match witness {
+            Witnessed::Field(name) => {
+                self.out.defs[def].fields().iter().find(|f| &f.name == name).map(|f| f.ty.clone())
+            }
+            Witnessed::Fn(func) => {
+                let local = self.lookup(func)?;
+                let Ty::Fn(f) = self.out.locals[local].ty.clone() else { return None };
+                if method {
+                    Some(Ty::Fn(Rc::new(FnTy {
+                        params: f.params.iter().skip(1).cloned().collect(),
+                        ..(*f).clone()
+                    })))
+                } else {
+                    Some(f.ret.clone())
+                }
+            }
+            Witnessed::Default(_) => None,
+        }
+    }
+
+    /// `C.Item` of a call's `C` (`CheckResult`'s bounds `(C, C.Item)` named `Container.Item`): what
+    /// the type it is given gives (`IntBag`'s `Int`), or the caller's own `C.Item`.
+    pub(super) fn bind_assoc(&mut self, pair: &Ty, bound: &str) {
+        let Ty::Tuple(items, _) = pair else { return };
+        let [owner, assoc] = items.as_slice() else { return };
+        let Some((protocol, name)) = bound.split_once('.') else { return };
+        let Some(TypeName::Def(proto)) = self.type_names.get(protocol).cloned() else { return };
+        let k = self.out.defs[proto].requirements().iter().filter(|r| r.assoc).position(|r| r.name == name);
+        let Some(k) = k else { return };
+        let given = match self.resolve(owner) {
+            Ty::Adt(def, _) => {
+                let known = self
+                    .out
+                    .conformances
+                    .iter()
+                    .find(|c| c.def == def && c.protocol == proto)
+                    .map(|c| c.assoc.clone());
+                let bindings = match known {
+                    Some(b) => b,
+                    None => self.assoc_bindings(def, proto, None),
+                };
+                bindings.get(k).cloned()
+            }
+            Ty::Param(_, param) => {
+                let projected = format!("{param}.{name}");
+                self.generics
+                    .iter()
+                    .rposition(|g| *g == projected)
+                    .map(|i| Ty::Param(i as u32, projected.into()))
+            }
+            _ => None,
+        };
+        if let Some(given) = given {
+            self.unify(assoc, &given);
+        }
+    }
+
+    /// Whether `ty` conforms to the protocol `protocol` (by name): a conformance this file
+    /// declares or one in scope (`T$$P`), a type parameter constrained to it, an `any P`.
+    pub(super) fn conforms(&self, ty: &Ty, protocol: &str) -> bool {
+        match self.resolve(ty) {
+            Ty::Adt(def, _) => {
+                let name = &self.out.defs[def].name;
+                self.out
+                    .conformances
+                    .iter()
+                    .any(|c| c.def == def && self.out.defs[c.protocol].name == protocol)
+                    || self.lookup(&crate::extensions::mangle(name, protocol, true)).is_some()
+            }
+            Ty::Param(_, name) => self
+                .bounds_in_scope
+                .iter()
+                .any(|(n, b)| n == &*name && matches!(b, Bound::Protocol(p) if &**p == protocol)),
+            Ty::Any(def) => self.out.defs[def].name == protocol,
+            _ => false,
+        }
+    }
+
+    /// The protocol extension member `name` of `ty` (`Titled$shout`, Swift's static dispatch):
+    /// of a protocol it conforms to, whose extension's other constraints (`where Self: Q`) it
+    /// meets. The function's name and its local.
+    pub(super) fn protocol_member(&self, ty: &Ty, name: &str) -> Option<(Rc<str>, super::LocalId)> {
+        let protocols: Vec<String> = match self.resolve(ty) {
+            Ty::Any(def) => vec![self.out.defs[def].name.clone()],
+            Ty::Param(_, param) => self
+                .bounds_in_scope
+                .iter()
+                .filter(|(n, _)| n == &*param)
+                .filter_map(|(_, b)| match b {
+                    Bound::Protocol(p) => Some(p.to_string()),
+                    _ => None,
+                })
+                .collect(),
+            // The protocols whose extension member `name` is in scope (`Titled$shout`, imported
+            // where `.shout` is written, the protocol's name never), that the type conforms to.
+            Ty::Adt(def, _) => {
+                let own = &self.out.defs[def].name;
+                let mut found: Vec<String> = self.scopes[0]
+                    .keys()
+                    .filter_map(|key| match crate::extensions::demangle(key) {
+                        Some((owner, member, false)) if member == name && owner != own => {
+                            Some(owner.to_string())
+                        }
+                        _ => None,
+                    })
+                    .filter(|p| self.conforms(ty, p))
+                    .collect();
+                found.sort();
+                found.dedup();
+                found
+            }
+            _ => return None,
+        };
+        for protocol in protocols {
+            let func = crate::extensions::mangle(&protocol, name, false);
+            let Some(local) = self.lookup(&func) else { continue };
+            // `where Self: Q`: each other bound on `Self` (the first type parameter) holds.
+            if let Ty::Fn(f) = &self.out.locals[local].ty {
+                let meets = f.bounds.iter().all(|(t, p)| {
+                    !matches!(t, Ty::Param(0, _))
+                        || **p == *protocol
+                        || self.conforms(ty, p)
+                        || matches!(&**p, "Equatable" | "Hashable" | "Comparable" | "Codable")
+                });
+                if !meets {
+                    continue;
+                }
+            }
+            return Some((func.into(), local));
+        }
+        None
     }
 
     /// How `def` provides the member `name`: a field, or a lowered computed property or method.
@@ -405,13 +723,19 @@ impl Checker<'_> {
                         format!("`{}` is not a type parameter here", param.name),
                     )
                     .label("not declared in `<…>`")
+                    .help("declare it in the type's or function's `<…>`")
                     .spec("46-generics"),
                 );
                 continue;
             };
             let TypeKind::Named { name, .. } = &protocol.kind else { continue };
             let bound = match name.name.as_str() {
-                "Equatable" | "Hashable" | "Comparable" => Bound::Equatable,
+                // `T: Comparable` refines `Equatable` (Swift's): its `==`, and its `<` as well.
+                "Comparable" => {
+                    out.push((index as u32, param.name.clone(), Bound::Equatable));
+                    Bound::Comparable
+                }
+                "Equatable" | "Hashable" => Bound::Equatable,
                 "Codable" | "Decodable" | "Encodable" => Bound::Codable,
                 other => match self.type_names.get(other).cloned() {
                     Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => {
@@ -459,6 +783,7 @@ impl Checker<'_> {
                     self.report(
                         Diagnostic::error("B0232", bound.span, format!("{shown} is not a protocol or a shape"))
                             .label("a type parameter is constrained by a protocol, a struct, a record type or a TS interface")
+                            .help("constrain it by a protocol (`T: Equatable`) or a struct's shape")
                             .spec("46-generics"),
                     );
                 }
@@ -533,6 +858,7 @@ impl Checker<'_> {
                 Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
                     .label("a constraint of the function called")
                     .maybe_help(help)
+                    .help("make the type conform to it (`extension T: P { … }`), or call with one that does")
                     .spec("48-protocols"),
             );
             None
@@ -546,6 +872,14 @@ impl Checker<'_> {
                 }
                 Some(WitnessArg::Param(witness_param(name, &protocol)))
             }
+            // `<` of a `Comparable` type: JS's for numbers, strings and dates, else its order.
+            (Bound::Comparable, Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date) => {
+                Some(WitnessArg::Lt(super::Ordering::Native))
+            }
+            (Bound::Comparable, _) => match self.ordering(&ty) {
+                Some(order) => Some(WitnessArg::Lt(order)),
+                None => refuse(self, &ty, Some("declare it `Comparable`, with a `static func <`".into())),
+            },
             (Bound::Equatable, _) => match super::equality(&self.out.defs, &ty) {
                 super::Equality::None(_) => refuse(self, &ty, None),
                 _ => Some(WitnessArg::Equal(ty)),
@@ -566,6 +900,10 @@ impl Checker<'_> {
                     return refuse(self, &ty, Some(help));
                 }
                 Some(WitnessArg::Conformance { ty: d.name.clone(), protocol: name.to_string() })
+            }
+            // An `any P` given to a protocol extension's member: its own witness.
+            (Bound::Protocol(name), Ty::Any(def)) if self.out.defs[*def].name == **name => {
+                Some(WitnessArg::Opened)
             }
             (Bound::Protocol(_), _) => refuse(self, &ty, None),
         }
@@ -594,6 +932,7 @@ impl Checker<'_> {
             Ty::Int => named("Int", &[]),
             Ty::Float => named("Double", &[]),
             Ty::Bool => named("Bool", &[]),
+            Ty::Date => named("Date", &[]),
             Ty::List(t) => named("Array", &[*t]),
             Ty::Option(t) => named("Optional", &[*t]),
             Ty::Map(t) => named("Dictionary", &[*t]),
@@ -641,10 +980,68 @@ impl Checker<'_> {
             if let Some(requirement) = self.out.defs[protocol].requirements().iter().find(|r| r.name == name)
             {
                 let witness = param.as_ref().map(|p| witness_param(p, &self.out.defs[protocol].name));
-                return Some((witness, requirement.clone()));
+                // `Self` is the receiver's type: `T` for a `T: P`. Through an `any P` a `Self`
+                // result would be the opened type, re-packed: not typed yet (unknown).
+                let receiver = if param.is_some() { ty.clone() } else { Ty::Unknown };
+                // An associated type is the receiver's: `C.Item` for a `C: Container`.
+                let assoc: Vec<String> = self.out.defs[protocol]
+                    .requirements()
+                    .iter()
+                    .filter(|r| r.assoc)
+                    .map(|r| r.name.clone())
+                    .collect();
+                let projected: Vec<Ty> = assoc
+                    .iter()
+                    .map(|a| {
+                        let name = format!("{}.{a}", param.as_deref().unwrap_or(""));
+                        self.generics
+                            .iter()
+                            .rposition(|g| *g == name)
+                            .map_or(Ty::Unknown, |i| Ty::Param(i as u32, name.as_str().into()))
+                    })
+                    .collect();
+                let ty = crate::types::map_ty(&requirement.ty, &mut |t| match t {
+                    Ty::Param(SELF_PARAM, _) => Some(receiver.clone()),
+                    Ty::Param(i, _) => crate::types::assoc_index(*i)
+                        .map(|k| projected.get(k).cloned().unwrap_or(Ty::Unknown)),
+                    _ => None,
+                });
+                return Some((witness, RequirementDef { ty, ..requirement.clone() }));
             }
         }
         None
+    }
+
+    /// A constrained type's argument (`Cache<Key, Int>` of `struct Cache<K: Hashable, V>`) meets
+    /// its parameter's constraint (B0232).
+    pub(super) fn type_bound(&mut self, ty: &Ty, protocol: &str, span: Span) {
+        let ty = self.zonk(ty);
+        if matches!(ty, Ty::Param(..) | Ty::Unknown | Ty::Var(_) | Ty::Foreign(_)) {
+            // A type parameter's own constraint is checked where its function is (B0232 there).
+            return;
+        }
+        let fails = match protocol {
+            "Hashable" => self.hashable(&ty).is_err(),
+            "Equatable" | "Comparable" => {
+                matches!(super::equality(&self.out.defs, &ty), super::Equality::None(_))
+            }
+            "Codable" | "Decodable" | "Encodable" => self.codec(&ty).is_none(),
+            other => match self.type_names.get(other).cloned() {
+                Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => {
+                    !self.conforms(&ty, other)
+                }
+                _ => false,
+            },
+        };
+        if fails {
+            let shown = self.show(&ty);
+            self.report(
+                Diagnostic::error("B0232", span, format!("{shown} does not conform to `{protocol}`"))
+                    .label("a constraint of the type's parameter")
+                    .help("make the type conform to it (`extension T: P { … }`), or use one that does")
+                    .spec("46-generics"),
+            );
+        }
     }
 
     /// Whether `ty` is a type parameter constrained `Equatable`: `==` calls its witness.
@@ -656,6 +1053,11 @@ impl Checker<'_> {
             .then(|| witness_param(name, "Equatable"))
     }
 }
+
+/// A protocol requirement's `Self`, the conforming type: a type parameter of no definition's,
+/// read as the receiver's type where a requirement is (`Checker::requirement`), and written `Self`
+/// in the witness's TS type (`P$Witness<Self>`).
+pub const SELF_PARAM: u32 = u32::MAX;
 
 /// A literal's type, for a stored property written without one (`var isLoading = false`).
 fn literal_type(value: &Expr) -> Option<Ty> {

@@ -1,0 +1,49 @@
+
+interface Container$Witness<Self, Item> {
+  items(self: Self): readonly Item[];
+  first(self: Self): Item | undefined;
+}
+type Container = { readonly self: unknown; readonly w: Container$Witness<unknown, unknown> };
+
+interface IntBag {
+  readonly items: readonly number[];
+}
+
+function IntBag$first(self: IntBag): number | undefined {
+return self.items[0];
+}
+
+interface Names {
+  readonly items: readonly string[];
+}
+
+function Names$first(self: Names): string | undefined {
+return self.items.at(-1);
+}
+
+type Names$Item = string;
+
+function count<C, C$Item>(c: C, $w_C_Container: Container$Witness<C, C$Item>): number {
+return $w_C_Container.items(c).length;
+}
+
+function head<C, C$Item>(c: C, $w_C_Container: Container$Witness<C, C$Item>): C$Item | undefined {
+return $w_C_Container.first(c);
+}
+
+export function run(): readonly [number, number | undefined, string | undefined] {
+return [count({ items: [1, 2] }, IntBag$$Container), head({ items: [3] }, IntBag$$Container), head({ items: ["a", "b"] }, Names$$Container)] as const;
+}
+
+function twice<C, C$Item>(c: C, $w_C_Container: Container$Witness<C, C$Item>): readonly C$Item[] {
+let out: C$Item[] = [];
+const $t0 = head(c, $w_C_Container);
+if ($t0 != null) {
+out.push($t0);
+out.push($t0);
+}
+return out;
+}
+
+const IntBag$$Container: Container$Witness<IntBag, number> = { items: (self: IntBag) => self.items, first: IntBag$first };
+const Names$$Container: Container$Witness<Names, string> = { items: (self: Names) => self.items, first: Names$first };

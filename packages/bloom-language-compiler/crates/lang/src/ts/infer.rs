@@ -63,7 +63,7 @@ impl Reader {
     ) -> Option<TsType> {
         let mut env = outer.clone();
         for param in &params.items {
-            let ty = param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+            let ty = self.param_ty(param);
             bind(&mut env, &param.pattern, ty);
         }
         let ret = match body {
@@ -71,6 +71,17 @@ impl Reader {
             expression => self.expr(expression.to_expression(), &env),
         };
         Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret })
+    }
+
+    /// A parameter's type in the body: `onPress?: () => void` is `(() => void) | undefined` there
+    /// (an optional one without a default may be absent).
+    fn param_ty(&self, param: &oxc_ast::ast::FormalParameter) -> TsType {
+        let ty = param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+        if param.optional && param.initializer.is_none() && !matches!(ty, TsType::Other) {
+            join(vec![ty, TsType::Undefined])
+        } else {
+            ty
+        }
     }
 
     fn block_returns(&self, body: &FunctionBody, env: &mut Env) -> TsType {
@@ -113,6 +124,7 @@ impl Reader {
                             };
                             let setter = TsType::Fn(Box::new(TsFn {
                                 type_params: Vec::new(),
+                                bounded: Vec::new(),
                                 params: vec![TsParam {
                                     name: "value".into(),
                                     ty: Some(value.clone()),
@@ -202,8 +214,7 @@ impl Reader {
         if function.ret.is_none() {
             let mut inner = env.clone();
             for param in &params.items {
-                let ty =
-                    param.type_annotation.as_ref().map_or(TsType::Other, |t| self.ty(&t.type_annotation));
+                let ty = self.param_ty(param);
                 bind(&mut inner, &param.pattern, ty);
             }
             let ret = self.block_returns(body, &mut inner);
@@ -227,7 +238,24 @@ impl Reader {
             Expression::ParenthesizedExpression(inner) => self.expr(&inner.expression, env),
             Expression::TSAsExpression(cast) => match &cast.type_annotation {
                 // `x as const`: what `x` is.
-                oxc_ast::ast::TSType::TSTypeReference(r) if matches!(&r.type_name, oxc_ast::ast::TSTypeName::IdentifierReference(n) if n.name == "const") => {
+                oxc_ast::ast::TSType::TSTypeReference(r) if matches!(&r.type_name, oxc_ast::ast::TSTypeName::IdentifierReference(n) if n.name == "const") =>
+                {
+                    // `['a', 'b'] as const`: TS's readonly tuple of those literals.
+                    if let Expression::ArrayExpression(array) = &cast.expression
+                        && !array.elements.is_empty()
+                        && let Some(items) = array
+                            .elements
+                            .iter()
+                            .map(|element| match element.as_expression() {
+                                Some(Expression::StringLiteral(s)) => {
+                                    Some(TsType::StrLit(s.value.as_str().unwrap_or_default().to_string()))
+                                }
+                                _ => None,
+                            })
+                            .collect::<Option<Vec<_>>>()
+                    {
+                        return TsType::Tuple(items);
+                    }
                     self.expr(&cast.expression, env)
                 }
                 annotation => self.ty(annotation),
@@ -480,6 +508,7 @@ fn plain(ty: &TsType) -> bool {
     match ty {
         TsType::Number | TsType::String | TsType::Boolean | TsType::StrLit(_) | TsType::BoolLit => true,
         TsType::Array(item) => plain(item),
+        TsType::Tuple(items) => !items.is_empty() && items.iter().all(plain),
         TsType::Object(members) => !members.is_empty() && members.iter().all(|m| plain(&m.ty)),
         _ => false,
     }

@@ -1,0 +1,25 @@
+// `while let x = next(), x < 10`: the condition, with what it computes, at the top of each turn;
+// `continue` reads the next value.
+public final class Queue {
+  private var items: [Int] = []
+
+  public init(_ items: [Int]) { self.items = items }
+
+  public func next() -> Int? {
+    if items.isEmpty { return none }
+    let first = items[0]
+    items = Array(items.dropFirst())
+    return first
+  }
+}
+
+public func drain(_ queue: Queue) -> Int {
+  var total = 0
+  while let item = queue.next(), item < 10 {
+    if item == 3 { continue }
+    total += item
+  }
+  var n = 0
+  while n < 3 { n += 1 }
+  return total + n
+}

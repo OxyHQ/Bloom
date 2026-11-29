@@ -1,0 +1,36 @@
+// Swift's `static var`: a module `let`, written in its own file (`Counter.count = v`, `+=`); in a
+// static member a bare name is `Self.name`, and `Self.next` is the type's. A list is copied on write (a
+// module's `var` is never owned: another file reads it through its import).
+struct Counter {
+  static var count = 0
+  static let step = 2
+
+  static func bump() -> Int {
+    count += step
+    return count
+  }
+}
+
+public func run() -> Int {
+  Counter.count = 10
+  Counter.count += 1
+  return Counter.bump() + Counter.count
+}
+
+struct Ids {
+  static var next = 1
+  static var names: [String] = []
+
+  static func make(_ name: String) -> Int {
+    let id = Self.next
+    Self.next += 1
+    names.append(name)
+    return id
+  }
+}
+
+public func ids() -> (Int, Int, Int) {
+  let a = Ids.make("a")
+  let b = Ids.make("b")
+  return (a, b, Ids.names.count)
+}
