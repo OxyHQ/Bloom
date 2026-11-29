@@ -3991,7 +3991,7 @@ fn witness_name(name: &str) -> String {
 fn token_set_class(set: &str) -> String {
     match set {
         "color" | "colorRole" | "foreground" => "Colors".into(),
-        "space" | "spacing" => "Space".into(),
+        "space" | "spacing" | "padding" | "margin" => "Space".into(),
         "font" | "textStyle" => "Font".into(),
         "corner" | "radius" => "Corner".into(),
         "tone" => "Tone".into(),
