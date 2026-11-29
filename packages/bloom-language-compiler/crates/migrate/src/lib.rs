@@ -161,8 +161,27 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         }
     };
     let mut compiled = bloom_lang::compile(&formatted, &target, options);
-    // JS truthiness of the conditions the codemod could not type, spelled from bloomc's types.
+    // A TS file-private name a sibling `.bloom` file of the module also declares (B0807; a
+    // sibling written in this batch, as `--write`'s second pass sees it: `AVATAR_SIZE`) is
+    // `private` from the draft on, as 2.0's passes below would make it. Kept unless it checks worse.
     let mut formatted = formatted;
+    let clashes: Vec<String> = compiled
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "B0807")
+        .filter_map(|d| d.message.strip_prefix('`')?.split('`').next().map(str::to_string))
+        .collect();
+    if !clashes.is_empty()
+        && let Some(private) = swiftui::private_named(&formatted, &target, &clashes)
+        && let Ok(private) = bloom_fmt::format(&private, &target)
+    {
+        let again = bloom_lang::compile(&private, &target, options);
+        if again.diagnostics.len() <= compiled.diagnostics.len() {
+            formatted = private;
+            compiled = again;
+        }
+    }
+    // JS truthiness of the conditions the codemod could not type, spelled from bloomc's types.
     // JS members (`s.has(x)`, `m.size`) respelled from the receivers' types, the same way.
     // One kind of respelling a round: each reads the spans of the text it was compiled from.
     for _ in 0..12 {
@@ -287,7 +306,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 9] = [
+    let passes: [Pass; 10] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -298,6 +317,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
         &|text| swiftui::icons(text, &target),
+        // `s.startsWith(p)` as Swift's `s.hasPrefix(p)`, on a Bloom `String` (never a TS value).
+        &|text| typed::swift_string_names(text, &target, options),
         // A file's own string union as Swift's raw-value enum (main's ruling; same-file only).
         &|text| enums::string_unions(text, &target, options),
         // A public hook's inferred result written out (`-> T`): its importers read signatures,

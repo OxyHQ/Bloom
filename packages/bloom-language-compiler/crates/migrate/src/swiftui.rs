@@ -133,6 +133,16 @@ fn apply(source: &str, edits: BTreeMap<usize, (usize, String)>) -> Option<String
 /// directory of files in 2.0, so an unwritten (internal) name would be seen by every file
 /// of the module, and two files' helpers of one name would collide.
 pub fn private_items(source: &str, filename: &str) -> Option<String> {
+    private_where(source, filename, |_| true)
+}
+
+/// [`private_items`] for the named declarations only: the ones a sibling `.bloom` file of the
+/// module also declares (B0807), which TS kept file-private.
+pub fn private_named(source: &str, filename: &str, names: &[String]) -> Option<String> {
+    private_where(source, filename, |name| names.iter().any(|n| n == name))
+}
+
+fn private_where(source: &str, filename: &str, wanted: impl Fn(&str) -> bool) -> Option<String> {
     let (file, _, diagnostics) = bloom_lang::parse(source, filename);
     if !diagnostics.is_empty() {
         return None;
@@ -147,6 +157,9 @@ pub fn private_items(source: &str, filename: &str) -> Option<String> {
         if let ItemKind::View(v) = &item.kind
             && v.kind != ViewKind::View
         {
+            continue;
+        }
+        if !wanted(&item.kind.name().name) {
             continue;
         }
         let at = item.span.start as usize;
