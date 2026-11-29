@@ -695,6 +695,25 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 let missing = d.message.matches('`').count() / 2;
                 Some((end, end, ", none".repeat(missing)))
             }
+            // `X(a: x, b: y)` of a function that takes one unlabelled record (`func X(_ props: P)`,
+            // a TS function of a props object now in Bloom): the labels are the record's fields.
+            ("B0207", _)
+                if d.message.starts_with("no parameter is named `")
+                    && d.help.as_deref() == Some("the parameters are ") =>
+            {
+                call_args(source, start, end)
+                    .filter(|(a, b)| {
+                        let inner = source[*a..*b].trim();
+                        !inner.starts_with('{')
+                            && inner.split(',').next().is_some_and(|first| {
+                                first.split_once(':').is_some_and(|(k, _)| {
+                                    let k = k.trim();
+                                    !k.is_empty() && k.chars().all(|c| c.is_alphanumeric() || c == '_')
+                                })
+                            })
+                    })
+                    .map(|(a, b)| (a, b, format!("{{ {} }}", source[a..b].trim())))
+            }
             ("B0207", _) if d.message == "missing argument(s): ``" => call_args(source, start, end)
                 .filter(|(a, b)| {
                     let inner = &source[*a..*b];

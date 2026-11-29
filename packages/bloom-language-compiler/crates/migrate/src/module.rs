@@ -192,6 +192,11 @@ pub struct Tr<'s> {
     /// rejection rejects their promise, so they are `async throws` and their awaits `try await`
     /// (`Tr::scan_throwing`).
     pub throwing: HashSet<String>,
+    /// Module functions `(…): Promise<void>` (not `async`) whose returns chain the promise
+    /// (`return p.then(() => …)`): `async throws`, each return awaited (`crate::view::promise_fn`).
+    pub promise_fns: HashSet<String>,
+    /// Inside one of those: a `return` awaits what it returns.
+    pub promise_returns: bool,
     /// Translating a `Map`'s entries: a two-item list literal is a tuple.
     pub pairs: bool,
     /// Inside that closure: a bare `return` is `return ok(())`.
@@ -468,6 +473,8 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         propagate: false,
         in_do: false,
         throwing: HashSet::new(),
+        promise_fns: HashSet::new(),
+        promise_returns: false,
         pairs: false,
         try_return: false,
         loop_return: false,
@@ -1694,6 +1701,37 @@ impl<'s> Tr<'s> {
             found = scan.found;
         }
         self.throwing = found;
+        // `function f(…): Promise<void> { return p.then(() => …) }`, and a function that only
+        // returns such a call: `async throws` (main's ruling: the rejection propagates).
+        let functions: Vec<&oxc_ast::ast::Function> = program
+            .body
+            .iter()
+            .filter_map(|s| {
+                let declaration = match s {
+                    Statement::ExportDeclaration(e) => Some(&e.declaration),
+                    other => other.as_declaration(),
+                };
+                match declaration {
+                    Some(oxc_ast::ast::Declaration::FunctionDeclaration(f)) => Some(&**f),
+                    _ => None,
+                }
+            })
+            .collect();
+        loop {
+            let before = self.promise_fns.len();
+            for f in &functions {
+                let Some(id) = &f.id else { continue };
+                if !self.promise_fns.contains(id.name.as_str())
+                    && crate::view::promise_fn(f, &self.promise_fns)
+                {
+                    self.promise_fns.insert(id.name.to_string());
+                }
+            }
+            if self.promise_fns.len() == before {
+                break;
+            }
+        }
+        self.throwing.extend(self.promise_fns.iter().cloned());
     }
 
     fn scan_tanstack(&mut self, body: &[Statement]) {
@@ -2003,12 +2041,6 @@ impl<'s> Tr<'s> {
                     }
                     if let Some(f) = call.arguments.first().and_then(|a| a.as_expression()) {
                         self.note_props_type(f);
-                        // `X(props)` above `const X = view(({ kind, ...visual }: P) => …)`: the
-                        // rest's base is known before the call is written (`Tr::rest_bases`).
-                        if let Some((rest, taken, base)) = crate::view::rest_base_props(body, f) {
-                            self.rest_views.insert(name.clone(), (rest, taken));
-                            self.rest_bases.insert(name.clone(), base);
-                        }
                     }
                 }
                 if self.is_lang(callee, "defineModifier") {

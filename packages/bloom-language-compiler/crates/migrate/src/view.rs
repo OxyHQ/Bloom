@@ -2130,7 +2130,12 @@ impl Tr<'_> {
             }
             _ => self.fn_params(params, labels),
         };
+        // `(…): Promise<void>` returning chained promises: `async throws` (`promise_fn`).
+        let promise = !is_async && self.promise_fns.contains(name) && matches!(body, Body::Block(..));
+        let is_async = is_async || promise;
+        let promise_returns = std::mem::replace(&mut self.promise_returns, promise);
         let ret = match ret {
+            _ if promise => None,
             Some(t) => self.ret_type(t, is_async),
             None => self.infer_ret(body),
         };
@@ -2150,6 +2155,7 @@ impl Tr<'_> {
         let inferred_hook = closure && self.hook_fn;
         let closure = closure && !inferred_hook;
         if closure && (is_async || params.contains(" = ")) {
+            self.promise_returns = promise_returns;
             self.scope = saved;
             return self.refuse(
                 "fn:return-type",
@@ -2190,6 +2196,13 @@ impl Tr<'_> {
             }
         };
         let ret = if inferred_hook { None } else { ret };
+        // The last `return` of a promise function is its end.
+        let text = match text.strip_suffix("\nreturn") {
+            Some(t) if promise => t.to_string(),
+            _ if promise && text.trim() == "return" => String::new(),
+            _ => text,
+        };
+        self.promise_returns = promise_returns;
         self.scope = saved;
         let text = if prelude.is_empty() { text } else { format!("{}\n{text}", prelude.join("\n")) };
         let name = self.name(name, Span::default());
@@ -2579,6 +2592,21 @@ impl Tr<'_> {
                         format!("if {test} {{\n{then}\n}} else {{\n{otherwise}\n}}")
                     }
                 }
+            }
+            // In a promise function (`promise_fn`): the returned promise's steps, then `return`.
+            Statement::ReturnStatement(r)
+                if self.promise_returns
+                    && let Some(value) = &r.argument
+                    && let Some(steps) = promise_return(value, &self.promise_fns) =>
+            {
+                let (head, arrow) = match steps {
+                    PromiseReturn::Yield(arrow) => ("await Task.yield()".to_string(), Some(arrow)),
+                    PromiseReturn::Then(p, arrow) => (format!("try await {}", self.expr(p)), Some(arrow)),
+                    PromiseReturn::Await(call) => (format!("try await {}", self.expr(call)), None),
+                };
+                let body = arrow.map(|a| self.closure_body(a)).unwrap_or_default();
+                let body = body.trim();
+                if body.is_empty() { format!("{head}\nreturn") } else { format!("{head}\n{body}\nreturn") }
             }
             Statement::ReturnStatement(r) => match &r.argument {
                 Some(value) => format!("return {}", self.expr(value)),
@@ -3516,6 +3544,66 @@ fn mutates(src: &str, name: &str) -> bool {
     })
 }
 
+/// What a non-async `(…): Promise<void>` function returns, as an `async throws` function's steps.
+pub enum PromiseReturn<'b, 'a> {
+    /// `Promise.resolve().then(() => body)`: one microtask, then `body` (`await Task.yield()`).
+    Yield(&'b ArrowFunctionExpression<'a>),
+    /// `p.then(() => body)`: `try await p`, then `body`.
+    Then(&'b Expression<'a>, &'b ArrowFunctionExpression<'a>),
+    /// `f(x)` of another such function: `try await f(x)`.
+    Await(&'b Expression<'a>),
+}
+
+/// `return …` of a promise function (`promise_fn`), by its shape.
+pub fn promise_return<'b, 'a>(e: &'b Expression<'a>, fns: &HashSet<String>) -> Option<PromiseReturn<'b, 'a>> {
+    let Expression::CallExpression(call) = e.without_parentheses() else { return None };
+    match &call.callee {
+        Expression::StaticMemberExpression(m) if m.property.name == "then" => {
+            let [Argument::ArrowFunctionExpression(arrow)] = call.arguments.as_slice() else { return None };
+            if !arrow.params.items.is_empty() || arrow.params.rest.is_some() || arrow.r#async {
+                return None;
+            }
+            // `Promise.resolve()` (no value): a microtask, nothing to await.
+            if let Expression::CallExpression(r) = m.object.without_parentheses()
+                && r.arguments.is_empty()
+                && let Expression::StaticMemberExpression(rm) = &r.callee
+                && rm.property.name == "resolve"
+                && matches!(&rm.object, Expression::Identifier(p) if p.name == "Promise")
+            {
+                return Some(PromiseReturn::Yield(arrow));
+            }
+            Some(PromiseReturn::Then(&m.object, arrow))
+        }
+        Expression::Identifier(f) if fns.contains(f.name.as_str()) => Some(PromiseReturn::Await(e)),
+        _ => None,
+    }
+}
+
+/// `function f(…): Promise<void>`, not `async`, whose every `return` chains a promise
+/// (`promise_return`) and that ends in one: Swift's `async throws`, each return's promise
+/// awaited, so a rejection propagates exactly as TS's chained promise rejects.
+pub fn promise_fn(f: &oxc_ast::ast::Function, fns: &HashSet<String>) -> bool {
+    if f.r#async || f.generator {
+        return false;
+    }
+    let Some(TSType::TSTypeReference(r)) = f.return_type.as_ref().map(|t| &t.type_annotation) else {
+        return false;
+    };
+    if !matches!(&r.type_name, TSTypeName::IdentifierReference(p) if p.name == "Promise")
+        || !matches!(r.type_arguments.as_ref().map(|a| a.params.as_slice()), Some([TSType::TSVoidKeyword(_)]))
+    {
+        return false;
+    }
+    let Some(body) = &f.body else { return false };
+    if !matches!(body.statements.last(), Some(Statement::ReturnStatement(_))) {
+        return false;
+    }
+    let mut returns = Vec::new();
+    collect_returns(&body.statements, &mut returns);
+    !returns.is_empty()
+        && returns.iter().all(|r| r.argument.as_ref().is_some_and(|v| promise_return(v, fns).is_some()))
+}
+
 /// The `return`s of a block, outside nested functions.
 fn collect_returns<'b, 'a>(
     statements: &'b [Statement<'a>],
@@ -3707,44 +3795,6 @@ fn is_list_call(e: &Expression) -> bool {
     let Expression::CallExpression(call) = e.without_parentheses() else { return false };
     let Expression::StaticMemberExpression(m) = &call.callee else { return false };
     matches!(m.property.name.as_str(), "split" | "map" | "filter" | "slice" | "flatMap" | "concat")
-}
-
-/// A view function's `{ kind, ...visual }: P`, with `interface P extends B` (B an object type
-/// here) and the rest exactly B's fields: the rest's name, the fields taken by name, and B's.
-/// The props pass makes the same decision (`view:rest-props`); this one runs before any call.
-pub fn rest_base_props(module: &[Statement], f: &Expression) -> Option<(String, Vec<String>, Vec<String>)> {
-    let params = match f.without_parentheses() {
-        Expression::FunctionExpression(f) => &f.params,
-        Expression::ArrowFunctionExpression(a) => &a.params,
-        _ => return None,
-    };
-    let [param] = params.items.as_slice() else { return None };
-    let BindingPattern::ObjectPattern(pattern) = &param.pattern else { return None };
-    let rest = pattern.rest.as_ref()?;
-    let BindingPattern::BindingIdentifier(id) = &rest.argument else { return None };
-    let TSType::TSTypeReference(r) = &param.type_annotation.as_ref()?.type_annotation else { return None };
-    let TSTypeName::IdentifierReference(props_ty) = &r.type_name else { return None };
-    let base = local_base(module, &props_ty.name)?;
-    let keys = |members: Vec<&TSSignature>| -> Option<Vec<String>> {
-        members
-            .into_iter()
-            .map(|m| match m {
-                TSSignature::TSPropertySignature(p) => key_name(&p.key),
-                _ => None,
-            })
-            .collect()
-    };
-    let base_keys = keys(local_object(module, &base)?)?;
-    let own = keys(local_object(module, &props_ty.name)?)?;
-    let taken: Vec<String> = pattern.properties.iter().filter_map(|p| key_name(&p.key)).collect();
-    if taken.len() != pattern.properties.len() || taken.iter().any(|k| base_keys.contains(k)) {
-        return None;
-    }
-    let mut rest_keys: Vec<&String> = own.iter().filter(|k| !taken.contains(k)).collect();
-    let mut sorted: Vec<&String> = base_keys.iter().collect();
-    rest_keys.sort();
-    sorted.sort();
-    (rest_keys == sorted).then(|| (id.name.to_string(), taken, base_keys))
 }
 
 /// `B` of a local `interface P extends B`, B an object type here.
