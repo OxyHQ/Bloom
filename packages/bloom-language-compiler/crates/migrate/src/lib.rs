@@ -287,7 +287,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 8] = [
+    let passes: [Pass; 9] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -300,6 +300,9 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| swiftui::icons(text, &target),
         // A file's own string union as Swift's raw-value enum (main's ruling; same-file only).
         &|text| enums::string_unions(text, &target, options),
+        // A public hook's inferred result written out (`-> T`): its importers read signatures,
+        // never bodies, as Swift requires a function's result type.
+        &|text| inferred_returns(text, &target, options),
     ];
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
@@ -353,4 +356,44 @@ type Pass<'a> = &'a dyn Fn(&str) -> Option<String>;
 /// The retired form a B0950 warning names (its first backquoted word): `effect`, `@ref`, ….
 fn retired_form(message: &str) -> String {
     message.split('`').nth(1).unwrap_or(message).to_string()
+}
+
+/// `source` with each public function bloomc inferred a result for (a hook, `-> T` left out as TS
+/// left it out) given that result, or `None` when there is none to write.
+fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
+    let mut found = bloom_lang::inferred_returns(source, filename, options);
+    if found.is_empty() {
+        return None;
+    }
+    found.sort_by_key(|(span, _)| std::cmp::Reverse(span.start));
+    let mut out = source.to_string();
+    for (span, ty) in found {
+        let after = span.end as usize;
+        let Some(open) = out[after..].find('(').map(|i| after + i) else { continue };
+        let mut depth = 0usize;
+        let mut close = None;
+        for (i, c) in out[open..].char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        close = Some(open + i + 1);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(close) = close else { continue };
+        // The body's `{` after the parameters (and any `async` / `throws`).
+        let Some(body) = out[close..].find('{').map(|i| close + i) else { continue };
+        let between = out[close..body].trim();
+        if between.contains("->") || !between.split_whitespace().all(|w| matches!(w, "async" | "throws")) {
+            continue;
+        }
+        let head = out[..body].trim_end().len();
+        out.replace_range(head..body, &format!(" -> {ty} "));
+    }
+    (out != source).then_some(out)
 }
