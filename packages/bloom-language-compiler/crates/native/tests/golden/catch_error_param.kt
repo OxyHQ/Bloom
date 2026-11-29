@@ -15,7 +15,7 @@ data class Failure(
 )
 
 fun parse(s: String): Long {
-  val n: Long = Int(s) ?: run {
+  val n: Long = (s).toLongOrNull() ?: run {
     throw BloomError(Failure(s))
   }
   return n

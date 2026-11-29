@@ -4280,6 +4280,17 @@ impl<'a> Emitter<'a> {
 
     fn call(&mut self, _e: &Expr, call: &Call) -> String {
         match self.file.checked.calls.get(&_e.id) {
+            // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
+            // of a Double does), `Double` is the number itself.
+            Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {
+                let to = if *int { "toLong" } else { "toDouble" };
+                return format!("({}).{to}()", self.expr(&call.args[0].value));
+            }
+            // `Int(s)` / `Double(s)` of a string: the number it spells, or `none`.
+            Some(bloom_lang::backend::CallRes::Parse { int }) if call.args.len() == 1 => {
+                let to = if *int { "toLongOrNull" } else { "toDoubleOrNull" };
+                return format!("({}).{to}()", self.expr(&call.args[0].value));
+            }
             Some(bloom_lang::backend::CallRes::Mutating { name, .. })
                 if let ExprKind::Field(object, _) = &call.callee.kind =>
             {
