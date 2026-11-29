@@ -1020,6 +1020,7 @@ Modifiers:
 - [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: Trailing items, in reading order.
 - [`.toolbarLeading()`](bloom-language-modifiers.mdx#toolbarleading) `(...value: Child[])`: Leading items, after the back button.
 - [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | null | undefined)`: The back button's action; `null` shows none (a top-level destination).
+- [`.navigationBarBackButtonHidden()`](bloom-language-modifiers.mdx#navigationbarbackbuttonhidden) `(hidden?: boolean)`: Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it.
 - [`.scrollEdge()`](bloom-language-modifiers.mdx#scrolledge) `(value: ScrollEdge)`: How the edge meets the content under it: `auto` fades in as it scrolls.
 - [`.scrollY()`](bloom-language-modifiers.mdx#scrolly) `(value: ScrollOffset | undefined)`: The page's scroll offset, when the header is not in a Bloom `Screen`.
 - [`.presentation()`](bloom-language-modifiers.mdx#presentation) `(value: HeaderPresentation)`: `floating` (default) islands, a `bar`, or the compact `navigation` bar.
@@ -1471,6 +1472,7 @@ Modifiers:
 - [`.toolbar()`](bloom-language-modifiers.mdx#toolbar) `(...value: Child[])`: The header's trailing items, in reading order.
 - [`.toolbarLeading()`](bloom-language-modifiers.mdx#toolbarleading) `(...value: Child[])`: The header's leading items, after the back button.
 - [`.onBack()`](bloom-language-modifiers.mdx#onback) `(value: (() => void) | null | undefined)`: The back button's action; `null` shows none (a top-level destination).
+- [`.navigationBarBackButtonHidden()`](bloom-language-modifiers.mdx#navigationbarbackbuttonhidden) `(hidden?: boolean)`: Hides the back button when `hidden` (SwiftUI's name; `.onBack(null)`); `false` leaves it.
 - [`.backLabel()`](bloom-language-modifiers.mdx#backlabel) `(value: string | undefined)`: The back button's name for assistive technology; Bloom's "Back" by default.
 - [`.headingLevel()`](bloom-language-modifiers.mdx#headinglevel) `(value: HeadingLevel)`: The title's heading level (the web's `aria-level`); 1 by default.
 - [`.footer()`](bloom-language-modifiers.mdx#footer) `(content: Child, options?: ScreenFooter)`: The screen's own bar at its foot (a reply composer), over or under its content.
