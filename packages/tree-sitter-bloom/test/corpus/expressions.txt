@@ -760,13 +760,13 @@ let d = xs[1..<3]
     (identifier)
     (subscript_expression
       (identifier)
-      (partial_range
+      (prefix_expression
         (identifier))))
   (property_declaration
     (identifier)
     (subscript_expression
       (identifier)
-      (partial_range
+      (prefix_expression
         (identifier))))
   (property_declaration
     (identifier)

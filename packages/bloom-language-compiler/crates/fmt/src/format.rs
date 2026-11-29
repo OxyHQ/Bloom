@@ -1650,6 +1650,12 @@ impl<'a> Formatter<'a> {
                 concat(parts)
             }
             PatternKind::None => text(self.none_spelling(p.span)),
+            // `let n?`: the optional pattern as written (a `.some(p)` whose name is the `?`).
+            PatternKind::Case { ty: None, name, args: Some(args) }
+                if name.name == "some" && args.len() == 1 && self.slice(name.span) == "?" =>
+            {
+                concat(vec![self.pattern(&args[0]), text("?")])
+            }
             PatternKind::Case { ty, name, args } => {
                 let mut parts = Vec::new();
                 if let Some(ty) = ty {
