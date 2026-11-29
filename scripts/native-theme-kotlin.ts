@@ -139,8 +139,15 @@ function colorRoles(fields: Set<string>): string {
   for (const [role, value] of Object.entries(roles)) {
     if (role.startsWith('$')) continue;
     const [, css] = value as [string, string | null];
-    if (css === null) continue;
     const name = tokenName(role);
+    // No theme colour holds the surface fill (the spec's `$comment`): the fill of the surface the
+    // view sits on, which an island's host hands it (`backing`), else the page's background.
+    if (css === null) {
+      lines.push(
+        `  val ${name}: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: BloomTheme.palette.background`,
+      );
+      continue;
+    }
     if (css.startsWith('#')) {
       lines.push(`  val ${name}: Color get() = Color(${argb(css)})`);
     } else if (css === 'transparent') {

@@ -275,6 +275,7 @@ object Colors {
   val accent: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.accent
   val errorText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorText
   val infoText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.infoText
+  val surfaceFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: BloomTheme.palette.background
 }
 
 /** A control's tone (`.tint`): its colour role, the spec's `toneRole`. */
