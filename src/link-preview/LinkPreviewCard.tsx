@@ -150,6 +150,14 @@ const LinkPreviewCardComponent: React.FC<LinkPreviewCardProps> = ({
         <Image
           source={cover ?? null}
           recyclingKey={coverKey}
+          // The cover is decorative: the card is a link named by its title, which is
+          // drawn beside it, so a screen reader reads it once. `alt=""` is the web's
+          // "decorative" (an `<img>` with no `alt` fails Lighthouse's `image-alt`);
+          // the two props hide it from VoiceOver and TalkBack.
+          alt=""
+          accessible={false}
+          accessibilityElementsHidden
+          importantForAccessibility="no"
           contentFit="cover"
           cachePolicy="memory-disk"
           style={[
