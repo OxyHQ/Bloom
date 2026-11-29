@@ -645,7 +645,9 @@ pub(crate) fn rewrite_importers(
                         .strip_prefix(").then((")
                         .and_then(|r| r.split_once(")=>({default:"))
                         .and_then(|(m, read)| {
+                            // A trailing comma when written over lines (`default: m.X,\n })`).
                             let view = read.strip_prefix(&format!("{m}."))?.strip_suffix("}))")?;
+                            let view = view.strip_suffix(',').unwrap_or(view);
                             views.iter().any(|v| v == view).then(|| (m.to_string(), view.to_string()))
                         });
                     if let Some((m, view)) = read {
@@ -1442,6 +1444,30 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("toElement"), "{out}");
+    }
+
+    #[test]
+    fn a_lazily_imported_named_view_over_lines_is_drawn_by_a_component() {
+        let root = std::env::temp_dir().join(format!("bloomc-lazy-named-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("ops")).unwrap();
+        std::fs::write(
+            root.join("ops/Settings.d.bloom.ts"),
+            "export declare const Settings: (props: SettingsProps) => ComposedView;\n",
+        )
+        .unwrap();
+        let caller = root.join("Lazy.tsx");
+        std::fs::write(
+            &caller,
+            "import { lazy } from 'react';\n\nconst S = lazy(() =>\n  import('./ops/Settings').then((module) => ({\n    default: module.Settings,\n  })),\n);\n",
+        )
+        .unwrap();
+        rewrite_importers(&root, &[(PathBuf::from("ops/Settings.bloom"), Some("Settings".into()))]).unwrap();
+        let out = std::fs::read_to_string(&caller).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(
+            out.contains("default: (props: object) => toElement(module.Settings(props as never))"),
+            "{out}"
+        );
     }
 
     #[test]
