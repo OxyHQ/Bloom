@@ -747,6 +747,15 @@ fn import_uses(
             uses.push((name.clone(), crate::codable::synthetic(*span)));
             continue;
         }
+        // `item as? Post` of an `any Titled`: `Post`'s conformance witnesses (`Post$$Titled`),
+        // which the cast compares the value's with.
+        if let Some((owner, member, true)) = crate::extensions::demangle(name)
+            && member.starts_with(|c: char| c.is_ascii_uppercase())
+            && let Some(span) = casts.get(owner)
+        {
+            uses.push((name.clone(), crate::codable::synthetic(*span)));
+            continue;
+        }
         // `describe(count: 2)`: each overload of a free function the file calls
         // (`describe$0$count`), picked among by the checker.
         if let Some(base) = crate::extensions::overload_base(name)

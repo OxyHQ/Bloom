@@ -922,7 +922,7 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
-                for (def, protocol) in self.ck.packs.values() {
+                for (def, protocol) in self.ck.packs.values().chain(self.ck.existential_casts.values()) {
                     named.insert(crate::extensions::mangle(
                         &self.ck.defs[*def].name,
                         &self.ck.defs[*protocol].name,
@@ -3812,6 +3812,15 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Spread(inner) => self.operand(inner).wrap("...", ""),
             // `x as? T`: `T`'s cast of it (`HTTPError$$cast(x)`), `undefined` when it is not one.
+            // `item as? Post` of an `any Titled`: its value when its witness is `Post`'s.
+            ExprKind::CastAs(subject, ..) if self.ck.existential_casts.contains_key(&expr.id) => {
+                let (def, protocol) = self.ck.existential_casts[&expr.id];
+                let witness =
+                    crate::extensions::mangle(&self.ck.defs[def].name, &self.ck.defs[protocol].name, true);
+                let value = self.path_or_temp(subject);
+                let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
+                Frag::of(format!("({value}?.w === {witness} ? {value}.self as {ts} : undefined)"))
+            }
             ExprKind::CastAs(subject, _, forced) if self.ck.union_casts.contains_key(&expr.id) => {
                 let set = self.ck.union_casts[&expr.id].clone();
                 let ts = set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>();

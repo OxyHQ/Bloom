@@ -871,6 +871,9 @@ opens and re-packs it).
 `any P` is an existential, its witness passed with it, written explicitly: a `Post` passed where
 `any Titled` is expected becomes `{ self: post, w: Post$$Titled }` (TS type `Titled`), and `item.title` reads
 `item.w.title(item.self)`. A protocol written bare as a type (`Titled`) means `any Titled`.
+`item as? Post` (Swift's dynamic cast) is the `Post` when the witness `item` carries is
+`Post$$Titled`, else `none` (`item?.w === Post$$Titled ? item.self : undefined`); a type that does
+not conform to `Titled` is B0232 there, and a generic one cannot be cast to (B0213).
 
 Members and extensions (section 5) are statically dispatched: an instance member `m` of `T`
 compiles to the function `T$m(self, …)`, a static one to `T$$m`, and inside a member a name of
