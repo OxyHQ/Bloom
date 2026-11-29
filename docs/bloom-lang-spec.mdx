@@ -1349,7 +1349,8 @@ other than `body`, and `Button`'s trailing action (its label is the trailing blo
   `for`, it is the repeated child's identity (`x` a `String` or a number).
 - **Icons by name (BloomUI, 2.0):** `Icon(.close)` (and the first argument of `IconCircle`,
   `GroupedSectionIcon` and the action bar's `Action(.close, "Close")`) names a glyph of Bloom's icon set; the
-  compiler imports its component (`RiCloseLine` from `@oxy.so/bloom/icons/RiCloseLine`). A file
+  compiler imports its component (`RiCloseLine` from `@oxy.so/bloom/icons/RiCloseLine`; a glyph
+  the set has with no Line/Fill pair is its bare name: `.hand` is `RiHand`). A file
   that also imports that component itself, from that path, keeps its one import: the two are the
   same glyph, not two declarations.
 - **Tokens are string literals checked against the token set** the modifier takes:

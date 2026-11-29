@@ -146,7 +146,8 @@ pub fn icon_exists(component: &str) -> bool {
     crate::icons::ICONS.binary_search(&component).is_ok()
 }
 
-/// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`: the
+/// `.heart` → `RiHeartLine`, `.heartFill` → `RiHeartFill`, `.like` → `LikeIcon`, `.hand` →
+/// `RiHand` (a glyph with no Line/Fill pair is its bare name): the
 /// glyph component of Bloom's icon set (`@oxy.so/bloom/icons/<Name>`). Whether it is in
 /// the set is `icon_exists`.
 pub fn icon_component(name: &str) -> String {
@@ -171,7 +172,13 @@ pub fn icon_component(name: &str) -> String {
     if pascal.ends_with("Fill") || pascal.ends_with("Line") {
         return format!("Ri{pascal}");
     }
-    format!("Ri{pascal}Line")
+    // A Remix glyph with no Line/Fill pair (`RiHand`, `RiLink`) is the bare name.
+    let line = format!("Ri{pascal}Line");
+    let bare = format!("Ri{pascal}");
+    if !icon_exists(&line) && icon_exists(&bare) {
+        return bare;
+    }
+    line
 }
 
 /// A closure value as a modifier's trailing closure, else its argument.
