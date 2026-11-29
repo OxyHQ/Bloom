@@ -1,6 +1,6 @@
 // Bloom (I/O): `URL` and its query items.
 //
-//     guard let api = URL.parse("https://api.mention.earth") else { return }
+//     guard let api = URL.parse("https://api.mention.org") else { return }
 //     let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 
 extern module "./runtime" {

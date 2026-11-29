@@ -534,7 +534,7 @@ The device's calendar: dates from their fields, and the start of a day.
 Bloom (I/O): `URL` and its query items.
 
 ```swift
-guard let api = URL.parse("https://api.mention.earth") else { return }
+guard let api = URL.parse("https://api.mention.org") else { return }
 let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 ```
 
@@ -743,7 +743,7 @@ A case-only enum's value as its case name.
 Bloom (I/O): `HTTPClient`: async throws requests with typed decoding and cancellation.
 
 ```swift
-let api = HTTPClient(baseURL: URL.parse("https://api.mention.earth") ?? fatal())
+let api = HTTPClient(baseURL: URL.parse("https://api.mention.org") ?? fatal())
   .adding(header: "Authorization", value: "Bearer \(token)")
 let page = try await api.get("feeds/home", as: FeedPage.self, query: ["cursor": cursor])
 

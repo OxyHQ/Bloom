@@ -156,7 +156,7 @@ describe('BloomColorScope', () => {
     consoleError.mockRestore();
   });
 
-  // Web variant: regression for the production crash on mention.earth profile
+  // Web variant: regression for the production crash on mention.org profile
   // screens. On web the `asChild` child is frequently an RNW component whose
   // `style` is a React Native style ARRAY. The web variant must merge styles as
   // an array (RNW flattens it) and must NOT spread the array into an object

@@ -9,5 +9,5 @@ const { link } = require('./bloom/claim-args.bloom') as {
 };
 
 it("passes the TS value's member to the TS function", () => {
-  expect(link({ id: 'p1', user: { name: 'n' } })).toBe('https://mention.earth/p/p1');
+  expect(link({ id: 'p1', user: { name: 'n' } })).toBe('https://mention.org/p/p1');
 });
