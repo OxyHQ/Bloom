@@ -12,6 +12,7 @@ error[B0207]: `Set(values)` takes one list
 8 |   Set([1], [2])
   |   ^^^ one positional argument, or none
   |
+help: pass one value, or none
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft
 
 error[B0201]: expected `String`, found `Int`

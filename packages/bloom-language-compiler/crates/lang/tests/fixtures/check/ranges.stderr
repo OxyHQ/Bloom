@@ -13,4 +13,5 @@ error[B0201]: `Array` takes a range, a list or a set, not `String`
 6 |   let names = Array(name)
   |                     ^^^^ not a collection
   |
+help: pass a range (`0..<n`), a list or a set
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#63-ranges

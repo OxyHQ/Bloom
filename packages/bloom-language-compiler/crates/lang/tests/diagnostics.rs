@@ -6,7 +6,7 @@
 use std::path::Path;
 
 /// The diagnostics built without a help line, counted when this gate was written (2026-11-29).
-const WITHOUT_HELP: usize = 118;
+const WITHOUT_HELP: usize = 101;
 
 /// The `Diagnostic::error(…)` / `::warning(…)` builders of `source` that never call `.help(`
 /// before the statement that builds them ends.
