@@ -603,14 +603,18 @@ fun Button(
   tint: Tone = Tone.primary,
   modifier: Modifier = Modifier,
 ) {
-  Button(content = { BasicText(label, style = buttonFont(size).copy(color = currentForeground, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)) }, onPress, size, style, tint, modifier)
+  val (font, weight) = buttonType(size)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, modifier)
 }
 
-private fun buttonFont(size: ControlSize) = when (size) {
-  ControlSize.xs -> Font.caption1
-  ControlSize.sm -> Font.body2
-  ControlSize.md -> Font.body
-  ControlSize.lg -> Font.headline
+/**
+ * A button label's type, Bloom's `BUTTON_GEOMETRY` (`src/button/shared.ts`): `caption-1-semibold`
+ * at xs, `body-medium` at sm and md, `headline-medium` at lg.
+ */
+private fun buttonType(size: ControlSize) = when (size) {
+  ControlSize.xs -> Font.caption1 to androidx.compose.ui.text.font.FontWeight.SemiBold
+  ControlSize.sm, ControlSize.md -> Font.body to androidx.compose.ui.text.font.FontWeight.Medium
+  ControlSize.lg -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
 }
 
 /** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
@@ -628,11 +632,14 @@ fun Button(
     ButtonStyle.subtle, ButtonStyle.glass -> Colors.mutedFill to Colors.foreground
     ButtonStyle.outline, ButtonStyle.plain -> Colors.transparent to tint.color
   }
+  // Bloom's control scale (docs/control-sizing.mdx): 24, 32, 36, 44 visible, each side's padding
+  // plus the label's own (BUTTON_GEOMETRY). The press is Compose's `clickable`, which widens a
+  // target under 48 dp to 48 without moving the layout: Android's touch area, the rule's `hitSlop`.
   val (h, padX) = when (size) {
-    ControlSize.xs -> 24.dp to 8.dp
-    ControlSize.sm -> 32.dp to 12.dp
-    ControlSize.md -> 40.dp to 16.dp
-    ControlSize.lg -> 48.dp to 20.dp
+    ControlSize.xs -> 24.dp to 10.dp
+    ControlSize.sm -> 32.dp to 10.dp
+    ControlSize.md -> 36.dp to 12.dp
+    ControlSize.lg -> 44.dp to 16.dp
   }
   // Every style but plain paints through the material, as Button's SurfacePaint does: the body and
   // the native edge; the glass styles are glass (regular, or tinted by the button's tone), pressed
