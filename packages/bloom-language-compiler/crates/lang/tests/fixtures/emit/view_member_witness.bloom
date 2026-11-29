@@ -1,0 +1,13 @@
+// A view's generic member function takes its constraints' witnesses, as a module function does
+// (lang-render-1's R5, Mention's CheckoutPreviewControls).
+public struct Picker: View {
+  let chosen: String
+  func pick<T: Equatable>(_ values: [T], _ chosen: T) -> some View {
+    VStack {
+      for value in values {
+        Text(chosen == value ? "yes" : "no")
+      }
+    }
+  }
+  var body: some View { pick(["a", "b"], chosen) }
+}
