@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -191,6 +192,9 @@ fun BloomImage(url: String, contentFit: ContentFit, modifier: Modifier = Modifie
     modifier
       .onSizeChanged { size = it }
       .background(Colors.mutedFill)
+      // `cover` scales past the view's box: what falls outside is cut, as React Native's
+      // image (overflow hidden) cuts it. A banner's cover drew over the summary below it.
+      .clipToBounds()
       .drawWithCache {
         onDrawBehind {
           if (current != null) {
