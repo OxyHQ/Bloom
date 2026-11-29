@@ -297,8 +297,9 @@ function FollowButtonComponent({
   accessibilityHint,
   color,
   appearance = 'subtle',
-  // A follow toggle is a pill on the lens: Bloom's floating size (44).
-  material = 'lens',
+  // No material: the toggle takes its region's. In a list, a card or a profile it is a button of the
+  // content, at its size; in a floating header or a bar it floats, at Bloom's floating size.
+  material,
   tone = 'support',
   iconOnly = false,
   size: sizeProp,

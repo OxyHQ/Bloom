@@ -294,10 +294,11 @@ describe('AgentChatActions', () => {
     });
     expect(onShare).toHaveBeenCalledWith('You: hi');
     expect(getByLabelText('Transcript copied')).toBeTruthy();
-    // The actions are a group, one capsule on the lens: Bloom's floating size.
+    // The actions are a group that takes its region's material: outside a floating header it is a
+    // capsule of the content, at the content size (in a floating header's actions it floats, 44).
     expect(resolvedStyle(getByTestId('a-share').props.style)).toMatchObject({
-      width: 44,
-      height: 44,
+      width: 36,
+      height: 36,
     });
 
     rerender(

@@ -512,8 +512,9 @@ describe('FollowButton', () => {
     expect(el.getAttribute('aria-pressed')).toBe('false');
     expect(el.textContent).toContain('Follow');
     expect(el.style.borderTopWidth || el.style.borderWidth || '0px').toBe('0px');
-    // A follow toggle is a pill on the lens: Bloom's floating size.
-    expect(el.style.height).toBe('44px');
+    // A follow toggle takes its region's material: in content it is a button of the content, at its
+    // own default size, `sm`.
+    expect(el.style.height).toBe('32px');
     act(() => el.click());
     expect(onFollowChange).toHaveBeenCalledWith(true);
 
