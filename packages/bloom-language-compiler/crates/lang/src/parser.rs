@@ -964,16 +964,34 @@ impl<'s, 'i> Parser<'s, 'i> {
                     default: value.clone(),
                     span: member.span,
                 }),
-                TypeMemberKind::Stored { name, ty: None, .. } => self.error(
-                    Diagnostic::error(
-                        "B0101",
-                        name.span,
-                        format!("stored property `{}` needs a type", name.name),
+                // `var count = 0` (Swift's): a literal's type is the field's.
+                TypeMemberKind::Stored { name, ty: None, value: Some(value), .. }
+                    if let Some(ty) = crate::extensions::literal_type(value) =>
+                {
+                    fields.push(Field {
+                        name: name.clone(),
+                        ty,
+                        default: Some(value.clone()),
+                        span: member.span,
+                    })
+                }
+                TypeMemberKind::Stored { name, ty: None, value, .. } => {
+                    let why = if value.is_some() {
+                        "its value is not a literal"
+                    } else {
+                        "expected `:` and a type"
+                    };
+                    self.error(
+                        Diagnostic::error(
+                            "B0101",
+                            name.span,
+                            format!("stored property `{}` needs a type", name.name),
+                        )
+                        .help(format!("write `var {}: T = …`", name.name))
+                        .label(why)
+                        .spec("44-structs"),
                     )
-                    .label("expected `:` and a type")
-                    .help(format!("write `let {}: String`", name.name))
-                    .spec("44-structs"),
-                ),
+                }
                 // Methods and computed properties are lowered to functions with the
                 // struct's own, nested types to items of their own (`crate::extensions`).
                 TypeMemberKind::Func(_)

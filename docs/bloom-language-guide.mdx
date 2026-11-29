@@ -470,7 +470,7 @@ public struct Temperature {
   public var celsius: Double {
     didSet { changes += 1 }
   }
-  public var changes: Int = 0
+  public var changes = 0
 
   public var fahrenheit: Double {
     get { celsius * 9 / 5 + 32 }

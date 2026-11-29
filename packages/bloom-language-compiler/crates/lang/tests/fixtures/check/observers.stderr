@@ -11,7 +11,7 @@ error[B0101]: stored property `made` needs a type
  --> check/observers.bloom:6:14
   |
 6 |   public var made = [1] {
-  |              ^^^^ expected `:` and a type
+  |              ^^^^ its value is not a literal
   |
-help: write `let made: String`
+help: write `var made: T = …`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

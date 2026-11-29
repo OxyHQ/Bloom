@@ -1273,7 +1273,9 @@ own, and neither takes a view's modifiers (B0501).
 A `struct X: Screen` (or `Layout`) is the file's default export only in a route, a file under the
 app's router folder (`app/`), as Expo Router takes it; anywhere else it is its named export, so a
 route that renders it imports it by name (`import { WelcomeScreen }`).
-A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`):
+A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`,
+or `public var likes = 0`, typed by its literal: an `Int`, `Double`, `Bool` or `String`; any other
+value needs its type written, B0101):
 they are its fields (one whose default is `none` is optional in the emitted TS, `readonly
 boosts?: number`, so a TS caller may leave it out; any other default stays required, since
 Bloom's own construction writes it); its methods, computed properties and `static` members, and an `enum`'s,
