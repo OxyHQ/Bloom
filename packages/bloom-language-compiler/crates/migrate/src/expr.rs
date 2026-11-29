@@ -1959,10 +1959,14 @@ impl Tr<'_> {
                 call.arguments.get(1).and_then(|a| a.as_expression())
             && let [first] = f.params.items.as_slice()
             && first.type_annotation.is_none()
+            && first.initializer.is_none()
             && matches!(first.pattern, BindingPattern::BindingIdentifier(_))
+            // A list (`Labeler[]`): an object type's updater spreads it (`{ ...current, … }`),
+            // which TS's own inference types better than the record bloomc would read.
+            && let ty = self.ty(only)
+            && ty.starts_with('[')
         {
-            let ty = crate::module::optional_ty(&self.ty(only));
-            self.param_types.insert(f.params.span.start, ty);
+            self.param_types.insert(f.params.span.start, crate::module::optional_ty(&ty));
             self.typed_calls.insert(call.span.start);
         }
         if let Some(args) = &call.type_arguments
