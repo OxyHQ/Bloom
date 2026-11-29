@@ -5562,6 +5562,10 @@
     "named": true
   },
   {
+    "type": "prefix",
+    "named": false
+  },
+  {
     "type": "private",
     "named": false
   },

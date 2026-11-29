@@ -126,6 +126,8 @@ pub struct Modifiers {
     pub is_final: bool,
     /// `mutating func` (Swift's): a value type's member that changes `self`, called on a `var`.
     pub is_mutating: bool,
+    /// `static prefix func - (a: Self) -> Self` (Swift's): a prefix operator's function.
+    pub is_prefix: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

@@ -1401,3 +1401,50 @@ public enum Tab: String {
         (identifier)
         (string_literal
           (string_content))))))
+
+================================================================================
+Operator functions
+================================================================================
+
+struct V {
+  static prefix func - (a: V) -> V { a }
+  static func += (a: inout V, b: V) { a = b }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (struct_body
+      (function_declaration
+        (modifiers
+          (member_modifier)
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (identifier)))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))

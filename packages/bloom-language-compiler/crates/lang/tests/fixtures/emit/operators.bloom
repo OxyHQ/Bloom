@@ -1,0 +1,34 @@
+// Swift's operator functions: `static func +` is `T$$add` and `a + b` calls it; `-`, `*`, prefix `-`
+// (`T$$neg`), and `+=` (its `inout` gives the value back: `p = T$$addAssign(p, q)`).
+struct Vec2: Equatable {
+  let x: Double
+  let y: Double
+
+  static func + (a: Vec2, b: Vec2) -> Vec2 { Vec2(x: a.x + b.x, y: a.y + b.y) }
+  static func - (a: Vec2, b: Vec2) -> Vec2 { Vec2(x: a.x - b.x, y: a.y - b.y) }
+  static func * (a: Vec2, k: Double) -> Vec2 { Vec2(x: a.x * k, y: a.y * k) }
+  static prefix func - (a: Vec2) -> Vec2 { Vec2(x: -a.x, y: -a.y) }
+  static func += (a: inout Vec2, b: Vec2) { a = a + b }
+}
+
+public func moved() -> Double {
+  var p = Vec2(x: 1, y: 2)
+  let q = p + Vec2(x: 3, y: 4) * 2 - -p
+  p += q
+  return p.x + p.y
+}
+
+struct Meters {
+  let value: Double
+
+  static func + (a: Meters, b: Meters) -> Meters { Meters(value: a.value + b.value) }
+}
+
+/// `+=` of a type with only `+`: `d = Meters$$add(d, step)`.
+public func walked(_ steps: [Double]) -> Double {
+  var d = Meters(value: 0)
+  for s in steps {
+    d += Meters(value: s)
+  }
+  return d.value
+}

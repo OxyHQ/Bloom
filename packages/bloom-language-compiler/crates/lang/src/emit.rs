@@ -2416,8 +2416,15 @@ impl<'a> Emitter<'a> {
         if int_check {
             self.helpers.insert("int");
         }
+        // `p += q` of a type with an operator's function: `p = T$$addAssign(p, q)` / `T$$add(p, q)`.
+        let user_op = self.ck.assign_operators.get(&a.span).map(|f| js_name(f));
         let combine = |current: Frag, value: Frag| -> Frag {
             match op {
+                Some(_) if let Some(func) = &user_op => {
+                    let mut out = Frag::of(format!("{func}("));
+                    out.f(current).s(", ").f(value).s(")");
+                    out
+                }
                 Some(_) if list => {
                     let mut out = Frag::of("[...");
                     out.f(current).s(", ").f(value).s("]");
@@ -3809,6 +3816,11 @@ impl<'a> Emitter<'a> {
                 if entries.is_empty() { Frag::of("{}") } else { Frag::join(entries, ", ").wrap("{ ", " }") }
             }
             // `~x`: `-x - 1`, the 64-bit inversion, exact for every `Int` JS holds.
+            // `-v` of a type with `static prefix func -`: `T$$neg(v)`.
+            ExprKind::Unary(_, operand) if self.ck.operator_calls.contains_key(&expr.id) => {
+                let func = js_name(&self.ck.operator_calls[&expr.id]);
+                self.expr(operand).wrap(&format!("{func}("), ")")
+            }
             ExprKind::Unary(UnaryOp::BitNot, operand) => {
                 let mut out = Frag::of("(-");
                 out.f(self.operand(operand)).s(" - 1)");
@@ -4074,6 +4086,14 @@ impl<'a> Emitter<'a> {
     }
 
     fn binary(&mut self, op: BinaryOp, lhs: &Expr, rhs: &Expr, expr: &Expr) -> Frag {
+        // `a + b` of a type with `static func +`: `T$$add(a, b)`.
+        if let Some(func) = self.ck.operator_calls.get(&expr.id).cloned() {
+            let a = self.expr(lhs);
+            let b = self.expr(rhs);
+            let mut out = Frag::of(format!("{}(", js_name(&func)));
+            out.f(a).s(", ").f(b).s(")");
+            return out;
+        }
         // `a < b` of a `Comparable` type: `>`, `<=` and `>=` through its `<`, as Swift derives them.
         if let Some(order) = self.ck.orderings.get(&expr.id).cloned() {
             let a = self.operand(lhs).text;
