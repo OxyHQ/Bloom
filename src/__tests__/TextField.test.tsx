@@ -205,7 +205,7 @@ describe('TextField geometry', () => {
 
   it('pins the geometry numbers', () => {
     expect(TEXT_FIELD_GEOMETRY).toMatchObject({
-      xs: { height: 28, paddingHorizontal: 4 },
+      xs: { height: 24, paddingHorizontal: 4 },
       lg: { height: 44, paddingHorizontal: 10 },
       md: { height: 36, paddingHorizontal: 8 },
       sm: { height: 32, paddingHorizontal: 6 },

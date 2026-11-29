@@ -44,8 +44,12 @@ export interface TextFieldGeometry {
   paddingHorizontal: number;
 }
 
+/**
+ * One height per size, the same as `Button`'s and a segmented control's track (24, 32, 36, 44), so a
+ * row of mixed controls of one size lines up. `xs` was 28, against Button's 24.
+ */
 export const TEXT_FIELD_GEOMETRY: Record<TextFieldSize, TextFieldGeometry> = {
-  xs: { height: 28, paddingHorizontal: 4 },
+  xs: { height: 24, paddingHorizontal: 4 },
   lg: { height: 44, paddingHorizontal: 10 },
   md: { height: 36, paddingHorizontal: 8 },
   sm: { height: 32, paddingHorizontal: 6 },
