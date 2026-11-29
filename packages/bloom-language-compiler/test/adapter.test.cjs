@@ -413,3 +413,27 @@ test('the migration mode: bloom-lang-dts --allow-ts-imports writes an app module
     app.remove();
   }
 });
+
+test('a .bloom module host file reads as its compiled code while it is transformed', async () => {
+  // Reanimated's worklets plugin reads the file it transforms (`<file>.bloom.ts`, not on disk):
+  // it gets the compiled code, and only while the transform runs.
+  const os = require('node:os');
+  const { withHostFile } = require('../js/host-files');
+  const host = path.join(os.tmpdir(), `bloom-host-${process.pid}`, 'Probe.bloom.ts');
+  assert.equal(
+    withHostFile(host, 'export const x = 1;', () => fs.readFileSync(host, 'utf8')),
+    'export const x = 1;',
+  );
+  assert.equal(
+    withHostFile(host, 'b', () => fs.readFileSync(host).toString('utf8')),
+    'b',
+  );
+  const read = await withHostFile(host, 'async', async () => {
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    return fs.readFileSync(host, { encoding: 'utf8' });
+  });
+  assert.equal(read, 'async');
+  assert.throws(() => fs.readFileSync(host), { code: 'ENOENT' });
+  // Any other file reads as itself.
+  assert.ok(fs.readFileSync(__filename, 'utf8').includes('host file reads'));
+});
