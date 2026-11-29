@@ -1256,6 +1256,12 @@ impl Checker<'_> {
                 self.out.calls.insert(expr.id, CallRes::Bloom { order, rest });
                 if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() }
             }
+            // A value typed a TS component (`let Playground: ComponentType? = …`): drawn as an
+            // element (`createElement(Playground)`), as an imported TS component is; its props are
+            // TS's to check.
+            Ty::Foreign(text) if crate::ts::is_component_type(&text) => {
+                self.component_call(expr, call, &Ty::Foreign("".into()))
+            }
             Ty::Foreign(text) => {
                 self.out.calls.insert(expr.id, CallRes::Ts);
                 // A literal given to a TS function Bloom cannot read (`StyleSheet.create(video:
