@@ -1,5 +1,15 @@
 # Changelog
 
+## 23.12.1
+
+`@oxy.so/bloom-language` 2.5.0 and `@oxy.so/bloom-language-compiler` 1.12.0 ship beside it.
+
+### Fixed
+
+- `LinkPreviewCard`'s cover image is decorative: it has `alt=""` on the web and is hidden from
+  VoiceOver and TalkBack, since the card is a link named by its title drawn beside it. The
+  cover had no `alt` at all, which Lighthouse's `image-alt` audit flagged.
+
 ## 23.12.0
 
 `@oxy.so/bloom-language` 2.4.0 and `@oxy.so/bloom-language-compiler` 1.11.0 ship beside it.
