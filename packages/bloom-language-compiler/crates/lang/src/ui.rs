@@ -195,6 +195,11 @@ pub fn paired(params: &[&'static str], count: usize) -> Vec<(usize, &'static str
         if index >= count {
             break;
         }
+        // `children` takes every argument from here on (`.toolbar(a, b)`), each a child.
+        if param == "children" {
+            pairs.extend((index..count).map(|at| (at, param)));
+            return pairs;
+        }
         pairs.push((index, param));
         index += 1;
     }

@@ -1,0 +1,17 @@
+// A `Screen` built as a value (`Suspense(fallback: Loading())`) is mounted as an element, never
+// called where it is built: a screen is a React component whose hooks are the router's, and a
+// static node is hoisted to module scope (lang-mention-render-2's DeckColumn).
+import { StrictMode, Suspense } from "react"
+
+struct Loading: Screen {
+  var body: some View { Text("loading").header(false) }
+}
+
+public struct Probe: View {
+  let title: String
+  var body: some View {
+    StrictMode() {
+      Suspense(fallback: Loading()) { Text(title) }
+    }
+  }
+}
