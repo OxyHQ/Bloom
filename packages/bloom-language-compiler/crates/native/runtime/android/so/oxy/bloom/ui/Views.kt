@@ -230,9 +230,29 @@ class VirtualListRow<T>(val item: T, val index: Long)
 // ---- text and images -----------------------------------------------------------------
 
 /**
- * `Text(…)`: Bloom's `Text`, its body step (14/20) in Bloom's sans face, which a ramp font
- * replaces and a size rung (`.font(.md)`) resizes, keeping the step's line height; then
- * `.weight()` and `.leading()` over it, as the TypeScript runtime's `textStyle` writes them.
+ * A text's type: Bloom's body step (14/20), which a ramp font replaces; a size rung
+ * (`.font(.md)`) writes only the size, as the TypeScript runtime's `textStyle` does, so the line
+ * is the face's own, laid out as React Native's Text lays it out on Android (`includeFontPadding`,
+ * the face's ascent and descent plus its padding), unless `.leading()` sets it.
+ */
+internal fun textStyleOf(
+  font: androidx.compose.ui.text.TextStyle,
+  leading: androidx.compose.ui.unit.TextUnit,
+): androidx.compose.ui.text.TextStyle {
+  val unspecified = androidx.compose.ui.unit.TextUnit.Unspecified
+  var style = Font.body.merge(font)
+  if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
+  if (leading != unspecified) style = style.copy(lineHeight = leading)
+  if (style.lineHeight == unspecified) {
+    @Suppress("DEPRECATION")
+    style = style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
+  }
+  return style
+}
+
+/**
+ * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
+ * over it, as the TypeScript runtime's `textStyle` writes them.
  */
 @Composable
 fun Text(
@@ -246,9 +266,8 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = Font.body.merge(font).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (weight != null) style = style.copy(fontWeight = weight)
-  if (leading != androidx.compose.ui.unit.TextUnit.Unspecified) style = style.copy(lineHeight = leading)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   BasicText(
     text,
@@ -287,9 +306,8 @@ fun Text(
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
-  var style = Font.body.merge(font).copy(color = color, fontFamily = BloomFonts.sans())
+  var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (weight != null) style = style.copy(fontWeight = weight)
-  if (leading != androidx.compose.ui.unit.TextUnit.Unspecified) style = style.copy(lineHeight = leading)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
   val text = androidx.compose.runtime.remember(runs) {
