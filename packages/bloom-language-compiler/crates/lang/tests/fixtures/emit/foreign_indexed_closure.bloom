@@ -1,0 +1,10 @@
+// A closure typed by a TS interface's member (`NonNullable<SettingsProps['onUpdated']>`) takes its
+// parameters' types from it (lang-mention-22's OperatedAccountSettingsScreen).
+import { note, type SettingsProps } from "@/settings-props"
+
+public func handler() -> Foreign<"NonNullable<SettingsProps['onUpdated']>"> {
+  let handle: Foreign<"NonNullable<SettingsProps['onUpdated']>"> = { account, change in
+    note(account.id, change.cleared)
+  }
+  return handle
+}
