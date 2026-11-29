@@ -1233,41 +1233,6 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 texts_beside_nodes(source, start)
             }
             // An unwrap the codemod wrote before bloomc narrowed the value (a test spelled later): gone.
-            // An optional handed on to a parameter with a default (`size: size`, TS's `size?:`
-            // passed through, where `undefined` took the default): the default, `size ?? "md"`.
-            ("B0201", _)
-                if d.message.starts_with("expected `")
-                    && d.message.split_once("`, found `").is_some_and(|(e, f)| {
-                        let e = &e["expected `".len()..];
-                        f.strip_suffix("?`").is_some_and(|f| f == e || f == format!("({e})"))
-                    })
-                    && text.chars().all(|c| c.is_alphanumeric() || c == '_') =>
-            {
-                let label = source[..start].trim_end().strip_suffix(':').map(str::trim_end).and_then(|h| {
-                    let name: String =
-                        h.chars().rev().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
-                    (!name.is_empty()).then(|| name.chars().rev().collect::<String>())
-                });
-                let expected =
-                    d.message["expected `".len()..].split_once("`, found `").map(|(e, _)| e.to_string());
-                label.zip(expected).and_then(|(label, expected)| {
-                    let mut defaults = std::collections::BTreeSet::new();
-                    for (at, _) in source.match_indices(&format!("{label}: {expected} = ")) {
-                        let before = source[..at].chars().next_back();
-                        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
-                            continue;
-                        }
-                        let value = &source[at + label.len() + expected.len() + 5..];
-                        let value: String =
-                            value.chars().take_while(|c| !matches!(c, ',' | '\n' | ')')).collect();
-                        defaults.insert(value.trim().to_string());
-                    }
-                    match defaults.len() {
-                        1 => Some((start, end, format!("{text} ?? {}", defaults.into_iter().next()?))),
-                        _ => None,
-                    }
-                })
-            }
             ("B0201", _) if d.message.starts_with("`!` unwraps an optional") => {
                 if source[end..].starts_with('!') {
                     Some((end, end + 1, String::new()))
