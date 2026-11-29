@@ -23,13 +23,10 @@ private func countRows(_ path: String) async throws -> Float {
   page.rows.count
 }
 
-/// Nothing catches here: the rest of the block is a `do` whose `catch` ends it.
-private func logRows(_ path: String) async {
-  // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-  do {
-    let count = try await countRows(path)
-    console.log(count)
-  } catch {}
+/// Nothing catches here: the function is `async throws` too, and the rejection propagates as TS's did.
+private func logRows(_ path: String) async throws {
+  let count = try await countRows(path)
+  console.log(count)
 }
 
 private func where(_ place: Place) -> String {
@@ -44,6 +41,6 @@ public struct Rows: View {
   let pages = query(key: path, fn: { (try await countRows(path)) + 1 })
 
   var body: some View {
-    Text("\(pages.count) rows near \(where(place))").onPress { task { await logRows(path) } }
+    Text("\(pages.count) rows near \(where(place))").onPress { task { try await logRows(path) } }
   }
 }

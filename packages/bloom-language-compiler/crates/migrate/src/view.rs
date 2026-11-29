@@ -13,17 +13,9 @@ use oxc_ast::ast::{
 };
 use std::collections::HashSet;
 
-/// A TS call awaited outside a `try` (`const x = await tsCall()`): the rest of the block in a
-/// `do { let x = try await … } catch {}`, as for a local `async throws` function, rather than a
-/// `match` on its settlement. The same text holds once the callee is migrated (Bloom's `async
-/// throws`), which a `match` on a `Result` does not (written together: ScheduledPostPreview). A
-/// block that gives a value, or a closure's (TS may take it as a `Promise`), keeps the `match`.
-const DO_FOR_TS_AWAITS: bool = true;
-
 use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{LogicalOperator, UnaryOperator};
 
-use crate::REVIEW_MARKER;
 use crate::expr::is_nothing;
 use crate::module::{Setter, Tr, optional_ty};
 
@@ -2090,8 +2082,7 @@ impl Tr<'_> {
         }
         // TS's rejection of an await here rejects the function's promise: `async throws`.
         let throws = is_async
-            && matches!(body, Body::Block(..))
-            && ret.as_deref().is_some_and(|r| r != "Unit" && !r.starts_with("View"))
+            && !ret.as_deref().is_some_and(|r| r.starts_with("View"))
             && self.throwing.contains(name);
         let text = match body {
             Body::Expr(e) => {
@@ -2404,94 +2395,6 @@ impl Tr<'_> {
                 lines.push(format!("{note}{reviews}{text}"));
                 skip = taken - 1;
                 continue;
-            }
-            // `const x = await tsCall()` outside a `try`: the rest of the block runs on
-            // `.ok(x)`; a rejection stops it (TS: an unhandled rejection).
-            if !self.propagate
-                && !self.in_do
-                && let Some(start @ (AwaitStart::Let(..) | AwaitStart::Pattern(..))) =
-                    awaited_start(statement)
-                && !self.awaits_bloom(start.value())
-                && !(DO_FOR_TS_AWAITS && !tail && self.closures == 0)
-            {
-                let awaited = self.head_expr(start.value());
-                let (bound, destructure) = match start {
-                    AwaitStart::Let(id, _) => (self.bind(&id.name, id.span), String::new()),
-                    AwaitStart::Pattern(p, _) => {
-                        ("value".to_string(), format!("let {} = value\n", self.record_pattern(p)))
-                    }
-                    _ => unreachable!(),
-                };
-                let rest = self.block_stmts(&statements[i + 1..], end, tail);
-                let reviews = self.take_reviews();
-                lines.push(format!(
-                    "{note}{reviews}// {REVIEW_MARKER}: a rejection of the awaited call stops the block here (TS: an unhandled rejection)\nmatch await {awaited} {{\ncase .ok({bound}) => {{\n{destructure}{rest}\n}}\ncase .err(_) => {{}}\n}}"
-                ));
-                return lines.join("\n");
-            }
-            // `await f()` of a local function made `async throws` (`Tr::throwing`), where nothing
-            // catches: the rest of the block in a `do` whose `catch` ends it, as TS's rejection did.
-            if !self.propagate
-                && !self.in_do
-                && let Some(start @ (AwaitStart::Let(..) | AwaitStart::Pattern(..) | AwaitStart::Expr(..))) =
-                    awaited_start(statement)
-                && (self.awaits_throwing(start.value())
-                    || DO_FOR_TS_AWAITS
-                        && !tail
-                        && self.closures == 0
-                        && matches!(start, AwaitStart::Let(..) | AwaitStart::Pattern(..))
-                        && !self.awaits_bloom(start.value()))
-            {
-                let in_do = std::mem::replace(&mut self.in_do, true);
-                let rest = self.block_stmts(&statements[i..], end, false);
-                self.in_do = in_do;
-                let reviews = self.take_reviews();
-                lines.push(format!(
-                    "{note}{reviews}// {REVIEW_MARKER}: a rejection of the awaited call stops the block here (TS: an unhandled rejection)\ndo {{\n{rest}\n}} catch {{}}"
-                ));
-                return lines.join("\n");
-            }
-            // `if (!(await tsCall())) …` outside a `try`: the same, the `if` and the rest
-            // of the block on `.ok(value)`.
-            if !self.propagate
-                && !self.in_do
-                && let Statement::IfStatement(s) = statement
-                && let Some(awaited) = awaited_test(&s.test)
-                && !self.awaits_bloom(awaited)
-            {
-                let call = self.head_expr(awaited);
-                let text = self.stmt(statement);
-                let marked = format!("await {call}");
-                if text.matches(&marked).count() == 1 {
-                    let text = text
-                        .replace(&format!("({marked})"), "value")
-                        .replace(&marked, "value")
-                        .replace("!(value)", "!value");
-                    let rest = self.block_stmts(&statements[i + 1..], end, tail);
-                    let reviews = self.take_reviews();
-                    lines.push(format!(
-                        "{note}{reviews}// {REVIEW_MARKER}: a rejection of the awaited call stops the block here (TS: an unhandled rejection)\nmatch await {call} {{\ncase .ok(value) => {{\n{text}\n{rest}\n}}\ncase .err(_) => {{}}\n}}"
-                    ));
-                    return lines.join("\n");
-                }
-            }
-            // `if (c && !(await tsCall())) …` outside a `try`: the await is not the test's head,
-            // so it runs only when `c` holds. TS's rejection propagates out of the block, so the
-            // block's awaits from here are `try await` (the closure is `async throws`); nothing
-            // catches what the TS did not catch.
-            if !self.propagate
-                && !self.in_do
-                && let Statement::IfStatement(s) = statement
-                && awaited_test(&s.test).is_none()
-                && let Some(awaited) = inner_await(&s.test)
-                && !self.awaits_bloom(awaited)
-            {
-                let in_do = std::mem::replace(&mut self.in_do, true);
-                let rest = self.block_stmts(&statements[i..], end, tail);
-                self.in_do = in_do;
-                let reviews = self.take_reviews();
-                lines.push(format!("{note}{reviews}{rest}"));
-                return lines.join("\n");
             }
             // `if (c) continue;` in a loop's body: the rest of the body runs when `!c`.
             if loop_block
@@ -3470,55 +3373,6 @@ impl Tr<'_> {
     }
 }
 
-/// How a `try` block's first awaited statement starts.
-enum AwaitStart<'b, 'a> {
-    /// `await x`
-    Expr(&'b Expression<'a>),
-    /// `const v = await x`
-    Let(&'b oxc_ast::ast::BindingIdentifier<'a>, &'b Expression<'a>),
-    /// `return await x`
-    Return(&'b Expression<'a>),
-    /// `const { a, b } = await x`
-    Pattern(&'b oxc_ast::ast::ObjectPattern<'a>, &'b Expression<'a>),
-}
-
-impl<'b, 'a> AwaitStart<'b, 'a> {
-    fn value(&self) -> &'b Expression<'a> {
-        match self {
-            AwaitStart::Expr(a)
-            | AwaitStart::Let(_, a)
-            | AwaitStart::Return(a)
-            | AwaitStart::Pattern(_, a) => a,
-        }
-    }
-}
-
-fn awaited_start<'b, 'a>(statement: &'b Statement<'a>) -> Option<AwaitStart<'b, 'a>> {
-    match statement {
-        Statement::ExpressionStatement(s) => match s.expression.without_parentheses() {
-            Expression::AwaitExpression(a) => Some(AwaitStart::Expr(&a.argument)),
-            _ => None,
-        },
-        Statement::VariableDeclaration(v) if v.declarations.len() == 1 => {
-            let d = &v.declarations[0];
-            match (&d.id, d.init.as_ref().map(|i| i.without_parentheses())) {
-                (BindingPattern::BindingIdentifier(id), Some(Expression::AwaitExpression(a))) => {
-                    Some(AwaitStart::Let(id, &a.argument))
-                }
-                (BindingPattern::ObjectPattern(p), Some(Expression::AwaitExpression(a))) => {
-                    Some(AwaitStart::Pattern(p, &a.argument))
-                }
-                _ => None,
-            }
-        }
-        Statement::ReturnStatement(r) => match r.argument.as_ref().map(|a| a.without_parentheses()) {
-            Some(Expression::AwaitExpression(a)) => Some(AwaitStart::Return(&a.argument)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 /// Whether the module changes the collection `name` in place (`name.add(…)`).
 /// Whether `name`'s fields are written in `src`: `Some(true)` when only by key
 /// (`name[k] = v`), `Some(false)` when only by name (`name.f = v`), `None` when
@@ -4220,28 +4074,6 @@ fn writes_state(tr: &Tr, statement: &Statement) -> bool {
 }
 
 /// The awaited call an `if` tests: `await f()`, `!(await f())`, parenthesised.
-/// The awaited value of the first `await` in a condition's `&&`/`||`/`!`/comparison operands
-/// (not inside a closure).
-fn inner_await<'b, 'a>(test: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
-    match test.without_parentheses() {
-        Expression::AwaitExpression(a) => Some(&a.argument),
-        Expression::UnaryExpression(u) => inner_await(&u.argument),
-        Expression::LogicalExpression(l) => inner_await(&l.left).or_else(|| inner_await(&l.right)),
-        Expression::BinaryExpression(b) => inner_await(&b.left).or_else(|| inner_await(&b.right)),
-        _ => None,
-    }
-}
-
-fn awaited_test<'b, 'a>(test: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
-    match test.without_parentheses() {
-        Expression::AwaitExpression(a) => Some(&a.argument),
-        Expression::UnaryExpression(u) if u.operator == UnaryOperator::LogicalNot => {
-            awaited_test(&u.argument)
-        }
-        _ => None,
-    }
-}
-
 /// A literal default (`false`, `0`, `-1`, `"x"`): it reads nothing, so it may be a stored
 /// property's default.
 fn is_constant(e: &Expression) -> bool {

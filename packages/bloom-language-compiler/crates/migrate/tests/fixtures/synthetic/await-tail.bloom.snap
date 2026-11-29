@@ -5,13 +5,10 @@
 import { alertDialog, confirmDialog } from "./dialogs"
 
 public struct ClearCache: View {
-  func clear() async {
-    // bloom: review: a rejection of the awaited call stops the block here (TS: an unhandled rejection)
-    do {
-      let confirmed = try await confirmDialog(title: "Clear the cache?")
-      if !confirmed { return }
-      try await alertDialog(title: "Cleared", message: "The cache is empty.")
-    } catch {}
+  func clear() async throws {
+    let confirmed = try await confirmDialog(title: "Clear the cache?")
+    if !confirmed { return }
+    try await alertDialog(title: "Cleared", message: "The cache is empty.")
   }
 
   var body: some View {
