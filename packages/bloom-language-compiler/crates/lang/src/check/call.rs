@@ -28,6 +28,26 @@ impl Checker<'_> {
                 }
             }
         }
+        // `await Task.yield()` (Swift's): lets other work run, one turn of the event loop's
+        // microtasks on the web. Async: awaited (B0215 outside an async function) or dropped (B0430).
+        if let ExprKind::Field(object, member) = &call.callee.kind
+            && let ExprKind::Name(task) = &object.kind
+            && task == "Task"
+            && member.name == "yield"
+            && self.lookup("Task").is_none()
+        {
+            self.args_unchecked(call);
+            if !call.args.is_empty() || call.trailing.is_some() {
+                self.report(
+                    Diagnostic::error("B0206", call.callee.span, "`Task.yield()` takes no arguments")
+                        .label("written with some")
+                        .help("write `await Task.yield()`")
+                        .spec("8-effects-tasks-and-concurrency"),
+                );
+            }
+            self.out.calls.insert(expr.id, CallRes::TaskYield);
+            return Ty::Async(Box::new(Ty::Unit));
+        }
         let task_allowed = std::mem::take(&mut self.task_allowed);
         // What the call is expected to give, for a generic method's result (`uris.map { … }` where
         // `[Item]` is expected: the closure gives `Item`s).
@@ -224,6 +244,20 @@ impl Checker<'_> {
                         self.expr(&call.args[0].value, None);
                         self.out.calls.insert(expr.id, CallRes::Describe);
                         return Ty::Str;
+                    }
+                    // `Int(exactly: x)` (Swift's): `x` when it is a whole number, else `none` (NaN,
+                    // an infinity or a fraction), JS's `Number.isInteger`.
+                    "Int"
+                        if matches!(call.args.as_slice(), [arg] if arg.label.as_ref().is_some_and(|l| l.name == "exactly"))
+                            && call.trailing.is_none() =>
+                    {
+                        let value = &call.args[0].value;
+                        let given = self.expr(value, Some(&Ty::Float));
+                        if !matches!(self.resolve(&given), Ty::Int | Ty::Float | Ty::Unknown) {
+                            self.mismatch(value.span, &given, &Ty::Float);
+                        }
+                        self.out.calls.insert(expr.id, CallRes::Exactly);
+                        return Ty::Option(Box::new(Ty::Int));
                     }
                     "Int" | "Float" | "Double" => {
                         let int = name == "Int";

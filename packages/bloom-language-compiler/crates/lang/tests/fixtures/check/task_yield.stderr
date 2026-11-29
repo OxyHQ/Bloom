@@ -1,0 +1,17 @@
+error[B0215]: `await` is only allowed in an async function
+ --> check/task_yield.bloom:3:3
+  |
+3 |   await Task.yield()
+  |   ^^^^^^^^^^^^^^^^^^ this function is not async
+  |
+help: mark the function `async fn`, or await in a closure (`.onPress { await … }`)
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0430]: this async call is neither awaited nor started as a task
+ --> check/task_yield.bloom:7:3
+  |
+7 |   Task.yield()
+  |   ^^^^^^^^^^^^ its result (and any failure) would be dropped
+  |
+help: write `await` before it, or start it on its own: `task { await … }`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency

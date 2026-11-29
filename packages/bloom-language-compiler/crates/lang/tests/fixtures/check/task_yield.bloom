@@ -1,0 +1,8 @@
+// `Task.yield()` is async: awaited in an async function, never outside one or dropped.
+func notAsync() {
+  await Task.yield()
+}
+
+func dropped() async {
+  Task.yield()
+}
