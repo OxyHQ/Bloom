@@ -1179,34 +1179,76 @@ fn store_build(package: &Package, android: &Path) -> Result<PathBuf, String> {
     run_in(android, "./gradlew", &["bundleRelease", &arch, "-PbloomAbiSplits=false"])?;
     run_in(android, "./gradlew", &["assembleRelease", &arch, "-PbloomAbiSplits=true"])?;
     let dist = package.dot().join("dist/android");
-    std::fs::create_dir_all(&dist).map_err(|e| e.to_string())?;
-    let name = &package.manifest.name;
-    let copy = |from: PathBuf, to: PathBuf| -> Result<PathBuf, String> {
-        std::fs::copy(&from, &to).map_err(|e| format!("{}: {e}", from.display()))?;
-        Ok(to)
-    };
-    let outputs = android.join("app/build/outputs");
-    let aab = copy(outputs.join("bundle/release/app-release.aab"), dist.join(format!("{name}.aab")))?;
-    let mut apks = Vec::new();
-    for abi in abis.split(',').map(str::trim).filter(|a| !a.is_empty()) {
-        let from = outputs.join(format!("apk/release/app-{abi}-release.apk"));
-        apks.push(copy(from, dist.join(format!("{name}-{abi}.apk")))?);
+    let abis: Vec<&str> = abis.split(',').map(str::trim).filter(|a| !a.is_empty()).collect();
+    let expected = std::env::var("BLOOM_ANDROID_CERT_SHA256").ok();
+    let (aab, apks) = publish_release(
+        &android.join("app/build/outputs"),
+        &dist,
+        &package.manifest.name,
+        &abis,
+        expected.as_deref(),
+        signing_certificate,
+    )?;
+    println!("bloom: store release in {} (the AAB and {} APKs)", shown_rel(package, &dist), apks.len());
+    Ok(aab)
+}
+
+/// Copies Gradle's release outputs into `dist`: `<name>.aab` and `<name>-<abi>.apk` for each
+/// of `abis`. Each is checked against the `expected` certificate first, so a release signed
+/// with the wrong key fails with the last good release still in place; the APKs of ABIs no
+/// longer built leave with it.
+fn publish_release(
+    outputs: &Path,
+    dist: &Path,
+    name: &str,
+    abis: &[&str],
+    expected: Option<&str>,
+    certificate: impl Fn(&Path) -> Result<String, String>,
+) -> Result<(PathBuf, Vec<PathBuf>), String> {
+    let mut artifacts =
+        vec![(outputs.join("bundle/release/app-release.aab"), dist.join(format!("{name}.aab")))];
+    for abi in abis {
+        artifacts.push((
+            outputs.join(format!("apk/release/app-{abi}-release.apk")),
+            dist.join(format!("{name}-{abi}.apk")),
+        ));
     }
-    if let Ok(expected) = std::env::var("BLOOM_ANDROID_CERT_SHA256") {
-        let expected = hex_digest(&expected);
-        for artifact in std::iter::once(&aab).chain(&apks) {
-            let found = signing_certificate(artifact)?;
+    for (from, _) in &artifacts {
+        if !from.is_file() {
+            return Err(format!("{}: Gradle did not write it", from.display()));
+        }
+    }
+    if let Some(expected) = expected {
+        let expected = hex_digest(expected);
+        for (from, _) in &artifacts {
+            let found = certificate(from)?;
             if found != expected {
                 return Err(format!(
-                    "{}: signed with the certificate {found}, not $BLOOM_ANDROID_CERT_SHA256 ({expected})",
-                    artifact.display()
+                    "{}: signed with the certificate {found}, not $BLOOM_ANDROID_CERT_SHA256 ({expected}); {} is left as it was",
+                    from.display(),
+                    dist.display()
                 ));
             }
         }
         println!("bloom: every artifact carries the certificate {expected}");
     }
-    println!("bloom: store release in {} (the AAB and {} APKs)", shown_rel(package, &dist), apks.len());
-    Ok(aab)
+    std::fs::create_dir_all(dist).map_err(|e| e.to_string())?;
+    for (from, to) in &artifacts {
+        std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+    }
+    // The dropped ABIs' APKs leave once the new release is complete.
+    let kept: Vec<&PathBuf> = artifacts.iter().map(|(_, to)| to).collect();
+    let prefix = format!("{name}-");
+    for entry in std::fs::read_dir(dist).map_err(|e| e.to_string())?.flatten() {
+        let path = entry.path();
+        let file = entry.file_name().to_string_lossy().into_owned();
+        if file.starts_with(&prefix) && file.ends_with(".apk") && !kept.contains(&&path) {
+            std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+    }
+    let mut copied = artifacts.into_iter().map(|(_, to)| to);
+    let aab = copied.next().expect("the bundle is first");
+    Ok((aab, copied.collect()))
 }
 
 /// A SHA-256 digest as lowercase hex, without separators (`AB:CD…` or `abcd…`).
@@ -1505,5 +1547,44 @@ mod tests {
         // A module with functions and a view: codegen writes both.
         assert_eq!(pkg.get("codegenConfig").get("type").as_str(), Some("all"));
         let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    /// A store release signed with the wrong key leaves the last good release in place, and
+    /// a release with fewer ABIs takes the dropped ABIs' APKs with it.
+    #[test]
+    fn a_store_release_is_checked_before_it_replaces_the_last() {
+        let root = std::env::temp_dir().join(format!("bloom-store-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let (outputs, dist) = (root.join("outputs"), root.join("dist"));
+        let put = |path: PathBuf, text: &str| {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        };
+        put(outputs.join("bundle/release/app-release.aab"), "new");
+        put(outputs.join("apk/release/app-arm64-v8a-release.apk"), "new");
+        put(dist.join("Shop.aab"), "good");
+        put(dist.join("Shop-arm64-v8a.apk"), "good");
+        put(dist.join("Shop-x86_64.apk"), "good");
+        put(dist.join("Shop.apk"), "debug");
+        let read = |p: &str| std::fs::read_to_string(dist.join(p)).ok();
+        let certificate = |cert: &'static str| move |_: &Path| Ok::<_, String>(cert.to_string());
+
+        let error =
+            publish_release(&outputs, &dist, "Shop", &["arm64-v8a"], Some("AA:BB"), certificate("ccdd"))
+                .unwrap_err();
+        assert!(error.contains("not $BLOOM_ANDROID_CERT_SHA256 (aabb)"), "{error}");
+        assert_eq!(read("Shop.aab").as_deref(), Some("good"));
+        assert_eq!(read("Shop-arm64-v8a.apk").as_deref(), Some("good"));
+        assert_eq!(read("Shop-x86_64.apk").as_deref(), Some("good"));
+
+        let (aab, apks) =
+            publish_release(&outputs, &dist, "Shop", &["arm64-v8a"], Some("AA:BB"), certificate("aabb"))
+                .unwrap();
+        assert_eq!((aab, apks), (dist.join("Shop.aab"), vec![dist.join("Shop-arm64-v8a.apk")]));
+        assert_eq!(read("Shop.aab").as_deref(), Some("new"));
+        assert_eq!(read("Shop-arm64-v8a.apk").as_deref(), Some("new"));
+        assert_eq!(read("Shop-x86_64.apk"), None);
+        assert_eq!(read("Shop.apk").as_deref(), Some("debug"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

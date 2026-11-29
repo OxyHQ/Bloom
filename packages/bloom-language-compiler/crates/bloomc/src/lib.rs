@@ -133,6 +133,14 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             path => args.paths.push(path.into()),
         }
     }
+    // A store release is the app bundle and the APKs of `build android` alone: `run` would
+    // install the bundle, and the web and Expo builds make no store artifacts.
+    let android_build = args.command == "build" && args.paths == [PathBuf::from("android")];
+    if args.store && (!android_build || args.with_expo) {
+        return Err(
+            "--store is for `build android` (without --with-expo): a store release's bundle and APKs".into(),
+        );
+    }
     Ok(args)
 }
 
@@ -280,6 +288,16 @@ mod tests {
     fn store_is_a_release() {
         let a = args("build android --store").unwrap();
         assert!(a.store && a.release);
+    }
+
+    #[test]
+    fn store_is_only_for_an_android_build() {
+        for line in
+            ["run android --store", "build web --store", "build android --store --with-expo", "check --store"]
+        {
+            let error = args(line).unwrap_err();
+            assert!(error.contains("--store is for `build android`"), "{line}: {error}");
+        }
     }
 
     #[test]
