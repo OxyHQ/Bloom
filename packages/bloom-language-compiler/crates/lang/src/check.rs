@@ -4662,6 +4662,12 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether the file being checked is one of the standard library's, which builds Bloom's Swift
+    /// names on the JS-named members beneath them.
+    pub(super) fn in_standard_library(&self) -> bool {
+        crate::stdlib::contains(&self.path) || self.path.parent().is_some_and(|p| p.ends_with("stdlib/Bloom"))
+    }
+
     /// The elements of a range walked as a sequence (`for`, `.map`, `Array(…)`): its bounds, when
     /// they are `Int`s (Swift's `CountableRange`). A `Range<Double>` has no next value (B0201).
     pub(super) fn range_elements(&mut self, range: &Expr, span: Span, bound: &Ty, closed: bool) -> Ty {

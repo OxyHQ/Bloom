@@ -18,7 +18,7 @@ return posts.some((p: Post) => p.likes > 0) && (!posts.every((p: Post) => (p.tag
 }
 
 function page(posts: readonly Post[], at: number): readonly Post[] {
-return posts.slice(at, at + 10);
+return posts.slice(at, (at + 10));
 }
 
 function place(ids: readonly string[], id: string): number {
