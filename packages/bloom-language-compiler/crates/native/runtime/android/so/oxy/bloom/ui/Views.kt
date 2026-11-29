@@ -247,7 +247,8 @@ class VirtualListRow<T>(val item: T, val index: Long)
  * A text's type: Bloom's body step (14/20), which a ramp font replaces; a size rung
  * (`.font(.md)`) writes only the size, as the TypeScript runtime's `textStyle` does, so the line
  * is the face's own, laid out as React Native's Text lays it out on Android (`includeFontPadding`,
- * the face's ascent and descent plus its padding), unless `.leading()` sets it.
+ * the face's ascent and descent plus its padding), unless `.leading()` sets it. A set line
+ * height is every line's whole height, as React Native draws it.
  */
 internal fun textStyleOf(
   font: androidx.compose.ui.text.TextStyle,
@@ -257,9 +258,19 @@ internal fun textStyleOf(
   var style = Font.body.merge(font)
   if (font.lineHeight == unspecified) style = style.copy(lineHeight = unspecified)
   if (leading != unspecified) style = style.copy(lineHeight = leading)
-  if (style.lineHeight == unspecified) {
+  style = if (style.lineHeight == unspecified) {
     @Suppress("DEPRECATION")
-    style = style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
+    style.copy(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true))
+  } else {
+    // React Native's CustomLineHeightSpan: every line, the first and the last too, is the whole
+    // line height, its extra split evenly above and below the glyphs. Compose's default trims it
+    // off the first line's top and the last line's bottom (a single line at 20 was 18 tall).
+    style.copy(
+      lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+        androidx.compose.ui.text.style.LineHeightStyle.Trim.None,
+      ),
+    )
   }
   return style
 }
