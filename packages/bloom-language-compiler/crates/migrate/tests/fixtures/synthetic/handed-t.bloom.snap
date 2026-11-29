@@ -1,0 +1,11 @@
+// `t` handed to a TS helper that localizes itself now and takes no `t` (main's ruling (a)): the
+// argument goes.
+
+import { notify } from "./api"
+
+public struct Notice: View {
+  let t: String
+  var body: some View {
+    Text("Notify").onPress { notify(text: "saved") }
+  }
+}

@@ -629,6 +629,26 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     (end, end, added)
                 })
             }
+            // `t: t` (i18next's translator) handed to a TS helper that localizes itself now and no
+            // longer takes it (main's ruling (a)): the argument goes.
+            ("B0207" | "B0205", "t")
+                if (d.message == "no parameter is named `t`" || d.message.ends_with("has no field `t`"))
+                    && source[end..].starts_with(": t")
+                    && !source[end + 3..].starts_with(|c: char| c.is_alphanumeric() || c == '_') =>
+            {
+                let stop = end + 3;
+                let rest = &source[stop..];
+                if let Some(after) = rest.strip_prefix(',') {
+                    let skip = after.len() - after.trim_start_matches([' ', '\n']).len();
+                    Some((start, stop + 1 + skip, String::new()))
+                } else {
+                    let before = source[..start].trim_end_matches([' ', '\n']);
+                    match before.strip_suffix(',') {
+                        Some(b) => Some((b.len(), stop, String::new())),
+                        None => Some((start, stop, String::new())),
+                    }
+                }
+            }
             ("B0207", _)
                 if d.message.starts_with("no parameter is named `")
                     || (d.message.starts_with("missing argument(s): the ")
