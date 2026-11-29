@@ -1536,3 +1536,45 @@ func head<C: Container>(_ c: C) -> C.Item? {
           (identifier)
           (identifier))
         (identifier)))))
+
+================================================================================
+A property wrapper and a wrapped local
+================================================================================
+
+@propertyWrapper
+struct Capped {
+  var wrappedValue: Int
+}
+
+func healed() -> Int {
+  @Capped var hp = 10
+  return hp
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (attribute
+        (identifier)))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (identifier)
+        (user_type
+          (type_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (user_type
+      (type_identifier))
+    (block
+      (state_statement
+        (attribute
+          (identifier))
+        (var_declaration
+          (identifier)
+          (integer_literal)))
+      (return_statement
+        (identifier)))))

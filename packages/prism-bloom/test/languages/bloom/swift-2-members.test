@@ -96,6 +96,22 @@ public protocol Stack {
 
 public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }
 
+/// A property wrapper (Swift's): `@Capped var hp = 120` stores `Capped(wrappedValue: 120)`.
+@propertyWrapper
+public struct Capped {
+  public var wrappedValue: Int
+}
+
+public struct Hero {
+  @Capped public var hp: Int = 120
+}
+
+public func healed() -> Int {
+  @Capped var hp = 10
+  hp += 5
+  return hp
+}
+
 ----------------------------------------------------
 [
 	[
@@ -2290,6 +2306,173 @@ public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }
 		"."
 	],
 	"last ",
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"comment",
+		"/// A property wrapper (Swift's): `@Capped var hp = 120` stores `Capped(wrappedValue: 120)`."
+	],
+	[
+		"attribute",
+		"@propertyWrapper"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Capped"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"wrappedValue"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"struct"
+	],
+	[
+		"class-name",
+		"Hero"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"attribute",
+		"@Capped"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"hp"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"number",
+		"120"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"func"
+	],
+	[
+		"function-definition",
+		"healed"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"operator",
+		"->"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"attribute",
+		"@Capped"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	" hp ",
+	[
+		"operator",
+		"="
+	],
+	[
+		"number",
+		"10"
+	],
+	"\n  hp ",
+	[
+		"operator",
+		"+="
+	],
+	[
+		"number",
+		"5"
+	],
+	[
+		"keyword",
+		"return"
+	],
+	" hp\n",
 	[
 		"punctuation",
 		"}"

@@ -1,0 +1,109 @@
+
+interface Clamped {
+  readonly value: number;
+  readonly hi: number;
+}
+
+function Clamped$set$wrappedValue($self: Clamped, newValue: number): Clamped {
+let self = $self;
+self = { ...self, value: (newValue > self.hi) ? self.hi : newValue };
+return self;
+}
+
+function Clamped$wrappedValue(self: Clamped): number {
+return self.value;
+}
+
+function Clamped$projectedValue(self: Clamped): number {
+return self.hi;
+}
+
+function Clamped$$init$wrappedValue$hi(wrappedValue: number, hi: number): Clamped {
+let self = {} as Clamped;
+self = { ...self, value: (wrappedValue > hi) ? hi : wrappedValue };
+self = { ...self, hi: hi };
+return self;
+}
+
+interface Logged<T> {
+  readonly wrappedValue: T;
+}
+
+function Logged$projectedValue<T>(self: Logged<T>): number {
+return 1;
+}
+
+interface Volume {
+  readonly _level: Clamped;
+}
+
+function Volume$set$level($self: Volume, newValue: number): Volume {
+let self = $self;
+self = { ...self, _level: Clamped$set$wrappedValue(self._level, newValue) };
+return self;
+}
+
+function Volume$level(self: Volume): number {
+return Clamped$wrappedValue(self._level);
+}
+
+function Volume$limit(self: Volume): number {
+return Clamped$projectedValue(self._level);
+}
+
+class Mixer {
+  _gain: Clamped = Clamped$$init$wrappedValue$hi(1, 3);
+  _name: Logged<string> = { wrappedValue: "mix" };
+}
+
+function Mixer$set$gain(self: Mixer, newValue: number): void {
+self._gain = Clamped$set$wrappedValue(self._gain, newValue);
+}
+
+function Mixer$gain(self: Mixer): number {
+return Clamped$wrappedValue(self._gain);
+}
+
+function Mixer$set$name(self: Mixer, newValue: string): void {
+self._name = { ...self._name, wrappedValue: newValue };
+}
+
+function Mixer$name(self: Mixer): string {
+return self._name.wrappedValue;
+}
+
+export function run(): readonly [number, number, number, string, number] {
+let v: Volume = { _level: Clamped$$init$wrappedValue$hi(5, 10) };
+v = Volume$set$level(v, 42);
+const m = new Mixer();
+Mixer$set$gain(m, 9);
+Mixer$set$name(m, "out");
+let _local = Clamped$$init$wrappedValue$hi(2, 4);
+_local = Clamped$set$wrappedValue(_local, Clamped$wrappedValue(_local) + (10));
+return [Volume$level(v), Volume$limit(v), Mixer$gain(m), Mixer$name(m), Clamped$wrappedValue(_local)] as const;
+}
+
+interface Both {
+  readonly _x: Logged<Clamped>;
+}
+
+function Both$set$x($self: Both, newValue: number): Both {
+let self = $self;
+self = { ...self, _x: { ...self._x, wrappedValue: Clamped$set$wrappedValue(self._x.wrappedValue, newValue) } };
+return self;
+}
+
+function Both$x(self: Both): number {
+return Clamped$wrappedValue(self._x.wrappedValue);
+}
+
+function Both$projected(self: Both): number {
+return Logged$projectedValue(self._x);
+}
+
+export function both(): number {
+let b: Both = { _x: { wrappedValue: Clamped$$init$wrappedValue$hi(9, 5) } };
+b = Both$set$x(b, 100);
+return Both$x(b) + Both$projected(b);
+}
+

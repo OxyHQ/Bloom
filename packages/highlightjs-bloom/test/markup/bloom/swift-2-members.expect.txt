@@ -95,3 +95,19 @@
 }
 
 <span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">peek</span><span class="hljs-operator">&lt;</span><span class="hljs-type">S</span>: <span class="hljs-type">Stack</span><span class="hljs-operator">&gt;</span>(_ s: <span class="hljs-type">S</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">S</span>.<span class="hljs-type">Element</span><span class="hljs-operator">?</span> { s.elements.last }
+
+<span class="hljs-comment">/// A property wrapper (Swift&#x27;s): `@Capped var hp = 120` stores `Capped(wrappedValue: 120)`.</span>
+<span class="hljs-meta">@propertyWrapper</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Capped</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> wrappedValue: <span class="hljs-type">Int</span>
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Hero</span> {
+  <span class="hljs-meta">@Capped</span> <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> hp: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> <span class="hljs-number">120</span>
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">healed</span>() <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Int</span> {
+  <span class="hljs-meta">@Capped</span> <span class="hljs-keyword">var</span> hp <span class="hljs-operator">=</span> <span class="hljs-number">10</span>
+  hp <span class="hljs-operator">+=</span> <span class="hljs-number">5</span>
+  <span class="hljs-keyword">return</span> hp
+}

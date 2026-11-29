@@ -789,6 +789,21 @@ generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS
 strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
 `min()` and `max()` call it; a type that does not order is B0232.
 
+**Property wrappers** (Swift's): `@propertyWrapper struct Clamped { var wrappedValue: Int { get
+set }; var projectedValue: Int }` wraps a stored `var` of a struct or a class, or a local (Swift
+5.4's) at its function's top level. `@Clamped(hi: 10) var level = 5` stores `_level =
+Clamped(wrappedValue: 5, hi: 10)` (its type `Clamped`, or `Box<Int>` of a generic `Box<T>`), and
+`level` is read and written through `_level.wrappedValue`; `$level` is `_level.projectedValue`, and
+`self._level` the storage, in the type. Wrappers compose in Swift's order (`@A @B var x = v` is
+`A(wrappedValue: B(wrappedValue: v))`). Static dispatch, no reflection: the storage and the
+computed property are lowered before checking. A wrapped property is a `var` that names its type
+(or has a literal value) and starts with a value (B0106); a wrapper not in scope is B0204.
+**Current limits:** a user's wrapper wraps no view's property (B0106): a view's state is its
+built-in `@State`, `@Binding` and `@Environment`, and a wrapper that would change what a view draws
+(Swift's `DynamicProperty`) is not yet. A wrapped local inside a nested block is B0106. A struct's
+memberwise construction takes the storage (`_level`), not the wrapped value, so a wrapped property
+starts with its declared value.
+
 **`lazy var`** (Swift's), a class's: `lazy var total: Int = rows.reduce(0, +)` is computed on its
 first read, once, and set as a `var` is. Its value reads the class's members (`self` implicit). It
 lowers to an empty field `lazy$total: Int?` and the computed `total`, which fills the field. In an

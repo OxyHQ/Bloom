@@ -1,0 +1,2 @@
+export declare function run(): readonly [number, number, number, string, number];
+export declare function both(): number;

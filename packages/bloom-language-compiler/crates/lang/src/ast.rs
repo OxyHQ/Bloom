@@ -669,6 +669,9 @@ pub struct VarStmt {
     /// `@State var x = v` in a hook function's body (2.0): the attribute's span. The variable is
     /// the function's state (one `useState`): read as `x`, written as `x = …`, `$x` its binding.
     pub state: Option<Span>,
+    /// `@Clamped(hi: 10) var level = 5` (Swift's property wrappers on a local, 5.4): the
+    /// wrappers, outermost first. Lowered before checking (`extensions::wrapped_locals`).
+    pub wrappers: Vec<Attr>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

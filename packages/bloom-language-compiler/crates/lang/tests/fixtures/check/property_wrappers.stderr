@@ -1,0 +1,26 @@
+error[B0204]: `@Nope` is no property wrapper here
+  --> check/property_wrappers.bloom:33:4
+   |
+33 |   @Nope var n: Int = 1
+   |    ^^^^ not a `@propertyWrapper` struct or class in scope
+   |
+help: declare `@propertyWrapper struct Nope<T> { var wrappedValue: T }`, or import it
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+error[B0106]: a wrapped local is declared at its function's top level
+  --> check/property_wrappers.bloom:38:5
+   |
+38 |     @Clamped(hi: 1) var inner = 3
+   |     ^^^^^^^^^^^^^^^ inside a block
+   |
+help: declare it at the top of the function's body, or keep the wrapper in a `var` of its own
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+error[B0106]: a wrapped property is a `var`
+  --> check/property_wrappers.bloom:29:23
+   |
+29 |   @Clamped(hi: 2) let n: Int = 1
+   |                       ^ its wrapper may change it
+   |
+help: write `var n`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

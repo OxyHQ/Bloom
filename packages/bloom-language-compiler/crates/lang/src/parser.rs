@@ -672,7 +672,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsTag" | "available")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsTag" | "available" | "propertyWrapper")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -953,6 +953,9 @@ impl<'s, 'i> Parser<'s, 'i> {
         for member in &surface.members {
             match &member.kind {
                 TypeMemberKind::Stored { .. } if member.modifiers.is_static => {}
+                // `@Clamped var level = 5`: its storage `_level` is the field
+                // (`extensions::wrapped_members`).
+                TypeMemberKind::Stored { .. } if crate::extensions::is_wrapped(&member.modifiers) => {}
                 TypeMemberKind::Stored { name, ty: Some(ty), value, .. } => fields.push(Field {
                     name: name.clone(),
                     ty: ty.clone(),
@@ -1354,15 +1357,18 @@ impl<'s, 'i> Parser<'s, 'i> {
                     }
                     (Some(other), _) => {
                         let attr = attr.expect("an attribute");
+                        // A user's `@propertyWrapper` on a view's property is not yet (Swift's
+                        // `DynamicProperty`): the view's state is its built-in wrappers'.
                         self.error(
                             Diagnostic::error(
-                                "B0101",
+                                "B0106",
                                 attr.span,
-                                format!("unknown property wrapper `@{other}`"),
+                                format!("`@{other}` wraps no view's property yet"),
                             )
                             .label(
                                 "a view's properties take `@State`, `@Binding`, `@Environment` or `@Query`",
                             )
+                            .help("keep the value in a `@State var`, or in a model the view reads")
                             .spec("73-reactivity-compile-time"),
                         );
                     }
@@ -2770,7 +2776,34 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
                 self.expect(P::Eq, "`=` and the value");
                 let value = self.expr(Ctx::Normal);
-                StmtKind::Var(VarStmt { name, ty, span: start.to(value.span), value, state: None })
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: None,
+                    wrappers: Vec::new(),
+                })
+            }
+            // `@Clamped(hi: 10) var level = 5` (Swift's property wrapper on a local).
+            Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) && n != "State") => {
+                let (_, modifiers) = self.modifiers();
+                if !self.eat_kw(Kw::Var) {
+                    self.unexpected("`var` and the wrapped variable");
+                    return None;
+                }
+                let name = self.ident("the variable's name");
+                let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
+                self.expect(P::Eq, "`=` and the value");
+                let value = self.expr(Ctx::Normal);
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: None,
+                    wrappers: modifiers.attrs,
+                })
             }
             // `@State var x = v` (2.0): a hook function's state.
             Tok::P(P::At)
@@ -2784,7 +2817,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
                 self.expect(P::Eq, "`=` and the initial value");
                 let value = self.expr(Ctx::Normal);
-                StmtKind::Var(VarStmt { name, ty, span: start.to(value.span), value, state: Some(attr) })
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: Some(attr),
+                    wrappers: Vec::new(),
+                })
             }
             Tok::Kw(Kw::Return) => {
                 self.bump();

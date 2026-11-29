@@ -1765,6 +1765,30 @@ impl<'o> Checker<'o> {
         if let Some(index) = self.generics.iter().rposition(|g| *g == name.name) {
             return Ty::Param(index as u32, name.name.as_str().into());
         }
+        // A property wrapper's storage (`extensions::wrapped_members`): the wrapper, of the wrapped
+        // value's type when it is generic (`Clamped` or `Box<Int>`, as Swift infers it).
+        if let Some(wrapper) = name.name.strip_prefix("$wrapper$")
+            && let [inner] = args
+        {
+            return match self.type_names.get(wrapper).cloned() {
+                Some(TypeName::Def(def)) if self.out.defs[def].generics.is_empty() => {
+                    Ty::Adt(def, Vec::new())
+                }
+                Some(TypeName::Def(def)) if self.out.defs[def].generics.len() == 1 => {
+                    let inner = self.resolve_type(inner);
+                    Ty::Adt(def, vec![inner])
+                }
+                _ => {
+                    self.report(
+                        Diagnostic::error("B0204", name.span, format!("`@{wrapper}` is no property wrapper here"))
+                            .label("not a `@propertyWrapper` struct or class in scope")
+                            .help(format!("declare `@propertyWrapper struct {wrapper}<T> {{ var wrappedValue: T }}`, or import it"))
+                            .spec("44-structs"),
+                    );
+                    Ty::Unknown
+                }
+            };
+        }
         // `Foreign<"ReturnType<typeof setTimeout>">`: a TS type written out, which TS checks.
         if name.name == "Foreign"
             && let [TypeExpr { kind: TypeKind::Strings(texts), .. }] = args
@@ -4226,6 +4250,17 @@ impl<'o> Checker<'o> {
                 if !unique {
                     self.out.hook_states.insert(v.span, local);
                 }
+            }
+            // A wrapped local below a function body's top level (`extensions::wrapped_locals`
+            // lowers those at its top).
+            StmtKind::Var(v) if !v.wrappers.is_empty() => {
+                self.report(
+                    Diagnostic::error("B0106", v.wrappers[0].span, "a wrapped local is declared at its function's top level")
+                        .label("inside a block")
+                        .help("declare it at the top of the function's body, or keep the wrapper in a `var` of its own")
+                        .spec("44-structs"),
+                );
+                self.expr(&v.value, None);
             }
             StmtKind::Var(v) => {
                 let declared = v.ty.as_ref().map(|t| self.resolve_type(t));

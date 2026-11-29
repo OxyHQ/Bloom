@@ -1047,8 +1047,11 @@ impl<'a> Formatter<'a> {
             StmtKind::Fallthrough => text("fallthrough"),
             StmtKind::Let(l) => self.let_stmt(l),
             StmtKind::Var(v) => {
+                // `@Clamped(hi: 10) var level = 5`: its wrappers as written, then `var`.
+                let wrapped: String = v.wrappers.iter().map(|a| format!("{} ", self.slice(a.span))).collect();
                 let keyword = if v.state.is_some() { "@State var " } else { "var " };
-                self.binding_decl(keyword, text(v.name.name.clone()), v.ty.as_ref(), &v.value)
+                let decl = self.binding_decl(keyword, text(v.name.name.clone()), v.ty.as_ref(), &v.value);
+                if wrapped.is_empty() { decl } else { concat(vec![text(wrapped), decl]) }
             }
             StmtKind::Assign(a) => {
                 concat(vec![self.expr(&a.target), text(format!(" {} ", a.op.text())), self.expr(&a.value)])

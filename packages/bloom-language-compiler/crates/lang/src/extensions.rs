@@ -308,6 +308,344 @@ fn fixed_generics(f: &mut FnDecl) {
     }
 }
 
+/// The attributes the language knows itself; any other capitalized one on a `var` is a property
+/// wrapper's (`@Clamped(hi: 10) var level = 5`).
+const BUILTIN_ATTRS: &[&str] = &[
+    "State",
+    "Binding",
+    "Environment",
+    "Observable",
+    "ObservationIgnored",
+    "Published",
+    "Bindable",
+    "Transparent",
+    "Model",
+    "CodingKey",
+    "Attribute",
+    "MainActor",
+    "FocusState",
+    "AppStorage",
+    "ViewBuilder",
+];
+
+/// A declaration's property wrappers, outermost first (Swift's order: `@A @B var x` is
+/// `A(wrappedValue: B(wrappedValue: …))`).
+fn wrappers(modifiers: &Modifiers) -> Vec<Attr> {
+    modifiers
+        .attrs
+        .iter()
+        .filter(|a| {
+            a.name.name.starts_with(|c: char| c.is_ascii_uppercase())
+                && !BUILTIN_ATTRS.contains(&a.name.name.as_str())
+        })
+        .cloned()
+        .collect()
+}
+
+/// Whether a member is a wrapped stored property (`@Clamped var level = 5`).
+pub fn is_wrapped(modifiers: &Modifiers) -> bool {
+    !modifiers.is_static && !wrappers(modifiers).is_empty()
+}
+
+/// The storage of a wrapped value: `A(wrappedValue: B(wrappedValue: v, b…), a…)`, or the innermost
+/// wrapper's own `init` (`W(a…)`) where the property starts with no value.
+fn wrapper_init(attrs: &[Attr], value: Option<&Expr>, ids: &mut Ids, span: Span) -> Option<Expr> {
+    let mut inner = value.cloned();
+    for attr in attrs.iter().rev() {
+        let mut args = attr.args.clone();
+        if let Some(v) = inner.take() {
+            let at = v.span;
+            args.insert(
+                0,
+                Arg {
+                    label: Some(Ident { name: "wrappedValue".into(), span: at }),
+                    spread: false,
+                    value: v,
+                    span: at,
+                },
+            );
+        } else if !std::ptr::eq(attr, attrs.last().expect("one")) {
+            return None;
+        }
+        let callee =
+            Expr { id: ids.next(), kind: ExprKind::Name(attr.name.name.clone()), span: attr.name.span };
+        inner = Some(Expr {
+            id: ids.next(),
+            kind: ExprKind::Call(Call {
+                callee: Box::new(callee),
+                args,
+                parens: true,
+                trailing: None,
+                optional: false,
+            }),
+            span,
+        });
+    }
+    inner
+}
+
+/// `place.wrappedValue` once per wrapper: the wrapped value through its storage.
+fn wrapped_path(mut place: Expr, depth: usize, ids: &mut Ids) -> Expr {
+    for _ in 0..depth {
+        let span = place.span;
+        place = Expr {
+            id: ids.next(),
+            kind: ExprKind::Field(Box::new(place), Ident { name: "wrappedValue".into(), span }),
+            span,
+        };
+    }
+    place
+}
+
+/// `@Clamped(hi: 10) var level: Int = 5` of a struct or a class (Swift's property wrapper): its
+/// storage `_level`, `Clamped(wrappedValue: 5, hi: 10)` (its type the wrapper's, of `Int` when it is
+/// generic: `$wrapper$Clamped`), and the computed `level`, read and written through
+/// `_level.wrappedValue`; `$level` in the type is `_level.projectedValue`. A view's property keeps
+/// the built-in `@State`/`@Binding`/`@Environment` (B0106).
+fn wrapped_members(file: &mut File, diagnostics: &mut Vec<crate::diagnostic::Diagnostic>) {
+    use crate::diagnostic::Diagnostic;
+    let mut ids = Ids(u32::MAX / 8 * 7);
+    for item in &mut file.items {
+        let (members, fields, view) = match &mut item.kind {
+            ItemKind::Class(c) => (&mut c.body.members, None, false),
+            ItemKind::Struct(s) => {
+                let Some(body) = s.surface.as_mut() else { continue };
+                let view = body
+                    .conformances
+                    .iter()
+                    .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "View"));
+                (&mut body.members, Some(&mut s.fields), view)
+            }
+            _ => continue,
+        };
+        let mut wrapped: Vec<String> = Vec::new();
+        let mut out = Vec::new();
+        let mut added_fields = Vec::new();
+        for member in std::mem::take(members) {
+            let attrs = wrappers(&member.modifiers);
+            let TypeMemberKind::Stored { mutable, name, ty, value, .. } = &member.kind else {
+                out.push(member);
+                continue;
+            };
+            if attrs.is_empty() || member.modifiers.is_static {
+                out.push(member);
+                continue;
+            }
+            let fail = |diagnostics: &mut Vec<Diagnostic>, message: String, label: &str, help: String| {
+                diagnostics.push(
+                    Diagnostic::error("B0106", name.span, message).label(label).help(help).spec("44-structs"),
+                );
+            };
+            if view {
+                fail(
+                    diagnostics,
+                    format!("`@{}` wraps no view's property yet", attrs[0].name.name),
+                    "a view's state is `@State`, `@Binding` or `@Environment`",
+                    "keep the value in a `@State var`, or in a model the view reads".into(),
+                );
+                continue;
+            }
+            if !mutable {
+                fail(
+                    diagnostics,
+                    "a wrapped property is a `var`".into(),
+                    "its wrapper may change it",
+                    format!("write `var {}`", name.name),
+                );
+                continue;
+            }
+            let Some(value_ty) = ty.clone().or_else(|| value.as_ref().and_then(literal_type)) else {
+                fail(
+                    diagnostics,
+                    "a wrapped property names its type".into(),
+                    "its value is the wrapper's",
+                    format!("write `var {}: T = …`", name.name),
+                );
+                continue;
+            };
+            let span = member.span;
+            let Some(init) = wrapper_init(&attrs, value.as_ref(), &mut ids, span) else {
+                fail(
+                    diagnostics,
+                    "a wrapped property starts with a value".into(),
+                    "its wrappers wrap one",
+                    format!("write `var {} = …`", name.name),
+                );
+                continue;
+            };
+            let storage_name = format!("_{}", name.name);
+            let storage_ty = attrs.iter().rev().fold(value_ty.clone(), |inner, a| TypeExpr {
+                kind: TypeKind::Named {
+                    name: Ident { name: format!("$wrapper${}", a.name.name), span: a.name.span },
+                    args: vec![inner],
+                    split: Vec::new(),
+                },
+                span: a.span,
+            });
+            let place = |ids: &mut Ids| {
+                let this = Expr { id: ids.next(), kind: ExprKind::Name("self".into()), span };
+                let storage = Expr {
+                    id: ids.next(),
+                    kind: ExprKind::Field(Box::new(this), Ident { name: storage_name.clone(), span }),
+                    span,
+                };
+                wrapped_path(storage, attrs.len(), ids)
+            };
+            let read = place(&mut ids);
+            let target = place(&mut ids);
+            let new_value = Expr { id: ids.next(), kind: ExprKind::Name("newValue".into()), span };
+            let mut modifiers = member.modifiers.clone();
+            modifiers.attrs.retain(|a| !attrs.contains(a));
+            added_fields.push(Field {
+                name: Ident { name: storage_name.clone(), span: name.span },
+                ty: storage_ty.clone(),
+                default: Some(init.clone()),
+                span,
+            });
+            out.push(TypeMember {
+                visibility: Visibility::Private,
+                modifiers: Modifiers::default(),
+                kind: TypeMemberKind::Stored {
+                    mutable: true,
+                    name: Ident { name: storage_name, span: name.span },
+                    ty: Some(storage_ty),
+                    value: Some(init),
+                    observers: None,
+                },
+                span,
+            });
+            out.push(TypeMember {
+                visibility: member.visibility,
+                modifiers,
+                kind: TypeMemberKind::Computed {
+                    name: name.clone(),
+                    ty: value_ty,
+                    body: Block { stmts: vec![Stmt { kind: StmtKind::Return(Some(read)), span }], span },
+                    setter: Some(Setter {
+                        param: None,
+                        body: Block {
+                            stmts: vec![Stmt {
+                                kind: StmtKind::Assign(AssignStmt {
+                                    target,
+                                    op: AssignOp::Set,
+                                    value: new_value,
+                                    span,
+                                }),
+                                span,
+                            }],
+                            span,
+                        },
+                        // `newValue` at a span of its own (a local is found by its name's span).
+                        span: Span::new(span.start + 2, span.end),
+                    }),
+                },
+                span,
+            });
+            wrapped.push(name.name.clone());
+        }
+        // `$level` in the type's members: the outermost wrapper's `projectedValue`.
+        if !wrapped.is_empty() {
+            for member in &mut out {
+                let bodies: Vec<&mut Block> = match &mut member.kind {
+                    TypeMemberKind::Func(f) => vec![&mut f.body],
+                    TypeMemberKind::Computed { body, setter, .. } => {
+                        let mut all = vec![body];
+                        if let Some(s) = setter {
+                            all.push(&mut s.body);
+                        }
+                        all
+                    }
+                    _ => Vec::new(),
+                };
+                for body in bodies {
+                    walk_stmts(
+                        &mut body.stmts,
+                        &mut |e| {
+                            if let ExprKind::Binding(path) = &e.kind
+                                && let [first, rest @ ..] = path.as_slice()
+                                && wrapped.contains(&first.name)
+                            {
+                                let span = e.span;
+                                let mut place =
+                                    Expr { id: ids.next(), kind: ExprKind::Name("self".into()), span };
+                                for field in std::iter::once(Ident { name: format!("_{}", first.name), span })
+                                    .chain(std::iter::once(Ident { name: "projectedValue".into(), span }))
+                                    .chain(rest.iter().cloned())
+                                {
+                                    place = Expr {
+                                        id: ids.next(),
+                                        kind: ExprKind::Field(Box::new(place), field),
+                                        span,
+                                    };
+                                }
+                                e.kind = place.kind;
+                            }
+                        },
+                        &mut |_| {},
+                    );
+                }
+            }
+        }
+        *members = out;
+        if let Some(fields) = fields {
+            fields.extend(added_fields);
+        }
+    }
+}
+
+/// `@Clamped(hi: 10) var level = 5` in a function's body (Swift 5.4's wrapped local): `var
+/// _level = Clamped(wrappedValue: 5, hi: 10)`, the rest of the body reading and writing
+/// `_level.wrappedValue` for `level` and `_level.projectedValue` for `$level`.
+fn wrapped_locals(file: &mut File) {
+    let mut ids = Ids(u32::MAX / 16 * 15);
+    for item in &mut file.items {
+        let ItemKind::Fn(f) = &mut item.kind else { continue };
+        let stmts = &mut f.body.stmts;
+        let mut index = 0;
+        while index < stmts.len() {
+            let StmtKind::Var(v) = &mut stmts[index].kind else {
+                index += 1;
+                continue;
+            };
+            if v.wrappers.is_empty() {
+                index += 1;
+                continue;
+            }
+            let attrs = std::mem::take(&mut v.wrappers);
+            let name = v.name.name.clone();
+            let span = v.span;
+            let Some(init) = wrapper_init(&attrs, Some(&v.value), &mut ids, span) else {
+                index += 1;
+                continue;
+            };
+            let storage = format!("_{name}");
+            v.name.name = storage.clone();
+            v.ty = None;
+            v.value = init;
+            let depth = attrs.len();
+            walk_stmts(
+                &mut stmts[index + 1..],
+                &mut |e| match &e.kind {
+                    ExprKind::Name(n) if *n == name => {
+                        let at = Expr { id: ids.next(), kind: ExprKind::Name(storage.clone()), span: e.span };
+                        *e = wrapped_path(at, depth, &mut ids);
+                    }
+                    ExprKind::Binding(path) if path.len() == 1 && path[0].name == name => {
+                        let at = Expr { id: ids.next(), kind: ExprKind::Name(storage.clone()), span: e.span };
+                        e.kind = ExprKind::Field(
+                            Box::new(at),
+                            Ident { name: "projectedValue".into(), span: e.span },
+                        );
+                    }
+                    _ => {}
+                },
+                &mut |_| {},
+            );
+            index += 1;
+        }
+    }
+}
+
 /// `lazy var total: Int = e` of a class (Swift's): a field `lazy$total: Int?`, empty, and the
 /// computed `total`, which reads it or, the first time, sets it to `e` (read as the class's members
 /// are, `self` implicit); setting `total` sets the field. A struct's is B0106: its getter would
@@ -704,6 +1042,7 @@ fn lower_setter(
                 value: read(ids, "$self"),
                 span,
                 state: None,
+                wrappers: Vec::new(),
             }),
             span,
         };
@@ -1027,8 +1366,10 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 /// Its nested types are hoisted first (`crate::nested`): their errors are what it returns.
 pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
     let mut diagnostics = crate::nested::hoist(file);
+    wrapped_members(file, &mut diagnostics);
     lazy_members(file, &mut diagnostics);
     lower_members(file);
+    wrapped_locals(file);
     // `func f<T, U>(…) where U == T`: `U` is no type parameter of its own, but `T` in it.
     for item in &mut file.items {
         if let ItemKind::Fn(f) = &mut item.kind {
