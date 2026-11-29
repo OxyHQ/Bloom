@@ -1,0 +1,13 @@
+// A spacing written as a string token ("10", "2xs"): the spec's padding set is Bloom's space scale,
+// the runtime's `Space` (a profile's avatar row: 10 under it; a chip: 2 above and below).
+
+public struct Chip: View {
+  let label: String
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .none) {
+      Text(label).padding(.vertical, "2xs").padding(.horizontal, .sm)
+      HStack(spacing: "10") { Text("a"); Text("b") }.padding(.bottom, "10")
+    }
+  }
+}
