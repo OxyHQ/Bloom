@@ -88,3 +88,26 @@ fn labels_to_a_sibling_of_one_props_record_are_its_record() {
         m.bloom
     );
 }
+
+/// An exported `(…): T | null` whose `null` a test tells from `undefined` (`toBeNull()`):
+/// `@jsNull`, so the TS caller still gets `null` (main's ruling).
+#[test]
+fn an_observed_null_result_is_js_null() {
+    let root = std::env::temp_dir().join(format!("bloom-migrate-jsnull-{}", std::process::id()));
+    std::fs::create_dir_all(root.join("__tests__")).unwrap();
+    std::fs::write(root.join("package.json"), "{}\n").unwrap();
+    std::fs::write(
+        root.join("__tests__/when.test.ts"),
+        "import { when } from '../When';\nit('is null', () => expect(when('')).toBeNull());\n",
+    )
+    .unwrap();
+    let ts = "import { Text, view } from '@oxy.so/bloom-language';\n\n\
+              export const Label = view(function Label() {\n  return Text('x');\n});\n\n\
+              export function when(s: string): string | null {\n  if (!s) return null;\n  return s;\n}\n";
+    let file = root.join("When.tsx");
+    std::fs::write(&file, ts).unwrap();
+    let options = bloom_lang::Options { allow_ts_imports: true, ..Default::default() };
+    let m = migrate(ts, &file.to_string_lossy(), &options);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(m.bloom.as_deref().unwrap_or_default().contains("@jsNull"), "{:?} {:?}", m.reasons, m.bloom);
+}

@@ -2130,6 +2130,7 @@ impl Tr<'_> {
             }
             _ => self.fn_params(params, labels),
         };
+        let ts_ret = ret;
         // `(…): Promise<void>` returning chained promises: `async throws` (`promise_fn`).
         let promise = !is_async && self.promise_fns.contains(name) && matches!(body, Body::Block(..));
         let is_async = is_async || promise;
@@ -2214,6 +2215,17 @@ impl Tr<'_> {
         let ret = ret.map(|r| format!(" -> {r}")).unwrap_or_default();
         let throws = if throws { " throws" } else { "" };
         let attr = if js_options.is_some() { "@jsOptions " } else { "" };
+        // `(…): T | null` exported, whose `null` a TS module tells from `undefined`
+        // (`toBeNull()`, `=== null`): `@jsNull`, so `none` is JS's `null` there (main's ruling).
+        let attr = if !vis.is_empty()
+            && ret.ends_with('?')
+            && ts_ret.is_some_and(returns_null)
+            && null_observed(&self.filename, &name)
+        {
+            format!("{attr}@jsNull ")
+        } else {
+            attr.to_string()
+        };
         format!("{attr}{vis}{keyword} {name}({params}){throws}{ret} {{\n{text}\n}}")
     }
 
@@ -3891,6 +3903,50 @@ impl Tr<'_> {
         };
         Some((format!("let {list} = {value}\nguard {} else {{ {exit} }}", lets.join(", ")), 2))
     }
+}
+
+/// `T | null` (with no `undefined`): a TS contract whose `null` its callers may test.
+fn returns_null(t: &TSType) -> bool {
+    let TSType::TSUnionType(u) = t else { return false };
+    u.types.iter().any(|t| matches!(t, TSType::TSNullKeyword(_)))
+        && !u.types.iter().any(|t| matches!(t, TSType::TSUndefinedKeyword(_)))
+}
+
+/// Whether a TS module of the package (a test too) calls `name` and tells `null` from
+/// `undefined` (`toBeNull()`, `=== null`, `!== null`): the export's `null` is observed.
+fn null_observed(filename: &str, name: &str) -> bool {
+    let Ok(file) = std::path::Path::new(filename).canonicalize() else { return false };
+    let Some(root) = file.ancestors().skip(1).find(|d| d.join("package.json").is_file()) else {
+        return false;
+    };
+    let call = format!("{name}(");
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let leaf = entry.file_name();
+            let leaf = leaf.to_string_lossy();
+            if path.is_dir() {
+                if !matches!(leaf.as_ref(), "node_modules" | "__perf__" | ".expo" | "dist" | "build")
+                    && !leaf.starts_with('.')
+                {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if path == file || !(leaf.ends_with(".ts") || leaf.ends_with(".tsx")) || leaf.ends_with(".d.ts") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            if text.contains(&call)
+                && (text.contains("toBeNull()") || text.contains("=== null") || text.contains("!== null"))
+            {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 /// A call whose value is a JS array whatever its receiver is (`s.split(':')`, `xs.map(f)`): never
