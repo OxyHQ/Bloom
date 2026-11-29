@@ -13,6 +13,11 @@ function tidy(s: string): string {
   return /^[a-z ]+$/.test(spaced) ? spaced.split(/ /).join('-') : spaced;
 }
 
+// JS's `startsWith` / `endsWith` on a Bloom `String` are Swift's `hasPrefix` / `hasSuffix`.
+function isTag(s: string): boolean {
+  return s.startsWith('#') && !s.endsWith('#');
+}
+
 function clip(s: string): string {
   return s.length > MAX ? `${s.slice(0, MAX)}…` : s;
 }
@@ -23,5 +28,5 @@ export const Search = view(function Search({ query }: { query: string }) {
     const timer = setTimeout(() => setTerm(query.trim()), 300);
     return () => clearTimeout(timer);
   }, [query]);
-  return VStack(Text(clip(tidy(term))), Text(String(term.length).padStart(3, '0')));
+  return VStack(Text(clip(tidy(term))), Text(isTag(term) ? 'tag' : ''), Text(String(term.length).padStart(3, '0')));
 });

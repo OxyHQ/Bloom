@@ -1827,6 +1827,37 @@ pub fn utf16_units(source: &str, filename: &str, options: &bloom_lang::Options) 
     Some(out)
 }
 
+/// JS's string methods Bloom's `String` still answers to (`startsWith`, `endsWith`) by the
+/// standard library's Swift names (`hasPrefix`, `hasSuffix`), on a receiver bloomc types
+/// `String`: a TS value (`Foreign`) keeps JS's own, which it runs. A pass of the 2.0 text, kept
+/// only where the file sees the standard library and still checks.
+pub fn swift_string_names(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
+    const NAMES: &[(&str, &str)] = &[("startsWith(", "hasPrefix("), ("endsWith(", "hasSuffix(")];
+    let checked = bloom_lang::check(source, filename, options);
+    let mut ends: HashMap<usize, &str> = HashMap::new();
+    for (span, ty) in &checked.types {
+        ends.entry(span.end as usize).or_insert(ty.as_str());
+    }
+    let mut edits: Vec<(usize, usize, &str)> = Vec::new();
+    for (js, swift) in NAMES {
+        for (at, _) in source.match_indices(&format!(".{js}")) {
+            let receiver_end = if source[..at].ends_with('?') { at - 1 } else { at };
+            if ends.get(&receiver_end).is_some_and(|ty| matches!(*ty, "String" | "String?")) {
+                edits.push((at + 1, at + 1 + js.len(), swift));
+            }
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    edits.sort_by_key(|(start, ..)| std::cmp::Reverse(*start));
+    let mut out = source.to_string();
+    for (start, end, text) in edits {
+        out.replace_range(start..end, text);
+    }
+    Some(out)
+}
+
 /// `Boolean(x)`'s `!!x` as `x` where bloomc types `x` a `Bool`. Where it types `x` a TS value it
 /// could not type (`Foreign`), `!!x` stays JS's truthiness: jobs/[id]'s
 /// `enabled: Boolean(job?.employerOxyUserId)` is not the id string handed to `enabled`.
