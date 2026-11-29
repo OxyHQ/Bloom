@@ -1,0 +1,5 @@
+export declare function label(on: boolean): string;
+export declare function grade(score: number): string;
+export declare function parsed(text: string): number;
+export declare function total(xs: readonly number[]): number;
+export declare function parsedOrZero(text: string): number;

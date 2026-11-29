@@ -234,6 +234,20 @@ public func halvings(_ start: Int) -> Int {
 }
 ```
 
+A constant can be declared first and given its value later, once on each path:
+
+```bloom
+public func sign(_ n: Int) -> String {
+  let word: String
+  if n < 0 {
+    word = "negative"
+  } else {
+    word = "not negative"
+  }
+  return word
+}
+```
+
 `switch` must cover every case. A case matches values, ranges, tuples and enum cases, binds what
 it matches, and takes a `where` clause. There is no implicit fallthrough; `fallthrough` asks for
 it.

@@ -64,6 +64,7 @@ impl Flow {
     fn stmt(&mut self, stmt: &Stmt, set: &mut Set) -> bool {
         match &stmt.kind {
             StmtKind::Let(l) => self.reads(&l.value, set),
+            StmtKind::Deferred(_) => {}
             StmtKind::Var(v) => self.reads(&v.value, set),
             StmtKind::Assign(a) => {
                 self.reads(&a.value, set);

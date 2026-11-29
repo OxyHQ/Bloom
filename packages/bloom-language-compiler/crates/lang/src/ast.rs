@@ -601,6 +601,9 @@ pub struct Stmt {
 pub enum StmtKind {
     Let(LetStmt),
     Var(VarStmt),
+    /// `let label: String` or `var n: Int` with no value (Swift's deferred initialization): the
+    /// name is assigned later, before it is read, on every path (a `let` exactly once).
+    Deferred(DeferredStmt),
     Assign(AssignStmt),
     Return(Option<Expr>),
     /// `defer { … }`: runs when the enclosing block ends, however it ends.
@@ -624,6 +627,15 @@ pub enum StmtKind {
     /// `fallthrough` (Swift's), a `switch` case's last statement: the next case's body runs too.
     Fallthrough,
     Expr(Expr),
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeferredStmt {
+    pub name: Ident,
+    pub ty: TypeExpr,
+    /// `var` (assigned any number of times); `let` is assigned once.
+    pub mutable: bool,
+    pub span: Span,
 }
 
 #[derive(Debug, Clone, PartialEq)]

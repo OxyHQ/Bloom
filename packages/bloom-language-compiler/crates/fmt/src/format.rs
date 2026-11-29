@@ -1051,6 +1051,11 @@ impl<'a> Formatter<'a> {
             StmtKind::Func(f) => self.fn_decl(f),
             StmtKind::Fallthrough => text("fallthrough"),
             StmtKind::Let(l) => self.let_stmt(l),
+            // `let label: String`, assigned later.
+            StmtKind::Deferred(d) => concat(vec![
+                text(format!("{} {}: ", if d.mutable { "var" } else { "let" }, d.name.name)),
+                self.ty(&d.ty),
+            ]),
             StmtKind::Var(v) => {
                 // `@Clamped(hi: 10) var level = 5`: its wrappers as written, then `var`.
                 let wrapped: String = v.wrappers.iter().map(|a| format!("{} ", self.slice(a.span))).collect();

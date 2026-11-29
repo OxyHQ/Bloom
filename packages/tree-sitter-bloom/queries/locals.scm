@@ -45,6 +45,9 @@
 (let_declaration
   pattern: (identifier) @local.definition.var)
 
+(deferred_declaration
+  name: (identifier) @local.definition.var)
+
 (optional_binding
   pattern: (identifier) @local.definition.var)
 

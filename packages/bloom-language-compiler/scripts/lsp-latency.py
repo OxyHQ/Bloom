@@ -4,7 +4,9 @@
     python3 scripts/lsp-latency.py <bloom binary> <package dir> <file relative to it>
 
 Starts `bloom lsp` in the package, opens the file and times: its first diagnostics, a hover (ten,
-median and worst), an edit's diagnostics and a completion. Measured on Mention's PostItem.bloom
+median and worst), an edit's diagnostics, a completion, and the references and rename of its
+first public item (across the package's files). On ContentSkeleton.bloom (release, 2026-11-29):
+`FeedSkeleton`'s references, 16 in 12 files, 721 ms cold; its rename 213 ms. Measured on Mention's PostItem.bloom
 (release, 2026-11-29): open 634 ms, hover 0.2 ms, edit 161 ms, completion 232 ms.
 """
 import json, subprocess, sys, time, os
@@ -46,4 +48,18 @@ print(f"edit → diagnostics: {ms(t):.0f} ms")
 t = time.perf_counter()
 send({"jsonrpc":"2.0","id":200,"method":"textDocument/completion","params":{"textDocument":{"uri":uri},"position":{"line":line,"character":col}}})
 until(lambda m: m.get("id") == 200); print(f"completion: {ms(t):.0f} ms")
+# The file's first public item: its references and a rename, across the package's files.
+import re
+found = next(((i, m) for i, l in enumerate(lines) for m in [re.search(r"\b(?:public|pub)\s+(?:struct|enum|func|view|class)\s+(\w+)", l)] if m), None)
+if found:
+    i, m = found
+    position = {"line": i, "character": m.start(1)}
+    t = time.perf_counter()
+    send({"jsonrpc":"2.0","id":300,"method":"textDocument/references","params":{"textDocument":{"uri":uri},"position":position,"context":{"includeDeclaration":True}}})
+    refs = until(lambda m: m.get("id") == 300).get("result") or []
+    files = len({r["uri"] for r in refs})
+    print(f"references of `{m.group(1)}`: {ms(t):.0f} ms ({len(refs)} in {files} files)")
+    t = time.perf_counter()
+    send({"jsonrpc":"2.0","id":301,"method":"textDocument/rename","params":{"textDocument":{"uri":uri},"position":position,"newName":m.group(1) + "2"}})
+    until(lambda m: m.get("id") == 301); print(f"rename `{m.group(1)}`: {ms(t):.0f} ms")
 send({"jsonrpc":"2.0","id":9,"method":"shutdown"}); send({"jsonrpc":"2.0","method":"exit"}); p.wait(timeout=10)

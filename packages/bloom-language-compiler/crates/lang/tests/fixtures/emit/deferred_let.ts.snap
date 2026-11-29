@@ -1,0 +1,69 @@
+function $toInt(text: string): number | undefined {
+  const value = Number(text.trim());
+  return text.trim() !== "" && Number.isSafeInteger(value) ? value : undefined;
+}
+
+export function label(on: boolean): string {
+let label: string;
+if (on) {
+label = "on";
+} else {
+label = "off";
+}
+return label;
+}
+
+export function grade(score: number): string {
+let letter: string;
+if (score >= 90) {
+letter = "A";
+} else if (score >= 50 && score < 90) {
+letter = "B";
+} else {
+return "F";
+}
+return letter + "!";
+}
+
+export function parsed(text: string): number {
+let n: number;
+const $t0 = $toInt(text);
+if (!($t0 != null)) {
+return 0;
+}
+n = $t0;
+return n * 2;
+}
+
+export function total(xs: readonly number[]): number {
+let sum: number;
+sum = 0;
+for (const x of xs) {
+sum = sum + (x);
+}
+return sum;
+}
+
+type LoadError = "notANumber";
+
+function load(text: string): number {
+const $t1 = $toInt(text);
+if (!($t1 != null)) {
+throw "notANumber";
+}
+return $t1;
+}
+
+export function parsedOrZero(text: string): number {
+let result: number;
+try {
+result = load(text);
+} catch ($error) {
+const error = $error as Error;
+{
+result = 0;
+}
+}
+return result;
+}
+

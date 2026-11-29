@@ -4,6 +4,7 @@
 //! call, member, assignment, await and pattern resolved to, and every type.
 
 pub(crate) mod call;
+mod deferred;
 mod exhaust;
 mod init;
 mod members;
@@ -800,6 +801,9 @@ pub struct Checker<'o> {
     literal_record: bool,
     /// Declaring a `let`/`var` statement's names: one that shadows is renamed (`renamed`).
     binding_stmt: bool,
+    /// `let label: String` with no value: a `let` its deferred initialization assigns (once, on
+    /// each path: `deferred_flow`).
+    deferred_lets: HashSet<LocalId>,
     /// `let path = pathOf()` with a TS value: the local holds TS's claim (`ts_claimed`).
     ts_claimed_locals: HashSet<LocalId>,
     /// What each call is expected to give (by its id), for a generic method's result.
@@ -964,6 +968,7 @@ impl<'o> Checker<'o> {
             shapes_in_scope: Vec::new(),
             literal_record: false,
             binding_stmt: false,
+            deferred_lets: HashSet::default(),
             ts_claimed_locals: HashSet::default(),
             call_expected: HashMap::default(),
             inferred_expected: HashSet::default(),
@@ -4193,6 +4198,10 @@ impl<'o> Checker<'o> {
                     self.stmt(stmt);
                     ty = Ty::Never;
                 }
+                StmtKind::Deferred(d) => {
+                    self.stmt(stmt);
+                    self.deferred_flow(d, &stmts[index + 1..]);
+                }
                 _ => {
                     self.stmt(stmt);
                     // `if x == none { return … }`: `x` is present in the rest of the block.
@@ -4310,6 +4319,17 @@ impl<'o> Checker<'o> {
 
     fn stmt(&mut self, stmt: &Stmt) {
         match &stmt.kind {
+            // `let label: String`: declared now, assigned later (`deferred_flow`).
+            StmtKind::Deferred(d) => {
+                let ty = self.resolve_type(&d.ty);
+                self.binding_stmt = true;
+                let kind = if d.mutable { LocalKind::Var } else { LocalKind::Let };
+                let local = self.declare(&d.name, ty, kind);
+                self.binding_stmt = false;
+                if !d.mutable {
+                    self.deferred_lets.insert(local);
+                }
+            }
             StmtKind::Let(l) if l.is_async => self.async_let(l),
             StmtKind::Let(l) => {
                 let declared = l.ty.as_ref().map(|t| self.resolve_type(t));
@@ -5203,7 +5223,10 @@ impl<'o> Checker<'o> {
             self.out.assigns.insert(a.span, AssignRes::Foreign);
             return;
         }
-        let mutable = matches!(info.kind, LocalKind::State | LocalKind::Var | LocalKind::Ref);
+        // A deferred `let`'s assignment (`deferred_flow` holds it to once per path).
+        let deferred =
+            a.op == AssignOp::Set && self.mutating_receiver.is_none() && self.deferred_lets.contains(&local);
+        let mutable = deferred || matches!(info.kind, LocalKind::State | LocalKind::Var | LocalKind::Ref);
         if !mutable {
             let identity = info.kind == LocalKind::Hook
                 && self.out.transparent_field(&info.ty).is_some()
@@ -11085,6 +11108,7 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
     for stmt in stmts {
         match &stmt.kind {
             StmtKind::Let(l) => walk_names(&l.value, f),
+            StmtKind::Deferred(_) => {}
             StmtKind::Var(v) => walk_names(&v.value, f),
             StmtKind::Assign(a) => {
                 walk_names(&a.target, f);
