@@ -39,7 +39,7 @@ import {
   BUTTON_SHADOW,
   BUTTON_GEOMETRY,
   BUTTON_TOUCH_TARGET,
-  FLOATING_CONTROL_SIZE,
+  floatingControlSize,
   buttonTouchVisualInset,
 } from '../button/shared';
 import { BloomScope } from '../appearance';
@@ -238,8 +238,11 @@ function PageHeaderComponent({
   const lastHeight = useRef(0);
   const width = measured.width;
   const touch = useTouchInput();
-  // A floating header's controls float: Apple's bar buttons, 44pt (`FLOATING_CONTROL_SIZE`).
-  const controlSize = floating ? FLOATING_CONTROL_SIZE : 'md';
+  // A floating header's controls float: Apple's bar buttons, 44pt under a finger; under a fine
+  // pointer 36, the pointer taken on the control itself, never a target past the bar's edge
+  // (`floatingControlSize`).
+  const floatingSize = floatingControlSize(touch);
+  const controlSize = floating ? floatingSize : 'md';
   const controlInset = buttonTouchVisualInset(BUTTON_GEOMETRY[controlSize].height, touch);
   const [searchActive, setSearchActive] = useState(false);
   const searchCompact = search != null && width < BREAKPOINTS.sm;
@@ -868,7 +871,7 @@ function PageHeaderComponent({
       )}
       {history ? (
         <LensMaterialProvider value={floating ? 'lens' : 'surface'}>
-          <BloomScope size={floating ? FLOATING_CONTROL_SIZE : undefined}>
+          <BloomScope size={floating ? floatingSize : undefined}>
             <PageHeaderHistory
               navigation={history}
               active={screen?.active !== false && host.active !== false}
@@ -880,7 +883,7 @@ function PageHeaderComponent({
       ) : null}
       {floating && leading ? (
         <LensMaterialProvider value="lens">
-          <BloomScope size={FLOATING_CONTROL_SIZE}>{leading}</BloomScope>
+          <BloomScope size={floatingSize}>{leading}</BloomScope>
         </LensMaterialProvider>
       ) : (
         leading
@@ -980,7 +983,7 @@ function PageHeaderComponent({
             >
               {floating ? (
                 <LensMaterialProvider value="lens">
-                  <BloomScope size={FLOATING_CONTROL_SIZE}>{actions}</BloomScope>
+                  <BloomScope size={floatingSize}>{actions}</BloomScope>
                 </LensMaterialProvider>
               ) : (
                 actions
@@ -989,7 +992,7 @@ function PageHeaderComponent({
           ) : floating ? (
             // A floating header's controls float over the content: the native lens where there is one.
             <LensMaterialProvider value="lens">
-              <BloomScope size={FLOATING_CONTROL_SIZE}>{actions}</BloomScope>
+              <BloomScope size={floatingSize}>{actions}</BloomScope>
             </LensMaterialProvider>
           ) : (
             actions
@@ -1012,7 +1015,7 @@ function PageHeaderComponent({
               style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: actionGap }}
             >
               {floating ? (
-                <BloomScope size={FLOATING_CONTROL_SIZE}>{searchActions}</BloomScope>
+                <BloomScope size={floatingSize}>{searchActions}</BloomScope>
               ) : (
                 searchActions
               )}

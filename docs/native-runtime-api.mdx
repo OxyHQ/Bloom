@@ -303,7 +303,9 @@ cannot drift; the spec's tests already hold `lensBlur` equal to `LENS_FROST`.
   container's surface (`useControlMaterial`, `useInLensBase`).
 - A region publishes its controls' material: a floating header, a toolbar or a bar makes its
   controls glass without each one saying so (`LensMaterialProvider`), and a floating control is
-  Bloom's one floating size, 44 (`FLOATING_CONTROL_SIZE`).
+  Bloom's one floating size (`floatingControlSize`): 44 under a finger (`FLOATING_CONTROL_SIZE`),
+  36 in a window a pointer drives. A `Button.Group` or a follow toggle that names no material takes
+  its region's, so in a page's content it does not float.
 - In a separate window (a sheet, a dialog) there is nothing behind to refract: the material keeps
   the shared paint, never an empty dark lens (`useLensAvailable`).
 - A material in a scrolling list is the shared paint, not a live lens: each live lens has a cost

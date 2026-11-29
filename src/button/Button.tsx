@@ -43,7 +43,7 @@ import { useInteractionState } from '../hooks/use-interaction-state';
 import {
   BUTTON_RADIUS,
   BUTTON_SHADOW,
-  FLOATING_CONTROL_SIZE,
+  floatingControlSize,
   ICON_BUTTON_ICON_SIZE,
   LINK_BUTTON_GAP,
   isIconComponent,
@@ -471,14 +471,16 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     const appearance = appearanceProp ?? 'solid';
     const regionMaterial = useControlMaterial();
     const material = materialProp ?? regionMaterial;
-    // A floating control (on the lens) is the floating size, whatever its caller says.
-    const sizeProp = useFloatingControl(materialProp) ? FLOATING_CONTROL_SIZE : requestedSize;
+    const touch = useTouchInput();
+    // A floating control (on the lens) is the floating size, whatever its caller says: 44 under a
+    // finger, 36 in a window a pointer drives (`floatingControlSize`; its target comes back through
+    // `hitSlop`).
+    const sizeProp = useFloatingControl(materialProp) ? floatingControlSize(touch) : requestedSize;
     const { size, tone } = useBloomAppearance(
       { size: typeof sizeProp === 'number' ? undefined : sizeProp, tone: toneProp },
       { size: 'md', tone: 'accent' },
     );
     const density = useBloomControlDensity(densityProp);
-    const touch = useTouchInput();
     const geometry = resolveButtonGeometry(
       typeof sizeProp === 'number' ? sizeProp : size,
       textVariant,

@@ -20,7 +20,7 @@ import { hairlineOn, useSurfaceFillRecipe } from '../styles/surface-levels';
 import {
   BUTTON_RADIUS,
   BUTTON_SHADOW,
-  FLOATING_CONTROL_SIZE,
+  floatingControlSize,
   buttonTouchVisualInset,
   resolveButtonGeometry,
   resolveCanonicalButtonPalette,
@@ -93,8 +93,9 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
     separated = false,
     children,
     accessibilityLabel,
-    // A group of controls is one capsule on the lens by default, Bloom's floating size.
-    material = 'lens',
+    // No material: the group takes its region's. In a floating header, a toolbar or a bar it floats;
+    // in a page's content it is a capsule at its scope's size, as the buttons beside it are.
+    material,
     style,
     testID,
   }: ButtonGroupProps) {
@@ -114,9 +115,10 @@ export function createButtonGroup(Surface: ComponentType<SurfaceProps>) {
       { size: 'md', tone: 'neutral' },
     );
     // A floating group (on the lens) is the floating size, whatever its caller says, and so is
-    // every member: the group decides it, never a member's own `size`.
+    // every member: the group decides it, never a member's own `size`. Under a fine pointer that is
+    // 36 (`floatingControlSize`); its members abut, so the whole capsule takes the pointer.
     const floating = useFloatingControl(material);
-    const size = floating ? FLOATING_CONTROL_SIZE : scopedSize;
+    const size = floating ? floatingControlSize(touch) : scopedSize;
     const visualInset = buttonTouchVisualInset(
       resolveButtonGeometry(size, undefined, density, touch).height,
       touch,

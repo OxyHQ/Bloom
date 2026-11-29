@@ -35,11 +35,18 @@ so the ordinary row stays 60pt with either a mouse or touch. Native retains
 36pt controls with platform hit slop. Richer titles can grow naturally.
 Controls and accessory rows share an 8pt gap.
 
-A `floating` header's controls are on glass, and glass controls are Apple's
+A `floating` header's controls are on glass, and glass controls are Bloom's
+floating size. Under a finger (native, a coarse-pointer browser) that is Apple's
 size: the back button, `leading`, `actions` and their `Button.Group`s take the
 44pt `lg` rung (`FLOATING_CONTROL_SIZE`), the glass itself being the 44pt tap
 target, as on iOS 26 and 27 (measured: a 44pt back circle and a 44pt-tall
-share-and-more capsule). The floating row is 68pt.
+share-and-more capsule). Under a fine pointer (a desktop browser) they paint the
+36pt `md` rung, the size of every other control on the page, and the pointer
+hits the control itself, as Apple's pointer controls do: no invisible 44pt box,
+so a floating header never takes a click meant for the page under its edge
+(36pt is above WCAG 2.5.8's 24pt floor). The primary pointer decides it
+(`(pointer: coarse)`), so a tablet with a trackpad keeps the finger's layout. The
+floating row is 68pt under a finger and 60pt under a fine pointer.
 
 For `tone="onImage"`, the default scrim is a dark translucent gradient so the
 white title and subtitle remain readable in both themes. An explicit
