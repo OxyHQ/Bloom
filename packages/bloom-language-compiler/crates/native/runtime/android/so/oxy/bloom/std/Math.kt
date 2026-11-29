@@ -26,15 +26,15 @@ val Double.isNaN: Boolean
   get() {
     return isNaNNumber(this)
   }
-fun Double.formatted(digits: Long? = null, fractionDigits: ClosedRange<Long>? = null, currency: String? = null, locale: String = ""): String {
+fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, currency: String? = null, locale: String = ""): String {
   val unset = 0L - 1L
   var lo = unset
   var hi = unset
   run {
     val range = fractionDigits
     if (range != null) {
-      lo = range.lowerBound
-      hi = range.upperBound
+      lo = range.start
+      hi = range.endInclusive
     } else run {
       val exactly = digits
       if (exactly != null) {

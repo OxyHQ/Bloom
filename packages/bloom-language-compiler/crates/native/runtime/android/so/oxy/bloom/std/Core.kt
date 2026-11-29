@@ -7,12 +7,6 @@ import androidx.compose.runtime.*
 
 typealias Character = String
 
-@Immutable
-data class ClosedRange<Bound>(
-  val lowerBound: Bound,
-  val upperBound: Bound,
-)
-
 @JvmInline
 value class UniqueID(val string: String)
 
@@ -225,9 +219,9 @@ fun <Element> List<Element>.count(where: (Element) -> Boolean): Long {
   val predicate = where
   return this.filter(predicate).count
 }
-val <Element> List<Element>.indices: List<Long>
+val <Element> List<Element>.indices: LongRange
   get() {
-    return arrayOfRange(0L, this.count, 1L)
+    return 0L ..< this.count
   }
 fun <Element> List<Element>.sorted(by: (Element, Element) -> Boolean): List<Element> {
   val before = by
