@@ -698,3 +698,51 @@ func outer(_ n: Int) -> Int {
           (value_arguments
             (value_argument
               (identifier))))))))
+
+================================================================================
+fallthrough
+================================================================================
+
+func f(_ n: Int) -> Int {
+  var r = 0
+  switch n {
+  case 0:
+    r += 1
+    fallthrough
+  default:
+    r += 2
+  }
+  return r
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (var_declaration
+        (identifier)
+        (integer_literal))
+      (switch_expression
+        (identifier)
+        (switch_entry
+          (integer_literal)
+          (assignment
+            (identifier)
+            (integer_literal))
+          (control_transfer_statement))
+        (switch_entry
+          (assignment
+            (identifier)
+            (integer_literal))))
+      (return_statement
+        (identifier)))))

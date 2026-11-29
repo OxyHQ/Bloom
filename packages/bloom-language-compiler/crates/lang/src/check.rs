@@ -791,6 +791,8 @@ pub struct Checker<'o> {
     pending_witnesses: Vec<PendingWitnesses>,
     /// The enums declared `Comparable` (`enum Size: Comparable`).
     comparable: HashSet<DefId>,
+    /// Checking a `switch` case that ends in `fallthrough`: there it is allowed.
+    fallthrough_ok: u32,
     /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
     covering: u32,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
@@ -921,6 +923,7 @@ impl<'o> Checker<'o> {
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
             comparable: HashSet::default(),
+            fallthrough_ok: 0,
             covering: 0,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
@@ -3999,7 +4002,11 @@ impl<'o> Checker<'o> {
     /// end so. Read after the statement is checked, from its call's type.
     fn always_exits(&self, stmt: &Stmt) -> bool {
         match &stmt.kind {
-            StmtKind::Return(_) | StmtKind::Throw(_) | StmtKind::Break(_) | StmtKind::Continue(_) => true,
+            StmtKind::Return(_)
+            | StmtKind::Throw(_)
+            | StmtKind::Break(_)
+            | StmtKind::Continue(_)
+            | StmtKind::Fallthrough => true,
             StmtKind::Expr(e) => self.never_call(e),
             StmtKind::Do(d) => {
                 d.body.stmts.last().is_some_and(|s| self.always_exits(s))
@@ -4195,6 +4202,20 @@ impl<'o> Checker<'o> {
                     );
                 }
                 self.cond(&g.cond);
+            }
+            // `fallthrough`: checked where its `switch` is (`fallthroughs`); anywhere else, misplaced.
+            StmtKind::Fallthrough => {
+                if self.fallthrough_ok == 0 {
+                    self.report(
+                        Diagnostic::error(
+                            "B0106",
+                            stmt.span,
+                            "`fallthrough` is a `switch` case's last statement",
+                        )
+                        .label("not the end of a case")
+                        .spec("6-expressions-and-control-flow"),
+                    );
+                }
             }
             // `func inner(…) { … }` (Swift's nested function): declared first, so it calls itself,
             // and checked where it is, seeing the names around it.
@@ -5979,11 +6000,44 @@ impl<'o> Checker<'o> {
         ty
     }
 
+    /// Each case's `fallthrough`, its last statement, into a next case that binds nothing.
+    fn fallthroughs(&mut self, m: &MatchExpr) {
+        for (index, arm) in m.arms.iter().enumerate() {
+            let ArmBody::Block(b) = &arm.body else { continue };
+            let Some(last) = b.stmts.last().filter(|s| matches!(s.kind, StmtKind::Fallthrough)) else {
+                continue;
+            };
+            let next = m.arms.get(index + 1);
+            let problem = match next {
+                None => Some("the last case has no case to fall into"),
+                Some(next) if crate::emit::binds(&next.pattern) => {
+                    Some("the next case binds names it would not have")
+                }
+                _ => None,
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    Diagnostic::error("B0106", last.span, "this `fallthrough` has no case to run")
+                        .label(problem)
+                        .spec("6-expressions-and-control-flow"),
+                );
+            }
+        }
+    }
+
     fn match_value(&mut self, m: &MatchExpr, expected: Option<&Ty>, span: Span) -> Ty {
+        self.fallthroughs(m);
         let expected = expected.cloned();
         let tys = self.match_arms(m, span, &mut |checker, body| match body {
             ArmBody::Expr(e) => checker.expr(e, expected.as_ref()),
-            ArmBody::Block(b) => checker.block(b, expected.as_ref()),
+            // A case's last `fallthrough` is allowed there (`fallthroughs` checked the case after).
+            ArmBody::Block(b) => {
+                let falls = b.stmts.last().is_some_and(|s| matches!(s.kind, StmtKind::Fallthrough));
+                checker.fallthrough_ok += u32::from(falls);
+                let ty = checker.block(b, expected.as_ref());
+                checker.fallthrough_ok -= u32::from(falls);
+                ty
+            }
         });
         let mut ty = Ty::Never;
         for arm_ty in tys {
@@ -10188,7 +10242,7 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             }
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => walk_names(e, f),
             StmtKind::Return(None) => {}
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Func(func) => walk_stmts(&func.body.stmts, f),
             StmtKind::Defer(block) => walk_stmts(&block.stmts, f),
             StmtKind::While(w) => {

@@ -2139,6 +2139,8 @@ impl<'a> Emitter<'a> {
                 line.f(cond).s(")) ").f(body);
                 self.push_stmt(line);
             }
+            // `fallthrough`: its next case's body is written after it (`match_stmt`).
+            StmtKind::Fallthrough => {}
             // `func inner(…) { … }`: a JS function where it is (it captures, and calls itself).
             StmtKind::Func(f) => {
                 let function = self.function(f, None);
@@ -2945,7 +2947,24 @@ impl<'a> Emitter<'a> {
             match &arm.body {
                 ArmBody::Expr(e) => self.tail_expr(e, tail),
                 ArmBody::Block(b) => {
-                    self.stmts(&b.stmts, tail.clone(), signal.as_deref());
+                    // `fallthrough`: each next case's body after this one's, as Swift runs them.
+                    let mut stmts: Vec<Stmt> = Vec::new();
+                    let mut at = index;
+                    while let ArmBody::Block(body) = &m.arms[at].body {
+                        let falls =
+                            body.stmts.last().is_some_and(|s| matches!(s.kind, StmtKind::Fallthrough));
+                        let own = if falls { &body.stmts[..body.stmts.len() - 1] } else { &body.stmts[..] };
+                        stmts.extend(own.iter().cloned());
+                        if !falls || at + 1 >= m.arms.len() {
+                            break;
+                        }
+                        at += 1;
+                        if let ArmBody::Expr(e) = &m.arms[at].body {
+                            stmts.push(Stmt { kind: StmtKind::Expr(e.clone()), span: e.span });
+                            break;
+                        }
+                    }
+                    self.stmts(&stmts, tail.clone(), signal.as_deref());
                     if b.stmts.is_empty() {
                         self.bind_unit(tail);
                     }
@@ -6737,7 +6756,7 @@ fn same_path(a: &Expr, b: &Expr) -> bool {
     }
 }
 
-fn binds(pattern: &Pattern) -> bool {
+pub(crate) fn binds(pattern: &Pattern) -> bool {
     match &pattern.kind {
         PatternKind::Bind(_) => true,
         PatternKind::Case { args: Some(args), .. } | PatternKind::Tuple(args) | PatternKind::Or(args) => {
@@ -6770,7 +6789,7 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
                 }
             }
         }
-        StmtKind::Break(_) | StmtKind::Continue(_) => {}
+        StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
         StmtKind::Throw(e) => visit(e),
         StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) | StmtKind::Func(_) => {}
     }
@@ -6884,7 +6903,7 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => self.collect(e, out),
             StmtKind::Return(None) => {}
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Func(func) => func.body.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::Defer(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::While(w) => {

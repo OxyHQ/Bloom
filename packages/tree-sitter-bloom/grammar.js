@@ -760,7 +760,11 @@ export default grammar({
       ),
 
     control_transfer_statement: ($) =>
-      prec.right(seq(choice('break', 'continue'), optional(field('label', $.identifier)))),
+      choice(
+        prec.right(seq(choice('break', 'continue'), optional(field('label', $.identifier)))),
+        // `fallthrough` (Swift's): the next case's body runs too.
+        'fallthrough',
+      ),
 
     // ---- expressions --------------------------------------------------------------------
 

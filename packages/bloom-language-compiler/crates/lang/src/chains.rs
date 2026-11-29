@@ -140,7 +140,7 @@ impl Walker<'_> {
                 }
                 self.stmts(&g.otherwise.stmts);
             }
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Throw(e) => self.expr(e),
             StmtKind::Do(d) => {
                 self.stmts(&d.body.stmts);

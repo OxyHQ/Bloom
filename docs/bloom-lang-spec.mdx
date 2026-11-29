@@ -1019,6 +1019,8 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
   also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
   needs its `default:`.
+- `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern
+  untested; the next case binds nothing (B0106), and `fallthrough` anywhere else is B0106.
 - `switch` replaces 0.x `match` (which still parses). Each `case` runs to the next one, with no
   fallthrough; `case .a, .b:` matches either, `case let .x(v)` and `.x(let v)` bind (a Bloom
   pattern's lowercase names bind either way), `where` adds a condition, `default:` matches the

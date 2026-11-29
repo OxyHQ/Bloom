@@ -1024,6 +1024,7 @@ impl<'a> Formatter<'a> {
     fn stmt(&mut self, stmt: &Stmt) -> Doc {
         match &stmt.kind {
             StmtKind::Func(f) => self.fn_decl(f),
+            StmtKind::Fallthrough => text("fallthrough"),
             StmtKind::Let(l) => self.let_stmt(l),
             StmtKind::Var(v) => {
                 let keyword = if v.state.is_some() { "@State var " } else { "var " };

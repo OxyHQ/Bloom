@@ -209,6 +209,7 @@
   [
     "break"
     "continue"
+    "fallthrough"
   ] @keyword.repeat)
 
 ; `outer: for …` and `break outer`: a loop's label.

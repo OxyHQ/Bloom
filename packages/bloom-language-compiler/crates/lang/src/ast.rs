@@ -600,6 +600,8 @@ pub enum StmtKind {
     /// `func inner(_ k: Int) -> Int { … }` in a body (Swift's nested function): it sees the
     /// names around it and itself.
     Func(Box<FnDecl>),
+    /// `fallthrough` (Swift's), a `switch` case's last statement: the next case's body runs too.
+    Fallthrough,
     Expr(Expr),
 }
 

@@ -579,7 +579,7 @@ impl Lowering<'_> {
                 StmtKind::Assign(x) => self.expr(&mut x.value),
                 StmtKind::Return(Some(x)) | StmtKind::Expr(x) | StmtKind::Throw(x) => self.expr(x),
                 StmtKind::Return(None) => {}
-                StmtKind::Break(_) | StmtKind::Continue(_) => {}
+                StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
                 StmtKind::Func(func) => self.stmts(&mut func.body.stmts),
                 StmtKind::Defer(b) => self.stmts(&mut b.stmts),
                 StmtKind::While(w) => {

@@ -552,7 +552,7 @@ impl Qualify<'_> {
                 self.cond(&mut g.cond);
                 self.block(&mut g.otherwise);
             }
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Throw(e) | StmtKind::Expr(e) => self.expr(e),
             StmtKind::Do(d) => {
                 self.block(&mut d.body);

@@ -1,0 +1,16 @@
+// `fallthrough` is a case's last statement, into a next case that binds nothing (B0106).
+public func into(_ n: Int) -> Int {
+  switch n {
+  case 0:
+    fallthrough
+  case let k:
+    return k
+  }
+}
+
+public func outside(_ n: Int) -> Int {
+  if n > 0 {
+    fallthrough
+  }
+  return n
+}

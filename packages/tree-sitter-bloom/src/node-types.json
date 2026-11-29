@@ -5352,6 +5352,10 @@
     "named": false
   },
   {
+    "type": "fallthrough",
+    "named": false
+  },
+  {
     "type": "false",
     "named": false
   },

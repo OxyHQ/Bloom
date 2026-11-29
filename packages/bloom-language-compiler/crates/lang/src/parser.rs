@@ -2749,6 +2749,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 if is_break { StmtKind::Break(label) } else { StmtKind::Continue(label) }
             }
             // `guard let x = v else { return }`, `guard ok else { … }` (2.0).
+            // `fallthrough` (Swift's): the next case's body runs too.
+            Tok::Ident(word)
+                if word == "fallthrough"
+                    && matches!(self.nth(1), Tok::Newline | Tok::Eof | Tok::P(P::Semi | P::RBrace)) =>
+            {
+                self.bump();
+                StmtKind::Fallthrough
+            }
             // `func inner(…) { … }` in a body (Swift's nested function).
             Tok::Ident(word) if word == "func" && matches!(self.nth(1), Tok::Ident(_)) => {
                 StmtKind::Func(Box::new(self.fn_decl()))
