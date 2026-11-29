@@ -52,6 +52,7 @@ const HARD_KEYWORDS = [
   'layout',
   'let',
   'match',
+  'nil',
   'none',
   'pub',
   'return',
@@ -519,7 +520,7 @@ export default grammar({
             'name',
             choice(
               $._name,
-              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '!'].map((op) =>
+              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '/=', '%=', '!'].map((op) =>
                 alias(op, $.operator),
               ),
             ),
@@ -731,7 +732,10 @@ export default grammar({
     assignment: ($) =>
       seq(
         field('target', $._expression),
-        field('operator', choice('=', '+=', '-=', '*=', '&=', '|=', '^=', '<<=', '>>=')),
+        field(
+          'operator',
+          choice('=', '+=', '-=', '*=', '/=', '%=', '&=', '|=', '^=', '<<=', '>>='),
+        ),
         field('value', $._expression),
       ),
 
@@ -1034,7 +1038,7 @@ export default grammar({
 
     boolean_literal: (_) => choice('true', 'false'),
 
-    none_literal: (_) => 'none',
+    none_literal: (_) => choice('none', 'nil'),
 
     string_literal: ($) =>
       seq(

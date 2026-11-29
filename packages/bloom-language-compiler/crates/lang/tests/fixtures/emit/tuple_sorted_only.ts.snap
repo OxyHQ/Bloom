@@ -1,0 +1,15 @@
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+function $tupleLt(a: readonly unknown[], b: readonly unknown[], lts: readonly ((x: any, y: any) => boolean)[]): boolean {
+  for (const [i, lt] of lts.entries()) {
+    if (lt(a[i], b[i])) return true;
+    if (lt(b[i], a[i])) return false;
+  }
+  return false;
+}
+
+export function sortedPairs(pairs: readonly (readonly [number, string])[]): readonly (readonly [number, string])[] {
+return $sorted(pairs, ($a, $b) => $tupleLt($a, $b, [(a, b) => (a < b), (a, b) => (a < b)]));
+}
+

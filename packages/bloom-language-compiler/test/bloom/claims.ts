@@ -5,7 +5,7 @@ export interface ClaimPost {
   metadata?: { slug?: string };
 }
 export function permalink(postId: string): string {
-  return `https://mention.earth/p/${postId}`;
+  return `https://mention.org/p/${postId}`;
 }
 
 // A handle TS may not have (`@oxy.so/core`'s getNormalizedUserHandle), beside a TS optional member.

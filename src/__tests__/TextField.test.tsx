@@ -203,6 +203,19 @@ describe('TextField geometry', () => {
     expect(flat(box?.props.style).flexDirection).toBe('row');
   });
 
+  it('an xs field sets its value in caption-1, as an xs Button labels; sm and up keep body', () => {
+    const xs = renderWithTheme(
+      <TextFieldInput size="xs" label="Filter" value="a" onValueChange={() => {}} />,
+    );
+    const small = flat(xs.getByLabelText('Filter').props.style);
+    expect(small.fontSize).toBe(12);
+    expect(small.height).toBe(24);
+    const md = renderWithTheme(
+      <TextFieldInput size="md" label="Search" value="a" onValueChange={() => {}} />,
+    );
+    expect(flat(md.getByLabelText('Search').props.style).fontSize).toBe(14);
+  });
+
   it('pins the geometry numbers', () => {
     expect(TEXT_FIELD_GEOMETRY).toMatchObject({
       xs: { height: 24, paddingHorizontal: 4 },

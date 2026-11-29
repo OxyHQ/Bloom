@@ -1,0 +1,18 @@
+// `_ = value` (Swift's discard): the value is computed and dropped.
+
+func count(_ xs: [Int]) -> Int { xs.count }
+
+func parse(_ text: String) throws -> Int {
+  if text.isEmpty { throw ParseError(message: "empty") }
+  return text.count
+}
+
+struct ParseError: Error {
+  var message: String
+}
+
+public func discards() throws -> Int {
+  _ = count([1, 2])
+  _ = try parse("ab")
+  return 1
+}

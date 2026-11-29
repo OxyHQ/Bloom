@@ -1,0 +1,18 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+
+export function checked(n: number): $Result<number, string> {
+if (n < 0) {
+return { ok: false as const, error: "negative" };
+}
+return { ok: true as const, value: n };
+}
+
+export function ternary(n: number): $Result<number, string> {
+return (n >= 0) ? { ok: true as const, value: n } : { ok: false as const, error: "negative" };
+}
+
+export function annotated(n: number): $Result<number, string> {
+const r: $Result<number, string> = { ok: true as const, value: n * 2 };
+return r;
+}
+

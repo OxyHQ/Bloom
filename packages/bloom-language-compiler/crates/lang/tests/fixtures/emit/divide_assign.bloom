@@ -1,0 +1,23 @@
+// `/=` and `%=` (Swift's): an `Int`'s `/=` truncates toward zero, as its `/` does.
+
+public func halvings(_ start: Int) -> Int {
+  var n = start
+  var steps = 0
+  while n > 1 {
+    n /= 2
+    steps += 1
+  }
+  return steps
+}
+
+public func scaled(_ x: Double) -> Double {
+  var value = x
+  value /= 4
+  return value
+}
+
+public func wrapped(_ n: Int) -> Int {
+  var hour = n
+  hour %= 24
+  return hour
+}

@@ -100,3 +100,25 @@ fn edited_declarations_are_read_again() {
     assert!(second.diagnostics.iter().any(|d| d.code == "B0201"), "{:?}", second.diagnostics);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// A hook declared without `-> T`: its inferred result as Bloom text, which written back as
+/// `-> T` compiles (the codemod's way to Swift's required return type).
+#[test]
+fn an_inferred_hook_result_is_written_back_as_its_return_type() {
+    let source = "public func useIdentity(name: String, tap: (() -> Void)?) {\n  let count = name.count\n  return { name: name, handle: \"@\" + name, count: count, ratio: 0.5, press: tap, tags: [name] }\n}\n\npublic func useNothing() {\n  let x = 1\n  _ = x\n}\n";
+    let inferred = bloom_lang::inferred_returns(source, "Identity.bloom", &bloom_lang::Options::default());
+    assert_eq!(inferred.len(), 1, "{inferred:?}");
+    let (span, text) = &inferred[0];
+    assert_eq!(&source[span.start as usize..span.end as usize], "useIdentity");
+    assert_eq!(
+        text,
+        "{ name: String, handle: String, count: Int, ratio: Double, press: (() -> Void)?, tags: [String] }"
+    );
+    let written = source.replacen("tap: (() -> Void)?) {", &format!("tap: (() -> Void)?) -> {text} {{"), 1);
+    let out = bloom_lang::compile(&written, "Identity.bloom", &bloom_lang::Options::default());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{written}\n{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+}

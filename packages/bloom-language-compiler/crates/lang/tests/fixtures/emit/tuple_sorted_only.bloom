@@ -1,0 +1,3 @@
+// A file whose only tuple comparison is `sorted()` still declares the helper it calls.
+
+public func sortedPairs(_ pairs: [(Int, String)]) -> [(Int, String)] { pairs.sorted() }

@@ -1,0 +1,23 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+function count(xs: readonly number[]): number {
+return xs.length;
+}
+
+function parse(text: string): number {
+if ((text.length === 0)) {
+throw { message: "empty" };
+}
+return $characterCount(text);
+}
+
+interface ParseError {
+  readonly message: string;
+}
+
+export function discards(): number {
+count([1, 2]);
+parse("ab");
+return 1;
+}
+

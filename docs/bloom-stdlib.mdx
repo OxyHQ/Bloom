@@ -534,7 +534,7 @@ The device's calendar: dates from their fields, and the start of a day.
 Bloom (I/O): `URL` and its query items.
 
 ```swift
-guard let api = URL.parse("https://api.mention.earth") else { return }
+guard let api = URL.parse("https://api.mention.org") else { return }
 let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 ```
 
@@ -661,6 +661,10 @@ The member `key` of the object `value` (absent when it has none).
 
 `entries` as a JSON object (absent values left out).
 
+### `func jsonCaseKey(_ value: JSONValue, _ at: String) -> String`
+
+The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`): its object's one key.
+
 ### `extension String`
 
 - `static func decode(_ value: JSONValue, _ at: String) -> String`
@@ -739,7 +743,7 @@ A case-only enum's value as its case name.
 Bloom (I/O): `HTTPClient`: async throws requests with typed decoding and cancellation.
 
 ```swift
-let api = HTTPClient(baseURL: URL.parse("https://api.mention.earth") ?? fatal())
+let api = HTTPClient(baseURL: URL.parse("https://api.mention.org") ?? fatal())
   .adding(header: "Authorization", value: "Bearer \(token)")
 let page = try await api.get("feeds/home", as: FeedPage.self, query: ["cursor": cursor])
 

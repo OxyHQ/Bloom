@@ -250,6 +250,7 @@ import {
 } from '@oxy.so/bloom/motion';
 import {
   GestureMotionNode,
+  ScrollLinkedMotionNode,
   MotionNode,
   PressMotionNode,
   PressScaleNode,
@@ -444,6 +445,7 @@ const MOTION_KINDS: ReadonlySet<string> = new Set([
   'swipe',
   'pinch',
   'onDoubleTap',
+  'scrollLinked',
 ]);
 
 /** Resting transforms (and the same by component), interned by key so a moving host's style keeps its identity. */
@@ -465,6 +467,7 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
     matched: undefined,
     pressScale: false,
     bound: undefined,
+    scrollLinked: undefined,
     drag: undefined,
     swipe: undefined,
     pinch: undefined,
@@ -548,6 +551,23 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
       case 'delay':
         motion.delay = resolveDelay(modifier.value);
         break;
+      case 'scrollLinked': {
+        motion.stable = true;
+        const { over, scale: endScale, x, y, opacity, anchor } = modifier.value;
+        const own = node.modifiers.find((m) => m.kind === 'opacity');
+        motion.scrollLinked = {
+          from: over.lowerBound,
+          to: over.upperBound,
+          scale: endScale,
+          x,
+          y,
+          opacity: opacity === undefined ? undefined : OPACITY[opacity],
+          baseScale: 1,
+          baseOpacity: own?.kind === 'opacity' ? OPACITY[own.value] : 1,
+        };
+        if (anchor !== undefined) motion.anchor ??= resolveAnchor(anchor);
+        break;
+      }
       case 'anchor':
         motion.anchor = resolveAnchor(modifier.value);
         break;
@@ -577,9 +597,15 @@ function motionPlan(node: Node, layers: readonly Layer[]): MotionPlan {
     motion.stable = true;
     motion.matched ??= glassID;
   }
-  if (Object.keys(bound).length > 0 || motion.swipe !== undefined) {
+  if (
+    Object.keys(bound).length > 0 ||
+    motion.swipe !== undefined ||
+    motion.scrollLinked !== undefined
+  ) {
     // Bound geometry: the one mapper writes the whole transform, the tokens as
-    // constants beside the values.
+    // constants beside the values. A scroll-linked scale multiplies the chain's token.
+    if (motion.scrollLinked !== undefined && bound.scale === undefined)
+      motion.scrollLinked.baseScale = scale;
     motion.bound = {
       translateX: bound.translateX ? [translateX, bound.translateX] : [translateX],
       translateY: bound.translateY ? [translateY, bound.translateY] : [translateY],
@@ -1345,16 +1371,18 @@ function drawMoving(
   const { palette } = ctx;
   const motion = p.motion as MotionPlan;
   const component =
-    motion.bound !== undefined ||
-    motion.drag !== undefined ||
-    motion.pinch !== undefined ||
-    motion.doubleTap !== undefined
-      ? GestureMotionNode
-      : pressesOnly(motion, ctx.animation)
-        ? PressScaleNode
-        : motion.pressScale
-          ? PressMotionNode
-          : MotionNode;
+    motion.scrollLinked !== undefined
+      ? ScrollLinkedMotionNode
+      : motion.bound !== undefined ||
+          motion.drag !== undefined ||
+          motion.pinch !== undefined ||
+          motion.doubleTap !== undefined
+        ? GestureMotionNode
+        : pressesOnly(motion, ctx.animation)
+          ? PressScaleNode
+          : motion.pressScale
+            ? PressMotionNode
+            : MotionNode;
   const props = {
     key: p.id ?? key,
     motion,

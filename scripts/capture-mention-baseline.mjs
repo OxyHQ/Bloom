@@ -102,7 +102,7 @@ await context.route('**/*', async (route) => {
     if (method === 'GET' && (path.startsWith('/profiles/') || path === `/users/${author.id}`))
       return json(author);
   }
-  if (url.hostname === 'api.mention.earth') {
+  if (url.hostname === 'api.mention.org') {
     if (method === 'GET') {
       if (path === '/') return json({ status: 'ok' });
       if (path === '/feed/mtn') return json({ items: posts, hasMore: false });

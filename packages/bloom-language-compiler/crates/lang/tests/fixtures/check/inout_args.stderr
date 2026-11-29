@@ -13,6 +13,7 @@ error[B0406]: `n` is `inout`: pass a `var`'s place with `&`
 10 |   bump(n)
    |        ^ written back when the call returns
    |
+help: pass a `var`'s place with `&`: `f(&count)`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#5-values-functions-and-closures
 
 error[B0403]: cannot pass `k` as `inout`: it is immutable

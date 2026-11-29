@@ -107,6 +107,11 @@ impl<'a> Formatter<'a> {
         }
     }
 
+    /// `none`, or Swift's `nil` where the source wrote it.
+    fn none_spelling(&self, span: Span) -> &'static str {
+        if self.source.get(span.start as usize..span.end as usize) == Some("nil") { "nil" } else { "none" }
+    }
+
     fn slice(&self, span: Span) -> &'a str {
         &self.source[span.start as usize..span.end as usize]
     }
@@ -1202,7 +1207,7 @@ impl<'a> Formatter<'a> {
                 text(self.slice(e.span).to_string())
             }
             ExprKind::Bool(b) => text(if *b { "true" } else { "false" }),
-            ExprKind::None => text("none"),
+            ExprKind::None => text(self.none_spelling(e.span)),
             ExprKind::Unit => text("()"),
             ExprKind::Task(b) => concat(vec![text("task "), self.block(b, Layout::Own)]),
             ExprKind::Name(name) if self.migrate.as_ref().is_some_and(|m| m.refs.contains(name)) => {
@@ -1707,7 +1712,7 @@ impl<'a> Formatter<'a> {
                 }
                 concat(parts)
             }
-            PatternKind::None => text("none"),
+            PatternKind::None => text(self.none_spelling(p.span)),
             PatternKind::Case { ty, name, args } => {
                 let mut parts = Vec::new();
                 if let Some(ty) = ty {

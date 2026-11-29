@@ -364,7 +364,7 @@
     "constants": {
       "patterns": [
         { "name": "constant.language.boolean.bloom", "match": "\\b(true|false)\\b" },
-        { "name": "constant.language.none.bloom", "match": "\\bnone\\b" },
+        { "name": "constant.language.none.bloom", "match": "\\b(?:none|nil)\\b" },
         { "name": "variable.language.self.bloom", "match": "\\b(self|Self)\\b" },
         { "name": "variable.language.wildcard.bloom", "match": "\\b_\\b" }
       ]
@@ -519,7 +519,7 @@
           "match": "<<=|>>=|&=|\\|=|\\^=|<<|>>|&\\+|&-|&\\*|\\^|~"
         },
         { "name": "keyword.operator.comparison.bloom", "match": "==|!=|<=|>=|<|>" },
-        { "name": "keyword.operator.assignment.compound.bloom", "match": "\\+=|-=|\\*=" },
+        { "name": "keyword.operator.assignment.compound.bloom", "match": "\\+=|-=|\\*=|/=|%=" },
         { "name": "keyword.operator.assignment.bloom", "match": "=" },
         { "name": "keyword.operator.arithmetic.bloom", "match": "[+\\-*/%]" },
         {

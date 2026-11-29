@@ -1,0 +1,8 @@
+export interface Counter {
+  readonly count: number;
+  readonly ratio: number;
+  readonly title: string;
+  readonly on: boolean;
+  readonly offset: number;
+}
+export declare function make(): number;

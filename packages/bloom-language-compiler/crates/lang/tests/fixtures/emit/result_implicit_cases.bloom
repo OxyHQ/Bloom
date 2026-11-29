@@ -1,0 +1,15 @@
+// `.ok(v)` and `.err(e)` where a `Result` is expected, as Swift's `.success` and `.failure`.
+
+public func checked(_ n: Int) -> Result<Int, String> {
+  if n < 0 { return .err("negative") }
+  return .ok(n)
+}
+
+public func ternary(_ n: Int) -> Result<Int, String> {
+  n >= 0 ? .ok(n) : .err("negative")
+}
+
+public func annotated(_ n: Int) -> Result<Int, String> {
+  let r: Result<Int, String> = .ok(n * 2)
+  return r
+}

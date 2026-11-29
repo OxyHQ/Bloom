@@ -1,6 +1,6 @@
 // Bloom (I/O): `HTTPClient`: async throws requests with typed decoding and cancellation.
 //
-//     let api = HTTPClient(baseURL: URL.parse("https://api.mention.earth") ?? fatal())
+//     let api = HTTPClient(baseURL: URL.parse("https://api.mention.org") ?? fatal())
 //       .adding(header: "Authorization", value: "Bearer \(token)")
 //     let page = try await api.get("feeds/home", as: FeedPage.self, query: ["cursor": cursor])
 //
