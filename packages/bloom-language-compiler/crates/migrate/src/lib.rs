@@ -306,7 +306,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 10] = [
+    let passes: [Pass; 11] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -319,6 +319,9 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| swiftui::icons(text, &target),
         // `s.startsWith(p)` as Swift's `s.hasPrefix(p)`, on a Bloom `String` (never a TS value).
         &|text| typed::swift_string_names(text, &target, options),
+        // Every deprecation bloomc gives a fix for (B0951: a built-in spelled with its JS name,
+        // `xs.find { … }`, has its Swift spelling, `xs.first { … }`): the fix applied.
+        &|text| deprecations_fixed(text, &target, options),
         // A file's own string union as Swift's raw-value enum (main's ruling; same-file only).
         &|text| enums::string_unions(text, &target, options),
         // A public hook's inferred result written out (`-> T`): its importers read signatures,
@@ -379,6 +382,36 @@ fn retired_form(message: &str) -> String {
     message.split('`').nth(1).unwrap_or(message).to_string()
 }
 
+/// `source` with the fix of each deprecation bloomc reports (B0951) applied, or `None` when
+/// there is none. Overlapping fixes keep the first.
+fn deprecations_fixed(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
+    let compiled = bloom_lang::compile(source, filename, options);
+    let mut fixes: Vec<(usize, usize, String)> = compiled
+        .warnings
+        .iter()
+        .filter(|w| w.code == "B0951")
+        .filter_map(|w| w.fix.as_ref())
+        .map(|(span, text)| (span.start as usize, span.end as usize, text.clone()))
+        .filter(|(start, end, _)| start <= end && *end <= source.len())
+        .collect();
+    if fixes.is_empty() {
+        return None;
+    }
+    fixes.sort_by_key(|(start, ..)| *start);
+    let mut out = String::with_capacity(source.len());
+    let mut at = 0;
+    for (start, end, text) in fixes {
+        if start < at || !source.is_char_boundary(start) || !source.is_char_boundary(end) {
+            continue;
+        }
+        out.push_str(&source[at..start]);
+        out.push_str(&text);
+        at = end;
+    }
+    out.push_str(&source[at..]);
+    (out != source).then_some(out)
+}
+
 /// `source` with each public function bloomc inferred a result for (a hook, `-> T` left out as TS
 /// left it out) given that result, or `None` when there is none to write.
 fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
@@ -417,4 +450,21 @@ fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options)
         out.replace_range(head..body, &format!(" -> {ty} "));
     }
     (out != source).then_some(out)
+}
+
+#[cfg(test)]
+mod deprecation_tests {
+    #[test]
+    fn a_deprecated_name_is_written_as_its_rename() {
+        let source = "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
+                      func newer() -> Int { 2 }\n\npublic func value() -> Int { older() }\n";
+        let fixed = super::deprecations_fixed(source, "Value.bloom", &bloom_lang::Options::default());
+        assert_eq!(
+            fixed.as_deref(),
+            Some(
+                "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
+                 func newer() -> Int { 2 }\n\npublic func value() -> Int { newer() }\n"
+            )
+        );
+    }
 }
