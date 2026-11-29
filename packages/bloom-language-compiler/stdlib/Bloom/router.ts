@@ -246,10 +246,12 @@ function Tabs({ store, spec }: { store: RouterStore; spec: RouterSpec }): ReactN
         onPageScroll: (e: { nativeEvent: { position: number; offset: number } }) => {
           progress.value = e.nativeEvent.position + e.nativeEvent.offset;
         },
+        // A swipe chose a page. The pager also reports the page it starts on (Android's, with no
+        // swipe): the tab already in front, which must not close a cold link's sheet over it.
         onPageSelected: (e: { nativeEvent: { position: number } }) => {
           const selected = spec.tabs[e.nativeEvent.position];
           shown.current = e.nativeEvent.position;
-          if (selected) store.selectTab(selected.route);
+          if (selected && selected.route !== store.get().tab) store.selectTab(selected.route);
         },
       },
       ...spec.tabs.map((t, i) =>

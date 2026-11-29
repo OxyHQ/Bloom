@@ -92,9 +92,14 @@ export function routeOfPath(
   const labels = routes.routes[tag];
   if (!labels || labels.length !== values.length) return undefined;
   const params: Record<string, string> = {};
-  labels.forEach((label, i) => {
-    params[label] = decodeURIComponent(values[i] ?? '');
-  });
+  for (const [i, label] of labels.entries()) {
+    // A malformed escape (`%E0%A4%A`) names no route: the link opens nothing, it does not throw.
+    try {
+      params[label] = decodeURIComponent(values[i] ?? '');
+    } catch {
+      return undefined;
+    }
+  }
   return { tag, params };
 }
 
