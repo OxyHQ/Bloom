@@ -1,0 +1,17 @@
+// `ZStack { }.alignment(…)`: where the stack's children sit over one another (a video's mute button in
+// its bottom-trailing corner, 10 in), as the TypeScript runtime places them.
+
+let INSET = 10.0
+
+public struct Media: View {
+  let url: String
+
+  var body: some View {
+    ZStack {
+      Image(url).contentFit(.cover).frame(width: .full).aspectRatio(1.5)
+      Text("mute").padding(.all, .xs).background(.black.opacity(0.4)).corner(.full).padding(.all, INSET)
+    }
+    .alignment(.bottomTrailing)
+    .corner("15")
+  }
+}
