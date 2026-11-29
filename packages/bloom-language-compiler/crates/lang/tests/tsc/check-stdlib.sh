@@ -35,6 +35,10 @@ declare module '@oxy.so/bloom-language' {
     $subscribe(fields: readonly string[], listener: () => void): () => void;
   }
 }
+// The values a module imports from the entry that exports them (`/core`), as the root's.
+declare module '@oxy.so/bloom-language/core' {
+  export * from '@oxy.so/bloom-language';
+}
 declare module '@oxy.so/bloom-language/video-view' {
   export function videoAttach(model: object, url?: string): void;
   export function videoPlay(model: object): void;
