@@ -18,7 +18,7 @@ private func useTitles(_ rows: [Row]) -> [String] {
   useMemo({ rows.map { r in r.title ?? r.id } }, [rows])
 }
 
-private func useOpenFor(_ id: String) {
+private func useOpenFor(_ id: String) -> { open: Bool, show: () -> Void } {
   @State var openFor: String? = none
   { open: openFor == id, show: { openFor = id } }
 }
