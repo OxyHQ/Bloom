@@ -7226,7 +7226,24 @@ impl<'o> Checker<'o> {
         if let Some(local) = self.lookup(name) {
             self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
-            if self.out.async_lets.contains(&local) {
+            // `await a + b` of `async let`s: the covering `await` reads each (`implicit_awaits`).
+            if self.out.async_lets.contains(&local) && self.covering > 0 {
+                if let Some((throws, _)) = self.pending.remove(&local)
+                    && throws
+                    && !self.trying
+                {
+                    self.report(
+                        Diagnostic::error(
+                            "B0223",
+                            expr.span,
+                            "this `async let` can throw, and it is not awaited with `try`",
+                        )
+                        .label("its call throws")
+                        .help("write `try await`")
+                        .spec("6-expressions-and-control-flow"),
+                    );
+                }
+            } else if self.out.async_lets.contains(&local) {
                 self.report(
                     Diagnostic::error(
                         "B0227",

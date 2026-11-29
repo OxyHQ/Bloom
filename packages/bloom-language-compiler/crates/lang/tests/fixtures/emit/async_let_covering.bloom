@@ -1,0 +1,16 @@
+// `await a + b` of `async let`s: the covering `await` reads each where it is.
+async func one() -> Int { 1 }
+async func two() throws -> Int { 2 }
+
+public async func sum() -> Int {
+  async let a = one()
+  async let b = one()
+  return await a + b
+}
+
+public async func sumTry() throws -> Int {
+  async let a = one()
+  async let b = two()
+  return try await a * 2 + b
+}
+
