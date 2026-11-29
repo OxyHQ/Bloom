@@ -1635,7 +1635,7 @@ fn promise_then(source: &str, start: usize, end: usize) -> Option<(usize, usize,
     if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
         return None;
     }
-    let awaited = source[at..].starts_with("await");
+    let awaited = source[at..].starts_with("await") || source[at..].starts_with("try await");
     // The last statement of a function that returns the promise (`return p.then(…)`) stays a
     // value: a task there would return nothing.
     let tail = source[close..].trim_start().starts_with('}');
@@ -1664,7 +1664,10 @@ fn promise_statement(source: &str, start: usize, end: usize) -> Option<(usize, u
     let at = receiver_start(source, start)?;
     let line_start = source[..at].rfind('\n').map_or(0, |i| i + 1);
     let lead = source[line_start..at].trim();
-    if !(lead.is_empty() || lead.ends_with('{') || lead == "await") || at == start - 1 {
+    // `await p.then(f)`, `try await p.then(f)` (a TS promise awaited where it may reject):
+    // the statement starts at its `await` (or `try`).
+    let awaited = awaited_lead(lead);
+    if !(lead.is_empty() || lead.ends_with('{') || awaited.is_some()) || at == start - 1 {
         return None;
     }
     // `p.then({ v in … })` (a closure in parentheses, a setter handed on): the closure is the block.
@@ -1683,10 +1686,24 @@ fn promise_statement(source: &str, start: usize, end: usize) -> Option<(usize, u
     if !(after.is_empty() || after.starts_with('\n') || after.starts_with('}')) {
         return None;
     }
-    // `await p.then(f)`: the statement starts at its `await`.
     let receiver = source[at..start - 1].trim().to_string();
-    let at = if lead == "await" { source[..at].trim_end().len() - "await".len() } else { at };
+    let at = awaited.map_or(at, |n| source[..at].trim_end().len() - n);
     Some((at, close, receiver, inner))
+}
+
+/// A statement's lead before an awaited receiver, `await` or `try await` (after the line's
+/// start or a `{`): the length of that `await` / `try await`.
+fn awaited_lead(lead: &str) -> Option<usize> {
+    let before = lead.strip_suffix("await")?;
+    if !(before.is_empty() || before.ends_with([' ', '{'])) {
+        return None;
+    }
+    let before = before.trim_end();
+    let (before, n) = match before.strip_suffix("try") {
+        Some(b) if b.is_empty() || b.ends_with([' ', '{']) => (b.trim_end(), lead.len() - b.len()),
+        _ => (before, "await".len()),
+    };
+    (before.is_empty() || before.ends_with('{')).then_some(n)
 }
 
 /// Where the receiver of the member at `start` (just after its `.`) begins: `a.b(…)`, back
@@ -1769,16 +1786,15 @@ fn promise_catch(source: &str, start: usize, end: usize) -> Option<(usize, usize
     }
     let line_start = source[..at].rfind('\n').map_or(0, |i| i + 1);
     let lead = source[line_start..at].trim();
-    // `await p.catch(…)` in async code: awaited where it is, no task of its own.
-    let awaited = lead.ends_with("await") && {
-        let before = lead.trim_end_matches("await").trim_end();
-        before.is_empty() || before.ends_with('{')
-    };
+    // `await p.catch(…)`, `try await p.catch(…)` in async code: awaited where it is, no task
+    // of its own.
+    let awaited_len = awaited_lead(lead);
+    let awaited = awaited_len.is_some();
     if !(lead.is_empty() || lead.ends_with('{') || awaited) || at == start - 1 {
         return None;
     }
     let receiver = source[at..start - 1].trim();
-    let at = if awaited { source[..at].trim_end().len() - "await".len() } else { at };
+    let at = awaited_len.map_or(at, |n| source[..at].trim_end().len() - n);
     let close = block_end(source, end)?;
     let closure = source[end..close].trim();
     let inner = closure.strip_prefix('{')?.strip_suffix('}')?.trim();

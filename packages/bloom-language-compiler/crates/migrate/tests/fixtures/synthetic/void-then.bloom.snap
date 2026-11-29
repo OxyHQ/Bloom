@@ -1,0 +1,25 @@
+// `void p.then((v) => …)` and `void p.catch(() => {})` of a TS promise: the task awaits it with
+// `try await` (a rejection `then` does not handle propagates, unhandled as TS's was), and the
+// repairs still write the value bound by `then` and the `catch` TS had (its own swallow, kept).
+
+import { confirm, save, unsave } from "./api"
+
+public struct RemoveRow: View {
+  let id: String
+  @State private var removed = false
+
+  var body: some View {
+    VStack {
+      Text("Remove")
+      .onPress {
+        task {
+          let ok = try await confirm("Remove?")
+          if ok { removed = true }
+        }
+      }
+      Text("Save").onPress { task { do { try await save(id) } catch {} } }
+      Text("Unsave").onPress { task { try await unsave(id) } }
+      Text(removed ? "Removed" : id)
+    }
+  }
+}
