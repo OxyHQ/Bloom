@@ -2805,6 +2805,14 @@ impl<'a> Emitter<'a> {
         }
         match &value.kind {
             ExprKind::ImplicitMember(m) => format!("{}.{}", token_class(node, param), token_name(&m.name)),
+            // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
+            // branch is the parameter's token.
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let a = self.token_or_expr(node, param, a);
+                let b = self.token_or_expr(node, param, b);
+                format!("(if ({cond}) {a} else {b})")
+            }
             _ => self.expr(value),
         }
     }
