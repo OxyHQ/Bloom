@@ -317,7 +317,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(struct|enum|class|actor|protocol|extension|typealias|type)\\s+([A-Z][A-Za-z0-9_]*)",
+          "match": "\\b(struct|enum|class|actor|protocol|extension|typealias|associatedtype|type)\\s+([A-Z][A-Za-z0-9_]*)",
           "captures": {
             "1": {
               "name": "storage.type.$1.bloom"
@@ -633,7 +633,7 @@
         },
         {
           "name": "storage.type.bloom",
-          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
+          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|associatedtype|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
         },
         {
           "name": "keyword.other.body.bloom",

@@ -87,3 +87,11 @@
 
   <span class="hljs-keyword">public</span> <span class="hljs-keyword">lazy</span> <span class="hljs-keyword">var</span> sum: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> rows.<span class="hljs-title function_ invoke__">reduce</span>(<span class="hljs-number">0</span>, <span class="hljs-operator">+</span>)
 }
+
+<span class="hljs-comment">/// An associated type (Swift&#x27;s): each conformer gives it; `S.Element` of a `S: Stack`.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">protocol</span> <span class="hljs-title class_">Stack</span> {
+  <span class="hljs-keyword">associatedtype</span> <span class="hljs-title class_">Element</span>
+  <span class="hljs-keyword">var</span> elements: [<span class="hljs-type">Element</span>] { <span class="hljs-keyword">get</span> }
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">peek</span><span class="hljs-operator">&lt;</span><span class="hljs-type">S</span>: <span class="hljs-type">Stack</span><span class="hljs-operator">&gt;</span>(_ s: <span class="hljs-type">S</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">S</span>.<span class="hljs-type">Element</span><span class="hljs-operator">?</span> { s.elements.last }

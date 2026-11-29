@@ -1,0 +1,26 @@
+// An associated type is given by each conformer (B0231) and meets its bound (B0232); a protocol
+// with one is a constraint, never `any P` (B0204).
+protocol Keyed {
+  associatedtype Key: Hashable
+  func key() -> Key
+}
+
+struct Point {
+  let x: Int
+}
+
+struct ByPoint: Keyed {
+  func key() -> Point { Point(x: 1) }
+}
+
+struct ByName: Keyed {
+  func key() -> String { "a" }
+}
+
+protocol Tagged {
+  associatedtype Tag
+}
+
+struct Plain: Tagged {}
+
+func boxed(_ c: any Tagged) -> Int { 0 }

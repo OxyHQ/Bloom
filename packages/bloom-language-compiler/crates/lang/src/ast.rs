@@ -201,14 +201,31 @@ pub struct ProtocolDecl {
 /// signature (its body is empty).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Requirement {
-    Property { name: Ident, ty: TypeExpr, settable: bool, is_static: bool, span: Span },
-    Func { decl: Box<FnDecl>, is_static: bool },
+    Property {
+        name: Ident,
+        ty: TypeExpr,
+        settable: bool,
+        is_static: bool,
+        span: Span,
+    },
+    Func {
+        decl: Box<FnDecl>,
+        is_static: bool,
+    },
+    /// `associatedtype Item` (Swift's), `associatedtype Item: Hashable`, `= Int` its default: a
+    /// type each conformer names (`typealias Item = Int`) or its members show.
+    AssociatedType {
+        name: Ident,
+        bound: Option<TypeExpr>,
+        default: Option<TypeExpr>,
+        span: Span,
+    },
 }
 
 impl Requirement {
     pub fn name(&self) -> &Ident {
         match self {
-            Requirement::Property { name, .. } => name,
+            Requirement::Property { name, .. } | Requirement::AssociatedType { name, .. } => name,
             Requirement::Func { decl, .. } => &decl.name,
         }
     }

@@ -126,3 +126,13 @@ public final class Totals {
   public lazy var sum: Int = rows.reduce(0, +)
 //       ^^^^ storage.modifier.bloom
 }
+
+/// An associated type (Swift's): each conformer gives it; `S.Element` of a `S: Stack`.
+public protocol Stack {
+  associatedtype Element
+//^^^^^^^^^^^^^^ storage.type.associatedtype.bloom
+//               ^^^^^^^ entity.name.type.associatedtype.bloom
+  var elements: [Element] { get }
+}
+
+public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }

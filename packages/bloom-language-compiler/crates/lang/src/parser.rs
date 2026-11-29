@@ -1856,6 +1856,15 @@ impl<'s, 'i> Parser<'s, 'i> {
                         let decl = self.fn_signature_decl();
                         requirements.push(Requirement::Func { decl: Box::new(decl), is_static });
                     }
+                    // `associatedtype Item[: P][ = T]` (Swift's).
+                    Tok::Ident(w) if w == "associatedtype" => {
+                        self.bump();
+                        let name = self.type_name("the associated type's name");
+                        let bound = self.eat(P::Colon).then(|| self.type_expr());
+                        let default = self.eat(P::Eq).then(|| self.type_expr());
+                        let span = member_start.to(Span::new(self.prev_end(), self.prev_end()));
+                        requirements.push(Requirement::AssociatedType { name, bound, default, span });
+                    }
                     _ => {
                         let found = describe(self.tok());
                         let span = self.span();

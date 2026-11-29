@@ -87,6 +87,7 @@ var hljsGrammar = (() => {
         "try",
         "type",
         "typealias",
+        "associatedtype",
         "var",
         "view",
         "where",
@@ -168,7 +169,11 @@ var hljsGrammar = (() => {
     const DECLARATIONS = [
       {
         // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `typealias Tab`.
-        match: [/\b(?:struct|enum|class|actor|protocol|extension|typealias|type)/, /\s+/, TYPE_NAME],
+        match: [
+          /\b(?:struct|enum|class|actor|protocol|extension|typealias|associatedtype|type)/,
+          /\s+/,
+          TYPE_NAME
+        ],
         scope: { 1: "keyword", 3: "title.class" }
       },
       {

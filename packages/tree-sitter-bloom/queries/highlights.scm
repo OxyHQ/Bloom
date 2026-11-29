@@ -151,6 +151,7 @@
   "extension"
   "type"
   "typealias"
+  "associatedtype"
   "view"
   "screen"
   "layout"

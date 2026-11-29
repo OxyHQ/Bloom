@@ -65,7 +65,7 @@
     'class-name': {
       // `struct Post`, `class FeedModel`, `actor Counter`, `view Composer`, `import Bloom`.
       pattern:
-        /(\b(?:struct|enum|class|actor|protocol|extension|typealias|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
+        /(\b(?:struct|enum|class|actor|protocol|extension|typealias|associatedtype|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
       lookbehind: true,
     },
     'function-definition': {
@@ -114,7 +114,7 @@
         lookbehind: true,
       },
       /\bextern\s+(?:module|native)\b/,
-      /\b(?:any|as|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|subscript|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
+      /\b(?:any|as|associatedtype|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|subscript|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
     ],
     boolean: /\b(?:true|false)\b/,
     nil: { pattern: /\bnone\b/, alias: 'constant' },

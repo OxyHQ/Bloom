@@ -87,3 +87,11 @@ public final class Totals {
 
   public lazy var sum: Int = rows.reduce(0, +)
 }
+
+/// An associated type (Swift's): each conformer gives it; `S.Element` of a `S: Stack`.
+public protocol Stack {
+  associatedtype Element
+  var elements: [Element] { get }
+}
+
+public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }

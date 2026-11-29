@@ -1481,3 +1481,58 @@ final class Report {
         (navigation_expression
           (identifier)
           (identifier))))))
+
+================================================================================
+An associated type
+================================================================================
+
+protocol Container {
+  associatedtype Item: Hashable = Int
+  var items: [Item] { get }
+}
+
+func head<C: Container>(_ c: C) -> C.Item? {
+  c.items.first
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (protocol_declaration
+    (type_identifier)
+    (protocol_body
+      (associated_type_requirement
+        (type_identifier)
+        (user_type
+          (type_identifier))
+        (user_type
+          (type_identifier)))
+      (protocol_property_requirement
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (accessors))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (user_type
+          (type_identifier))))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (optional_type
+      (user_type
+        (type_identifier)
+        (type_identifier)))
+    (block
+      (navigation_expression
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (identifier)))))

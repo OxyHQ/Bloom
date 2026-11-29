@@ -735,6 +735,16 @@ title: Post$title, badge: Post$badge }`), exported with its type. The built-in p
 checked as such: `Identifiable` needs an `id`, `CaseIterable` an enum whose cases carry nothing
 (and gives `T.allCases`, in order), `Equatable` and `Hashable` a type `==` compares.
 
+**Associated types** (Swift's): `associatedtype Item` (`: Hashable` its bound, `= Int` its
+default) is a type each conformer gives. It gives it with `typealias Item = String`, or its members
+show it (`let items: [Int]` meets `var items: [Item] { get }`), or the default applies; none is
+B0231, and one that misses its bound is B0232. In a generic function `<C: Container>`, `C.Item` is a
+type parameter of its own (TS's `C$Item`), which a call gives as its `C`'s conformance does:
+`func head<C: Container>(_ c: C) -> C.Item?` called with an `IntBag` is an `Int?`. The witness's TS
+type carries it (`Container$Witness<Self, Item>`, `IntBag$$Container: Container$Witness<IntBag,
+number>`). A protocol with an associated type is a constraint and never a type (`any Container`
+is B0204), as in Swift before 5.7.
+
 `Hashable` (Swift's) is what a dictionary's key and a set's element are (B0232 otherwise): `Int`,
 `Double`, `Bool`, `String`, `Date`, a fieldless enum, a struct or enum declared `Hashable` whose
 stored properties and payloads are `Hashable` (synthesized: hashed as its `==` compares, B0231

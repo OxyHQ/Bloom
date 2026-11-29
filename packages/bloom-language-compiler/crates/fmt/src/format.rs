@@ -660,7 +660,7 @@ impl<'a> Formatter<'a> {
         let lines = self.lines(
             &p.requirements,
             |r| match r {
-                Requirement::Property { span, .. } => *span,
+                Requirement::Property { span, .. } | Requirement::AssociatedType { span, .. } => *span,
                 Requirement::Func { decl, .. } => decl.span,
             },
             |this, r| match r {
@@ -672,6 +672,18 @@ impl<'a> Formatter<'a> {
                 ]),
                 Requirement::Func { decl, is_static } => {
                     concat(vec![text(if *is_static { "static " } else { "" }), this.fn_signature(decl)])
+                }
+                Requirement::AssociatedType { name, bound, default, .. } => {
+                    let mut parts = vec![text(format!("associatedtype {}", name.name))];
+                    if let Some(bound) = bound {
+                        parts.push(text(": "));
+                        parts.push(this.ty(bound));
+                    }
+                    if let Some(default) = default {
+                        parts.push(text(" = "));
+                        parts.push(this.ty(default));
+                    }
+                    concat(parts)
                 }
             },
         );

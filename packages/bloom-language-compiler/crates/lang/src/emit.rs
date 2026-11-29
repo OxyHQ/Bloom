@@ -1117,7 +1117,8 @@ impl<'a> Emitter<'a> {
                 }
                 path.to_string()
             }
-            Ty::Param(_, name) => name.to_string(),
+            // `C.Item` (an associated type of `C`): TS's `C$Item`.
+            Ty::Param(_, name) => name.replace('.', "$"),
             Ty::Foreign(_) | Ty::Var(_) | Ty::Unknown => "unknown".into(),
         }
     }
@@ -1398,9 +1399,18 @@ impl<'a> Emitter<'a> {
     /// taking `self` first) and of its existential (`P`, an `any P`).
     fn protocol_decl(&mut self, p: &ProtocolDecl, export: &str) -> Frag {
         let Some(def) = self.def_of(&p.name.name) else { return Frag::default() };
-        let mut out =
-            Frag::at(p.name.span, format!("{export}interface {}$Witness<Self> {{\n", js_name(&p.name.name)));
-        for requirement in self.ck.defs[def].requirements().to_vec() {
+        // Its associated types are the witness's type parameters after `Self`.
+        let assoc: Vec<String> =
+            self.ck.defs[def].requirements().iter().filter(|r| r.assoc).map(|r| r.name.clone()).collect();
+        let params: String = assoc.iter().map(|a| format!(", {a}")).collect();
+        let unknowns: String = assoc.iter().map(|_| ", unknown").collect();
+        let mut out = Frag::at(
+            p.name.span,
+            format!("{export}interface {}$Witness<Self{params}> {{\n", js_name(&p.name.name)),
+        );
+        for requirement in
+            self.ck.defs[def].requirements().iter().filter(|r| !r.assoc).cloned().collect::<Vec<_>>()
+        {
             let (params, ret) = match &requirement.ty {
                 Ty::Fn(f) => {
                     let params: Vec<String> = f
@@ -1424,7 +1434,7 @@ impl<'a> Emitter<'a> {
             out.s(&format!("  {}({params}): {ret};\n", requirement.name));
         }
         out.s(&format!(
-            "}}\n{export}type {} = {{ readonly self: unknown; readonly w: {}$Witness<unknown> }};\n",
+            "}}\n{export}type {} = {{ readonly self: unknown; readonly w: {}$Witness<unknown{unknowns}> }};\n",
             js_name(&p.name.name),
             js_name(&p.name.name)
         ));
@@ -1466,8 +1476,9 @@ impl<'a> Emitter<'a> {
                     }
                 })
                 .collect();
+            let given: String = c.assoc.iter().map(|t| format!(", {}", self.ts_type(t))).collect();
             out.s(&format!(
-                "{export}const {name}: {protocol}$Witness<{ty}> = {{ {} }};\n",
+                "{export}const {name}: {protocol}$Witness<{ty}{given}> = {{ {} }};\n",
                 members.join(", ")
             ));
         }
@@ -1520,7 +1531,21 @@ impl<'a> Emitter<'a> {
                 match bound {
                     Bound::Equatable | Bound::Comparable => format!("{name}: (a: {t}, b: {t}) => boolean"),
                     Bound::Codable => format!("{name}: Codec<{t}>"),
-                    Bound::Protocol(p) => format!("{name}: {p}$Witness<{t}>"),
+                    // With its associated types, `C$Item` (`Container$Witness<C, C$Item>`).
+                    Bound::Protocol(p) => {
+                        let assoc: Vec<String> = self
+                            .ck
+                            .assoc_generics
+                            .get(&span)
+                            .into_iter()
+                            .flatten()
+                            .filter(|n| n.starts_with(&format!("{t}.")))
+                            .map(|n| n.replace('.', "$"))
+                            .collect();
+                        let given =
+                            if assoc.is_empty() { String::new() } else { format!(", {}", assoc.join(", ")) };
+                        format!("{name}: {p}$Witness<{t}{given}>")
+                    }
                 }
             })
             .collect()
@@ -1557,6 +1582,9 @@ impl<'a> Emitter<'a> {
                 }
             })
             .collect();
+        // `C.Item` of a `C: Container`: TS's own type parameter, `C$Item`, which the witness gives.
+        let mut params = params;
+        params.extend(self.ck.assoc_generics.get(&span).into_iter().flatten().map(|n| n.replace('.', "$")));
         format!("<{}>", params.join(", "))
     }
 
@@ -8958,7 +8986,8 @@ impl<'a> Emitter<'a> {
         for c in self.ck.conformances.clone().iter().filter(|c| c.exported) {
             let (ty, protocol) = (self.ck.defs[c.def].name.clone(), self.ck.defs[c.protocol].name.clone());
             let name = crate::extensions::mangle(&ty, &protocol, true);
-            out.push_str(&format!("export declare const {name}: {protocol}$Witness<{ty}>;\n"));
+            let given: String = c.assoc.iter().map(|t| format!(", {}", self.ts_type(t))).collect();
+            out.push_str(&format!("export declare const {name}: {protocol}$Witness<{ty}{given}>;\n"));
         }
         // Only what the declarations name, imported as types.
         let mut header = String::new();

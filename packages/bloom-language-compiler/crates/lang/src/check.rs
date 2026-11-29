@@ -435,6 +435,9 @@ pub struct CheckResult {
     pub empty_inits: HashMap<ExprId, Ty>,
     /// `a + b`, `-a` of a type with an operator's `static func` (`T$$add`, `T$$neg`): it, called.
     pub operator_calls: HashMap<ExprId, Rc<str>>,
+    /// A generic function's implicit type parameters, by its span: each `C.Item` of a `C:
+    /// Container` (an associated type), after its declared ones.
+    pub assoc_generics: HashMap<Span, Vec<String>>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
     /// TS writes in its place (the text may name what only the declaring file imports).
@@ -678,6 +681,8 @@ pub struct Checker<'o> {
     /// them is read with them (`ts::foreign_literal`).
     foreign_imports: Vec<String>,
     foreign_names: HashSet<String>,
+    /// `associatedtype Item: Hashable`: each protocol's associated types' bounds, by protocol.
+    assoc_bounds: HashMap<DefId, Vec<(String, String)>>,
     /// `import * as ns from "…"`: the TS file each namespace names, for its members.
     ts_namespaces: HashMap<String, Rc<ts::TsFile>>,
     /// The view being checked.
@@ -900,6 +905,7 @@ impl<'o> Checker<'o> {
             ts_named: HashMap::default(),
             foreign_imports: Vec::new(),
             foreign_names: HashSet::default(),
+            assoc_bounds: HashMap::default(),
             ts_namespaces: HashMap::default(),
             view: None,
             pending: HashMap::default(),
@@ -1788,6 +1794,22 @@ impl<'o> Checker<'o> {
             && let [inner] = args
         {
             return match self.resolve_type(inner) {
+                // A protocol with an associated type has no one type for it to hold (Swift's
+                // before 5.7): a generic constraint, `<C: Container>`.
+                Ty::Any(def) if self.out.defs[def].requirements().iter().any(|r| r.assoc) => {
+                    let protocol = self.out.defs[def].name.clone();
+                    self.report(
+                        Diagnostic::error(
+                            "B0204",
+                            inner.span,
+                            format!("`{protocol}` has an associated type: it is a constraint, not a type of its own"),
+                        )
+                        .label("each conformer's associated type differs")
+                        .help(format!("make the function generic: `func f<C: {protocol}>(_ x: C)`"))
+                        .spec("48-protocols"),
+                    );
+                    Ty::Unknown
+                }
                 any @ Ty::Any(_) => any,
                 Ty::Unknown => Ty::Unknown,
                 other => {
@@ -2620,6 +2642,9 @@ impl<'o> Checker<'o> {
         let outer_generics = self.generics.clone();
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
+            // `C.Item` of a `C: Container` (an associated type): a type parameter of its own.
+            let implicit = self.assoc_generics(&f.generics, &f.constraints);
+            self.generics.extend(implicit.iter().map(|(param, _, assoc)| format!("{param}.{assoc}")));
         }
         let fixed = self.same_types(f);
         let params = f
@@ -2663,11 +2688,31 @@ impl<'o> Checker<'o> {
             },
             None => Ty::Unit,
         };
-        let bounds = self
+        let mut bounds: Vec<(Ty, Rc<str>)> = self
             .bounds(&f.generics, &f.constraints)
             .into_iter()
             .map(|(index, name, bound)| (Ty::Param(index, name.as_str().into()), bound.name()))
             .collect();
+        // Each `C.Item`, beside its `C`: a call gives it as its `C`'s conformance does
+        // (`bind_assoc`), the pair `(C, C.Item)` named `Container.Item`.
+        let implicit = self.assoc_generics(&f.generics, &f.constraints);
+        for (param, protocol, assoc) in &implicit {
+            let owner = f.generics.iter().position(|g| g.name == *param).unwrap_or(0);
+            let projected = format!("{param}.{assoc}");
+            let index = self.generics.iter().rposition(|g| *g == projected).unwrap_or(0);
+            bounds.push((
+                Ty::tuple(vec![
+                    Ty::Param(owner as u32, param.as_str().into()),
+                    Ty::Param(index as u32, projected.as_str().into()),
+                ]),
+                format!("{protocol}.{assoc}").into(),
+            ));
+        }
+        if !implicit.is_empty() {
+            self.out
+                .assoc_generics
+                .insert(f.span, implicit.iter().map(|(p, _, a)| format!("{p}.{a}")).collect());
+        }
         let shaped = self.shapes(&f.generics, &f.constraints);
         let shapes = shaped
             .iter()
@@ -2684,7 +2729,7 @@ impl<'o> Checker<'o> {
             params,
             ret,
             is_async: f.is_async,
-            generics: f.generics.len() as u32,
+            generics: (f.generics.len() + implicit.len()) as u32,
             ts: false,
             options: false,
             throws: f.throws.is_some(),
@@ -2836,8 +2881,17 @@ impl<'o> Checker<'o> {
         if f.bounds.is_empty() {
             return;
         }
+        // `C.Item` of the call's `C`, given by its conformance; the rest are witnesses.
+        let (assoc, witnesses): (Vec<_>, Vec<_>) =
+            f.bounds.iter().cloned().partition(|(_, p)| p.contains('.'));
+        for (pair, bound) in &assoc {
+            self.bind_assoc(pair, bound);
+        }
+        if witnesses.is_empty() {
+            return;
+        }
         let scope = self.bounds_in_scope.clone();
-        self.pending_witnesses.push((expr.id, f.bounds.clone(), span, scope));
+        self.pending_witnesses.push((expr.id, witnesses, span, scope));
     }
 
     /// A call of a function that throws: written in a `try`.
@@ -2885,6 +2939,9 @@ impl<'o> Checker<'o> {
         let outer_generics = self.generics.clone();
         if !f.generics.is_empty() {
             self.generics = f.generics.iter().map(|g| g.name.clone()).collect();
+            // `C.Item` of a `C: Container` (an associated type): a type parameter of its own.
+            let implicit = self.assoc_generics(&f.generics, &f.constraints);
+            self.generics.extend(implicit.iter().map(|(param, _, assoc)| format!("{param}.{assoc}")));
         }
         let fixed = self.same_types(f);
         let raises = match f.throws.as_ref().map(|t| t.ty.as_ref()) {

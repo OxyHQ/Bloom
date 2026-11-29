@@ -88,6 +88,14 @@ public final class Totals {
   public lazy var sum: Int = rows.reduce(0, +)
 }
 
+/// An associated type (Swift's): each conformer gives it; `S.Element` of a `S: Stack`.
+public protocol Stack {
+  associatedtype Element
+  var elements: [Element] { get }
+}
+
+public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }
+
 ----------------------------------------------------
 [
 	[
@@ -2122,6 +2130,166 @@ public final class Totals {
 		"punctuation",
 		")"
 	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"comment",
+		"/// An associated type (Swift's): each conformer gives it; `S.Element` of a `S: Stack`."
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"protocol"
+	],
+	[
+		"class-name",
+		"Stack"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"associatedtype"
+	],
+	[
+		"class-name",
+		"Element"
+	],
+	[
+		"keyword",
+		"var"
+	],
+	[
+		"argument-label",
+		"elements"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"punctuation",
+		"["
+	],
+	[
+		"class-name-reference",
+		"Element"
+	],
+	[
+		"punctuation",
+		"]"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	[
+		"keyword",
+		"get"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"punctuation",
+		"}"
+	],
+	[
+		"keyword",
+		"public"
+	],
+	[
+		"keyword",
+		"func"
+	],
+	[
+		"function-definition",
+		"peek"
+	],
+	[
+		"operator",
+		"<"
+	],
+	[
+		"class-name-reference",
+		"S"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Stack"
+	],
+	[
+		"operator",
+		">"
+	],
+	[
+		"punctuation",
+		"("
+	],
+	"_ ",
+	[
+		"argument-label",
+		"s"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"S"
+	],
+	[
+		"punctuation",
+		")"
+	],
+	[
+		"operator",
+		"->"
+	],
+	[
+		"class-name-reference",
+		"S"
+	],
+	[
+		"punctuation",
+		"."
+	],
+	[
+		"class-name-reference",
+		"Element"
+	],
+	[
+		"operator",
+		"?"
+	],
+	[
+		"punctuation",
+		"{"
+	],
+	" s",
+	[
+		"punctuation",
+		"."
+	],
+	"elements",
+	[
+		"punctuation",
+		"."
+	],
+	"last ",
 	[
 		"punctuation",
 		"}"
