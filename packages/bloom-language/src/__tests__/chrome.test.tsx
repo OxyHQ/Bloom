@@ -29,7 +29,7 @@ import {
   TreeFolder,
   TreeItem,
   TreeSection,
-} from '../primitives';
+} from '../index';
 import {
   SettingsDateField,
   SettingsSection,

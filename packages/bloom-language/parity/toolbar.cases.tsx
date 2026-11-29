@@ -12,7 +12,7 @@ import { tokens } from '@oxy.so/bloom/styles';
 import { Text } from '@oxy.so/bloom/typography';
 
 import { ENUMS } from '../src/generated/spec-enums.generated';
-import * as L from '../src/primitives';
+import * as L from '../src/index';
 import { toElement } from '../src/render';
 import { defineTokens } from '../src/tokens';
 import { type ParityCase, Themed } from './support/cases';

@@ -117,19 +117,7 @@ import { DropdownMenuHost } from './platform/menu-dropdown';
 import { HeaderHost } from './platform/header-host';
 import { BottomBarHost } from './platform/bottom-bar-host';
 import { ScrollViewHost } from './chrome/scroll-view-host';
-import { SidebarHost } from './chrome/sidebar-host';
-import { RailHost } from './chrome/rail-host';
-import { PageFooterHost } from './chrome/page-footer-host';
-import { CommandHost } from './chrome/command-host';
-import { SettingsHost } from './chrome/settings-host';
-import {
-  AutoHideBarHost,
-  ResizeHandleHost,
-  ScrollAreaHost,
-  ScrollSurfaceHost,
-  StickySectionHost,
-  ToolbarHost,
-} from './chrome/layout-hosts';
+import { ScrollAreaHost, ScrollSurfaceHost } from './chrome/scroll-area-hosts';
 import {
   GEOMETRY_KINDS,
   PLACE_KINDS,
@@ -3012,94 +3000,10 @@ function renderHost(
     case 'panel':
     case 'destination':
       return null as unknown as ReactElement;
-    case 'command':
-      return draw(CommandHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'toolbarView':
-      return draw(
-        ToolbarHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'autoHideBar':
-      return draw(
-        AutoHideBarHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'resizeHandle':
-      return draw(ResizeHandleHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'stickySection':
-      return draw(
-        StickySectionHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'settings':
-      return draw(SettingsHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'sidebar':
-      return draw(SidebarHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'rail':
-      return draw(RailHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'pageFooter':
-      return draw(
-        PageFooterHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
+    // The chrome (a command palette, the settings, a sidebar, a rail, a page footer, the
+    // layout family's toolbar, auto-hide bar, resize handle and sticky section) is drawn by
+    // the host its family's module registers beside its constructors (`chrome/command.ts`…),
+    // as a control is (the default case): it loads only with the nodes that need it.
     // Navigators are drawn by the router's layout(); placed in a view, they draw nothing.
     case 'appLayout':
     case 'navStack':
