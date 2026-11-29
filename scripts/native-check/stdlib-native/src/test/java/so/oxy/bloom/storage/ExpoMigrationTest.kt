@@ -182,6 +182,52 @@ class ExpoMigrationTest {
   }
 
   @Test
+  fun aSecretABloomBuildRemovedStaysRemoved() {
+    // A Bloom build without the import signed in, then out; Expo's older token is still there.
+    SecureStore(context).set("session", "token", "newer")
+    SecureStore(context).set("session", "token", null)
+    context.getSharedPreferences("bloom.secure", Context.MODE_PRIVATE).edit().remove("expo-secure-store-imported").commit()
+    expoSecrets("session", listOf("token"), mapOf("token" to "older"))
+    assertNull(SecureStore(context).get("session", "token"))
+  }
+
+  @Test
+  fun aSecretTheKeystoreCouldNotReadIsReadOnTheNextLaunch() {
+    expoSecrets("session", listOf("token", "other"), mapOf("token" to "secret-1", "other" to "secret-2"))
+    // The keystore fails once, on the first secret it is asked for.
+    FakeAndroidKeyStore.failures = 1
+    val first = SecureStore(context)
+    val read = listOf(first.get("session", "token"), first.get("session", "other"))
+    assertTrue("the first launch could not read everything", read.contains(null))
+    // The next launch reads what the first could not; nothing copied is lost.
+    val next = SecureStore(context)
+    assertEquals("secret-1", next.get("session", "token"))
+    assertEquals("secret-2", next.get("session", "other"))
+    assertEquals(emptySet<String>(), context.getSharedPreferences("SecureStore", Context.MODE_PRIVATE).all.keys)
+  }
+
+  // ---- expo-file-system ----
+
+  @Test
+  fun theFilesExpoFileSystemKeptAreReadUnderTheirNames() {
+    // `fileStorage` percent-encodes the names into a URI; expo-file-system decodes them back.
+    val expo = File(context.filesDir, "bloom/my notes/a b é.txt")
+    expo.parentFile!!.mkdirs()
+    expo.writeText("from expo")
+    File(context.filesDir, "bloom/plain/c.txt").apply { parentFile!!.mkdirs() }.writeText("plain")
+    val files = FileStore(context)
+    assertEquals("from expo", files.get("my notes", "a b é.txt"))
+    assertEquals(listOf("a b é.txt"), files.keys("my notes"))
+    assertEquals("plain", files.get("plain", "c.txt"))
+    files.set("my notes", "a b é.txt", "from bloom")
+    assertEquals("from bloom", FileStore(context).get("my notes", "a b é.txt"))
+    assertFalse(expo.exists())
+    assertEquals(listOf("a b é.txt"), FileStore(context).keys("my notes"))
+    files.set("my notes", "a b é.txt", null)
+    assertNull(FileStore(context).get("my notes", "a b é.txt"))
+  }
+
+  @Test
   fun aSecretBloomAlreadyHoldsIsKept() {
     val before =
       context.getSharedPreferences("bloom.secure", Context.MODE_PRIVATE)
@@ -200,11 +246,19 @@ class ExpoMigrationTest {
 private object FakeAndroidKeyStore {
   val keys = HashMap<String, SecretKey>()
 
+  /** How many reads of an Expo key fail (as a busy keystore's do) before they work again. */
+  var failures = 0
+
   class Spi : KeyStoreSpi() {
     override fun engineGetKey(alias: String, password: CharArray?): Key? = keys[alias]
 
-    override fun engineGetEntry(alias: String, protParam: KeyStore.ProtectionParameter?): KeyStore.Entry? =
-      keys[alias]?.let { KeyStore.SecretKeyEntry(it) }
+    override fun engineGetEntry(alias: String, protParam: KeyStore.ProtectionParameter?): KeyStore.Entry? {
+      if (alias.contains("key_v1") && failures > 0) {
+        failures--
+        throw java.security.ProviderException("keystore busy")
+      }
+      return keys[alias]?.let { KeyStore.SecretKeyEntry(it) }
+    }
 
     override fun engineGetCertificateChain(alias: String): Array<Certificate>? = null
 
@@ -266,6 +320,7 @@ private object FakeAndroidKeyStore {
 
   fun install() {
     keys.clear()
+    failures = 0
     Security.removeProvider("AndroidKeyStore")
     Security.addProvider(P())
   }

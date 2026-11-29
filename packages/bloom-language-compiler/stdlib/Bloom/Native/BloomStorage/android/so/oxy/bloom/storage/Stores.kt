@@ -6,6 +6,7 @@ import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.database.sqlite.SQLiteStatement
 import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
@@ -13,11 +14,13 @@ import java.io.File
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.security.KeyStore
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** A store's strings: `(name, key) -> value`; a `null` value removes the key. */
@@ -148,60 +151,112 @@ internal class SecureStore(private val context: Context) : Store {
    * key as UTF-8 hex), in expo-secure-store's preferences file `SecureStore` as
    * `key_v1-<that>`, each a JSON item (`ct`, `iv`, `tlen`) sealed with AES-GCM under the
    * keystore key `AES/GCM/NoPadding:key_v1:keystoreUnauthenticated`. As there, a secret
-   * counts only while its store's list names it. Each copied entry then leaves Expo's file,
-   * so a secret removed here never comes back; one that cannot be decrypted (its key gone
-   * with a reinstall) stays where it is and is not read again. A secret this store already
-   * holds (written by a Bloom build that ran before this import existed) is kept.
+   * counts only while its store's list names it.
+   *
+   * - **Only into a store Bloom never used.** When a Bloom build that ran before this import
+   *   existed has written here (its keystore key exists), nothing is copied: a secret it
+   *   wrote or removed since is newer than Expo's, and a removed one would come back.
+   * - **Each copied entry leaves Expo's file**, so a secret removed here never comes back.
+   * - **A failure that may pass** (the keystore busy or erroring) leaves what it could not
+   *   read in Expo's file and the import open, so the next launch reads it again. One that
+   *   cannot pass (its key gone with a reinstall, a sealed item that no longer opens) is
+   *   dropped, as expo-secure-store drops it.
    */
   private fun importExpo() {
     if (prefs.contains(IMPORTED)) return
     val expo = context.getSharedPreferences(EXPO_PREFERENCES, Context.MODE_PRIVATE)
     val entries = expo.all
+    val resuming = prefs.contains(IMPORTING)
+    if (!resuming && (prefs.all.isNotEmpty() || keystoreHas(ALIAS))) {
+      prefs.edit().putBoolean(IMPORTED, true).commit()
+      return
+    }
     val copied = ArrayList<String>()
+    var retry = false
     val edit = prefs.edit()
     for ((entry, sealed) in entries) {
       if (!entry.startsWith(EXPO_PREFIX) || sealed !is String) continue
       val hexName = entry.removePrefix(EXPO_PREFIX)
       if ('.' in hexName) continue
       val name = unhex(hexName) ?: continue
-      val list = expoOpen(sealed)?.let(::stringList) ?: continue
-      copied += entry
+      val list =
+        when (val opened = expoOpen(sealed)) {
+          is Opened.Text -> stringList(opened.text) ?: emptyList()
+          Opened.Gone -> emptyList()
+          Opened.Later -> {
+            retry = true
+            continue
+          }
+        }
+      var complete = true
       for (key in list) {
         val secretEntry = "$entry.${hex(key)}"
-        // A secret this store already has is newer than Expo's copy.
-        if (!prefs.contains(slot(name, key))) {
-          val secret = (entries[secretEntry] as? String)?.let(::expoOpen) ?: continue
-          edit.putString(slot(name, key), seal(secret))
+        val stored = entries[secretEntry] as? String ?: continue
+        when (val opened = expoOpen(stored)) {
+          is Opened.Text -> {
+            // A secret copied on an earlier, unfinished pass (and maybe changed since) stays.
+            if (!prefs.contains(slot(name, key))) edit.putString(slot(name, key), seal(opened.text))
+            copied += secretEntry
+          }
+          Opened.Gone -> copied += secretEntry
+          Opened.Later -> complete = false
         }
-        copied += secretEntry
       }
+      // The list stays while one of its secrets is to be read again.
+      if (complete) copied += entry else retry = true
     }
-    if (!edit.putBoolean(IMPORTED, true).commit()) return
+    edit.putBoolean(if (retry) IMPORTING else IMPORTED, true)
+    if (!retry) edit.remove(IMPORTING)
+    if (!edit.commit()) return
     if (copied.isNotEmpty()) expo.edit().apply { copied.forEach(::remove) }.commit()
   }
 
-  /** An expo-secure-store item's plaintext, or `null` when it is not one this device can open. */
-  private fun expoOpen(stored: String): String? =
-    try {
-      val item = JSONObject(stored)
-      if (item.optString("scheme") != "aes" || item.optBoolean("requireAuthentication")) {
-        null
-      } else {
-        val service = item.optString("keystoreAlias").ifEmpty { EXPO_SERVICE }
-        val alias =
-          if (item.optBoolean("usesKeystoreSuffix")) "$TRANSFORMATION:$service:keystoreUnauthenticated"
-          else "$TRANSFORMATION:$service"
-        val keystore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (keystore.getEntry(alias, null) as? KeyStore.SecretKeyEntry)?.let { entry ->
-          val cipher = Cipher.getInstance(TRANSFORMATION)
-          val iv = Base64.decode(item.getString("iv"), Base64.DEFAULT)
-          cipher.init(Cipher.DECRYPT_MODE, entry.secretKey, GCMParameterSpec(item.getInt("tlen"), iv))
-          String(cipher.doFinal(Base64.decode(item.getString("ct"), Base64.DEFAULT)), Charsets.UTF_8)
-        }
+  /** What reading an expo-secure-store item gave. */
+  private sealed interface Opened {
+    class Text(val text: String) : Opened
+
+    /** It can never be read here: no such key, another scheme, or a seal that does not open. */
+    object Gone : Opened
+
+    /** It could not be read now (the keystore failed); it may be later. */
+    object Later : Opened
+  }
+
+  private fun expoOpen(stored: String): Opened {
+    val item =
+      try {
+        JSONObject(stored)
+      } catch (_: JSONException) {
+        return Opened.Gone
       }
+    if (item.optString("scheme") != "aes" || item.optBoolean("requireAuthentication")) return Opened.Gone
+    val service = item.optString("keystoreAlias").ifEmpty { EXPO_SERVICE }
+    val alias =
+      if (item.optBoolean("usesKeystoreSuffix")) "$TRANSFORMATION:$service:keystoreUnauthenticated"
+      else "$TRANSFORMATION:$service"
+    return try {
+      val keystore = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+      val entry = keystore.getEntry(alias, null) as? KeyStore.SecretKeyEntry ?: return Opened.Gone
+      val cipher = Cipher.getInstance(TRANSFORMATION)
+      val iv = Base64.decode(item.getString("iv"), Base64.DEFAULT)
+      cipher.init(Cipher.DECRYPT_MODE, entry.secretKey, GCMParameterSpec(item.getInt("tlen"), iv))
+      Opened.Text(String(cipher.doFinal(Base64.decode(item.getString("ct"), Base64.DEFAULT)), Charsets.UTF_8))
     } catch (error: Exception) {
+      val permanent =
+        error is BadPaddingException ||
+          error is JSONException ||
+          error is IllegalArgumentException ||
+          error is KeyPermanentlyInvalidatedException
       Log.w("BloomStorage", "could not read a secret expo-secure-store kept", error)
-      null
+      if (permanent) Opened.Gone else Opened.Later
+    }
+  }
+
+  private fun keystoreHas(alias: String): Boolean =
+    try {
+      KeyStore.getInstance(KEYSTORE).apply { load(null) }.containsAlias(alias)
+    } catch (_: Exception) {
+      false
     }
 
   private fun keystoreKey(): SecretKey {
@@ -226,6 +281,9 @@ internal class SecureStore(private val context: Context) : Store {
 
     /** Set once Expo's secrets are copied; never a slot, which always has a `/`. */
     const val IMPORTED = "expo-secure-store-imported"
+
+    /** Set while some of Expo's secrets are still to be read again. */
+    const val IMPORTING = "expo-secure-store-importing"
     const val EXPO_PREFERENCES = "SecureStore"
 
     /** expo-secure-store's default `keychainService`. */
@@ -257,19 +315,32 @@ internal class SecureStore(private val context: Context) : Store {
   }
 }
 
-/** `file`: each store a directory of the app's files, each path one file (its name percent-encoded). */
+/**
+ * `file`: each store a directory of the app's files, each path one file (its name percent-encoded).
+ *
+ * A `--with-expo` build kept the same files in the same directory, but under their names as
+ * written (`runtime.ts`'s `fileStorage` percent-encodes them into a URI, which
+ * expo-file-system decodes back), so a name with a space, an accent or a `/` sits elsewhere:
+ * it is read from there until it is next written or deleted.
+ */
 internal class FileStore(context: Context) : Store {
   private val root = File(context.filesDir, "bloom")
 
   private fun dir(name: String) = File(root, encode(name))
 
+  /** Where a `--with-expo` build kept `key` of `name`, when that is inside the stores' directory. */
+  private fun expoFile(name: String, key: String): File? =
+    File(File(root, name), key).takeIf { it.canonicalPath.startsWith(root.canonicalPath + File.separator) }
+
   override fun get(name: String, key: String): String? {
     val file = File(dir(name), encode(key))
-    return if (file.isFile) file.readText() else null
+    if (file.isFile) return file.readText()
+    return expoFile(name, key)?.takeIf { it.isFile }?.readText()
   }
 
   override fun set(name: String, key: String, value: String?) {
     val file = File(dir(name), encode(key))
+    expoFile(name, key)?.takeIf { it.canonicalPath != file.canonicalPath && it.isFile }?.delete()
     if (value == null) {
       file.delete()
       return
@@ -278,9 +349,26 @@ internal class FileStore(context: Context) : Store {
     file.writeText(value)
   }
 
-  override fun keys(name: String): List<String> = dir(name).list()?.map(::decode) ?: emptyList()
+  override fun keys(name: String): List<String> {
+    val out = LinkedHashSet<String>()
+    // An entry is a key's encoding, or (from a `--with-expo` build) the key as written.
+    dir(name).list()?.forEach { entry ->
+      val key = decodeOrNull(entry)
+      out += if (key != null && encode(key) == entry) key else entry
+    }
+    val expo = File(root, name)
+    if (expo.canonicalPath != dir(name).canonicalPath) expo.listFiles()?.filter { it.isFile }?.forEach { out += it.name }
+    return out.toList()
+  }
 }
 
 private fun encode(s: String): String = URLEncoder.encode(s, "UTF-8")
 
 private fun decode(s: String): String = URLDecoder.decode(s, "UTF-8")
+
+private fun decodeOrNull(s: String): String? =
+  try {
+    decode(s)
+  } catch (_: IllegalArgumentException) {
+    null
+  }

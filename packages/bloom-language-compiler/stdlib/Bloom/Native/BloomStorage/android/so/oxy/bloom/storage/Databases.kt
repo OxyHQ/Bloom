@@ -251,10 +251,10 @@ internal class Databases(private val context: Context) {
  * expo-sqlite keeps its databases in `files/SQLite/`, Android's own SQLite in `databases/`,
  * so an app that moves from Expo's modules to Bloom's would open an empty database and its
  * records and `KeyValueStore` would be gone. When only Expo's file exists, it is opened once
- * where it is (closing the last connection checkpoints its write-ahead log into it), then
- * moved across with whatever sidecar files are left, the main file last: each move is one
- * rename, so a move cut short is finished by the next open. When a move fails, the database
- * stays where Expo left it and is opened there.
+ * where it is (closing the last connection checkpoints its write-ahead log into it and
+ * removes the log), then moved across in one rename. A database that still has a log or a
+ * journal with something in it after that, or whose rename fails, is opened where Expo left
+ * it: a database is never separated from its log.
  */
 internal fun databaseFile(context: Context, name: String): File {
   val file = context.getDatabasePath(name)
@@ -262,15 +262,22 @@ internal fun databaseFile(context: Context, name: String): File {
   val expo = File(File(context.filesDir, "SQLite"), name)
   if (!expo.isFile) return file
   try {
-    SQLiteDatabase.openDatabase(expo.path, null, SQLiteDatabase.OPEN_READWRITE).close()
+    SQLiteDatabase.openDatabase(
+      expo.path,
+      null,
+      SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+    ).close()
   } catch (error: RuntimeException) {
     Log.w("BloomStorage", "could not checkpoint ${expo.path} before moving it", error)
   }
+  // What a clean close leaves holds nothing: an empty log or journal, and the shared memory
+  // of a log that is gone.
+  val wal = File(expo.path + "-wal")
+  val journal = File(expo.path + "-journal")
+  for (empty in listOf(wal, journal)) if (empty.isFile && empty.length() == 0L) empty.delete()
+  if (!wal.exists()) File(expo.path + "-shm").delete()
+  if (SIDECARS.any { File(expo.path + it).exists() }) return expo
   file.parentFile?.mkdirs()
-  for (suffix in SIDECARS) {
-    val from = File(expo.path + suffix)
-    if (from.exists() && !from.renameTo(File(file.path + suffix))) return expo
-  }
   return if (expo.renameTo(file)) file else expo
 }
 
