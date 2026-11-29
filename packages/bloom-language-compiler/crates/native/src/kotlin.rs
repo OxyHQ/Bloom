@@ -4260,13 +4260,16 @@ impl<'a> Emitter<'a> {
                 return format!("{n}.{}", upper_first(&field.name));
             }
         }
+        // `summary?.labels.pinned`: Swift's chain stops at the first none, so every member after a
+        // `?.` is read through Kotlin's `?.` too.
+        let dot = if in_optional_chain(base) { "?." } else { "." };
         match field.name.as_str() {
             // `count` is the runtime's: a `Long`, and a string's counts grapheme clusters.
-            "count" if list || string => format!("{b}.count"),
-            "isEmpty" if list || string => format!("{b}.isEmpty()"),
-            "first" if list => format!("{b}.firstOrNull()"),
-            "last" if list => format!("{b}.lastOrNull()"),
-            name => format!("{b}.{}", kw(name)),
+            "count" if list || string => format!("{b}{dot}count"),
+            "isEmpty" if list || string => format!("{b}{dot}isEmpty()"),
+            "first" if list => format!("{b}{dot}firstOrNull()"),
+            "last" if list => format!("{b}{dot}lastOrNull()"),
+            name => format!("{b}{dot}{}", kw(name)),
         }
     }
 
@@ -4530,6 +4533,15 @@ fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>) -> String {
         BinaryOp::WrapSub => format!("{a} - {b}"),
         BinaryOp::WrapMul => format!("{a} * {b}"),
         other => format!("{a} {} {b}", other.text()),
+    }
+}
+
+/// Whether `e` reads through an optional chain (`a?.b`, `a?.b.c`): a member read on it is one too.
+fn in_optional_chain(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::OptField(..) => true,
+        ExprKind::Field(base, _) => in_optional_chain(base),
+        _ => false,
     }
 }
 
