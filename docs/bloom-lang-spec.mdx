@@ -80,9 +80,10 @@ pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, St
 - **Identifiers:** `[a-zA-Z_][a-zA-Z0-9_]*`. Types, views and enum names are `UpperCamel`;
   values, functions, fields and enum cases are `lowerCamel` (a warning otherwise, B0901).
 - **Keywords:** `as async await body case default defer else enum false fn for from if import in
-  let match none pub return screen layout struct task true type var view while`. Attribute words after `@`:
+  let match nil none pub return screen layout struct task true type var view while`. Attribute words after `@`:
   `state list record env`.
-- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none`;
+- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none` (or Swift's spelling, `nil`: the same value, and the formatter keeps
+  the one written);
   strings `"…"` with escapes `\n \t \" \\ \$ \u{1F600}` and interpolation `\(expr)` (2.0; 0.x `${expr}`);
   raw multi-line strings `"""…"""` (interpolation kept, indentation stripped to the closing
   delimiter).
@@ -468,7 +469,7 @@ a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
 
-`Option<T>` is written `T?`: `none`, `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
+`Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
 `b?.label.uppercased()` the `.uppercased()` reads `b`'s label and the whole is `String?`. A
 link whose own type is optional is not read through (`b?.note.trimmed()` with `note: String?`

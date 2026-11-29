@@ -1036,6 +1036,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "nil"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "none"
           },
           "named": true,
@@ -9578,8 +9587,17 @@
       ]
     },
     "none_literal": {
-      "type": "STRING",
-      "value": "none"
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "STRING",
+          "value": "none"
+        },
+        {
+          "type": "STRING",
+          "value": "nil"
+        }
+      ]
     },
     "string_literal": {
       "type": "SEQ",

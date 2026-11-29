@@ -179,3 +179,6 @@ func divide(n: Int) -> Int {
 //  ^^ keyword.operator.assignment.compound.bloom
   return x
 }
+
+let missing: Int? = nil
+//                  ^^^ constant.language.none.bloom

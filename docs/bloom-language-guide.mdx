@@ -89,7 +89,8 @@ public func spread(_ values: [Int]) -> Int {
 
 ### Optionals
 
-A `T?` holds a `T` or nothing, which Bloom writes `none` (Swift's `nil`). `if let` and
+A `T?` holds a `T` or nothing: `nil`, which Bloom also spells `none`, the form its standard
+library uses. `if let` and
 `guard let` unwrap it, `??` gives a default, and `?.` reads through it.
 
 ```bloom

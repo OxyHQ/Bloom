@@ -22,6 +22,8 @@ func firstIndex<T: Equatable & Hashable>(_ xs: [T], of x: T) -> Int? {
   return none
 }
 
+let missing: Int? = nil
+
 ----------------------------------------------------
 [
 	[
@@ -654,5 +656,33 @@ func firstIndex<T: Equatable & Hashable>(_ xs: [T], of x: T) -> Int? {
 	[
 		"punctuation",
 		"}"
+	],
+	[
+		"keyword",
+		"let"
+	],
+	[
+		"argument-label",
+		"missing"
+	],
+	[
+		"punctuation",
+		":"
+	],
+	[
+		"class-name-reference",
+		"Int"
+	],
+	[
+		"operator",
+		"?"
+	],
+	[
+		"operator",
+		"="
+	],
+	[
+		"nil",
+		"nil"
 	]
 ]

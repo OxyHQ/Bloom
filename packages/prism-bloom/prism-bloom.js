@@ -117,7 +117,7 @@
       /\b(?:any|as|associatedtype|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|subscript|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
     ],
     boolean: /\b(?:true|false)\b/,
-    nil: { pattern: /\bnone\b/, alias: 'constant' },
+    nil: { pattern: /\b(?:none|nil)\b/, alias: 'constant' },
     'self-keyword': { pattern: /\b(?:self|Self)\b/, alias: 'keyword' },
     // `$0`, `$1`: a closure's unnamed arguments; `$draft`: a binding.
     'short-argument': { pattern: /\$\d+\b/, alias: 'variable' },
