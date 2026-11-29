@@ -2082,6 +2082,11 @@ impl<'a> Emitter<'a> {
                 if matches!(iter_ty, Ty::Map(_)) {
                     iter = iter.wrap("Object.entries(", ")");
                 }
+                // `for ch in s`: its characters (grapheme clusters, as `s.count` counts them).
+                if matches!(iter_ty, Ty::Str | Ty::Strings(_)) {
+                    self.import_text("characters as $characters");
+                    iter = iter.wrap("$characters(", ")");
+                }
                 // `for case let .item(x) in items`: each element in a name, skipped unless it
                 // matches (its tests set the names it binds first).
                 let (target, mut skip) = if f.case {
@@ -5615,6 +5620,11 @@ impl<'a> Emitter<'a> {
                 self.helpers.insert(helper);
                 let value = call.args.first().map_or(Frag::of("\"\""), |a| self.expr(&a.value));
                 value.wrap(&format!("${helper}("), ")")
+            }
+            // `String(x)`: the value as text, as its interpolation `"\(x)"` writes it.
+            CallRes::Describe => {
+                let value = call.args[0].value.clone();
+                self.string(&[StrPart::Interp(value)])
             }
             CallRes::Convert { int } => {
                 let value = call.args.first().map_or(Frag::of("0"), |a| self.expr(&a.value));

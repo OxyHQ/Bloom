@@ -142,6 +142,20 @@ export function uniqueStrings(xs: readonly string[]): readonly string[] {
   return [...new Set(xs)];
 }
 
+/** Whether `s` is one character of `kind` (Swift's `Character.isLetter`, …): a grapheme cluster
+ * whose first scalar has the property, its marks after it. */
+export function isOne(s: string, kind: string): boolean {
+  const pattern: Record<string, RegExp> = {
+    letter: /^\p{L}\p{M}*$/u,
+    number: /^\p{N}\p{M}*$/u,
+    whitespace: /^\s$/u,
+    uppercase: /^\p{Lu}\p{M}*$/u,
+    lowercase: /^\p{Ll}\p{M}*$/u,
+    punctuation: /^\p{P}$/u,
+  };
+  return pattern[kind]?.test(s) ?? false;
+}
+
 export function arrayOfRange(from: number, to: number, step: number): readonly number[] {
   const out: number[] = [];
   if (step > 0) for (let i = from; i < to; i += step) out.push(i);

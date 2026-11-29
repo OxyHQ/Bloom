@@ -118,6 +118,8 @@ pub enum CallRes {
     },
     /// `Int(x)` / `Double(n)` of a number (Swift's): `Int` truncates toward zero, `Double` is the
     /// number itself.
+    /// `String(x)` (Swift's `String(describing:)` of a value): as `"\(x)"` writes it.
+    Describe,
     Convert {
         int: bool,
     },
@@ -4186,6 +4188,8 @@ impl<'o> Checker<'o> {
         let ty = self.expr(expr, None);
         match self.resolve(&ty) {
             Ty::List(elem) => *elem,
+            // `for ch in s` (Swift's): its characters, each a `Character` (grapheme cluster).
+            Ty::Str | Ty::Strings(_) => Ty::Str,
             Ty::Map(value) => Ty::Tuple(vec![Ty::Str, *value]),
             Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::Tuple(vec![*key, *value]),
             Ty::Set(elem) => *elem,

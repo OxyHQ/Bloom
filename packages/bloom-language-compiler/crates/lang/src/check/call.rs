@@ -214,6 +214,15 @@ impl Checker<'_> {
                     "all" | "race" => return self.all_or_race(expr, call, name == "all"),
                     "Map" | "Set" => return self.collection(expr, call, name == "Map", None, expected),
                     "min" | "max" | "abs" | "round" | "floor" | "ceil" => return self.math(expr, call, name),
+                    // `String(42)`, `String(ch)`: the value as text, as `"\(x)"` writes it.
+                    "String"
+                        if matches!(call.args.as_slice(), [arg] if arg.label.is_none() && !arg.spread)
+                            && call.trailing.is_none() =>
+                    {
+                        self.expr(&call.args[0].value, None);
+                        self.out.calls.insert(expr.id, CallRes::Describe);
+                        return Ty::Str;
+                    }
                     "Int" | "Float" | "Double" => {
                         let int = name == "Int";
                         // `Int(3.7)` / `Double(n)`: a number converted (Swift's), never `none`.
