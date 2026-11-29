@@ -44,6 +44,107 @@ pub fn word_at(text: &str, offset: u32) -> (u32, u32) {
     (start as u32, end as u32)
 }
 
+/// The call `offset` is inside (`f(a, |b)`): the offset of its callee's last name (`f`, `x.f`'s
+/// `f`) and which of its arguments the cursor is at (the commas before it, at the call's depth).
+pub fn open_call(text: &str, offset: usize) -> Option<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut depth = 0i32;
+    let mut commas = 0usize;
+    let mut at = offset.min(bytes.len());
+    while at > 0 {
+        at -= 1;
+        match bytes[at] {
+            b')' | b']' | b'}' => depth += 1,
+            b'(' | b'[' | b'{' if depth > 0 => depth -= 1,
+            b'(' => {
+                // Its callee: the name right before it.
+                let mut end = at;
+                while end > 0 && bytes[end - 1] == b' ' {
+                    end -= 1;
+                }
+                let start =
+                    text[..end].rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(0, |i| i + 1);
+                return (start < end).then_some((start, commas));
+            }
+            b'[' | b'{' => return None,
+            b',' if depth == 0 => commas += 1,
+            _ => {}
+        }
+    }
+    None
+}
+
+/// A function declaration's header (`func f(_ x: Int, label: String) -> Bool`, up to its body)
+/// and its parameters as written.
+pub fn signature_of(source: &str) -> Option<(String, Vec<String>)> {
+    let open = source.find('(')?;
+    let close = matching(source, open)?;
+    let header_end = source[close..].find('{').map_or(source.len(), |i| close + i);
+    let header = source[..header_end].trim();
+    // From its name on: `public static func f(…)` is shown `f(…) -> R`.
+    let name_start = source[..open].rfind(|c: char| !(c.is_alphanumeric() || c == '_')).map_or(0, |i| i + 1);
+    let label = header[name_start.min(header.len())..].to_string();
+    Some((label, split_top(&source[open + 1..close])))
+}
+
+/// A function type's parameter types (`(Int, String) -> Bool`).
+pub fn type_params(ty: &str) -> Vec<String> {
+    let ty = ty.trim_start_matches("async ");
+    let Some(close) = ty.find('(').and_then(|open| matching(ty, open).map(|c| (open, c))) else {
+        return Vec::new();
+    };
+    split_top(&ty[close.0 + 1..close.1])
+}
+
+fn matching(text: &str, open: usize) -> Option<usize> {
+    let mut depth = 0i32;
+    let mut previous = ' ';
+    for (i, c) in text[open..].char_indices() {
+        let arrow = c == '>' && previous == '-';
+        previous = c;
+        match c {
+            '>' if arrow => {}
+            '(' | '[' | '{' | '<' => depth += 1,
+            ')' | ']' | '}' | '>' => {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(open + i);
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// `text` split at its top-level commas, each part trimmed (none for an empty list).
+fn split_top(text: &str) -> Vec<String> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0;
+    let mut previous = ' ';
+    for (i, c) in text.char_indices() {
+        // `->`'s `>` closes nothing.
+        let arrow = c == '>' && previous == '-';
+        previous = c;
+        match c {
+            '>' if arrow => {}
+            '(' | '[' | '{' | '<' => depth += 1,
+            ')' | ']' | '}' | '>' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(text[start..i].trim().to_string());
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    let last = text[start..].trim();
+    if !last.is_empty() {
+        parts.push(last.to_string());
+    }
+    parts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,5 +162,23 @@ mod tests {
         assert_eq!(word_at("let draft = x", 6), (4, 9));
         assert_eq!(word_at("a.b", 1), (0, 1));
         assert_eq!(word_at("a. b", 2), (2, 2));
+    }
+
+    #[test]
+    fn finds_the_call_a_cursor_is_in() {
+        let text = "let x = total(1, f(2), 3)";
+        assert_eq!(open_call(text, 17), Some((8, 1)));
+        assert_eq!(open_call(text, 20), Some((17, 0)));
+        assert_eq!(open_call(text, 24), Some((8, 2)));
+        assert_eq!(open_call("let x = 1", 5), None);
+    }
+
+    #[test]
+    fn reads_a_declarations_header_and_parameters() {
+        let (label, params) =
+            signature_of("public func total(_ a: Int, of b: [Int: String]) -> Int { a }").unwrap();
+        assert_eq!(label, "total(_ a: Int, of b: [Int: String]) -> Int");
+        assert_eq!(params, ["_ a: Int", "of b: [Int: String]"]);
+        assert_eq!(type_params("(Int, (String) -> Bool) -> Int"), ["Int", "(String) -> Bool"]);
     }
 }
