@@ -2,6 +2,8 @@ import { GlyphAttention } from './GlyphAttention';
 import { resolveButtonOverrides } from './shared';
 import { Group } from './Group';
 import { useGroupedButton } from './use-grouped-button';
+import { ButtonGroupContext } from './context';
+import { useFontScale } from '../hooks/use-font-scale';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { useLensOriginReporter } from '../floating/lens/use-lens-menu';
 import { compositeOnto } from '../surface/shared';
@@ -140,6 +142,24 @@ const SIZE_HIT_SLOP = {
   md: { top: 4, bottom: 4, left: 0, right: 0 },
   lg: { top: 0, bottom: 0, left: 0, right: 0 },
 } as const satisfies Record<ButtonResolvedSize, NonNullable<ButtonProps['hitSlop']>>;
+
+/** The least room a label keeps above and below its line box inside a button, together (4 + 4). */
+const LABEL_MIN_ROOM = 8;
+
+/**
+ * A content button's height at a system font scale: its size's height, or its label's scaled line box plus
+ * `LABEL_MIN_ROOM` once that is taller. A fixed height, not a minimum, so a row parent's default
+ * `alignItems: 'stretch'` never stretches a button to its neighbour's height.
+ */
+export function scaledButtonHeight(height: number, lineHeight: number, fontScale: number): number {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  return Math.max(height, Math.ceil(lineHeight * scale) + LABEL_MIN_ROOM);
+}
+
+/** The largest font scale whose line box still fits a fixed-height button's label. */
+export function maxLabelScale(height: number, lineHeight: number): number {
+  return Math.max(1, (height - LABEL_MIN_ROOM) / lineHeight);
+}
 
 /** A link hugs its 16–20px line box, so it needs the most vertical slack. */
 const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 0, right: 0 } as const;
@@ -475,7 +495,11 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     // A floating control (on the lens) is the floating size, whatever its caller says: 44 under a
     // finger, 36 in a window a pointer drives (`floatingControlSize`; its target comes back through
     // `hitSlop`).
-    const sizeProp = useFloatingControl(materialProp) ? floatingControlSize(touch) : requestedSize;
+    const floating = useFloatingControl(materialProp);
+    const sizeProp = floating ? floatingControlSize(touch) : requestedSize;
+    // A member of a floating group is chrome too: its group decides its size.
+    const groupFloating = useContext(ButtonGroupContext)?.floating ?? false;
+    const fontScale = useFontScale();
     const { size, tone } = useBloomAppearance(
       { size: typeof sizeProp === 'number' ? undefined : sizeProp, tone: toneProp },
       { size: 'md', tone: 'accent' },
@@ -490,6 +514,17 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     const isSquare = !grow && (iconOnly || (icon != null && childrenProp == null));
     const isIconVariant = isSquare;
     const isLink = appearance === 'plain' && (href != null || linkTone != null);
+    // Large text: a content button keeps its size's height as a floor and grows with its label's line
+    // box, which the system font scale multiplies, so its label is never clipped (Apple's content grows
+    // with Dynamic Type). Chrome (a floating control, a member of a floating group) and a square
+    // icon button keep their height, and their label stops scaling where it would leave the box.
+    const scalesWithText = !floating && !groupFloating && !isSquare && !isLink;
+    const height = scalesWithText
+      ? scaledButtonHeight(geometry.height, geometry.lineHeight, fontScale)
+      : geometry.height;
+    const labelMaxScale = scalesWithText
+      ? undefined
+      : maxLabelScale(geometry.height, geometry.lineHeight);
     const isInteractionBlocked = !interactive || disabled || loading;
     const iconSize =
       typeof iconSizeProp === 'number' && Number.isFinite(iconSizeProp) && iconSizeProp > 0
@@ -640,7 +675,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
         justifyContent: 'center',
         flexDirection: 'row',
         gap: geometry.gap,
-        height: geometry.height,
+        height,
         paddingHorizontal: paddingHorizontal ?? geometry.paddingHorizontal,
         ...(grow ? { minWidth: geometry.height } : {}),
         borderRadius: BUTTON_RADIUS,
@@ -668,6 +703,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
       };
     }, [
       geometry,
+      height,
       palette,
       paint,
       theme.isDark,
@@ -734,6 +770,7 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
                 <Text
                   variant={textVariant ?? geometry.type}
                   numberOfLines={numberOfLines}
+                  maxFontSizeMultiplier={labelMaxScale}
                   style={[computedTextStyle, classText, textStyle]}
                 >
                   {text}
