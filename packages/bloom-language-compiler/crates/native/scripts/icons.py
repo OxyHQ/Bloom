@@ -17,7 +17,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "verifiedBadgeFill", "moreFill", "repeat2", "sendPlane", "volumeMute", "volumeUp",
          "play", "playFill", "home", "homeFill", "settings", "settingsFill",
          "fediverse", "pencil", "megaphone", "camera", "mediaAttachment",
-         "cornerDownRight", "global", "lock"]
+         "cornerDownRight", "global", "lock",
+         # Profile: the controls, the meta line and the link chips.
+         "mapPin", "flower", "arrowRightS", "lineChart", "notification3",
+         "notification3Fill", "sendPlaneFill", "arrowRightUp", "upload2",
+         "externalLink", "sparkling"]
 
 def component(name):
     name = ALIASES.get(name, name)
