@@ -220,6 +220,8 @@ struct Emitter<'a> {
     /// The value of a record literal's field being emitted: a `T?` check there takes TS's `null`.
     field_value: Option<ExprId>,
     uses_result: bool,
+    /// Writing an alias's own body: a `Foreign` alias's text, never its name.
+    alias_body: bool,
     uses_key_path: bool,
     /// A pattern's bindings: each name is the path it binds (`post`, `$t0.value`), never a copy.
     aliases: HashMap<LocalId, String>,
@@ -321,6 +323,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         conditional: 0,
         field_value: None,
         uses_result: false,
+        alias_body: false,
         uses_key_path: false,
         aliases: HashMap::default(),
         splits: HashMap::default(),
@@ -1045,7 +1048,11 @@ impl<'a> Emitter<'a> {
                         js_name(&d.name)
                     }
                     Origin::Ts { path } => {
-                        if self.ck.type_imports.contains(&d.name) {
+                        if !self.alias_body
+                            && let Some(alias) = self.ck.foreign_aliases.get(path)
+                        {
+                            alias.clone()
+                        } else if self.ck.type_imports.contains(&d.name) {
                             d.name.clone()
                         } else {
                             path.clone()
@@ -1098,6 +1105,10 @@ impl<'a> Emitter<'a> {
                 format!("Binding<{}>", self.ts_type(t))
             }
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
+            // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
+            Ty::Foreign(path) if !self.alias_body && self.ck.foreign_aliases.contains_key(&**path) => {
+                self.ck.foreign_aliases[&**path].clone()
+            }
             Ty::Foreign(path) if !path.is_empty() && !path.contains("Navigation") => {
                 for name in ["ComponentRef", "ComponentProps"] {
                     if path.contains(&format!("{name}<")) {
@@ -1245,7 +1256,10 @@ impl<'a> Emitter<'a> {
             ItemKind::Alias(a) => {
                 let generics = self.generics(&a.generics);
                 let ty = self.ck.type_exprs.get(&a.ty.span).cloned().unwrap_or(Ty::Unknown);
+                // Its own text, never its name (`foreign_aliases`).
+                self.alias_body = true;
                 let text = self.ts_type(&ty);
+                self.alias_body = false;
                 Frag::at(item.span, format!("{export}type {}{generics} = {text};\n", js_name(&a.name.name)))
             }
             // Lowered before checking (`crate::extensions::lower`, `crate::externs::lower`).

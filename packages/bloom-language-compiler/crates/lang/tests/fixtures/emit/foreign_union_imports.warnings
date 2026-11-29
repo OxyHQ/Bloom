@@ -1,0 +1,8 @@
+warning[B0302]: this arm is never reached
+  --> emit/foreign_union_imports.bloom:11:3
+   |
+11 |   default: return 0
+   |   ^^^^^^^ the arms above match every value it matches
+   |
+help: remove it, or move it above the arm that covers it
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

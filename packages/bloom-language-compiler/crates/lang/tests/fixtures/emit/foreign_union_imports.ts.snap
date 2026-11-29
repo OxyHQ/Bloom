@@ -1,0 +1,15 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { type HydratedPost } from "@/post-menu";
+
+export type MenuRows = ({ kind: 'lane'; post: HydratedPost } | { kind: 'sources'; sources: string[] });
+
+export function rowWeight(rows: MenuRows): number {
+if (rows.kind === "sources") {
+return rows.sources.map((x, i) => [i, x] as const).length;
+} else if (rows.kind === "lane") {
+return $characterCount(rows.post.id) + $characterCount(rows.post.text);
+} else {
+return 0;
+}
+}
+
