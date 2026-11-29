@@ -6,7 +6,8 @@ public struct Dim: View {
       Text("half").opacity(0.5)
       Text("forty").opacity(0.4)
       Text("eighth").opacity(0.125)
-      Text("no rung").opacity(0.55)
+      Text("fifty-five").opacity(0.55)
+      Text("no rung").opacity(0.65)
     }
   }
 }
