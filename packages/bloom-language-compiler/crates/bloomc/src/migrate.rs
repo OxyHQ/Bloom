@@ -1033,7 +1033,9 @@ fn required_defaults_by_name(
         let quote = head.chars().next().filter(|c| *c == '"' || *c == '\'');
         let parsed = quote.and_then(|q| {
             let spec = head[1..].split(q).next()?;
-            let tail = head[1 + spec.len() + 1..].trim_start().strip_prefix(')')?;
+            let after_spec = head[1 + spec.len() + 1..].trim_start();
+            // `require("./X",)`, as the formatter breaks a long call: the trailing comma.
+            let tail = after_spec.strip_prefix(',').unwrap_or(after_spec).trim_start().strip_prefix(')')?;
             let tail_start = after.len() - tail.len();
             tail.trim_start()
                 .strip_prefix(".default")
