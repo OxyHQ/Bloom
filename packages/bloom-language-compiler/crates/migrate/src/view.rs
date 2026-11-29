@@ -1579,6 +1579,40 @@ impl Tr<'_> {
                 let lines: Vec<String> = lines.iter().map(|l| l.replace("{list}", &list)).collect();
                 return format!("let {list} = {value}\n{}", lines.join("\n"));
             }
+            // `const [hours, minutes] = time.split(':').map(Number)`: a list (not a TS tuple), so its
+            // elements are read one by one, each as JS reads one past the end (main's ruling):
+            // `let parts = …`, `let hours = parts.first`, `let minutes = parts.count > 1 ? parts[1] : none`.
+            BindingPattern::ArrayPattern(p)
+                if immutable
+                    && p.rest.is_none()
+                    && is_list_call(init)
+                    && p.elements
+                        .iter()
+                        .all(|e| matches!(e, None | Some(BindingPattern::BindingIdentifier(_))))
+                    && p.elements.iter().any(|e| e.is_some()) =>
+            {
+                let value = self.expr(init);
+                let mut names = Vec::new();
+                let mut lines = Vec::new();
+                for (i, element) in p.elements.iter().enumerate() {
+                    let Some(BindingPattern::BindingIdentifier(id)) = element else { continue };
+                    let name = self.bind(&id.name, id.span);
+                    names.push(name.clone());
+                    let read = if i == 0 {
+                        "{list}.first".to_string()
+                    } else {
+                        format!("{{list}}.count > {i} ? {{list}}[{i}] : none")
+                    };
+                    lines.push(format!("let {name} = {read}"));
+                }
+                let list = format!(
+                    "{}{}",
+                    names.first().cloned().unwrap_or_default(),
+                    names.iter().skip(1).map(|n| n[..1].to_uppercase() + &n[1..]).collect::<String>()
+                ) + "Parts";
+                let lines: Vec<String> = lines.iter().map(|l| l.replace("{list}", &list)).collect();
+                return format!("let {list} = {value}\n{}", lines.join("\n"));
+            }
             BindingPattern::ArrayPattern(p) if immutable => {
                 // `const [a, b] = f()`: a tuple pattern (a TS tuple is a Bloom tuple).
                 if p.rest.is_some() {
@@ -3665,6 +3699,52 @@ fn local_interface<'b, 'a>(
             _ => None,
         }
     })
+}
+
+/// A call whose value is a JS array whatever its receiver is (`s.split(':')`, `xs.map(f)`): never
+/// a TS tuple.
+fn is_list_call(e: &Expression) -> bool {
+    let Expression::CallExpression(call) = e.without_parentheses() else { return false };
+    let Expression::StaticMemberExpression(m) = &call.callee else { return false };
+    matches!(m.property.name.as_str(), "split" | "map" | "filter" | "slice" | "flatMap" | "concat")
+}
+
+/// A view function's `{ kind, ...visual }: P`, with `interface P extends B` (B an object type
+/// here) and the rest exactly B's fields: the rest's name, the fields taken by name, and B's.
+/// The props pass makes the same decision (`view:rest-props`); this one runs before any call.
+pub fn rest_base_props(module: &[Statement], f: &Expression) -> Option<(String, Vec<String>, Vec<String>)> {
+    let params = match f.without_parentheses() {
+        Expression::FunctionExpression(f) => &f.params,
+        Expression::ArrowFunctionExpression(a) => &a.params,
+        _ => return None,
+    };
+    let [param] = params.items.as_slice() else { return None };
+    let BindingPattern::ObjectPattern(pattern) = &param.pattern else { return None };
+    let rest = pattern.rest.as_ref()?;
+    let BindingPattern::BindingIdentifier(id) = &rest.argument else { return None };
+    let TSType::TSTypeReference(r) = &param.type_annotation.as_ref()?.type_annotation else { return None };
+    let TSTypeName::IdentifierReference(props_ty) = &r.type_name else { return None };
+    let base = local_base(module, &props_ty.name)?;
+    let keys = |members: Vec<&TSSignature>| -> Option<Vec<String>> {
+        members
+            .into_iter()
+            .map(|m| match m {
+                TSSignature::TSPropertySignature(p) => key_name(&p.key),
+                _ => None,
+            })
+            .collect()
+    };
+    let base_keys = keys(local_object(module, &base)?)?;
+    let own = keys(local_object(module, &props_ty.name)?)?;
+    let taken: Vec<String> = pattern.properties.iter().filter_map(|p| key_name(&p.key)).collect();
+    if taken.len() != pattern.properties.len() || taken.iter().any(|k| base_keys.contains(k)) {
+        return None;
+    }
+    let mut rest_keys: Vec<&String> = own.iter().filter(|k| !taken.contains(k)).collect();
+    let mut sorted: Vec<&String> = base_keys.iter().collect();
+    rest_keys.sort();
+    sorted.sort();
+    (rest_keys == sorted).then(|| (id.name.to_string(), taken, base_keys))
 }
 
 /// `B` of a local `interface P extends B`, B an object type here.

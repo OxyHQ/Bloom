@@ -15,7 +15,7 @@
 //! | `xs.filter((v): v is string => typeof v === 'string')` of a JSON array | `xs.compactMap { $0.string }` |
 
 use oxc_ast::ast::*;
-use oxc_span::GetSpan;
+use oxc_span::{GetSpan, Span};
 use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
 
 /// Whether `text` is a name, a member chain or a subscript of one (`x["k"]?.a`), so a read binds
@@ -35,6 +35,11 @@ pub const VALUE: &str = "Foreign<\"unknown\">";
 const OPTIONAL: &str = "Foreign<\"unknown\">?";
 const OBJECT: &str = "[String: Foreign<\"unknown\">]";
 const ARRAY: &str = "[Foreign<\"unknown\">]";
+
+/// Whether `ty` is one of the codemod's JSON types (`JSONValue`, its optional, object or array).
+pub fn is_json_type(ty: &str) -> bool {
+    matches!(ty, VALUE | OPTIONAL | OBJECT | ARRAY)
+}
 
 /// What a JSON expression is.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -197,6 +202,9 @@ fn exits(statement: &Statement) -> bool {
 impl Tr<'_> {
     /// What `e` is, where it is a JSON value the codemod typed.
     pub fn json_kind(&self, e: &Expression) -> Option<Json> {
+        if self.narrowed_member(e).is_some() {
+            return None;
+        }
         match e.without_parentheses() {
             Expression::Identifier(_) => match self.declared_type(e)?.as_str() {
                 VALUE => Some(Json::Value),
@@ -222,6 +230,15 @@ impl Tr<'_> {
             }
             _ => None,
         }
+    }
+
+    /// The name a kind test bound `e`, a JSON member, to (`l.title` in `if let title = l["title"]?.string { … }`).
+    pub fn narrowed_member(&self, e: &Expression) -> Option<&String> {
+        if self.scope.narrowed_members.is_empty() {
+            return None;
+        }
+        let Expression::StaticMemberExpression(m) = e.without_parentheses() else { return None };
+        self.scope.narrowed_members.get(self.src.get(m.span.start as usize..m.span.end as usize)?)
     }
 
     /// `object.property` read off a JSON value: the value read and what it is (a cast of a
@@ -346,6 +363,36 @@ impl Tr<'_> {
         Some((name, kind))
     }
 
+    /// A JSON member a ternary narrows (`typeof l.title === "string" && l.title ? l.title : d`):
+    /// the name its read is bound to (the property's, when the ternary uses no such name
+    /// itself), what it is, and its TS text, by which its reads in the branch are that name.
+    fn json_member_name(&self, x: &Expression, ternary: Span) -> Option<(String, Json, String)> {
+        let Expression::StaticMemberExpression(m) = x.without_parentheses() else { return None };
+        let kind = self.json_kind(x).filter(|k| k.is_value())?;
+        let name = m.property.name.as_str();
+        if !name.chars().next().is_some_and(|c| c.is_ascii_lowercase())
+            || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            || bloom_lang::KEYWORDS.contains(&name)
+            || self.scope.decl.contains_key(name)
+            || self.scope.renames.contains_key(name)
+        {
+            return None;
+        }
+        // The ternary itself names no `title` of its own (only `.title` members).
+        let text = self.src.get(ternary.start as usize..ternary.end as usize)?;
+        let bare = text.match_indices(name).any(|(i, _)| {
+            let before = text[..i].chars().next_back();
+            let after = text[i + name.len()..].chars().next();
+            !matches!(before, Some(c) if c == '.' || c.is_alphanumeric() || c == '_' || c == '$')
+                && !matches!(after, Some(c) if c.is_alphanumeric() || c == '_' || c == '$')
+        });
+        if bare {
+            return None;
+        }
+        let key = self.src.get(m.span.start as usize..m.span.end as usize)?.to_string();
+        Some((name.to_string(), kind, key))
+    }
+
     /// A ternary on a JSON value's kind: `typeof x === "number" ? x : d` is `x.number ?? d`, and
     /// `Array.isArray(x) ? a : b` is `if let x = x.array { a } else { b }`.
     pub fn json_ternary(&mut self, c: &ConditionalExpression) -> Option<String> {
@@ -370,7 +417,13 @@ impl Tr<'_> {
         } else {
             (is_array_test(&c.test)?, None, "array")
         };
-        let (name, kind) = self.json_name(narrow)?;
+        let (name, kind, member) = match self.json_name(narrow) {
+            Some((name, kind)) => (name, kind, None),
+            None => {
+                let (name, kind, key) = self.json_member_name(narrow, c.span)?;
+                (name, kind, Some(key))
+            }
+        };
         let ty = match read {
             "string" => "String",
             "number" => "Float",
@@ -378,9 +431,16 @@ impl Tr<'_> {
             _ => ARRAY,
         };
         // `typeof x === "number" ? x : d`: `x.number ?? d`.
-        if rest.is_none()
-            && matches!(c.consequent.without_parentheses(), Expression::Identifier(y) if self.scope.renames.get(y.name.as_str()).map_or(y.name.as_str(), |r| r.as_str()) == name)
-        {
+        let consequent_is_narrowed = match (&member, c.consequent.without_parentheses()) {
+            (None, Expression::Identifier(y)) => {
+                self.scope.renames.get(y.name.as_str()).map_or(y.name.as_str(), |r| r.as_str()) == name
+            }
+            (Some(key), e @ Expression::StaticMemberExpression(_)) => {
+                self.src.get(e.span().start as usize..e.span().end as usize) == Some(key.as_str())
+            }
+            _ => false,
+        };
+        if rest.is_none() && consequent_is_narrowed {
             let read = self.json_as(narrow, kind, read);
             if crate::expr::is_nothing(&c.alternate) {
                 return Some(read);
@@ -393,6 +453,7 @@ impl Tr<'_> {
         }
         let value = self.json_as(narrow, kind, read);
         let otherwise = self.expr(&c.alternate);
+        let before = member.as_ref().map(|key| self.scope.narrowed_members.insert(key.clone(), name.clone()));
         let then = self.json_scoped(&name, ty, |tr| match rest {
             Some(rest) => {
                 let test = tr.test(rest, false);
@@ -401,6 +462,12 @@ impl Tr<'_> {
             }
             None => tr.expr(&c.consequent),
         });
+        if let (Some(key), Some(before)) = (&member, before) {
+            match before {
+                Some(b) => self.scope.narrowed_members.insert(key.clone(), b),
+                None => self.scope.narrowed_members.remove(key),
+            };
+        }
         Some(format!("if let {name} = {value} {{ {then} }} else {{ {otherwise} }}"))
     }
 
