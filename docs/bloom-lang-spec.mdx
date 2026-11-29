@@ -139,7 +139,7 @@ block         = "{" { stmt ( NL | ";" ) } "}" ;
 stmt          = let_stmt | var_stmt | assign | "return" [ expr ] | "defer" block | while | for | expr ;
 let_stmt      = "let" pattern [ ":" type ] "=" expr ;
 var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
-assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
+assign        = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) expr ;
 place         = IDENT { "." IDENT } ;
 while         = "while" conds block ;             (* `while let x = next()` *)
 repeat        = "repeat" block "while" expr ;     (* Swift's: the body first, at least once *)
@@ -337,7 +337,8 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
   (phase 1; phase 0 rejects it with B0210). `x == none` / `x != none` tests presence on any
   optional, a function's too. `T == T?` compares as optionals (`a == b` with `b: Int?`), as
   Swift does.
-- Integer division `/` on `Int` truncates toward zero; `%` follows the dividend's sign.
+- Integer division `/` on `Int` truncates toward zero, and so does `n /= k`; `%` (and `%=`)
+  follows the dividend's sign.
 - `Int` is a 64-bit signed integer, as Swift's is on every platform Bloom targets: the native
   backends (ADR 0003) compile it to Kotlin's `Long` and Swift's `Int`. The JS backend keeps it a
   JS `number` (zero-cost, and what TS reads), which is exact within ±(2^53 − 1)
@@ -826,7 +827,7 @@ and `a + b` of a `Vec2` calls it; so do `-` (`sub`), `*` (`mul`), `/` (`div`), `
 `static prefix func - (a: Vec2) -> Vec2` (`neg`, `-a`). Its operands take its parameters' types
 (`a * 2.0` of `static func * (a: Vec2, k: Double)`), and an operator a type lacks is B0201. `p += q`
 calls `static func += (a: inout Vec2, b: Vec2)` (`p = Vec2$$addAssign(p, q)`: the `inout` gives `p`
-back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=` and `*=` alike. A file that
+back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=`, `*=`, `/=` and `%=` alike. A file that
 names the type imports its operators' functions (and its `<`) with it. Not yet: an operator through
 a generic constraint (`T: AdditiveArithmetic`), and a custom operator's declaration (`infix
 operator`).

@@ -40,6 +40,8 @@ pub fn operator_name(op: &str, prefix: bool) -> Option<&'static str> {
         ("+=", false) => "addAssign",
         ("-=", false) => "subAssign",
         ("*=", false) => "mulAssign",
+        ("/=", false) => "divAssign",
+        ("%=", false) => "remAssign",
         _ => return None,
     })
 }

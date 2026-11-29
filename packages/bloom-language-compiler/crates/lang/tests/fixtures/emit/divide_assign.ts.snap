@@ -1,0 +1,23 @@
+
+export function halvings(start: number): number {
+let n = start;
+let steps = 0;
+while (n > 1) {
+n = Math.trunc(n / (2));
+steps = steps + (1);
+}
+return steps;
+}
+
+export function scaled(x: number): number {
+let value = x;
+value = value / (4);
+return value;
+}
+
+export function wrapped(n: number): number {
+let hour = n;
+hour = hour % (24);
+return hour;
+}
+

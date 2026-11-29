@@ -197,6 +197,8 @@ pub enum P {
     PlusEq,
     MinusEq,
     StarEq,
+    SlashEq,
+    PercentEq,
     At,
     Dollar,
     Pipe,
@@ -257,6 +259,8 @@ impl P {
             P::PlusEq => "+=",
             P::MinusEq => "-=",
             P::StarEq => "*=",
+            P::SlashEq => "/=",
+            P::PercentEq => "%=",
             P::At => "@",
             P::Dollar => "$",
             P::Amp => "&",
@@ -307,6 +311,8 @@ impl P {
                 | P::PlusEq
                 | P::MinusEq
                 | P::StarEq
+                | P::SlashEq
+                | P::PercentEq
         )
     }
 
@@ -552,6 +558,8 @@ impl Lexer<'_> {
             (b'+', _) => (P::Plus, 1),
             (b'-', _) => (P::Minus, 1),
             (b'*', _) => (P::Star, 1),
+            (b'/', b'=') => (P::SlashEq, 2),
+            (b'%', b'=') => (P::PercentEq, 2),
             (b'/', _) => (P::Slash, 1),
             (b'%', _) => (P::Percent, 1),
             (b'!', _) => (P::Bang, 1),

@@ -2068,6 +2068,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                 | P::PlusEq
                 | P::MinusEq
                 | P::StarEq
+                | P::SlashEq
+                | P::PercentEq
                 | P::Bang),
             ) => {
                 let name = op.text().to_string();
@@ -2991,6 +2993,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     (Tok::P(P::PlusEq), _) => (Some(AssignOp::Add), 1),
                     (Tok::P(P::MinusEq), _) => (Some(AssignOp::Sub), 1),
                     (Tok::P(P::StarEq), _) => (Some(AssignOp::Mul), 1),
+                    (Tok::P(P::SlashEq), _) => (Some(AssignOp::Div), 1),
+                    (Tok::P(P::PercentEq), _) => (Some(AssignOp::Rem), 1),
                     (Tok::P(P::AmpEq), _) => (Some(AssignOp::BitAnd), 1),
                     (Tok::P(P::PipeEq), _) => (Some(AssignOp::BitOr), 1),
                     (Tok::P(P::CaretEq), _) => (Some(AssignOp::BitXor), 1),
@@ -3043,6 +3047,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     | P::PlusEq
                     | P::MinusEq
                     | P::StarEq
+                    | P::SlashEq
+                    | P::PercentEq
                     | P::AmpEq
                     | P::PipeEq
                     | P::CaretEq

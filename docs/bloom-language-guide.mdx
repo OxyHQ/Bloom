@@ -207,7 +207,7 @@ public func halvings(_ start: Int) -> Int {
   var n = start
   var steps = 0
   repeat {
-    n = n / 2
+    n /= 2
     steps += 1
   } while n > 1
   return steps

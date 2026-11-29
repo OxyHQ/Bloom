@@ -2383,6 +2383,8 @@ impl<'a> Emitter<'a> {
             AssignOp::Add => Some("+"),
             AssignOp::Sub => Some("-"),
             AssignOp::Mul => Some("*"),
+            AssignOp::Div => Some("/"),
+            AssignOp::Rem => Some("%"),
             AssignOp::BitAnd => Some("&"),
             AssignOp::BitOr => Some("|"),
             AssignOp::BitXor => Some("^"),
@@ -2459,6 +2461,7 @@ impl<'a> Emitter<'a> {
         if int_check {
             self.helpers.insert("int");
         }
+        let int_division = a.op == AssignOp::Div && matches!(self.ck.types.get(&a.value.id), Some(Ty::Int));
         // `p += q` of a type with an operator's function: `p = T$$addAssign(p, q)` / `T$$add(p, q)`.
         let user_op = self.ck.assign_operators.get(&a.span).map(|f| js_name(f));
         let combine = |current: Frag, value: Frag| -> Frag {
@@ -2481,7 +2484,14 @@ impl<'a> Emitter<'a> {
                 Some(op) => {
                     let mut out = current;
                     out.s(&format!(" {op} ")).f(value.wrap("(", ")"));
-                    if int_check { out.wrap("$int(", ")") } else { out }
+                    // `n /= k` of an `Int` truncates toward zero, as `n / k` does (spec 4.3).
+                    if int_division {
+                        out.wrap("Math.trunc(", ")")
+                    } else if int_check {
+                        out.wrap("$int(", ")")
+                    } else {
+                        out
+                    }
                 }
                 None => value,
             }

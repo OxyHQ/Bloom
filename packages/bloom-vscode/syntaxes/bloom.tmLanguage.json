@@ -519,7 +519,7 @@
           "match": "<<=|>>=|&=|\\|=|\\^=|<<|>>|&\\+|&-|&\\*|\\^|~"
         },
         { "name": "keyword.operator.comparison.bloom", "match": "==|!=|<=|>=|<|>" },
-        { "name": "keyword.operator.assignment.compound.bloom", "match": "\\+=|-=|\\*=" },
+        { "name": "keyword.operator.assignment.compound.bloom", "match": "\\+=|-=|\\*=|/=|%=" },
         { "name": "keyword.operator.assignment.bloom", "match": "=" },
         { "name": "keyword.operator.arithmetic.bloom", "match": "[+\\-*/%]" },
         {
