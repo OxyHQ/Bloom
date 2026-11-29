@@ -1,0 +1,22 @@
+// `.corner(radius, side)`: one side's corners, or one corner, rounded. A border along one edge of
+// such a box stops short of the rounded corner and its side's line draws the arc, so a thread's
+// elbow (a left and a bottom border, its bottom-leading corner rounded) is one curve, as React
+// Native's `borderBottomLeftRadius` draws it.
+
+let ELBOW_WIDTH = 11.0
+
+public struct Elbow: View {
+  let height: Double
+
+  var body: some View {
+    VStack(spacing: .none) {
+      VStack(spacing: .none) {}
+      .frame(width: ELBOW_WIDTH, height: height)
+      .border(.border, .thick, .left)
+      .border(.border, .thick, .bottom)
+      .corner(.sm, .bottomLeading)
+      Text("top").padding(.all, .sm).background(.surface).corner(.md, .top)
+      Text("all").padding(.all, .sm).border(.border).corner(.lg)
+    }
+  }
+}
