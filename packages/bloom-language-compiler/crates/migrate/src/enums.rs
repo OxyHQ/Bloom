@@ -79,7 +79,7 @@ pub fn string_unions(source: &str, filename: &str, options: &bloom_lang::Options
     }
     let mut text = bloom_fmt::format(&out, filename).ok()?;
     for _ in 0..6 {
-        let compiled = bloom_lang::compile(&text, filename, options);
+        let compiled = crate::spelling::compile(&text, filename, options);
         if compiled.diagnostics.is_empty() {
             return Some(text);
         }

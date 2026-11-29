@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 /// `source` with its string tokens typed, or `None` when it has none.
 pub fn typed(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
-    let checked = bloom_lang::check(source, filename, options);
+    let checked = crate::spelling::check(source, filename, options);
     let mut edits: BTreeMap<usize, (usize, String)> = BTreeMap::new();
     for (span, ty) in &checked.types {
         let (start, end) = (span.start as usize, span.end as usize);

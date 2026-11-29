@@ -1759,7 +1759,7 @@ pub fn foreign_js_names(source: &str, filename: &str, options: &bloom_lang::Opti
         ("lowercased", "toLowerCase"),
         ("uppercased", "toUpperCase"),
     ];
-    let checked = bloom_lang::check(source, filename, options);
+    let checked = crate::spelling::check(source, filename, options);
     let mut ends: std::collections::HashMap<usize, &str> = std::collections::HashMap::new();
     for (span, ty) in &checked.types {
         let end = span.end as usize;
@@ -1801,7 +1801,7 @@ pub fn foreign_js_names(source: &str, filename: &str, options: &bloom_lang::Opti
 /// its `utf16` view, which keeps JS's exact semantics and costs nothing (the lead's decision).
 pub fn utf16_units(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
     const MEMBERS: &[&str] = &["count", "slice(", "suffix(", "paddingStart(", "paddingEnd("];
-    let checked = bloom_lang::check(source, filename, options);
+    let checked = crate::spelling::check(source, filename, options);
     let mut ends: HashMap<usize, &str> = HashMap::new();
     for (span, ty) in &checked.types {
         ends.entry(span.end as usize).or_insert(ty.as_str());
@@ -1840,7 +1840,7 @@ pub fn utf16_units(source: &str, filename: &str, options: &bloom_lang::Options) 
 /// only where the file sees the standard library and still checks.
 pub fn swift_string_names(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
     const NAMES: &[(&str, &str)] = &[("startsWith(", "hasPrefix("), ("endsWith(", "hasSuffix(")];
-    let checked = bloom_lang::check(source, filename, options);
+    let checked = crate::spelling::check(source, filename, options);
     let mut ends: HashMap<usize, &str> = HashMap::new();
     for (span, ty) in &checked.types {
         ends.entry(span.end as usize).or_insert(ty.as_str());
@@ -1873,7 +1873,7 @@ pub fn double_negations(source: &str, filename: &str, options: &bloom_lang::Opti
     if at.is_empty() {
         return None;
     }
-    let checked = bloom_lang::check(source, filename, options);
+    let checked = crate::spelling::check(source, filename, options);
     // The widest expression starting at each offset.
     let mut starts: HashMap<usize, (usize, &str)> = HashMap::new();
     for (span, ty) in &checked.types {

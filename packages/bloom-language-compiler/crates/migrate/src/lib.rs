@@ -30,6 +30,7 @@ mod module;
 mod props;
 pub mod report;
 pub use importers::{draw_views_as_nodes, with_to_element};
+mod spelling;
 mod stdlib;
 mod swiftui;
 mod tokens;
@@ -160,7 +161,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
             };
         }
     };
-    let mut compiled = bloom_lang::compile(&formatted, &target, options);
+    let mut compiled = crate::spelling::compile(&formatted, &target, options);
     // A TS file-private name a sibling `.bloom` file of the module also declares (B0807; a
     // sibling written in this batch, as `--write`'s second pass sees it: `AVATAR_SIZE`) is
     // `private` from the draft on, as 2.0's passes below would make it. Kept unless it checks worse.
@@ -175,7 +176,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         && let Some(private) = swiftui::private_named(&formatted, &target, &clashes)
         && let Ok(private) = bloom_fmt::format(&private, &target)
     {
-        let again = bloom_lang::compile(&private, &target, options);
+        let again = crate::spelling::compile(&private, &target, options);
         if again.diagnostics.len() <= compiled.diagnostics.len() {
             formatted = private;
             compiled = again;
@@ -202,13 +203,13 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
             break;
         }
         formatted = reformatted;
-        compiled = bloom_lang::compile(&formatted, &target, options);
+        compiled = crate::spelling::compile(&formatted, &target, options);
     }
     // `Boolean(x)`'s `!!x` is `x` where `x` is a `Bool`; on a TS value it stays JS's truthiness.
     if let Some(dropped) = typed::double_negations(&formatted, &target, options)
         && let Ok(reformatted) = bloom_fmt::format(&dropped, &target)
     {
-        let again = bloom_lang::compile(&reformatted, &target, options);
+        let again = crate::spelling::compile(&reformatted, &target, options);
         if again.diagnostics.len() <= compiled.diagnostics.len() {
             formatted = reformatted;
             compiled = again;
@@ -219,7 +220,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         && let Some(js) = typed::foreign_js_names(&formatted, &target, options)
         && let Ok(reformatted) = bloom_fmt::format(&js, &target)
     {
-        let again = bloom_lang::compile(&reformatted, &target, options);
+        let again = crate::spelling::compile(&reformatted, &target, options);
         if again.diagnostics.is_empty() {
             formatted = reformatted;
             compiled = again;
@@ -273,12 +274,12 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     };
     let _ = notes;
     let mut bloom = bloom;
-    let mut compiled = bloom_lang::compile(&bloom, &target, options);
+    let mut compiled = crate::spelling::compile(&bloom, &target, options);
     // A string's JS length and offsets are its UTF-16 units: `s.utf16.count`, `s.utf16.slice(…)`.
     if let Some(units) = typed::utf16_units(&bloom, &target, options)
         && let Ok(reformatted) = bloom_fmt::format(&units, &target)
     {
-        let again = bloom_lang::compile(&reformatted, &target, options);
+        let again = crate::spelling::compile(&reformatted, &target, options);
         if again.diagnostics.len() <= compiled.diagnostics.len() {
             bloom = reformatted;
             compiled = again;
@@ -331,7 +332,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
         let Ok(next) = bloom_fmt::format(&next, &target) else { continue };
-        let again = bloom_lang::compile(&next, &target, options);
+        let again = crate::spelling::compile(&next, &target, options);
         if again.diagnostics.is_empty() {
             bloom = next;
             compiled = again;
@@ -385,7 +386,7 @@ fn retired_form(message: &str) -> String {
 /// `source` with the fix of each deprecation bloomc reports (B0951) applied, or `None` when
 /// there is none. Overlapping fixes keep the first.
 fn deprecations_fixed(source: &str, filename: &str, options: &bloom_lang::Options) -> Option<String> {
-    let compiled = bloom_lang::compile(source, filename, options);
+    let compiled = crate::spelling::compile(source, filename, options);
     let mut fixes: Vec<(usize, usize, String)> = compiled
         .warnings
         .iter()
