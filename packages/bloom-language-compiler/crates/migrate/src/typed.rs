@@ -343,7 +343,14 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 let callee: String = text.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
                 let declared = !callee.is_empty()
                     && text[callee.len()..].starts_with('(')
-                    && [format!("async fn {callee}("), format!("async fn {callee}<")].iter().any(|head| {
+                    && [
+                        format!("async fn {callee}("),
+                        format!("async fn {callee}<"),
+                        format!("func {callee}("),
+                        format!("func {callee}<"),
+                    ]
+                    .iter()
+                    .any(|head| {
                         source.match_indices(head.as_str()).any(|(at, _)| {
                             let sig = &source[at..];
                             let sig = &sig[..sig.find(" {\n").unwrap_or(sig.len())];
@@ -362,7 +369,30 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     Some((start, end, format!("task {{\ntry await {text}\n}}")))
                 }
             }
-            ("B0430", _) => Some((start, end, format!("task {{\nawait {text}\n}}"))),
+            // TS's promise may reject: `try await`, unhandled as TS's was (main's ruling).
+            // A throwing function handed on by name where a function value is expected
+            // (`onPress: handleDelete`): the closure that calls it, `{ try await handleDelete() }`,
+            // which bloomc takes where the reference is refused; its rejection stays unhandled,
+            // as TS's was.
+            ("B0201", _)
+                if let Some((expected, found)) = d
+                    .message
+                    .strip_prefix("expected `")
+                    .and_then(|m| m.split_once("`, found `"))
+                    .map(|(e, f)| (e, f.trim_end_matches('`')))
+                    && found.starts_with("async (")
+                    && found.contains(") throws -> ")
+                    && !expected.starts_with("async")
+                    && text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+                    && !text.is_empty() =>
+            {
+                let params = &found["async (".len()..found.find(") throws -> ").unwrap_or("async (".len())];
+                let count = if params.trim().is_empty() { 0 } else { params.split(',').count() };
+                let names: Vec<String> = (0..count).map(|i| format!("p{i}")).collect();
+                let head = if names.is_empty() { String::new() } else { format!(" {} in", names.join(", ")) };
+                Some((start, end, format!("{{{head} try await {text}({}) }}", names.join(", "))))
+            }
+            ("B0430", _) => Some((start, end, format!("task {{\ntry await {text}\n}}"))),
             // An async call a closure ends with, where the closure gives `Unit` (TS's unawaited
             // promise in a `then` callback): started as a task.
             ("B0201", _)
@@ -371,7 +401,7 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     && !text.starts_with('{')
                     && !source[..start].ends_with("await ") =>
             {
-                Some((start, end, format!("task {{\nawait {text}\n}}")))
+                Some((start, end, format!("task {{\ntry await {text}\n}}")))
             }
             // `await f()` of a call that is not async (TS awaited a plain value): the
             // call; a `task { await f() }` around it alone is the call too.
