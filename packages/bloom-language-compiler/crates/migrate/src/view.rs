@@ -4152,6 +4152,11 @@ impl Tr<'_> {
         if !screen.opening_element.attributes.is_empty() || !screen.children.is_empty() {
             return None;
         }
+        // Only a `screen(…)` of this module is written as the route (`X().modifier(Gate())`); a
+        // plain component inside the gate is the route function's own drawing, never dropped.
+        if !screens_of(module).iter().any(|s| s == screen_name.name.as_str()) {
+            return None;
+        }
         // Its props: `flag` (true) or `flag={true|false}`.
         let mut args = Vec::new();
         for attr in &gate.opening_element.attributes {
