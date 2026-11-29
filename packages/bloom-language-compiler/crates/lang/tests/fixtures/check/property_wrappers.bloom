@@ -1,0 +1,41 @@
+// A wrapped property is a `var` (B0106), its wrapper one in scope (B0204), and a wrapped local is at its
+// function's top level (B0106).
+@propertyWrapper
+struct Clamped {
+  var value: Int
+  let hi: Int
+
+  var wrappedValue: Int {
+    get { value }
+    set { value = newValue > hi ? hi : newValue }
+  }
+
+  var projectedValue: Int { hi }
+
+  init(wrappedValue: Int, hi: Int) {
+    self.value = wrappedValue > hi ? hi : wrappedValue
+    self.hi = hi
+  }
+}
+
+@propertyWrapper
+struct Logged<T> {
+  var wrappedValue: T
+  var projectedValue: Int { 1 }
+}
+
+
+struct Fixed {
+  @Clamped(hi: 2) let n: Int = 1
+}
+
+struct Unknown {
+  @Nope var n: Int = 1
+}
+
+func nested(_ on: Bool) -> Int {
+  if on {
+    @Clamped(hi: 1) var inner = 3
+  }
+  return 0
+}

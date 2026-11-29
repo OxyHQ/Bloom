@@ -672,7 +672,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsTag" | "available")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsTag" | "available" | "propertyWrapper")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -728,6 +728,18 @@ impl<'s, 'i> Parser<'s, 'i> {
                     self.bump();
                     modifiers.is_mutating = true;
                 }
+                // `lazy var total: Int = …` (Swift's).
+                Tok::Ident(word) if word == "lazy" && matches!(self.nth(1), Tok::Kw(Kw::Var)) => {
+                    self.bump();
+                    modifiers.is_lazy = true;
+                }
+                // `static prefix func - (a: Self) -> Self` (Swift's prefix operator).
+                Tok::Ident(word)
+                    if word == "prefix" && matches!(self.nth(1), Tok::Ident(f) if f == "func") =>
+                {
+                    self.bump();
+                    modifiers.is_prefix = true;
+                }
                 _ => break,
             }
         }
@@ -739,7 +751,11 @@ impl<'s, 'i> Parser<'s, 'i> {
         match self.nth(1) {
             Tok::Kw(_) => true,
             Tok::P(P::LParen) => matches!(self.nth(2), Tok::Ident(n) if n == "set"),
-            Tok::Ident(n) => is_decl_word(n),
+            Tok::Ident(n) => {
+                is_decl_word(n)
+                    || (n == "prefix" && matches!(self.nth(2), Tok::Ident(f) if f == "func"))
+                    || (n == "lazy" && matches!(self.nth(2), Tok::Kw(Kw::Var)))
+            }
             _ => false,
         }
     }
@@ -937,6 +953,9 @@ impl<'s, 'i> Parser<'s, 'i> {
         for member in &surface.members {
             match &member.kind {
                 TypeMemberKind::Stored { .. } if member.modifiers.is_static => {}
+                // `@Clamped var level = 5`: its storage `_level` is the field
+                // (`extensions::wrapped_members`).
+                TypeMemberKind::Stored { .. } if crate::extensions::is_wrapped(&member.modifiers) => {}
                 TypeMemberKind::Stored { name, ty: Some(ty), value, .. } => fields.push(Field {
                     name: name.clone(),
                     ty: ty.clone(),
@@ -1338,15 +1357,18 @@ impl<'s, 'i> Parser<'s, 'i> {
                     }
                     (Some(other), _) => {
                         let attr = attr.expect("an attribute");
+                        // A user's `@propertyWrapper` on a view's property is not yet (Swift's
+                        // `DynamicProperty`): the view's state is its built-in wrappers'.
                         self.error(
                             Diagnostic::error(
-                                "B0101",
+                                "B0106",
                                 attr.span,
-                                format!("unknown property wrapper `@{other}`"),
+                                format!("`@{other}` wraps no view's property yet"),
                             )
                             .label(
                                 "a view's properties take `@State`, `@Binding`, `@Environment` or `@Query`",
                             )
+                            .help("keep the value in a `@State var`, or in a model the view reads")
                             .spec("73-reactivity-compile-time"),
                         );
                     }
@@ -1840,6 +1862,15 @@ impl<'s, 'i> Parser<'s, 'i> {
                         let decl = self.fn_signature_decl();
                         requirements.push(Requirement::Func { decl: Box::new(decl), is_static });
                     }
+                    // `associatedtype Item[: P][ = T]` (Swift's).
+                    Tok::Ident(w) if w == "associatedtype" => {
+                        self.bump();
+                        let name = self.type_name("the associated type's name");
+                        let bound = self.eat(P::Colon).then(|| self.type_expr());
+                        let default = self.eat(P::Eq).then(|| self.type_expr());
+                        let span = member_start.to(Span::new(self.prev_end(), self.prev_end()));
+                        requirements.push(Requirement::AssociatedType { name, bound, default, span });
+                    }
                     _ => {
                         let found = describe(self.tok());
                         let span = self.span();
@@ -1998,10 +2029,23 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let span = self.bump();
                 Ident { name: "==".into(), span }
             }
-            // `static func < (a: Self, b: Self) -> Bool` (Swift's `Comparable`).
-            Tok::P(P::Lt) => {
+            // `static func < (a: Self, b: Self) -> Bool` (Swift's `Comparable`), and the arithmetic
+            // operators' functions, `static func + (a: Self, b: Self) -> Self`, `+=`, prefix `-`.
+            Tok::P(
+                op @ (P::Lt
+                | P::Plus
+                | P::Minus
+                | P::Star
+                | P::Slash
+                | P::Percent
+                | P::PlusEq
+                | P::MinusEq
+                | P::StarEq
+                | P::Bang),
+            ) => {
+                let name = op.text().to_string();
                 let span = self.bump();
-                Ident { name: "<".into(), span }
+                Ident { name, span }
             }
             // `func body(content: Content) -> some View`: a `ViewModifier`'s requirement.
             Tok::Kw(Kw::Body) => {
@@ -2732,7 +2776,34 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
                 self.expect(P::Eq, "`=` and the value");
                 let value = self.expr(Ctx::Normal);
-                StmtKind::Var(VarStmt { name, ty, span: start.to(value.span), value, state: None })
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: None,
+                    wrappers: Vec::new(),
+                })
+            }
+            // `@Clamped(hi: 10) var level = 5` (Swift's property wrapper on a local).
+            Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) && n != "State") => {
+                let (_, modifiers) = self.modifiers();
+                if !self.eat_kw(Kw::Var) {
+                    self.unexpected("`var` and the wrapped variable");
+                    return None;
+                }
+                let name = self.ident("the variable's name");
+                let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
+                self.expect(P::Eq, "`=` and the value");
+                let value = self.expr(Ctx::Normal);
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: None,
+                    wrappers: modifiers.attrs,
+                })
             }
             // `@State var x = v` (2.0): a hook function's state.
             Tok::P(P::At)
@@ -2746,7 +2817,14 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let ty = if self.eat(P::Colon) { Some(self.type_expr()) } else { None };
                 self.expect(P::Eq, "`=` and the initial value");
                 let value = self.expr(Ctx::Normal);
-                StmtKind::Var(VarStmt { name, ty, span: start.to(value.span), value, state: Some(attr) })
+                StmtKind::Var(VarStmt {
+                    name,
+                    ty,
+                    span: start.to(value.span),
+                    value,
+                    state: Some(attr),
+                    wrappers: Vec::new(),
+                })
             }
             Tok::Kw(Kw::Return) => {
                 self.bump();

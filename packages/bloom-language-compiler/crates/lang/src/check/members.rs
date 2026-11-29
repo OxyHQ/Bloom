@@ -81,6 +81,8 @@ pub struct Conformance {
     pub protocol: DefId,
     pub members: Vec<(String, Witnessed)>,
     pub exported: bool,
+    /// Its protocol's associated types, each as this type gives it (`IntBag`'s `Item` is `Int`).
+    pub assoc: Vec<Ty>,
 }
 
 /// A read a view (or a model's member) makes of a model.
@@ -210,16 +212,44 @@ impl Checker<'_> {
     pub(super) fn protocol_requirements(&mut self, p: &ProtocolDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&p.name.name).cloned() else { return };
         self.type_names.insert("Self".into(), TypeName::Ty(Ty::Param(SELF_PARAM, "Self".into())));
+        // `associatedtype Item`: a type parameter of the protocol's, past `Self` (`Item`, `Self.Item`).
+        let assoc: Vec<&Ident> = p
+            .requirements
+            .iter()
+            .filter_map(|r| match r {
+                Requirement::AssociatedType { name, .. } => Some(name),
+                _ => None,
+            })
+            .collect();
+        for (k, name) in assoc.iter().enumerate() {
+            let param = Ty::Param(crate::types::assoc_param(k), name.name.as_str().into());
+            self.type_names.insert(name.name.clone(), TypeName::Ty(param.clone()));
+            self.type_names.insert(format!("Self.{}", name.name), TypeName::Ty(param));
+        }
         let mut requirements = Vec::new();
         for requirement in &p.requirements {
-            let (name, ty, method) = match requirement {
-                Requirement::Property { name, ty, .. } => (name, self.resolve_type(ty), false),
-                Requirement::Func { decl, .. } => (&decl.name, self.fn_signature(decl), true),
+            let (name, ty, method, is_assoc) = match requirement {
+                Requirement::Property { name, ty, .. } => (name, self.resolve_type(ty), false, false),
+                Requirement::Func { decl, .. } => (&decl.name, self.fn_signature(decl), true, false),
+                Requirement::AssociatedType { name, default, bound, .. } => {
+                    let ty = default.as_ref().map_or(Ty::Unknown, |d| self.resolve_type(d));
+                    if let Some(TypeExpr { kind: TypeKind::Named { name: protocol, .. }, .. }) = bound {
+                        self.assoc_bounds
+                            .entry(def)
+                            .or_default()
+                            .push((name.name.clone(), protocol.name.clone()));
+                    }
+                    (name, ty, false, true)
+                }
             };
             if requirements.iter().any(|r: &RequirementDef| r.name == name.name) {
                 self.duplicate(name);
             }
-            requirements.push(RequirementDef { name: name.name.clone(), ty, method });
+            requirements.push(RequirementDef { name: name.name.clone(), ty, method, assoc: is_assoc });
+        }
+        for name in &assoc {
+            self.type_names.remove(&name.name);
+            self.type_names.remove(&format!("Self.{}", name.name));
         }
         self.type_names.remove("Self");
         self.out.defs[def].kind = DefKind::Protocol(requirements);
@@ -347,7 +377,7 @@ impl Checker<'_> {
             return;
         };
         let mut members = Vec::new();
-        for requirement in &requirements {
+        for requirement in requirements.iter().filter(|r| !r.assoc) {
             // The conformer's own member wins; else the protocol extension's default.
             let default = crate::extensions::mangle(&protocol.name, &requirement.name, false);
             match self.member_of(def, &requirement.name) {
@@ -369,7 +399,154 @@ impl Checker<'_> {
                 }
             }
         }
-        self.out.conformances.push(super::Conformance { def, protocol: proto, members, exported });
+        let assoc = self.assoc_bindings(def, proto, Some(protocol));
+        // `associatedtype Item: Hashable`: what this type gives meets it (B0232).
+        let names: Vec<String> = requirements.iter().filter(|r| r.assoc).map(|r| r.name.clone()).collect();
+        for (assoc_name, bound) in self.assoc_bounds.get(&proto).cloned().unwrap_or_default() {
+            if let Some(k) = names.iter().position(|n| *n == assoc_name)
+                && let Some(ty) = assoc.get(k).cloned()
+            {
+                self.type_bound(&ty, &bound, protocol.span);
+            }
+        }
+        self.out.conformances.push(super::Conformance { def, protocol: proto, members, exported, assoc });
+    }
+
+    /// The implicit type parameters a generic declaration's bounds bring: `(C, Container, Item)`
+    /// for `C: Container` with `associatedtype Item`, in order.
+    pub(super) fn assoc_generics(
+        &self,
+        generics: &[Ident],
+        constraints: &[(Ident, TypeExpr)],
+    ) -> Vec<(String, String, String)> {
+        let mut out = Vec::new();
+        for (param, protocol) in constraints {
+            if !generics.iter().any(|g| g.name == param.name) {
+                continue;
+            }
+            let TypeKind::Named { name, .. } = &protocol.kind else { continue };
+            let Some(TypeName::Def(def)) = self.type_names.get(&name.name) else { continue };
+            for r in self.out.defs[*def].requirements().iter().filter(|r| r.assoc) {
+                out.push((param.name.clone(), name.name.clone(), r.name.clone()));
+            }
+        }
+        out
+    }
+
+    /// The associated types of the protocol `proto` as the type `def` gives them: its own
+    /// `typealias Item = T` (`Names.Item`), else what its members show (`items: [Int]` meets
+    /// `items: [Item]`), else the protocol's default. B0231 at `at` for one none gives.
+    pub(super) fn assoc_bindings(&mut self, def: DefId, proto: DefId, at: Option<&Ident>) -> Vec<Ty> {
+        let requirements = self.out.defs[proto].requirements().to_vec();
+        let names: Vec<(String, Ty)> =
+            requirements.iter().filter(|r| r.assoc).map(|r| (r.name.clone(), r.ty.clone())).collect();
+        if names.is_empty() {
+            return Vec::new();
+        }
+        let own = self.out.defs[def].name.clone();
+        let self_ty = Ty::Adt(def, Vec::new());
+        let vars: Vec<Ty> = names.iter().map(|_| self.fresh()).collect();
+        for (k, (name, _)) in names.iter().enumerate() {
+            if let Some(TypeName::Ty(ty) | TypeName::Alias(ty, 0)) =
+                self.type_names.get(&format!("{own}.{name}")).cloned()
+            {
+                self.unify(&vars[k], &ty);
+            }
+        }
+        for requirement in requirements.iter().filter(|r| !r.assoc) {
+            let Some(witness) = self.member_of(def, &requirement.name) else { continue };
+            let Some(have) = self.witness_type(def, &witness, requirement.method) else { continue };
+            let want = crate::types::map_ty(&requirement.ty, &mut |t| match t {
+                Ty::Param(SELF_PARAM, _) => Some(self_ty.clone()),
+                Ty::Param(i, _) => crate::types::assoc_index(*i).and_then(|k| vars.get(k).cloned()),
+                _ => None,
+            });
+            self.unify(&want, &have);
+        }
+        let mut out = Vec::new();
+        for (k, (name, default)) in names.iter().enumerate() {
+            let ty = match self.zonk(&vars[k]) {
+                Ty::Var(_) if !matches!(default, Ty::Unknown) => default.clone(),
+                Ty::Var(_) => {
+                    if let Some(at) = at {
+                        self.report(
+                            Diagnostic::error(
+                                "B0231",
+                                at.span,
+                                format!("`{own}` does not say what its `{name}` is"),
+                            )
+                            .label(format!("`{}`'s associated type", at.name))
+                            .help(format!("write it in `{own}`: `typealias {name} = …`"))
+                            .spec("48-protocols"),
+                        );
+                    }
+                    Ty::Unknown
+                }
+                ty => ty,
+            };
+            out.push(ty);
+        }
+        out
+    }
+
+    /// The type of the member `witness` of `def` meeting a requirement: a field's type, a
+    /// computed property's result, a method's type without its `self`.
+    fn witness_type(&mut self, def: DefId, witness: &Witnessed, method: bool) -> Option<Ty> {
+        match witness {
+            Witnessed::Field(name) => {
+                self.out.defs[def].fields().iter().find(|f| &f.name == name).map(|f| f.ty.clone())
+            }
+            Witnessed::Fn(func) => {
+                let local = self.lookup(func)?;
+                let Ty::Fn(f) = self.out.locals[local].ty.clone() else { return None };
+                if method {
+                    Some(Ty::Fn(Rc::new(FnTy {
+                        params: f.params.iter().skip(1).cloned().collect(),
+                        ..(*f).clone()
+                    })))
+                } else {
+                    Some(f.ret.clone())
+                }
+            }
+            Witnessed::Default(_) => None,
+        }
+    }
+
+    /// `C.Item` of a call's `C` (`CheckResult`'s bounds `(C, C.Item)` named `Container.Item`): what
+    /// the type it is given gives (`IntBag`'s `Int`), or the caller's own `C.Item`.
+    pub(super) fn bind_assoc(&mut self, pair: &Ty, bound: &str) {
+        let Ty::Tuple(items, _) = pair else { return };
+        let [owner, assoc] = items.as_slice() else { return };
+        let Some((protocol, name)) = bound.split_once('.') else { return };
+        let Some(TypeName::Def(proto)) = self.type_names.get(protocol).cloned() else { return };
+        let k = self.out.defs[proto].requirements().iter().filter(|r| r.assoc).position(|r| r.name == name);
+        let Some(k) = k else { return };
+        let given = match self.resolve(owner) {
+            Ty::Adt(def, _) => {
+                let known = self
+                    .out
+                    .conformances
+                    .iter()
+                    .find(|c| c.def == def && c.protocol == proto)
+                    .map(|c| c.assoc.clone());
+                let bindings = match known {
+                    Some(b) => b,
+                    None => self.assoc_bindings(def, proto, None),
+                };
+                bindings.get(k).cloned()
+            }
+            Ty::Param(_, param) => {
+                let projected = format!("{param}.{name}");
+                self.generics
+                    .iter()
+                    .rposition(|g| *g == projected)
+                    .map(|i| Ty::Param(i as u32, projected.into()))
+            }
+            _ => None,
+        };
+        if let Some(given) = given {
+            self.unify(assoc, &given);
+        }
     }
 
     /// Whether `ty` conforms to the protocol `protocol` (by name): a conformance this file
@@ -801,8 +978,27 @@ impl Checker<'_> {
                 // `Self` is the receiver's type: `T` for a `T: P`. Through an `any P` a `Self`
                 // result would be the opened type, re-packed: not typed yet (unknown).
                 let receiver = if param.is_some() { ty.clone() } else { Ty::Unknown };
+                // An associated type is the receiver's: `C.Item` for a `C: Container`.
+                let assoc: Vec<String> = self.out.defs[protocol]
+                    .requirements()
+                    .iter()
+                    .filter(|r| r.assoc)
+                    .map(|r| r.name.clone())
+                    .collect();
+                let projected: Vec<Ty> = assoc
+                    .iter()
+                    .map(|a| {
+                        let name = format!("{}.{a}", param.as_deref().unwrap_or(""));
+                        self.generics
+                            .iter()
+                            .rposition(|g| *g == name)
+                            .map_or(Ty::Unknown, |i| Ty::Param(i as u32, name.as_str().into()))
+                    })
+                    .collect();
                 let ty = crate::types::map_ty(&requirement.ty, &mut |t| match t {
                     Ty::Param(SELF_PARAM, _) => Some(receiver.clone()),
+                    Ty::Param(i, _) => crate::types::assoc_index(*i)
+                        .map(|k| projected.get(k).cloned().unwrap_or(Ty::Unknown)),
                     _ => None,
                 });
                 return Some((witness, RequirementDef { ty, ..requirement.clone() }));

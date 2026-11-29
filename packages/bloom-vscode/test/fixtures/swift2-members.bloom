@@ -107,3 +107,48 @@ public struct Grid {
     set { cells[row * 2 + col] = newValue }
   }
 }
+
+/// Operators' functions (Swift's): `a + b` calls `+`, `-a` the prefix `-`; `prefix` stays a name
+/// elsewhere.
+public struct Step {
+  public let size: Int
+
+  public static func + (a: Step, b: Step) -> Step { Step(size: a.size + b.size) }
+  public static prefix func - (a: Step) -> Step { Step(size: 0 - a.size) }
+//              ^^^^^^ storage.modifier.bloom
+  public func first(_ xs: [Int]) -> [Int] { xs.prefix(size) }
+}
+
+/// A `lazy var` (Swift's): set on its first read; `lazy` stays a name elsewhere.
+public final class Totals {
+  public let rows: [Int] = []
+
+  public lazy var sum: Int = rows.reduce(0, +)
+//       ^^^^ storage.modifier.bloom
+}
+
+/// An associated type (Swift's): each conformer gives it; `S.Element` of a `S: Stack`.
+public protocol Stack {
+  associatedtype Element
+//^^^^^^^^^^^^^^ storage.type.associatedtype.bloom
+//               ^^^^^^^ entity.name.type.associatedtype.bloom
+  var elements: [Element] { get }
+}
+
+public func peek<S: Stack>(_ s: S) -> S.Element? { s.elements.last }
+
+/// A property wrapper (Swift's): `@Capped var hp = 120` stores `Capped(wrappedValue: 120)`.
+@propertyWrapper
+public struct Capped {
+  public var wrappedValue: Int
+}
+
+public struct Hero {
+  @Capped public var hp: Int = 120
+}
+
+public func healed() -> Int {
+  @Capped var hp = 10
+  hp += 5
+  return hp
+}

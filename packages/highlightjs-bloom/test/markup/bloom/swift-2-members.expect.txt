@@ -70,3 +70,44 @@
     <span class="hljs-keyword">set</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] <span class="hljs-operator">=</span> newValue }
   }
 }
+
+<span class="hljs-comment">/// Operators&#x27; functions (Swift&#x27;s): `a + b` calls `+`, `-a` the prefix `-`; `prefix` stays a name</span>
+<span class="hljs-comment">/// elsewhere.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Step</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> size: <span class="hljs-type">Int</span>
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">+</span> (a: <span class="hljs-type">Step</span>, b: <span class="hljs-type">Step</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Step</span> { <span class="hljs-type">Step</span>(size: a.size <span class="hljs-operator">+</span> b.size) }
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">prefix</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">-</span> (a: <span class="hljs-type">Step</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Step</span> { <span class="hljs-type">Step</span>(size: <span class="hljs-number">0</span> <span class="hljs-operator">-</span> a.size) }
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">first</span>(_ xs: [<span class="hljs-type">Int</span>]) <span class="hljs-operator">-&gt;</span> [<span class="hljs-type">Int</span>] { xs.<span class="hljs-title function_ invoke__">prefix</span>(size) }
+}
+
+<span class="hljs-comment">/// A `lazy var` (Swift&#x27;s): set on its first read; `lazy` stays a name elsewhere.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">final</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">Totals</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> rows: [<span class="hljs-type">Int</span>] <span class="hljs-operator">=</span> []
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">lazy</span> <span class="hljs-keyword">var</span> sum: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> rows.<span class="hljs-title function_ invoke__">reduce</span>(<span class="hljs-number">0</span>, <span class="hljs-operator">+</span>)
+}
+
+<span class="hljs-comment">/// An associated type (Swift&#x27;s): each conformer gives it; `S.Element` of a `S: Stack`.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">protocol</span> <span class="hljs-title class_">Stack</span> {
+  <span class="hljs-keyword">associatedtype</span> <span class="hljs-title class_">Element</span>
+  <span class="hljs-keyword">var</span> elements: [<span class="hljs-type">Element</span>] { <span class="hljs-keyword">get</span> }
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">peek</span><span class="hljs-operator">&lt;</span><span class="hljs-type">S</span>: <span class="hljs-type">Stack</span><span class="hljs-operator">&gt;</span>(_ s: <span class="hljs-type">S</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">S</span>.<span class="hljs-type">Element</span><span class="hljs-operator">?</span> { s.elements.last }
+
+<span class="hljs-comment">/// A property wrapper (Swift&#x27;s): `@Capped var hp = 120` stores `Capped(wrappedValue: 120)`.</span>
+<span class="hljs-meta">@propertyWrapper</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Capped</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> wrappedValue: <span class="hljs-type">Int</span>
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Hero</span> {
+  <span class="hljs-meta">@Capped</span> <span class="hljs-keyword">public</span> <span class="hljs-keyword">var</span> hp: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> <span class="hljs-number">120</span>
+}
+
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">healed</span>() <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Int</span> {
+  <span class="hljs-meta">@Capped</span> <span class="hljs-keyword">var</span> hp <span class="hljs-operator">=</span> <span class="hljs-number">10</span>
+  hp <span class="hljs-operator">+=</span> <span class="hljs-number">5</span>
+  <span class="hljs-keyword">return</span> hp
+}

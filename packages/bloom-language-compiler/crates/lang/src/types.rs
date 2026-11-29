@@ -239,6 +239,19 @@ pub struct RequirementDef {
     pub name: String,
     pub ty: Ty,
     pub method: bool,
+    /// `associatedtype Item` (Swift's): a type each conformer gives (`ty`, its default, or
+    /// `Unknown`). In the other requirements it is `Ty::Param(assoc_param(k), name)`.
+    pub assoc: bool,
+}
+
+/// The type parameter the protocol's `k`th associated type is in its requirements: past `Self`.
+pub fn assoc_param(k: usize) -> u32 {
+    u32::MAX - 1 - k as u32
+}
+
+/// Which associated type a protocol's type parameter is (`assoc_param`'s inverse).
+pub fn assoc_index(param: u32) -> Option<usize> {
+    (u32::MAX - 64..u32::MAX).contains(&param).then(|| (u32::MAX - 1 - param) as usize)
 }
 
 /// What a class adds to its fields (2.0).

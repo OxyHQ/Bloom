@@ -155,7 +155,7 @@
     "declarations": {
       "patterns": [
         {
-          "match": "\\b(struct|enum|class|actor|protocol|extension|typealias|type)\\s+([A-Z][A-Za-z0-9_]*)",
+          "match": "\\b(struct|enum|class|actor|protocol|extension|typealias|associatedtype|type)\\s+([A-Z][A-Za-z0-9_]*)",
           "captures": {
             "1": { "name": "storage.type.$1.bloom" },
             "2": { "name": "entity.name.type.$1.bloom" }
@@ -343,10 +343,20 @@
           "name": "storage.modifier.bloom",
           "match": "\\b(open|final)\\b(?=\\s+(?:public|private|static|final|class|actor|func|var|let|init)\\b)"
         },
+        {
+          "comment": "`prefix` is a modifier only before `func` (`static prefix func -`); elsewhere it is a name (`xs.prefix(3)`).",
+          "name": "storage.modifier.bloom",
+          "match": "\\bprefix\\b(?=\\s+func\\b)"
+        },
+        {
+          "comment": "`lazy` is a modifier only before `var` (`lazy var total: Int = …`); elsewhere a name (`lazy(() => import(…))`).",
+          "name": "storage.modifier.bloom",
+          "match": "\\blazy\\b(?=\\s+var\\b)"
+        },
         { "name": "storage.modifier.throws.bloom", "match": "\\b(throws|rethrows)\\b" },
         {
           "name": "storage.type.bloom",
-          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
+          "match": "\\b(let|var|fn|func|struct|enum|class|protocol|extension|typealias|associatedtype|type|view|screen|layout)\\b|\\bsubscript\\b(?=\\s*\\()"
         },
         { "name": "keyword.other.body.bloom", "match": "\\bbody\\b" }
       ]

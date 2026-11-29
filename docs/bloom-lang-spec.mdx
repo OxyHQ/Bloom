@@ -735,6 +735,16 @@ title: Post$title, badge: Post$badge }`), exported with its type. The built-in p
 checked as such: `Identifiable` needs an `id`, `CaseIterable` an enum whose cases carry nothing
 (and gives `T.allCases`, in order), `Equatable` and `Hashable` a type `==` compares.
 
+**Associated types** (Swift's): `associatedtype Item` (`: Hashable` its bound, `= Int` its
+default) is a type each conformer gives. It gives it with `typealias Item = String`, or its members
+show it (`let items: [Int]` meets `var items: [Item] { get }`), or the default applies; none is
+B0231, and one that misses its bound is B0232. In a generic function `<C: Container>`, `C.Item` is a
+type parameter of its own (TS's `C$Item`), which a call gives as its `C`'s conformance does:
+`func head<C: Container>(_ c: C) -> C.Item?` called with an `IntBag` is an `Int?`. The witness's TS
+type carries it (`Container$Witness<Self, Item>`, `IntBag$$Container: Container$Witness<IntBag,
+number>`). A protocol with an associated type is a constraint and never a type (`any Container`
+is B0204), as in Swift before 5.7.
+
 `Hashable` (Swift's) is what a dictionary's key and a set's element are (B0232 otherwise): `Int`,
 `Double`, `Bool`, `String`, `Date`, a fieldless enum, a struct or enum declared `Hashable` whose
 stored properties and payloads are `Hashable` (synthesized: hashed as its `==` compares, B0231
@@ -778,6 +788,40 @@ enum of plain cases declared `Comparable` is ordered by its cases, as Swift synt
 generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS's for numbers,
 strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
 `min()` and `max()` call it; a type that does not order is B0232.
+
+**Property wrappers** (Swift's): `@propertyWrapper struct Clamped { var wrappedValue: Int { get
+set }; var projectedValue: Int }` wraps a stored `var` of a struct or a class, or a local (Swift
+5.4's) at its function's top level. `@Clamped(hi: 10) var level = 5` stores `_level =
+Clamped(wrappedValue: 5, hi: 10)` (its type `Clamped`, or `Box<Int>` of a generic `Box<T>`), and
+`level` is read and written through `_level.wrappedValue`; `$level` is `_level.projectedValue`, and
+`self._level` the storage, in the type. Wrappers compose in Swift's order (`@A @B var x = v` is
+`A(wrappedValue: B(wrappedValue: v))`). Static dispatch, no reflection: the storage and the
+computed property are lowered before checking. A wrapped property is a `var` that names its type
+(or has a literal value) and starts with a value (B0106); a wrapper not in scope is B0204.
+**Current limits:** a user's wrapper wraps no view's property (B0106): a view's state is its
+built-in `@State`, `@Binding` and `@Environment`, and a wrapper that would change what a view draws
+(Swift's `DynamicProperty`) is not yet. A wrapped local inside a nested block is B0106. A struct's
+memberwise construction takes the storage (`_level`), not the wrapped value, so a wrapped property
+starts with its declared value.
+
+**`lazy var`** (Swift's), a class's: `lazy var total: Int = rows.reduce(0, +)` is computed on its
+first read, once, and set as a `var` is. Its value reads the class's members (`self` implicit). It
+lowers to an empty field `lazy$total: Int?` and the computed `total`, which fills the field. In an
+`@Observable` class the field is never observed, as Swift's `@Observable` takes a `lazy var` only
+`@ObservationIgnored`: its first read may fill it while a view draws. A `lazy var` whose value is
+no literal names its type (B0106). **Current limit:** a struct has no `lazy var` (B0106). Swift's
+getter is `mutating`, and a Bloom value has no place to fill; a computed property is the struct's
+form.
+
+**Operators** (Swift's): a type's `static func + (a: Vec2, b: Vec2) -> Vec2 { … }` is `Vec2$$add`,
+and `a + b` of a `Vec2` calls it; so do `-` (`sub`), `*` (`mul`), `/` (`div`), `%` (`rem`) and
+`static prefix func - (a: Vec2) -> Vec2` (`neg`, `-a`). Its operands take its parameters' types
+(`a * 2.0` of `static func * (a: Vec2, k: Double)`), and an operator a type lacks is B0201. `p += q`
+calls `static func += (a: inout Vec2, b: Vec2)` (`p = Vec2$$addAssign(p, q)`: the `inout` gives `p`
+back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=` and `*=` alike. A file that
+names the type imports its operators' functions (and its `<`) with it. Not yet: an operator through
+a generic constraint (`T: AdditiveArithmetic`), and a custom operator's declaration (`infix
+operator`).
 
 **Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
 getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,

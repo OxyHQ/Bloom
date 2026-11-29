@@ -1,0 +1,50 @@
+
+interface Vec2 {
+  readonly x: number;
+  readonly y: number;
+}
+
+function Vec2$$add(a: Vec2, b: Vec2): Vec2 {
+return { x: a.x + b.x, y: a.y + b.y };
+}
+
+function Vec2$$sub(a: Vec2, b: Vec2): Vec2 {
+return { x: a.x - b.x, y: a.y - b.y };
+}
+
+function Vec2$$mul(a: Vec2, k: number): Vec2 {
+return { x: a.x * k, y: a.y * k };
+}
+
+function Vec2$$neg(a: Vec2): Vec2 {
+return { x: -a.x, y: -a.y };
+}
+
+function Vec2$$addAssign(a: Vec2, b: Vec2): Vec2 {
+a = Vec2$$add(a, b);
+return a;
+}
+
+export function moved(): number {
+let p: Vec2 = { x: 1, y: 2 };
+const q = Vec2$$sub(Vec2$$add(p, Vec2$$mul({ x: 3, y: 4 }, 2)), Vec2$$neg(p));
+p = Vec2$$addAssign(p, q);
+return p.x + p.y;
+}
+
+interface Meters {
+  readonly value: number;
+}
+
+function Meters$$add(a: Meters, b: Meters): Meters {
+return { value: a.value + b.value };
+}
+
+export function walked(steps: readonly number[]): number {
+let d: Meters = { value: 0 };
+for (const s of steps) {
+d = Meters$$add(d, { value: s });
+}
+return d.value;
+}
+

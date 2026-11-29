@@ -1,0 +1,20 @@
+// Operators' functions at run time: `+`, `-`, `*`, prefix `-`, `+=` and `<` of a type.
+
+public struct Point: Equatable {
+  public let x: Double
+  public let y: Double
+
+  public static func + (a: Point, b: Point) -> Point { Point(x: a.x + b.x, y: a.y + b.y) }
+  public static func - (a: Point, b: Point) -> Point { Point(x: a.x - b.x, y: a.y - b.y) }
+  public static func * (a: Point, k: Double) -> Point { Point(x: a.x * k, y: a.y * k) }
+  public static prefix func - (a: Point) -> Point { Point(x: -a.x, y: -a.y) }
+  public static func < (a: Point, b: Point) -> Bool { a.x + a.y < b.x + b.y }
+}
+
+/// A walk of `steps` from the origin, doubled and mirrored; whether it ended past `(1, 1)`.
+public func operatorsWalk(_ steps: [Point]) -> (Point, Point, Bool) {
+  var at = Point(x: 0, y: 0)
+  for step in steps { at += step }
+  let mirrored = -(at * 2) - Point(x: 1, y: 0)
+  return (at, mirrored, Point(x: 1, y: 1) < at)
+}

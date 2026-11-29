@@ -1,0 +1,2 @@
+export declare function run(): readonly [number, number, number, string];
+export declare function peek(): string;

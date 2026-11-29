@@ -47,6 +47,9 @@ pub fn check(file: &File, source: &str) -> Vec<Diagnostic> {
                 Requirement::Func { decl, .. } => {
                     decl.params.iter().map(|p| &p.ty).chain(decl.ret.iter()).collect()
                 }
+                Requirement::AssociatedType { bound, default, .. } => {
+                    bound.iter().chain(default.iter()).collect()
+                }
             })),
         }
         let mut seen: Vec<&str> = Vec::new();

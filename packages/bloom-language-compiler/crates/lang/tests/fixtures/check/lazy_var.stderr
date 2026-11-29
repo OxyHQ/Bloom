@@ -1,0 +1,17 @@
+error[B0106]: a struct has no `lazy var`
+ --> check/lazy_var.bloom:4:3
+  |
+4 |   lazy var b: Int = a * 2
+  |   ^^^^^^^^^^^^^^^^^^^^^^^ its first read would change the value
+  |
+help: compute it (`var total: Int { … }`), or keep it in a `final class`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
+
+error[B0106]: a `lazy var` names its type
+ --> check/lazy_var.bloom:9:12
+  |
+9 |   lazy var b = a.toFloat() * 2.0
+  |            ^ its value is computed later
+  |
+help: write it: `lazy var b: T = …`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

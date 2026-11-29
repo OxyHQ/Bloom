@@ -126,6 +126,10 @@ pub struct Modifiers {
     pub is_final: bool,
     /// `mutating func` (Swift's): a value type's member that changes `self`, called on a `var`.
     pub is_mutating: bool,
+    /// `static prefix func - (a: Self) -> Self` (Swift's): a prefix operator's function.
+    pub is_prefix: bool,
+    /// `lazy var total: Int = …` (Swift's): a class's property set on its first read.
+    pub is_lazy: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -197,14 +201,31 @@ pub struct ProtocolDecl {
 /// signature (its body is empty).
 #[derive(Debug, Clone, PartialEq)]
 pub enum Requirement {
-    Property { name: Ident, ty: TypeExpr, settable: bool, is_static: bool, span: Span },
-    Func { decl: Box<FnDecl>, is_static: bool },
+    Property {
+        name: Ident,
+        ty: TypeExpr,
+        settable: bool,
+        is_static: bool,
+        span: Span,
+    },
+    Func {
+        decl: Box<FnDecl>,
+        is_static: bool,
+    },
+    /// `associatedtype Item` (Swift's), `associatedtype Item: Hashable`, `= Int` its default: a
+    /// type each conformer names (`typealias Item = Int`) or its members show.
+    AssociatedType {
+        name: Ident,
+        bound: Option<TypeExpr>,
+        default: Option<TypeExpr>,
+        span: Span,
+    },
 }
 
 impl Requirement {
     pub fn name(&self) -> &Ident {
         match self {
-            Requirement::Property { name, .. } => name,
+            Requirement::Property { name, .. } | Requirement::AssociatedType { name, .. } => name,
             Requirement::Func { decl, .. } => &decl.name,
         }
     }
@@ -648,6 +669,9 @@ pub struct VarStmt {
     /// `@State var x = v` in a hook function's body (2.0): the attribute's span. The variable is
     /// the function's state (one `useState`): read as `x`, written as `x = …`, `$x` its binding.
     pub state: Option<Span>,
+    /// `@Clamped(hi: 10) var level = 5` (Swift's property wrappers on a local, 5.4): the
+    /// wrappers, outermost first. Lowered before checking (`extensions::wrapped_locals`).
+    pub wrappers: Vec<Attr>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

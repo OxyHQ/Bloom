@@ -1,0 +1,33 @@
+// Swift's associated types at run time: a generic function over a protocol's `Item`, its result
+// typed by each conformer's own.
+
+public protocol Basket {
+  associatedtype Item
+  var items: [Item] { get }
+  func best() -> Item?
+}
+
+public struct Scores: Basket {
+  public let items: [Int]
+
+  public func best() -> Int? { items.max() }
+}
+
+public struct Words: Basket {
+  public typealias Item = String
+  public let items: [String]
+
+  public func best() -> String? { items.first }
+}
+
+/// The best of `b`, twice when there is one.
+public func bestTwice<B: Basket>(_ b: B) -> [B.Item] {
+  guard let x = b.best() else { return [] }
+  return [x, x]
+}
+
+/// The best score plus one, and the best word, each typed by its basket.
+public func basketsRun() -> (Int, [String], Int) {
+  let score = (Scores(items: [3, 9, 4]).best() ?? 0) + 1
+  return (score, bestTwice(Words(items: ["ab", "cd"])), bestTwice(Scores(items: [])).count)
+}

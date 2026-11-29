@@ -1401,3 +1401,180 @@ public enum Tab: String {
         (identifier)
         (string_literal
           (string_content))))))
+
+================================================================================
+Operator functions
+================================================================================
+
+struct V {
+  static prefix func - (a: V) -> V { a }
+  static func += (a: inout V, b: V) { a = b }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (type_identifier)
+    (struct_body
+      (function_declaration
+        (modifiers
+          (member_modifier)
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
+          (type_identifier))
+        (block
+          (identifier)))
+      (function_declaration
+        (modifiers
+          (member_modifier))
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))
+
+================================================================================
+A lazy var
+================================================================================
+
+final class Report {
+  let rows: [Int] = []
+  lazy var total: Int = rows.count
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (class_declaration
+    (modifiers
+      (member_modifier))
+    (type_identifier)
+    (class_body
+      (property_declaration
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (array_literal))
+      (property_declaration
+        (modifiers
+          (member_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (navigation_expression
+          (identifier)
+          (identifier))))))
+
+================================================================================
+An associated type
+================================================================================
+
+protocol Container {
+  associatedtype Item: Hashable = Int
+  var items: [Item] { get }
+}
+
+func head<C: Container>(_ c: C) -> C.Item? {
+  c.items.first
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (protocol_declaration
+    (type_identifier)
+    (protocol_body
+      (associated_type_requirement
+        (type_identifier)
+        (user_type
+          (type_identifier))
+        (user_type
+          (type_identifier)))
+      (protocol_property_requirement
+        (identifier)
+        (array_type
+          (user_type
+            (type_identifier)))
+        (accessors))))
+  (function_declaration
+    (identifier)
+    (type_parameters
+      (type_parameter
+        (type_identifier)
+        (user_type
+          (type_identifier))))
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (optional_type
+      (user_type
+        (type_identifier)
+        (type_identifier)))
+    (block
+      (navigation_expression
+        (navigation_expression
+          (identifier)
+          (identifier))
+        (identifier)))))
+
+================================================================================
+A property wrapper and a wrapped local
+================================================================================
+
+@propertyWrapper
+struct Capped {
+  var wrappedValue: Int
+}
+
+func healed() -> Int {
+  @Capped var hp = 10
+  return hp
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (attribute
+        (identifier)))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (identifier)
+        (user_type
+          (type_identifier)))))
+  (function_declaration
+    (identifier)
+    (parameters)
+    (user_type
+      (type_identifier))
+    (block
+      (state_statement
+        (attribute
+          (identifier))
+        (var_declaration
+          (identifier)
+          (integer_literal)))
+      (return_statement
+        (identifier)))))

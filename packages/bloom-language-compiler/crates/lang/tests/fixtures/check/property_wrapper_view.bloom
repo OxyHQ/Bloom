@@ -1,0 +1,6 @@
+// A user's property wrapper on a view's property is not yet (B0106): a view's state is `@State`,
+// `@Binding`, `@Environment`.
+struct Card: View {
+  @Clamped(hi: 2) var n: Int = 1
+  var body: some View { Text("a") }
+}

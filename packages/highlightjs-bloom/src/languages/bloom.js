@@ -73,6 +73,7 @@ export default function bloom(hljs) {
       'try',
       'type',
       'typealias',
+      'associatedtype',
       'var',
       'view',
       'where',
@@ -160,7 +161,11 @@ export default function bloom(hljs) {
   const DECLARATIONS = [
     {
       // `struct Post`, `class FeedModel`, `actor Counter`, `extension Post`, `typealias Tab`.
-      match: [/\b(?:struct|enum|class|actor|protocol|extension|typealias|type)/, /\s+/, TYPE_NAME],
+      match: [
+        /\b(?:struct|enum|class|actor|protocol|extension|typealias|associatedtype|type)/,
+        /\s+/,
+        TYPE_NAME,
+      ],
       scope: { 1: 'keyword', 3: 'title.class' },
     },
     {
@@ -192,6 +197,10 @@ export default function bloom(hljs) {
       scope: 'keyword',
       match: /\bopen(?=\s+(?:public|private|static|final|class|actor|func|var|let|init)\b)/,
     },
+    // `static prefix func -`: `prefix` before `func` (elsewhere a name, `xs.prefix(3)`).
+    { scope: 'keyword', match: /\bprefix(?=\s+func\b)/ },
+    // `lazy var total: Int = …`: `lazy` before `var` (elsewhere a name, `lazy(() => import(…))`).
+    { scope: 'keyword', match: /\blazy(?=\s+var\b)/ },
     { scope: 'keyword', match: /\b(?:public|internal|private|fileprivate)\(set\)/ },
     { scope: 'keyword', match: /\b(?:get|set)\b(?=\s*(?:set\s*)?\})/ },
     // A property's accessor opening its block: `get {`, `set(v) {`, `willSet {`, `didSet(old) {`.

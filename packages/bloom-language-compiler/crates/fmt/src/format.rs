@@ -440,6 +440,12 @@ impl<'a> Formatter<'a> {
         if modifiers.is_mutating {
             parts.push(text("mutating "));
         }
+        if modifiers.is_prefix {
+            parts.push(text("prefix "));
+        }
+        if modifiers.is_lazy {
+            parts.push(text("lazy "));
+        }
         concat(parts)
     }
 
@@ -654,7 +660,7 @@ impl<'a> Formatter<'a> {
         let lines = self.lines(
             &p.requirements,
             |r| match r {
-                Requirement::Property { span, .. } => *span,
+                Requirement::Property { span, .. } | Requirement::AssociatedType { span, .. } => *span,
                 Requirement::Func { decl, .. } => decl.span,
             },
             |this, r| match r {
@@ -666,6 +672,18 @@ impl<'a> Formatter<'a> {
                 ]),
                 Requirement::Func { decl, is_static } => {
                     concat(vec![text(if *is_static { "static " } else { "" }), this.fn_signature(decl)])
+                }
+                Requirement::AssociatedType { name, bound, default, .. } => {
+                    let mut parts = vec![text(format!("associatedtype {}", name.name))];
+                    if let Some(bound) = bound {
+                        parts.push(text(": "));
+                        parts.push(this.ty(bound));
+                    }
+                    if let Some(default) = default {
+                        parts.push(text(" = "));
+                        parts.push(this.ty(default));
+                    }
+                    concat(parts)
                 }
             },
         );
@@ -713,11 +731,13 @@ impl<'a> Formatter<'a> {
             parts.push(text("async "));
         }
         parts.push(text(if func { "func " } else { "fn " }));
-        parts.push(text(if matches!(f.name.name.as_str(), "==" | "<") {
-            format!("{} ", f.name.name)
-        } else {
-            f.name.name.clone()
-        }));
+        parts.push(text(
+            if !f.name.name.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$') {
+                format!("{} ", f.name.name)
+            } else {
+                f.name.name.clone()
+            },
+        ));
         parts.push(self.constrained_generics(&f.generics, &f.constraints));
         let labels = self.migrate.as_ref().and_then(|m| m.labels.get(&f.name.name)).cloned();
         parts.push(self.params_labelled(&f.params, labels.as_deref()));
@@ -1027,8 +1047,11 @@ impl<'a> Formatter<'a> {
             StmtKind::Fallthrough => text("fallthrough"),
             StmtKind::Let(l) => self.let_stmt(l),
             StmtKind::Var(v) => {
+                // `@Clamped(hi: 10) var level = 5`: its wrappers as written, then `var`.
+                let wrapped: String = v.wrappers.iter().map(|a| format!("{} ", self.slice(a.span))).collect();
                 let keyword = if v.state.is_some() { "@State var " } else { "var " };
-                self.binding_decl(keyword, text(v.name.name.clone()), v.ty.as_ref(), &v.value)
+                let decl = self.binding_decl(keyword, text(v.name.name.clone()), v.ty.as_ref(), &v.value);
+                if wrapped.is_empty() { decl } else { concat(vec![text(wrapped), decl]) }
             }
             StmtKind::Assign(a) => {
                 concat(vec![self.expr(&a.target), text(format!(" {} ", a.op.text())), self.expr(&a.value)])

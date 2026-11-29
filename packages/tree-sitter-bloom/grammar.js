@@ -85,6 +85,7 @@ const STATEMENT_WORDS = [
 /** Words that are keywords only where the parser reads them so (2.0's contextual words). */
 const CONTEXTUAL_KEYWORDS = [
   'actor',
+  'associatedtype',
   'any',
   'break',
   'catch',
@@ -104,12 +105,14 @@ const CONTEXTUAL_KEYWORDS = [
   'init',
   'internal',
   'is',
+  'lazy',
   'module',
   'mutating',
   'native',
   'open',
   'private',
   'protocol',
+  'prefix',
   'public',
   'repeat',
   'rethrows',
@@ -282,7 +285,7 @@ export default grammar({
         'pub',
       ),
 
-    member_modifier: (_) => choice('static', 'final', 'mutating'),
+    member_modifier: (_) => choice('static', 'final', 'mutating', 'prefix', 'lazy'),
 
     /** `pub default view X`: the file's default export. */
     default_modifier: (_) => 'default',
@@ -458,7 +461,14 @@ export default grammar({
       seq(
         '{',
         optional(
-          lines(choice($.protocol_property_requirement, $.function_declaration), $._member_sep),
+          lines(
+            choice(
+              $.protocol_property_requirement,
+              $.function_declaration,
+              $.associated_type_requirement,
+            ),
+            $._member_sep,
+          ),
         ),
         '}',
       ),
@@ -475,6 +485,15 @@ export default grammar({
       ),
 
     accessors: (_) => seq('{', repeat(choice('get', 'set')), '}'),
+
+    /** `associatedtype Item`, `associatedtype Key: Hashable = String` (Swift's). */
+    associated_type_requirement: ($) =>
+      seq(
+        'associatedtype',
+        field('name', $._type_name),
+        optional(seq(':', field('bound', $._type))),
+        optional(seq('=', field('default', $._type))),
+      ),
 
     /** `typealias X = T` (Swift's), or 0.x's `type X = T` (deprecated, B0951). */
     typealias_declaration: ($) =>
@@ -494,8 +513,17 @@ export default grammar({
           optional($.modifiers),
           optional('async'),
           choice('func', 'fn'),
-          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`).
-          field('name', choice($._name, alias('==', $.operator), alias('<', $.operator))),
+          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`), and an
+          // operator's (`static func +`, `+=`, `static prefix func -`).
+          field(
+            'name',
+            choice(
+              $._name,
+              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '!'].map((op) =>
+                alias(op, $.operator),
+              ),
+            ),
+          ),
           optional(field('type_parameters', $.type_parameters)),
           field('parameters', $.parameters),
           optional('async'),

@@ -65,7 +65,7 @@
     'class-name': {
       // `struct Post`, `class FeedModel`, `actor Counter`, `view Composer`, `import Bloom`.
       pattern:
-        /(\b(?:struct|enum|class|actor|protocol|extension|typealias|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
+        /(\b(?:struct|enum|class|actor|protocol|extension|typealias|associatedtype|type|view|screen|layout|import)\s+)[A-Z]\w*(?:\.[A-Za-z_]\w*)*/,
       lookbehind: true,
     },
     'function-definition': {
@@ -100,6 +100,10 @@
         lookbehind: true,
       },
       /\b(?:open|actor)(?=\s+(?:public|private|static|final|class|actor|func|var|let|init|[A-Z]\w*)\b)/,
+      // `static prefix func -`: `prefix` before `func` (elsewhere a name, `xs.prefix(3)`).
+      /\bprefix(?=\s+func\b)/,
+      // `lazy var total: Int = …`: `lazy` before `var` (elsewhere a name, `lazy(() => import(…))`).
+      /\blazy(?=\s+var\b)/,
       // `actor Ledger`: the class-name token has taken the name, so the declaration's `actor` ends
       // what is left before it.
       /\bactor(?=\s+$)/,
@@ -110,7 +114,7 @@
         lookbehind: true,
       },
       /\bextern\s+(?:module|native)\b/,
-      /\b(?:any|as|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|subscript|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
+      /\b(?:any|as|associatedtype|async|await|body|break|case|catch|class|continue|default|defer|do|else|enum|extension|extern|fallthrough|fileprivate|final|fn|for|from|func|guard|if|import|in|init|inout|internal|is|layout|let|match|mutating|nonisolated|private|protocol|pub|public|repeat|rethrows|return|screen|some|static|struct|subscript|switch|task|throw|throws|try|type|typealias|var|view|where|while)\b/,
     ],
     boolean: /\b(?:true|false)\b/,
     nil: { pattern: /\bnone\b/, alias: 'constant' },

@@ -568,6 +568,42 @@
     }
   },
   {
+    "type": "associated_type_requirement",
+    "named": true,
+    "fields": {
+      "bound": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_type",
+            "named": true
+          }
+        ]
+      },
+      "default": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_type",
+            "named": true
+          }
+        ]
+      },
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "attribute",
     "named": true,
     "fields": {
@@ -3515,6 +3551,10 @@
       "required": false,
       "types": [
         {
+          "type": "associated_type_requirement",
+          "named": true
+        },
+        {
           "type": "function_declaration",
           "named": true
         },
@@ -5356,6 +5396,10 @@
     "named": false
   },
   {
+    "type": "associatedtype",
+    "named": false
+  },
+  {
     "type": "async",
     "named": false
   },
@@ -5530,6 +5574,10 @@
     "named": false
   },
   {
+    "type": "lazy",
+    "named": false
+  },
+  {
     "type": "let",
     "named": false
   },
@@ -5560,6 +5608,10 @@
   {
     "type": "operator",
     "named": true
+  },
+  {
+    "type": "prefix",
+    "named": false
   },
   {
     "type": "private",

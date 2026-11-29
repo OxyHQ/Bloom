@@ -389,6 +389,9 @@ impl Qualify<'_> {
                     match r {
                         Requirement::Property { ty, .. } => self.ty(ty),
                         Requirement::Func { decl, .. } => self.func(decl),
+                        Requirement::AssociatedType { bound, default, .. } => {
+                            bound.iter_mut().chain(default.iter_mut()).for_each(|t| self.ty(t));
+                        }
                     }
                 }
             }
