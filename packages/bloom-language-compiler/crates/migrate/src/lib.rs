@@ -456,23 +456,6 @@ fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options)
     (out != source).then_some(out)
 }
 
-#[cfg(test)]
-mod deprecation_tests {
-    #[test]
-    fn a_deprecated_name_is_written_as_its_rename() {
-        let source = "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
-                      func newer() -> Int { 2 }\n\npublic func value() -> Int { older() }\n";
-        let fixed = super::deprecations_fixed(source, "Value.bloom", &bloom_lang::Options::default());
-        assert_eq!(
-            fixed.as_deref(),
-            Some(
-                "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
-                 func newer() -> Int { 2 }\n\npublic func value() -> Int { newer() }\n"
-            )
-        );
-    }
-}
-
 /// A row closure TS typed `VirtualListRow<T>` (`({ item }: VirtualListRow<T>) => …`, FlashList's
 /// `{ item, index }`), held by a `let` and handed to `VirtualList(rows, f)`: Swift's form, the item
 /// closure `{ item: T in … }` and `VirtualList(rows) { item in f(item) }` (with the index,
@@ -572,4 +555,21 @@ fn virtual_list_rows(text: &str) -> Option<String> {
     let lines: Vec<&str> =
         out.lines().filter(|l| !(l.starts_with("import {  }") || l.starts_with("import { }"))).collect();
     Some(lines.join("\n") + if out.ends_with('\n') { "\n" } else { "" })
+}
+
+#[cfg(test)]
+mod deprecation_tests {
+    #[test]
+    fn a_deprecated_name_is_written_as_its_rename() {
+        let source = "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
+                      func newer() -> Int { 2 }\n\npublic func value() -> Int { older() }\n";
+        let fixed = super::deprecations_fixed(source, "Value.bloom", &bloom_lang::Options::default());
+        assert_eq!(
+            fixed.as_deref(),
+            Some(
+                "@available(*, deprecated, renamed: \"newer\")\nfunc older() -> Int { 1 }\n\n\
+                 func newer() -> Int { 2 }\n\npublic func value() -> Int { newer() }\n"
+            )
+        );
+    }
 }
