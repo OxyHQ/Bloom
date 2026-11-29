@@ -125,6 +125,26 @@ export const BLOOM_23_CHANGES: readonly Bloom23Change[] = [
       was,
     }),
   ),
+  // One hit-area rule (styles/hit-target): a switch's touch target reaches 48dp on Android above and
+  // below its track (was a fixed 8 all round), and a control under a finger carries the web's
+  // invisible target box (`data-bloom-hit-target`), which react-native-web's dropped `hitSlop` never was.
+  {
+    commit: '#1100',
+    what: "A sm switch's target reaches Android's 48dp (13 above and below its 22 track, 6 at its sides), was 8 all round",
+    platform: 'native',
+    in: 'props',
+    key: 'hitSlop',
+    value: { top: 13, bottom: 13, left: 6, right: 6 },
+    was: 8,
+  },
+  {
+    commit: '#1100',
+    what: "A control under a finger carries the web's invisible target box, its ::before",
+    platform: 'web',
+    in: 'attributes',
+    key: 'data-bloom-hit-target',
+    value: '',
+  },
 ];
 
 const label = (change: Bloom23Change) => `${change.commit} ${change.key}`;
@@ -135,6 +155,24 @@ export function bloom23Labels(platform: Platform): string[] {
 }
 
 type Tree = Record<string, unknown>;
+
+/**
+ * A value Bloom changed may be an object (a `hitSlop`), so values compare by their JSON with sorted
+ * keys: the drawn trees' serializer sorts an object's keys.
+ */
+function sameValue(a: unknown, b: unknown): boolean {
+  return a === b || stableJson(a) === stableJson(b);
+}
+
+function stableJson(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner)
+      ? Object.fromEntries(
+          Object.entries(inner as Tree).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)),
+        )
+      : inner,
+  );
+}
 
 /**
  * The Bloom 22 tree `before` with each listed change of `platform` that the
@@ -167,7 +205,8 @@ export function withBloom23Changes(
       if (change.was !== undefined) {
         // A changed value: the Bloom 22 tree has exactly the old one where the after tree has the new.
         const path = change.key.split('.');
-        if (at(theirs, path) !== change.value || at(ours, path) !== change.was) continue;
+        if (!sameValue(at(theirs, path), change.value) || !sameValue(at(ours, path), change.was))
+          continue;
         node[change.in] = replaced(ours, path, change.value);
         met.add(label(change));
         continue;

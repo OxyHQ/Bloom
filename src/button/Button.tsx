@@ -4,6 +4,7 @@ import { Group } from './Group';
 import { useGroupedButton } from './use-grouped-button';
 import { ButtonGroupContext } from './context';
 import { useFontScale } from '../hooks/use-font-scale';
+import { controlHitInsets } from '../styles/hit-target';
 import { useLensFrame, withLens } from '../floating/lens/lens-frame';
 import { useLensOriginReporter } from '../floating/lens/use-lens-menu';
 import { compositeOnto } from '../surface/shared';
@@ -53,7 +54,6 @@ import {
   resolveButtonGeometry,
   resolveButtonPalette,
   resolveButtonUnderline,
-  type ButtonResolvedSize,
 } from './shared';
 import type { ButtonProps } from './types';
 
@@ -125,23 +125,14 @@ import type { MemoRefComponent } from '../styles/native-refs';
  */
 
 /**
- * Vertical slack that brings each size's native touch target up to 44dp — the
- * floor `Checkbox` derives its own slack from, and the one Apple's HIG asks for.
- * Pinned as literals rather than derived from the height, because a value
- * computed from the thing it is checked against is checked by nothing:
- * `Button.test.tsx` asserts `height + 2 × top >= 44` for every size.
+ * A button's target follows Bloom's one hit-area rule (`styles/hit-target`): under a finger every size
+ * reaches 44pt (48dp on Android, Material's floor), under a pointer (an OxyOS window) the button is its
+ * own target, never below 24. A row button takes vertical slack only, since side slack is what makes two
+ * buttons in a row steal each other's presses; a square takes it all round. `Button.test.tsx` pins the
+ * resulting numbers as literals, so the rule is checked by something it does not compute.
  *
- * Horizontal slack is deliberately ZERO — side slack is what makes two buttons
- * in a row steal each other's presses. Square buttons keep all-round slop.
- *
- * Native only: react-native-web drops `hitSlop`.
+ * Native only: react-native-web drops `hitSlop`; the web button reserves its touch box itself.
  */
-const SIZE_HIT_SLOP = {
-  xs: { top: 10, bottom: 10, left: 0, right: 0 },
-  sm: { top: 6, bottom: 6, left: 0, right: 0 },
-  md: { top: 4, bottom: 4, left: 0, right: 0 },
-  lg: { top: 0, bottom: 0, left: 0, right: 0 },
-} as const satisfies Record<ButtonResolvedSize, NonNullable<ButtonProps['hitSlop']>>;
 
 /** The least room a label keeps above and below its line box inside a button, together (4 + 4). */
 const LABEL_MIN_ROOM = 8;
@@ -161,55 +152,9 @@ export function maxLabelScale(height: number, lineHeight: number): number {
   return Math.max(1, (height - LABEL_MIN_ROOM) / lineHeight);
 }
 
-/** A link hugs its 16–20px line box, so it needs the most vertical slack. */
+/** A link hugs its 16–20px line box, so it needs the most vertical slack (to 44, 48 on Android). */
 const LINK_HIT_SLOP = { top: 12, bottom: 12, left: 0, right: 0 } as const;
-
-const SQUARE_HIT_SLOP = {
-  xs: { top: 10, bottom: 10, left: 10, right: 10 },
-  sm: { top: 6, bottom: 6, left: 6, right: 6 },
-  md: { top: 4, bottom: 4, left: 4, right: 4 },
-  lg: { top: 0, bottom: 0, left: 0, right: 0 },
-} as const satisfies Record<ButtonResolvedSize, NonNullable<ButtonProps['hitSlop']>>;
-
-type HitSlop = { top: number; bottom: number; left: number; right: number };
-
-/**
- * Android's floor is 48dp (Material), 4dp above the 44 the tables above reach —
- * so on Android every target grows 2dp at its top and bottom: `lg` (44dp tall,
- * no slack) reaches 48, and every smaller size clears 48 the same way. Squares
- * also grow 2dp at the sides, since they already take all-round slack; row
- * buttons and links do not, because side slack steals presses from a
- * neighbour. Two stacked buttons keep 4dp of every 8dp gap between them.
- */
-const ANDROID_TARGET_EXTRA = 2;
-
-function growVertical(slop: HitSlop): HitSlop {
-  return {
-    ...slop,
-    top: slop.top + ANDROID_TARGET_EXTRA,
-    bottom: slop.bottom + ANDROID_TARGET_EXTRA,
-  };
-}
-
-function growAllRound(slop: HitSlop): HitSlop {
-  return {
-    top: slop.top + ANDROID_TARGET_EXTRA,
-    bottom: slop.bottom + ANDROID_TARGET_EXTRA,
-    left: slop.left + ANDROID_TARGET_EXTRA,
-    right: slop.right + ANDROID_TARGET_EXTRA,
-  };
-}
-
-function mapSizes(
-  table: Record<ButtonResolvedSize, HitSlop>,
-  grow: (slop: HitSlop) => HitSlop,
-): Record<ButtonResolvedSize, HitSlop> {
-  return { xs: grow(table.xs), sm: grow(table.sm), md: grow(table.md), lg: grow(table.lg) };
-}
-
-const ANDROID_SIZE_HIT_SLOP = mapSizes(SIZE_HIT_SLOP, growVertical);
-const ANDROID_SQUARE_HIT_SLOP = mapSizes(SQUARE_HIT_SLOP, growAllRound);
-const ANDROID_LINK_HIT_SLOP = growVertical(LINK_HIT_SLOP);
+const ANDROID_LINK_HIT_SLOP = { top: 14, bottom: 14, left: 0, right: 0 } as const;
 
 // ---------------------------------------------------------------------------
 //  The button renders ONE node — the same shape the web fork renders (one
@@ -730,22 +675,22 @@ const ButtonComponent = forwardRef<ComponentRef<typeof View>, ButtonProps>(
     );
 
     const android = Platform.OS === 'android';
-    const numericSlack = Math.max(0, ((android ? 48 : 44) - geometry.height) / 2);
-    const defaultHitSlop =
-      typeof sizeProp === 'number' && !isLink
-        ? {
-            top: numericSlack,
-            bottom: numericSlack,
-            left: isSquare ? numericSlack : 0,
-            right: isSquare ? numericSlack : 0,
-          }
-        : isSquare
-          ? (android ? ANDROID_SQUARE_HIT_SLOP : SQUARE_HIT_SLOP)[size]
-          : isLink
-            ? android
-              ? ANDROID_LINK_HIT_SLOP
-              : LINK_HIT_SLOP
-            : (android ? ANDROID_SIZE_HIT_SLOP : SIZE_HIT_SLOP)[size];
+    const defaultHitSlop = isLink
+      ? android
+        ? ANDROID_LINK_HIT_SLOP
+        : LINK_HIT_SLOP
+      : controlHitInsets(
+          {
+            width: isSquare
+              ? wide
+                ? Math.round(geometry.height * 1.5)
+                : geometry.height
+              : undefined,
+            height: geometry.height,
+          },
+          { touch },
+          { axes: isSquare ? 'all' : 'vertical' },
+        );
 
     const IconFromProp = icon != null && isIconComponent(icon) ? icon : null;
     const content = (classText: TextStyle) => {

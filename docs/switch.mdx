@@ -112,3 +112,7 @@ Under `<html dir="rtl">` (web) or `I18nManager` RTL (native) the thumb rests at 
 Controls use canonical sizes and the shared visual scope. Removed aliases and migration mappings are documented in [Unified component API](/docs/unified-api).
 
 An explicitly supplied `checked={undefined}` is controlled and reads as false. Omit `checked` to let `defaultChecked` initialize internal state.
+
+## Target
+
+The switch follows Bloom's one hit-area rule (`styles/hit-target`): under a finger its target reaches 44pt (48dp on Android) above and below the track, without growing the drawing; under a fine pointer the track is the target. Native grows it with `hitSlop`; the web with an invisible box that does not move the layout. A switch in a list row usually has the row's own target too.

@@ -52,6 +52,7 @@ import { webDataSet } from '../styles/web-data';
 import { IS_WEB } from '../styles/platform';
 import { useIsRtl } from '../hooks/use-is-rtl';
 import { useHapticFeedback } from '../hooks/use-haptics';
+import { useHitTarget } from '../styles/hit-target';
 
 /**
  * A segmented control using Bloom's canonical surface and text roles.
@@ -588,6 +589,14 @@ export function SegmentedControlItem({
   //      a11y role for tablist children.
   const itemRole = ctx.type === 'tabs' ? 'tab' : 'radio';
   const geometry = GEOMETRY[ctx.size];
+  // One hit-area rule (`styles/hit-target`): a segment reaches 44 (48 on Android) under a finger,
+  // and under a pointer it is its own box plus the track's padding above and below; the 2px gap
+  // between segments goes half to each, so the segments' targets meet.
+  const solidTrack = ctx.variant === 'solid';
+  const hitTarget = useHitTarget(
+    { height: geometry.height },
+    solidTrack ? { gap: SEGMENT_GAP, padding: TRACK_PADDING } : { axes: 'vertical' },
+  );
 
   // Web keyboard, per the ARIA pattern the group's role names. A radio group
   // answers all four arrows and has no Home/End; a tab strip answers
@@ -645,7 +654,10 @@ export function SegmentedControlItem({
         setPosition(measuredPosition);
       }}
       {...(IS_WEB
-        ? ({ dataSet: { bloomSegmentedItem: '' }, onKeyDown } as Record<string, unknown>)
+        ? ({ dataSet: { bloomSegmentedItem: '', ...hitTarget.dataSet }, onKeyDown } as Record<
+            string,
+            unknown
+          >)
         : {})}
       onPress={onPress}
       onHoverIn={onHoverIn}
@@ -661,7 +673,8 @@ export function SegmentedControlItem({
       role={itemRole}
       disabled={isDisabled}
       testID={testID}
-      style={[itemStyle, style]}
+      hitSlop={hitTarget.hitSlop}
+      style={[itemStyle, hitTarget.style, style]}
     >
       <InternalItemContext.Provider value={itemContext}>{children}</InternalItemContext.Provider>
     </Pressable>
