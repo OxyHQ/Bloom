@@ -114,6 +114,14 @@ export interface BloomThemeProviderProps {
   /** Controlled mode. Omit to use Bloom's internal state (with optional persistence). */
   mode?: ThemeMode;
   /**
+   * A temporary appearance for the whole app, `'light'` or `'dark'`, drawn in place of the
+   * selected mode while it is set. The selected mode (`useBloomTheme().mode`, `setMode`,
+   * `onModeChange`) and its persistence are untouched, so clearing the override returns to
+   * what the person chose. For a screen or a flow that must be one appearance, such as a
+   * photo or video viewer.
+   */
+  modeOverride?: 'light' | 'dark';
+  /**
    * Controlled color preset. Omit to use Bloom's internal state. Like
    * `defaultColorPreset`, it is the app's own colour, which the platform's accent
    * does not replace unless `followSystemAccent` is set.
@@ -398,6 +406,7 @@ function presetNamed(accent: string | null | undefined): AppColorName | null {
 
 export function BloomThemeProvider({
   mode: controlledMode,
+  modeOverride,
   colorPreset: controlledPreset,
   defaultMode: requestedDefaultMode,
   defaultColorPreset: requestedDefaultPreset,
@@ -527,8 +536,11 @@ export function BloomThemeProvider({
     ? (prepaintTheme?.defaultColorPreset ?? DEFAULT_PRESET)
     : livePreset;
 
-  const isAdaptive = mode === 'adaptive';
-  const effectiveMode: Exclude<ThemeMode, 'adaptive'> = isAdaptive ? 'system' : mode;
+  // The appearance drawn: the override when one is set, else the selected mode. `mode`
+  // stays the selected one, which is what the context reports and persists.
+  const appearanceMode = modeOverride ?? mode;
+  const isAdaptive = appearanceMode === 'adaptive';
+  const effectiveMode: Exclude<ThemeMode, 'adaptive'> = isAdaptive ? 'system' : appearanceMode;
   const resolved: 'light' | 'dark' =
     effectiveMode === 'system'
       ? !serverPaint && rnScheme === 'dark'

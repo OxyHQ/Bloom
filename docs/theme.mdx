@@ -59,6 +59,11 @@ for an app root so scroll, locale and other Bloom contexts share that root.
 | `system` | Follow OS preference (`useColorScheme`). |
 | `adaptive` | iOS/Android native dynamic colors when available, falls back to `system`. |
 
+`modeOverride="light"` or `"dark"` is a temporary appearance for the whole app: it is drawn in
+place of the selected mode while it is set, and `useBloomTheme().mode`, `setMode`, `onModeChange` and
+the persisted choice stay as the person left them. Clear it and the app returns to their mode.
+For one subtree, use `BloomColorScope`.
+
 ## Color presets
 
 Named presets include `blue`, `orange`, `teal`, `green`, `yellow`, `red`,

@@ -18,14 +18,16 @@ jest.mock('react-native', () => {
 });
 
 import { BloomThemeProvider } from '../theme/BloomThemeProvider';
-import { useTheme } from '../theme/use-theme';
+import { useBloomTheme, useTheme } from '../theme/use-theme';
 import { Appearance, Platform } from 'react-native';
 
 function Display() {
   const t = useTheme();
+  const selected = useBloomTheme().mode;
   return (
     <>
       <Text testID="resolved">{t.mode}</Text>
+      <Text testID="selected">{selected}</Text>
       <Text testID="isDark">{String(t.isDark)}</Text>
     </>
   );
@@ -172,5 +174,63 @@ describe('BloomThemeProvider — light/dark/system/adaptive flow', () => {
 
     expect(lightResolved).toBe('light');
     expect(darkResolved).toBe('dark');
+  });
+
+  describe('modeOverride', () => {
+    it('draws the override and leaves the selected mode as it is', () => {
+      mockColorScheme = 'light';
+      const { getByTestId } = render(
+        <BloomThemeProvider mode="light" modeOverride="dark">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      // `useBloomTheme().mode` is the selected mode; the theme is what is drawn.
+      expect(getByTestId('selected').props.children).toBe('light');
+      expect(getByTestId('resolved').props.children).toBe('dark');
+      expect(getByTestId('isDark').props.children).toBe('true');
+    });
+
+    it('beats system and adaptive, whatever the OS says', () => {
+      mockColorScheme = 'dark';
+      const { getByTestId, rerender } = render(
+        <BloomThemeProvider mode="system" modeOverride="light">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      expect(getByTestId('isDark').props.children).toBe('false');
+      rerender(
+        <BloomThemeProvider mode="adaptive" modeOverride="light">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      expect(getByTestId('isDark').props.children).toBe('false');
+    });
+
+    it('returns to the selected mode when it is cleared', () => {
+      mockColorScheme = 'light';
+      const { getByTestId, rerender } = render(
+        <BloomThemeProvider mode="light" modeOverride="dark">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      expect(getByTestId('isDark').props.children).toBe('true');
+      rerender(
+        <BloomThemeProvider mode="light">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      expect(getByTestId('isDark').props.children).toBe('false');
+    });
+
+    it('sets the native colour scheme to the override', () => {
+      mockColorScheme = 'light';
+      render(
+        <BloomThemeProvider mode="light" modeOverride="dark">
+          <Display />
+        </BloomThemeProvider>,
+      );
+      const schemes = (Appearance.setColorScheme as jest.Mock).mock.calls.map((c) => c[0]);
+      expect(schemes).toContain('dark');
+    });
   });
 });
