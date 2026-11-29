@@ -1,0 +1,17 @@
+
+function ClosedRange$lowest<Bound>(self: { readonly lowerBound: Bound; readonly upperBound: Bound }): Bound {
+return self.lowerBound;
+}
+
+function ClosedRange$highest<Bound>(self: { readonly lowerBound: Bound; readonly upperBound: Bound }): Bound {
+return self.upperBound;
+}
+
+function Range$start<Bound>(self: { readonly lowerBound: Bound; readonly upperBound: Bound }): Bound {
+return self.lowerBound;
+}
+
+export function ends(n: number): number {
+return (ClosedRange$lowest(({ lowerBound: 1, upperBound: n })) + ClosedRange$highest(({ lowerBound: 1, upperBound: n }))) + Range$start(({ lowerBound: 0, upperBound: n }));
+}
+

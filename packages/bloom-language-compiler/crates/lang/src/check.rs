@@ -8417,6 +8417,15 @@ impl<'o> Checker<'o> {
                 self.expr(rhs, None);
                 Ty::Unknown
             }
+            // Any `Comparable` bound (a struct with `static func <`, a `T: Comparable`, an enum's
+            // cases): Swift's `Range<Bound: Comparable>`.
+            ref comparable if self.ordering(comparable).is_some() => {
+                let right = self.expr(rhs, Some(comparable));
+                if !self.coerce(&right, comparable) {
+                    self.mismatch(rhs.span, &right, comparable);
+                }
+                comparable.clone()
+            }
             other => {
                 self.operand_error(lhs.span, &format!("`{}`", if closed { "..." } else { "..<" }), &other);
                 self.expr(rhs, None);
