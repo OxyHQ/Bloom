@@ -661,6 +661,10 @@ The member `key` of the object `value` (absent when it has none).
 
 `entries` as a JSON object (absent values left out).
 
+### `func jsonCaseKey(_ value: JSONValue, _ at: String) -> String`
+
+The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`): its object's one key.
+
 ### `extension String`
 
 - `static func decode(_ value: JSONValue, _ at: String) -> String`

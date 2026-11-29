@@ -516,7 +516,11 @@ type's `==` (field by field for a struct). A type argument that does not conform
 type's `T$$self` (derived for a `Codable` struct, the standard library's for `String`, `Int`, …),
 or a generic type's `T.codec(…)` of its arguments' codecs (`Page$$codec(Post$$self)`,
 `Array$$codec(…)`), so `let page: Page<Post> = try await api.get("/feeds/home")` decodes with no
-codec written. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
+codec written. A `Codable` enum of plain cases is coded as its case's name (`"ready"`); one with
+payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
+labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
+with none), and an unknown case is a decoding error naming the cases. A generic `Codable` enum is
+not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
