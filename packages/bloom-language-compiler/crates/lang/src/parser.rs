@@ -3196,7 +3196,17 @@ impl<'s, 'i> Parser<'s, 'i> {
                 PatternKind::Wildcard
             }
         };
-        Pattern { kind, span: start.to(Span::new(self.prev_end(), self.prev_end())) }
+        let mut pattern = Pattern { kind, span: start.to(Span::new(self.prev_end(), self.prev_end())) };
+        // `let n?`, `(a?, b)`: Swift's optional pattern, the value when it is not `none` (the
+        // `.some(p)` case, its name spanning the `?`).
+        while self.at(P::Question) && !self.token().space_before {
+            let question = self.bump();
+            let span = pattern.span.to(question);
+            let some = Ident { name: "some".into(), span: question };
+            pattern =
+                Pattern { kind: PatternKind::Case { ty: None, name: some, args: Some(vec![pattern]) }, span };
+        }
+        pattern
     }
 
     // ---- expressions --------------------------------------------------

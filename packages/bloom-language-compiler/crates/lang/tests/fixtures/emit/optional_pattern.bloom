@@ -1,0 +1,26 @@
+// Swift's optional pattern: `let n?` matches a value that is not `none` (the `.some(n)` case), in a
+// `switch`, an `if case` and a tuple, and `bloom fmt` keeps it as written.
+public func value(_ x: Int?) -> Int {
+  switch x {
+  case let n?:
+    return n
+  case nil:
+    return 0
+  }
+}
+
+public func both(_ a: String?, _ b: String?) -> String {
+  switch (a, b) {
+  case let (x?, y?):
+    return x + y
+  case (let x?, nil):
+    return x
+  default:
+    return ""
+  }
+}
+
+public func positive(_ x: Int?) -> Bool {
+  if case let n? = x, n > 0 { return true }
+  return false
+}

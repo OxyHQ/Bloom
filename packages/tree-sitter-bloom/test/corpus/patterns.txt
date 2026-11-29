@@ -81,3 +81,52 @@ fn f() {
               (value_binding_pattern
                 (identifier))))
           (integer_literal))))))
+
+================================================================================
+Optional patterns
+================================================================================
+
+func f(x: Int?) -> Int {
+  switch x {
+  case let n?:
+    return n
+  case (let a?, nil):
+    return a
+  default:
+    return 0
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (optional_type
+          (user_type
+            (type_identifier)))))
+    (user_type
+      (type_identifier))
+    (block
+      (switch_expression
+        (identifier)
+        (switch_entry
+          (value_binding_pattern
+            (optional_pattern
+              (identifier)))
+          (return_statement
+            (identifier)))
+        (switch_entry
+          (tuple_pattern
+            (value_binding_pattern
+              (optional_pattern
+                (identifier)))
+            (none_literal))
+          (return_statement
+            (identifier)))
+        (switch_entry
+          (return_statement
+            (integer_literal)))))))

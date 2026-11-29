@@ -1,0 +1,3 @@
+export declare function value(x: number | undefined | null): number;
+export declare function both(a: string | undefined | null, b: string | undefined | null): string;
+export declare function positive(x: number | undefined | null): boolean;

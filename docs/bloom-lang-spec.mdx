@@ -1082,6 +1082,9 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
   also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
   needs its `default:`.
+- The optional pattern `let n?` (Swift's) matches a value that is not `none` and binds it, as
+  `.some(let n)` does: `case let n?:`, `case (let a?, nil):`, `if case let n? = x`. `bloom fmt` keeps
+  it as written.
 - `_ = value` (Swift's discard) computes the value and drops it: `_ = try parse(text)` runs
   the call for its effects and failures alone.
 - `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
