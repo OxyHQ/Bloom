@@ -1,0 +1,32 @@
+// Devin's findings on the older language PRs (#1021, #1026, #1028, #1035), each a case.
+protocol Titled {
+  var title: String { get }
+}
+
+// A helper that reads the view's witness (`item.title` of a `T: Titled`) stays in the view.
+public struct TitledList<T: Titled>: View {
+  let items: [T]
+  func label(_ item: T) -> String { item.title }
+  var body: some View {
+    Text(items.map { label($0) }.joined(separator: ", "))
+  }
+}
+
+// A loop's bound that reads the loop's own name is the outer one, read before the loop.
+public func upTo(_ i: Int) -> [Int] {
+  var out: [Int] = []
+  for i in 0...i {
+    out.append(i)
+  }
+  return out
+}
+
+// `Array(i..<5)`'s index is not the bound's `i`.
+public func counted(from i: Int) -> [Int] { Array(i..<5) }
+
+// Two optional primitives are equal when both are `none`, TS's `null` or Bloom's `undefined`.
+public func same(_ a: Int?, _ b: Int?) -> Bool { a == b }
+
+// A function value that is not a path is evaluated once, not once per element.
+func longerThan(_ n: Int) -> (String) -> Bool { { $0.count > n } }
+public func long(_ words: [String]) -> [String] { words.filter(longerThan(3)) }

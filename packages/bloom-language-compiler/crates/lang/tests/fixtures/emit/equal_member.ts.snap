@@ -29,6 +29,6 @@ $t0 = $[4];
 }
 return $t0;
 }, (old: PostRowProps, new_: PostRowProps): boolean => {
-return ((old.post.id === new_.post.id) && (old.post.likes === new_.post.likes)) && (old.compact === new_.compact);
+return ((old.post.id === new_.post.id) && (old.post.likes === new_.post.likes)) && (old.compact == new_.compact);
 });
 

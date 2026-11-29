@@ -814,7 +814,8 @@ impl Checker<'_> {
                 if matches!(self.out.defs[d1].kind, DefKind::Struct(_))
                     && matches!(self.out.defs[d2].kind, DefKind::Struct(_)) =>
             {
-                d1 == d2 || self.fits_record(d1, &x, d2, &y)
+                // The same struct fits by its arguments (`Box<Int>` is not `Box<String>`).
+                if d1 == d2 { self.coerce(&actual, shape) } else { self.fits_record(d1, &x, d2, &y) }
             }
             (a, e) => self.coerce(&a, &e),
         };
@@ -938,7 +939,20 @@ impl Checker<'_> {
             Ty::List(t) => named("Array", &[*t]),
             Ty::Option(t) => named("Optional", &[*t]),
             Ty::Map(t) => named("Dictionary", &[*t]),
-            Ty::Adt(def, args) => named(&self.out.defs[def].name.clone(), &args),
+            // The type's own codec, by the type (`User$$self` is a `Codec<User>`): a local type
+            // that shadows an imported one of its name never borrows the import's.
+            Ty::Adt(def, args) => {
+                let name = named(&self.out.defs[def].name.clone(), &args)?;
+                if args.is_empty()
+                    && let Some(local) = self.lookup(&name)
+                    && let Ty::Adt(_, codec_args) = self.resolve(&self.out.locals[local].ty)
+                    && let [Ty::Adt(of, _)] = codec_args.as_slice()
+                    && *of != def
+                {
+                    return None;
+                }
+                Some(name)
+            }
             _ => None,
         }
     }

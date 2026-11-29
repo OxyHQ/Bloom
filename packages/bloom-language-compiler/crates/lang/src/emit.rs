@@ -2189,10 +2189,22 @@ impl<'a> Emitter<'a> {
                     t if t == "_" => self.temp(),
                     t => t,
                 };
-                let start = self.expr(lo);
+                // A bound that reads the loop's own name (`for i in 0...i`) is the outer `i`: read
+                // into a temp before the loop, which shadows it.
+                let before = |this: &mut Self, bound: &Expr| {
+                    let name = this.temp();
+                    let mut decl = Frag::of(format!("const {name} = "));
+                    decl.f(this.expr(bound)).s(";");
+                    this.push_stmt(decl);
+                    Frag::of(name)
+                };
+                let start =
+                    if crate::check::reads_name(lo, &target) { before(self, lo) } else { self.expr(lo) };
                 // The bound is read once, as Swift's range is built once: a literal or a `let`
                 // inline, anything else into a temp.
-                let (bound, end) = if self.fixed_bound(hi) {
+                let (bound, end) = if crate::check::reads_name(hi, &target) {
+                    (Frag::default(), before(self, hi))
+                } else if self.fixed_bound(hi) {
                     (Frag::default(), self.operand(hi))
                 } else {
                     let name = self.temp();
@@ -4527,7 +4539,16 @@ impl<'a> Emitter<'a> {
         } else {
             self.operand(rhs)
         };
+        // Two optional primitives: TS's `null` (a JS value) and Bloom's `undefined` are both
+        // `none`, so `==`, which is `===` between two numbers, strings or booleans.
+        let loose = matches!(op, BinaryOp::Eq | BinaryOp::Ne)
+            && [lhs, rhs].iter().all(|side| {
+                matches!(self.expr_ty(side), Ty::Option(inner)
+                if matches!(*inner, Ty::Int | Ty::Float | Ty::Bool | Ty::Str | Ty::Strings(_)))
+            });
         let text = match op {
+            BinaryOp::Eq if loose => "==",
+            BinaryOp::Ne if loose => "!=",
             BinaryOp::Eq => "===",
             BinaryOp::Ne => "!==",
             other => other.text(),
@@ -6587,8 +6608,17 @@ impl<'a> Emitter<'a> {
                 return arg.clone();
             }
             let params: Vec<String> = (0..arity).map(|i| format!("v{i}")).collect();
-            let mut out = Frag::of(format!("({}) => ", params.join(", ")));
-            out.f(arg.clone().wrap("(", ")")).s(&format!("({})", params.join(", ")));
+            let params = params.join(", ");
+            // A path is read per element as it is; anything else (`xs.filter(useFilter())`, a
+            // call) is evaluated once, where it is written, never once per element.
+            let path = arg.text.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '$' | '.'));
+            if !path {
+                let mut out = Frag::of("(($f) => (");
+                out.s(&params).s(&format!(") => $f({params}))(")).f(arg.clone()).s(")");
+                return out;
+            }
+            let mut out = Frag::of(format!("({params}) => "));
+            out.f(arg.clone().wrap("(", ")")).s(&format!("({params})"));
             out
         };
         let call_on = |object: Frag, method: &str, args: Vec<Frag>| -> Frag {
@@ -7039,7 +7069,9 @@ impl Emitter<'_> {
             if closed {
                 out.s(" + 1");
             }
-            out.s(&format!(" }}, ($_, i) => {lo} + i)"));
+            // The index is `$i` when the bound reads an `i` (`Array(i..<5)`).
+            let index = if mentions(&lo, "i") { "$i" } else { "i" };
+            out.s(&format!(" }}, ($_, {index}) => {lo} + {index})"));
         }
         out
     }
@@ -9132,13 +9164,19 @@ impl<'a> Emitter<'a> {
             Member::Fn(f) => {
                 let local = locals[0];
                 let deps = self.deps(&f.body.stmts);
-                let reads_view = self.fn_reads_view(f);
+                let mut reads_view = self.fn_reads_view(f);
                 if !reads_view && mentions_param(&self.ck.locals[local].ty) {
                     // Hoisted out of a generic view: it declares the view's type parameters.
                     self.arrow_generics = Some(self.view_generics.clone());
                 }
-                let function = self.function(f, Some(()));
+                let mut function = self.function(f, Some(()));
                 self.arrow_generics = None;
+                // One that reads a witness of the view's (`$w_T_Titled`, `item.title` of a
+                // `T: Titled`) reads the view: it stays in it, where the witness is.
+                if !reads_view && reads_outer_witness(&function.text, &f.generics) {
+                    reads_view = true;
+                    function = self.function(f, Some(()));
+                }
                 let name = js_name(&f.name.name);
                 if !reads_view {
                     // A handler that reads nothing of its view is a module function.
@@ -9690,4 +9728,14 @@ fn case_literal(v: &VariantDef) -> String {
         Some(RawValue::Int(n)) => n.to_string(),
         None => string_literal(&v.name),
     }
+}
+
+/// Whether `text` (a function's) names a witness parameter (`$w_T_P`) of a type parameter that
+/// is not the function's own: its enclosing view's.
+fn reads_outer_witness(text: &str, own: &[Ident]) -> bool {
+    text.match_indices("$w_").any(|(at, _)| {
+        let param: String =
+            text[at + 3..].chars().take_while(|c| *c != '_' && (c.is_alphanumeric())).collect();
+        !param.is_empty() && !own.iter().any(|g| g.name == param)
+    })
 }

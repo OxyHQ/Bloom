@@ -122,8 +122,21 @@ function simple(s: string): boolean {
   return true;
 }
 
+/** The last string segmented, and its boundaries: a loop over one string's offsets
+ * (`regexMatches`' match starts, `characterOffset` per match) segments it once, not per call. */
+let lastSegmented: string | undefined;
+let lastBoundaries: readonly number[] = [];
+
 /** The UTF-16 offsets where `s`'s characters start, then `s.length`. */
-export function characterBoundaries(s: string): number[] {
+export function characterBoundaries(s: string): readonly number[] {
+  if (s === lastSegmented) return lastBoundaries;
+  const out = segmentBoundaries(s);
+  lastSegmented = s;
+  lastBoundaries = out;
+  return out;
+}
+
+function segmentBoundaries(s: string): number[] {
   if (simple(s)) {
     const out: number[] = [];
     for (let i = 0; i < s.length; i++) {
