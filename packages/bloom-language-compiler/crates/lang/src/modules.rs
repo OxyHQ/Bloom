@@ -363,6 +363,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
+    // The module's files, as walked; canonicalized only if an import names one another way.
+    let mut own_files = OwnFiles::new(graph.files(index));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -377,7 +379,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
         // which would hide them.
         if let Some(sibling) = own_file_import(&import, &path, options)
-            && graph.files(index).iter().any(|f| same_file(f, &sibling))
+            && own_files.contains(&sibling)
         {
             // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
             // a renaming is the only way to rename, so the renamed names stay, imported from the
@@ -1301,8 +1303,29 @@ fn own_file_import(import: &Import, from: &Path, options: &Options) -> Option<Pa
     (found.extension().is_some_and(|e| e == "bloom") && found.is_file()).then_some(found)
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
-    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+/// A module's files, for whether an import names one of them: by its path as walked, else (a
+/// symlink, a path through `..`) canonicalized, each file once. Each import compared itself with
+/// every file of the module, canonicalizing both, which was most of a compile's module resolution.
+struct OwnFiles {
+    files: std::collections::HashSet<PathBuf>,
+    canonical: Option<std::collections::HashSet<PathBuf>>,
+}
+
+impl OwnFiles {
+    fn new(files: Vec<PathBuf>) -> OwnFiles {
+        OwnFiles { files: files.into_iter().collect(), canonical: None }
+    }
+
+    fn contains(&mut self, path: &Path) -> bool {
+        if self.files.contains(path) {
+            return true;
+        }
+        let Ok(wanted) = path.canonicalize() else { return false };
+        let files = &self.files;
+        self.canonical
+            .get_or_insert_with(|| files.iter().filter_map(|f| f.canonicalize().ok()).collect())
+            .contains(&wanted)
+    }
 }
 
 #[cfg(test)]
