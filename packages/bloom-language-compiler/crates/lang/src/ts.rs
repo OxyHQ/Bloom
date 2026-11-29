@@ -1885,7 +1885,7 @@ impl Mapper<'_> {
             |this: &mut Self, i: usize, sub: &str| args.get(i).map(|a| this.ty(file, a, scope, sub, depth));
         match name {
             "Promise" | "PromiseLike" if args.len() == 1 => {
-                return Ty::Promise(Box::new(arg(self, 0, &format!("Awaited<{path}>")).unwrap_or(Ty::Unit)));
+                return awaited_promise(arg(self, 0, &format!("Awaited<{path}>")).unwrap_or(Ty::Unit));
             }
             "Array" | "ReadonlyArray" if args.len() == 1 => {
                 return Ty::List(Box::new(arg(self, 0, &format!("{path}[number]")).unwrap_or(Ty::Unknown)));
@@ -2049,9 +2049,9 @@ impl Mapper<'_> {
             return Some(ty.clone());
         }
         let ty = match inferred {
-            TsType::Ref(promise, args) if promise == "Promise" && args.len() == 1 => Ty::Promise(Box::new(
-                self.ty(file, &args[0], &Vec::new(), &format!("Awaited<{path}>"), depth),
-            )),
+            TsType::Ref(promise, args) if promise == "Promise" && args.len() == 1 => {
+                awaited_promise(self.ty(file, &args[0], &Vec::new(), &format!("Awaited<{path}>"), depth))
+            }
             ret => self.ty(file, ret, &Vec::new(), path, depth),
         };
         self.named.insert(key, ty.clone());
@@ -2594,4 +2594,13 @@ fn inherited_members(file: &TsFile, extends: &[TsType], out: &mut Vec<TsMember>,
         out.extend(members.iter().cloned());
     }
     true
+}
+
+/// `Promise<T>` read as JS resolves it: a promise of a promise is one promise (`Awaited<T>`), so
+/// an async function returning another's promise gives that promise's value.
+fn awaited_promise(inner: Ty) -> Ty {
+    match inner {
+        Ty::Promise(value) => Ty::Promise(value),
+        other => Ty::Promise(Box::new(other)),
+    }
 }

@@ -70,7 +70,7 @@ impl Reader {
             ArrowFunctionBody::FunctionBody(block) => self.block_returns(block, &mut env),
             expression => self.expr(expression.to_expression(), &env),
         };
-        Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret })
+        Some(if asynchronous { promise_of(ret) } else { ret })
     }
 
     /// A parameter's type in the body: `onPress?: () => void` is `(() => void) | undefined` there
@@ -218,8 +218,7 @@ impl Reader {
                 bind(&mut inner, &param.pattern, ty);
             }
             let ret = self.block_returns(body, &mut inner);
-            function.inferred =
-                Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret });
+            function.inferred = Some(if asynchronous { promise_of(ret) } else { ret });
         }
         TsType::Fn(Box::new(function))
     }
@@ -511,5 +510,15 @@ fn plain(ty: &TsType) -> bool {
         TsType::Tuple(items) => !items.is_empty() && items.iter().all(plain),
         TsType::Object(members) => !members.is_empty() && members.iter().all(|m| plain(&m.ty)),
         _ => false,
+    }
+}
+
+/// An `async` body's result: a promise of what it returns, awaited (`Awaited<T>`): an async
+/// function returning `loadName()` (a `Promise<string>`) gives a `Promise<string>`, never a
+/// promise of one.
+fn promise_of(ret: TsType) -> TsType {
+    match ret {
+        TsType::Ref(name, args) if name.as_str() == "Promise" => TsType::Ref(name, args),
+        other => TsType::Ref("Promise".into(), vec![other]),
     }
 }

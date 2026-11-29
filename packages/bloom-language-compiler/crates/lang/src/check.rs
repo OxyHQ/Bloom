@@ -7045,6 +7045,17 @@ impl<'o> Checker<'o> {
                     }
                     return foreign;
                 }
+                // With no declared item type, an item that may be `none` (`c ? title : none`)
+                // makes the items optional wherever it is (`[title, c ? title : none]` as
+                // `[c ? title : none, title]`), as Swift's literal joins them.
+                if matches!(self.resolve(&elem), Ty::Var(_))
+                    && items
+                        .iter()
+                        .any(|item| !matches!(item.kind, ExprKind::Spread(_)) && self.may_be_absent(item))
+                {
+                    let some = self.fresh();
+                    self.unify(&elem, &Ty::Option(Box::new(some)));
+                }
                 // With no declared item type, an item's expected type is its siblings': inferred.
                 if matches!(self.resolve(&elem), Ty::Var(_)) {
                     for item in items {
@@ -10092,6 +10103,9 @@ impl<'o> Checker<'o> {
     /// A closure; `boundary`: TS takes it, so untyped parameters are TS's to infer.
     /// A closure's result where TS takes a React element: a Bloom view it gives crosses as one.
     pub(crate) fn element_tail(&mut self, c: &Closure) {
+        // `{ surface in return Text("Details") }` and an early `return Text(…)` in an `if` or a
+        // `guard`: each view it returns is an element too (not a nested closure's).
+        self.element_returns(&c.body);
         let Some(Stmt { kind: StmtKind::Expr(tail), .. }) = c.body.last() else { return };
         // `{ nested in (Row(post: nested)) }`: the view inside the parentheses.
         let mut tail: &Expr = tail;
@@ -10102,6 +10116,41 @@ impl<'o> Checker<'o> {
             && matches!(self.resolve(&tail_ty), Ty::View(_))
         {
             self.out.elements.insert(tail.id);
+        }
+    }
+
+    /// The views `stmts` return (`return Text(…)`), through `if`/`else` and `guard` blocks.
+    fn element_returns(&mut self, stmts: &[Stmt]) {
+        for stmt in stmts {
+            match &stmt.kind {
+                StmtKind::Return(Some(value)) => {
+                    let mut value: &Expr = value;
+                    while let ExprKind::Paren(inner) = &value.kind {
+                        value = inner;
+                    }
+                    if let Some(ty) = self.out.types.get(&value.id).cloned()
+                        && matches!(self.resolve(&ty), Ty::View(_))
+                    {
+                        self.out.elements.insert(value.id);
+                    }
+                }
+                StmtKind::Guard(g) => self.element_returns(&g.otherwise.stmts),
+                StmtKind::Expr(Expr { kind: ExprKind::If(branch), .. }) => {
+                    let mut branch = Some(branch);
+                    while let Some(b) = branch {
+                        self.element_returns(&b.then.stmts);
+                        branch = match b.otherwise.as_deref() {
+                            Some(Else::Block(block)) => {
+                                self.element_returns(&block.stmts);
+                                None
+                            }
+                            Some(Else::If(Expr { kind: ExprKind::If(next), .. })) => Some(next),
+                            _ => None,
+                        };
+                    }
+                }
+                _ => {}
+            }
         }
     }
 

@@ -1,0 +1,26 @@
+import { Text, toElement } from "@oxy.so/bloom-language";
+import { presentSheet } from "@/sheet";
+import { loadAuthor } from "@/author";
+
+const $view0 = Text("Details");
+const $view1 = Text("Summary");
+export async function open(detailed: boolean): Promise<void> {
+await (presentSheet((surface: Parameters<(Parameters<typeof presentSheet>[0])>[0]) => {
+if (detailed) {
+return toElement($view0);
+}
+return toElement($view1);
+}));
+}
+
+export function titles(title: string, shown: boolean): readonly (string | undefined)[] {
+const first = [shown ? title : undefined, title];
+const last = [title, shown ? title : undefined];
+return [...first, ...last];
+}
+
+export async function author(): Promise<string> {
+const name = await (loadAuthor());
+return name.toUpperCase();
+}
+

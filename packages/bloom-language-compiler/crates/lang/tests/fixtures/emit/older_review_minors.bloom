@@ -1,0 +1,28 @@
+// Devin's minor findings on the older language PRs (#1017).
+import { presentSheet } from "@/sheet"
+
+// A view a callback returns with `return`, early or last, crosses as an element as its last
+// line does.
+public func open(_ detailed: Bool) async throws {
+  try await presentSheet { surface in
+    if detailed {
+      return Text("Details")
+    }
+    return Text("Summary")
+  }
+}
+
+// An item that may be `none` makes the items optional, wherever it is in the list.
+public func titles(_ title: String, _ shown: Bool) -> [String?] {
+  let first = [shown ? title : none, title]
+  let last = [title, shown ? title : none]
+  return first + last
+}
+
+// An async TS function that returns another's promise gives that promise's value.
+import { loadAuthor } from "@/author"
+
+public func author() async throws -> String {
+  let name = try await loadAuthor()
+  return name.uppercased()
+}
