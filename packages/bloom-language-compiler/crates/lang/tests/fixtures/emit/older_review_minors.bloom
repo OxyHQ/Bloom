@@ -26,3 +26,8 @@ public func author() async throws -> String {
   let name = try await loadAuthor()
   return name.uppercased()
 }
+
+// A TS function that may reach its end returns `undefined` there: its result is optional.
+import { title } from "@/author"
+
+public func heading(_ ready: Bool) -> String { title(ready) ?? "Loading" }

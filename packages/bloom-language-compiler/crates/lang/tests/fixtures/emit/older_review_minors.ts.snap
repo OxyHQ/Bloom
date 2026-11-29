@@ -1,6 +1,7 @@
 import { Text, toElement } from "@oxy.so/bloom-language";
 import { presentSheet } from "@/sheet";
 import { loadAuthor } from "@/author";
+import { title } from "@/author";
 
 const $view0 = Text("Details");
 const $view1 = Text("Summary");
@@ -22,5 +23,9 @@ return [...first, ...last];
 export async function author(): Promise<string> {
 const name = await (loadAuthor());
 return name.toUpperCase();
+}
+
+export function heading(ready: boolean): string {
+return title(ready) ?? "Loading";
 }
 

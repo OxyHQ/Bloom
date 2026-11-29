@@ -11,3 +11,5 @@ section: Fixed
     (`[title, c ? title : none]`, as `[c ? title : none, title]`).
   - An async TS function that returns another's promise gives that promise's value
     (`Promise<String>`, never `Promise<Promise<String>>`).
+  - A TS function that returns a value on one path and may reach its end (`if (ready) return
+    'Ready';`) returns `T?`, as TS's `string | undefined`, where Bloom read it as `T`.

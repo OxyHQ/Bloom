@@ -7,3 +7,8 @@ async function loadName(): Promise<string> {
 export async function loadAuthor() {
   return loadName();
 }
+
+// A body that returns a value on one path and may reach its end: `string | undefined`.
+export function title(ready: boolean) {
+  if (ready) return 'Ready';
+}
