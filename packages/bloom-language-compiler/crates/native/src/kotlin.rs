@@ -322,6 +322,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
+        // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
+        ("ActionBar", "tint") => "EngagementBarTone",
         (_, "tint") => "Tone",
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
