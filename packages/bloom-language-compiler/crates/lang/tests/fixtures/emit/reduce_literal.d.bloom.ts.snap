@@ -1,0 +1,4 @@
+export declare function total(prices: readonly number[]): number;
+export declare function product(xs: readonly number[]): number;
+export declare function expensive(prices: readonly number[]): number;
+export declare function lowest(xs: readonly number[]): number;

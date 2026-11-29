@@ -1241,6 +1241,13 @@ impl Checker<'_> {
     /// Checks the arguments against `params`: whether one is a function that throws (a function
     /// named, or a closure whose `try` nothing in it catches).
     fn positional(&mut self, call: &Call, params: &[Ty]) -> bool {
+        self.positional_in(call, params, false)
+    }
+
+    /// [`Self::positional`], the first argument checked last when `first_last`: `xs.reduce(0, +)`
+    /// over `[Double]` types its initial `0` by what the combining function makes it (Swift's
+    /// literal in context), not `Int` before the function is seen.
+    fn positional_in(&mut self, call: &Call, params: &[Ty], first_last: bool) -> bool {
         let count = call.args.len() + usize::from(call.trailing.is_some());
         if count != params.len() {
             let span = call.args.first().map_or(call.callee.span, |a| a.span);
@@ -1257,7 +1264,10 @@ impl Checker<'_> {
         }
         let throws = |this: &Self, ty: &Ty| matches!(this.resolve(ty), Ty::Fn(f) if f.throws);
         let mut throwing = false;
-        for (arg, ty) in call.args.iter().zip(params) {
+        for (index, (arg, ty)) in call.args.iter().zip(params).enumerate() {
+            if first_last && index == 0 {
+                continue;
+            }
             self.expr(&arg.value, Some(ty));
             throwing |= match (&arg.value.kind, self.out.names.get(&arg.value.id)) {
                 (ExprKind::Name(_), Some(NameRes::Local(local))) => throws(self, &self.out.locals[*local].ty),
@@ -1271,6 +1281,9 @@ impl Checker<'_> {
                 self.mismatch(trailing.span, &closure, ty);
             }
             throwing |= throws(self, &closure);
+        }
+        if first_last && let (Some(arg), Some(ty)) = (call.args.first(), params.first()) {
+            self.expr(&arg.value, Some(ty));
         }
         throwing
     }
@@ -4167,8 +4180,12 @@ impl Checker<'_> {
         } else {
             params
         };
+        // `xs.reduce(0, +)`: an initial number literal is typed by the combining function.
+        let first_last = recv_kind == Recv::List
+            && method == "reduce"
+            && call.args.first().is_some_and(|a| a.label.is_none() && number_literal(&a.value));
         // Swift's `rethrows`: `try xs.map(parse)` with a function that throws throws itself.
-        if self.positional(call, &params) {
+        if self.positional_in(call, &params, first_last) {
             self.throwing_span(expr.span);
         }
         self.out.calls.insert(expr.id, CallRes::Method { recv: recv_kind, name: method });
@@ -4685,4 +4702,13 @@ fn opacity_token(number: &str, set: &StrSet) -> Option<String> {
         }
     };
     set.values.contains(&named).then_some(named)
+}
+
+/// `0`, `-1`, `0.5`: a number literal, typed by its context.
+fn number_literal(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Int(_) | ExprKind::Float(_) => true,
+        ExprKind::Unary(UnaryOp::Neg, inner) | ExprKind::Paren(inner) => number_literal(inner),
+        _ => false,
+    }
 }
