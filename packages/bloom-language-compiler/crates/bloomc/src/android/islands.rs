@@ -183,6 +183,12 @@ class BloomIslandsModule(context: ReactApplicationContext) : NativeBloomIslandsS
     slot.themePreset = preset
     slot.themeColors = parseThemeColors(colors)
     slot.themeDark = darkOf(scheme)
+    // The colour engine against React Native's resolved theme (ADR 0003): a log line per preset
+    // and scheme, off the main thread.
+    darkOf(scheme)?.let {
+      so.oxy.bloom.ui.EngineThemes.warm(preset ?: DEFAULT_PRESET, it)
+      so.oxy.bloom.ui.ThemeProof.check(preset, it, slot.themeColors)
+    }
   }
 
   override fun invalidate() {
@@ -438,7 +444,10 @@ class IslandSlot(val key: String?) {
     val entry = island?.let { IslandRegistry.islands[it] } ?: return
     val json = props ?: return
     val dark = themeDark ?: isSystemInDarkTheme()
-    BloomThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark, colors = themeColors) { entry(json, ::send) }
+    // The palette from Bloom's colour engine on the device; the host's colours for the rest.
+    so.oxy.bloom.ui.BloomEngineThemeProvider(preset = themePreset ?: DEFAULT_PRESET, dark = dark, hostColors = themeColors) {
+      entry(json, ::send)
+    }
   }
 
   private fun send(name: String, payload: String) {
