@@ -373,11 +373,6 @@ extension Dictionary {
     self.entries.reduce([:]) { out, e in out.setting(e.0, transform(e.1)) }
   }
 
-  /// The dictionary with the entries `predicate` accepts.
-  public func filter(_ predicate: (String, Value) -> Bool) -> [String: Value] {
-    self.entries.reduce([:]) { out, e in predicate(e.0, e.1) ? out.setting(e.0, e.1) : out }
-  }
-
   /// The dictionary with `other`'s entries, `other` winning on a shared key.
   public func merging(_ other: [String: Value]) -> [String: Value] {
     other.entries.reduce(self) { out, e in out.setting(e.0, e.1) }

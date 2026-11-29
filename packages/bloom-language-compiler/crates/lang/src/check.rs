@@ -425,6 +425,17 @@ pub struct CheckResult {
     pub mutating_receivers: HashMap<ExprId, AssignRes>,
     /// `[1, 2]` where a `Set<T>` is expected: a set of the items.
     pub set_literals: HashSet<ExprId>,
+    /// A dictionary or a set whose sequence method is called (`d.map { $0.key }`): read as its
+    /// elements' array (`(key: K, value: V)` pairs), with its own type.
+    pub elements_of: HashMap<ExprId, Ty>,
+    /// `{ k, v in … }` where a function of one tuple is expected: its parameters take the tuple
+    /// apart, as `{ (k, v) in … }`'s do.
+    pub splat_closures: HashSet<Span>,
+    /// `[Int]()`, `[String: Int]()`: an empty collection of this type.
+    pub empty_inits: HashMap<ExprId, Ty>,
+    /// `d.filter { … }` / `s.filter { … }`: the elements' array made back into a value of this
+    /// type (the receiver's).
+    pub collected: HashMap<ExprId, Ty>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -1153,7 +1164,7 @@ impl<'o> Checker<'o> {
             (Ty::KeyPath(a1, b1, w1), Ty::KeyPath(a2, b2, w2)) => {
                 w1 == w2 && self.unify(a1, a2) && self.unify(b1, b2)
             }
-            (Ty::Tuple(x), Ty::Tuple(y)) => {
+            (Ty::Tuple(x, _), Ty::Tuple(y, _)) => {
                 x.len() == y.len() && x.iter().zip(y).all(|(x, y)| self.unify(x, y))
             }
             (Ty::Adt(d1, x), Ty::Adt(d2, y)) => {
@@ -1664,8 +1675,10 @@ impl<'o> Checker<'o> {
                     .collect();
                 self.record_type(fields)
             }
-            TypeKind::Tuple(items) if items.is_empty() => Ty::Unit,
-            TypeKind::Tuple(items) => Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect()),
+            TypeKind::Tuple(items, _) if items.is_empty() => Ty::Unit,
+            TypeKind::Tuple(items, labels) => {
+                Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect(), written_labels(labels))
+            }
             TypeKind::Fn { is_async, throws, params, ret } => {
                 let params = params
                     .iter()
@@ -4335,8 +4348,9 @@ impl<'o> Checker<'o> {
             Ty::List(elem) => *elem,
             // `for ch in s` (Swift's): its characters, each a `Character` (grapheme cluster).
             Ty::Str | Ty::Strings(_) => Ty::Str,
-            Ty::Map(value) => Ty::Tuple(vec![Ty::Str, *value]),
-            Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::Tuple(vec![*key, *value]),
+            // A dictionary's elements (Swift's `(key: Key, value: Value)`).
+            Ty::Map(value) => Ty::entry(Ty::Str, *value),
+            Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::entry(*key, *value),
             Ty::Set(elem) => *elem,
             Ty::Unknown => Ty::Unknown,
             // A TS iterable: its items are TS's too.
@@ -5095,11 +5109,11 @@ impl<'o> Checker<'o> {
             }
             PatternKind::Tuple(items) => {
                 let tys = match &resolved {
-                    Ty::Tuple(tys) if tys.len() == items.len() => tys.clone(),
+                    Ty::Tuple(tys, _) if tys.len() == items.len() => tys.clone(),
                     Ty::Unknown | Ty::Foreign(_) => vec![resolved.clone(); items.len()],
                     Ty::Var(_) => {
                         let tys: Vec<Ty> = items.iter().map(|_| self.fresh()).collect();
-                        self.unify(&resolved, &Ty::Tuple(tys.clone()));
+                        self.unify(&resolved, &Ty::tuple(tys.clone()));
                         tys
                     }
                     _ => {
@@ -6404,18 +6418,21 @@ impl<'o> Checker<'o> {
                 Ty::Unknown
             }
             ExprKind::Paren(inner) => self.expr(inner, expected),
-            ExprKind::Tuple(items) if items.is_empty() => Ty::Unit,
-            ExprKind::Tuple(items) => {
-                let expected_items = match &expected_resolved {
-                    Some(Ty::Tuple(tys)) if tys.len() == items.len() => tys.clone(),
-                    _ => Vec::new(),
+            ExprKind::Tuple(items, _) if items.is_empty() => Ty::Unit,
+            ExprKind::Tuple(items, labels) => {
+                let (expected_items, expected_labels) = match &expected_resolved {
+                    Some(Ty::Tuple(tys, labels)) if tys.len() == items.len() => (tys.clone(), labels.clone()),
+                    _ => (Vec::new(), Labels::NONE),
                 };
+                // Its own labels (`(min: lo, max: hi)`), or those of the tuple expected there.
+                let labels = if labels.is_empty() { expected_labels } else { written_labels(labels) };
                 Ty::Tuple(
                     items
                         .iter()
                         .enumerate()
                         .map(|(i, item)| self.expr(item, expected_items.get(i)))
                         .collect(),
+                    labels,
                 )
             }
             // `let s: Set<Int> = [1, 2]` (Swift's `ExpressibleByArrayLiteral`): a set of the items.
@@ -8277,7 +8294,7 @@ impl<'o> Checker<'o> {
     fn await_pending(&mut self, expr: &Expr, inner: &Expr) -> Option<Ty> {
         let names: Vec<&Expr> = match &inner.kind {
             ExprKind::Name(_) => vec![inner],
-            ExprKind::Tuple(items) if !items.is_empty() => items.iter().collect(),
+            ExprKind::Tuple(items, _) if !items.is_empty() => items.iter().collect(),
             ExprKind::Paren(inside) => return self.await_pending(expr, inside),
             _ => return None,
         };
@@ -8317,11 +8334,11 @@ impl<'o> Checker<'o> {
             });
         }
         self.out.awaits.insert(expr.id, AwaitRes::Bloom);
-        if names.len() == 1 && !matches!(inner.kind, ExprKind::Tuple(_)) {
+        if names.len() == 1 && !matches!(inner.kind, ExprKind::Tuple(_, _)) {
             return tys.pop();
         }
         self.out.await_all.insert(expr.id);
-        Some(Ty::Tuple(tys))
+        Some(Ty::tuple(tys))
     }
 
     fn await_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
@@ -9206,7 +9223,13 @@ impl<'o> Checker<'o> {
                     other => Ty::Option(Box::new(other)),
                 }
             }
-            (Ty::Tuple(items), index) if index.parse::<usize>().is_ok() => {
+            // `t.key` of a `(key: K, value: V)`: its element, as `t.0` is.
+            (Ty::Tuple(items, labels), label) if labels.index(label).is_some() => {
+                let index = labels.index(label).expect("checked");
+                self.out.fields.insert(expr.id, FieldRes::Index(index));
+                items[index].clone()
+            }
+            (Ty::Tuple(items, _), index) if index.parse::<usize>().is_ok() => {
                 let index: usize = index.parse().expect("checked");
                 match items.get(index) {
                     Some(ty) => {
@@ -9241,12 +9264,9 @@ impl<'o> Checker<'o> {
             (Ty::Dict(..), "isEmpty") => prop(self, Recv::Dict, "isEmpty", Ty::Bool),
             (Ty::Dict(key, _), "keys") => prop(self, Recv::Dict, "keys", Ty::List(key.clone())),
             (Ty::Dict(_, value), "values") => prop(self, Recv::Dict, "values", Ty::List(value.clone())),
-            (Ty::Map(value), "entries") => prop(
-                self,
-                Recv::Map,
-                "entries",
-                Ty::List(Box::new(Ty::Tuple(vec![Ty::Str, (**value).clone()]))),
-            ),
+            (Ty::Map(value), "entries") => {
+                prop(self, Recv::Map, "entries", Ty::List(Box::new(Ty::entry(Ty::Str, (**value).clone()))))
+            }
             (Ty::JsMap(..), "count") => prop(self, Recv::JsMap, "count", Ty::Int),
             (Ty::JsMap(..), "isEmpty") => prop(self, Recv::JsMap, "isEmpty", Ty::Bool),
             (Ty::JsMap(key, _), "keys") => prop(self, Recv::JsMap, "keys", Ty::List(key.clone())),
@@ -9255,7 +9275,7 @@ impl<'o> Checker<'o> {
                 self,
                 Recv::JsMap,
                 "entries",
-                Ty::List(Box::new(Ty::Tuple(vec![(**key).clone(), (**value).clone()]))),
+                Ty::List(Box::new(Ty::entry((**key).clone(), (**value).clone()))),
             ),
             (Ty::Set(_), "count") => prop(self, Recv::Set, "count", Ty::Int),
             (Ty::Set(_), "isEmpty") => prop(self, Recv::Set, "isEmpty", Ty::Bool),
@@ -9364,10 +9384,24 @@ impl<'o> Checker<'o> {
         self.push();
         let mut params = Vec::new();
         let mut param_tys = Vec::new();
+        // `{ k, v in … }` where a function of one tuple is expected (`d.filter { k, v in … }`, of
+        // `(key: K, value: V)`): Swift takes the tuple apart, as `{ (k, v) in … }` does.
+        let mut splat_labels = None;
+        if !c.tuple
+            && c.params.len() >= 2
+            && let Some(f) = expected_fn.as_ref()
+            && let [only] = f.params.as_slice()
+            && let Ty::Tuple(items, labels) = self.resolve(&only.ty)
+            && items.len() == c.params.len()
+        {
+            splat_labels = Some(labels);
+            self.out.splat_closures.insert(c.span);
+        }
+        let tuple = c.tuple || splat_labels.is_some();
         // `{ (a, b) in … }`: the one parameter is a tuple, its items named.
-        let items = match (c.tuple, expected_fn.as_ref().and_then(|f| f.params.first())) {
+        let items = match (tuple, expected_fn.as_ref().and_then(|f| f.params.first())) {
             (true, Some(p)) => match self.resolve(&p.ty) {
-                Ty::Tuple(items) if items.len() == c.params.len() => Some(items),
+                Ty::Tuple(items, _) if items.len() == c.params.len() => Some(items),
                 Ty::Var(_) => None,
                 other => {
                     self.report(
@@ -9389,7 +9423,7 @@ impl<'o> Checker<'o> {
             _ => None,
         };
         for (index, param) in c.params.iter().enumerate() {
-            let expected_param = match (&items, c.tuple) {
+            let expected_param = match (&items, tuple) {
                 (Some(items), _) => Some(items[index].clone()),
                 (None, true) => None,
                 (None, false) => expected_fn.as_ref().and_then(|f| f.params.get(index)).map(|p| p.ty.clone()),
@@ -9424,8 +9458,11 @@ impl<'o> Checker<'o> {
             });
             params.push((param, ty));
         }
-        if c.tuple {
-            let tuple = Ty::Tuple(param_tys.iter().map(|p| p.ty.clone()).collect());
+        if tuple {
+            let tuple = Ty::Tuple(
+                param_tys.iter().map(|p| p.ty.clone()).collect(),
+                splat_labels.unwrap_or(Labels::NONE),
+            );
             param_tys = vec![ParamTy {
                 labelled: false,
                 positional: false,
@@ -10087,7 +10124,7 @@ fn equality_in(defs: &[Def], ty: &Ty, seen: &mut Vec<DefId>) -> Equality {
             out
         }
         Ty::Partial(inner) => equality_in(defs, inner, seen),
-        Ty::Tuple(items) => all(&mut items.iter().cloned(), seen),
+        Ty::Tuple(items, _) => all(&mut items.iter().cloned(), seen),
         Ty::List(t) | Ty::Map(t) => all(&mut std::iter::once((**t).clone()), seen),
         Ty::Dict(k, v) => all(&mut [(**k).clone(), (**v).clone()].into_iter(), seen),
         Ty::Result(a, b) => all(&mut [(**a).clone(), (**b).clone()].into_iter(), seen),
@@ -10201,7 +10238,7 @@ pub fn walk_names(expr: &Expr, f: &mut dyn FnMut(&str, ExprId)) {
         | ExprKind::Throwing(_, e)
         | ExprKind::Field(e, _)
         | ExprKind::OptField(e, _) => walk_names(e, f),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|e| walk_names(e, f)),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|e| walk_names(e, f)),
         ExprKind::Record(entries) => entries.iter().for_each(|e| walk_names(e.value(), f)),
         ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
             walk_names(k, f);
@@ -10351,7 +10388,7 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
 /// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
 pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
     let items = match &index.kind {
-        ExprKind::Tuple(items) => items.clone(),
+        ExprKind::Tuple(items, _) => items.clone(),
         _ => vec![index.clone()],
     };
     let member = Ident { name: "subscript".into(), span: index.span };
@@ -10661,4 +10698,13 @@ pub(crate) fn bloom_type(
     let def = *module.types.get(name)?;
     let map = import_defs_into(defs, &module.defs);
     Some((map[def], module.defs[def].generics.len()))
+}
+
+/// A tuple's written labels (`(key: K, value: V)`), every element's or none.
+fn written_labels(labels: &[Ident]) -> Labels {
+    if labels.is_empty() {
+        Labels::NONE
+    } else {
+        Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
+    }
 }

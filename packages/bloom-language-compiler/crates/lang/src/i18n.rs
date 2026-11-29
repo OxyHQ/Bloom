@@ -370,7 +370,7 @@ impl Lowering<'_> {
                 self.expr(b);
                 self.expr(c);
             }
-            ExprKind::List(xs) | ExprKind::Tuple(xs) => xs.iter_mut().for_each(|x| self.expr(x)),
+            ExprKind::List(xs) | ExprKind::Tuple(xs, _) => xs.iter_mut().for_each(|x| self.expr(x)),
             ExprKind::Map(entries) => {
                 for (k, v) in entries {
                     self.expr(k);

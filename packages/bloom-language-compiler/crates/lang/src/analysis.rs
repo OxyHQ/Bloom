@@ -986,7 +986,7 @@ pub fn walk_type<'a>(t: &'a TypeExpr, f: &mut dyn FnMut(Node<'a>)) {
             walk_type(k, f);
             walk_type(v, f);
         }
-        TypeKind::Tuple(items) => items.iter().for_each(|a| walk_type(a, f)),
+        TypeKind::Tuple(items, _) => items.iter().for_each(|a| walk_type(a, f)),
         TypeKind::Record(fields) => fields.iter().for_each(|(_, t)| walk_type(t, f)),
         TypeKind::Composition(parts) => parts.iter().for_each(|t| walk_type(t, f)),
         TypeKind::Strings(_) => {}
@@ -1028,7 +1028,7 @@ pub fn walk_expr<'a>(e: &'a Expr, f: &mut dyn FnMut(Node<'a>)) {
         | ExprKind::Throwing(_, a)
         | ExprKind::Field(a, _)
         | ExprKind::OptField(a, _) => walk_expr(a, f),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|a| walk_expr(a, f)),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|a| walk_expr(a, f)),
         ExprKind::Record(entries) => entries.iter().for_each(|e| walk_expr(e.value(), f)),
         ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
             walk_expr(k, f);

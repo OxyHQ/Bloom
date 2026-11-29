@@ -887,7 +887,8 @@ pub enum ExprKind {
         args: Vec<TypeExpr>,
     },
     Paren(Box<Expr>),
-    Tuple(Vec<Expr>),
+    /// `(a, b)`, or labelled (`(min: a, max: b)`, Swift's): the labels, each element's, or none.
+    Tuple(Vec<Expr>, Vec<Ident>),
     List(Vec<Expr>),
     /// `..xs` in a list literal (`[..a, b]`): its items, in place.
     Spread(Box<Expr>),
@@ -1156,7 +1157,8 @@ pub enum TypeKind {
     },
     List(Box<TypeExpr>),
     Map(Box<TypeExpr>, Box<TypeExpr>),
-    Tuple(Vec<TypeExpr>),
+    /// `(Int, String)`, or labelled (`(key: String, value: Int)`): the labels, each element's, or none.
+    Tuple(Vec<TypeExpr>, Vec<Ident>),
     Fn {
         is_async: bool,
         /// `() throws -> T` (2.0): a call of a value of it is written `try`.

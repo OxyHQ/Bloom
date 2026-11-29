@@ -1,0 +1,12 @@
+// A dictionary's and a set's sequence methods (Swift's): over its elements, `filter` giving back its kind;
+// `{ k, v in … }` takes a `(key:, value:)` apart.
+public func dictOps(_ d: [String: Int], _ g: [Int: String], _ s: Set<Int>) -> ([String], [String: Int], [Int], Bool, [Int: String], Set<Int>, Int?) {
+  let names = d.sorted(by: { $0.key < $1.key }).map { $0.key }
+  let big = d.filter { $0.value > 1 }
+  let ids = g.map { $0.key * 2 }
+  let empty = d.filter { k, v in v > 3 }.isEmpty
+  let short = g.filter { $0.value.count < 3 }
+  let odd = s.filter { $0 % 2 == 1 }
+  let top = s.max()
+  return (names, big, ids, empty, short, odd, top)
+}

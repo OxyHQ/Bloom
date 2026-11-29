@@ -1,0 +1,43 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+
+export function bounds(xs: readonly number[]): readonly [min: number, max: number] {
+let lo = xs[0]!;
+let hi = xs[0]!;
+for (const x of xs) {
+if (x < lo) {
+lo = x;
+}
+if (x > hi) {
+hi = x;
+}
+}
+return [lo, hi] as const;
+}
+
+export function spread(xs: readonly number[]): number {
+const b = bounds(xs);
+return (b[1] - b[0]) + b[0];
+}
+
+export function plain(): readonly [min: number, max: number] {
+return [1, 2] as const;
+}
+
+export function keys(d: Readonly<Record<string, number>>): readonly string[] {
+let out: string[] = [];
+for (const entry of Object.entries(d)) {
+out.push(`${entry[0]}=${entry[1]}`);
+}
+for (const [k, v] of Object.entries(d)) {
+if (!(v > 1)) continue;
+{
+out.push(k);
+}
+}
+return out;
+}
+
+export function offsets(xs: readonly string[]): readonly number[] {
+return xs.map((x, i) => [i, x] as const).map(($0: readonly [offset: number, element: string]) => $0[0] + $characterCount($0[1]));
+}
+

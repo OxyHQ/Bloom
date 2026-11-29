@@ -144,7 +144,6 @@ Pairs of the elements of `a` and `b`, as long as the shorter.
 ### `extension Dictionary`
 
 - `func mapValues<T>(_ transform: (Value) -> T) -> [String: T]`: The dictionary with each value transformed.
-- `func filter(_ predicate: (String, Value) -> Bool) -> [String: Value]`: The dictionary with the entries `predicate` accepts.
 - `func merging(_ other: [String: Value]) -> [String: Value]`: The dictionary with `other`'s entries, `other` winning on a shared key.
 - `func value(for key: String, default fallback: Value) -> Value`: The value for `key`, or `fallback`.
 - `var sortedEntries: [(String, Value)]`: The entries sorted by key.

@@ -643,6 +643,21 @@ fn helper_text(name: &str) -> &'static str {
         "mapWith" => {
             "function $mapWith<K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> {\n  const copy = new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n  copy.set(key, value);\n  return copy;\n}"
         }
+        "setCopy" => {
+            "function $setCopy<T>(set: ReadonlySet<T>): Set<T> {\n  return new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n}"
+        }
+        "setRemove" => {
+            "function $setRemove<T>(set: Set<T>, x: T): T | undefined {\n  return set.delete(x) ? x : undefined;\n}"
+        }
+        "setFormUnion" => {
+            "function $setFormUnion<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of other) set.add(x);\n}"
+        }
+        "setFormIntersection" => {
+            "function $setFormIntersection<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of [...set]) if (!other.has(x)) set.delete(x);\n}"
+        }
+        "setSubtract" => {
+            "function $setSubtract<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of other) set.delete(x);\n}"
+        }
         "mapRemove" => {
             "function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {\n  const value = map.get(key);\n  map.delete(key);\n  return value;\n}"
         }
@@ -764,10 +779,10 @@ fn helper_text(name: &str) -> &'static str {
             "function $sortedNatural<T>(items: readonly T[]): readonly T[] {\n  return [...items].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));\n}"
         }
         "minOf" => {
-            "function $minOf<T>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item < out) out = item;\n  return out;\n}"
+            "function $minOf<T extends {}>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item < out) out = item;\n  return out;\n}"
         }
         "maxOf" => {
-            "function $maxOf<T>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item > out) out = item;\n  return out;\n}"
+            "function $maxOf<T extends {}>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item > out) out = item;\n  return out;\n}"
         }
         "dropLast" => {
             "function $dropLast<T>(items: readonly T[], n: number): readonly T[] {\n  return items.slice(0, Math.max(0, items.length - Math.max(0, n)));\n}"
@@ -961,6 +976,7 @@ impl<'a> Emitter<'a> {
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
             Ty::Dict(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
+            Ty::Set(t) => format!("Set<{}>", self.ts_type(t)),
             other => self.ts_type(other),
         }
     }
@@ -985,7 +1001,16 @@ impl<'a> Emitter<'a> {
                 format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v))
             }
             Ty::Set(t) => format!("ReadonlySet<{}>", self.ts_type(t)),
-            Ty::Tuple(items) => {
+            // `(key: K, value: V)`: TS's labelled tuple, `readonly [key: K, value: V]`.
+            Ty::Tuple(items, crate::types::Labels(Some(labels))) => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .zip(labels.iter())
+                    .map(|(t, label)| format!("{}: {}", js_name(label), self.ts_type(t)))
+                    .collect();
+                format!("readonly [{}]", parts.join(", "))
+            }
+            Ty::Tuple(items, _) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
             // TS's `void | Promise<void>`: a callback that may finish later.
@@ -3341,7 +3366,35 @@ impl<'a> Emitter<'a> {
                     self.helpers.insert("mapCopy");
                     out.wrap("$mapCopy(", ")")
                 }
+                Some(Ty::Set(_)) => {
+                    self.helpers.insert("setCopy");
+                    out.wrap("$setCopy(", ")")
+                }
                 _ => out.wrap("[...", "]"),
+            };
+        }
+        // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
+        if let Some(own) = self.ck.elements_of.get(&expr.id) {
+            out = match own {
+                Ty::Map(_) => out.wrap("Object.entries(", ")"),
+                Ty::Dict(..) | Ty::JsMap(..) => out.wrap("[...", ".entries()]"),
+                _ => out.wrap("[...", "]"),
+            };
+        }
+        // `d.filter { … }`: the elements' array made back into the receiver's kind.
+        if let Some(own) = self.ck.collected.get(&expr.id).cloned() {
+            out = match &own {
+                Ty::Map(_) => out.wrap("Object.fromEntries(", ")"),
+                Ty::Dict(key, _) => {
+                    let class = self.map_class(key);
+                    out.wrap(&format!("new {class}("), ")")
+                }
+                Ty::JsMap(..) => out.wrap("new Map(", ")"),
+                Ty::Set(elem) => {
+                    let class = self.set_class(elem);
+                    out.wrap(&format!("new {class}("), ")")
+                }
+                _ => out,
             };
         }
         // A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map`: a copy in
@@ -3566,8 +3619,8 @@ impl<'a> Emitter<'a> {
             // A field's name; a nested key path its fields' names (`["author", "name"] as const`).
             ExprKind::KeyPath { path, chained, .. } => Frag::of(key_path_names(path, chained)),
             ExprKind::Paren(inner) => self.expr(inner).wrap("(", ")"),
-            ExprKind::Tuple(items) if items.is_empty() => Frag::of("undefined"),
-            ExprKind::Tuple(items) => {
+            ExprKind::Tuple(items, _) if items.is_empty() => Frag::of("undefined"),
+            ExprKind::Tuple(items, _) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 Frag::join(items, ", ").wrap("[", "] as const")
             }
@@ -3627,6 +3680,26 @@ impl<'a> Emitter<'a> {
                     _ => "typeof {} === \"number\"",
                 };
                 Frag::of(format!("({})", test.replace("{}", &value.text)))
+            }
+            // `[Int]()`, `[String: Int]()`: an empty one, typed (TS infers nothing from it).
+            ExprKind::Call(_) if self.ck.empty_inits.contains_key(&expr.id) => {
+                let ty = self.ck.empty_inits[&expr.id].clone();
+                match &ty {
+                    Ty::List(_) | Ty::Map(_) => {
+                        let ts = self.ts_mutable(&ty);
+                        let empty = if matches!(ty, Ty::Map(_)) { "{}" } else { "[]" };
+                        Frag::of(format!("({empty} as {ts})"))
+                    }
+                    Ty::Dict(key, value) | Ty::JsMap(key, value) => {
+                        let class = if matches!(ty, Ty::Dict(..)) { self.map_class(key) } else { "Map" };
+                        Frag::of(format!("new {class}<{}, {}>()", self.ts_type(key), self.ts_type(value)))
+                    }
+                    Ty::Set(elem) => {
+                        let class = self.set_class(elem);
+                        Frag::of(format!("new {class}<{}>()", self.ts_type(elem)))
+                    }
+                    _ => Frag::of("undefined"),
+                }
             }
             // `[1, 2]` where a `Set<T>` is expected: `new Set([1, 2])` (a `KeyedSet` for a key hashed
             // by value).
@@ -3750,7 +3823,7 @@ impl<'a> Emitter<'a> {
                     inner = inside;
                 }
                 let items: Vec<Frag> = match &inner.kind {
-                    ExprKind::Tuple(items) => items.iter().map(|i| self.expr(i)).collect(),
+                    ExprKind::Tuple(items, _) => items.iter().map(|i| self.expr(i)).collect(),
                     _ => vec![self.expr(inner)],
                 };
                 Frag::join(items, ", ").wrap("(await Promise.all([", "]))")
@@ -4621,7 +4694,7 @@ impl<'a> Emitter<'a> {
         } else if c.tuple && std::mem::take(&mut self.enumerated) && c.params.len() == 2 {
             // `xs.enumerated().map { (i, x) in … }` is `xs.map((x, i) => …)`.
             vec![params[1].clone(), params[0].clone()]
-        } else if c.tuple {
+        } else if c.tuple || self.ck.splat_closures.contains(&c.span) {
             let names: Vec<String> = c.params.iter().map(|p| js_name(&p.name.name)).collect();
             let types: Vec<String> =
                 info.params
@@ -4840,10 +4913,14 @@ impl<'a> Emitter<'a> {
         if recv == Recv::Dict {
             self.helpers.insert("mapCopy");
         }
+        if recv == Recv::Set {
+            self.helpers.insert("setCopy");
+        }
         let copy = |place: Frag| -> Frag {
             match recv {
                 Recv::Map => place.wrap("{ ...", " }"),
                 Recv::Dict => place.wrap("$mapCopy(", ")"),
+                Recv::Set => place.wrap("$setCopy(", ")"),
                 _ => place.wrap("[...", "]"),
             }
         };
@@ -4927,7 +5004,22 @@ impl<'a> Emitter<'a> {
             (Recv::List, "append") => method("push", place, args),
             (Recv::List, "popLast") => method("pop", place, args),
             (Recv::List, "reverse") => method("reverse", place, args),
-            (Recv::Dict, "removeAll") => method("clear", place, args),
+            (Recv::Dict | Recv::Set, "removeAll") => method("clear", place, args),
+            (Recv::Set, "insert") => method("add", place, args).wrap("void ", ""),
+            (Recv::Set, "remove" | "formUnion" | "formIntersection" | "subtract") => {
+                let helper = match name {
+                    "remove" => "setRemove",
+                    "formUnion" => "setFormUnion",
+                    "formIntersection" => "setFormIntersection",
+                    _ => "setSubtract",
+                };
+                self.helpers.insert(helper);
+                let mut values = vec![place];
+                values.extend(args);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(Frag::join(values, ", ")).s(")");
+                out
+            }
             (Recv::Dict, "removeValue" | "updateValue") => {
                 let helper = if name == "removeValue" { "mapRemove" } else { "mapUpdate" };
                 self.helpers.insert(helper);
@@ -6543,7 +6635,7 @@ impl Emitter<'_> {
                 let inner = self.equal(a, b, inner, seen);
                 format!("{a} == null || {b} == null ? ({a} == null) === ({b} == null) : {inner}")
             }
-            Ty::Tuple(items) => {
+            Ty::Tuple(items, _) => {
                 let parts = items
                     .iter()
                     .enumerate()
@@ -6876,7 +6968,7 @@ fn expr_awaits(expr: &Expr) -> bool {
                 || i.then.stmts.iter().any(stmt_awaits)
         }
         ExprKind::Match(m) => expr_awaits(&m.scrutinee),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().any(expr_awaits),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().any(expr_awaits),
         ExprKind::Record(entries) => entries.iter().any(|e| expr_awaits(e.value())),
         _ => false,
     }
@@ -7101,7 +7193,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::Throwing(_, e)
             | ExprKind::Field(e, _)
             | ExprKind::OptField(e, _) => go(e),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(go),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(go),
             ExprKind::Record(entries) => entries.iter().for_each(|e| go(e.value())),
             ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
                 go(k);
@@ -7317,7 +7409,9 @@ impl<'a> Emitter<'a> {
                 matches!(self.ck.fields.get(&expr.id), Some(FieldRes::EnumCase(..))) || go(object)
             }
             ExprKind::Binary(_, a, b) => go(a) & go(b),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().fold(true, |all, e| go(e) & all),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => {
+                items.iter().fold(true, |all, e| go(e) & all)
+            }
             ExprKind::Record(entries) => entries.iter().fold(true, |all, e| go(e.value()) & all),
             ExprKind::Closure(c) => {
                 let mut only = !stmts_assign(&c.body);
@@ -8215,7 +8309,7 @@ impl<'a> Emitter<'a> {
     /// `id: (a, b)` is `[a, b]` and not a fresh array every render.
     fn dep_values(&mut self, id: &Expr) -> Vec<Frag> {
         match &id.kind {
-            ExprKind::Tuple(values) => values.iter().map(|v| self.expr(v)).collect(),
+            ExprKind::Tuple(values, _) => values.iter().map(|v| self.expr(v)).collect(),
             ExprKind::Paren(inner) => self.dep_values(inner),
             _ => vec![self.expr(id)],
         }

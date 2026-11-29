@@ -431,3 +431,10 @@
 
 ((comment) @comment.documentation
   (#match? @comment.documentation "^///([^/]|$)"))
+
+; `(min: lo, max: hi)` and `(key: K, value: V)`: a tuple element's label.
+(labeled_tuple_element
+  label: (identifier) @variable.member)
+
+(labeled_tuple_type
+  label: (identifier) @variable.member)

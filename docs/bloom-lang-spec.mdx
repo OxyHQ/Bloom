@@ -146,6 +146,7 @@ base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Page
               | "[" type "]"                       (* List<T> *)
               | "[" type ":" type "]"              (* Map<K, V> *)
               | "(" type "," type { "," type } ")" (* tuple *)
+              | "(" IDENT ":" type { "," IDENT ":" type } ")"  (* labelled tuple, every element *)
               | [ "async" ] "(" [ type { "," type } ] ")" "->" type ;
 type_args     = "<" type { "," type } ">" ;
 
@@ -217,6 +218,7 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Map<K, V>` | immutable map, any key | `Map` | `ReadonlyMap<K, V>` |
 | `Set<T>` | immutable set | `Set` | `ReadonlySet<T>` |
 | `(A, B)` | tuple | array | `readonly [A, B]` |
+| `(key: A, value: B)` | labelled tuple (Swift's): `t.key` is `t.0`; it converts to and from `(A, B)`; a dictionary's element, and `enumerated()`'s `(offset:, element:)` | array | `readonly [key: A, value: B]` |
 | `T?` | `Option<T>` | the value or `undefined` | `T \| undefined` |
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
 | `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
@@ -1637,7 +1639,8 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 | `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)`; on a `var`, `table[k] = v` and the mutating `removeValue(forKey: k) -> V?`, `updateValue(v, forKey: k) -> V?`, `removeAll()`, written in place |
 | `[K: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys -> [K]`, `values -> [V]`, `for (k, v) in table`, `==`; on a `var` (or an owned class field), `table[k] = v`, `removeValue(forKey:)`, `updateValue(_:forKey:)`, `removeAll()`, written in place |
 | `Map<K, V>` | `Map(entries)` / `Map()` / `Map<K, V>()` (`new Map`), `count`, `isEmpty`, `get(k) -> V?`, `contains(k)`, `keys`, `values`, `entries` (lists), `setting(k, v)`, `removing(k)`; `for (k, v) in m` |
-| `Set<T>` | `Set(values)` / `Set()` (`new Set`), `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s` |
+| `Set<T>` | `Set(values)` / `Set()` / `Set<T>()` (`new Set`), an array literal where a `Set<T>` is expected, `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s`; on a `var` (Swift's, written in place), `insert(x)` (giving nothing, not Swift's `(inserted:, memberAfterInsert:)`), `remove(x) -> T?`, `removeAll()`, `formUnion(s)`, `formIntersection(s)`, `subtract(s)` |
+| sequences | A dictionary's and a set's `map`, `compactMap`, `flatMap`, `filter`, `sorted(by:)`, `reduce`, `forEach`, `allSatisfy`, `contains(where:)`, `first(where:)`, `count(where:)`, `min(by:)`/`max(by:)` (a set's `min()`/`max()` too), `enumerated()`, `reversed()` are its elements' array's (a dictionary's are `(key: K, value: V)`), and `filter` gives back a dictionary or a set (Swift's). A closure `{ k, v in … }` where a function of one tuple is expected takes it apart, as `{ (k, v) in … }` does. `[T]()`, `[K: V]()` are empty ones. |
 | prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)`/`Float(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
 | `Option`/`Result` | as in 4.5 |
 | math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |

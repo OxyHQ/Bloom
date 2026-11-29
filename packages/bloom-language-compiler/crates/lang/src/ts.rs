@@ -1755,7 +1755,7 @@ impl Mapper<'_> {
                     token: false,
                 }))))
             }
-            TsType::Tuple(items) => Ty::Tuple(
+            TsType::Tuple(items) => Ty::tuple(
                 items
                     .iter()
                     .enumerate()

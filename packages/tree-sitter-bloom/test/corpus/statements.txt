@@ -746,3 +746,47 @@ func f(_ n: Int) -> Int {
             (integer_literal))))
       (return_statement
         (identifier)))))
+
+================================================================================
+labelled tuples and an empty collection
+================================================================================
+
+func bounds() -> (min: Int, max: Int) {
+  let e = [Int: String]()
+  return (min: 1, max: e.count)
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (tuple_type
+      (labeled_tuple_type
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (labeled_tuple_type
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (block
+      (let_declaration
+        (identifier)
+        (call_expression
+          (dictionary_literal
+            (dictionary_entry
+              (identifier)
+              (identifier)))
+          (value_arguments)))
+      (return_statement
+        (tuple_expression
+          (labeled_tuple_element
+            (identifier)
+            (integer_literal))
+          (labeled_tuple_element
+            (identifier)
+            (navigation_expression
+              (identifier)
+              (identifier))))))))

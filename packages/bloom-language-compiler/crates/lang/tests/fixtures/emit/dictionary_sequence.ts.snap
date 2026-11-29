@@ -1,0 +1,21 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+function $maxOf<T extends {}>(items: readonly T[]): T | undefined {
+  let out: T | undefined;
+  for (const item of items) if (out === undefined || item > out) out = item;
+  return out;
+}
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+
+export function dictOps(d: Readonly<Record<string, number>>, g: ReadonlyMap<number, string>, s: ReadonlySet<number>): readonly [readonly string[], Readonly<Record<string, number>>, readonly number[], boolean, ReadonlyMap<number, string>, ReadonlySet<number>, number | undefined] {
+const names = $sorted(Object.entries(d), ($0: readonly [key: string, value: number], $1: readonly [key: string, value: number]) => $0[0] < $1[0]).map(($0: readonly [key: string, value: number]) => $0[0]);
+const big = Object.fromEntries(Object.entries(d).filter(($0: readonly [key: string, value: number]) => $0[1] > 1));
+const ids = [...g.entries()].map(($0: readonly [key: number, value: string]) => $0[0] * 2);
+const empty = (Object.keys(Object.fromEntries(Object.entries(d).filter(([k, v]: readonly [string, number]) => v > 3))).length === 0);
+const short = new Map([...g.entries()].filter(($0: readonly [key: number, value: string]) => $characterCount($0[1]) < 3));
+const odd = new Set([...s].filter(($0: number) => ($0 % 2) === 1));
+const top = $maxOf([...s]);
+return [names, big, ids, empty, short, odd, top] as const;
+}
+

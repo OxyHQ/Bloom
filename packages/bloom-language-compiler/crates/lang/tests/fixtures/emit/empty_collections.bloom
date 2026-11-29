@@ -1,0 +1,22 @@
+// `[Int]()`, `[String: Int]()`, `Set<T>()` (Swift's empty-collection initializers) and `Set`'s
+// mutating members, in place on an owned `var`, on a copy of a shared one.
+public func empties() -> ([Int], [String: Int], Set<String>, [Int: String], String?) {
+  var xs = [Int]()
+  xs.append(1)
+  var d = [String: Int]()
+  d["a"] = 1
+  var s = Set<String>()
+  s.insert("x")
+  s.insert("y")
+  s.formUnion(["z"])
+  let gone = s.remove("y")
+  s.subtract(["q"])
+  let g = [Int: String]()
+  return (xs, d, s, g, gone)
+}
+
+public func shared(_ base: Set<Int>) -> (Set<Int>, Set<Int>) {
+  var copy = base
+  copy.insert(9)
+  return (base, copy)
+}

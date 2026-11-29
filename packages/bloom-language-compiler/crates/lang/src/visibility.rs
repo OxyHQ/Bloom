@@ -100,7 +100,7 @@ fn names<'a>(ty: &'a TypeExpr, f: &mut impl FnMut(&'a Ident)) {
             names(k, f);
             names(v, f);
         }
-        TypeKind::Tuple(items) => items.iter().for_each(|item| names(item, f)),
+        TypeKind::Tuple(items, _) => items.iter().for_each(|item| names(item, f)),
         TypeKind::Fn { params, ret, .. } => {
             params.iter().for_each(|p| names(p, f));
             names(ret, f);

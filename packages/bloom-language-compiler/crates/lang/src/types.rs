@@ -32,7 +32,8 @@ pub enum Ty {
     JsMap(Box<Ty>, Box<Ty>),
     /// `Set<T>`: a JS `Set`.
     Set(Box<Ty>),
-    Tuple(Vec<Ty>),
+    /// `(Int, String)`, or with labels (Swift's `(key: K, value: V)`): `t.key` is `t.0`.
+    Tuple(Vec<Ty>, Labels),
     Option(Box<Ty>),
     Result(Box<Ty>, Box<Ty>),
     /// A struct, enum or class, with its type arguments.
@@ -63,6 +64,47 @@ pub enum Ty {
     Var(u32),
     /// After an error: fits anything, reports nothing more.
     Unknown,
+}
+
+/// A tuple's element labels (`(key: K, value: V)`), each element's or none. They name the elements
+/// and no more: a labelled tuple and an unlabelled one of the same types are the same type, so they
+/// convert both ways (Swift's), and equality ignores them.
+#[derive(Debug, Clone, Default)]
+pub struct Labels(pub Option<Rc<[Rc<str>]>>);
+
+impl PartialEq for Labels {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Labels {
+    pub const NONE: Labels = Labels(None);
+
+    pub fn of(names: &[&str]) -> Labels {
+        Labels(Some(names.iter().map(|n| Rc::from(*n)).collect()))
+    }
+
+    /// The element `name` labels.
+    pub fn index(&self, name: &str) -> Option<usize> {
+        self.0.as_ref()?.iter().position(|l| &**l == name)
+    }
+
+    pub fn is_some(&self) -> bool {
+        self.0.is_some()
+    }
+}
+
+impl Ty {
+    /// An unlabelled tuple.
+    pub fn tuple(items: Vec<Ty>) -> Ty {
+        Ty::Tuple(items, Labels::NONE)
+    }
+
+    /// A dictionary's element (Swift's `(key: Key, value: Value)`).
+    pub fn entry(key: Ty, value: Ty) -> Ty {
+        Ty::Tuple(vec![key, value], Labels::of(&["key", "value"]))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -316,7 +358,7 @@ pub fn map_ty(ty: &Ty, f: &mut impl FnMut(&Ty) -> Option<Ty>) -> Ty {
             let a = go(a);
             Ty::KeyPath(a, go(b), *writable)
         }
-        Ty::Tuple(items) => Ty::Tuple(items.iter().map(|t| map_ty(t, f)).collect()),
+        Ty::Tuple(items, labels) => Ty::Tuple(items.iter().map(|t| map_ty(t, f)).collect(), labels.clone()),
         Ty::Adt(def, args) => Ty::Adt(*def, args.iter().map(|t| map_ty(t, f)).collect()),
         Ty::Fn(fn_ty) => Ty::Fn(Rc::new(FnTy {
             params: fn_ty
@@ -383,8 +425,18 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
         Ty::Dict(k, v) => write!(f, "[{}: {}]", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::JsMap(k, v) => write!(f, "Map<{}, {}>", Display { ty: k, defs }, Display { ty: v, defs }),
         Ty::Set(t) => write!(f, "Set<{}>", Display { ty: t, defs }),
-        Ty::Tuple(items) if items.is_empty() => f.write_str("Unit"),
-        Ty::Tuple(items) => {
+        Ty::Tuple(items, _) if items.is_empty() => f.write_str("Unit"),
+        Ty::Tuple(items, Labels(Some(labels))) => {
+            f.write_str("(")?;
+            for (i, (item, label)) in items.iter().zip(labels.iter()).enumerate() {
+                if i > 0 {
+                    f.write_str(", ")?;
+                }
+                write!(f, "{label}: {}", Display { ty: item, defs })?;
+            }
+            f.write_str(")")
+        }
+        Ty::Tuple(items, _) => {
             f.write_str("(")?;
             list(f, items)?;
             f.write_str(")")

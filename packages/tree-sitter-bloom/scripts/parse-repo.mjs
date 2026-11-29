@@ -25,6 +25,8 @@ const root = execFileSync('git', ['rev-parse', '--show-toplevel'], {
 
 const EXPECTED_ERRORS = new Set([
   'packages/bloom-language-compiler/crates/lang/tests/fixtures/check/recovery.bloom',
+  // A tuple labelled in part (B0101): the grammar labels every element or none.
+  'packages/bloom-language-compiler/crates/lang/tests/fixtures/check/labelled_tuple_syntax.bloom',
 ]);
 
 const files = execFileSync('git', ['ls-files', '-z', '--', '*.bloom', '*.bloom-next'], {

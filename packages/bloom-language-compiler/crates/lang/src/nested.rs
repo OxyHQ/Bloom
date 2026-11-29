@@ -478,7 +478,7 @@ impl Qualify<'_> {
                 self.ty(k);
                 self.ty(v);
             }
-            TypeKind::Tuple(ts) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| self.ty(t)),
+            TypeKind::Tuple(ts, _) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| self.ty(t)),
             TypeKind::Fn { params, ret, .. } => {
                 params.iter_mut().for_each(|t| self.ty(t));
                 self.ty(ret);
@@ -663,7 +663,7 @@ impl Qualify<'_> {
                     }
                 }
             }
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter_mut().for_each(|e| self.expr(e)),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter_mut().for_each(|e| self.expr(e)),
             ExprKind::Map(entries) => {
                 for (k, v) in entries {
                     self.expr(k);

@@ -196,6 +196,33 @@ impl<'s, 'i> Parser<'s, 'i> {
         self.tokens[self.pos].span
     }
 
+    /// At `[`: whether its `]` is followed by `(` (`[Int]()`, an empty collection of a type).
+    fn empty_init_ahead(&self) -> bool {
+        let mut depth = 0usize;
+        let mut at = self.pos;
+        let mut comma = false;
+        while at < self.tokens.len() {
+            match &self.tokens[at].tok {
+                Tok::P(P::Comma) if depth == 1 => comma = true,
+                Tok::P(P::LBracket | P::LParen) => depth += 1,
+                Tok::P(P::RBracket | P::RParen) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                Tok::Eof | Tok::Newline => return false,
+                _ => {}
+            }
+            at += 1;
+        }
+        // A list is never called: `[…](` is a type's (`[Int](3)` is B0207, the checker's).
+        at > self.pos + 1
+            && !comma
+            && matches!(self.tokens.get(at).map(|t| &t.tok), Some(Tok::P(P::RBracket)))
+            && matches!(self.tokens.get(at + 1), Some(t) if matches!(t.tok, Tok::P(P::LParen)) && !t.space_before)
+    }
+
     fn prev_end(&self) -> u32 {
         if self.pos == 0 { 0 } else { self.tokens[self.pos - 1].span.end }
     }
@@ -276,6 +303,19 @@ impl<'s, 'i> Parser<'s, 'i> {
             self.diagnostics.push(diagnostic);
         }
         self.panicking = true;
+    }
+
+    /// A tuple's labels: every element's, or none (B0101 for some).
+    fn tuple_labels(&mut self, labels: Vec<Ident>, items: usize, span: Span) -> Vec<Ident> {
+        if labels.is_empty() || labels.len() == items {
+            return labels;
+        }
+        self.error(
+            Diagnostic::error("B0101", span, "label every element of this tuple, or none")
+                .label(format!("{} of {items} elements are labelled", labels.len()))
+                .spec("41-the-types"),
+        );
+        Vec::new()
     }
 
     fn unexpected(&mut self, expected: &str) {
@@ -2520,7 +2560,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     return TypeExpr { kind: TypeKind::Error, span: start };
                 }
                 let mut items = Vec::new();
+                // `(key: String, value: Int)` (Swift's labelled tuple): each element's label.
+                let mut labels = Vec::new();
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
+                        labels.push(self.ident("a label"));
+                        self.bump();
+                    }
                     items.push(self.type_expr());
                     if !self.eat(P::Comma) {
                         break;
@@ -2550,7 +2596,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     only.span = span;
                     return only;
                 }
-                TypeExpr { span, kind: TypeKind::Tuple(items) }
+                let labels = self.tuple_labels(labels, items.len(), span);
+                TypeExpr { span, kind: TypeKind::Tuple(items, labels) }
             }
             Tok::Str { .. } => {
                 let mut values = Vec::new();
@@ -3523,7 +3570,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             items.push(self.expr(Ctx::Normal));
                         }
                         let span = items[0].span.to(Span::new(self.prev_end(), self.prev_end()));
-                        self.expr_node(ExprKind::Tuple(items), span)
+                        self.expr_node(ExprKind::Tuple(items, Vec::new()), span)
                     } else {
                         first
                     };
@@ -4104,8 +4151,14 @@ impl<'s, 'i> Parser<'s, 'i> {
             Tok::P(P::LParen) => {
                 let open = self.bump();
                 let mut items = Vec::new();
+                // `(min: lo, max: hi)` (Swift's labelled tuple): each element's label.
+                let mut labels = Vec::new();
                 let mut trailing_comma = false;
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
+                        labels.push(self.ident("a label"));
+                        self.bump();
+                    }
                     // `(+)`: an operator function anywhere a value goes (`let add: (Int, Int) -> Int = (+)`).
                     let item = match self.operator_function() {
                         Some(item) => item,
@@ -4123,10 +4176,28 @@ impl<'s, 'i> Parser<'s, 'i> {
                     return self.expr_node(ExprKind::Unit, span);
                 }
                 if items.len() == 1 && !trailing_comma {
+                    if let Some(label) = labels.first() {
+                        self.error(
+                            Diagnostic::error("B0101", label.span, "a tuple of one element takes no label")
+                                .label("a label names one of several elements")
+                                .help("remove the label, or add the other elements")
+                                .spec("41-the-types"),
+                        );
+                    }
                     let inner = items.pop().expect("one");
                     return self.expr_node(ExprKind::Paren(Box::new(inner)), span);
                 }
-                self.expr_node(ExprKind::Tuple(items), span)
+                let labels = self.tuple_labels(labels, items.len(), span);
+                self.expr_node(ExprKind::Tuple(items, labels), span)
+            }
+            // `[Int]()`, `[String: Int]()` (Swift's empty-collection initializers): the type, called.
+            Tok::P(P::LBracket) if self.empty_init_ahead() => {
+                let ty = self.type_expr();
+                let span = ty.span;
+                self.expr_node(
+                    ExprKind::TypeApply { name: Ident { name: "[]".into(), span }, args: vec![ty] },
+                    span,
+                )
             }
             Tok::P(P::LBracket) => {
                 let open = self.bump();

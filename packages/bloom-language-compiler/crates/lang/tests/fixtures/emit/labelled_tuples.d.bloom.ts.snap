@@ -1,0 +1,5 @@
+export declare function bounds(xs: readonly number[]): readonly [min: number, max: number];
+export declare function spread(xs: readonly number[]): number;
+export declare function plain(): readonly [min: number, max: number];
+export declare function keys(d: Readonly<Record<string, number>>): readonly string[];
+export declare function offsets(xs: readonly string[]): readonly number[];

@@ -146,6 +146,8 @@ export default grammar({
 
   // Each is a choice the parser makes by reading ahead; GLR keeps both readings until one fails.
   conflicts: ($) => [
+    // `{ (x: Int) in … }` (closure parameters) beside `(min: lo, max: hi)` (a labelled tuple).
+    [$._name, $.labeled_tuple_element],
     // `import { type }` (a name) or `import { type X }`.
     [$.import_specifier, $._label_name],
     // `Name<T>(…)` (a type applied) or `name < x` (a comparison).
@@ -846,7 +848,19 @@ export default grammar({
     parenthesized_expression: ($) => seq('(', choice($._expression, $.operator_function), ')'),
 
     tuple_expression: ($) =>
-      seq('(', $._expression, ',', optional(seq(commaSep1($._expression), optional(','))), ')'),
+      seq(
+        '(',
+        $._tuple_element,
+        ',',
+        optional(seq(commaSep1($._tuple_element), optional(','))),
+        ')',
+      ),
+
+    _tuple_element: ($) => choice($._expression, $.labeled_tuple_element),
+
+    /** `min: lo` in `(min: lo, max: hi)` (Swift's labelled tuple). */
+    labeled_tuple_element: ($) =>
+      seq(field('label', $.identifier), ':', field('value', $._expression)),
 
     array_literal: ($) =>
       seq(
@@ -1072,8 +1086,22 @@ export default grammar({
 
     dictionary_type: ($) => seq('[', field('key', $._type), ':', field('value', $._type), ']'),
 
-    /** `(A, B)`, or `(A)` (a parenthesised type). */
-    tuple_type: ($) => seq('(', optional(seq(commaSep1($._type), optional(','))), ')'),
+    /** `(A, B)`, `(key: K, value: V)` (labelled), or `(A)` (a parenthesised type). */
+    tuple_type: ($) =>
+      seq(
+        '(',
+        optional(
+          choice(
+            seq(commaSep1($._type), optional(',')),
+            // Every element labelled, or none.
+            seq(commaSep1($.labeled_tuple_type), optional(',')),
+          ),
+        ),
+        ')',
+      ),
+
+    /** `key: K` in `(key: K, value: V)`. */
+    labeled_tuple_type: ($) => seq(field('label', $.identifier), ':', field('type', $._type)),
 
     /** `(A) -> R`, `async (A) -> R`, `() async throws -> T`. */
     function_type: ($) =>

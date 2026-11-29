@@ -492,6 +492,21 @@ impl Checker<'_> {
                 self.args_unchecked(call);
                 Ty::Unknown
             }
+            // `[Int]()`, `[String: Int]()`: an empty collection of the type.
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => {
+                let ty = self.resolve_type(&args[0]);
+                if !call.args.is_empty() || call.trailing.is_some() {
+                    self.report(
+                        Diagnostic::error("B0207", call.callee.span, "`[T]()` takes no arguments")
+                            .label("an empty collection")
+                            .help("write the elements as a literal: `[a, b]`")
+                            .spec("41-the-types"),
+                    );
+                    self.args_unchecked(call);
+                }
+                self.out.empty_inits.insert(expr.id, ty.clone());
+                ty
+            }
             ExprKind::TypeApply { name, args } if matches!(name.name.as_str(), "Map" | "Set") => {
                 let ty = self.resolve_type(&TypeExpr {
                     kind: TypeKind::Named { name: name.clone(), args: args.clone(), split: Vec::new() },
@@ -664,6 +679,23 @@ impl Checker<'_> {
         task_allowed: bool,
         optional: bool,
     ) -> Ty {
+        // `d.map { $0.key }`, `d.sorted(by: …)`, `s.map { … }` (Swift's `Sequence`): a dictionary's
+        // or a set's sequence methods are its elements' array's (`elements_of`); `filter` gives
+        // back the receiver's kind (`collected`).
+        if !optional
+            && let ExprKind::Field(object, _) = &call.callee.kind
+            && let Some(elem) = self.sequence_element(recv, member, call)
+        {
+            let own = self.resolve(recv);
+            self.out.elements_of.insert(object.id, own.clone());
+            let list = Ty::List(Box::new(elem));
+            let ret = self.member_call(expr, call, &list, member, object_span, task_allowed, false);
+            if member.name == "filter" {
+                self.out.collected.insert(expr.id, own.clone());
+                return own;
+            }
+            return ret;
+        }
         // `x.formatted(fractionDigits: 2)`: `x` with exactly that many decimals, as JS's
         // `toFixed` writes it (`"3.14"`, never localized; `formatted(digits:)` is the
         // localized one).
@@ -843,6 +875,30 @@ impl Checker<'_> {
 
     /// `x.m(…)` with `m` an extension method of `x`'s type (`crate::extensions`), unless the
     /// type has a field, a built-in method or a modifier of that name.
+    /// The element of a dictionary or a set whose sequence method `member` is (`d.map`,
+    /// `d.sorted(by:)`, `s.filter`): `(key: K, value: V)`, or the set's element.
+    fn sequence_element(&mut self, recv: &Ty, member: &Ident, call: &Call) -> Option<Ty> {
+        let labelled = |label: &str| {
+            call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == label))
+                || (call.args.is_empty() && call.trailing.is_some())
+        };
+        let (elem, set) = match self.resolve(recv) {
+            Ty::Map(value) => (Ty::entry(Ty::Str, *value), false),
+            Ty::Dict(key, value) | Ty::JsMap(key, value) => (Ty::entry(*key, *value), false),
+            Ty::Set(elem) => (*elem, true),
+            _ => return None,
+        };
+        let sequence = match member.name.as_str() {
+            "map" | "compactMap" | "flatMap" | "filter" | "sorted" | "reduce" | "forEach" | "allSatisfy"
+            | "enumerated" | "reversed" => true,
+            "contains" | "first" | "count" => labelled("where"),
+            // A set's `min()` and `max()` are its elements' (a `Comparable` element).
+            "min" | "max" => set || labelled("by"),
+            _ => false,
+        };
+        sequence.then_some(elem)
+    }
+
     pub(super) fn extension_call(
         &mut self,
         expr: &Expr,
@@ -999,7 +1055,7 @@ impl Checker<'_> {
             _ => Ty::Set(Box::new(self.fresh())),
         };
         let items = match &ty {
-            Ty::JsMap(k, v) => Ty::List(Box::new(Ty::Tuple(vec![(**k).clone(), (**v).clone()]))),
+            Ty::JsMap(k, v) => Ty::List(Box::new(Ty::entry((**k).clone(), (**v).clone()))),
             Ty::Set(t) => Ty::List(t.clone()),
             _ => Ty::Unknown,
         };
@@ -2702,7 +2758,7 @@ impl Checker<'_> {
             Some(CallRes::Method { recv: Recv::List, name: "enumerated" })
         );
         let item = match element(self, &items_ty) {
-            Some(Ty::Tuple(pair)) if enumerated && pair.len() == 2 => pair[1].clone(),
+            Some(Ty::Tuple(pair, _)) if enumerated && pair.len() == 2 => pair[1].clone(),
             Some(item) => item,
             None => Ty::Unknown,
         };
@@ -3858,7 +3914,7 @@ impl Checker<'_> {
             results.push(result);
         }
         self.out.calls.insert(expr.id, if all { CallRes::All } else { CallRes::Race });
-        let value = if all { Ty::Tuple(results) } else { raced };
+        let value = if all { Ty::tuple(results) } else { raced };
         if promise { Ty::Promise(Box::new(value)) } else { Ty::Async(Box::new(value)) }
     }
 
@@ -4127,6 +4183,25 @@ impl Checker<'_> {
                     _ => return None,
                 }
             }
+            // Swift's `Set`: `insert(x)`, `remove(x)` (the member, if it was there), `removeAll()`,
+            // and `formUnion`, `formIntersection`, `subtract` of another set.
+            Ty::Set(elem) => {
+                let t = (**elem).clone();
+                let set = Ty::Set(elem.clone());
+                match (name.name.as_str(), labels.as_slice(), trailing) {
+                    ("insert", [None], false) => (Recv::Set, "insert", vec![t], Ty::Unit),
+                    ("remove", [None], false) => {
+                        (Recv::Set, "remove", vec![t.clone()], Ty::Option(Box::new(t)))
+                    }
+                    ("removeAll", [], false) => (Recv::Set, "removeAll", vec![], Ty::Unit),
+                    ("formUnion", [None], false) => (Recv::Set, "formUnion", vec![set], Ty::Unit),
+                    ("formIntersection", [None], false) => {
+                        (Recv::Set, "formIntersection", vec![set], Ty::Unit)
+                    }
+                    ("subtract", [None], false) => (Recv::Set, "subtract", vec![set], Ty::Unit),
+                    _ => return None,
+                }
+            }
             _ => return None,
         };
         // `xs.sort()`: a `Comparable` element's natural order, as `sorted()`'s.
@@ -4268,7 +4343,11 @@ impl Checker<'_> {
                     "slice" => (vec![Ty::Int, Ty::Int], list(t)),
                     "indexOf" => (vec![t.clone()], opt(Ty::Int)),
                     "at" => (vec![Ty::Int], opt(t.clone())),
-                    "enumerated" => (vec![], list(Ty::Tuple(vec![Ty::Int, t.clone()]))),
+                    // Swift's `(offset: Int, element: Element)`.
+                    "enumerated" => (
+                        vec![],
+                        list(Ty::Tuple(vec![Ty::Int, t.clone()], Labels::of(&["offset", "element"]))),
+                    ),
                     "filter" => (vec![f(vec![t.clone()], Ty::Bool)], list(t)),
                     "compactMap" => (vec![f(vec![t.clone()], opt(u.clone()))], list(u)),
                     "reduce" => (vec![u.clone(), f(vec![u.clone(), t.clone()], u.clone())], u),

@@ -1,0 +1,39 @@
+// Labelled tuples, a dictionary's and a set's sequence methods, `[T]()` and `Set`'s mutating
+// members, at run time.
+
+public struct Spot: Hashable {
+  let x: Int
+  let y: Int
+}
+
+/// The least and greatest of `xs`, labelled.
+public func tupleBounds(_ xs: [Int]) -> (min: Int, max: Int) {
+  var lo = xs[0]
+  var hi = xs[0]
+  for x in xs {
+    if x < lo { lo = x }
+    if x > hi { hi = x }
+  }
+  return (min: lo, max: hi)
+}
+
+/// The keys of `d` over one, sorted; `d` filtered to them; the sum of `(offset: element:)`.
+public func tupleDictionary(_ d: [String: Int]) -> ([String], [String: Int], Int) {
+  let big = d.filter { $0.value > 1 }
+  let names = big.sorted(by: { $0.key < $1.key }).map { $0.key }
+  let sum = ["a", "bb"].enumerated().map { $0.offset + $0.element.count }.reduce(0, +)
+  return (names, big, sum)
+}
+
+/// A set of spots, built and changed in place, beside the one it was copied from.
+public func tupleSpots() -> (Int, Int, Bool, Spot?) {
+  var spots = Set<Spot>()
+  spots.insert(Spot(x: 1, y: 1))
+  spots.insert(Spot(x: 1, y: 1))
+  spots.insert(Spot(x: 2, y: 3))
+  let before = spots
+  let gone = spots.remove(Spot(x: 2, y: 3))
+  var counts = [Int: Int]()
+  counts[1] = 2
+  return (before.count, spots.count, counts.filter { k, v in v > 1 }.count == 1, gone)
+}

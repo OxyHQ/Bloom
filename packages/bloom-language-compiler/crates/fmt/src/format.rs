@@ -1132,6 +1132,8 @@ impl<'a> Formatter<'a> {
                 }
                 text(out)
             }
+            // `[Int]()`: the type as written.
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => self.ty(&args[0]),
             ExprKind::TypeApply { name, args } => {
                 let args = args.iter().map(|a| self.ty(a)).collect();
                 concat(vec![text(name.name.clone()), text("<"), join(args, || text(", ")), text(">")])
@@ -1145,7 +1147,19 @@ impl<'a> Formatter<'a> {
                 };
                 concat(vec![text(word), self.expr(inner)])
             }
-            ExprKind::Tuple(items) => self.commas(items, |i| i.span, Self::expr).bracketed("(", ")"),
+            ExprKind::Tuple(items, labels) if labels.is_empty() => {
+                self.commas(items, |i| i.span, Self::expr).bracketed("(", ")")
+            }
+            // `(min: lo, max: hi)`.
+            ExprKind::Tuple(items, labels) => {
+                let pairs: Vec<(&Ident, &Expr)> = labels.iter().zip(items.iter()).collect();
+                self.commas(
+                    &pairs,
+                    |(l, e)| l.span.to(e.span),
+                    |f, (l, e)| concat(vec![text(l.name.clone()), text(": "), f.expr(e)]),
+                )
+                .bracketed("(", ")")
+            }
             ExprKind::List(items) => self.commas(items, |i| i.span, Self::expr).bracketed("[", "]"),
             ExprKind::Spread(inner) => concat(vec![text(".."), self.expr(inner)]),
             ExprKind::Is(inner, ty) => concat(vec![self.expr(inner), text(" is "), self.ty(ty)]),
@@ -1318,7 +1332,7 @@ impl<'a> Formatter<'a> {
                 Link::Index(index, optional) => {
                     // `grid[r, c]`: a subscript's arguments (read as a tuple of them), unparenthesized.
                     let index = match &index.kind {
-                        ExprKind::Tuple(items) => {
+                        ExprKind::Tuple(items, _) => {
                             let items = items.iter().map(|i| self.expr(i)).collect();
                             join(items, || text(", "))
                         }
@@ -1693,8 +1707,16 @@ impl<'a> Formatter<'a> {
                     concat(vec![text("{ "), join(fields, || text(", ")), text(" }")])
                 }
             }
-            TypeKind::Tuple(items) => {
-                let items = items.iter().map(|a| self.ty(a)).collect();
+            TypeKind::Tuple(items, labels) => {
+                let mut items: Vec<Doc> = items.iter().map(|a| self.ty(a)).collect();
+                // `(key: String, value: Int)`.
+                if labels.len() == items.len() {
+                    items = labels
+                        .iter()
+                        .zip(items)
+                        .map(|(l, t)| concat(vec![text(l.name.clone()), text(": "), t]))
+                        .collect();
+                }
                 concat(vec![text("("), join(items, || text(", ")), text(")")])
             }
             TypeKind::Fn { is_async, throws, params, ret } => {

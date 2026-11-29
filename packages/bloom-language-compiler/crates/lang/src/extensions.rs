@@ -137,7 +137,9 @@ fn restore_self(ty: &mut TypeExpr, owner: &str) {
             restore_self(k, owner);
             restore_self(v, owner);
         }
-        TypeKind::Tuple(ts) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| restore_self(t, owner)),
+        TypeKind::Tuple(ts, _) | TypeKind::Composition(ts) => {
+            ts.iter_mut().for_each(|t| restore_self(t, owner))
+        }
         TypeKind::Fn { params, ret, .. } => {
             params.iter_mut().for_each(|t| restore_self(t, owner));
             restore_self(ret, owner);
@@ -164,7 +166,7 @@ fn replace_self(ty: &mut TypeExpr, with: &TypeExpr) {
             replace_self(k, with);
             replace_self(v, with);
         }
-        TypeKind::Tuple(ts) => ts.iter_mut().for_each(|t| replace_self(t, with)),
+        TypeKind::Tuple(ts, _) => ts.iter_mut().for_each(|t| replace_self(t, with)),
         TypeKind::Fn { params, ret, .. } => {
             params.iter_mut().for_each(|t| replace_self(t, with));
             replace_self(ret, with);
@@ -1351,7 +1353,7 @@ fn walk_expr(expr: &mut Expr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
         | ExprKind::Throwing(_, e)
         | ExprKind::Field(e, _)
         | ExprKind::OptField(e, _) => walk_expr(e, f, bind),
-        ExprKind::Tuple(items) | ExprKind::List(items) => {
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => {
             items.iter_mut().for_each(|e| walk_expr(e, f, bind))
         }
         ExprKind::Map(entries) => {
