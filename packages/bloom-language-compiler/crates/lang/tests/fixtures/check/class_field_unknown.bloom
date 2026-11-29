@@ -1,0 +1,4 @@
+// A default whose type is not known here (an empty list) still needs one written.
+public class Store {
+  var items = []
+}

@@ -129,19 +129,9 @@ impl Checker<'_> {
                     Some(ty) => ty,
                     // `var tags = [String]()`, `var at = Date()`: the type the initializer names.
                     None if let Some(te) = crate::extensions::literal_type(value) => self.resolve_type(&te),
-                    None => {
-                        self.report(
-                            Diagnostic::error(
-                                "B0101",
-                                name.span,
-                                format!("stored property `{}` needs a type", name.name),
-                            )
-                            .label("its value is not a literal or an initializer (`[T]()`, `T(…)`)")
-                            .help(format!("write `var {}: T = …`", name.name))
-                            .spec("49-classes-and-observable-models"),
-                        );
-                        Ty::Unknown
-                    }
+                    // `var title = "a".uppercased()`: its default's, inferred ahead of the bodies
+                    // (`infer_field_types`).
+                    None => Ty::Unknown,
                 },
                 (None, None) => Ty::Unknown,
             };
@@ -173,6 +163,7 @@ impl Checker<'_> {
         for member in &c.body.members {
             if let TypeMemberKind::Stored { name, value: Some(value), .. } = &member.kind
                 && !member.modifiers.is_static
+                && !self.inferred_defaults.contains(&value.id)
             {
                 let ty =
                     self.out.defs[def].fields().iter().find(|f| f.name == name.name).map(|f| f.ty.clone());
@@ -1062,6 +1053,10 @@ impl Checker<'_> {
 pub const SELF_PARAM: u32 = u32::MAX;
 
 /// A literal's type, for a stored property written without one (`var isLoading = false`).
+pub(super) fn literal_type_of(value: &Expr) -> Option<Ty> {
+    literal_type(value)
+}
+
 fn literal_type(value: &Expr) -> Option<Ty> {
     Some(match &value.kind {
         ExprKind::Int(_) => Ty::Int,

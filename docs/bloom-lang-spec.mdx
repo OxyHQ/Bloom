@@ -910,7 +910,8 @@ public final class FeedModel {
 ```
 
 A `class` is a reference type: a TS class with its stored properties as fields (a property
-written without a type takes its literal's), `init` (lowered to `T$$init`, which makes `self`
+written without a type takes its default's, as a struct's does: `var items = seed()` is the
+type `seed` returns), `init` (lowered to `T$$init`, which makes `self`
 and returns it; without one, `T()` is `new T()`), and members lowered as a struct's. A `let`
 property is assigned only in `init` (B0403); a `private(set)` or `private` one only in the
 class's own members (B0404). A write into a field's element or sub-field (`posts[i].likes += 1`)
