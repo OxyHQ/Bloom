@@ -55,3 +55,36 @@ fn an_optional_string_handed_to_an_optional_view_is_its_text() {
     assert!(matches!(m.status, Status::Migrated | Status::NeedsReview), "{:?} {:?}", m.reasons, m.bloom);
     assert!(m.bloom.as_deref().unwrap_or_default().contains("meta.map { RawText($0) }"), "{:?}", m.bloom);
 }
+
+/// A view's TS that draws a sibling function of one props record by name (`AccountBadge({ kind })`,
+/// written `AccountBadge(kind: kind)` against its TS): against the sibling's `.bloom`, whose
+/// `func Badge(_ props: BadgeProps)` takes no labels, the labels are the record's fields.
+#[test]
+fn labels_to_a_sibling_of_one_props_record_are_its_record() {
+    let root = std::env::temp_dir().join(format!("bloom-migrate-record-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Record\",\n  platforms: [.web],\n  targets: [\n    .app(\"Record\", path: \".\"),\n  ]\n)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Badge.bloom"),
+        "public struct BadgeProps {\n  var kind: String? = nil\n  var size: String? = nil\n}\n\n\
+         public func Badge(_ props: BadgeProps) -> View? {\n  if let kind = props.kind { Text(kind) }\n}\n",
+    )
+    .unwrap();
+    let ts = "import { Text, VStack, view } from '@oxy.so/bloom-language';\nimport { Badge } from './Badge';\n\n\
+              export const Name = view(function Name({ kind }: { kind?: string }) {\n  return VStack(Text('n'), Badge({ kind, size: '15' }));\n});\n";
+    let file = root.join("Name.tsx");
+    let options =
+        bloom_lang::Options { package: Some(root.clone()), allow_ts_imports: true, ..Default::default() };
+    let m = migrate(ts, &file.to_string_lossy(), &options);
+    let _ = std::fs::remove_dir_all(&root);
+    assert_eq!(m.status, Status::Migrated, "{:?} {:?}", m.reasons, m.bloom);
+    assert!(
+        m.bloom.as_deref().unwrap_or_default().contains("Badge({ kind: kind, size: \"15\" })"),
+        "{:?}",
+        m.bloom
+    );
+}

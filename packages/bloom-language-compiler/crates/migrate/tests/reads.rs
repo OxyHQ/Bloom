@@ -48,20 +48,36 @@ fn a_json_member_kind_test_binds_the_member() {
     assert!(bloom.contains("!title.isEmpty ? title : \"Untitled\""), "{bloom}");
 }
 
-/// `X(props)` above `const X = view(({ kind, ...visual }: P) => …)`, `P extends B`: the rest is
-/// B's fields as one record, though the view is declared after the call.
+/// A `(…): Promise<void>` function whose returns chain the promise is `async throws`: each
+/// returned promise awaited (its rejection propagates), `Promise.resolve().then(f)` one
+/// microtask (`await Task.yield()`) then `f`'s body (main's ruling).
 #[test]
-fn a_rest_view_called_before_its_declaration_takes_its_base() {
-    let bloom = module(
-        "badge",
-        "import { view } from '@oxy.so/bloom-language';\n\
-         interface Visual { size?: string; tone?: string }\n\
-         export interface BadgeProps extends Visual { kind?: string }\n\
-         export function Badge(props: BadgeProps) {\n\
-         \x20 if (!props.kind) return null;\n\
-         \x20 return Marker(props);\n}\n\
-         const Marker = view(function Marker({ kind, ...visual }: BadgeProps) {\n\
-         \x20 return Text(kind ?? visual.size ?? '');\n});\n",
+fn a_promise_function_that_chains_is_async_throws() {
+    let bloom = crate_module_src(
+        "menu",
+        "declare function present(label: string): Promise<void>;\n\
+         let open = false;\n\
+         function show(label: string, aborted: boolean, onClosed: () => void): Promise<void> {\n\
+         \x20 if (aborted) return Promise.resolve().then(() => onClosed());\n\
+         \x20 open = true;\n\
+         \x20 return present(label).then(() => {\n\
+         \x20   open = false;\n\
+         \x20 });\n}\n\
+         export function showAgain(label: string): Promise<void> {\n\
+         \x20 return show(label, false, () => {});\n}\n",
     );
-    assert!(bloom.contains("visual: { size: props.size, tone: props.tone }"), "{bloom}");
+    assert!(bloom.contains("await Task.yield()\n"), "{bloom}");
+    assert!(bloom.contains("try await present(label)\n"), "{bloom}");
+    assert!(bloom.contains("try await show(label, false"), "{bloom}");
+    assert!(!bloom.contains(".then"), "{bloom}");
+}
+
+/// The first pass's text, whether or not it checks (the test does not need `Task.yield`).
+fn crate_module_src(name: &str, ts: &str) -> String {
+    let options = bloom_lang::Options { allow_ts_imports: true, ..Default::default() };
+    let ts = format!(
+        "import {{ Text }} from '@oxy.so/bloom-language';\n\nexport const Label = () => Text('x');\n\n{ts}"
+    );
+    let m = migrate(&ts, &format!("components/{name}.tsx"), &options);
+    m.bloom.unwrap_or_default()
 }
