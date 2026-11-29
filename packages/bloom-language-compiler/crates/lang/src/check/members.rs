@@ -20,6 +20,8 @@ pub enum Bound {
     Equatable,
     /// `Codable` (`Decodable`, `Encodable`): its `Codec<T>`, which `T.self` is.
     Codable,
+    /// `Comparable`'s `<`, a function (beside its `Equatable`'s `==`): a generic's `a < b`.
+    Comparable,
 }
 
 impl Bound {
@@ -28,6 +30,7 @@ impl Bound {
         match name {
             "Equatable" => Bound::Equatable,
             "Codable" => Bound::Codable,
+            "Comparable" => Bound::Comparable,
             other => Bound::Protocol(other.into()),
         }
     }
@@ -36,6 +39,7 @@ impl Bound {
         match self {
             Bound::Protocol(name) => name.clone(),
             Bound::Equatable => "Equatable".into(),
+            Bound::Comparable => "Comparable".into(),
             Bound::Codable => "Codable".into(),
         }
     }
@@ -55,6 +59,8 @@ pub enum WitnessArg {
     /// An `any P`'s own witness (`item.w`), its value opened (`item.self`) for a protocol
     /// extension's member (`crate::extensions::protocol_members`).
     Opened,
+    /// `Comparable`'s `<` of a type: `(a, b) => a < b` in its order.
+    Lt(super::Ordering),
 }
 
 /// How a conforming type meets one requirement.
@@ -544,7 +550,12 @@ impl Checker<'_> {
             };
             let TypeKind::Named { name, .. } = &protocol.kind else { continue };
             let bound = match name.name.as_str() {
-                "Equatable" | "Hashable" | "Comparable" => Bound::Equatable,
+                // `T: Comparable` refines `Equatable` (Swift's): its `==`, and its `<` as well.
+                "Comparable" => {
+                    out.push((index as u32, param.name.clone(), Bound::Equatable));
+                    Bound::Comparable
+                }
+                "Equatable" | "Hashable" => Bound::Equatable,
                 "Codable" | "Decodable" | "Encodable" => Bound::Codable,
                 other => match self.type_names.get(other).cloned() {
                     Some(TypeName::Def(def)) if matches!(self.out.defs[def].kind, DefKind::Protocol(_)) => {
@@ -679,6 +690,14 @@ impl Checker<'_> {
                 }
                 Some(WitnessArg::Param(witness_param(name, &protocol)))
             }
+            // `<` of a `Comparable` type: JS's for numbers, strings and dates, else its order.
+            (Bound::Comparable, Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date) => {
+                Some(WitnessArg::Lt(super::Ordering::Native))
+            }
+            (Bound::Comparable, _) => match self.ordering(&ty) {
+                Some(order) => Some(WitnessArg::Lt(order)),
+                None => refuse(self, &ty, Some("declare it `Comparable`, with a `static func <`".into())),
+            },
             (Bound::Equatable, _) => match super::equality(&self.out.defs, &ty) {
                 super::Equality::None(_) => refuse(self, &ty, None),
                 _ => Some(WitnessArg::Equal(ty)),

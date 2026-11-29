@@ -1463,6 +1463,9 @@ impl<'a> Emitter<'a> {
             WitnessArg::Codec(text) => text.clone(),
             WitnessArg::Param(name) => name.clone(),
             WitnessArg::Equal(ty) => self.eq_helper(ty),
+            // `Comparable`'s `<`: the type's `T$$lt` itself, or a comparison in its order.
+            WitnessArg::Lt(Ordering::Lt(func)) => js_name(func).to_string(),
+            WitnessArg::Lt(order) => format!("(a, b) => {}", self.ordered_lt(order, "a", "b")),
             // The opened `any P`'s own witness (its receiver, read once, in `opened_receiver`).
             WitnessArg::Opened => format!("{}.w", self.opened_receiver.clone().unwrap_or_default()),
         }
@@ -1476,7 +1479,7 @@ impl<'a> Emitter<'a> {
             .map(|(name, index, bound)| {
                 let t = generics.get(*index as usize).map_or("unknown".to_string(), |g| g.name.clone());
                 match bound {
-                    Bound::Equatable => format!("{name}: (a: {t}, b: {t}) => boolean"),
+                    Bound::Equatable | Bound::Comparable => format!("{name}: (a: {t}, b: {t}) => boolean"),
                     Bound::Codable => format!("{name}: Codec<{t}>"),
                     Bound::Protocol(p) => format!("{name}: {p}$Witness<{t}>"),
                 }
@@ -3922,6 +3925,8 @@ impl<'a> Emitter<'a> {
     fn ordered_lt(&self, order: &Ordering, a: &str, b: &str) -> String {
         match order {
             Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
+            Ordering::Witness(name) => format!("{name}({a}, {b})"),
+            Ordering::Native => format!("({a} < {b})"),
             Ordering::Cases(def) => {
                 let names: Vec<String> = self.ck.defs[*def].variants().iter().map(case_literal).collect();
                 let order = format!("[{}]", names.join(", "));

@@ -295,6 +295,10 @@ pub enum Ordering {
     Lt(Rc<str>),
     /// An enum of plain cases declared `Comparable`: the order its cases are declared in.
     Cases(DefId),
+    /// A number's, a string's or a date's: JS's `<`.
+    Native,
+    /// A generic's `T: Comparable`: its witness parameter, `$w_T_Comparable(a, b)`.
+    Witness(Rc<str>),
 }
 
 /// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
@@ -2035,6 +2039,11 @@ impl<'o> Checker<'o> {
     /// How values of `ty` are ordered, Swift's `Comparable`: its `static func <` (`T$$lt`), or an
     /// enum of plain cases declared `Comparable`, by case order.
     pub(super) fn ordering(&self, ty: &Ty) -> Option<Ordering> {
+        // `a < b` of a `T: Comparable`: the witness it is given.
+        if let Ty::Param(_, name) = self.resolve(ty) {
+            let bound = self.bounds_in_scope.iter().any(|(n, b)| n == &*name && *b == Bound::Comparable);
+            return bound.then(|| Ordering::Witness(witness_param(&name, "Comparable").into()));
+        }
         let Ty::Adt(def, _) = self.resolve(ty) else { return None };
         if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
             return Some(Ordering::Lt(func));

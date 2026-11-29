@@ -33,3 +33,16 @@ public func comparableRun() -> ([String], String, [Bool], [Priority]) {
     [Priority.high, .low, .medium].sorted(),
   )
 }
+
+func greatest<T: Comparable>(_ xs: [T]) -> T? { xs.sorted().last }
+
+/// A generic `T: Comparable` given each type's own `<`.
+public func comparableGenericRun() -> (Int, String, String, Priority) {
+  let top = greatest([SemVersion(major: 1, minor: 5), SemVersion(major: 2, minor: 0)])
+  return (
+    greatest([3, 1, 2]) ?? 0,
+    greatest(["b", "c", "a"]) ?? "",
+    top.map { "\($0.major).\($0.minor)" } ?? "",
+    greatest([Priority.high, .low]) ?? .low,
+  )
+}

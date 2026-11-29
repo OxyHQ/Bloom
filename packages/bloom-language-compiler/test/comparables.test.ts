@@ -8,6 +8,7 @@ export {};
 
 const m = require('./packages/format-app/Sources/App/Comparables.bloom') as {
   comparableRun: () => [string[], string, boolean[], string[]];
+  comparableGenericRun: () => [number, string, string, string];
 };
 
 it('orders by static func <, and an enum by its cases', () => {
@@ -16,4 +17,8 @@ it('orders by static func <, and an enum by its cases', () => {
   expect(top).toBe('2.0');
   expect(ops).toEqual([true, false, true, true, true]);
   expect(priorities).toEqual(['low', 'medium', 'high']);
+});
+
+it('gives a generic T: Comparable its own <', () => {
+  expect(m.comparableGenericRun()).toEqual([3, 'c', '2.0', 'high']);
 });

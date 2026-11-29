@@ -1,0 +1,23 @@
+// A generic `T: Comparable` is given its `<` (beside its `==`): JS's for numbers and strings, a type's
+// `static func <`, an enum's case order. Its `a < b` and `sorted()` call it, never JS's `<` of objects.
+public struct Version: Comparable {
+  public let major: Int
+
+  public static func < (a: Version, b: Version) -> Bool { a.major < b.major }
+}
+
+public enum Size: Comparable {
+  case small
+  case large
+}
+
+func largest<T: Comparable>(_ a: T, _ b: T) -> T { a < b ? b : a }
+
+func smallestOf<T: Comparable>(_ xs: [T]) -> T? { xs.sorted().first }
+
+func same<T: Comparable>(_ a: T, _ b: T) -> Bool { a == b || !(a < b) && !(b < a) }
+
+public func run() -> (Int, String, Int, Size, Bool) {
+  let v = largest(Version(major: 1), Version(major: 3))
+  return (largest(2, 5), largest("a", "b"), (smallestOf([Version(major: 4), Version(major: 2)]) ?? v).major, largest(Size.large, Size.small), same(1, 1))
+}

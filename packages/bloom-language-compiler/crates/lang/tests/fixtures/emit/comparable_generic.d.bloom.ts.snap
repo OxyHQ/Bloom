@@ -1,0 +1,6 @@
+export interface Version {
+  readonly major: number;
+}
+export declare function Version$$lt(a: Version, b: Version): boolean;
+export type Size = "small" | "large";
+export declare function run(): readonly [number, string, number, Size, boolean];
