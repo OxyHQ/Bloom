@@ -829,6 +829,9 @@ private fun RollingCount(text: String, value: Long, color: Color, active: Boolea
     fontFeatureSettings = "tnum",
     fontWeight = if (active) androidx.compose.ui.text.font.FontWeight(600) else null,
     color = color,
+    // Bloom's count writes no line height: the face's own line with its padding, as React
+    // Native lays it out (it was 41 px tall here and 51 in React Native).
+    platformStyle = @Suppress("DEPRECATION") androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = true),
   )
   var previous by remember { mutableStateOf(text to value) }
   val roll = remember { androidx.compose.animation.core.Animatable(1f) }
