@@ -539,6 +539,9 @@ pub struct CheckResult {
     pub slices: HashSet<ExprId>,
     /// `@jsNull func f() -> T?`: a function whose `none` is TS's `null` (`T | null`), by span.
     pub js_null: HashSet<Span>,
+    /// The views a call builds by name (`Loading()`): a `Screen` among them is mounted as an
+    /// element (the emitter binds it to its name).
+    pub built_views: HashSet<String>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
