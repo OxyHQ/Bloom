@@ -340,6 +340,7 @@ const SUBPATHS = /** @type {const} */ ([
   ['./listing-actions', 'listing-actions/index.ts'],
   ['./listing-card', 'listing-card/index.ts'],
   ['./offering-badge', 'offering-badge/index.ts'],
+  ['./trust-badge', 'trust-badge/index.ts'],
   ['./category-bar', 'category-bar/index.ts'],
   ['./map-marker', 'map-marker/index.ts'],
   ['./place-card', 'place-card/index.ts'],

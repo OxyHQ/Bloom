@@ -3126,6 +3126,20 @@
         "default": "./lib/commonjs/offering-badge/index.js"
       }
     },
+    "./trust-badge": {
+      "react-native": {
+        "types": "./lib/typescript/module/trust-badge/index.d.ts",
+        "default": "./src/trust-badge/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/trust-badge/index.d.ts",
+        "default": "./lib/module/trust-badge/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/trust-badge/index.d.ts",
+        "default": "./lib/commonjs/trust-badge/index.js"
+      }
+    },
     "./category-bar": {
       "react-native": {
         "types": "./lib/typescript/module/category-bar/index.d.ts",
@@ -5007,6 +5021,9 @@
       ],
       "offering-badge": [
         "./lib/typescript/module/offering-badge/index.d.ts"
+      ],
+      "trust-badge": [
+        "./lib/typescript/module/trust-badge/index.d.ts"
       ],
       "category-bar": [
         "./lib/typescript/module/category-bar/index.d.ts"

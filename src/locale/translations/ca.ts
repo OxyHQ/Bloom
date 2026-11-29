@@ -2403,6 +2403,10 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
   readout: (points, percent) => `${points} punts · ${percent}`,
 };
 
+const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
+  level: (level, max) => `Nivell de confiança ${level} de ${max}`,
+};
+
 const translations: Translations = {
   COVER_HEADER_MESSAGES: {
     changeCover: 'Canvia la portada',
@@ -2621,6 +2625,7 @@ const translations: Translations = {
   WINDOW_MESSAGES,
   CONNECTION_STATUS_MESSAGES,
   COMPOSITION_BAR_MESSAGES,
+  TRUST_BADGE_MESSAGES,
 };
 
 export default translations;

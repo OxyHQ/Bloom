@@ -2292,6 +2292,10 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
   readout: (points, percent) => `${points} 分 · ${percent}`,
 };
 
+const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
+  level: (level, max) => `信任等级 ${level}/${max}`,
+};
+
 const translations: Translations = {
   COVER_HEADER_MESSAGES: {
     changeCover: '更换封面',
@@ -2509,6 +2513,7 @@ const translations: Translations = {
   WINDOW_MESSAGES,
   CONNECTION_STATUS_MESSAGES,
   COMPOSITION_BAR_MESSAGES,
+  TRUST_BADGE_MESSAGES,
 };
 
 export default translations;

@@ -2327,6 +2327,10 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
   readout: (points, percent) => `${points} পয়েন্ট · ${percent}`,
 };
 
+const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
+  level: (level, max) => `বিশ্বাস স্তর ${max} এর মধ্যে ${level}`,
+};
+
 const translations: Translations = {
   COVER_HEADER_MESSAGES: {
     changeCover: 'কভার পরিবর্তন',
@@ -2545,6 +2549,7 @@ const translations: Translations = {
   WINDOW_MESSAGES,
   CONNECTION_STATUS_MESSAGES,
   COMPOSITION_BAR_MESSAGES,
+  TRUST_BADGE_MESSAGES,
 };
 
 export default translations;

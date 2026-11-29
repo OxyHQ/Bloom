@@ -1808,6 +1808,18 @@
     "verification": "Native renderer and DOM web verify default md, inherited xs/lg, nested lg over xs, explicit md over xs, and the explicit label-medium rung under a surrounding lg scope. Physical-device label fit and hit testing remain unverified.",
     "parts": ["src/badge/Badge.tsx#Badge"]
   },
+  "trust-badge-control-size": {
+    "status": "applicable",
+    "reason": "TrustBadge is an inline mark beside a name: an explicit size wins, else the nearest BloomScope size picks one of four fixed sides (xs 14, sm 16, md 18, lg 22). It is inert by default and a button only when onPress is given.",
+    "evidence": [
+      "src/trust-badge/TrustBadge.tsx",
+      "src/trust-badge/shared.ts",
+      "docs/trust-badge.mdx",
+      "src/__tests__/TrustBadge.test.tsx"
+    ],
+    "verification": "DOM web verifies default md, inherited lg and explicit xs over a lg scope. Native rendering, hit testing and physical-device legibility at 14-22 points remain unverified.",
+    "parts": ["src/trust-badge/TrustBadge.tsx#TrustBadge"]
+  },
   "chip-control-size": {
     "status": "applicable",
     "reason": "Chip owns control-size aliases xs/sm/md/lg that follow BloomScope, plus explicit xl filter/segment and 2xl touch-target rungs. Explicit size takes precedence; the 2xl rung is 44px tall with 2dp vertical native hit slop reaching 48dp without side overlap.",
