@@ -1070,6 +1070,8 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
   also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
   needs its `default:`.
+- `_ = value` (Swift's discard) computes the value and drops it: `_ = try parse(text)` runs
+  the call for its effects and failures alone.
 - `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
   `do … while`); `continue` goes to the condition, and a label names it as a `while`'s does.
 - `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern

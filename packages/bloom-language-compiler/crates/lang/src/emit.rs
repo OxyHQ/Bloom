@@ -2078,6 +2078,7 @@ impl<'a> Emitter<'a> {
                 line.f(value).s(";");
                 self.push_stmt(line);
             }
+            StmtKind::Assign(a) if crate::check::is_discard(a) => self.tail_expr(&a.value, &Tail::Discard),
             StmtKind::Assign(a) => self.assign(a, stmt.span),
             // In an `init`: `return` gives `self`, an `init?`'s `return none` nothing.
             StmtKind::Return(value) if self.in_init => self.push_stmt(Frag::at(

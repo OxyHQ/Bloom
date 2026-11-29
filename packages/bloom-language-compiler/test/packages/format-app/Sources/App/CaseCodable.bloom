@@ -20,8 +20,7 @@ public func figuresRun() -> ([JSONValue], Bool, String) {
   let wrong = jsonObject(["triangle": jsonObject([:])])
   var failure = "decoded"
   do {
-    let decoded = try Figure.decode(wrong, "figure")
-    failure = "decoded \(decoded == .blank)"
+    _ = try Figure.decode(wrong, "figure")
   } catch {
     failure = error.localizedDescription
   }

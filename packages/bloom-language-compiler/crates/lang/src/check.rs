@@ -4970,6 +4970,11 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
+        // `_ = f()` (Swift's discard): the value is computed and dropped, nothing is assigned.
+        if is_discard(a) {
+            self.expr(&a.value, None);
+            return;
+        }
         if self.assign_setter(a) || self.assign_subscript(a) {
             return;
         }
@@ -11136,6 +11141,11 @@ fn written_labels(labels: &[Ident]) -> Labels {
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
     }
+}
+
+/// `_ = value`: Swift's discard of a value (a call's result), never an assignment.
+pub(crate) fn is_discard(a: &AssignStmt) -> bool {
+    matches!(a.op, AssignOp::Set) && matches!(&a.target.kind, ExprKind::Name(n) if n == "_")
 }
 
 #[cfg(test)]
