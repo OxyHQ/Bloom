@@ -17,6 +17,7 @@ import {
   createElement,
   type ReactElement,
   type ReactNode,
+  useContext,
   useMemo,
   useState,
   useSyncExternalStore,
@@ -38,6 +39,7 @@ import {
   type ViewNodeProps,
 } from '../node';
 import { valuesOf } from '../platform/values';
+import { carrying, deriveEnv, EnvContext } from '../env';
 import { createRisingStore, RISING_KEYS, RisingContext, type RisingValues } from '../rising-chrome';
 import { GROUP_MODIFIERS } from '../generated/spec.generated';
 import { ink, flexStyle, type RoleRef } from '../style';
@@ -200,9 +202,14 @@ function chromeOf(
   const header = values.header as ScreenHeader | undefined;
   if (header === false) return chrome;
   if (header !== undefined && typeof header !== 'string') {
-    chrome.header = header as Node;
+    const node = header as Node;
+    const own = node.kind === 'header' ? valuesOf(node) : undefined;
+    // A pushed screen's Header offers the navigator's Back unless it says its own (or `null`, none);
+    // a header node of the screen's own is left as it is.
+    chrome.header =
+      own !== undefined && own.onBack === undefined && back ? node.onBack(back) : node;
     // A Header is the system bar on iOS in a native stack; `.inPage()` keeps it the Screen's own.
-    chrome.custom = header.kind !== 'header' || valuesOf(header as Node).inPage === true;
+    chrome.custom = own === undefined || own.inPage === true;
     return chrome;
   }
   let composed = Header(values.title as string | undefined).presentation(header ?? 'floating');
@@ -212,8 +219,8 @@ function chromeOf(
   if (values.toolbar) composed = composed.toolbar(...(values.toolbar as Child[]));
   if (values.toolbarLeading)
     composed = composed.toolbarLeading(...(values.toolbarLeading as Child[]));
-  if ('onBack' in values)
-    composed = composed.onBack(values.onBack as (() => void) | null | undefined);
+  // The root's own Back (`null`: none), else the navigator's (`.onBack(undefined)` names no Back).
+  if (values.onBack !== undefined) composed = composed.onBack(values.onBack as (() => void) | null);
   else if (back) composed = composed.onBack(back);
   if (values.backLabel !== undefined) composed = composed.backLabel(values.backLabel as string);
   if (values.headingLevel !== undefined) {
@@ -264,7 +271,15 @@ export function drawScreen(root: Child, options?: ScreenHostOptions): ReactNode 
   if (options?.throughViews && isNode(root) && root.kind === 'view') {
     const view = root.props as ViewNodeProps;
     if (view.component !== undefined && view.body)
-      return <ViewScreen body={view.body} props={view.props} outer={root} options={options} />;
+      return (
+        <ViewScreen
+          key={viewKey(view.component)}
+          body={view.body}
+          props={view.props}
+          outer={root}
+          options={options}
+        />
+      );
   }
   if (!isNode(root) || valuesOf(root).ownScreen !== true)
     return <ScreenHost root={root} back={options?.back} />;
@@ -288,22 +303,45 @@ export function drawScreen(root: Child, options?: ScreenHostOptions): ReactNode 
   );
 }
 
-/**
- * A `view()` drawn as a screen (`throughViews`): its body runs here, as the
- * view's component would run it, and its root is drawn as the screen, the
- * view's own modifiers after its body's.
- */
-function ViewScreen({
-  body,
-  props,
-  outer,
-  options,
-}: {
+/** Each view's identity among the screens a navigator draws: its component's, as React's own. */
+const viewKeys = new WeakMap<object, string>();
+let nextViewKey = 0;
+function viewKey(component: object): string {
+  let key = viewKeys.get(component);
+  if (key === undefined) {
+    key = `view${nextViewKey++}`;
+    viewKeys.set(component, key);
+  }
+  return key;
+}
+
+type ViewScreenProps = {
   body: NonNullable<Extract<ViewNodeProps, { component: object }>['body']>;
   props: object;
   outer: Node;
   options: ScreenHostOptions;
-}): ReactNode {
+};
+
+/**
+ * A `view()` drawn as a screen (`throughViews`): its body runs here, as the
+ * view's component would run it, and its root is drawn as the screen, the
+ * view's own modifiers after its body's. Keyed by the view's component, so a
+ * route that draws another view mounts it with its own state. The view's own
+ * `.environment()` values are set around its body, as around its component,
+ * so the body reads them as it builds.
+ */
+function ViewScreen(screen: ViewScreenProps): ReactNode {
+  const parent = useContext(EnvContext);
+  const set = screen.outer.modifiers.filter((modifier) => modifier.kind === 'environment');
+  if (set.length === 0) return createElement(ViewBody, screen);
+  return createElement(
+    EnvContext.Provider,
+    { value: carrying(deriveEnv(parent, set), parent.animation) },
+    createElement(ViewBody, screen),
+  );
+}
+
+function ViewBody({ body, props, outer, options }: ViewScreenProps): ReactNode {
   const built = body(props);
   const root = typeof built === 'function' ? built() : built;
   const drawn =

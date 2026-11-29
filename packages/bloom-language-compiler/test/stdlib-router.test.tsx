@@ -1,0 +1,140 @@
+/**
+ * @jest-environment node
+ *
+ * The Bloom router (`stdlib/Bloom/router.ts`) and its deep links (`stdlib/Bloom/routing.ts`),
+ * over stand-ins: react-native-screens' stack as host names, and a pager that reports its
+ * first page as react-native-pager-view 9 does on Android (a `PageSelected` with no swipe).
+ * A malformed link opens nothing and throws nothing; a cold link to a sheet stays open over
+ * the tabs after the pager's first report.
+ */
+import {
+  act,
+  createElement,
+  forwardRef,
+  type ReactNode,
+  useEffect,
+  useImperativeHandle,
+} from 'react';
+import TestRenderer, { type ReactTestRenderer } from 'react-test-renderer';
+
+import { Text } from '@oxy.so/bloom-language';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const link: { initial: string | null } = { initial: null };
+
+jest.mock('react-native', () => ({
+  ...jest.requireActual('react-native'),
+  BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+  Linking: {
+    getInitialURL: () => Promise.resolve(link.initial),
+    addEventListener: () => ({ remove: () => {} }),
+  },
+  StyleSheet: {
+    absoluteFill: {},
+    hairlineWidth: 0.5,
+    create: <T,>(styles: T) => styles,
+    flatten: (style: unknown) => style,
+  },
+}));
+jest.mock('@oxy.so/bloom/theme', () => ({
+  ...jest.requireActual('@oxy.so/bloom/theme'),
+  useThemeColor: () => 'rgb(255 255 255)',
+}));
+jest.mock('react-native-screens', () => ({
+  ScreenStack: ({ children }: { children?: ReactNode }) =>
+    createElement('ScreenStack', null, children),
+  ScreenStackItem: ({ children, ...props }: { children?: ReactNode }) =>
+    createElement('ScreenStackItem', props, children),
+}));
+jest.mock(
+  'react-native-pager-view',
+  () => {
+    type Props = {
+      initialPage: number;
+      children?: ReactNode;
+      onPageSelected?: (e: { nativeEvent: { position: number } }) => void;
+    };
+    // Android's pager (react-native-pager-view 9): its first page is reported as selected.
+    const PagerView = forwardRef<{ setPage(page: number): void }, Props>(function PagerView(
+      { initialPage, children, onPageSelected },
+      ref,
+    ) {
+      useImperativeHandle(ref, () => ({ setPage: () => {} }), []);
+      // biome-ignore lint/correctness/useExhaustiveDependencies: the page it starts on, reported once
+      useEffect(() => {
+        onPageSelected?.({ nativeEvent: { position: initialPage } });
+      }, []);
+      return createElement('PagerView', null, children);
+    });
+    return { __esModule: true, default: PagerView };
+  },
+  { virtual: true },
+);
+
+import { bloomRouter, RouterStore, type RouterSpec } from '../stdlib/Bloom/router';
+import {
+  navigationRoot,
+  registerNavigation,
+  type Route,
+  routeOfPath,
+} from '../stdlib/Bloom/routing';
+import { toElement } from '@oxy.so/bloom-language';
+
+const Glyph = () => null;
+
+const spec: RouterSpec = {
+  root: 'home',
+  routes: { home: [], search: [], about: [], post: ['id'] },
+  sheets: ['about'],
+  tabs: [
+    { route: 'home', title: 'Home', icon: Glyph },
+    { route: 'search', title: 'Search', icon: Glyph },
+  ],
+  read: {
+    home: () => 'home',
+    search: () => 'search',
+    about: () => 'about',
+    post: (params) => ({ tag: 'post', id: params.id }),
+  },
+};
+
+const tagOf = (route: Route) => (typeof route === 'string' ? route : route.tag);
+
+test('a link with a malformed escape names no route and opens nothing', () => {
+  expect(routeOfPath('demo://post/%E0%A4%A', spec)).toBeUndefined();
+  expect(routeOfPath('https://example.com/post/100%', spec)).toBeUndefined();
+  // A well-formed escape is still decoded.
+  expect(routeOfPath('demo://post/a%20b', spec)).toEqual({ tag: 'post', params: { id: 'a b' } });
+  const store = new RouterStore(spec);
+  expect(store.open('demo://post/%E0%A4%A')).toBe(false);
+  expect(store.get().entries.map((e) => tagOf(e.route))).toEqual(['home']);
+});
+
+test('a cold link to a sheet stays open after the pager reports its first page', async () => {
+  link.initial = 'demo://about';
+  const table = bloomRouter(spec);
+  registerNavigation(table);
+  const app = navigationRoot((route: Route) => Text(tagOf(route)));
+  let r: ReactTestRenderer | undefined;
+  await act(async () => {
+    r = TestRenderer.create(toElement(app));
+  });
+  const screens = (r as ReactTestRenderer).root.findAll(
+    (n) => (n.type as string) === 'ScreenStackItem' && n.props.screenId !== undefined,
+  );
+  expect(screens.map((s) => s.props.stackPresentation)).toEqual(['push', 'formSheet']);
+  // A swipe to another tab still selects it (and closes what was over the tabs).
+  const pager = (r as ReactTestRenderer).root.find(
+    (n) => typeof n.props.onPageSelected === 'function',
+  );
+  act(() => pager.props.onPageSelected({ nativeEvent: { position: 1 } }));
+  const after = (r as ReactTestRenderer).root.findAll(
+    (n) => (n.type as string) === 'ScreenStackItem' && n.props.screenId !== undefined,
+  );
+  expect(after).toHaveLength(1);
+  expect(
+    (r as ReactTestRenderer).root.find((n) => (n.type as string) === 'BottomBar').props.value,
+  ).toBe('search');
+  act(() => (r as ReactTestRenderer).unmount());
+});

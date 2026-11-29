@@ -11,8 +11,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { createElement, useState } from 'react';
 
-import { Glyph, hosts, mount, only, quietRenderer } from './support/mount';
-import { Button, FAB, Group, Icon, Text, VStack } from '../primitives';
+import { act, Glyph, hosts, mount, only, quietRenderer } from './support/mount';
+import { defineEnvironment, useEnvironment } from '../environment';
+import { Button, FAB, Group, Header, Icon, Text, VStack } from '../primitives';
 import { drawScreen, ScreenHost } from '../screen-host';
 import { inlineView, view } from '../view';
 
@@ -74,6 +75,29 @@ function packagesReached(entry: string) {
 }
 
 const isExpoRouter = (name: string) => /(^|\/)expo-router(\/|$)/.test(name);
+
+// A route that draws `Loading()` until its data arrives, then `Edit()`: each is its own component.
+const Loading = view(function Loading() {
+  const [label] = useState('loading');
+  return Text(label).title('Loading');
+});
+const Edit = view(function Edit() {
+  const [label] = useState('editing');
+  return Text(label).title('Edit');
+});
+let ready: (value: boolean) => void = () => {};
+function LoadingRoute() {
+  const [loaded, setLoaded] = useState(false);
+  ready = setLoaded;
+  return drawScreen(loaded ? Edit() : Loading(), { throughViews: true });
+}
+
+// A view that reads an environment value as it builds its content and title.
+const Compact = defineEnvironment('screenHostCompact', false);
+const Details = view(function Details() {
+  const compact = useEnvironment(Compact);
+  return Text(compact ? 'compact' : 'full').title(compact ? 'Compact' : 'Full');
+});
 
 describe('@oxy.so/bloom-language/screen-host', () => {
   it('reaches no expo-router, on any platform', () => {
@@ -158,6 +182,52 @@ describe('@oxy.so/bloom-language/screen-host', () => {
     // screen (SwiftUI's `navigationTitle` is a preference of any drawn view).
     const plain = mount(createElement(() => drawScreen(Post({ id: '7' }))));
     expect(only(plain, 'PageHeader').props.title).toBe('Post 7');
+  });
+
+  it('throughViews: a route that changes view() draws the new view, with its own state', () => {
+    const r = mount(createElement(LoadingRoute));
+    const texts = () => hosts(r, 'Text').map((t) => t.props.children);
+    expect(texts()).toContain('loading');
+    act(() => ready(true));
+    expect(texts()).toContain('editing');
+    expect(texts()).not.toContain('loading');
+    expect(only(r, 'PageHeader').props.title).toBe('Edit');
+  });
+
+  it('throughViews: the view’s own .environment() is set where its body reads it', () => {
+    const r = mount(
+      createElement(() => drawScreen(Details().environment(Compact, true), { throughViews: true })),
+    );
+    expect(only(r, 'PageHeader').props.title).toBe('Compact');
+    expect(hosts(r, 'Text').some((t) => t.props.children === 'compact')).toBe(true);
+  });
+
+  it('a pushed screen’s explicit Header, and an undefined .onBack(), offer the navigator’s Back', () => {
+    const back = jest.fn();
+    const explicit = mount(
+      createElement(() => drawScreen(Text('post').header(Header('Details')), { back })),
+    );
+    expect(only(explicit, 'PageHeader').props.onBack).toBe(back);
+    // The Header's own Back, or none, still wins.
+    const own = jest.fn();
+    const ownBack = mount(
+      createElement(() => drawScreen(Text('post').header(Header('Details').onBack(own)), { back })),
+    );
+    expect(only(ownBack, 'PageHeader').props.onBack).toBe(own);
+    const none = mount(
+      createElement(() =>
+        drawScreen(Text('post').header(Header('Details').onBack(null)), { back }),
+      ),
+    );
+    expect(only(none, 'PageHeader').props.onBack).toBeNull();
+    // A composed header whose root passes an optional handler that is undefined.
+    const optional = mount(
+      createElement(() => drawScreen(Text('post').title('Post').onBack(undefined), { back })),
+    );
+    expect(only(optional, 'PageHeader').props.onBack).toBe(back);
+    // With no navigator's Back, an explicit Header is left as it is (Bloom's own decides).
+    const root = mount(createElement(() => drawScreen(Text('post').header(Header('Details')))));
+    expect(only(root, 'PageHeader').props.onBack).toBeUndefined();
   });
 
   it('a drawn view’s title and toolbar rise to the screen, under the root’s own', () => {
