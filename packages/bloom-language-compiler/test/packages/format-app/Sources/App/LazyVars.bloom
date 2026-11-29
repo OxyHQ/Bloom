@@ -1,0 +1,24 @@
+// Swift's `lazy var` at run time: computed on its first read only, and set like a `var`.
+
+public final class Ledger {
+  public let entries: [Int]
+  public var computations = 0
+
+  public lazy var balance: Int = {
+    computations += 1
+    return entries.reduce(0, +)
+  }()
+
+  public init(entries: [Int]) {
+    self.entries = entries
+  }
+}
+
+/// The balance read twice, then set, and how many times it was computed.
+public func lazyRun(_ entries: [Int]) -> (Int, Int, Int, Int) {
+  let ledger = Ledger(entries: entries)
+  let first = ledger.balance
+  let second = ledger.balance
+  ledger.balance = 100
+  return (first, second, ledger.balance, ledger.computations)
+}

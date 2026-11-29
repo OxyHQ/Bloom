@@ -433,6 +433,15 @@ pub struct CheckResult {
     pub splat_closures: HashSet<Span>,
     /// `[Int]()`, `[String: Int]()`: an empty collection of this type.
     pub empty_inits: HashMap<ExprId, Ty>,
+    /// `a + b`, `-a` of a type with an operator's `static func` (`T$$add`, `T$$neg`): it, called.
+    pub operator_calls: HashMap<ExprId, Rc<str>>,
+    /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
+    /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
+    /// TS writes in its place (the text may name what only the declaring file imports).
+    pub foreign_aliases: HashMap<String, String>,
+    /// `p += q` (by the statement's span) of such a type: `p = func(p, q)`, its `+=` (an `inout`
+    /// function gives `p` back) or its `+`.
+    pub assign_operators: HashMap<Span, Rc<str>>,
     /// `d.filter { … }` / `s.filter { … }`: the elements' array made back into a value of this
     /// type (the receiver's).
     pub collected: HashMap<ExprId, Ty>,
@@ -664,6 +673,11 @@ pub struct Checker<'o> {
     generics: Vec<String>,
     frames: Vec<Frame>,
     ts_named: HashMap<(PathBuf, String), Ty>,
+    /// The file's named imports as TS's (`import type { Post } from "./types";`, a `.bloom`
+    /// module's by its `.bloom` path), and the names they bring: a `Foreign<"…">` union naming
+    /// them is read with them (`ts::foreign_literal`).
+    foreign_imports: Vec<String>,
+    foreign_names: HashSet<String>,
     /// `import * as ns from "…"`: the TS file each namespace names, for its members.
     ts_namespaces: HashMap<String, Rc<ts::TsFile>>,
     /// The view being checked.
@@ -884,6 +898,8 @@ impl<'o> Checker<'o> {
                 handled: 0,
             }],
             ts_named: HashMap::default(),
+            foreign_imports: Vec::new(),
+            foreign_names: HashSet::default(),
             ts_namespaces: HashMap::default(),
             view: None,
             pending: HashMap::default(),
@@ -1750,7 +1766,8 @@ impl<'o> Checker<'o> {
         {
             // A discriminated union written out (`{ kind: 'a'; … } | { kind: 'b'; … }`): the TS
             // type it is, as a `.ts` file's would be (its fields typed, a `switch` on its tag).
-            if let Some(file) = ts::foreign_literal(text) {
+            let dir = self.path.parent().unwrap_or(Path::new(".")).to_path_buf();
+            if let Some(file) = ts::foreign_literal(text, &self.foreign_imports, &self.foreign_names, &dir) {
                 let mut mapper = ts::Mapper {
                     defs: &mut self.out.defs,
                     options: self.options,
@@ -2132,6 +2149,7 @@ impl<'o> Checker<'o> {
                 self.generics = alias.generics.iter().map(|g| g.name.clone()).collect();
                 let ty = self.resolve_type(&alias.ty);
                 self.generics.clear();
+                self.note_foreign_alias(&alias.name.name, &ty, alias.generics.len(), false);
                 self.type_names.insert(alias.name.name.clone(), TypeName::Alias(ty, alias.generics.len()));
             }
         }
@@ -2550,6 +2568,30 @@ impl<'o> Checker<'o> {
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// A `Foreign<"…">` alias named `name` whose text names what its file imports
+    /// (`foreign_aliases`); `imported`: another file's, which says so (`named_aliases`).
+    fn note_foreign_alias(&mut self, name: &str, ty: &Ty, generics: usize, imported: bool) {
+        if generics != 0 {
+            return;
+        }
+        let key = match ty {
+            Ty::Foreign(text) if !text.is_empty() => text.to_string(),
+            Ty::Adt(def, _) => match &self.out.defs[*def].origin {
+                Origin::Ts { path } if path.starts_with('(') => path.clone(),
+                _ => return,
+            },
+            _ => return,
+        };
+        // Its own: when the text names one of its imports (`HydratedPost`), whole words.
+        let names_import = imported
+            || key
+                .split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '$'))
+                .any(|word| self.foreign_names.contains(word));
+        if names_import {
+            self.out.foreign_aliases.entry(key).or_insert_with(|| name.to_string());
+        }
     }
 
     /// `where Element == String` (Swift's same-type requirement): in the function, each name is
@@ -3446,6 +3488,28 @@ impl<'o> Checker<'o> {
             "bloom/motion" => "@oxy.so/bloom-language",
             other => other,
         };
+        // As TS would import it, for a `Foreign<"…">` that names what it brings.
+        if let ImportKind::Named(specs) = &import.kind {
+            let relative = specifier.starts_with("./") || specifier.starts_with("../");
+            let dir = self.path.parent().unwrap_or(Path::new("."));
+            let source = if relative
+                && Path::new(specifier).extension().is_none()
+                && dir.join(format!("{specifier}.bloom")).is_file()
+            {
+                format!("{specifier}.bloom")
+            } else {
+                specifier.to_string()
+            };
+            let names: Vec<String> = specs
+                .iter()
+                .map(|s| match &s.alias {
+                    Some(alias) => format!("{} as {}", s.name.name, alias.name),
+                    None => s.name.name.clone(),
+                })
+                .collect();
+            self.foreign_imports.push(format!("import type {{ {} }} from {source:?};", names.join(", ")));
+            self.foreign_names.extend(specs.iter().map(|s| s.local().name.clone()));
+        }
         if specifier.ends_with(".bloom") {
             // Relative to this file, or through the `paths` map (`@/rows/row.bloom`).
             let path = ts::resolve(&self.path, specifier, self.options)
@@ -3673,7 +3737,11 @@ impl<'o> Checker<'o> {
                 continue;
             }
             if let Some((ty, n)) = module.aliases.get(&name.name) {
-                self.type_names.insert(local.name.clone(), TypeName::Alias(remap(ty, &map), *n));
+                let ty = remap(ty, &map);
+                if module.named_aliases.contains(&name.name) {
+                    self.note_foreign_alias(&local.name, &ty, *n, true);
+                }
+                self.type_names.insert(local.name.clone(), TypeName::Alias(ty, *n));
                 self.out.type_imports.push(local.name.clone());
                 self.out.type_only_imports.insert(*spec_span);
                 continue;
@@ -3848,6 +3916,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Class(c) => self.class_fields(c),
                 ItemKind::Alias(a) => {
                     let ty = self.resolve_type(&a.ty);
+                    self.note_foreign_alias(&a.name.name, &ty, a.generics.len(), false);
                     self.type_names.insert(a.name.name.clone(), TypeName::Alias(ty, a.generics.len()));
                 }
                 _ => {}
@@ -4528,7 +4597,11 @@ impl<'o> Checker<'o> {
             AssignRes::Bound { local }
         } else {
             let observable = class.as_ref().map(|(_, c)| c.observable);
-            let raw = !model || self.in_init || observable == Some(false);
+            // A `lazy var`'s field (`lazy$total`, `extensions::lazy_members`) is never observed,
+            // as Swift's `@Observable` takes a `lazy var` only `@ObservationIgnored`: its first
+            // read fills it while the view draws.
+            let lazy = matches!(&a.target.kind, ExprKind::Field(_, n) if n.name.starts_with("lazy$"));
+            let raw = !model || self.in_init || observable == Some(false) || lazy;
             AssignRes::Place { local, model: model.then_some(observable.unwrap_or(false)), raw }
         };
         self.out.assigns.insert(a.span, res);
@@ -4884,6 +4957,23 @@ impl<'o> Checker<'o> {
         match a.op {
             AssignOp::Set => {
                 self.expr(&a.value, Some(&place_ty));
+            }
+            // `p += q` of a type with `static func +=` (Swift's), or with `static func +`:
+            // `p = T$$addAssign(p, q)` (its `inout` gives `p` back), or `p = T$$add(p, q)`.
+            op if matches!(self.resolve(&place_ty), Ty::Adt(..))
+                && let Some(base) = op.text().strip_suffix('=')
+                && let Some((func, f)) = self
+                    .operator_fn(&place_ty, op.text(), false, a.span)
+                    .or_else(|| self.operator_fn(&place_ty, base, false, a.span)) =>
+            {
+                let value = self.expr(&a.value, Some(&f.params[1].ty));
+                if !self.coerce(&value, &f.params[1].ty) {
+                    self.mismatch(a.value.span, &value, &f.params[1].ty);
+                }
+                if !matches!(self.resolve(&f.ret), Ty::Unit) && !self.coerce(&f.ret, &place_ty) {
+                    self.mismatch(a.span, &f.ret, &place_ty);
+                }
+                self.out.assign_operators.insert(a.span, func);
             }
             op => {
                 let value = self.expr(&a.value, Some(&place_ty));
@@ -6743,6 +6833,14 @@ impl<'o> Checker<'o> {
                         self.out.foreign_checks.insert(operand.id, Ty::Float);
                         return Ty::Float;
                     }
+                    // `-v` of a type with `static prefix func -`: its function (`T$$neg`).
+                    if let Some((func, f)) = self.operator_fn(&ty, "-", true, expr.span) {
+                        if !self.unify(&f.params[0].ty, &ty) {
+                            self.mismatch(operand.span, &ty, &f.params[0].ty);
+                        }
+                        self.out.operator_calls.insert(expr.id, func);
+                        return f.ret.clone();
+                    }
                     if !matches!(ty, Ty::Int | Ty::Float | Ty::Unknown) {
                         self.operand_error(operand.span, "`-`", &ty);
                     }
@@ -8116,6 +8214,9 @@ impl<'o> Checker<'o> {
                 // The operand's own type: an `Int` stays one where a `Float` is expected, so
                 // `i / j` truncates even then.
                 let left = self.actual(lhs, &left);
+                if let Some(ret) = self.binary_operator(expr, op, &left, lhs, rhs) {
+                    return ret;
+                }
                 match &left {
                     Ty::Str | Ty::Strings(_) if op == BinaryOp::Add => {
                         let right = self.expr(rhs, None);
@@ -9055,6 +9156,44 @@ impl<'o> Checker<'o> {
     }
 
     /// The lowered function of `ty`'s extension member `name`, when there is one in scope.
+    /// A type's operator function (`static func + (a: Vec2, b: Vec2) -> Vec2`, `T$$add`), for
+    /// `op` on a value of `ty`; `prefix`: a prefix operator's (`-v`, `T$$neg`).
+    fn operator_fn(&mut self, ty: &Ty, op: &str, prefix: bool, span: Span) -> Option<(Rc<str>, Rc<FnTy>)> {
+        if !matches!(self.resolve(ty), Ty::Adt(..)) {
+            return None;
+        }
+        let name = crate::extensions::operator_name(op, prefix)?;
+        let (func, local) = self.extension_fn(ty, name, true)?;
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return None };
+        if f.params.len() != if prefix { 1 } else { 2 } {
+            return None;
+        }
+        self.used(&func, span);
+        Some((func, f))
+    }
+
+    /// `a + b` of a type with `static func +`: its function, called (`operator_calls`).
+    fn binary_operator(
+        &mut self,
+        expr: &Expr,
+        op: BinaryOp,
+        left: &Ty,
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Option<Ty> {
+        let (func, f) = self.operator_fn(left, op.text(), false, expr.span)?;
+        if !self.unify(&f.params[0].ty, left) {
+            self.mismatch(lhs.span, left, &f.params[0].ty);
+        }
+        let right = self.expr(rhs, Some(&f.params[1].ty));
+        if !self.coerce(&right, &f.params[1].ty) {
+            self.mismatch(rhs.span, &right, &f.params[1].ty);
+        }
+        self.out.operator_calls.insert(expr.id, func);
+        Some(f.ret.clone())
+    }
+
     pub(super) fn extension_fn(&self, ty: &Ty, name: &str, is_static: bool) -> Option<(Rc<str>, LocalId)> {
         let owner = self.extension_owner(ty)?;
         let func = crate::extensions::mangle(&owner, name, is_static);
@@ -9688,6 +9827,9 @@ struct Signatures {
     types: HashMap<String, DefId>,
     /// Its exported `type X = …` aliases: the type and how many parameters it takes.
     aliases: HashMap<String, (Ty, usize)>,
+    /// Its `Foreign<"…">` aliases whose text names what the file imports: an importer writes
+    /// their names, never their text (`foreign_aliases`).
+    named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
@@ -9801,6 +9943,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         defs: sub.out.defs.iter().map(|d| Def { kind: zonk_kind(&sub, &d.kind), ..d.clone() }).collect(),
         types,
         aliases,
+        named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         transparent: std::mem::take(&mut sub.out.transparent),
         modifiers: std::mem::take(&mut sub.modifier_decls),
@@ -9858,6 +10001,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         defs,
         types,
         aliases: HashMap::default(),
+        named_aliases: HashSet::default(),
         values: HashMap::default(),
         transparent,
         modifiers: HashMap::default(),

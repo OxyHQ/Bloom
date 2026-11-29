@@ -672,6 +672,10 @@ pub const BLOOM_UI_NAMES: &[&str] = &["IconComponent", "ViewModifier", "defineMo
 /// Those of [`BLOOM_UI_NAMES`] that are TS types only (imported `type`).
 const BLOOM_UI_TYPES: &[&str] = &["IconComponent", "ViewModifier"];
 
+/// The members operators' `static func`s lower to (`extensions::operator_name`).
+const OPERATOR_MEMBERS: &[&str] =
+    &["lt", "add", "sub", "mul", "div", "rem", "neg", "not", "addAssign", "subAssign", "mulAssign"];
+
 /// Imports, into `file`, each name it uses (`free_names`, and the extension members
 /// written after a dot) from the one place `offered` has it.
 fn import_uses(
@@ -757,7 +761,9 @@ fn import_uses(
         // A conformance's witness (`Post$$Titled`), which a protocol extension's member passes.
         if let Some((owner, member, true)) = crate::extensions::demangle(name)
             && (matches!(member, "self" | "codec" | "init")
-                || member.starts_with(|c: char| c.is_ascii_uppercase()) && types.contains_key(owner))
+                || member.starts_with(|c: char| c.is_ascii_uppercase()) && types.contains_key(owner)
+                // An operator's function (`Money$$add`, `Money$$lt`), which `a + b` calls.
+                || OPERATOR_MEMBERS.contains(&member) && types.contains_key(owner))
             && (types.contains_key(owner) || builtin_codec(owner).is_some())
         {
             // A span of its own: a value, never the type's (type-only) import.

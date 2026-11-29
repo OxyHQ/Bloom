@@ -463,6 +463,12 @@ impl<'a> Formatter<'a> {
         if modifiers.is_mutating {
             parts.push(text("mutating "));
         }
+        if modifiers.is_prefix {
+            parts.push(text("prefix "));
+        }
+        if modifiers.is_lazy {
+            parts.push(text("lazy "));
+        }
         concat(parts)
     }
 
@@ -740,11 +746,13 @@ impl<'a> Formatter<'a> {
             parts.push(text("async "));
         }
         parts.push(text(if func { "func " } else { "fn " }));
-        parts.push(text(if matches!(f.name.name.as_str(), "==" | "<") {
-            format!("{} ", f.name.name)
-        } else {
-            f.name.name.clone()
-        }));
+        parts.push(text(
+            if !f.name.name.starts_with(|c: char| c.is_alphanumeric() || c == '_' || c == '$') {
+                format!("{} ", f.name.name)
+            } else {
+                f.name.name.clone()
+            },
+        ));
         parts.push(self.constrained_generics(&f.generics, &f.constraints));
         let labels = self.migrate.as_ref().and_then(|m| m.labels.get(&f.name.name)).cloned();
         let labels = if self.keep_labels { None } else { labels };

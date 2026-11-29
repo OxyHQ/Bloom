@@ -1,0 +1,10 @@
+// An operator's function takes its own types (B0201), and a type without one has no operator.
+struct Meters {
+  let value: Double
+
+  static func + (a: Meters, b: Meters) -> Meters { Meters(value: a.value + b.value) }
+}
+
+func mixed(_ m: Meters) -> Meters { m + 1.5 }
+
+func scaled(_ m: Meters) -> Meters { m * m }

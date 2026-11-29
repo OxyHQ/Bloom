@@ -307,6 +307,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "lazy"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "module"
           },
           "named": true,
@@ -353,6 +362,15 @@
           "content": {
             "type": "STRING",
             "value": "protocol"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "prefix"
           },
           "named": true,
           "value": "identifier"
@@ -649,6 +667,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "lazy"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "module"
           },
           "named": true,
@@ -695,6 +722,15 @@
           "content": {
             "type": "STRING",
             "value": "protocol"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "prefix"
           },
           "named": true,
           "value": "identifier"
@@ -1261,6 +1297,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "lazy"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "module"
           },
           "named": true,
@@ -1307,6 +1352,15 @@
           "content": {
             "type": "STRING",
             "value": "protocol"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "prefix"
           },
           "named": true,
           "value": "identifier"
@@ -1854,6 +1908,14 @@
         {
           "type": "STRING",
           "value": "mutating"
+        },
+        {
+          "type": "STRING",
+          "value": "prefix"
+        },
+        {
+          "type": "STRING",
+          "value": "lazy"
         }
       ]
     },
@@ -3421,6 +3483,87 @@
                   "content": {
                     "type": "STRING",
                     "value": "<"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "+"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "-"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "*"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "/"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "%"
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "+="
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "-="
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "*="
+                  },
+                  "named": true,
+                  "value": "operator"
+                },
+                {
+                  "type": "ALIAS",
+                  "content": {
+                    "type": "STRING",
+                    "value": "!"
                   },
                   "named": true,
                   "value": "operator"

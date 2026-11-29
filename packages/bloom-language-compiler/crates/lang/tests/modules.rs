@@ -623,3 +623,41 @@ fn a_protocol_extension_is_every_conformers_across_modules() {
     assert!(app.code.contains("Titled$shout(post, Post$$Titled)"), "{}", app.code);
     assert!(app.code.contains("Post$$Titled } from"), "{}", app.code);
 }
+
+/// A `Foreign<"…">` alias of a TS union whose members name what its file imports (a TS type, a
+/// Bloom one): the union, read with those names, so another file's `switch` on its tag narrows
+/// it; and the alias's name in that file's TS (the text names what only its own file imports).
+/// lang-mention-18's repro (Mention's postMenuActions).
+#[test]
+fn a_foreign_union_naming_imports_is_that_type_where_it_is_imported() {
+    let root = package(
+        "foreign-union-imports",
+        &[
+            ("types.ts", "export interface HydratedPost {\n  id: string;\n  text: string;\n}\n"),
+            ("sources.bloom", "public struct PostSourceLink {\n  public let url: String\n}\n"),
+            (
+                "postMenuActions.bloom",
+                "import { type HydratedPost } from \"./types\"\nimport { type PostSourceLink } from \"./sources\"\n\npublic typealias PostMenuSubmenuRows = Foreign<\"{ kind: 'lane'; post: HydratedPost } | { kind: 'sources'; sources: PostSourceLink[] }\">\n",
+            ),
+            (
+                "PostMenu.bloom",
+                "import { type PostMenuSubmenuRows } from \"./postMenuActions\"\n\npublic func rowCount(_ rows: PostMenuSubmenuRows) -> Int {\n  switch rows.kind {\n  case \"sources\": return rows.sources.enumerated().count + rows.sources[0].url.count\n  case \"lane\": return rows.post.id.count\n  default: return 0\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "PostMenu.bloom", &Options::default());
+    assert!(
+        out.diagnostics.is_empty(),
+        "{:?}",
+        out.diagnostics.iter().map(|d| &d.rendered).collect::<Vec<_>>()
+    );
+    assert!(out.code.contains("rowCount(rows: PostMenuSubmenuRows)"), "{}", out.code);
+    assert!(!out.code.contains("HydratedPost"), "{}", out.code);
+    let declaring = build(&root, "postMenuActions.bloom", &Options::default());
+    assert!(declaring.diagnostics.is_empty());
+    assert!(
+        declaring.code.contains("export type PostMenuSubmenuRows = ({ kind: 'lane'; post: HydratedPost }"),
+        "{}",
+        declaring.code
+    );
+}
