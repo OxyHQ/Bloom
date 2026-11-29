@@ -159,6 +159,9 @@ struct Emitter<'a> {
     /// written after it. A static member has no companion object, so a call site, a derived
     /// coder and a witness all name it one way, as the TypeScript backend's `Post$$decode`.
     hoisted: String,
+    /// In a static member's body: its type's lowered name (`Counter`), whose statics a bare name
+    /// and `Self.x` read and write (`count += step` is `Counter__count += Counter__step`).
+    static_owner: Option<String>,
     /// The module being emitted is a Compose island: its view of the same name gets the entry
     /// the island host calls (`island_entry`).
     island: Option<&'a str>,
@@ -344,6 +347,7 @@ impl<'a> Emitter<'a> {
             private_names: Vec::new(),
             codecs: HashMap::new(),
             hoisted: String::new(),
+            static_owner: None,
             island: None,
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
@@ -920,6 +924,25 @@ impl<'a> Emitter<'a> {
     }
 
     /// Whether the name `e` is a local binding (a parameter, a `let`), by the checker.
+    /// A static stored property named as a place or a value: `Counter.count`, `Self.next`, and
+    /// a bare `count` in one of `Counter`'s static members (Swift's implicit `Self.`): its
+    /// top-level Kotlin name (`Counter__count`).
+    fn static_name_of(&self, e: &Expr) -> Option<String> {
+        let (owner, member) = match &e.kind {
+            ExprKind::Name(n) if !self.is_local(e) => (self.static_owner.clone()?, n.as_str()),
+            ExprKind::Field(base, field) => match &base.kind {
+                ExprKind::Name(t) if t == "Self" => (self.static_owner.clone()?, field.name.as_str()),
+                ExprKind::Name(t) if !self.is_local(base) && self.decls.declared.contains(t.as_str()) => {
+                    (t.clone(), field.name.as_str())
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let lowered = bloom_lang::backend::mangle(&owner, member, true);
+        self.decls.static_lets.contains(&lowered).then(|| static_name(&lowered))
+    }
+
     fn is_local(&self, e: &Expr) -> bool {
         self.file.checked.names.contains_key(&e.id)
     }
@@ -1318,7 +1341,9 @@ impl<'a> Emitter<'a> {
                 let member = bloom_lang::backend::operator_name(&f.name.name, m.modifiers.is_prefix)
                     .map_or(f.name.name.clone(), String::from);
                 f.name.name = lowered(&member);
+                let saved = self.static_owner.replace(owner.clone());
                 let text = self.func(vis, &f, None, 0);
+                self.static_owner = saved;
                 with_type_params(text, generics)
             }
             TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } => {
@@ -2638,7 +2663,7 @@ impl<'a> Emitter<'a> {
         let (head, binds) = self.arm_head(pat, enum_ty, subject, indent);
         let test = match head.as_str() {
             "else" => "true".to_string(),
-            h if h.starts_with("is ") => format!("{subject} {h}"),
+            h if h.starts_with("is ") || h.starts_with("in ") => format!("{subject} {h}"),
             h => format!("{subject} == {h}"),
         };
         (test, binds)
@@ -2646,9 +2671,10 @@ impl<'a> Emitter<'a> {
 
     /// The enum a sequence's elements are (`for case .ready(let n) in all`).
     fn elem_enum(&self, iter: &Expr) -> Option<(String, EnumInfo)> {
-        let ty = self.type_at(iter.span).map(String::from).or_else(|| self.receiver_type(iter))?;
-        let inner = ty.trim_end_matches('?').strip_prefix("List<")?.strip_suffix('>')?.trim_end_matches('?');
-        self.decls.enums.get(inner).map(|info| (inner.to_string(), info.clone()))
+        let Some(Ty::List(inner)) = self.ty_of(iter) else { return None };
+        let Ty::Adt(def, _) = inner.as_ref() else { return None };
+        let name = self.file.checked.defs.get(*def)?.name.to_string();
+        self.decls.enums.get(&name).map(|info| (name, info.clone()))
     }
 
     /// An `if`'s test, then its branches.
@@ -2715,6 +2741,9 @@ impl<'a> Emitter<'a> {
                 }
                 _ => {}
             }
+        }
+        if let Some(text) = self.static_name_of(target) {
+            return (text, value);
         }
         match &target.kind {
             ExprKind::Field(base, field) if !self.is_reference(base) => {
@@ -2852,6 +2881,26 @@ impl<'a> Emitter<'a> {
                     ps.iter().map(|p| self.arm_head(p, enum_ty, subject, indent).0).collect();
                 (heads.join(", "), String::new())
             }
+            // `case let k where k > 1`: every value, bound whole.
+            PatternKind::Bind(n) => {
+                ("else".into(), format!("{}val {} = {subject}\n", pad(indent), kw(&n.name)))
+            }
+            // `2..<5`, `0...9`, `..<0`, `90...`: a value within the bounds (a missing one is the
+            // type's end).
+            PatternKind::Range { lo, hi, closed } => {
+                let float = lo.iter().chain(hi.iter()).any(|b| matches!(self.ty_of(b), Some(Ty::Float)));
+                let (min, max) = if float {
+                    ("Double.NEGATIVE_INFINITY", "Double.POSITIVE_INFINITY")
+                } else {
+                    ("Long.MIN_VALUE", "Long.MAX_VALUE")
+                };
+                let lo = lo.as_ref().map_or(min.to_string(), |b| self.expr(b));
+                let (op, hi) = match hi {
+                    Some(b) => (if *closed { ".." } else { "..<" }, self.expr(b)),
+                    None => ("..", max.to_string()),
+                };
+                (format!("in ({lo}){op}({hi})"), String::new())
+            }
             _ => (self.unsupported(pat.span, "this pattern"), String::new()),
         }
     }
@@ -2877,7 +2926,12 @@ impl<'a> Emitter<'a> {
                 }
                 None => String::new(),
             };
-            let head = if guard.is_empty() { head } else { format!("{head}{guard}") };
+            // Kotlin's guards follow a condition, never `else`: a guarded catch-all tests the type.
+            let head = match (head.as_str(), guard.is_empty()) {
+                (_, true) => head,
+                ("else", false) => format!("is Any?{guard}"),
+                _ => format!("{head}{guard}"),
+            };
             let stmts: Vec<Stmt> = match &arm.body {
                 ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
                 ArmBody::Block(b) => b.stmts.clone(),
@@ -3754,6 +3808,7 @@ impl<'a> Emitter<'a> {
             {
                 format!("::{}", kw(n))
             }
+            ExprKind::Name(_) if let Some(text) = self.static_name_of(e) => text,
             ExprKind::Name(n) => kw(&n.replace('$', "p")),
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
             ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {
