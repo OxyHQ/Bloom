@@ -1101,9 +1101,26 @@ export default grammar({
         $.none_literal,
         $.string_literal,
         alias($._negative_literal, $.prefix_expression),
+        $.range_pattern,
       ),
 
     _negative_literal: ($) => seq('-', choice($.integer_literal, $.float_literal)),
+
+    /** `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns). */
+    range_pattern: ($) => {
+      const bound = choice(
+        $.integer_literal,
+        $.float_literal,
+        $.string_literal,
+        alias($._negative_literal, $.prefix_expression),
+      );
+      return prec.right(
+        choice(
+          seq(field('lower', bound), choice('..<', '...'), optional(field('upper', bound))),
+          seq(choice('..<', '...'), field('upper', bound)),
+        ),
+      );
+    },
 
     /** `case let .failed(message)`, `.ready(let count)`. */
     value_binding_pattern: ($) => prec.right(seq(choice('let', 'var'), $._pattern)),

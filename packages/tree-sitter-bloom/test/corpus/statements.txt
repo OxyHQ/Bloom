@@ -595,3 +595,62 @@ func f(_ load: Load, _ all: [Load]) {
             (value_arguments
               (value_argument
                 (identifier)))))))))
+
+================================================================================
+A switch over a tuple, with range patterns
+================================================================================
+
+func grade(_ score: Int, _ ok: Bool) -> String {
+  switch (score, ok) {
+  case (90..., true):
+    return "top"
+  case (..<0, _):
+    return "invalid"
+  default:
+    return "?"
+  }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (parameter
+        (identifier)
+        (identifier)
+        (user_type
+          (type_identifier))))
+    (user_type
+      (type_identifier))
+    (block
+      (switch_expression
+        (tuple_expression
+          (identifier)
+          (identifier))
+        (switch_entry
+          (tuple_pattern
+            (range_pattern
+              (integer_literal))
+            (boolean_literal))
+          (return_statement
+            (string_literal
+              (string_content))))
+        (switch_entry
+          (tuple_pattern
+            (range_pattern
+              (integer_literal))
+            (identifier))
+          (return_statement
+            (string_literal
+              (string_content))))
+        (switch_entry
+          (return_statement
+            (string_literal
+              (string_content))))))))

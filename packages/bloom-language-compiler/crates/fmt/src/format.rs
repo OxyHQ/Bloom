@@ -1577,6 +1577,18 @@ impl<'a> Formatter<'a> {
             PatternKind::Wildcard => text("_"),
             PatternKind::Bind(name) => text(name.name.clone()),
             PatternKind::Literal(e) => self.expr(e),
+            // `2..<5`, `90...`, `..<0`.
+            PatternKind::Range { lo, hi, closed } => {
+                let mut parts = Vec::new();
+                if let Some(lo) = lo {
+                    parts.push(self.expr(lo));
+                }
+                parts.push(text(if *closed { "..." } else { "..<" }));
+                if let Some(hi) = hi {
+                    parts.push(self.expr(hi));
+                }
+                concat(parts)
+            }
             PatternKind::None => text("none"),
             PatternKind::Case { ty, name, args } => {
                 let mut parts = Vec::new();
@@ -1794,7 +1806,9 @@ fn binds(p: &Pattern) -> bool {
         PatternKind::Case { args, .. } => args.iter().flatten().any(binds),
         PatternKind::Tuple(items) | PatternKind::Or(items) => items.iter().any(binds),
         PatternKind::Record(fields) => fields.iter().any(|(_, p)| p.as_ref().is_none_or(binds)),
-        PatternKind::Wildcard | PatternKind::Literal(_) | PatternKind::None => false,
+        PatternKind::Wildcard | PatternKind::Literal(_) | PatternKind::Range { .. } | PatternKind::None => {
+            false
+        }
     }
 }
 

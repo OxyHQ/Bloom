@@ -2944,11 +2944,32 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
                 PatternKind::None
             }
+            // `..<0`, `...9`: a range open below.
+            Tok::P(P::DotDotLt | P::DotDotDot) => {
+                let closed = self.at(P::DotDotDot);
+                self.bump();
+                PatternKind::Range { lo: None, hi: Some(Box::new(self.unary(Ctx::Head))), closed }
+            }
             Tok::Int(_)
             | Tok::Float(_)
             | Tok::Str { .. }
             | Tok::Kw(Kw::True | Kw::False)
-            | Tok::P(P::Minus) => PatternKind::Literal(Box::new(self.unary(Ctx::Head))),
+            | Tok::P(P::Minus) => {
+                let literal = self.unary(Ctx::Head);
+                // `2..<5`, `0...9`, `90...`: a range pattern (Swift's).
+                if self.at(P::DotDotLt) || self.at(P::DotDotDot) {
+                    let closed = self.at(P::DotDotDot);
+                    self.bump();
+                    let open = matches!(
+                        self.tok(),
+                        Tok::P(P::Colon | P::Comma | P::RParen | P::FatArrow) | Tok::Newline
+                    ) || matches!(self.tok(), Tok::Ident(w) if w == "where");
+                    let hi = (!open).then(|| Box::new(self.unary(Ctx::Head)));
+                    PatternKind::Range { lo: Some(Box::new(literal)), hi, closed }
+                } else {
+                    PatternKind::Literal(Box::new(literal))
+                }
+            }
             Tok::P(P::LParen) => {
                 let open = self.bump();
                 let mut items = Vec::new();
@@ -3926,9 +3947,15 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn primary(&mut self, ctx: Ctx) -> Expr {
         let start = self.span();
         match self.tok().clone() {
+            // `switch x {`, and `switch (a, b) {` over a tuple (a space before the `(`; `switch(x)`
+            // is a call of something named so).
             Tok::Ident(word)
                 if word == "switch"
-                    && !matches!(self.nth(1), Tok::P(P::Eq | P::Dot | P::LParen | P::Comma | P::RParen)) =>
+                    && (!matches!(
+                        self.nth(1),
+                        Tok::P(P::Eq | P::Dot | P::LParen | P::Comma | P::RParen)
+                    ) || matches!(self.nth(1), Tok::P(P::LParen))
+                        && self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].space_before) =>
             {
                 self.switch_expr()
             }

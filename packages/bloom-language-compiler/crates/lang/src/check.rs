@@ -5033,6 +5033,18 @@ impl<'o> Checker<'o> {
             PatternKind::Literal(expr) => {
                 self.expr(expr, Some(ty));
             }
+            // `2..<5`: bounds of the value's type, which orders (a number, a string).
+            PatternKind::Range { lo, hi, .. } => {
+                if !matches!(
+                    resolved,
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Unknown | Ty::Var(_) | Ty::Foreign(_)
+                ) {
+                    self.pattern_mismatch(pattern, "a range", &resolved);
+                }
+                for bound in [lo, hi].into_iter().flatten() {
+                    self.expr(bound, Some(ty));
+                }
+            }
             PatternKind::None => {
                 if !matches!(resolved, Ty::Option(_) | Ty::Unknown | Ty::Var(_)) {
                     self.pattern_mismatch(pattern, "`none`", &resolved);
@@ -5255,6 +5267,10 @@ impl<'o> Checker<'o> {
         match &pattern.kind {
             PatternKind::Wildcard | PatternKind::Bind(_) => Pat::Wild,
             PatternKind::None => Pat::Ctor("none".into(), vec![]),
+            // A range covers some values only, as a literal does.
+            PatternKind::Range { .. } => {
+                Pat::Lit(self.source[pattern.span.start as usize..pattern.span.end as usize].to_string())
+            }
             PatternKind::Literal(expr) => match &expr.kind {
                 ExprKind::Bool(b) => Pat::Ctor(b.to_string(), vec![]),
                 ExprKind::Str { parts, .. } if matches!(ty, Ty::Strings(_)) => {

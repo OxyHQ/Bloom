@@ -2981,6 +2981,17 @@ impl<'a> Emitter<'a> {
                 let value = self.expr(expr).text;
                 tests.push(format!("{subject} === {value}"));
             }
+            // `2..<5`: within the bounds (`>= lo`, `< hi` or `<= hi`).
+            PatternKind::Range { lo, hi, closed } => {
+                if let Some(lo) = lo {
+                    let lo = self.operand(lo).text;
+                    tests.push(format!("{subject} >= {lo}"));
+                }
+                if let Some(hi) = hi {
+                    let hi = self.operand(hi).text;
+                    tests.push(format!("{subject} {} {hi}", if *closed { "<=" } else { "<" }));
+                }
+            }
             PatternKind::None => tests.push(format!("{subject} == null")),
             PatternKind::Tuple(items) => {
                 for (i, item) in items.iter().enumerate() {

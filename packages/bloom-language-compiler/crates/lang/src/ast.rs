@@ -1113,6 +1113,12 @@ pub enum PatternKind {
     Bind(Ident),
     /// A literal: an Int, Float, String or Bool expression.
     Literal(Box<Expr>),
+    /// `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns): a value within the bounds.
+    Range {
+        lo: Option<Box<Expr>>,
+        hi: Option<Box<Expr>>,
+        closed: bool,
+    },
     None,
     /// `.case`, `.case(p, …)`, `Type.case(p, …)`.
     Case {

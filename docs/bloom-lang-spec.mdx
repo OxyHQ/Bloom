@@ -1011,6 +1011,10 @@ do {
 let value = try? check(code: 1)                       // Int?: `none` when it throws
 ```
 
+- `switch (a, b)` matches a tuple (`case (0, true):`, `case (_, false):`), and a range pattern
+  matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
+  also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
+  needs its `default:`.
 - `switch` replaces 0.x `match` (which still parses). Each `case` runs to the next one, with no
   fallthrough; `case .a, .b:` matches either, `case let .x(v)` and `.x(let v)` bind (a Bloom
   pattern's lowercase names bind either way), `where` adds a condition, `default:` matches the

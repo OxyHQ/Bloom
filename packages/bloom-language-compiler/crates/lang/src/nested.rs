@@ -577,6 +577,7 @@ impl Qualify<'_> {
                 args.iter_mut().flatten().for_each(|p| self.pattern(p));
             }
             PatternKind::Literal(e) => self.expr(e),
+            PatternKind::Range { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| self.expr(e)),
             PatternKind::Tuple(ps) | PatternKind::Or(ps) => ps.iter_mut().for_each(|p| self.pattern(p)),
             PatternKind::Record(entries) => {
                 entries.iter_mut().filter_map(|(_, p)| p.as_mut()).for_each(|p| self.pattern(p))

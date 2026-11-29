@@ -966,6 +966,7 @@ pub fn walk_pattern<'a>(p: &'a Pattern, f: &mut dyn FnMut(Node<'a>)) {
     f(Node::Pattern(p));
     match &p.kind {
         PatternKind::Literal(e) => walk_expr(e, f),
+        PatternKind::Range { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| walk_expr(e, f)),
         PatternKind::Case { args, .. } => args.iter().flatten().for_each(|a| walk_pattern(a, f)),
         PatternKind::Tuple(items) | PatternKind::Or(items) => items.iter().for_each(|a| walk_pattern(a, f)),
         PatternKind::Record(fields) => {
