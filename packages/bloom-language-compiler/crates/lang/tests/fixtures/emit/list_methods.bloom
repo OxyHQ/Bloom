@@ -11,15 +11,15 @@ fn tags(posts: [Post]) -> [String] {
 }
 
 fn liked(posts: [Post]) -> Bool {
-  posts.any { p in p.likes > 0 } && !posts.all { p in p.tags.isEmpty }
+  posts.contains { p in p.likes > 0 } && !posts.allSatisfy { p in p.tags.isEmpty }
 }
 
 fn page(posts: [Post], at: Int) -> [Post] {
-  posts.slice(at, at + 10)
+  posts[at..<at + 10]
 }
 
 fn place(ids: [String], id: String) -> Int {
-  ids.indexOf(id) ?? -1
+  ids.firstIndex(of: id) ?? -1
 }
 
 fn numbered(ids: [String]) -> [String] {

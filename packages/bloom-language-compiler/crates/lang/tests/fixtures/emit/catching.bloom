@@ -23,9 +23,9 @@ pub fn count(text: String) -> Int {
 
 let WWW = Regex("^www\\.", "i")
 
-pub fn bare(host: String) -> String { host.replace(WWW, "") }
+pub fn bare(host: String) -> String { host.replacingOccurrences(of: WWW, with: "") }
 
-pub fn spaced(text: String) -> String { text.replace(" ", "_") }
+pub fn spaced(text: String) -> String { text.replacingOccurrences(of: " ", with: "_") }
 
 pub fn isWww(host: String) -> Bool { WWW.test(host) }
 

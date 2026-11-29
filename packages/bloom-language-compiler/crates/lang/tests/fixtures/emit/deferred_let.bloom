@@ -25,7 +25,7 @@ public func grade(_ score: Int) -> String {
 
 public func parsed(_ text: String) -> Int {
   let n: Int
-  guard let value = text.toInt() else { return 0 }
+  guard let value = Int(text) else { return 0 }
   n = value
   return n * 2
 }

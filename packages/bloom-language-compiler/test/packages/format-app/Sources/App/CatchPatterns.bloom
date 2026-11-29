@@ -12,7 +12,7 @@ enum Flag: Error {
 func parse(_ s: String) throws -> Int {
   if s.isEmpty { throw ParseError.empty }
   if s == "stop" { throw Flag.stop }
-  guard let n = s.toInt() else { throw ParseError.notANumber(s) }
+  guard let n = Int(s) else { throw ParseError.notANumber(s) }
   return n
 }
 

@@ -42,7 +42,10 @@ public func empty(_ feed: Feed?) -> Bool { feed?.items.isEmpty ?? true }
 public func tagCount(_ feed: Feed?) -> Int { feed?.tags.keys.count ?? 0 }
 public func lastId(_ feed: Feed?) -> String? { feed?.items.last?.id }
 public func shout(_ post: Post?) -> String? { post?.shout }
-public func number(_ feed: Feed?) -> Int? { feed?.name.toInt() }
+public func number(_ feed: Feed?) -> Int? {
+  guard let feed else { return nil }
+  return Int(feed.name)
+}
 public func isEmpty(_ posts: [Post]?) -> Bool? { posts?.isEmpty }
 public func firstId(_ posts: [Post]?) -> String? { posts?.first?.id }
 

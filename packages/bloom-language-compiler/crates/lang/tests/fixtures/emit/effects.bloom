@@ -45,7 +45,7 @@ pub view Search {
       }
       first = await race(loadA(), loadB())
       match await all(fetchCount(query), fetchCount("all")) {
-        case .ok((mine, everyone)) => total = mine / everyone + (a + b).toFloat()
+        case .ok((mine, everyone)) => total = mine / everyone + Double(a + b)
         case .err(_) => total = 0.0
       }
     }

@@ -2,7 +2,7 @@
 import { c as $c } from "react/compiler-runtime";
 import { Button, Text, VStack, view } from "@oxy.so/bloom-language";
 import { useId, useState } from "react";
-import { type UniqueID, String$hasPrefix } from "../../.bloom/std/Bloom/Core.bloom";
+import { type UniqueID } from "../../.bloom/std/Bloom/Core.bloom";
 import { type Codec, type JSONValue, String$$decode, String$$encode, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
 
 export type UserID = string;
@@ -18,7 +18,7 @@ return String$$encode(value);
 export const UserID$$self: Codec<UserID> = { decode: UserID$$decode, encode: UserID$$encode };
 
 export function UserID$isGuest(self: UserID): boolean {
-return String$hasPrefix(self, "guest-");
+return self.startsWith("guest-");
 }
 
 export function userID(raw: string): UserID {

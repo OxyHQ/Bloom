@@ -12,7 +12,7 @@ public func lastName(_ users: [User]) -> String {
   users[users.count - 1].name
 }
 
-public func maybe(_ xs: [String], _ i: Int) -> String { xs.at(i) ?? "none" }
+public func maybe(_ xs: [String], _ i: Int) -> String { xs.element(at: i) ?? "none" }
 
 public func nested(_ grid: [[Int]]) -> Int { grid[0][1] }
 

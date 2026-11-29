@@ -66,8 +66,10 @@ return (post == null ? undefined : Post$shout(post));
 }
 
 export function number(feed: Feed | undefined): number | undefined {
-const $t2 = feed?.name;
-return ($t2 == null ? undefined : $toInt($t2));
+if (!(feed != null)) {
+return undefined;
+}
+return $toInt(feed.name);
 }
 
 export function isEmpty(posts: (readonly Post[]) | undefined): boolean | undefined {
@@ -87,14 +89,14 @@ export const QueryCount = view(function QueryCount(props: QueryCountProps) {
 const $ = $c(2);
 const { id } = props;
 const query = useQuery({ retry: 3, queryKey: ["top", id], queryFn: $fn0 });
-let $t3;
+let $t2;
 if ($[0] !== query.data) {
-$t3 = VStack(Text(`${query.data?.length ?? 0}`), Text(query.data?.[0]?.title ?? ""));
+$t2 = VStack(Text(`${query.data?.length ?? 0}`), Text(query.data?.[0]?.title ?? ""));
 $[0] = query.data;
-$[1] = $t3;
+$[1] = $t2;
 } else {
-$t3 = $[1];
+$t2 = $[1];
 }
-return $t3;
+return $t2;
 });
 
