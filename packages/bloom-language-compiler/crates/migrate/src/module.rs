@@ -1633,13 +1633,41 @@ impl<'s> Tr<'s> {
                 oxc_ast_visit::walk::walk_variable_declarator(self, d);
             }
         }
-        // A local function: any name the module declares that is not imported.
+        // A local function: a function the module declares (`function f`, `const f = () => …`,
+        // `useCallback(() => …)`). A local bound to anything else (a store's action, a hook's
+        // result) holds a TS function, whose promise may reject.
         let mut locals = HashSet::new();
         {
             struct Names<'n>(&'n mut HashSet<String>);
             impl<'a> Visit<'a> for Names<'_> {
-                fn visit_binding_identifier(&mut self, id: &oxc_ast::ast::BindingIdentifier<'a>) {
-                    self.0.insert(id.name.to_string());
+                fn visit_function(
+                    &mut self,
+                    f: &oxc_ast::ast::Function<'a>,
+                    flags: oxc_syntax::scope::ScopeFlags,
+                ) {
+                    if let Some(id) = &f.id {
+                        self.0.insert(id.name.to_string());
+                    }
+                    oxc_ast_visit::walk::walk_function(self, f, flags);
+                }
+                fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
+                    let init = d.init.as_ref().map(|i| match i.without_parentheses() {
+                        Expression::CallExpression(c)
+                            if matches!(&c.callee, Expression::Identifier(u) if u.name == "useCallback") =>
+                        {
+                            c.arguments.first().and_then(|a| a.as_expression()).unwrap_or(i)
+                        }
+                        other => other,
+                    });
+                    if let BindingPattern::BindingIdentifier(id) = &d.id
+                        && matches!(
+                            init.map(|i| i.without_parentheses()),
+                            Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+                        )
+                    {
+                        self.0.insert(id.name.to_string());
+                    }
+                    oxc_ast_visit::walk::walk_variable_declarator(self, d);
                 }
             }
             Names(&mut locals).visit_program(program);

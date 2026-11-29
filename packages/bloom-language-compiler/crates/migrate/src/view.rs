@@ -2980,7 +2980,17 @@ impl Tr<'_> {
                 {
                     format!("task {{\n{}\n}}", self.closure_body(a))
                 }
-                Expression::CallExpression(_) => format!("task {{ await {} }}", self.expr(&u.argument)),
+                // TS's unawaited promise may reject: `try await` (unhandled, as TS's was), unless
+                // it is a local Bloom function that does not throw.
+                Expression::CallExpression(_) => {
+                    let call = self.expr(&u.argument);
+                    let bloom = self.awaits_bloom(&u.argument) && !self.awaits_throwing(&u.argument);
+                    if bloom {
+                        format!("task {{ await {call} }}")
+                    } else {
+                        format!("task {{ try await {call} }}")
+                    }
+                }
                 other => self.refuse("operator:void", "`void` of something other than a call", other.span()),
             },
             Expression::AssignmentExpression(a) => {
