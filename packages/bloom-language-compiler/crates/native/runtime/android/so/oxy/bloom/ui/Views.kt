@@ -208,6 +208,7 @@ fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
  * `onEndReachedThreshold`), once for each length of the list. `.stickyIndices([0])`: those rows
  * (by their index among the rows; the header slot is not one) stay pinned at the list's top once
  * scrolled to it, each until the next pushes it off, as FlashList's `stickyHeaderIndices` do.
+ * `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes ([PullToRefresh]).
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -220,8 +221,16 @@ fun <T : Identifiable> VirtualList(
   onEndReached: (() -> Unit)? = null,
   endThreshold: Double = 0.5,
   stickyIndices: List<Long>? = null,
+  refreshing: Boolean = false,
+  onRefresh: (() -> Unit)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  if (onRefresh != null) {
+    PullToRefresh(refreshing, onRefresh, modifier) {
+      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, row = row)
+    }
+    return
+  }
   val state = rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
@@ -332,12 +341,14 @@ fun Text(
   foreground: Color? = null,
   lines: Long? = null,
   monospacedDigit: Boolean = false,
+  textAlign: TextAlignment? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
+  if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   BasicText(
     text,
     modifier,
@@ -372,12 +383,14 @@ fun Text(
   foreground: Color? = null,
   lines: Long? = null,
   monospacedDigit: Boolean = false,
+  textAlign: TextAlignment? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
   var style = textStyleOf(font, leading).copy(color = color, fontFamily = BloomFonts.sans())
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
+  if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
   val text = androidx.compose.runtime.remember(runs) {
     androidx.compose.ui.text.buildAnnotatedString {

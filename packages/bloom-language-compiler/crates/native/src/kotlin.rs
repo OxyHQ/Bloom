@@ -312,6 +312,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Button", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
         (_, "contentFit") => "ContentFit",
+        (_, "textAlign") => "TextAlignment",
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
@@ -3099,8 +3100,24 @@ impl<'a> Emitter<'a> {
         let mut effects = String::new();
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
+        // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
+        // tap), or, with none, a hold alone. Button and Action take no long press yet.
+        let pressable = !matches!(chain.name, "Button" | "Action");
+        let long_press =
+            chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
+                |(_, call)| match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+            );
+        let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
         for (name, call) in &chain.mods {
             match *name {
+                "onLongPress" if pressable => {
+                    if !has_press && let Some(action) = &long_press {
+                        layout.push(format!(".bloomOnLongPress({action})"));
+                    }
+                }
                 "task" | "onAppear" => {
                     let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
                     // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.
@@ -3125,8 +3142,15 @@ impl<'a> Emitter<'a> {
                 }
                 n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
-                "onPress" if !matches!(chain.name, "Button" | "Action") => {
-                    layout.push(self.layout_modifier(chain.name, "onTapGesture", call))
+                "onPress" if pressable => {
+                    let mut press = self.layout_modifier(chain.name, "onTapGesture", call);
+                    if let Some(action) = &long_press
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onLongPress = {action})"));
+                    }
+                    layout.push(press)
                 }
                 _ => node_mods.push((name, call)),
             }
@@ -3252,6 +3276,38 @@ impl<'a> Emitter<'a> {
         if name == "scrollLinked" {
             return self.scroll_linked(call);
         }
+        // `.zIndex(.raised)`, `.zIndex("20")`: the scale's token (`spec.scales.zIndex`) is its
+        // level; a computed order is passed as it is.
+        if name == "zIndex"
+            && let [a] = call.args.as_slice()
+        {
+            let token = match &a.value.kind {
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                _ => None,
+            };
+            let level = token.as_deref().and_then(|t| match t {
+                "base" | "auto" => Some(0),
+                "raised" => Some(1),
+                "floating" => Some(10),
+                "dropdown" => Some(40),
+                n => n.parse::<i64>().ok(),
+            });
+            if let Some(n) = level {
+                return format!(".bloomZIndex({n}L)");
+            }
+        }
+        // `.opacity(.half)`, `.opacity("55")`, `.opacity(busy ? .half : .opaque)`: each token as
+        // its fraction of the opacity scale.
+        if name == "opacity"
+            && let [a] = call.args.as_slice()
+            && let Some(value) = self.opacity_value(&a.value)
+        {
+            return format!(".bloomOpacity({value})");
+        }
         let args: Vec<String> = call
             .args
             .iter()
@@ -3285,6 +3341,29 @@ impl<'a> Emitter<'a> {
             args.push(self.closure(closure));
         }
         format!(".{kname}({})", args.join(", "))
+    }
+
+    /// An opacity token's fraction as a Kotlin Double, through a ternary's branches.
+    fn opacity_value(&mut self, e: &Expr) -> Option<String> {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            _ => None,
+        });
+        if let Some(f) = token.as_deref().and_then(opacity_fraction) {
+            return Some(format!("{f:?}"));
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.opacity_value(inner),
+            ExprKind::Ternary(cond, a, b) => {
+                let (a, b) = (self.opacity_value(a)?, self.opacity_value(b)?);
+                Some(format!("(if ({}) {a} else {b})", self.expr(cond)))
+            }
+            _ => None,
+        }
     }
 
     /// `.scrollLinked(over: 0...120, scale: 0.45, y: 16)` (core18f's spec entry): the runtime's
@@ -3444,6 +3523,40 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
+            // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
+            if node == "VirtualList" && *name == "refreshable" {
+                match arg.map(|a| &a.value.kind) {
+                    Some(ExprKind::Record(entries)) => {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(key.name.as_str(), "refreshing" | "onRefresh") =>
+                                {
+                                    let text = match &value.kind {
+                                        ExprKind::Closure(c) => self.closure(c),
+                                        _ => self.expr(value),
+                                    };
+                                    args.push(format!("{} = {text}", key.name));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(key.span, format!("the refresh option `{}`", key.name));
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "a spread refresh option");
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.unsupported(
+                            m.callee.span,
+                            "`.refreshable` other than `{ refreshing, onRefresh }`",
+                        );
+                    }
+                }
+                continue;
+            }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
                 (_, "trailing", Some(a)) => {

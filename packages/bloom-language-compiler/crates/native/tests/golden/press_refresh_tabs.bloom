@@ -1,0 +1,38 @@
+// A long press with a press (one gesture) and alone; a list's pull to refresh; a tab's count;
+// a centred text; an opacity chosen by a ternary of tokens; a drawing order.
+
+public struct Row: Codable, Identifiable, Equatable {
+  public let id: String
+  public var title: String = ""
+}
+
+public struct Inbox: View {
+  var rows: [Row] = []
+  var refreshing: Bool = false
+  var tab: String = "all"
+  var busy: Bool = false
+  let onIntent: (String) -> Void
+
+  public var body: some View {
+    VirtualList(rows, { row in
+      Text(row.item.title)
+        .textAlign(.center)
+        .onPress { onIntent("open") }
+        .onLongPress { onIntent("menu") }
+    })
+    .headerContent(
+      Tabs(Binding(get: tab, set: { key in onIntent(key) })) {
+        TabItem("all", "All").count(3)
+        TabItem("mentions", "Mentions")
+      }
+      .style(.underline)
+    )
+    .refreshable({ refreshing: refreshing, onRefresh: { onIntent("refresh") } })
+    .footerContent(
+      HStack(spacing: .none) {
+        Text("hold").onLongPress { onIntent("hold") }.zIndex(rows.count)
+        Text("busy").opacity(busy ? .half : .opaque).zIndex("20")
+      }
+    )
+  }
+}

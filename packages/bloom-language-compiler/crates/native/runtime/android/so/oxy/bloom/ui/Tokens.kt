@@ -33,6 +33,16 @@ enum class ControlSize { xs, sm, md, lg }
 
 enum class ButtonStyle { solid, subtle, outline, plain, glass, glassProminent }
 
+/** `.textAlign(…)`: a text's lines in its box (`start`/`end` follow the layout direction). */
+enum class TextAlignment(val compose: androidx.compose.ui.text.style.TextAlign) {
+  start(androidx.compose.ui.text.style.TextAlign.Start),
+  center(androidx.compose.ui.text.style.TextAlign.Center),
+  end(androidx.compose.ui.text.style.TextAlign.End),
+  justify(androidx.compose.ui.text.style.TextAlign.Justify),
+  left(androidx.compose.ui.text.style.TextAlign.Left),
+  right(androidx.compose.ui.text.style.TextAlign.Right),
+}
+
 enum class ContentFit { cover, contain, fill, none, scaleDown }
 
 /** Bloom's default preset, the one an app draws with before it chooses. */

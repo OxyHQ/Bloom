@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.alpha
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -153,6 +155,7 @@ fun TabItem(
   font: TextStyle? = null,
   weight: FontWeight? = null,
   leading: TextUnit = TextUnit.Unspecified,
+  count: Long = 0L,
   modifier: Modifier = Modifier,
 ) {
   val tabs = LocalTabs.current
@@ -166,12 +169,47 @@ fun TabItem(
       .clickable(interactionSource = null, indication = null) { select() },
     contentAlignment = Alignment.Center,
   ) {
+    androidx.compose.foundation.layout.Row(
+      horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(COUNT_GAP),
+      verticalAlignment = Alignment.CenterVertically,
+    ) {
+      Text(
+        label,
+        font = font ?: Font.body,
+        weight = weight ?: if (chosen) Weight.medium else Weight.regular,
+        leading = leading,
+        foreground = ink,
+        lines = 1L,
+      )
+      if (count > 0L) TabCount(count, chosen)
+    }
+  }
+}
+
+/** Between a tab's label and its count (the trigger's `gap`). */
+private val COUNT_GAP = 10.dp
+/** Above this a count is "99+", so a large tally cannot stretch a tab. */
+private const val MAX_COUNT = 99L
+
+/**
+ * A tab's count (Bloom's Tabs, `resolveTabsPaint`): radius 4, 4 across and 1 down, in
+ * `caption-1-medium`; the chosen tab's on `primarySubtle` in its label's ink, the others' on
+ * `backgroundTertiary` (the popover fill) in the text colour, the whole badge at 50%.
+ */
+@Composable
+private fun TabCount(count: Long, chosen: Boolean) {
+  val shape = androidx.compose.foundation.shape.RoundedCornerShape(4.dp)
+  Box(
+    Modifier
+      .alpha(if (chosen) 1f else 0.5f)
+      .background(if (chosen) BloomTheme.palette.primarySubtle else Colors.popover, shape)
+      .padding(horizontal = 4.dp, vertical = 1.dp),
+  ) {
     Text(
-      label,
-      font = font ?: Font.body,
-      weight = weight ?: if (chosen) Weight.medium else Weight.regular,
-      leading = leading,
-      foreground = ink,
+      if (count > MAX_COUNT) "$MAX_COUNT+" else count.toString(),
+      font = Font.caption1,
+      weight = Weight.medium,
+      foreground = if (chosen) Colors.primaryText else Colors.foreground,
       lines = 1L,
     )
   }
