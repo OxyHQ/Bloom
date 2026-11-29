@@ -110,10 +110,10 @@ fun BloomEngineThemeProvider(
     BloomThemeProvider(preset = preset, dark = dark, colors = hostColors, content = content)
     return
   }
-  val colors = remember(engine, hostColors) {
-    val extras = hostColors?.filterKeys { it !in BloomPalette.FIELDS }.orEmpty()
-    engine + extras
-  }
+  // The host's resolved colours win: under a colour scope (a profile's own colour, which the
+  // host's preset does not name) they are the scope's, and unscoped they equal the engine's
+  // (the theme proof). The engine fills what the host does not send.
+  val colors = remember(engine, hostColors) { engine + hostColors.orEmpty() }
   BloomThemeProvider(preset = preset, dark = dark, colors = colors, content = content)
 }
 
