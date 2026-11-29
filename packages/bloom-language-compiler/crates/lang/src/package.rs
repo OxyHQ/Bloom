@@ -136,12 +136,22 @@ impl Permission {
             Permission::Location => &["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
             Permission::Notifications => &["POST_NOTIFICATIONS"],
             Permission::Contacts => &["READ_CONTACTS"],
-            Permission::Photos => &["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO"],
+            // Android 13's media permissions, and the storage one before them ([Self::android_max_sdk]).
+            Permission::Photos => &["READ_MEDIA_IMAGES", "READ_MEDIA_VIDEO", "READ_EXTERNAL_STORAGE"],
             Permission::Biometrics => &["USE_BIOMETRIC"],
             Permission::Vibrate => &["VIBRATE"],
             Permission::Android(name) => return vec![name.clone()],
         };
         names.iter().map(|n| format!("android.permission.{n}")).collect()
+    }
+
+    /// The last Android version (API level) that asks for `name`, one of [Self::android]'s:
+    /// `.photos` reads shared storage up to Android 12, and its media permissions after.
+    pub fn android_max_sdk(&self, name: &str) -> Option<u32> {
+        match self {
+            Permission::Photos if name == "android.permission.READ_EXTERNAL_STORAGE" => Some(32),
+            _ => None,
+        }
     }
 }
 
@@ -1255,9 +1265,22 @@ impl Eval<'_> {
         }
         let path = self.take(&mut args, "path").and_then(|v| self.string(v, "`path:`")).map(|(s, _)| s);
         // `native: .island`: the only native compilation a module takes today.
-        let island = self
-            .take(&mut args, "native")
-            .is_some_and(|v| self.member(&v, "native compilation of a module", &["island"]).is_some());
+        let island = self.take(&mut args, "native").is_some_and(|v| {
+            if self.member(&v, "native compilation of a module", &["island"]).is_none() {
+                return false;
+            }
+            // `.island` is the module on every native platform: it takes no arguments.
+            if matches!(v.value, Value::Call { args: Some(_), .. }) {
+                self.error(
+                    Diagnostic::error("B0811", v.span, "`.island` takes no arguments")
+                        .label("an island is the module on every native platform")
+                        .help("write `native: .island`")
+                        .toolchain(SPEC),
+                );
+                return false;
+            }
+            true
+        });
         let (name, name_span) = name?;
         self.module_name(&name, name_span, "target");
         Some(Target { kind, name, name_span, dependencies, path, island, span, insert_dependency_at: insert })
@@ -1636,6 +1659,15 @@ let package = Package(
         assert_eq!(errors(&bad), ["B0811: `.compose` is not a native compilation of a module"]);
         let tests = MENTION.replace(r#".tests("PostsTests","#, r#".tests("PostsTests", native: .island,"#);
         assert_eq!(errors(&tests), ["B0811: `.tests` has no argument `native:`"]);
+    }
+
+    #[test]
+    fn an_island_takes_no_arguments() {
+        let ios =
+            MENTION.replace(r#".module("Settings"),"#, r#".module("Settings", native: .island("ios")),"#);
+        assert_eq!(errors(&ios), ["B0811: `.island` takes no arguments"]);
+        let empty = MENTION.replace(r#".module("Settings"),"#, r#".module("Settings", native: .island()),"#);
+        assert_eq!(errors(&empty), ["B0811: `.island` takes no arguments"]);
     }
 
     #[test]

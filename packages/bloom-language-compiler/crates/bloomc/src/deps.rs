@@ -126,8 +126,14 @@ pub fn read_bun_lock(text: &str) -> Vec<Locked> {
         let integrity = trimmed.rsplit('"').nth(1).filter(|s| s.starts_with("sha"));
         let (name, version) = package::split_npm_spec(spec);
         let (Some(version), Some(integrity)) = (version, integrity) else { continue };
-        // Workspace and linked packages have no registry tarball to lock.
-        if version.starts_with("file:") || version.starts_with("link:") || version.starts_with("workspace:") {
+        // Workspace and linked packages have no registry tarball to lock, nor has a tarball
+        // installed from a path (`BLOOM_LINK`'s packs), which bun writes as the bare path.
+        let local = version.contains('/') || version.ends_with(".tgz");
+        if local
+            || version.starts_with("file:")
+            || version.starts_with("link:")
+            || version.starts_with("workspace:")
+        {
             continue;
         }
         out.push(Locked { name: name.into(), version: version.into(), integrity: integrity.into() });
@@ -456,6 +462,21 @@ mod tests {
                 integrity: "sha512-AAA==".into()
             }
         );
+    }
+
+    /// A `BLOOM_LINK` pack is installed from a path, which bun's lock writes in place of a
+    /// version: it is no registry version, so it never reaches `Package.resolved`.
+    #[test]
+    fn a_linked_tarball_is_not_locked() {
+        let lock = r#"{
+  "packages": {
+    "@oxy.so/bloom-language-compiler": ["@oxy.so/bloom-language-compiler@/home/me/app/.bloom/build/.links/-oxy-so-bloom-language-compiler-1e91592db01274ef.tgz", {}, "sha512-CCC=="],
+    "local-pack": ["local-pack@./vendor/local-pack-1.0.0.tgz", {}, "sha512-DDD=="],
+    "left-pad": ["left-pad@1.3.0", "", {}, "sha512-BBB=="],
+  }
+}"#;
+        let locked = read_bun_lock(lock);
+        assert_eq!(locked.iter().map(|l| l.name.as_str()).collect::<Vec<_>>(), ["left-pad"]);
     }
 
     #[test]
