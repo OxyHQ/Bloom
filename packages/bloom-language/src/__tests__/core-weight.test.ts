@@ -124,6 +124,9 @@ describe('the core renderer', () => {
       relative(SRC, file).replace(/\.(web|native|ios|android)?\.?tsx?$/, ''),
     );
     for (const host of CHROME_HOSTS) expect(loaded).not.toContain(host);
+    // The strings and their graphemes table are `/text`'s, one per app (the standard library's).
+    expect(loaded).not.toContain('text');
+    expect(loaded).not.toContain('generated/graphemes.generated');
     for (const family of CHROME_FAMILIES) expect(packages).not.toContain(`@oxy.so/bloom/${family}`);
     // The walk reads real modules: the scrolls the core draws are in it.
     expect(loaded).toContain('chrome/scroll-area-hosts');
