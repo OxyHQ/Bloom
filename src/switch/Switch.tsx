@@ -10,7 +10,8 @@ import { IS_WEB } from '../styles/platform';
 import { useTheme } from '../theme/use-theme';
 import { useSurfaceFill } from '../styles/surface-levels';
 import { resolveSwitchOffPaint } from './paint';
-import { animation, DISABLED_OPACITY, hitSlop } from '../styles/tokens';
+import { animation, DISABLED_OPACITY } from '../styles/tokens';
+import { useHitTarget } from '../styles/hit-target';
 import { bloomShadowStyle } from '../design-tokens/shadows';
 import { useAccessibleNameWarning } from '../hooks/use-accessible-name-warning';
 import { useIsRtl } from '../hooks/use-is-rtl';
@@ -114,6 +115,12 @@ const SwitchComponent = React.forwardRef<React.ElementRef<typeof Pressable>, Swi
     }, [pressAnim, reducedMotion]);
 
     const track = TRACK[size];
+
+    // One hit-area rule (`styles/hit-target`): 44 (48 on Android) under a finger, the track itself
+
+    // under a pointer.
+
+    const hitTarget = useHitTarget({ width: track.w, height: track.h });
     const thumb = THUMB[size];
     const travel = track.w - thumb - PADDING * 2;
 
@@ -172,8 +179,9 @@ const SwitchComponent = React.forwardRef<React.ElementRef<typeof Pressable>, Swi
         onPressOut={onPressOut}
         // The web dims a disabled switch's thumb and material instead: an
         // `opacity` here would make it the track material's backdrop root.
-        style={[isDisabled && !IS_WEB && styles.disabled, style]}
-        hitSlop={hitSlop.md}
+        {...(hitTarget.dataSet ? { dataSet: hitTarget.dataSet } : null)}
+        style={[isDisabled && !IS_WEB && styles.disabled, hitTarget.style, style]}
+        hitSlop={hitTarget.hitSlop}
         testID={testID}
       >
         <Animated.View

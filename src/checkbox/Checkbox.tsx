@@ -21,6 +21,7 @@ import {
 import { useFieldMembership } from '../field/membership';
 import type { CheckboxProps } from './types';
 import { IS_WEB } from '../styles/platform';
+import { useHitTarget } from '../styles/hit-target';
 
 /**
  * The checkbox. Colours are Bloom's theme run through the shared recipe
@@ -48,13 +49,6 @@ const LABEL_STYLE = { flexShrink: 1, minWidth: 0 } as const;
 
 /** Space between the label and the description under it. */
 const DESCRIPTION_GAP = 2;
-
-/**
- * The smallest comfortable touch target, in dp. The box is 16dp, so without
- * slack a bare checkbox's target is 16dp. `hitSlop` grows the target without
- * growing the drawing, derived per size so all three reach the same floor.
- */
-const MIN_TOUCH_TARGET = 44;
 
 // The row's reset. The focus ring and the box's motion live in the glyph's
 // sheet (`./shared`), which `CheckboxCard` adopts too.
@@ -164,7 +158,9 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
     [sizeConfig],
   );
 
-  const slop = Math.max(8, Math.ceil((MIN_TOUCH_TARGET - sizeConfig.box) / 2));
+  // One hit-area rule (`styles/hit-target`): the box reaches 44 (48 on Android) under a finger, and
+  // 24 under a pointer.
+  const hitTarget = useHitTarget({ width: sizeConfig.box, height: sizeConfig.box });
 
   const spaceKey = useChoiceSpaceKey(isDisabled || readOnly, handlePress);
 
@@ -253,9 +249,9 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
       // in `chip/Chip.tsx`, where this was measured.
       // biome-ignore format: keeps `as Record<string, unknown>` on one line for the line-based cast census in classname-interop.test.ts
       {...(IS_WEB
-        ? ({ dataSet: { bloomCheckbox: '', bloomCheckboxFocusable: '' } } as Record<string, unknown>)
+        ? ({ dataSet: { bloomCheckbox: '', bloomCheckboxFocusable: '', ...hitTarget.dataSet } } as Record<string, unknown>)
         : {})}
-      style={[rowStyle, style]}
+      style={[rowStyle, hitTarget.style, style]}
       onPress={handlePress}
       onPressIn={isDisabled ? undefined : onPressIn}
       onPressOut={isDisabled ? undefined : onPressOut}
@@ -276,7 +272,7 @@ const CheckboxComponent: React.FC<CheckboxProps> = (props) => {
       // travels on the `disabled` prop above, which both platforms map.
       aria-checked={indeterminate ? 'mixed' : checked}
       accessibilityLabel={field.accessibilityLabel}
-      hitSlop={{ top: slop, bottom: slop, left: slop, right: slop }}
+      hitSlop={hitTarget.hitSlop}
       testID={testID}
     >
       {body}
