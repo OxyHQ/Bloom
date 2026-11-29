@@ -232,6 +232,9 @@ pub struct Tr<'s> {
     pub casts: HashMap<String, String>,
     /// Calls whose one type argument types the binding they initialise.
     pub typed_calls: HashSet<u32>,
+    /// A closure parameter's type the call around it gives (`setQueryData<T>`'s updater), by the
+    /// parameters' span start.
+    pub param_types: HashMap<u32, String>,
     /// `let x = x ?? d` lines a pattern's defaults leave for after its `let`.
     pub pattern_defaults: Vec<String>,
     /// The `equal(old, new) { … }` member of the view being declared (a memo comparator).
@@ -494,6 +497,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         menu_fields: HashMap::new(),
         pattern_defaults: Vec::new(),
         typed_calls: HashSet::new(),
+        param_types: HashMap::new(),
         conditions: HashSet::new(),
         casts: HashMap::new(),
         defaults: HashMap::new(),
