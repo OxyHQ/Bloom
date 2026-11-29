@@ -70,7 +70,7 @@ impl Reader {
             ArrowFunctionBody::FunctionBody(block) => self.block_returns(block, &mut env),
             expression => self.expr(expression.to_expression(), &env),
         };
-        Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret })
+        Some(if asynchronous { promise_of(ret) } else { ret })
     }
 
     /// A parameter's type in the body: `onPress?: () => void` is `(() => void) | undefined` there
@@ -87,6 +87,14 @@ impl Reader {
     fn block_returns(&self, body: &FunctionBody, env: &mut Env) -> TsType {
         let mut returns = Vec::new();
         self.body_statements(&body.statements, env, &mut returns);
+        // A body that returns a value on some path and may reach its end returns `undefined`
+        // there too (TS's `string | undefined` for `if (ready) return 'Ready';`).
+        if !returns.is_empty()
+            && !returns.iter().all(|r| matches!(r, TsType::Void | TsType::Undefined))
+            && !body.statements.last().is_some_and(exits)
+        {
+            returns.push(TsType::Undefined);
+        }
         join(returns)
     }
 
@@ -218,8 +226,7 @@ impl Reader {
                 bind(&mut inner, &param.pattern, ty);
             }
             let ret = self.block_returns(body, &mut inner);
-            function.inferred =
-                Some(if asynchronous { TsType::Ref("Promise".into(), vec![ret]) } else { ret });
+            function.inferred = Some(if asynchronous { promise_of(ret) } else { ret });
         }
         TsType::Fn(Box::new(function))
     }
@@ -510,6 +517,42 @@ fn plain(ty: &TsType) -> bool {
         TsType::Array(item) => plain(item),
         TsType::Tuple(items) => !items.is_empty() && items.iter().all(plain),
         TsType::Object(members) => !members.is_empty() && members.iter().all(|m| plain(&m.ty)),
+        _ => false,
+    }
+}
+
+/// An `async` body's result: a promise of what it returns, awaited (`Awaited<T>`): an async
+/// function returning `loadName()` (a `Promise<string>`) gives a `Promise<string>`, never a
+/// promise of one.
+fn promise_of(ret: TsType) -> TsType {
+    match ret {
+        TsType::Ref(name, args) if name.as_str() == "Promise" => TsType::Ref(name, args),
+        other => TsType::Ref("Promise".into(), vec![other]),
+    }
+}
+
+/// Whether `statement` never completes normally (TS's control flow, conservatively): a `return`
+/// or `throw`, or blocks, `if`s, `try`s and `switch`es whose every path does.
+fn exits(statement: &Statement) -> bool {
+    match statement {
+        Statement::ReturnStatement(_) | Statement::ThrowStatement(_) => true,
+        Statement::BlockStatement(block) => block.body.last().is_some_and(exits),
+        Statement::IfStatement(branch) => {
+            branch.alternate.as_ref().is_some_and(|alternate| exits(&branch.consequent) && exits(alternate))
+        }
+        Statement::TryStatement(t) => {
+            let block = t.block.body.last().is_some_and(exits);
+            let handler = t.handler.as_ref().is_none_or(|h| h.body.body.last().is_some_and(exits));
+            let finalizer = t.finalizer.as_ref().is_some_and(|f| f.body.last().is_some_and(exits));
+            finalizer || (block && handler)
+        }
+        Statement::SwitchStatement(switch) => {
+            switch.cases.iter().any(|c| c.test.is_none())
+                && switch
+                    .cases
+                    .iter()
+                    .all(|c| c.consequent.is_empty() || c.consequent.last().is_some_and(exits))
+        }
         _ => false,
     }
 }

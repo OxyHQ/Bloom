@@ -1,0 +1,5 @@
+import type { title } from "@/author";
+export declare function open(detailed: boolean): Promise<void>;
+export declare function titles(title: string, shown: boolean): readonly (string | undefined)[];
+export declare function author(): Promise<string>;
+export declare function heading(ready: boolean): string;
