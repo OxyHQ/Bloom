@@ -183,6 +183,9 @@ struct Emitter<'a> {
     init_mode: Option<InitMode>,
     /// The types a nested type is declared in, outermost first, qualified (`Locale`).
     nest: Vec<String>,
+    /// Objects of Swift's optional chain bound non-null while the member or method read through
+    /// them is emitted (`through_chain`): each expression's id to its binding's name.
+    chained: HashMap<bloom_lang::backend::ExprId, String>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -364,6 +367,7 @@ impl<'a> Emitter<'a> {
             boxed_target: None,
             init_mode: None,
             nest: Vec::new(),
+            chained: HashMap::new(),
         }
     }
 
@@ -4011,6 +4015,9 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr(&mut self, e: &Expr) -> String {
+        if let Some(bound) = self.chained.get(&e.id) {
+            return bound.clone();
+        }
         match &e.kind {
             // An integer literal is a `Long` (`Int` is 64-bit), or a `Double` where one is expected.
             ExprKind::Int(n) => match self.ty_of(e) {
@@ -4225,6 +4232,15 @@ impl<'a> Emitter<'a> {
                 kw(&field.name)
             }
             ExprKind::Field(base, field) => self.field(e, base, field),
+            // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.
+            ExprKind::OptField(base, field)
+                if matches!(
+                    self.file.checked.fields.get(&e.id),
+                    Some(bloom_lang::backend::FieldRes::Prop { .. } | bloom_lang::backend::FieldRes::Index(_))
+                ) =>
+            {
+                self.bound_non_null(base, |s| s.field(e, base, field))
+            }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.expr(base), kw(&field.name)),
             // A record indexed by a union of its keys (TS's `T[K]`): the field the key names.
             ExprKind::Index(base, index)
@@ -4321,8 +4337,48 @@ impl<'a> Emitter<'a> {
 
     /// `x.count`, `xs.isEmpty`: the standard library's properties that are Kotlin functions
     /// or other names; a computed property of the app's extension stays a property.
+    /// Swift's optional chain: `box?.range.contains(2)` is none when `box` is, and so is every
+    /// member and method read after the `?.`. The checker marks each object read through an earlier
+    /// `?.` (`chain_links`); a member or method on one that Kotlin cannot spell with `?.` alone (a
+    /// call, a range's `count()`) is emitted against the object bound non-null:
+    /// `box?.range?.let { c1 -> c1.contains(2L) }`. `None` when `object` is not such a link, or is
+    /// already bound.
+    fn through_chain(
+        &mut self,
+        object: &Expr,
+        emit: impl FnOnce(&mut Self) -> String,
+    ) -> Option<String> {
+        if !self.file.checked.chain_links.contains(&object.id) || self.chained.contains_key(&object.id) {
+            return None;
+        }
+        Some(self.bound_non_null(object, emit))
+    }
+
+    /// `object?.let { cN -> … }`, with `emit` writing the member against `cN`.
+    fn bound_non_null(&mut self, object: &Expr, emit: impl FnOnce(&mut Self) -> String) -> String {
+        let recv = self.expr(object);
+        self.fresh += 1;
+        let name = format!("c{}", self.fresh);
+        self.chained.insert(object.id, name.clone());
+        let body = emit(self);
+        self.chained.remove(&object.id);
+        // One member or one call on the binding, and nothing after it, is Kotlin's own `?.`.
+        match single_member(&body, &name) {
+            Some(member) => format!("{recv}?.{member}"),
+            None => format!("{recv}?.let {{ {name} -> {body} }}"),
+        }
+    }
+
     fn field(&mut self, e: &Expr, base: &Expr, field: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
+        // A built-in member read through the chain (`box?.range.count`): against the bound object.
+        if matches!(
+            self.file.checked.fields.get(&e.id),
+            Some(FieldRes::Prop { .. } | FieldRes::Index(_))
+        ) && let Some(chained) = self.through_chain(base, |s| s.field(e, base, field))
+        {
+            return chained;
+        }
         // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
         if field.name == "allCases"
             && let ExprKind::Name(n) = &base.kind
@@ -4415,7 +4471,9 @@ impl<'a> Emitter<'a> {
         }
         // `summary?.labels.pinned`: Swift's chain stops at the first none, so every member after a
         // `?.` is read through Kotlin's `?.` too.
-        let dot = if in_optional_chain(base) { "?." } else { "." };
+        let chain = !self.chained.contains_key(&base.id)
+            && (in_optional_chain(base) || self.file.checked.chain_links.contains(&base.id));
+        let dot = if chain { "?." } else { "." };
         match field.name.as_str() {
             // `count` is the runtime's: a `Long`, and a string's counts grapheme clusters.
             "count" if list || string => format!("{b}{dot}count"),
@@ -4427,6 +4485,25 @@ impl<'a> Emitter<'a> {
     }
 
     fn call(&mut self, _e: &Expr, call: &Call) -> String {
+        // A method read through the optional chain (`box?.range.contains(2)`): against the bound
+        // object. A mutating one keeps its own path: it writes its receiver back.
+        if let ExprKind::Field(object, _) = &call.callee.kind
+            && !matches!(
+                self.file.checked.calls.get(&_e.id),
+                Some(bloom_lang::backend::CallRes::Mutating { .. })
+            )
+            && let Some(chained) = self.through_chain(object, |s| s.call(_e, call))
+        {
+            return chained;
+        }
+        // `pairs?.sorted()`: the method as `pairs.sorted()` would be written, against `pairs` bound
+        // non-null, so its built-in lowering (`sortedWith`, `fold`, …) holds after a `?.` too.
+        if let ExprKind::OptField(object, method) = &call.callee.kind {
+            let mut plain = call.clone();
+            plain.callee.kind = ExprKind::Field(object.clone(), method.clone());
+            let object = object.as_ref().clone();
+            return self.bound_non_null(&object, |s| s.call(_e, &plain));
+        }
         match self.file.checked.calls.get(&_e.id) {
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
@@ -4642,13 +4719,19 @@ impl<'a> Emitter<'a> {
                         (Recv::Option, "unwrapOr") => return format!("({b} ?: {joined})"),
                         // core12's natural order (no comparator, over Int, Float, String or
                         // Date): `min`/`max` are `T?`, `sorted` Kotlin's own.
-                        (Recv::List, "min" | "max") if self.file.checked.natural_orders.contains(&_e.id) => {
+                        (Recv::List, "min" | "max")
+                            if self.file.checked.natural_orders.contains(&_e.id)
+                                || self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
                             return match self.comparator(_e) {
                                 Some(c) => format!("{b}.{name}WithOrNull({c})"),
                                 None => format!("{b}.{name}OrNull()"),
                             };
                         }
-                        (Recv::List, "sorted") if self.file.checked.natural_orders.contains(&_e.id) => {
+                        (Recv::List, "sorted")
+                            if self.file.checked.natural_orders.contains(&_e.id)
+                                || self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
                             return match self.comparator(_e) {
                                 Some(c) => format!("{b}.sortedWith({c})"),
                                 None => format!("{b}.sorted()"),
@@ -4701,6 +4784,59 @@ fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>) -> String {
 }
 
 /// Whether `e` reads through an optional chain (`a?.b`, `a?.b.c`): a member read on it is one too.
+/// `body` as `name.member` or `name.member(…)` with nothing after it: the `member…` part. `None`
+/// when `name` is read again, or the member is followed by more (`name.count().toLong()`), which a
+/// plain `?.` would apply to a nullable.
+fn single_member<'b>(body: &'b str, name: &str) -> Option<&'b str> {
+    let rest = body.strip_prefix(name)?.strip_prefix('.')?;
+    let ident = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+    if ident == 0 {
+        return None;
+    }
+    let tail = &rest[ident..];
+    if !tail.is_empty() {
+        // One argument list, closed at the very end (string literals skipped).
+        let mut depth = 0i32;
+        let mut quoted = false;
+        let mut escaped = false;
+        for (i, c) in tail.char_indices() {
+            if quoted {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' => escaped = true,
+                    '"' => quoted = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match c {
+                '"' => quoted = true,
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 && i + 1 != tail.len() {
+                        return None;
+                    }
+                }
+                _ if depth == 0 => return None,
+                _ => {}
+            }
+        }
+        if depth != 0 || !tail.starts_with('(') {
+            return None;
+        }
+    }
+    let bound = |text: &str| {
+        text.match_indices(name).any(|(at, _)| {
+            let before = text[..at].chars().next_back();
+            let after = text[at + name.len()..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            !word(before) && !word(after)
+        })
+    };
+    (!bound(rest)).then_some(rest)
+}
+
 fn in_optional_chain(e: &Expr) -> bool {
     match &e.kind {
         ExprKind::OptField(..) => true,
