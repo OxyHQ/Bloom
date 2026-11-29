@@ -290,6 +290,10 @@
         "named": true
       },
       {
+        "type": "function_declaration",
+        "named": true
+      },
+      {
         "type": "guard_statement",
         "named": true
       },

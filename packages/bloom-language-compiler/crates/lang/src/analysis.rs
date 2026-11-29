@@ -915,6 +915,7 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
                 walk_expr(v, f);
             }
         }
+        StmtKind::Func(func) => walk_fn(func, f),
         StmtKind::Defer(b) => walk_block(b, f),
         StmtKind::While(w) => {
             for clause in w.cond.clauses() {

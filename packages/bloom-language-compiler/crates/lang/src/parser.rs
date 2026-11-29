@@ -2749,6 +2749,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                 if is_break { StmtKind::Break(label) } else { StmtKind::Continue(label) }
             }
             // `guard let x = v else { return }`, `guard ok else { … }` (2.0).
+            // `func inner(…) { … }` in a body (Swift's nested function).
+            Tok::Ident(word) if word == "func" && matches!(self.nth(1), Tok::Ident(_)) => {
+                StmtKind::Func(Box::new(self.fn_decl()))
+            }
             Tok::Ident(word) if word == "guard" && self.statement_word() => {
                 self.bump();
                 let cond = self.condition_list("`=` and the value to unwrap");

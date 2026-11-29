@@ -501,6 +501,21 @@ export default grammar({
         ),
       ),
 
+    /** `func inner(…) { … }` in a body: a function with no modifiers. */
+    _local_function: ($) =>
+      prec.right(
+        seq(
+          'func',
+          field('name', $.identifier),
+          optional(field('type_parameters', $.type_parameters)),
+          field('parameters', $.parameters),
+          optional('async'),
+          optional($.throws_clause),
+          optional(seq('->', field('return_type', $._type))),
+          field('body', $.block),
+        ),
+      ),
+
     throws_clause: ($) =>
       prec.right(
         seq(choice('throws', 'rethrows'), optional(seq('(', field('type', $._type), ')'))),
@@ -643,6 +658,8 @@ export default grammar({
         $.control_transfer_statement,
         $.labeled_statement,
         $.state_statement,
+        // `func inner(…) { … }` in a body (Swift's nested function).
+        alias($._local_function, $.function_declaration),
         $._expression,
       ),
 

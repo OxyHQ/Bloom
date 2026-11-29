@@ -597,6 +597,9 @@ pub enum StmtKind {
     Break(Option<Ident>),
     /// `continue`, `continue outer` (2.0): the innermost loop's, or the named loop's, next turn.
     Continue(Option<Ident>),
+    /// `func inner(_ k: Int) -> Int { … }` in a body (Swift's nested function): it sees the
+    /// names around it and itself.
+    Func(Box<FnDecl>),
     Expr(Expr),
 }
 

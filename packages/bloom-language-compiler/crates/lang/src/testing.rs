@@ -147,6 +147,7 @@ fn expect_in_stmt(stmt: &mut Stmt, source: &str) {
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => expect_in(e, source),
         StmtKind::Return(None) => {}
         StmtKind::Break(_) | StmtKind::Continue(_) => {}
+        StmtKind::Func(func) => expect_in_block(&mut func.body, source),
         StmtKind::Defer(b) => expect_in_block(b, source),
         StmtKind::While(w) => expect_in_block(&mut w.body, source),
         StmtKind::For(f) => expect_in_block(&mut f.body, source),

@@ -430,6 +430,7 @@ impl Lowering<'_> {
                 StmtKind::Return(Some(x)) | StmtKind::Expr(x) | StmtKind::Throw(x) => self.expr(x),
                 StmtKind::Return(None) => {}
                 StmtKind::Break(_) | StmtKind::Continue(_) => {}
+                StmtKind::Func(func) => self.block(&mut func.body),
                 StmtKind::Defer(b) => self.block(b),
                 StmtKind::While(w) => {
                     w.cond.exprs_mut().for_each(|e| self.expr(e));

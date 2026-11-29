@@ -1296,6 +1296,11 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
                 walk_expr(e, f, bind);
             }
         }
+        StmtKind::Func(func) => {
+            bind(&func.name.name);
+            func.params.iter().for_each(|p| bind(&p.name.name));
+            walk_block(&mut func.body, f, bind);
+        }
         StmtKind::Defer(b) => walk_block(b, f, bind),
         StmtKind::While(w) => {
             walk_cond(&mut w.cond, f, bind);

@@ -113,6 +113,7 @@ impl Flow {
                 }
                 return join(outs, set);
             }
+            StmtKind::Func(_) => {}
             StmtKind::Defer(_) => {}
             StmtKind::Break(_) | StmtKind::Continue(_) => return false,
         }

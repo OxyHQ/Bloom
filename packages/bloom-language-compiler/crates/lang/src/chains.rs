@@ -121,6 +121,7 @@ impl Walker<'_> {
                 self.expr(&a.value);
             }
             StmtKind::Return(value) => value.iter().for_each(|v| self.expr(v)),
+            StmtKind::Func(func) => self.stmts(&func.body.stmts),
             StmtKind::Defer(block) => self.stmts(&block.stmts),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| self.expr(e));

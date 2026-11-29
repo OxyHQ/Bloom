@@ -4196,6 +4196,21 @@ impl<'o> Checker<'o> {
                 }
                 self.cond(&g.cond);
             }
+            // `func inner(…) { … }` (Swift's nested function): declared first, so it calls itself,
+            // and checked where it is, seeing the names around it.
+            StmtKind::Func(f) => {
+                if !f.generics.is_empty() {
+                    self.report(
+                        Diagnostic::error("B0106", f.name.span, "a nested function is not generic yet")
+                            .label("its type parameters")
+                            .help("declare it at the file's top level")
+                            .spec("5-values-functions-and-closures"),
+                    );
+                }
+                let ty = self.fn_signature(f);
+                self.declare(&f.name, ty, LocalKind::ModuleFn);
+                self.fn_body(f, false);
+            }
             StmtKind::Throw(value) => {
                 // `throw e` in a `func … throws(E)`: `e` is an `E`.
                 let raises = self.frames.last().and_then(|f| f.raises.clone()).filter(|t| *t != Ty::Unknown);
@@ -10174,6 +10189,7 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => walk_names(e, f),
             StmtKind::Return(None) => {}
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Func(func) => walk_stmts(&func.body.stmts, f),
             StmtKind::Defer(block) => walk_stmts(&block.stmts, f),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| walk_names(e, f));

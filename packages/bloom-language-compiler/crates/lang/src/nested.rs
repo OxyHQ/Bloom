@@ -537,6 +537,7 @@ impl Qualify<'_> {
                     self.expr(e);
                 }
             }
+            StmtKind::Func(func) => self.func(func),
             StmtKind::Defer(b) => self.block(b),
             StmtKind::While(w) => {
                 self.cond(&mut w.cond);

@@ -2139,6 +2139,11 @@ impl<'a> Emitter<'a> {
                 line.f(cond).s(")) ").f(body);
                 self.push_stmt(line);
             }
+            // `func inner(…) { … }`: a JS function where it is (it captures, and calls itself).
+            StmtKind::Func(f) => {
+                let function = self.function(f, None);
+                self.push_stmt(function);
+            }
             StmtKind::Throw(value) => {
                 let value = self.expr(value);
                 let mut line = Frag::at(stmt.span, "throw ");
@@ -6767,7 +6772,7 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
         }
         StmtKind::Break(_) | StmtKind::Continue(_) => {}
         StmtKind::Throw(e) => visit(e),
-        StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) => {}
+        StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) | StmtKind::Func(_) => {}
     }
     found
 }
@@ -6880,6 +6885,7 @@ impl<'a> Emitter<'a> {
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => self.collect(e, out),
             StmtKind::Return(None) => {}
             StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Func(func) => func.body.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::Defer(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| self.collect(e, out));
