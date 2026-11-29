@@ -28,7 +28,9 @@ fn walk(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
             if !name.starts_with('.') && name != "node_modules" {
                 walk(&entry.path(), out)?;
             }
-        } else if name.ends_with(".bloom") {
+        } else if name.ends_with(".bloom") && name != bloom_lang::package::MANIFEST {
+            // A package's manifest is read as one, never compiled as a module source (an app
+            // target at the package's root, `path: "."`).
             out.push(entry.path());
         }
     }
@@ -70,6 +72,19 @@ pub fn relative_url(from: &Path, to: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_package_manifest_is_not_a_module_source() {
+        // An app target at the package's root (`path: "."`): its walk holds `Package.bloom`.
+        let dir = std::env::temp_dir().join(format!("bloomc-files-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("ui")).unwrap();
+        std::fs::write(dir.join("Package.bloom"), "").unwrap();
+        std::fs::write(dir.join("Hello.bloom"), "").unwrap();
+        std::fs::write(dir.join("ui/Row.bloom"), "").unwrap();
+        let found = bloom_files(std::slice::from_ref(&dir)).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(found, vec![dir.join("Hello.bloom"), dir.join("ui/Row.bloom")]);
+    }
 
     #[test]
     fn normalizes_lexically() {

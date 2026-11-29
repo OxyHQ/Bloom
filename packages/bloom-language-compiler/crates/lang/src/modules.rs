@@ -135,7 +135,8 @@ fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
         }
         if path.is_dir() {
             walk_bloom(&path, dirs, out);
-        } else if path.extension().is_some_and(|e| e == "bloom") {
+        } else if path.extension().is_some_and(|e| e == "bloom") && name != crate::package::MANIFEST {
+            // `Package.bloom` is the package's manifest, not one of its module's files.
             out.push(path);
         }
     }
