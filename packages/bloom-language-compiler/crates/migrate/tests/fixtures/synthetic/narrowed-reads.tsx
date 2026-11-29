@@ -1,6 +1,6 @@
 // What TS's flow proved, read as Bloom's: `!Array.isArray(xs)` is `xs == none` (bloomc narrows `xs`
 // after it), an operand `p?.w && …` tested is `p!.w!`, and a TS callback's `index: number` reads a
-// list at `index.truncated()`.
+// list at `Int(index)`.
 import { Text, VStack, view } from '@oxy.so/bloom-language';
 
 function total(xs: number[] | undefined): number {
