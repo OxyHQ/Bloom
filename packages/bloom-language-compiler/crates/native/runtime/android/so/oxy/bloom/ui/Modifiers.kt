@@ -10,6 +10,11 @@ import androidx.compose.ui.composed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -225,14 +230,56 @@ fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
 fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFloat())
 
-/** `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). */
-fun Modifier.bloomOnPress(action: () -> Unit): Modifier = composed {
+/**
+ * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
+ * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
+ * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
+ * host presents a menu from.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-  onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
-    placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
-    action()
+  val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  if (onLongPress == null) {
+    onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
+      anchor()
+      action()
+    }
+  } else {
+    onPlaced { placed[0] = it }.combinedClickable(
+      interactionSource = null,
+      indication = null,
+      onLongClick = {
+        anchor()
+        // React Native's Pressable gives a long press Android's own haptic.
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        onLongPress()
+      },
+    ) {
+      anchor()
+      action()
+    }
   }
 }
+
+/** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
+fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
+  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  onPlaced { placed[0] = it }.pointerInput(Unit) {
+    detectTapGestures(onLongPress = {
+      placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
+      haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+      run()
+    })
+  }
+}
+
+/** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */
+fun Modifier.bloomZIndex(value: Long): Modifier = zIndex(value.toFloat())
+fun Modifier.bloomZIndex(value: Double): Modifier = zIndex(value.toFloat())
 
 /**
  * Where the view last pressed through `.onPress` is in its window (px), and when: what a host
