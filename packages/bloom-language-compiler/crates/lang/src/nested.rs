@@ -525,6 +525,7 @@ impl Qualify<'_> {
     fn stmt(&mut self, stmt: &mut Stmt) {
         match &mut stmt.kind {
             StmtKind::Let(l) => self.let_stmt(l),
+            StmtKind::Deferred(d) => self.ty(&mut d.ty),
             StmtKind::Var(v) => {
                 if let Some(t) = &mut v.ty {
                     self.ty(t);

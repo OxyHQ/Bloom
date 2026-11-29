@@ -1902,6 +1902,7 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
             names(&l.pattern, bind);
             walk_expr(&mut l.value, f, bind);
         }
+        StmtKind::Deferred(d) => bind(&d.name.name),
         StmtKind::Var(v) => {
             bind(&v.name.name);
             walk_expr(&mut v.value, f, bind);

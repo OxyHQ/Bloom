@@ -1,0 +1,40 @@
+// Swift's deferred initialization: `let label: String` with no value is assigned later, once on
+// every path, before it is read; `var n: Int` may be assigned again. TS's `let label: string;`.
+public func label(_ on: Bool) -> String {
+  let label: String
+  if on {
+    label = "on"
+  } else {
+    label = "off"
+  }
+  return label
+}
+
+public func grade(_ score: Int) -> String {
+  let letter: String
+  switch score {
+  case 90...:
+    letter = "A"
+  case 50..<90:
+    letter = "B"
+  default:
+    return "F"
+  }
+  return letter + "!"
+}
+
+public func parsed(_ text: String) -> Int {
+  let n: Int
+  guard let value = text.toInt() else { return 0 }
+  n = value
+  return n * 2
+}
+
+public func total(_ xs: [Int]) -> Int {
+  var sum: Int
+  sum = 0
+  for x in xs {
+    sum += x
+  }
+  return sum
+}

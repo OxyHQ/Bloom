@@ -681,6 +681,7 @@ export default grammar({
       choice(
         $.let_declaration,
         $.var_declaration,
+        $.deferred_declaration,
         $.assignment,
         $.return_statement,
         $.defer_statement,
@@ -718,6 +719,13 @@ export default grammar({
         optional(seq(':', field('type', $._type))),
         '=',
         field('value', $._expression),
+      ),
+
+    /** `let label: String`, `var n: Int` with no value (Swift's deferred initialization). */
+    deferred_declaration: ($) =>
+      choice(
+        seq('let', field('name', $._pattern), ':', field('type', $._type)),
+        seq('var', field('name', $._name), ':', field('type', $._type)),
       ),
 
     var_declaration: ($) =>

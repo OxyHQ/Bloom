@@ -115,6 +115,7 @@ impl Walker<'_> {
     fn stmt(&mut self, stmt: &Stmt) {
         match &stmt.kind {
             StmtKind::Let(l) => self.expr(&l.value),
+            StmtKind::Deferred(_) => {}
             StmtKind::Var(v) => self.expr(&v.value),
             StmtKind::Assign(a) => {
                 self.expr(&a.target);

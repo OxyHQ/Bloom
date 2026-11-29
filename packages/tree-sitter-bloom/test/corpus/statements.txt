@@ -838,3 +838,40 @@ func f(_ n: Int) -> Int {
           (integer_literal)))
       (return_statement
         (identifier)))))
+
+================================================================================
+Deferred initialization
+================================================================================
+
+func f() -> Int {
+  let n: Int
+  var m: [String: Int]
+  n = 1
+  return n
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (function_declaration
+    (identifier)
+    (parameters)
+    (user_type
+      (type_identifier))
+    (block
+      (deferred_declaration
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (deferred_declaration
+        (identifier)
+        (dictionary_type
+          (user_type
+            (type_identifier))
+          (user_type
+            (type_identifier))))
+      (assignment
+        (identifier)
+        (integer_literal))
+      (return_statement
+        (identifier)))))

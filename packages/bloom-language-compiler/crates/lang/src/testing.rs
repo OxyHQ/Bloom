@@ -142,6 +142,7 @@ fn expect_in_block(block: &mut Block, source: &str) {
 fn expect_in_stmt(stmt: &mut Stmt, source: &str) {
     match &mut stmt.kind {
         StmtKind::Let(s) => expect_in(&mut s.value, source),
+        StmtKind::Deferred(_) => {}
         StmtKind::Var(s) => expect_in(&mut s.value, source),
         StmtKind::Assign(s) => expect_in(&mut s.value, source),
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => expect_in(e, source),

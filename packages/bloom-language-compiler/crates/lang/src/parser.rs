@@ -2780,6 +2780,28 @@ impl<'s, 'i> Parser<'s, 'i> {
         stmts
     }
 
+    /// `let name: T` or `var name: T` ending its line (no `=`): a deferred initialization. Read by
+    /// looking past the type for the `=` before the line ends.
+    fn deferred_ahead(&self) -> bool {
+        if !matches!(self.nth(1), Tok::Ident(_)) || !matches!(self.nth(2), Tok::P(P::Colon)) {
+            return false;
+        }
+        let mut depth = 0usize;
+        let mut i = 3;
+        loop {
+            match self.nth(i) {
+                Tok::P(P::LParen | P::LBracket | P::Lt) => depth += 1,
+                Tok::P(P::RParen | P::RBracket | P::Gt) => depth = depth.saturating_sub(1),
+                Tok::P(P::Eq) if depth == 0 => return false,
+                Tok::P(P::LBrace) if depth == 0 => return false,
+                Tok::Newline | Tok::Eof | Tok::P(P::RBrace | P::Semi) if depth == 0 => return i > 3,
+                Tok::Eof => return false,
+                _ => {}
+            }
+            i += 1;
+        }
+    }
+
     fn let_stmt(&mut self) -> LetStmt {
         let start = self.bump();
         let pattern = self.pattern();
@@ -2792,6 +2814,15 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn stmt(&mut self) -> Option<Stmt> {
         let start = self.span();
         let kind = match self.tok() {
+            // `let label: String` with no value: assigned later (Swift's deferred initialization).
+            Tok::Kw(Kw::Let | Kw::Var) if self.deferred_ahead() => {
+                let mutable = self.at_kw(Kw::Var);
+                self.bump();
+                let name = self.ident("the name");
+                self.bump();
+                let ty = self.type_expr();
+                StmtKind::Deferred(DeferredStmt { span: start.to(ty.span), name, ty, mutable })
+            }
             Tok::Kw(Kw::Let) => StmtKind::Let(self.let_stmt()),
             // `async let x = f()`: the call starts now; `await x` reads it.
             Tok::Kw(Kw::Async) if *self.nth(1) == Tok::Kw(Kw::Let) => {

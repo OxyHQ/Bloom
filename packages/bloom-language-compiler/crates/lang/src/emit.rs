@@ -2106,6 +2106,13 @@ impl<'a> Emitter<'a> {
                 line.f(value).s(";");
                 self.push_stmt(line);
             }
+            // `let label: String`: TS's `let label: string;`, whose definite assignment TS checks
+            // as Bloom did.
+            StmtKind::Deferred(d) => {
+                let ty = self.ck.type_exprs.get(&d.ty.span).cloned().unwrap_or(Ty::Unknown);
+                let ts = if d.mutable { self.ts_mutable(&ty) } else { self.ts_type(&ty) };
+                self.push_stmt(Frag::at(stmt.span, format!("let {}: {ts};", self.bound_name(&d.name))));
+            }
             StmtKind::Assign(a) if crate::check::is_discard(a) => self.tail_expr(&a.value, &Tail::Discard),
             StmtKind::Assign(a) => self.assign(a, stmt.span),
             // In an `init`: `return` gives `self`, an `init?`'s `return none` nothing.
@@ -7372,6 +7379,7 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
     };
     match &stmt.kind {
         StmtKind::Let(l) => visit(&l.value),
+        StmtKind::Deferred(_) => {}
         StmtKind::Var(v) => visit(&v.value),
         StmtKind::Assign(a) => visit(&a.value),
         StmtKind::Return(Some(e)) | StmtKind::Expr(e) => visit(e),
@@ -7481,6 +7489,7 @@ impl<'a> Emitter<'a> {
     fn stmt_deps(&self, stmt: &Stmt, out: &mut Vec<String>) {
         match &stmt.kind {
             StmtKind::Let(l) => self.collect(&l.value, out),
+            StmtKind::Deferred(_) => {}
             StmtKind::Var(v) => self.collect(&v.value, out),
             StmtKind::Assign(a) => {
                 let mut target = &a.target;

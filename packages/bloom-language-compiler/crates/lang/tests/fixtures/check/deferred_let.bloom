@@ -1,0 +1,18 @@
+// A deferred `let` is read only once assigned on every path, and assigned once.
+func f(_ on: Bool, _ xs: [Int]) -> String {
+  let a: String
+  if on {
+    a = "on"
+  }
+  let b: String
+  b = "x"
+  b = "y"
+  let c: Int
+  for x in xs {
+    c = x
+  }
+  let d: String
+  let read = { d }
+  d = "late"
+  return a + b + read()
+}

@@ -286,6 +286,10 @@
         "named": true
       },
       {
+        "type": "deferred_declaration",
+        "named": true
+      },
+      {
         "type": "do_statement",
         "named": true
       },
@@ -1418,6 +1422,32 @@
         "types": [
           {
             "type": "block",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "deferred_declaration",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_pattern",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_type",
             "named": true
           }
         ]

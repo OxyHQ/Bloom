@@ -1,0 +1,35 @@
+error[B0405]: `a` is read before it is assigned
+  --> check/deferred_let.bloom:17:10
+   |
+17 |   return a + b + read()
+   |          ^ not assigned on every path here
+   |
+help: assign `a = …` on every path before this
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20
+
+error[B0405]: `b` is a `let`, assigned already
+ --> check/deferred_let.bloom:9:3
+  |
+9 |   b = "y"
+  |   ^ assigned a second time
+  |
+help: assign it once on each path, or declare it `var b`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20
+
+error[B0405]: `c` is a `let` assigned in a loop
+  --> check/deferred_let.bloom:12:5
+   |
+12 |     c = x
+   |     ^ each turn would assign it again
+   |
+help: assign it before or after the loop, or declare it `var c`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20
+
+error[B0405]: `d` is read before it is assigned
+  --> check/deferred_let.bloom:15:16
+   |
+15 |   let read = { d }
+   |                ^ not assigned yet
+   |
+help: assign `d = …` on every path before this
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20

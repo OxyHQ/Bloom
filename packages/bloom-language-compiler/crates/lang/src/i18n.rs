@@ -428,6 +428,7 @@ impl Lowering<'_> {
         for stmt in stmts {
             match &mut stmt.kind {
                 StmtKind::Let(s) => self.expr(&mut s.value),
+                StmtKind::Deferred(_) => {}
                 StmtKind::Var(s) => self.expr(&mut s.value),
                 StmtKind::Assign(s) => self.expr(&mut s.value),
                 StmtKind::Return(Some(x)) | StmtKind::Expr(x) | StmtKind::Throw(x) => self.expr(x),

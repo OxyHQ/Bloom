@@ -915,6 +915,7 @@ pub fn walk_stmt<'a>(stmt: &'a Stmt, f: &mut dyn FnMut(Node<'a>)) {
     f(Node::Stmt(stmt));
     match &stmt.kind {
         StmtKind::Let(l) => walk_let(l, f),
+        StmtKind::Deferred(d) => walk_type(&d.ty, f),
         StmtKind::Var(v) => {
             if let Some(t) = &v.ty {
                 walk_type(t, f);
