@@ -29,11 +29,9 @@ public struct Thread: View {
     VStack { Text(title()) }
     .onPress {
       task {
-        do {
-          let fresh = try await revalidate(postId)
-          if fresh == none { return }
-          task { try await loadParent(fresh.parentId ?? postId) }
-        } catch {}
+        let fresh = try await revalidate(postId)
+        if fresh == none { return }
+        task { try await loadParent(fresh.parentId ?? postId) }
       }
     }
     .task(id: (prefetchPostId, ready, depth)) {

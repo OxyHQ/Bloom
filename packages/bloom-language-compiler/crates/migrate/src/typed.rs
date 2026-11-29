@@ -1652,8 +1652,9 @@ fn promise_then(source: &str, start: usize, end: usize) -> Option<(usize, usize,
     if tail && signature.is_some_and(|l| l.contains("-> Promise")) {
         return None;
     }
-    // `then` runs on success only: a rejection is not caught here (TS left it unhandled).
-    let steps = format!("do {{\nlet {name} = try await {receiver}\n{body}\n}} catch {{}}");
+    // `then` runs on success only; a rejection is not caught here: it propagates, unhandled
+    // as TS left it (main's ruling: nothing catches what TS did not).
+    let steps = format!("let {name} = try await {receiver}\n{body}");
     Some((at, close, if awaited { steps } else { format!("task {{\n{steps}\n}}") }))
 }
 
