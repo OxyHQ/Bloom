@@ -1,0 +1,16 @@
+import { Observable } from "@oxy.so/bloom-language";
+
+function seed(): readonly string[] {
+return ["a"];
+}
+
+export class Store extends Observable {
+  title: string = "a".toUpperCase();
+  items: readonly string[] = seed();
+  count: number = seed().length + 1;
+}
+
+export function Store$describe(self: Store): string {
+return `${self.title} ${self.items.length} ${self.count}`;
+}
+

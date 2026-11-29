@@ -1,0 +1,11 @@
+// A class's stored property without a type takes its default's, whatever the default is.
+func seed() -> [String] { ["a"] }
+
+@Observable
+public class Store {
+  var title = "a".uppercased()
+  var items = seed()
+  var count = seed().count + 1
+
+  public func describe() -> String { "\(title) \(items.count) \(count)" }
+}

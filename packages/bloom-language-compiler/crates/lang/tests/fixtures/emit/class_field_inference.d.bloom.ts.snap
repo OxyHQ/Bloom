@@ -1,0 +1,8 @@
+import type { Observable } from "@oxy.so/bloom-language";
+export interface Store extends Observable {
+  title: string;
+  items: readonly string[];
+  count: number;
+}
+export declare const Store: new () => Store;
+export declare function Store$describe(self: Store): string;

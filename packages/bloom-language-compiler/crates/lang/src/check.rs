@@ -2551,6 +2551,49 @@ impl<'o> Checker<'o> {
     /// (an importer's reading takes what it finds).
     fn infer_field_types(&mut self, file: &File, report: bool) {
         for item in &file.items {
+            // A class's stored property with no type and a default no literal names (its `Unknown`
+            // field from `class_fields`).
+            if let ItemKind::Class(c) = &item.kind {
+                let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { continue };
+                self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
+                for member in &c.body.members {
+                    let TypeMemberKind::Stored { name, ty: None, value: Some(value), .. } = &member.kind
+                    else {
+                        continue;
+                    };
+                    if member.modifiers.is_static
+                        || crate::check::members::literal_type_of(value).is_some()
+                        || crate::extensions::literal_type(value).is_some()
+                    {
+                        continue;
+                    }
+                    let found = self.expr(value, None);
+                    let actual = self.actual(value, &found);
+                    let ty = self.zonk(&actual);
+                    let unknown = matches!(ty, Ty::Unknown | Ty::Var(_)) || call::contains_var(&ty);
+                    // `Unknown` is an error the default already reported.
+                    if unknown && report && !matches!(ty, Ty::Unknown) {
+                        self.report(
+                            Diagnostic::error(
+                                "B0101",
+                                name.span,
+                                format!("stored property `{}` needs a type", name.name),
+                            )
+                            .help(format!("write `var {}: T = …`", name.name))
+                            .label("its default's type is not known here")
+                            .spec("49-classes-and-observable-models"),
+                        );
+                    }
+                    self.inferred_defaults.insert(value.id);
+                    if let DefKind::Struct(fields) = &mut self.out.defs[def].kind
+                        && let Some(field) = fields.iter_mut().find(|f| f.name == name.name)
+                    {
+                        field.ty = if unknown { Ty::Unknown } else { ty };
+                    }
+                }
+                self.generics.clear();
+                continue;
+            }
             let ItemKind::Struct(s) = &item.kind else { continue };
             let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else { continue };
             self.generics = s.generics.iter().map(|g| g.name.clone()).collect();
