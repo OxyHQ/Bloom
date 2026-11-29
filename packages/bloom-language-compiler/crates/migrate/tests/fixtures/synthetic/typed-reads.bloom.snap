@@ -4,7 +4,8 @@
 // - JS `s.slice(n)`: `s.slice(n, s.count)`;
 // - i18next's `t(key, "default", { … })`: the default is `defaultValue:`;
 // - an optional number member tested for truthiness narrows (`x != none && x != 0`);
-// - `xs.filter((x): x is T => …)`: `compactMap`, so the list is of `T`.
+// - `xs.filter((x): x is T => …)`: `compactMap`, so the list is of `T`; a test of the element's
+//   own presence is `compactMap { $0 }` (truthiness only for an object type: `""` is falsy).
 
 import { type Trend, type TrendingTopic, formatCount, hosts, rows, t } from "./trends"
 import { RiAlertLine, RiExchangeLine } from "@oxy.so/bloom/icons/RiAlertLine"
@@ -45,6 +46,13 @@ public func load(_ topics: [TrendingTopic]) {
       (host != none && !host.isEmpty) ? host : none
     },
   )
+  rows(
+    (topics.map {
+      topic in
+      (topic.host != none && !topic.host.isEmpty ? toTrend(topic) : none)
+    }).compactMap { $0 },
+  )
+  hosts((topics.map { topic in topic.host }).compactMap { $0 })
 }
 
 public struct TrendIcon: View {
