@@ -9050,7 +9050,12 @@ impl<'a> Emitter<'a> {
                         line
                     }
                     StateAttr::Env => {
-                        self.import_name(LANGUAGE, "useEnvironment");
+                        let locale = self.ck.env_keys.get(&state.span) == Some(&None)
+                            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                                if path.first().is_some_and(|p| p.name == "locale"));
+                        if !locale {
+                            self.import_name(LANGUAGE, "useEnvironment");
+                        }
                         let mut line = Frag::at(state.span, format!("const {name} = useEnvironment("));
                         // `@Environment(\.k)`: the key in scope, or a built-in value's.
                         match (self.ck.env_keys.get(&state.span).copied(), &state.value.kind) {
@@ -9063,6 +9068,13 @@ impl<'a> Emitter<'a> {
                                     key = alias;
                                 }
                                 line.s(&key);
+                            }
+                            // `@Environment(\.locale)`: the provider's locale, `useLocale()`.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "locale") =>
+                            {
+                                self.import_name(LANGUAGE, "useLocale");
+                                line = Frag::at(state.span, format!("const {name} = useLocale("));
                             }
                             (Some(None), ExprKind::KeyPath { path, .. }) => {
                                 self.import_name(LANGUAGE, "environmentValues");
