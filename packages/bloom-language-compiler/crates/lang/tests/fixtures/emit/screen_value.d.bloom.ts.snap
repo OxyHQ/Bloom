@@ -1,0 +1,7 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export declare const Loading: import("react").ComponentType<{}>;
+export interface ProbeProps {
+  readonly title: string;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Probe())`), or from TSX as `toElement(Probe())`. */
+export declare const Probe: (props: ProbeProps) => ComposedView;

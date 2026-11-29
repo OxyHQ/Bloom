@@ -1,0 +1,15 @@
+import { Button, Header, Text, inlineView } from "@oxy.so/bloom-language";
+
+const $view0 = Header(Text("title")).toolbar(Text("a"), Text("b"));
+const $view1 = Button(Text("menu"));
+const $view2 = Button(Text("search")).label("Search");
+export interface ProbeProps {
+  readonly compact: boolean;
+  readonly search: () => void;
+}
+export const Probe = inlineView(function Probe(props: ProbeProps) {
+"use no memo";
+const { compact, search } = props;
+return $view0.toolbarLeading(compact ? $view1 : undefined, $view2.onPress(() => search()));
+});
+

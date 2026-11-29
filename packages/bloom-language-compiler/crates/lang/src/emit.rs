@@ -173,6 +173,9 @@ struct Emitter<'a> {
     /// The file is not a route (outside the app's router folder): a 2.0 `struct X: Screen`
     /// is its named export, not the default one Expo Router takes from a route.
     named_screens: bool,
+    /// This file's `Screen`s and `Layout`s: React components (`screen()`/`layout()`), so one built
+    /// as a value (`Suspense(fallback: Loading())`) is mounted as an element, never called.
+    screens: HashSet<String>,
     /// Field defaults of the module's structs, emitted where a struct is built.
     defaults: HashMap<ExprId, &'a Expr>,
     options: &'a Options,
@@ -296,6 +299,21 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         discarded: None,
         inout_ret: None,
         named_screens: !crate::routes::is_route_file(filename, options),
+        // Built as a value somewhere in the file (`Loading()`): bound to its name, so it can be
+        // mounted (`$jsx(Loading, {})`).
+        screens: file
+            .items
+            .iter()
+            .filter_map(|item| match &item.kind {
+                ItemKind::View(v)
+                    if matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
+                        && ck.built_views.contains(&v.name.name) =>
+                {
+                    Some(v.name.name.clone())
+                }
+                _ => None,
+            })
+            .collect(),
         defaults,
         options,
         bufs: vec![Vec::new()],
@@ -6099,6 +6117,23 @@ impl<'a> Emitter<'a> {
                         entry
                     })
                     .collect();
+                // A `Screen` (a React component, its hooks the router's): `Embed($jsx(Loading, {}))`,
+                // an element mounted where it is drawn, never a call run where it is built (at
+                // module load, when a static node is hoisted).
+                if let ExprKind::Name(name) = &call.callee.kind
+                    && self.screens.contains(name.as_str())
+                {
+                    self.import_name(LANGUAGE, "Embed");
+                    self.import_name("react/jsx-runtime", "jsx as $jsx");
+                    let props = if entries.is_empty() {
+                        Frag::of("{}")
+                    } else {
+                        Frag::join(entries, ", ").wrap("{ ", " }")
+                    };
+                    let mut out = Frag::of(format!("Embed($jsx({}, ", js_name(name)));
+                    out.f(props).s("))");
+                    return out;
+                }
                 let mut out = self.operand(&call.callee);
                 if entries.is_empty() {
                     out.s("()");
@@ -8745,6 +8780,13 @@ impl<'a> Emitter<'a> {
                     if !item.visibility.exported(self.options.modules) { "" } else { "export " }
                 ),
             ),
+            // One built as a value in the file is bound to its name too (`const Loading = …;
+            // export default Loading;`), where it is mounted.
+            ViewKind::Screen | ViewKind::Layout if self.screens.contains(name.as_str()) => (
+                if v.kind == ViewKind::Screen { "screen" } else { "layout" },
+                ROUTER,
+                format!("const {name} = "),
+            ),
             ViewKind::Screen => ("screen", ROUTER, "export default ".to_string()),
             ViewKind::Layout => ("layout", ROUTER, "export default ".to_string()),
             ViewKind::MenuActions | ViewKind::MenuContent => unreachable!("emitted by `menu_decl`"),
@@ -8780,6 +8822,13 @@ impl<'a> Emitter<'a> {
         self.view_generics.clear();
         // `pub default view`: the module's default export too.
         if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
+            out.s(&format!("export default {name};\n"));
+        }
+        // A route bound to its name (built as a value here): still the module's default export.
+        if matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
+            && self.screens.contains(name.as_str())
+            && !(v.surface.is_some() && self.named_screens)
+        {
             out.s(&format!("export default {name};\n"));
         }
         out
