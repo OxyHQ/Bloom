@@ -1341,7 +1341,9 @@ binding), and its write is B0403, with the help to call a `static func` of the t
 a module holds no shared mutable state (shared state lives in bloom-data stores), and the
 file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
-and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`) or the
+and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`, and
+`locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
+drawn again when it changes) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
 after the first, each labelled on the same line (`Button { … } label: { … }`, Swift's form); they

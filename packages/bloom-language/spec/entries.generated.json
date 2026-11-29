@@ -101,6 +101,7 @@
       "toast",
       "transitionNamespace",
       "useEnvironment",
+      "useLocale",
       "useMappedValue",
       "useMotionValue",
       "useNamespace",

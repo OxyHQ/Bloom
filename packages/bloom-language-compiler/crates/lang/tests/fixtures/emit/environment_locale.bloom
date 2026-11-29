@@ -1,0 +1,10 @@
+// `@Environment(\.locale)`: the locale the view is drawn in (the provider's), the standard
+// library's `Locale`; the view draws again when it changes.
+public struct Price: View {
+  let amount: Double
+  @Environment(\.locale) private var locale
+
+  var body: some View {
+    Text("\(locale.identifier): \(amount)")
+  }
+}
