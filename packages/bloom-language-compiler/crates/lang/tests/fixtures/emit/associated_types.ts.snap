@@ -1,4 +1,6 @@
 
+const IntBag$$Container: Container$Witness<IntBag, number> = { items: (self: IntBag) => self.items, first: IntBag$first };
+const Names$$Container: Container$Witness<Names, string> = { items: (self: Names) => self.items, first: Names$first };
 interface Container$Witness<Self, Item> {
   items(self: Self): readonly Item[];
   first(self: Self): Item | undefined;
@@ -45,5 +47,3 @@ out.push($t0);
 return out;
 }
 
-const IntBag$$Container: Container$Witness<IntBag, number> = { items: (self: IntBag) => self.items, first: IntBag$first };
-const Names$$Container: Container$Witness<Names, string> = { items: (self: Names) => self.items, first: Names$first };

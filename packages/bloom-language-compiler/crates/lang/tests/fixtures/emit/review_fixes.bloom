@@ -1,0 +1,56 @@
+// Review fixes (Devin on #1104, #1105, #1107): each case a bug the review found.
+protocol Titled {
+  var title: String { get }
+}
+
+struct Post: Titled {
+  let title: String
+}
+
+func make() -> any Titled { Post(title: "p") }
+
+// A module-level cast: the witness is declared before the items read it, and a value that is not
+// a path is read once without a temp.
+let first = make() as? Post
+
+public func hasFirst() -> Bool { first != nil }
+
+public struct Box {
+  public let range: ClosedRange<Int>
+  public let half: Range<Int>
+}
+
+// An optional range's members are `none` with it.
+public func contains(_ r: ClosedRange<Int>?, _ box: Box?) -> [Bool?] { [r?.contains(2), box?.range.contains(2)] }
+
+public func count(_ r: ClosedRange<Int>?, _ box: Box?) -> Int { (r?.count ?? 0) + (box?.range.count ?? 0) }
+
+public func doubled(_ box: Box?) -> [Int]? { box?.half.map { $0 * 2 } }
+
+func window() -> Range<Int> { 1..<3 }
+
+// A computed range of indices slices, and `xs?[…]` too.
+public func slices(_ xs: [Int], _ box: Box, _ maybe: [Int]?) -> [[Int]?] { [xs[window()], xs[box.half], maybe?[1..<3]] }
+
+// `/=` truncates only an `Int` by an `Int`.
+public func divided(_ divisor: Int) -> Double {
+  var value = 7.5
+  value /= divisor
+  return value
+}
+
+// An optional list of tuples sorts to `none`.
+public func sortedPairs(_ pairs: [(Int, Int)]?) -> [(Int, Int)] { pairs?.sorted() ?? [] }
+
+// `nil` is a name where a name goes.
+public func record() -> { nil: Int } { { nil: 3 } }
+
+public enum Status {
+  case ready
+}
+
+// An optional `Result`'s constructor takes its payload type.
+public func optionalResult() -> Result<Status, String>? {
+  let value: Result<Status, String>? = .success(.ready)
+  return value
+}

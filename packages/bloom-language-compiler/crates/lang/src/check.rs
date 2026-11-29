@@ -7491,6 +7491,11 @@ impl<'o> Checker<'o> {
                     return self.rechain(expr, read);
                 }
                 match inner {
+                    // `xs?[1..<3]`: the slice, `none` with `xs`.
+                    Some(Ty::List(elem)) if self.slice_index(index) => {
+                        self.out.slices.insert(expr.id);
+                        self.rechain(expr, Ty::List(elem))
+                    }
                     Some(Ty::List(elem)) => {
                         self.expr(index, Some(&Ty::Int));
                         self.rechain(expr, *elem)
@@ -7558,7 +7563,17 @@ impl<'o> Checker<'o> {
                     // `xs[i]` is the element, as in Swift: out of range is a trap (dev
                     // builds check it), and `xs.at(i)` is the optional read.
                     Ty::List(elem) => {
-                        let given = self.expr(index, Some(&Ty::Int));
+                        // `xs[window()]`, `xs[box.range]`: a value that may be a range is read for
+                        // what it is, then held to `Int` when it is not one.
+                        let probe =
+                            matches!(index.kind, ExprKind::Call(_) | ExprKind::Field(..) | ExprKind::Name(_));
+                        let given = self.expr(index, if probe { None } else { Some(&Ty::Int) });
+                        if probe
+                            && !matches!(self.resolve(&given), Ty::Range(..))
+                            && !self.coerce(&given, &Ty::Int)
+                        {
+                            self.mismatch(index.span, &given, &Ty::Int);
+                        }
                         // `xs[r]` of a range value: a slice too.
                         if let Ty::Range(bound, closed) = self.resolve(&given) {
                             self.range_elements(index, index.span, &bound, closed);

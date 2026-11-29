@@ -1,6 +1,7 @@
 import { Double$$nan, Int$$zero } from "../../.bloom/std/Bloom/Math.bloom";
 import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970, Date$formatted, Date$timeIntervalSince, Date$timeIntervalSince1970 } from "../../.bloom/std/Bloom/Time.bloom";
 
+export const Tag$$Named: Named$Witness<Tag> = { name: Tag$name };
 export interface Pair {
   readonly n: number;
   readonly next?: Pair | undefined;
@@ -103,4 +104,3 @@ export function secondsOrNaN(d: Date | undefined): number {
 return (d == null ? undefined : Date$timeIntervalSince1970(d)) ?? (Double$$nan);
 }
 
-export const Tag$$Named: Named$Witness<Tag> = { name: Tag$name };

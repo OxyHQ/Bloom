@@ -546,9 +546,19 @@ impl<'s, 'i> Parser<'s, 'i> {
         self.ident(what)
     }
 
+    /// The keyword at the current token as a name, spelled as written (`nil` is `none`'s other
+    /// spelling, never renamed to it in a name: `{ nil: Int }` has a field `nil`).
+    fn keyword_text(&self, kw: Kw) -> String {
+        let span = self.span();
+        match self.source.get(span.start as usize..span.end as usize) {
+            Some("nil") => "nil".to_string(),
+            _ => kw.word().to_string(),
+        }
+    }
+
     fn name_or_keyword(&mut self, what: &str) -> Ident {
         if let Tok::Kw(kw) = self.tok() {
-            let ident = Ident { name: kw.word().to_string(), span: self.span() };
+            let ident = Ident { name: self.keyword_text(*kw), span: self.span() };
             self.bump();
             return ident;
         }
@@ -2712,7 +2722,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                     let span = self.span();
                     let name = match self.tok() {
                         Tok::Ident(name) => name.clone(),
-                        Tok::Kw(kw) => kw.word().to_string(),
+                        Tok::Kw(kw) => self.keyword_text(*kw),
                         Tok::Str { parts, .. } if parts.iter().all(|p| matches!(p, RawPart::Text(_))) => {
                             parts
                                 .iter()
@@ -3884,7 +3894,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let span = self.span();
                 let name = match self.tok() {
                     Tok::Ident(name) => Some(name.clone()),
-                    Tok::Kw(kw) => Some(kw.word().to_string()),
+                    Tok::Kw(kw) => Some(self.keyword_text(*kw)),
                     Tok::Str { parts, .. } if parts.iter().all(|p| matches!(p, RawPart::Text(_))) => Some(
                         parts
                             .iter()

@@ -1,0 +1,8 @@
+error[B0207]: `.scrollLinked` needs `over:`
+ --> check/scroll_linked_over.bloom:4:15
+  |
+4 |     Text("x").scrollLinked(scale: 0.5)
+  |               ^^^^^^^^^^^^ missing a required argument
+  |
+help: write `.scrollLinked(over: …)`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-modifiers.mdx#scrolllinked

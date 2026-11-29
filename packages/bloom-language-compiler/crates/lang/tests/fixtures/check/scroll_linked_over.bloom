@@ -1,0 +1,6 @@
+// `.scrollLinked` reads `over:` at the draw: leaving it out is B0207.
+public struct Bad: View {
+  var body: some View {
+    Text("x").scrollLinked(scale: 0.5)
+  }
+}

@@ -1,0 +1,82 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {
+  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));
+}
+function $tupleLt(a: readonly unknown[], b: readonly unknown[], lts: readonly ((x: any, y: any) => boolean)[]): boolean {
+  for (const [i, lt] of lts.entries()) {
+    if (lt(a[i], b[i])) return true;
+    if (lt(b[i], a[i])) return false;
+  }
+  return false;
+}
+
+const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title };
+interface Titled$Witness<Self> {
+  title(self: Self): string;
+}
+type Titled = { readonly self: unknown; readonly w: Titled$Witness<unknown> };
+
+interface Post {
+  readonly title: string;
+}
+
+function make(): Titled {
+return { self: { title: "p" }, w: Post$$Titled };
+}
+
+const first = ((x: Titled | undefined) => (x?.w === Post$$Titled ? x.self as Post : undefined))(make());
+
+export function hasFirst(): boolean {
+return first != null;
+}
+
+export interface Box {
+  readonly range: { readonly lowerBound: number; readonly upperBound: number };
+  readonly half: { readonly lowerBound: number; readonly upperBound: number };
+}
+
+export function contains(r: { readonly lowerBound: number; readonly upperBound: number } | undefined, box: Box | undefined): readonly (boolean | undefined)[] {
+const $t0 = box?.range;
+return [(r == null ? undefined : (r.lowerBound <= 2 && 2 <= r.upperBound)), ($t0 == null ? undefined : ($t0.lowerBound <= 2 && 2 <= $t0.upperBound))];
+}
+
+export function count(r: { readonly lowerBound: number; readonly upperBound: number } | undefined, box: Box | undefined): number {
+const $t1 = box?.range;
+return ((r == null ? undefined : (r.upperBound - r.lowerBound + 1)) ?? 0) + (($t1 == null ? undefined : ($t1.upperBound - $t1.lowerBound + 1)) ?? 0);
+}
+
+export function doubled(box: Box | undefined): (readonly number[]) | undefined {
+const $t2 = box?.half;
+return ($t2 == null ? undefined : Array.from({ length: $t2.upperBound - $t2.lowerBound }, ($_, i) => $t2.lowerBound + i))?.map(($0: number) => $0 * 2);
+}
+
+function window(): { readonly lowerBound: number; readonly upperBound: number } {
+return { lowerBound: 1, upperBound: 3 };
+}
+
+export function slices(xs: readonly number[], box: Box, maybe: (readonly number[]) | undefined): readonly ((readonly number[]) | undefined)[] {
+const $t3 = window();
+return [xs.slice($t3.lowerBound, $t3.upperBound), xs.slice(box.half.lowerBound, box.half.upperBound), maybe?.slice(1, 3)];
+}
+
+export function divided(divisor: number): number {
+let value = 7.5;
+value = value / (divisor);
+return value;
+}
+
+export function sortedPairs(pairs: (readonly (readonly [number, number])[]) | undefined): readonly (readonly [number, number])[] {
+return (pairs == null ? undefined : $sorted(pairs, ($a, $b) => $tupleLt($a, $b, [(a, b) => (a < b), (a, b) => (a < b)]))) ?? [];
+}
+
+export function record(): { nil: number } {
+return { nil: 3 };
+}
+
+export type Status = "ready";
+
+export function optionalResult(): $Result<Status, string> | undefined {
+const value: $Result<Status, string> | undefined = { ok: true as const, value: "ready" };
+return value;
+}
+

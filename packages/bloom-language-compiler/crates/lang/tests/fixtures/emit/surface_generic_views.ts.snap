@@ -5,6 +5,7 @@ import { useState } from "react";
 import type { Child, ComposedView } from "@oxy.so/bloom-language";
 import { type ProfileGridEntry, useMedia } from "@/profile";
 
+export const Post$$Titled: Titled$Witness<Post> = { title: Post$title };
 const $key = <T extends ProfileGridEntry>(item: T): string => {
 return `${item.postId}:${item.mediaIndex}`;
 };
@@ -111,4 +112,3 @@ $t3 = $[7];
 return $t3;
 });
 
-export const Post$$Titled: Titled$Witness<Post> = { title: Post$title };

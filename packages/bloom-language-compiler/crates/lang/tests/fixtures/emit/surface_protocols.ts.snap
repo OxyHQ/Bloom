@@ -5,6 +5,7 @@ function $eq1(a: Post, b: Post): boolean {
   return a.id === b.id && a.text === b.text;
 }
 
+export const Post$$Titled: Titled$Witness<Post> = { id: (self: Post) => self.id, title: Post$title, badge: Post$badge };
 export interface Titled$Witness<Self> {
   id(self: Self): string;
   title(self: Self): string;
@@ -87,4 +88,3 @@ const found = firstIndex([post], post, $eq1) ?? (-1);
 return `${label(post, Post$$Titled)} ${describe({ self: post, w: Post$$Titled })} ${titles.length} ${at} ${found} ${names}`;
 }
 
-export const Post$$Titled: Titled$Witness<Post> = { id: (self: Post) => self.id, title: Post$title, badge: Post$badge };

@@ -2049,3 +2049,19 @@ fn walk_if(i: &mut IfExpr, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut(&s
 fn is_type_name(name: &str) -> bool {
     name.starts_with(|c: char| c.is_ascii_uppercase()) && !name.contains('$')
 }
+
+#[cfg(test)]
+mod operator_tests {
+    /// `modules::OPERATOR_MEMBERS` names each operator's function, so a file importing a type
+    /// imports every one it may call.
+    #[test]
+    fn every_operator_function_is_offered_with_its_type() {
+        for op in ["<", "+", "-", "*", "/", "%", "+=", "-=", "*=", "/=", "%="] {
+            let name = super::operator_name(op, false).unwrap();
+            assert!(crate::modules::OPERATOR_MEMBERS.contains(&name), "{name}");
+        }
+        for op in ["-", "!"] {
+            assert!(crate::modules::OPERATOR_MEMBERS.contains(&super::operator_name(op, true).unwrap()));
+        }
+    }
+}
