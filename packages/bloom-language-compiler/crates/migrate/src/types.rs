@@ -61,9 +61,24 @@ impl Tr<'_> {
                     }
                     _ => {
                         let literals: Option<Vec<String>> = rest.iter().map(|t| string_literal(t)).collect();
+                        // `0 | 1 | 2`: numbers of one kind, Swift's `Int` (`Float`, the 2.0 pass's `Double`, with a fraction); the
+                        // language has no number literal union, and a `Foreign` index is refused.
+                        let numbers: Option<Vec<f64>> = rest
+                            .iter()
+                            .map(|t| match t {
+                                TSType::TSLiteralType(l) => match &l.literal {
+                                    oxc_ast::ast::TSLiteral::NumericLiteral(n) => Some(n.value),
+                                    _ => None,
+                                },
+                                _ => None,
+                            })
+                            .collect();
                         if let Some(literals) = literals {
                             let union = literals.join(" | ");
                             if optional { optional_ty(&union) } else { union }
+                        } else if let Some(numbers) = numbers {
+                            let ty = if numbers.iter().all(|n| n.fract() == 0.0) { "Int" } else { "Float" };
+                            if optional { optional_ty(ty) } else { ty.to_string() }
                         } else {
                             // No Bloom union of several types: the TS union, kept as a `Foreign`.
                             let text: Vec<&str> = rest.iter().map(|t| self.slice(t.span())).collect();
