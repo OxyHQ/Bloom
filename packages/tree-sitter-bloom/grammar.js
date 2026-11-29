@@ -486,7 +486,8 @@ export default grammar({
           optional($.modifiers),
           optional('async'),
           choice('func', 'fn'),
-          field('name', choice($._name, alias('==', $.operator))),
+          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`).
+          field('name', choice($._name, alias('==', $.operator), alias('<', $.operator))),
           optional(field('type_parameters', $.type_parameters)),
           field('parameters', $.parameters),
           optional('async'),

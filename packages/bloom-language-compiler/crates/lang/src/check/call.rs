@@ -3854,10 +3854,17 @@ impl Checker<'_> {
                 Ty::List(item) => self.resolve(&item),
                 _ => Ty::Unknown,
             };
-            if !matches!(
-                element,
-                Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date | Ty::Unknown | Ty::Var(_)
-            ) {
+            // A `Comparable` type's values: in its order.
+            let ordered = self.ordering(&element);
+            if let Some(order) = &ordered {
+                self.out.orderings.insert(expr.id, order.clone());
+            }
+            if ordered.is_none()
+                && !matches!(
+                    element,
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date | Ty::Unknown | Ty::Var(_)
+                )
+            {
                 let shown = self.show(&element);
                 self.report(
                     Diagnostic::error(

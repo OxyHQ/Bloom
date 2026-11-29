@@ -14,7 +14,7 @@ use crate::Options;
 use crate::ast::*;
 use crate::check::{
     AssignRes, AwaitRes, Bound, CallRes, CheckResult, DictBridge, FieldRes, LocalId, LocalKind, NameRes,
-    Recv, TryRes, WitnessArg, Witnessed, plain_text,
+    Ordering, Recv, TryRes, WitnessArg, Witnessed, plain_text,
 };
 use crate::diagnostic::Diagnostic;
 use crate::sourcemap::Mappings;
@@ -3907,7 +3907,32 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// `a < b` in `order` (a `Comparable` type's): its `T$$lt(a, b)`, or its cases' order.
+    fn ordered_lt(&self, order: &Ordering, a: &str, b: &str) -> String {
+        match order {
+            Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
+            Ordering::Cases(def) => {
+                let names: Vec<String> =
+                    self.ck.defs[*def].variants().iter().map(|v| string_literal(&v.name)).collect();
+                let order = format!("[{}]", names.join(", "));
+                format!("({order}.indexOf({a}) < {order}.indexOf({b}))")
+            }
+        }
+    }
+
     fn binary(&mut self, op: BinaryOp, lhs: &Expr, rhs: &Expr, expr: &Expr) -> Frag {
+        // `a < b` of a `Comparable` type: `>`, `<=` and `>=` through its `<`, as Swift derives them.
+        if let Some(order) = self.ck.orderings.get(&expr.id).cloned() {
+            let a = self.operand(lhs).text;
+            let b = self.operand(rhs).text;
+            return Frag::of(match op {
+                BinaryOp::Lt => self.ordered_lt(&order, &a, &b),
+                BinaryOp::Gt => self.ordered_lt(&order, &b, &a),
+                BinaryOp::Le => format!("!{}", self.ordered_lt(&order, &b, &a)),
+                _ => format!("!{}", self.ordered_lt(&order, &a, &b)),
+            })
+            .wrap("(", ")");
+        }
         // A tree of them (`(h &* p) & mask`, `a << 24 | b`): one BigInt expression, 64-bit
         // throughout, so only the result has to be within ±(2^53 − 1).
         if bit_helper(op).is_some() && [lhs, rhs].iter().any(|side| is_bit_tree(side)) {
@@ -5806,6 +5831,25 @@ impl<'a> Emitter<'a> {
             ExprKind::OptField(receiver, _) => (receiver, true),
             _ => unreachable!("a method's callee is a member"),
         };
+        // `xs.sorted()`, `min()`, `max()` of a `Comparable` type's values: in its order.
+        if let Some(order) = self.ck.orderings.get(&expr.id).cloned()
+            && recv == Recv::List
+            && matches!(name, "sorted" | "min" | "max")
+        {
+            self.helpers.insert("sorted");
+            let object = self.operand(receiver);
+            let before = if name == "max" {
+                self.ordered_lt(&order, "$b", "$a")
+            } else {
+                self.ordered_lt(&order, "$a", "$b")
+            };
+            let mut out = Frag::of("$sorted(");
+            out.f(object).s(&format!(", ($a, $b) => {before})"));
+            if name != "sorted" {
+                out.s("[0]");
+            }
+            return out;
+        }
         // `a?.s.toInt()`: `s` is `none` when `a` is, by the chain, so it is guarded as `?.` is.
         let chained = !optional && self.ck.chain_links.contains(&receiver.id);
         // `x?.m(…)`: a JS method is `x?.m(…)`; any other lowering reads `x` once, then

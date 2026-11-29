@@ -756,6 +756,12 @@ as `items.append(x)` included, except in the type's own `init` and in the observ
 property's setter (`T$set$count`), as a computed property's `set` does, so a struct's write runs on
 a copy that is written back to its place. A `let` has no observers (B0106).
 
+**`Comparable`** (Swift's): `static func < (a: Version, b: Version) -> Bool { … }` orders a type
+(`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
+(`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
+enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
+generic `T: Comparable` passes only `==` yet; its `<` is a JS comparison (numbers, strings).
+
 **Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
 getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
 r, c)`) and `grid[r, c] = v` writes it (`T$set$subscript(grid, r, c, v)`): a class's in place, a

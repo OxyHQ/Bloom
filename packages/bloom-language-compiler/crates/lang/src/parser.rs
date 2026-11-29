@@ -1951,6 +1951,11 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let span = self.bump();
                 Ident { name: "==".into(), span }
             }
+            // `static func < (a: Self, b: Self) -> Bool` (Swift's `Comparable`).
+            Tok::P(P::Lt) => {
+                let span = self.bump();
+                Ident { name: "<".into(), span }
+            }
             // `func body(content: Content) -> some View`: a `ViewModifier`'s requirement.
             Tok::Kw(Kw::Body) => {
                 let span = self.bump();

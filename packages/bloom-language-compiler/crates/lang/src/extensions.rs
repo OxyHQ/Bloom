@@ -353,7 +353,9 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         }
         TypeMemberKind::Func(f) => {
             let mut f = f.clone();
-            f.name = Ident { name: mangle(&owner.key, &f.name.name, is_static), span: f.name.span };
+            // `static func <` (Swift's `Comparable`): `T$$lt`, which `a < b` of the type calls.
+            let member = if f.name.name == "<" { "lt" } else { f.name.name.as_str() };
+            f.name = Ident { name: mangle(&owner.key, member, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
             f.same_types.extend(owner.same_types.iter().cloned());

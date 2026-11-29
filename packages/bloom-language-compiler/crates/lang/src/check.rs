@@ -282,6 +282,15 @@ pub enum AwaitRes {
     Ts,
 }
 
+/// How a `Comparable` type's values are ordered (`CheckResult::orderings`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ordering {
+    /// Its `static func <`, `T$$lt(a, b)`: `>`, `<=` and `>=` are read through it, as Swift's are.
+    Lt(Rc<str>),
+    /// An enum of plain cases declared `Comparable`: the order its cases are declared in.
+    Cases(DefId),
+}
+
 /// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
 /// object (`Ty::Map`), and the `Map` a generic `[K: V]` holds (`Ty::Dict` with `K` a `String`).
 /// Both are Swift's one `Dictionary<String, V>`, a value, so the crossing copies. Natively there
@@ -396,6 +405,9 @@ pub struct CheckResult {
     pub closures: HashMap<Span, ClosureInfo>,
     /// A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map` (`DictBridge`).
     pub dict_bridges: HashMap<ExprId, DictBridge>,
+    /// `a < b` (`<=`, `>`, `>=`) of a `Comparable` type, and `xs.sorted()`/`min()`/`max()` of
+    /// its values: how they are ordered.
+    pub orderings: HashMap<ExprId, Ordering>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -764,6 +776,8 @@ pub struct Checker<'o> {
     /// Generic calls whose witnesses are found once their type arguments are known: the
     /// call, its type arguments, its constraints, where, and the bounds in scope there.
     pending_witnesses: Vec<PendingWitnesses>,
+    /// The enums declared `Comparable` (`enum Size: Comparable`).
+    comparable: HashSet<DefId>,
     /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
     covering: u32,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
@@ -893,6 +907,7 @@ impl<'o> Checker<'o> {
             env_values: HashMap::default(),
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
+            comparable: HashSet::default(),
             covering: 0,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
@@ -1984,6 +1999,30 @@ impl<'o> Checker<'o> {
                 self.out.defs[def].hashable = true;
             }
         }
+        // `enum Size: Comparable` (Swift's synthesis for an enum of plain cases: case order).
+        for item in &file.items {
+            let (name, conformances) = match &item.kind {
+                ItemKind::Enum(e) => (&e.name, &e.conformances),
+                ItemKind::Extension(x) => (&x.name, &x.body.conformances),
+                _ => continue,
+            };
+            let comparable = conformances
+                .iter()
+                .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Comparable"));
+            if comparable && let Some(TypeName::Def(def)) = self.type_names.get(&name.name).cloned() {
+                self.comparable.insert(def);
+            }
+        }
+    }
+
+    /// How values of `ty` are ordered, Swift's `Comparable`: its `static func <` (`T$$lt`), or an
+    /// enum of plain cases declared `Comparable`, by case order.
+    pub(super) fn ordering(&self, ty: &Ty) -> Option<Ordering> {
+        let Ty::Adt(def, _) = self.resolve(ty) else { return None };
+        if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
+            return Some(Ordering::Lt(func));
+        }
+        (self.comparable.contains(&def) && self.out.defs[def].is_fieldless()).then_some(Ordering::Cases(def))
     }
 
     // ---- the module -----------------------------------------------------
@@ -7734,6 +7773,12 @@ impl<'o> Checker<'o> {
                     if let Some(ty) = checked {
                         self.out.foreign_checks.insert(lhs.id, ty);
                     }
+                    return Ty::Bool;
+                }
+                // `a < b` of a `Comparable` type: its `static func <`, or its cases' order.
+                if let Some(order) = self.ordering(&left) {
+                    self.expr(rhs, Some(&left));
+                    self.out.orderings.insert(expr.id, order);
                     return Ty::Bool;
                 }
                 if !matches!(

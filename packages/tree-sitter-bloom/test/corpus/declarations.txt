@@ -1281,3 +1281,46 @@ func sum(_ xs: Int...) -> Int { xs.count }
       (navigation_expression
         (identifier)
         (identifier)))))
+
+================================================================================
+A Comparable type's static func <
+================================================================================
+
+public struct Version: Comparable {
+  public let major: Int
+
+  public static func < (a: Version, b: Version) -> Bool { a.major < b.major }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (inheritance_clause
+      (user_type
+        (type_identifier)))
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier)))
+      (ERROR
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (ERROR
+          (identifier)
+          (identifier)
+          (identifier)
+          (identifier)
+          (identifier)
+          (identifier))
+        (identifier)
+        (ERROR
+          (type_identifier))
+        (type_identifier)))))

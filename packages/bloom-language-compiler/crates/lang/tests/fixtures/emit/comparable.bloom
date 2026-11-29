@@ -1,0 +1,16 @@
+// Swift's `Comparable`: a `static func <` orders a type (`a < b`, and `>`, `<=`, `>=` through it,
+// `sorted()`), and an enum of plain cases declared `Comparable` is ordered by its cases.
+public struct Version: Comparable {
+  public let major: Int
+  public let minor: Int
+  public static func < (a: Version, b: Version) -> Bool {
+    a.major < b.major || a.major == b.major && a.minor < b.minor
+  }
+}
+public enum Size: Comparable {
+  case small
+  case large
+}
+public func cmp(_ a: Version, _ b: Version) -> Bool {
+  a < b && a <= b && [b, a].sorted().first == a && Size.small < Size.large
+}
