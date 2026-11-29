@@ -870,6 +870,37 @@ impl Checker<'_> {
         if !self.unify(&first.ty, recv) {
             self.mismatch(member.span, recv, &first.ty);
         }
+        // A `mutating func` (its `self` is `inout`): the receiver is a `var`'s place, written back.
+        if first.inout
+            && let ExprKind::Field(object, _) | ExprKind::OptField(object, _) = &call.callee.kind
+        {
+            let target = AssignStmt {
+                target: (**object).clone(),
+                op: AssignOp::Set,
+                value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: object.span },
+                span: call.callee.span,
+            };
+            self.mutating_receiver = Some(true);
+            self.assign(&target);
+            self.mutating_receiver = None;
+            match self.out.assigns.remove(&call.callee.span) {
+                Some(res) => {
+                    self.out.mutating_receivers.insert(expr.id, res);
+                }
+                None => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0403",
+                            object.span,
+                            format!("`{}` is `mutating`: it changes a `var`, and this is none", member.name),
+                        )
+                        .label("not a `var`'s place")
+                        .help("copy it into a `var` first: `var next = …`, then `next.m(…)`")
+                        .spec("44-structs"),
+                    );
+                }
+            }
+        }
         self.throwing_call(expr.span, &f);
         self.witnesses_of(expr, member.span, &f);
         let rest = FnTy { params: params.to_vec(), ..(*f).clone() };

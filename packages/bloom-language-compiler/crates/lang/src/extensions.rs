@@ -354,14 +354,17 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         TypeMemberKind::Func(f) => {
             let mut f = f.clone();
             // `static func <` (Swift's `Comparable`): `T$$lt`, which `a < b` of the type calls.
-            let member = if f.name.name == "<" { "lt" } else { f.name.name.as_str() };
-            f.name = Ident { name: mangle(&owner.key, member, is_static), span: f.name.span };
+            let member_name = if f.name.name == "<" { "lt" } else { f.name.name.as_str() };
+            f.name = Ident { name: mangle(&owner.key, member_name, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
             f.same_types.extend(owner.same_types.iter().cloned());
             fixed_generics(&mut f);
             if !is_static {
-                f.params.insert(0, self_param(f.name.span));
+                let mut this = self_param(f.name.span);
+                // `mutating func` of a value type: `self` is the caller's place, written back.
+                this.inout = member.modifiers.is_mutating && owner.value_init;
+                f.params.insert(0, this);
             }
             for p in &mut f.params {
                 replace_self(&mut p.ty, &owner.self_ty);

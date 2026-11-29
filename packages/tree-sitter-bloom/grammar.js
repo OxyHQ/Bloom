@@ -105,6 +105,7 @@ const CONTEXTUAL_KEYWORDS = [
   'internal',
   'is',
   'module',
+  'mutating',
   'native',
   'open',
   'private',
@@ -276,7 +277,7 @@ export default grammar({
         'pub',
       ),
 
-    member_modifier: (_) => choice('static', 'final'),
+    member_modifier: (_) => choice('static', 'final', 'mutating'),
 
     /** `pub default view X`: the file's default export. */
     default_modifier: (_) => 'default',

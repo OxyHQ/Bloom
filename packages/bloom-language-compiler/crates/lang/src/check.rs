@@ -408,6 +408,9 @@ pub struct CheckResult {
     /// `a < b` (`<=`, `>`, `>=`) of a `Comparable` type, and `xs.sorted()`/`min()`/`max()` of
     /// its values: how they are ordered.
     pub orderings: HashMap<ExprId, Ordering>,
+    /// `c.bump(by: 2)` of a `mutating func`: the receiver's place, written back with the copy the
+    /// member gives (its `inout self`), as an `&arg`'s is.
+    pub mutating_receivers: HashMap<ExprId, AssignRes>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,

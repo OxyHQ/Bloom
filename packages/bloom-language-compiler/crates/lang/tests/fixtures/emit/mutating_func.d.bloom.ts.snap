@@ -1,0 +1,10 @@
+export interface Counter {
+  readonly n: number;
+}
+export declare function Counter$bump(self: Counter, k: number): void;
+export declare function Counter$take(self: Counter): number;
+export interface Pair {
+  readonly left: Counter;
+  readonly right: Counter;
+}
+export declare function m(): number;

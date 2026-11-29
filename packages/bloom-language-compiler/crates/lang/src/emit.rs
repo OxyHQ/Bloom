@@ -5068,7 +5068,20 @@ impl<'a> Emitter<'a> {
                 .collect(),
             _ => call.args.iter().map(|a| &a.value).filter(|v| self.ck.inouts.contains_key(&v.id)).collect(),
         };
-        if inout_args.is_empty() {
+        // Each place written back, in the parameters' order: a `mutating func`'s receiver (its
+        // `inout self`) first, then each `&arg`; whether a `[String: V]` comes back as a `Map`.
+        let mut places: Vec<(Expr, AssignRes, bool)> = Vec::new();
+        if let Some(res) = self.ck.mutating_receivers.get(&expr.id).cloned()
+            && let ExprKind::Field(object, _) | ExprKind::OptField(object, _) = &call.callee.kind
+        {
+            places.push(((**object).clone(), res, false));
+        }
+        for arg in &inout_args {
+            let ExprKind::InOut(place) = &arg.kind else { continue };
+            let bridged = self.ck.dict_bridges.contains_key(&arg.id);
+            places.push(((**place).clone(), self.ck.inouts[&arg.id].clone(), bridged));
+        }
+        if places.is_empty() {
             return self.call_inner(expr, call);
         }
         // `f(&xs)`: the call, then each place written back from what it gives.
@@ -5078,21 +5091,19 @@ impl<'a> Emitter<'a> {
         line.f(value).s(";");
         self.push_stmt(line);
         let unit = matches!(self.ck.types.get(&expr.id), Some(Ty::Unit) | None);
-        let single = unit && inout_args.len() == 1;
-        for (k, arg) in inout_args.iter().enumerate() {
-            let ExprKind::InOut(place) = &arg.kind else { continue };
+        let single = unit && places.len() == 1;
+        for (k, (place, res, bridged)) in places.into_iter().enumerate() {
             let mut back =
                 if single { temp.clone() } else { format!("{temp}[{}]", if unit { k } else { k + 1 }) };
             // A `[String: V]` passed to a generic `[K: V]` as a `Map` comes back as one.
-            if self.ck.dict_bridges.contains_key(&arg.id) {
+            if bridged {
                 back = format!("Object.fromEntries({back})");
             }
-            let res = self.ck.inouts[&arg.id].clone();
             let target = AssignStmt {
-                target: (**place).clone(),
+                target: place.clone(),
                 op: AssignOp::Set,
                 value: Expr { id: ExprId(u32::MAX), kind: ExprKind::Error, span: place.span },
-                span: arg.span,
+                span: place.span,
             };
             self.assign_override = Some((res, Frag::of(back)));
             self.assign(&target, expr.span);

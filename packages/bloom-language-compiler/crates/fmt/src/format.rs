@@ -437,6 +437,9 @@ impl<'a> Formatter<'a> {
         if modifiers.is_final {
             parts.push(text("final "));
         }
+        if modifiers.is_mutating {
+            parts.push(text("mutating "));
+        }
         concat(parts)
     }
 

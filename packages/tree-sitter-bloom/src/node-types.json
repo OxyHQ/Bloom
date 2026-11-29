@@ -5372,6 +5372,10 @@
     "named": false
   },
   {
+    "type": "mutating",
+    "named": false
+  },
+  {
     "type": "native",
     "named": false
   },

@@ -124,6 +124,8 @@ pub struct Modifiers {
     pub setter: Option<(Visibility, Span)>,
     pub is_static: bool,
     pub is_final: bool,
+    /// `mutating func` (Swift's): a value type's member that changes `self`, called on a `var`.
+    pub is_mutating: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

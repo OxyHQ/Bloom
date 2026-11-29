@@ -684,6 +684,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                     self.bump();
                     modifiers.is_final = true;
                 }
+                Tok::Ident(word) if word == "mutating" && self.modifier_follows() => {
+                    self.bump();
+                    modifiers.is_mutating = true;
+                }
                 _ => break,
             }
         }

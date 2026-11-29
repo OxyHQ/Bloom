@@ -94,6 +94,15 @@ impl Checker<'_> {
     /// A class's stored properties: its fields, typed as written or by their literal value.
     pub(super) fn class_fields(&mut self, c: &ClassDecl) {
         let Some(TypeName::Def(def)) = self.type_names.get(&c.name.name).cloned() else { return };
+        // A class's methods change it in place (Swift's: `mutating` is a value type's).
+        for member in c.body.members.iter().filter(|m| m.modifiers.is_mutating) {
+            self.report(
+                Diagnostic::error("B0106", member.span, "a class's methods change it in place")
+                    .label("`mutating` is a struct's or an enum's")
+                    .help("remove `mutating`")
+                    .spec("49-classes-and-observable-models"),
+            );
+        }
         self.record_type_bounds(def, &c.generics, &c.constraints);
         self.generics = c.generics.iter().map(|g| g.name.clone()).collect();
         let mut fields: Vec<FieldDef> = Vec::new();

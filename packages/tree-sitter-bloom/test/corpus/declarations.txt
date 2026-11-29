@@ -1309,18 +1309,68 @@ public struct Version: Comparable {
         (identifier)
         (user_type
           (type_identifier)))
-      (ERROR
+      (function_declaration
         (modifiers
           (visibility_modifier)
           (member_modifier))
-        (ERROR
-          (identifier)
-          (identifier)
-          (identifier)
-          (identifier)
-          (identifier)
-          (identifier))
-        (identifier)
-        (ERROR
+        (operator)
+        (parameters
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier)))
+          (parameter
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (user_type
           (type_identifier))
-        (type_identifier)))))
+        (block
+          (binary_expression
+            (navigation_expression
+              (identifier)
+              (identifier))
+            (navigation_expression
+              (identifier)
+              (identifier))))))))
+
+================================================================================
+A mutating func
+================================================================================
+
+public struct Counter {
+  public var n: Int = 0
+
+  public mutating func bump(by k: Int) { n += k }
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (struct_declaration
+    (modifiers
+      (visibility_modifier))
+    (type_identifier)
+    (struct_body
+      (property_declaration
+        (modifiers
+          (visibility_modifier))
+        (identifier)
+        (user_type
+          (type_identifier))
+        (integer_literal))
+      (function_declaration
+        (modifiers
+          (visibility_modifier)
+          (member_modifier))
+        (identifier)
+        (parameters
+          (parameter
+            (identifier)
+            (identifier)
+            (user_type
+              (type_identifier))))
+        (block
+          (assignment
+            (identifier)
+            (identifier)))))))
