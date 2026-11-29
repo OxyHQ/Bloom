@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 
 export interface P {
   readonly id: string;

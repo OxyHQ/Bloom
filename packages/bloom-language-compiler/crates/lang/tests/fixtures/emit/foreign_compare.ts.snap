@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, view } from "@oxy.so/bloom-language";
+import { Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { useDrag, usePage } from "@/corpus";
 
 export const CIRCUMFERENCE = (2 * (Math.PI satisfies number)) * 18;

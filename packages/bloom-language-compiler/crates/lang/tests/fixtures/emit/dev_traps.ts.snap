@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 function $get<T>(items: readonly T[], index: number): T {
   if (index >= 0 && index < items.length) return items[index] as T;
   throw new RangeError(`Index out of range: ${index} is not in 0..<${items.length}`);

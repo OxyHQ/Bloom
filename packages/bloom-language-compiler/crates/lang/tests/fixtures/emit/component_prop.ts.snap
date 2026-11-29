@@ -1,4 +1,4 @@
-import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language";
+import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { RiLinkM } from "@oxy.so/bloom/icons/RiLinkM";

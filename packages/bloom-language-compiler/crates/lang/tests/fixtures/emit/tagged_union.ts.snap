@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 import { type SubmenuRows } from "@/types/rows";
 import { type Block, type Variant, type Prefs, PREF_KEYS } from "@/types/rows";
 

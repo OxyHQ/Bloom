@@ -1,4 +1,4 @@
-import { Text, VStack, characterCount as $characterCount, inlineView } from "@oxy.so/bloom-language";
+import { Text, VStack, characterCount as $characterCount, inlineView } from "@oxy.so/bloom-language/core";
 function $index(index: number): number | undefined {
   return index < 0 ? undefined : index;
 }

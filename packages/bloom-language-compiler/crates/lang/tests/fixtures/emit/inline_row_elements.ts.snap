@@ -1,4 +1,4 @@
-import { Text, toElement } from "@oxy.so/bloom-language";
+import { Text, toElement } from "@oxy.so/bloom-language/core";
 import { presentInline } from "@/ui/components";
 
 const $view0 = Text("1");

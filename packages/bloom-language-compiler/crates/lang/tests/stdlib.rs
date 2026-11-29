@@ -197,9 +197,10 @@ fn bloom_ui_types_and_recipes_need_no_import() {
     let out = compile(RECIPES, &path.to_string_lossy(), &options);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(
-        out.code.contains(
-            "import { defineModifier, type IconComponent, type ViewModifier } from \"@oxy.so/bloom-language\";"
-        ),
+        // From the entry that exports each (`/core`), never the root's every family.
+        out.code
+            .contains("import { defineModifier, type ViewModifier } from \"@oxy.so/bloom-language/core\";")
+            && out.code.contains("IconComponent"),
         "{}",
         out.code
     );

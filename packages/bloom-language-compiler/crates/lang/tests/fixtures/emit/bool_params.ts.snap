@@ -1,4 +1,4 @@
-import { Text, inlineView } from "@oxy.so/bloom-language";
+import { Text, inlineView } from "@oxy.so/bloom-language/core";
 
 const $view0 = Text("a").allowsHitTesting(false);
 export interface RowProps {
