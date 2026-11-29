@@ -2870,9 +2870,13 @@ impl Checker<'_> {
             self.node_arg(&arg.value, param);
             // `Embed(c ? Text(…) : rows)`: Embed takes a React node, so Bloom views (one, or a
             // list of them) cross as one, `toElement(…)`, as where any TS takes an element.
+            // A TS component's element given as is (`Embed(Chart(…))`) is one already; a value
+            // typed by one only (a closure giving `EmptyState(…)` or `Text(…)`) is a node.
+            let element_already = matches!(self.out.calls.get(&arg.value.id), Some(CallRes::Component))
+                || matches!(&arg.value.kind, ExprKind::Call(c) if matches!(&c.callee.kind, ExprKind::Name(n) if n == "Embed"));
             if ctor == "Embed"
                 && let Some(ty) = self.out.types.get(&arg.value.id).cloned()
-                && !matches!(self.resolve(&ty), Ty::View(Some("embed")))
+                && !(element_already && matches!(self.resolve(&ty), Ty::View(Some("embed"))))
                 && (self.is_view(&ty) || self.child_list(&ty).is_some())
             {
                 self.out.elements.insert(arg.value.id);

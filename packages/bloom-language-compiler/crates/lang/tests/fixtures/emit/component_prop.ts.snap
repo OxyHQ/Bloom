@@ -1,12 +1,25 @@
-import { Embed, Text, inlineView, toElement } from "@oxy.so/bloom-language";
+import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { RiLinkM } from "@oxy.so/bloom/icons/RiLinkM";
 import { EmptyState } from "@/empty-state";
+import { IconCircle } from "@oxy.so/bloom/icon-circle";
+import { RiBroadcastLine } from "@oxy.so/bloom/icons/RiBroadcastLine";
+import { RiCalendarLine } from "@oxy.so/bloom/icons/RiCalendarLine";
 
 const $view0 = Embed($jsx(EmptyState, { title: "No sources", icon: RiLinkM, footer: toElement(Text("Add one")) } satisfies ComponentProps<typeof EmptyState>));
 export const Empty = inlineView(function Empty() {
 "use no memo";
 return $view0;
+});
+
+const $view1 = Embed($jsx(IconCircle, { icon: RiBroadcastLine } satisfies ComponentProps<typeof IconCircle>));
+export interface RoomProps {
+  readonly live: boolean;
+}
+export const Room = inlineView(function Room(props: RoomProps) {
+"use no memo";
+const { live } = props;
+return VStack($view1, Embed($jsx(IconCircle, { icon: live ? RiBroadcastLine : RiCalendarLine } satisfies ComponentProps<typeof IconCircle>)));
 });
 

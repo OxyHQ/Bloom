@@ -1066,3 +1066,58 @@ fn comparable_elements_order_naturally() {
     }
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
+
+#[test]
+fn an_uninferred_generics_items_are_ts_typed_unnamed() {
+    // lang-render-1 (TanStack's `setQueryData` without its `<Labeler[]>`): the items of
+    // `current ?? []` were typed `NonNullable<>[number]`, which Babel rejects.
+    let writer = "export type Updater<I, O> = O | ((input: I) => O);\nexport interface Writer { set<T>(key: string, updater: Updater<T | undefined, T | undefined>): void; }\nexport declare const writer: Writer;\n";
+    let source = "import { writer } from \"./writer\"\n\npublic func bump(id: String) {\n  writer.set(\"k\", { current in (current ?? []).map { l in l.id == id ? l : l } })\n}\n";
+    let root = package(
+        "uninferred-items",
+        &[("Sources/Model/writer.ts", writer), ("Sources/Model/Bump.bloom", source)],
+    );
+    let path = root.join("Sources/Model/Bump.bloom");
+    let options = Options { allow_ts_imports: true, ..Options::default() };
+    let out = compile(source, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(!out.code.contains("NonNullable<>"), "{}", out.code);
+    assert!(out.code.contains(".map((l) =>"), "{}", out.code);
+}
+
+const CALLBACKS: &str = r#"import { save } from "./api"
+
+struct Action {
+  let label: String
+  let onPress: () -> Unit
+}
+
+func remove() async throws { try await save("id") }
+
+// A `try` in a task is the task's: `fire` does not throw (Swift's `Task { try await … }`).
+func run() {
+  let fire = { task { try await save("id") } }
+  fire()
+}
+
+// An `async throws` function fits a `() -> Unit` callback as its closure does.
+func actions() -> [Action] {
+  [
+    Action(label: "closure", onPress: { try await remove() }),
+    Action(label: "ref", onPress: remove),
+  ]
+}
+"#;
+
+#[test]
+fn a_tasks_try_and_a_throwing_callback_reference_fit_unit_callbacks() {
+    // lang-mention-20/21: `let fire = { task { try await … } }` made `fire` throwing (B0223 at
+    // `fire()`), and `onPress: remove` was B0201 where `{ try await remove() }` was accepted.
+    let api = "export declare function save(id: string): Promise<void>;\n";
+    let root =
+        package("task-throws", &[("Sources/Model/api.ts", api), ("Sources/Model/Actions.bloom", CALLBACKS)]);
+    let path = root.join("Sources/Model/Actions.bloom");
+    let options = Options { allow_ts_imports: true, ..Options::default() };
+    let out = compile(CALLBACKS, &path.to_string_lossy(), &options);
+    assert!(out.diagnostics.iter().all(|d| d.code != "B0223" && d.code != "B0201"), "{}", rendered(&out));
+}

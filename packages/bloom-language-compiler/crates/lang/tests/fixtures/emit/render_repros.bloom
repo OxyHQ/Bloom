@@ -1,0 +1,18 @@
+// Render cases from Mention (lang-render-1).
+import { EmptyState } from "@/empty-state"
+
+// A layout's `Stack()` is the router's, as its `layout` is.
+public struct HomeLayout: Layout {
+  var body: some View { Stack() }
+}
+
+// `Embed` of a value whose first branch is a TS component's element: each branch is a node at
+// run time, so it is converted (`toElement`).
+public struct Insights: View {
+  let flag: Bool
+  let content = {
+    if flag { return EmptyState(title: "a") } else { return Text("b") }
+  }()
+  var body: some View { Embed(content) }
+}
+

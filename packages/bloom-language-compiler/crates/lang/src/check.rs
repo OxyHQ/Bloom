@@ -1556,7 +1556,11 @@ impl<'o> Checker<'o> {
                 // `() throws -> T` is a type of its own (Swift's): a function that throws never fits
                 // where one that does not is expected (its caller writes no `try`); one that does not
                 // throw fits either. A TS callback may throw (JS has no checked errors).
-                let throws_ok = !f.throws || g.throws || g.ts;
+                // An `async throws` function where a plain `() -> Unit` callback is expected fits as
+                // its closure does (`onPress: remove`, as `onPress: { try await remove() }`): the
+                // call starts it, nothing awaits it, and its error is its promise's rejection.
+                let started = f.is_async && !g.is_async && self.resolve(&g.ret) == Ty::Unit;
+                let throws_ok = !f.throws || g.throws || g.ts || started;
                 params_ok && ret_ok && throws_ok
             }
             _ => self.unify(&a, &e),
@@ -3054,7 +3058,11 @@ impl<'o> Checker<'o> {
         });
         self.push();
         let trying = std::mem::take(&mut self.trying);
+        // A task's error is the task's (Swift's `Task { try await … }`): it never makes the
+        // closure the task is started in throw.
+        let escaped = std::mem::take(&mut self.escaped_throw);
         self.stmts(stmts, Some(&Ty::Unit), span);
+        self.escaped_throw = escaped;
         self.trying = trying;
         self.pop();
         self.frames.pop();
@@ -7113,7 +7121,9 @@ impl<'o> Checker<'o> {
                         let list = Ty::List(Box::new(elem.clone()));
                         let ty = self.expr(inner, Some(&list));
                         // `[..stats.columns]` of a TS list: its items are TS's (`T[number]`), not `_`.
+                        // A TS type it cannot name (`""`: an uninferred generic's) says nothing.
                         if let Ty::Foreign(text) = self.resolve(&ty)
+                            && !text.is_empty()
                             && matches!(self.resolve(&elem), Ty::Var(_))
                         {
                             self.unify(&elem, &Ty::Foreign(format!("NonNullable<{text}>[number]").into()));
@@ -8599,18 +8609,29 @@ impl<'o> Checker<'o> {
                         self.expr(rhs, None);
                         Ty::Unknown
                     }
+                    // A TS type it cannot name (`""`: an uninferred generic's, TanStack's
+                    // `setQueryData`) says nothing of `e`'s items.
                     Ty::Foreign(path) => {
                         // `foreign ?? e` takes `e`'s type (the left side may be `null` in TS too);
                         // TS checks the whole where it lands, typed as `e`. When `e` says less than
                         // TS knows (`data ?? []`), its items are the TS value's (`NonNullable<…>[number]`).
                         let right = self.expr(rhs, expected);
+                        // A TS type it cannot name (`""`: an uninferred generic's, TanStack's
+                        // `setQueryData`): its items are TS's too, unnamed (`""`).
                         let present = format!("NonNullable<{path}>");
+                        let of = |index: &str| -> Ty {
+                            Ty::Foreign(if path.is_empty() {
+                                "".into()
+                            } else {
+                                format!("{present}[{index}]").into()
+                            })
+                        };
                         match self.resolve(&right) {
                             Ty::List(item) if matches!(self.resolve(&item), Ty::Var(_)) => {
-                                self.unify(&item, &Ty::Foreign(format!("{present}[number]").into()));
+                                self.unify(&item, &of("number"));
                             }
                             Ty::Map(value) if matches!(self.resolve(&value), Ty::Var(_)) => {
-                                self.unify(&value, &Ty::Foreign(format!("{present}[string]").into()));
+                                self.unify(&value, &of("string"));
                             }
                             _ => {}
                         }
@@ -8910,16 +8931,29 @@ impl<'o> Checker<'o> {
 
     /// A Bloom view where TS takes a React element crosses as one (`toElement(view)`); an
     /// optional one is, branch by branch (`bare ? none : Text("foot")`), and otherwise whole.
+    /// Whether `expr` names a component (not a call of one), or chooses between such names.
+    fn names_component(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Name(_) => matches!(
+                self.out.names.get(&expr.id),
+                Some(NameRes::Local(local))
+                    if matches!(self.out.locals[*local].kind, LocalKind::Component { .. } | LocalKind::View)
+            ),
+            ExprKind::Paren(inner) => self.names_component(inner),
+            ExprKind::Ternary(_, then, otherwise) => {
+                self.names_component(then) && self.names_component(otherwise)
+            }
+            _ => false,
+        }
+    }
+
     pub(super) fn element(&mut self, expr: &Expr) {
         if matches!(expr.kind, ExprKind::None) {
             return;
         }
         // A component named, not called (`icon: RiLinkM` where TS takes a `ComponentType`): the
-        // component itself, never an element of it.
-        if let ExprKind::Name(_) = &expr.kind
-            && let Some(NameRes::Local(local)) = self.out.names.get(&expr.id)
-            && matches!(self.out.locals[*local].kind, LocalKind::Component { .. } | LocalKind::View)
-        {
+        // component itself, never an element of it; so is a choice of them (`live ? RiA : RiB`).
+        if self.names_component(expr) {
             return;
         }
         let Some(ty) = self.out.types.get(&expr.id).cloned() else { return };
