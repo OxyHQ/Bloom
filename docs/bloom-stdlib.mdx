@@ -144,7 +144,6 @@ Pairs of the elements of `a` and `b`, as long as the shorter.
 ### `extension Dictionary`
 
 - `func mapValues<T>(_ transform: (Value) -> T) -> [String: T]`: The dictionary with each value transformed.
-- `func filter(_ predicate: (String, Value) -> Bool) -> [String: Value]`: The dictionary with the entries `predicate` accepts.
 - `func merging(_ other: [String: Value]) -> [String: Value]`: The dictionary with `other`'s entries, `other` winning on a shared key.
 - `func value(for key: String, default fallback: Value) -> Value`: The value for `key`, or `fallback`.
 - `var sortedEntries: [(String, Value)]`: The entries sorted by key.
@@ -336,6 +335,8 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 ### `extension Int`
 
 - `static let zero: Int`: Zero (Swift's `AdditiveArithmetic.zero`): `x ?? .zero`.
+- `static let max: Int`: The greatest `Int` (Swift's `Int.max`): JS's greatest safe integer, 2^53 − 1, as an `Int` is a JS number.
+- `static let min: Int`: The least `Int` (Swift's `Int.min`): −(2^53 − 1).
 - `func formatted(currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that currency (`$1,234.00`).
 - `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`): how Mention shows counts.
 - `var isEven: Bool`: Whether the value is even.

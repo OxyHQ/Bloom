@@ -240,6 +240,10 @@
         "named": true
       },
       {
+        "type": "range_pattern",
+        "named": true
+      },
+      {
         "type": "record_pattern",
         "named": true
       },
@@ -286,6 +290,10 @@
         "named": true
       },
       {
+        "type": "function_declaration",
+        "named": true
+      },
+      {
         "type": "guard_statement",
         "named": true
       },
@@ -295,6 +303,10 @@
       },
       {
         "type": "let_declaration",
+        "named": true
+      },
+      {
+        "type": "repeat_while_statement",
         "named": true
       },
       {
@@ -1102,6 +1114,10 @@
             "named": true
           },
           {
+            "type": "range_pattern",
+            "named": true
+          },
+          {
             "type": "string_literal",
             "named": true
           },
@@ -1576,6 +1592,16 @@
         "types": [
           {
             "type": "enum_case_payload",
+            "named": true
+          }
+        ]
+      },
+      "raw_value": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "_expression",
             "named": true
           }
         ]
@@ -2736,6 +2762,10 @@
             "named": true
           },
           {
+            "type": "repeat_while_statement",
+            "named": true
+          },
+          {
             "type": "while_statement",
             "named": true
           }
@@ -2747,6 +2777,58 @@
         "types": [
           {
             "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "labeled_tuple_element",
+    "named": true,
+    "fields": {
+      "label": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "value": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "labeled_tuple_type",
+    "named": true,
+    "fields": {
+      "label": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "type": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_type",
             "named": true
           }
         ]
@@ -3524,6 +3606,56 @@
     }
   },
   {
+    "type": "range_pattern",
+    "named": true,
+    "fields": {
+      "lower": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "float_literal",
+            "named": true
+          },
+          {
+            "type": "integer_literal",
+            "named": true
+          },
+          {
+            "type": "prefix_expression",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      },
+      "upper": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "float_literal",
+            "named": true
+          },
+          {
+            "type": "integer_literal",
+            "named": true
+          },
+          {
+            "type": "prefix_expression",
+            "named": true
+          },
+          {
+            "type": "string_literal",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "raw_string_literal",
     "named": true,
     "fields": {},
@@ -3675,6 +3807,32 @@
         "types": [
           {
             "type": "_type",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
+    "type": "repeat_while_statement",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      },
+      "condition": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "_expression",
             "named": true
           }
         ]
@@ -4356,6 +4514,10 @@
         {
           "type": "_expression",
           "named": true
+        },
+        {
+          "type": "labeled_tuple_element",
+          "named": true
         }
       ]
     }
@@ -4385,6 +4547,10 @@
       "types": [
         {
           "type": "_type",
+          "named": true
+        },
+        {
+          "type": "labeled_tuple_type",
           "named": true
         }
       ]
@@ -5280,6 +5446,10 @@
     "named": false
   },
   {
+    "type": "fallthrough",
+    "named": false
+  },
+  {
     "type": "false",
     "named": false
   },
@@ -5405,6 +5575,10 @@
   },
   {
     "type": "public",
+    "named": false
+  },
+  {
+    "type": "repeat",
     "named": false
   },
   {

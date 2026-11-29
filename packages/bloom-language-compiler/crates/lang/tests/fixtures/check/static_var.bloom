@@ -1,0 +1,8 @@
+// A `static let` is never assigned (B0403).
+struct Limits {
+  static let max = 3
+}
+
+public func raise() {
+  Limits.max = 4
+}

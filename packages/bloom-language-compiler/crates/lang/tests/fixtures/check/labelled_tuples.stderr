@@ -1,0 +1,16 @@
+error[B0207]: `[T]()` takes no arguments
+ --> check/labelled_tuples.bloom:2:31
+  |
+2 | public func args() -> [Int] { [Int](3) }
+  |                               ^^^^^ an empty collection
+  |
+help: write the elements as a literal: `[a, b]`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#41-the-types
+
+error[B0205]: `(min: Int, max: Int)` has no member `mid`
+ --> check/labelled_tuples.bloom:6:12
+  |
+6 |   return t.mid
+  |            ^^^ no such member
+  |
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft

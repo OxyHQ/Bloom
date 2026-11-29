@@ -1,0 +1,32 @@
+// Swift's `switch (a, b)` over a tuple, and range patterns: `case 0..<50:`, `case 90...:`, `case ..<0:`,
+// `if case 0.0..<1.0 = x` (bounds tested in place; a range covers some values only).
+public func grade(_ score: Int) -> String {
+  switch score {
+  case ..<0:
+    return "invalid"
+  case 0..<50:
+    return "fail"
+  case 50...89:
+    return "pass"
+  case 90...:
+    return "top"
+  default:
+    return "?"
+  }
+}
+
+public func band(_ x: Double) -> Int {
+  if case 0.0..<1.0 = x { return 0 }
+  return 1
+}
+
+public func tm(_ a: Int, _ b: Bool) -> Int {
+  switch (a, b) {
+  case (0, true):
+    return 1
+  case (_, false):
+    return 2
+  default:
+    return 3
+  }
+}

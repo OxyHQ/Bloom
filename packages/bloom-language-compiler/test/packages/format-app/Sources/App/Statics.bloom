@@ -1,0 +1,9 @@
+// Reads `Ticket`'s `static var`s from another file: their current values (a module's live binding).
+
+/// Two tickets, a snapshot of the log between them, and the count and log after.
+public func ticketRun() -> (Int, Int, [String], Int, [String]) {
+  let first = Ticket.issue("a")
+  let snapshot = Ticket.log
+  let second = Ticket.issue("b")
+  return (first, second, snapshot, Ticket.issued, Ticket.log)
+}

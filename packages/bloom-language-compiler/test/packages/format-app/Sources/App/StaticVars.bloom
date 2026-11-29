@@ -1,0 +1,19 @@
+// Swift's `static var` at run time: written in its own file, read from another (`Statics.bloom`).
+
+public struct Ticket {
+  public static var issued = 0
+  public static var log: [String] = []
+
+  /// The next ticket number, logged under `name`.
+  public static func issue(_ name: String) -> Int {
+    issued += 1
+    log.append(name)
+    return Self.issued
+  }
+}
+
+/// Resets the counter, as only this file may.
+public func ticketReset() {
+  Ticket.issued = 0
+  Ticket.log = []
+}

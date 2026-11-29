@@ -1,0 +1,14 @@
+
+export function outer(n: number, scale: number): number {
+function doubled(k: number): number {
+return (k * 2) * scale;
+}
+function fact(k: number): number {
+if (k <= 1) {
+return 1;
+}
+return k * fact(k - 1);
+}
+return doubled(n) + fact(4);
+}
+

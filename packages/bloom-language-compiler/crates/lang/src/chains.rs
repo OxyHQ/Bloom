@@ -121,6 +121,7 @@ impl Walker<'_> {
                 self.expr(&a.value);
             }
             StmtKind::Return(value) => value.iter().for_each(|v| self.expr(v)),
+            StmtKind::Func(func) => self.stmts(&func.body.stmts),
             StmtKind::Defer(block) => self.stmts(&block.stmts),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| self.expr(e));
@@ -139,7 +140,7 @@ impl Walker<'_> {
                 }
                 self.stmts(&g.otherwise.stmts);
             }
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Throw(e) => self.expr(e),
             StmtKind::Do(d) => {
                 self.stmts(&d.body.stmts);
@@ -203,7 +204,7 @@ impl Walker<'_> {
             | ExprKind::Throwing(_, a)
             | ExprKind::Field(a, _)
             | ExprKind::OptField(a, _) => self.expr(a),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|a| self.expr(a)),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|a| self.expr(a)),
             ExprKind::Record(entries) => entries.iter().for_each(|e| self.expr(e.value())),
             ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
                 self.expr(k);

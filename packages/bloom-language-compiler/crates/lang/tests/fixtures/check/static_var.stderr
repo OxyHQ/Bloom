@@ -1,0 +1,8 @@
+error[B0403]: cannot assign to `Limits.max`
+ --> check/static_var.bloom:7:3
+  |
+7 |   Limits.max = 4
+  |   ^^^^^^^^^^ a `static let`, or another file's `static var`
+  |
+help: declare it `static var`; another file changes it through a `static func` of `Limits`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

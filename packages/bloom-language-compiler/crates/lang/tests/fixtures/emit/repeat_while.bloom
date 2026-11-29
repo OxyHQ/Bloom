@@ -1,0 +1,33 @@
+// Swift's `repeat { … } while c`: JS's `do … while`, the body run at least once; a label; a condition
+// that computes first runs in a function of its own, where `continue` goes.
+public func digits(_ n: Int) -> Int {
+  var count = 0
+  var rest = n
+  repeat {
+    count += 1
+    rest = rest / 10
+  } while rest > 0
+  return count
+}
+
+public func firstOver(_ xs: [Int], _ limit: Int) -> Int {
+  var i = 0
+  outer: repeat {
+    i += 1
+    if i == 2 { continue outer }
+  } while (if i < xs.count { xs[i] } else { limit + 1 }) <= limit
+  return i
+}
+
+public func halves(_ n: Int) -> Int {
+  var turns = 0
+  var x = n
+  repeat {
+    turns += 1
+    x = x / 2
+  } while (switch x {
+  case let k where k > 1: true
+  default: false
+  })
+  return turns
+}

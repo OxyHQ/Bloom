@@ -200,6 +200,7 @@
 [
   "for"
   "while"
+  "repeat"
 ] @keyword.repeat
 
 (for_statement
@@ -209,6 +210,7 @@
   [
     "break"
     "continue"
+    "fallthrough"
   ] @keyword.repeat)
 
 ; `outer: for …` and `break outer`: a loop's label.
@@ -430,3 +432,10 @@
 
 ((comment) @comment.documentation
   (#match? @comment.documentation "^///([^/]|$)"))
+
+; `(min: lo, max: hi)` and `(key: K, value: V)`: a tuple element's label.
+(labeled_tuple_element
+  label: (identifier) @variable.member)
+
+(labeled_tuple_type
+  label: (identifier) @variable.member)

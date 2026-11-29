@@ -292,7 +292,7 @@ fn written(ty: &TypeExpr) -> String {
         TypeKind::List(e) => format!("[{}]", written(e)),
         TypeKind::Optional(e) => format!("{}?", written(e)),
         TypeKind::Map(k, v) => format!("[{}: {}]", written(k), written(v)),
-        TypeKind::Tuple(_) => "a tuple".into(),
+        TypeKind::Tuple(_, _) => "a tuple".into(),
         TypeKind::Fn { .. } => "a function".into(),
         TypeKind::Record(_) => "a record".into(),
         TypeKind::Strings(_) => "a string union".into(),

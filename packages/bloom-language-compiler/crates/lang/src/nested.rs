@@ -478,7 +478,7 @@ impl Qualify<'_> {
                 self.ty(k);
                 self.ty(v);
             }
-            TypeKind::Tuple(ts) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| self.ty(t)),
+            TypeKind::Tuple(ts, _) | TypeKind::Composition(ts) => ts.iter_mut().for_each(|t| self.ty(t)),
             TypeKind::Fn { params, ret, .. } => {
                 params.iter_mut().for_each(|t| self.ty(t));
                 self.ty(ret);
@@ -537,6 +537,7 @@ impl Qualify<'_> {
                     self.expr(e);
                 }
             }
+            StmtKind::Func(func) => self.func(func),
             StmtKind::Defer(b) => self.block(b),
             StmtKind::While(w) => {
                 self.cond(&mut w.cond);
@@ -551,7 +552,7 @@ impl Qualify<'_> {
                 self.cond(&mut g.cond);
                 self.block(&mut g.otherwise);
             }
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
             StmtKind::Throw(e) | StmtKind::Expr(e) => self.expr(e),
             StmtKind::Do(d) => {
                 self.block(&mut d.body);
@@ -577,6 +578,7 @@ impl Qualify<'_> {
                 args.iter_mut().flatten().for_each(|p| self.pattern(p));
             }
             PatternKind::Literal(e) => self.expr(e),
+            PatternKind::Range { lo, hi, .. } => [lo, hi].into_iter().flatten().for_each(|e| self.expr(e)),
             PatternKind::Tuple(ps) | PatternKind::Or(ps) => ps.iter_mut().for_each(|p| self.pattern(p)),
             PatternKind::Record(entries) => {
                 entries.iter_mut().filter_map(|(_, p)| p.as_mut()).for_each(|p| self.pattern(p))
@@ -661,7 +663,7 @@ impl Qualify<'_> {
                     }
                 }
             }
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter_mut().for_each(|e| self.expr(e)),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter_mut().for_each(|e| self.expr(e)),
             ExprKind::Map(entries) => {
                 for (k, v) in entries {
                     self.expr(k);

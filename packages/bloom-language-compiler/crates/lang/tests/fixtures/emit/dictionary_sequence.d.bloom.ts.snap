@@ -1,0 +1,1 @@
+export declare function dictOps(d: Readonly<Record<string, number>>, g: ReadonlyMap<number, string>, s: ReadonlySet<number>): readonly [readonly string[], Readonly<Record<string, number>>, readonly number[], boolean, ReadonlyMap<number, string>, ReadonlySet<number>, number | undefined];

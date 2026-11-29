@@ -359,6 +359,8 @@ pub struct EnumDecl {
 pub struct Variant {
     pub name: Ident,
     pub payload: Vec<Payload>,
+    /// `case search = "srch"` of an `enum Tab: String` (Swift's raw value): a literal.
+    pub raw: Option<Expr>,
     pub span: Span,
 }
 
@@ -595,6 +597,11 @@ pub enum StmtKind {
     Break(Option<Ident>),
     /// `continue`, `continue outer` (2.0): the innermost loop's, or the named loop's, next turn.
     Continue(Option<Ident>),
+    /// `func inner(_ k: Int) -> Int { … }` in a body (Swift's nested function): it sees the
+    /// names around it and itself.
+    Func(Box<FnDecl>),
+    /// `fallthrough` (Swift's), a `switch` case's last statement: the next case's body runs too.
+    Fallthrough,
     Expr(Expr),
 }
 
@@ -709,6 +716,9 @@ pub struct WhileStmt {
     pub body: Block,
     /// `outer: while …` (2.0): the name `break outer` and `continue outer` give.
     pub label: Option<Ident>,
+    /// `repeat { … } while c` (Swift's): the body runs first, then the condition (one expression)
+    /// decides another turn.
+    pub repeat: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -880,7 +890,8 @@ pub enum ExprKind {
         args: Vec<TypeExpr>,
     },
     Paren(Box<Expr>),
-    Tuple(Vec<Expr>),
+    /// `(a, b)`, or labelled (`(min: a, max: b)`, Swift's): the labels, each element's, or none.
+    Tuple(Vec<Expr>, Vec<Ident>),
     List(Vec<Expr>),
     /// `..xs` in a list literal (`[..a, b]`): its items, in place.
     Spread(Box<Expr>),
@@ -1111,6 +1122,12 @@ pub enum PatternKind {
     Bind(Ident),
     /// A literal: an Int, Float, String or Bool expression.
     Literal(Box<Expr>),
+    /// `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns): a value within the bounds.
+    Range {
+        lo: Option<Box<Expr>>,
+        hi: Option<Box<Expr>>,
+        closed: bool,
+    },
     None,
     /// `.case`, `.case(p, …)`, `Type.case(p, …)`.
     Case {
@@ -1143,7 +1160,8 @@ pub enum TypeKind {
     },
     List(Box<TypeExpr>),
     Map(Box<TypeExpr>, Box<TypeExpr>),
-    Tuple(Vec<TypeExpr>),
+    /// `(Int, String)`, or labelled (`(key: String, value: Int)`): the labels, each element's, or none.
+    Tuple(Vec<TypeExpr>, Vec<Ident>),
     Fn {
         is_async: bool,
         /// `() throws -> T` (2.0): a call of a value of it is written `try`.

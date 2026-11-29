@@ -1,12 +1,12 @@
 import { characterCount as $characterCount } from "../../.bloom/std/Bloom/text";
 import { Array$max } from "../../.bloom/std/Bloom/Core.bloom";
 import { Date$$init$_$strategy, Date$$init$millisecondsSince1970, Date$$init$timeIntervalSince1970 } from "../../.bloom/std/Bloom/Time.bloom";
-function $maxOf<T>(items: readonly T[]): T | undefined {
+function $maxOf<T extends {}>(items: readonly T[]): T | undefined {
   let out: T | undefined;
   for (const item of items) if (out === undefined || item > out) out = item;
   return out;
 }
-function $minOf<T>(items: readonly T[]): T | undefined {
+function $minOf<T extends {}>(items: readonly T[]): T | undefined {
   let out: T | undefined;
   for (const item of items) if (out === undefined || item < out) out = item;
   return out;

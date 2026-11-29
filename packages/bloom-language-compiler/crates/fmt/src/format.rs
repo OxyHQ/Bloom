@@ -682,6 +682,10 @@ impl<'a> Formatter<'a> {
     }
 
     fn variant(&mut self, variant: &Variant) -> Doc {
+        // `case search = "srch"`: a raw-value enum's case, its value as written.
+        if let Some(raw) = &variant.raw {
+            return concat(vec![text(format!("{} = ", variant.name.name)), self.expr(raw)]);
+        }
         if variant.payload.is_empty() {
             return text(variant.name.name.clone());
         }
@@ -1019,6 +1023,8 @@ impl<'a> Formatter<'a> {
 
     fn stmt(&mut self, stmt: &Stmt) -> Doc {
         match &stmt.kind {
+            StmtKind::Func(f) => self.fn_decl(f),
+            StmtKind::Fallthrough => text("fallthrough"),
             StmtKind::Let(l) => self.let_stmt(l),
             StmtKind::Var(v) => {
                 let keyword = if v.state.is_some() { "@State var " } else { "var " };
@@ -1031,6 +1037,13 @@ impl<'a> Formatter<'a> {
                 Some(value) => concat(vec![text("return "), self.expr(value)]),
                 None => text("return"),
             },
+            StmtKind::While(w) if w.repeat => concat(vec![
+                text(label_text(w.label.as_ref())),
+                text("repeat "),
+                self.block(&w.body, Layout::Own),
+                text(" while "),
+                self.cond(&w.cond),
+            ]),
             StmtKind::While(w) => concat(vec![
                 text(label_text(w.label.as_ref())),
                 text("while "),
@@ -1126,6 +1139,8 @@ impl<'a> Formatter<'a> {
                 }
                 text(out)
             }
+            // `[Int]()`: the type as written.
+            ExprKind::TypeApply { name, args } if name.name == "[]" && args.len() == 1 => self.ty(&args[0]),
             ExprKind::TypeApply { name, args } => {
                 let args = args.iter().map(|a| self.ty(a)).collect();
                 concat(vec![text(name.name.clone()), text("<"), join(args, || text(", ")), text(">")])
@@ -1139,7 +1154,19 @@ impl<'a> Formatter<'a> {
                 };
                 concat(vec![text(word), self.expr(inner)])
             }
-            ExprKind::Tuple(items) => self.commas(items, |i| i.span, Self::expr).bracketed("(", ")"),
+            ExprKind::Tuple(items, labels) if labels.is_empty() => {
+                self.commas(items, |i| i.span, Self::expr).bracketed("(", ")")
+            }
+            // `(min: lo, max: hi)`.
+            ExprKind::Tuple(items, labels) => {
+                let pairs: Vec<(&Ident, &Expr)> = labels.iter().zip(items.iter()).collect();
+                self.commas(
+                    &pairs,
+                    |(l, e)| l.span.to(e.span),
+                    |f, (l, e)| concat(vec![text(l.name.clone()), text(": "), f.expr(e)]),
+                )
+                .bracketed("(", ")")
+            }
             ExprKind::List(items) => self.commas(items, |i| i.span, Self::expr).bracketed("[", "]"),
             ExprKind::Spread(inner) => concat(vec![text(".."), self.expr(inner)]),
             ExprKind::Is(inner, ty) => concat(vec![self.expr(inner), text(" is "), self.ty(ty)]),
@@ -1312,7 +1339,7 @@ impl<'a> Formatter<'a> {
                 Link::Index(index, optional) => {
                     // `grid[r, c]`: a subscript's arguments (read as a tuple of them), unparenthesized.
                     let index = match &index.kind {
-                        ExprKind::Tuple(items) => {
+                        ExprKind::Tuple(items, _) => {
                             let items = items.iter().map(|i| self.expr(i)).collect();
                             join(items, || text(", "))
                         }
@@ -1573,6 +1600,18 @@ impl<'a> Formatter<'a> {
             PatternKind::Wildcard => text("_"),
             PatternKind::Bind(name) => text(name.name.clone()),
             PatternKind::Literal(e) => self.expr(e),
+            // `2..<5`, `90...`, `..<0`.
+            PatternKind::Range { lo, hi, closed } => {
+                let mut parts = Vec::new();
+                if let Some(lo) = lo {
+                    parts.push(self.expr(lo));
+                }
+                parts.push(text(if *closed { "..." } else { "..<" }));
+                if let Some(hi) = hi {
+                    parts.push(self.expr(hi));
+                }
+                concat(parts)
+            }
             PatternKind::None => text("none"),
             PatternKind::Case { ty, name, args } => {
                 let mut parts = Vec::new();
@@ -1675,8 +1714,16 @@ impl<'a> Formatter<'a> {
                     concat(vec![text("{ "), join(fields, || text(", ")), text(" }")])
                 }
             }
-            TypeKind::Tuple(items) => {
-                let items = items.iter().map(|a| self.ty(a)).collect();
+            TypeKind::Tuple(items, labels) => {
+                let mut items: Vec<Doc> = items.iter().map(|a| self.ty(a)).collect();
+                // `(key: String, value: Int)`.
+                if labels.len() == items.len() {
+                    items = labels
+                        .iter()
+                        .zip(items)
+                        .map(|(l, t)| concat(vec![text(l.name.clone()), text(": "), t]))
+                        .collect();
+                }
                 concat(vec![text("("), join(items, || text(", ")), text(")")])
             }
             TypeKind::Fn { is_async, throws, params, ret } => {
@@ -1790,7 +1837,9 @@ fn binds(p: &Pattern) -> bool {
         PatternKind::Case { args, .. } => args.iter().flatten().any(binds),
         PatternKind::Tuple(items) | PatternKind::Or(items) => items.iter().any(binds),
         PatternKind::Record(fields) => fields.iter().any(|(_, p)| p.as_ref().is_none_or(binds)),
-        PatternKind::Wildcard | PatternKind::Literal(_) | PatternKind::None => false,
+        PatternKind::Wildcard | PatternKind::Literal(_) | PatternKind::Range { .. } | PatternKind::None => {
+            false
+        }
     }
 }
 

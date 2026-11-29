@@ -139,6 +139,7 @@ var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
 assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
 place         = IDENT { "." IDENT } ;
 while         = "while" conds block ;             (* `while let x = next()` *)
+repeat        = "repeat" block "while" expr ;     (* Swift's: the body first, at least once *)
 for           = "for" [ "case" ] pattern "in" expr_no_trailing [ "where" expr_no_trailing ] block ;
 
 type          = base_type [ "?" ] ;
@@ -146,6 +147,7 @@ base_type     = TYPE_NAME [ type_args ] { "." TYPE_NAME [ type_args ] }  (* Page
               | "[" type "]"                       (* List<T> *)
               | "[" type ":" type "]"              (* Map<K, V> *)
               | "(" type "," type { "," type } ")" (* tuple *)
+              | "(" IDENT ":" type { "," IDENT ":" type } ")"  (* labelled tuple, every element *)
               | [ "async" ] "(" [ type { "," type } ] ")" "->" type ;
 type_args     = "<" type { "," type } ">" ;
 
@@ -217,10 +219,12 @@ members after `.` and the names of a struct's or a protocol's properties may be 
 | `Map<K, V>` | immutable map, any key | `Map` | `ReadonlyMap<K, V>` |
 | `Set<T>` | immutable set | `Set` | `ReadonlySet<T>` |
 | `(A, B)` | tuple | array | `readonly [A, B]` |
+| `(key: A, value: B)` | labelled tuple (Swift's): `t.key` is `t.0`; it converts to and from `(A, B)`; a dictionary's element, and `enumerated()`'s `(offset:, element:)` | array | `readonly [key: A, value: B]` |
 | `T?` | `Option<T>` | the value or `undefined` | `T \| undefined` |
 | `Result<T, E>` | success or error | `{ ok: true, value } \| { ok: false, error }` | the same union |
 | `struct S { … }` | nominal record | plain object | `interface S { readonly … }` |
 | `enum E { a, b }` (no payloads) | | string literal | `"a" \| "b"` |
+| `enum Tab: String { home, search = "srch" }`, `enum L: Int { low = 1, mid }` | raw-value enum | its raw value | `"home" \| "srch"`, `1 \| 2` |
 | `enum E { a, b(T), c(post: P) }` | tagged union | `{ kind: "a" }`, `{ kind: "b", _0: T }`, `{ kind: "c", post: P }` (TS's discriminated union; `@jsTag("type")` picks the tag field) | the union |
 | `(A) -> R`, `async (A) -> R` | a Bloom function (async: one that awaits) | JS function (async → returns a Promise) | `(a: A) => R` / `Promise<R>` |
 | `Promise<T>` | a TS promise (it may reject) | the promise | `Promise<T>` |
@@ -444,6 +448,12 @@ fn area(s: Shape) -> Float {
   }
 }
 ```
+
+**Raw-value enums** (Swift's): `enum Tab: String { case home; case search = "srch" }` and `enum Level:
+Int { case low = 1; case mid }`. A `String` case's raw value is its name unless written, an `Int`
+one's the one before plus one (from 0); each is a literal of the raw type, and unique (B0217). In TS
+a case is its raw value, so the enum is TS's own string or number union. `tab.rawValue` is the value
+and `Tab(rawValue: s)` the case of that value, or `none`. A raw-value case has no payload (B0106).
 
 **An enum's TS form.** An enum of plain cases is a string union (`"loading" | "ready"`). One with
 payloads is TS's discriminated union, both ways: `enum Rows { case lane(post: Post); case
@@ -765,7 +775,9 @@ no place is B0403; a class's methods change it in place, so `mutating` there is 
 (`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
 (`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
 enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
-generic `T: Comparable` passes only `==` yet; its `<` is a JS comparison (numbers, strings).
+generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS's for numbers,
+strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
+`min()` and `max()` call it; a type that does not order is B0232.
 
 **Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
 getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
@@ -895,6 +907,10 @@ and `const x = x` reads the new `x` before it is set.
 A list given where a node takes its rest children (`Text(runs)`, `RawText(parts)`) is spread
 into them, as TS's `Text(...runs)`.
 
+A `func` declared in a body is a nested function (Swift's): it sees the names around it and
+itself (so it may recurse), and is called by its labels as any `func` is; it is a JS function
+where it is. A nested function is not generic yet (B0106).
+
 A rest parameter, Swift's variadic `_ xs: T...` (or `..xs: [T]`), comes last, has no default, and takes any number of `T`s after
 the other positional arguments; in the body it is a `[T]`. A call spreads a list into a rest
 parameter (Bloom's or a TS function's `...args`) with `..`: `total(1, ..xs)`,
@@ -1002,6 +1018,14 @@ do {
 let value = try? check(code: 1)                       // Int?: `none` when it throws
 ```
 
+- `switch (a, b)` matches a tuple (`case (0, true):`, `case (_, false):`), and a range pattern
+  matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
+  also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
+  needs its `default:`.
+- `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
+  `do … while`); `continue` goes to the condition, and a label names it as a `while`'s does.
+- `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern
+  untested; the next case binds nothing (B0106), and `fallthrough` anywhere else is B0106.
 - `switch` replaces 0.x `match` (which still parses). Each `case` runs to the next one, with no
   fallthrough; `case .a, .b:` matches either, `case let .x(v)` and `.x(let v)` bind (a Bloom
   pattern's lowercase names bind either way), `where` adds a condition, `default:` matches the
@@ -1199,7 +1223,14 @@ A data `struct` takes Swift's members too (`public let id: String`, `public var 
 they are its fields (one whose default is `none` is optional in the emitted TS, `readonly
 boosts?: number`, so a TS caller may leave it out; any other default stays required, since
 Bloom's own construction writes it); its methods, computed properties and `static` members, and an `enum`'s,
-are statically dispatched functions (section 4.8). A `@Binding var isOn: Bool` is read as a
+are statically dispatched functions (section 4.8). A `static var` (Swift's) is the module's
+value `T$$x`, a JS module `let`: `Counter.count = v` and `+=` write it, and in a static member a
+bare `count` is `Self.count` (in a type's own body, `Self.count` and `Self(…)` name the type). A
+list, dictionary or set in one is copied on write. **Current limit:** only the file that declares
+the type writes its `static var`; another file reads its current value (the import's live
+binding), and its write is B0403, with the help to call a `static func` of the type. The reason:
+a module holds no shared mutable state (shared state lives in bloom-data stores), and the
+file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
 and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
@@ -1424,8 +1455,9 @@ inherit as in the embedded language.
 **`await` covers what follows it** (Swift's). At an expression's start, `await` covers the operators
 to its right: `await one() + two() * 3` awaits both calls, each where it is (`(await one()) +
 ((await two()) * 3)`). To the right of an operator it covers its operand only (`1 + (await two())`).
-An `await` covering no async call is B0215. A TS promise is still awaited one by one, as each gives
-a `Result`.
+It covers `async let`s read there too: `await a + b` reads both (a throwing one still needs
+`try`, B0223). An `await` covering no async call is B0215. A TS promise is still awaited one by
+one, as each gives a `Result`.
 
 **Sync throws.** `catching { … }` runs its block and gives `Result<T, Error>`: the last line's
 value is `.ok`, and what TS code in it throws synchronously (`URL(link)`, `JSON.parse(s)`) is
@@ -1609,6 +1641,7 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 
 | Type | Members (each compiles to the JS intrinsic, inline) |
 |---|---|
+| `Array` (Swift's API) | `xs.reduce(into: initial) { acc, x in … }` changes `acc`, a copy of `initial`, and gives it back; `xs.contains(where:)`; an array literal is a `Set` where a `Set<T>` is expected (`let s: Set<Int> = [1, 2]`); `Int.max`/`Int.min` are JS's safe-integer bounds |
 | `Character` | a `String` of one character (a grapheme cluster), Swift's: `for ch in s` walks a string's characters, `s.first`/`s.last` are a `Character?`, and `ch.isLetter`, `isNumber`, `isWhitespace`, `isUppercase`, `isLowercase`, `isPunctuation` read it. `String(x)` is any value as text, as `"\(x)"` writes it |
 | `String` | `count` (user-perceived characters, Swift's: `"👍🏽".count` is 1 on every backend; `s.utf16.count` is JS's `length`, 4), `isEmpty`, `slice(a, b)` (in characters), `contains`, `startsWith`, `endsWith`, `lowercased()`, `uppercased()`, `trimmed()`, `split(sep)`, `replace(a, b)` (every match; with a `RegExp` pattern JS's `replace`, its flags saying how often), `match(re)` (TS's `RegExpMatchArray | null`), `toInt() -> Int?`, `toFloat() -> Float?`. Every offset and length of a string API is in characters, as `count` is: `firstIndex(of:)`, `lastIndex(of:)`, `prefix`/`suffix`/`dropFirst`/`dropLast`, `paddingStart(to:)`/`paddingEnd(to:)` and a regex match's `start`/`end`, so one read off one API indexes another. `s.utf16` (Swift's `UTF16View`, the string itself at run time) has JS's units: `count`, `slice(a, b)`, `prefix`/`suffix`, `firstIndex(of:)`/`lastIndex(of:)`, `paddingStart`/`paddingEnd`, for what counts UTF-16 units (a server's length limit). The TS backend counts with `characterCount` (`@oxy.so/bloom-language`: `Intl.Segmenter`, or UAX #29's rules where the engine has none, as Hermes; a string with nothing at or past U+0300 is counted without segmenting) |
 | `Int`/`Float` | `Double.infinity`, `Double.nan` (JS's `Infinity`, `NaN`), `toFloat()`, `rounded()`, `floor()`, `ceil()`, `truncated()`, `abs()`, `min(b)`, `max(b)`, `clamp(lo, hi)`, `formatted(digits:locale:)` (Intl, localized), `formatted(fractionDigits: 0...3, locale:)` (Intl: at least 0, at most 3 decimals, JS's `toLocaleString()`), `formatted(currency: "USD", locale:)` (Intl's currency style), `formatted(fractionDigits: n)` (JS's `toFixed(n)`: exactly `n` decimals, never localized, `"3.14"`); a range `a...b` where a `ClosedRange` is expected is that value, `{ lowerBound, upperBound }`, and an implicit member chain (`.dateTime.month(.abbreviated).day()` where a `DateFormat` is expected) starts from that type's static member, as Swift's does |
@@ -1616,7 +1649,8 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 | `[String: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys`, `values`, `entries`, `setting(k, v)`, `removing(k)`; on a `var`, `table[k] = v` and the mutating `removeValue(forKey: k) -> V?`, `updateValue(v, forKey: k) -> V?`, `removeAll()`, written in place |
 | `[K: V]` | `count`, `isEmpty`, `[k] -> V?`, `keys -> [K]`, `values -> [V]`, `for (k, v) in table`, `==`; on a `var` (or an owned class field), `table[k] = v`, `removeValue(forKey:)`, `updateValue(_:forKey:)`, `removeAll()`, written in place |
 | `Map<K, V>` | `Map(entries)` / `Map()` / `Map<K, V>()` (`new Map`), `count`, `isEmpty`, `get(k) -> V?`, `contains(k)`, `keys`, `values`, `entries` (lists), `setting(k, v)`, `removing(k)`; `for (k, v) in m` |
-| `Set<T>` | `Set(values)` / `Set()` (`new Set`), `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s` |
+| `Set<T>` | `Set(values)` / `Set()` / `Set<T>()` (`new Set`), an array literal where a `Set<T>` is expected, `count`, `isEmpty`, `contains(x)`, `values`, `inserting(x)`, `removing(x)`; `for x in s`; on a `var` (Swift's, written in place), `insert(x)` (giving nothing, not Swift's `(inserted:, memberAfterInsert:)`), `remove(x) -> T?`, `removeAll()`, `formUnion(s)`, `formIntersection(s)`, `subtract(s)` |
+| sequences | A dictionary's and a set's `map`, `compactMap`, `flatMap`, `filter`, `sorted(by:)`, `reduce`, `forEach`, `allSatisfy`, `contains(where:)`, `first(where:)`, `count(where:)`, `min(by:)`/`max(by:)` (a set's `min()`/`max()` too), `enumerated()`, `reversed()` are its elements' array's (a dictionary's are `(key: K, value: V)`), and `filter` gives back a dictionary or a set (Swift's). A closure `{ k, v in … }` where a function of one tuple is expected takes it apart, as `{ (k, v) in … }` does. `[T]()`, `[K: V]()` are empty ones. |
 | prelude | `min(a, b, …)` / `max` (also `..xs`), `abs(x)`, `round(x)` / `floor` / `ceil` (to `Int`): `Math.…`; `Int(s) -> Int?`, `Float(s) -> Float?` (`Double(s)` the same) in place of `Number(…)`; of a number, Swift's conversions: `Int(x)` truncates toward zero, `Double(n)`/`Float(n)` is the number (`Double(a) / Double(b)` divides exactly); `x.clamped(lo, hi)`; `Regex(pattern, flags?)`, a JS `RegExp` (`new RegExp`; `re.test(s)` is TS's); `catching { … } -> Result<T, Error>`: the block's last line is `ok`, what TS code in it throws is `err` (emitted as a local `try`/`catch`; no `return` inside, and `?` there throws to it) |
 | `Option`/`Result` | as in 4.5 |
 | math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |

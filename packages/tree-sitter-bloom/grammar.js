@@ -111,6 +111,7 @@ const CONTEXTUAL_KEYWORDS = [
   'private',
   'protocol',
   'public',
+  'repeat',
   'rethrows',
   'set',
   'some',
@@ -146,6 +147,10 @@ export default grammar({
 
   // Each is a choice the parser makes by reading ahead; GLR keeps both readings until one fails.
   conflicts: ($) => [
+    // `{ (x: Int) in … }` (closure parameters) beside `(min: lo, max: hi)` (a labelled tuple).
+    [$._name, $.labeled_tuple_element],
+    // `repeat { … } while c` beside `repeat { … }`, a call of a value named `repeat`.
+    [$._name, $.repeat_while_statement],
     // `import { type }` (a name) or `import { type X }`.
     [$.import_specifier, $._label_name],
     // `Name<T>(…)` (a type applied) or `name < x` (a comparison).
@@ -405,6 +410,8 @@ export default grammar({
         optional('case'),
         field('name', $._case_name),
         optional(field('payload', $.enum_case_payload)),
+        // `case search = "srch"` (Swift's raw value).
+        optional(seq('=', field('raw_value', $._expression))),
       ),
 
     enum_case_payload: ($) => seq('(', commaSep($.enum_case_payload_item), optional(','), ')'),
@@ -496,6 +503,21 @@ export default grammar({
           optional(seq('->', field('return_type', $._type))),
           optional($.where_clause),
           optional(field('body', $.block)),
+        ),
+      ),
+
+    /** `func inner(…) { … }` in a body: a function with no modifiers. */
+    _local_function: ($) =>
+      prec.right(
+        seq(
+          'func',
+          field('name', $.identifier),
+          optional(field('type_parameters', $.type_parameters)),
+          field('parameters', $.parameters),
+          optional('async'),
+          optional($.throws_clause),
+          optional(seq('->', field('return_type', $._type))),
+          field('body', $.block),
         ),
       ),
 
@@ -634,6 +656,7 @@ export default grammar({
         $.return_statement,
         $.defer_statement,
         $.while_statement,
+        $.repeat_while_statement,
         $.for_statement,
         $.guard_statement,
         $.throw_statement,
@@ -641,6 +664,8 @@ export default grammar({
         $.control_transfer_statement,
         $.labeled_statement,
         $.state_statement,
+        // `func inner(…) { … }` in a body (Swift's nested function).
+        alias($._local_function, $.function_declaration),
         $._expression,
       ),
 
@@ -649,7 +674,7 @@ export default grammar({
       seq(
         field('label', $.identifier),
         ':',
-        field('body', choice($.for_statement, $.while_statement)),
+        field('body', choice($.for_statement, $.while_statement, $.repeat_while_statement)),
       ),
 
     /** `@State var n = 0` at the top of a hook function's body. */
@@ -687,6 +712,10 @@ export default grammar({
     defer_statement: ($) => seq('defer', field('body', $.block)),
 
     /** `while c`, `while let x = next()`, and a condition list: `while let x = next(), x > 0`. */
+    /** `repeat { … } while c` (Swift's): the body, then the condition of another turn. */
+    repeat_while_statement: ($) =>
+      seq('repeat', field('body', $.block), 'while', field('condition', $._expression)),
+
     while_statement: ($) =>
       seq(
         'while',
@@ -741,7 +770,11 @@ export default grammar({
       ),
 
     control_transfer_statement: ($) =>
-      prec.right(seq(choice('break', 'continue'), optional(field('label', $.identifier)))),
+      choice(
+        prec.right(seq(choice('break', 'continue'), optional(field('label', $.identifier)))),
+        // `fallthrough` (Swift's): the next case's body runs too.
+        'fallthrough',
+      ),
 
     // ---- expressions --------------------------------------------------------------------
 
@@ -823,7 +856,19 @@ export default grammar({
     parenthesized_expression: ($) => seq('(', choice($._expression, $.operator_function), ')'),
 
     tuple_expression: ($) =>
-      seq('(', $._expression, ',', optional(seq(commaSep1($._expression), optional(','))), ')'),
+      seq(
+        '(',
+        $._tuple_element,
+        ',',
+        optional(seq(commaSep1($._tuple_element), optional(','))),
+        ')',
+      ),
+
+    _tuple_element: ($) => choice($._expression, $.labeled_tuple_element),
+
+    /** `min: lo` in `(min: lo, max: hi)` (Swift's labelled tuple). */
+    labeled_tuple_element: ($) =>
+      seq(field('label', $.identifier), ':', field('value', $._expression)),
 
     array_literal: ($) =>
       seq(
@@ -1049,8 +1094,22 @@ export default grammar({
 
     dictionary_type: ($) => seq('[', field('key', $._type), ':', field('value', $._type), ']'),
 
-    /** `(A, B)`, or `(A)` (a parenthesised type). */
-    tuple_type: ($) => seq('(', optional(seq(commaSep1($._type), optional(','))), ')'),
+    /** `(A, B)`, `(key: K, value: V)` (labelled), or `(A)` (a parenthesised type). */
+    tuple_type: ($) =>
+      seq(
+        '(',
+        optional(
+          choice(
+            seq(commaSep1($._type), optional(',')),
+            // Every element labelled, or none.
+            seq(commaSep1($.labeled_tuple_type), optional(',')),
+          ),
+        ),
+        ')',
+      ),
+
+    /** `key: K` in `(key: K, value: V)`. */
+    labeled_tuple_type: ($) => seq(field('label', $.identifier), ':', field('type', $._type)),
 
     /** `(A) -> R`, `async (A) -> R`, `() async throws -> T`. */
     function_type: ($) =>
@@ -1099,9 +1158,26 @@ export default grammar({
         $.none_literal,
         $.string_literal,
         alias($._negative_literal, $.prefix_expression),
+        $.range_pattern,
       ),
 
     _negative_literal: ($) => seq('-', choice($.integer_literal, $.float_literal)),
+
+    /** `2..<5`, `0...9`, `..<0`, `90...` (Swift's range patterns). */
+    range_pattern: ($) => {
+      const bound = choice(
+        $.integer_literal,
+        $.float_literal,
+        $.string_literal,
+        alias($._negative_literal, $.prefix_expression),
+      );
+      return prec.right(
+        choice(
+          seq(field('lower', bound), choice('..<', '...'), optional(field('upper', bound))),
+          seq(choice('..<', '...'), field('upper', bound)),
+        ),
+      );
+    },
 
     /** `case let .failed(message)`, `.ready(let count)`. */
     value_binding_pattern: ($) => prec.right(seq(choice('let', 'var'), $._pattern)),

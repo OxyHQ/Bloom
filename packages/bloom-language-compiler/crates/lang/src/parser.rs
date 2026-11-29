@@ -196,6 +196,33 @@ impl<'s, 'i> Parser<'s, 'i> {
         self.tokens[self.pos].span
     }
 
+    /// At `[`: whether its `]` is followed by `(` (`[Int]()`, an empty collection of a type).
+    fn empty_init_ahead(&self) -> bool {
+        let mut depth = 0usize;
+        let mut at = self.pos;
+        let mut comma = false;
+        while at < self.tokens.len() {
+            match &self.tokens[at].tok {
+                Tok::P(P::Comma) if depth == 1 => comma = true,
+                Tok::P(P::LBracket | P::LParen) => depth += 1,
+                Tok::P(P::RBracket | P::RParen) => {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                Tok::Eof | Tok::Newline => return false,
+                _ => {}
+            }
+            at += 1;
+        }
+        // A list is never called: `[…](` is a type's (`[Int](3)` is B0207, the checker's).
+        at > self.pos + 1
+            && !comma
+            && matches!(self.tokens.get(at).map(|t| &t.tok), Some(Tok::P(P::RBracket)))
+            && matches!(self.tokens.get(at + 1), Some(t) if matches!(t.tok, Tok::P(P::LParen)) && !t.space_before)
+    }
+
     fn prev_end(&self) -> u32 {
         if self.pos == 0 { 0 } else { self.tokens[self.pos - 1].span.end }
     }
@@ -276,6 +303,19 @@ impl<'s, 'i> Parser<'s, 'i> {
             self.diagnostics.push(diagnostic);
         }
         self.panicking = true;
+    }
+
+    /// A tuple's labels: every element's, or none (B0101 for some).
+    fn tuple_labels(&mut self, labels: Vec<Ident>, items: usize, span: Span) -> Vec<Ident> {
+        if labels.is_empty() || labels.len() == items {
+            return labels;
+        }
+        self.error(
+            Diagnostic::error("B0101", span, "label every element of this tuple, or none")
+                .label(format!("{} of {items} elements are labelled", labels.len()))
+                .spec("41-the-types"),
+        );
+        Vec::new()
     }
 
     fn unexpected(&mut self, expected: &str) {
@@ -1567,9 +1607,12 @@ impl<'s, 'i> Parser<'s, 'i> {
                     }
                     self.expect_close(P::RParen, open);
                 }
+                // `case search = "srch"` (Swift's raw value).
+                let raw = self.eat(P::Eq).then(|| self.expr(Ctx::Normal));
                 variants.push(Variant {
                     name: variant_name,
                     payload,
+                    raw,
                     span: start.to(Span::new(self.prev_end(), self.prev_end())),
                 });
                 if !self.eat(P::Comma) {
@@ -2517,7 +2560,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     return TypeExpr { kind: TypeKind::Error, span: start };
                 }
                 let mut items = Vec::new();
+                // `(key: String, value: Int)` (Swift's labelled tuple): each element's label.
+                let mut labels = Vec::new();
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
+                        labels.push(self.ident("a label"));
+                        self.bump();
+                    }
                     items.push(self.type_expr());
                     if !self.eat(P::Comma) {
                         break;
@@ -2547,7 +2596,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     only.span = span;
                     return only;
                 }
-                TypeExpr { span, kind: TypeKind::Tuple(items) }
+                let labels = self.tuple_labels(labels, items.len(), span);
+                TypeExpr { span, kind: TypeKind::Tuple(items, labels) }
             }
             Tok::Str { .. } => {
                 let mut values = Vec::new();
@@ -2715,12 +2765,25 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
                 let cond = self.condition_list("`=` and the value to unwrap");
                 let body = self.block();
-                StmtKind::While(WhileStmt { cond, body, label: None })
+                StmtKind::While(WhileStmt { cond, body, label: None, repeat: false })
+            }
+            // `repeat { … } while c` (Swift's).
+            Tok::Ident(word) if word == "repeat" && matches!(self.nth(1), Tok::P(P::LBrace)) => {
+                self.bump();
+                let body = self.block();
+                if !matches!(self.tok(), Tok::Kw(Kw::While)) {
+                    self.unexpected("`while` and the condition of another turn");
+                    return None;
+                }
+                self.bump();
+                let cond = Cond::Expr(Box::new(self.expr(Ctx::Head)));
+                StmtKind::While(WhileStmt { cond, body, label: None, repeat: true })
             }
             // `outer: for x in xs { … }`, `outer: while c { … }` (2.0): a loop with a name.
             Tok::Ident(_)
                 if matches!(self.nth(1), Tok::P(P::Colon))
-                    && matches!(self.nth(2), Tok::Kw(Kw::For | Kw::While)) =>
+                    && (matches!(self.nth(2), Tok::Kw(Kw::For | Kw::While))
+                        || matches!(self.nth(2), Tok::Ident(w) if w == "repeat")) =>
             {
                 let label = self.ident("the loop's name");
                 self.bump();
@@ -2746,6 +2809,18 @@ impl<'s, 'i> Parser<'s, 'i> {
                 if is_break { StmtKind::Break(label) } else { StmtKind::Continue(label) }
             }
             // `guard let x = v else { return }`, `guard ok else { … }` (2.0).
+            // `fallthrough` (Swift's): the next case's body runs too.
+            Tok::Ident(word)
+                if word == "fallthrough"
+                    && matches!(self.nth(1), Tok::Newline | Tok::Eof | Tok::P(P::Semi | P::RBrace)) =>
+            {
+                self.bump();
+                StmtKind::Fallthrough
+            }
+            // `func inner(…) { … }` in a body (Swift's nested function).
+            Tok::Ident(word) if word == "func" && matches!(self.nth(1), Tok::Ident(_)) => {
+                StmtKind::Func(Box::new(self.fn_decl()))
+            }
             Tok::Ident(word) if word == "guard" && self.statement_word() => {
                 self.bump();
                 let cond = self.condition_list("`=` and the value to unwrap");
@@ -2941,11 +3016,32 @@ impl<'s, 'i> Parser<'s, 'i> {
                 self.bump();
                 PatternKind::None
             }
+            // `..<0`, `...9`: a range open below.
+            Tok::P(P::DotDotLt | P::DotDotDot) => {
+                let closed = self.at(P::DotDotDot);
+                self.bump();
+                PatternKind::Range { lo: None, hi: Some(Box::new(self.unary(Ctx::Head))), closed }
+            }
             Tok::Int(_)
             | Tok::Float(_)
             | Tok::Str { .. }
             | Tok::Kw(Kw::True | Kw::False)
-            | Tok::P(P::Minus) => PatternKind::Literal(Box::new(self.unary(Ctx::Head))),
+            | Tok::P(P::Minus) => {
+                let literal = self.unary(Ctx::Head);
+                // `2..<5`, `0...9`, `90...`: a range pattern (Swift's).
+                if self.at(P::DotDotLt) || self.at(P::DotDotDot) {
+                    let closed = self.at(P::DotDotDot);
+                    self.bump();
+                    let open = matches!(
+                        self.tok(),
+                        Tok::P(P::Colon | P::Comma | P::RParen | P::FatArrow) | Tok::Newline
+                    ) || matches!(self.tok(), Tok::Ident(w) if w == "where");
+                    let hi = (!open).then(|| Box::new(self.unary(Ctx::Head)));
+                    PatternKind::Range { lo: Some(Box::new(literal)), hi, closed }
+                } else {
+                    PatternKind::Literal(Box::new(literal))
+                }
+            }
             Tok::P(P::LParen) => {
                 let open = self.bump();
                 let mut items = Vec::new();
@@ -3487,7 +3583,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                             items.push(self.expr(Ctx::Normal));
                         }
                         let span = items[0].span.to(Span::new(self.prev_end(), self.prev_end()));
-                        self.expr_node(ExprKind::Tuple(items), span)
+                        self.expr_node(ExprKind::Tuple(items, Vec::new()), span)
                     } else {
                         first
                     };
@@ -3923,9 +4019,15 @@ impl<'s, 'i> Parser<'s, 'i> {
     fn primary(&mut self, ctx: Ctx) -> Expr {
         let start = self.span();
         match self.tok().clone() {
+            // `switch x {`, and `switch (a, b) {` over a tuple (a space before the `(`; `switch(x)`
+            // is a call of something named so).
             Tok::Ident(word)
                 if word == "switch"
-                    && !matches!(self.nth(1), Tok::P(P::Eq | P::Dot | P::LParen | P::Comma | P::RParen)) =>
+                    && (!matches!(
+                        self.nth(1),
+                        Tok::P(P::Eq | P::Dot | P::LParen | P::Comma | P::RParen)
+                    ) || matches!(self.nth(1), Tok::P(P::LParen))
+                        && self.tokens[(self.pos + 1).min(self.tokens.len() - 1)].space_before) =>
             {
                 self.switch_expr()
             }
@@ -4062,8 +4164,14 @@ impl<'s, 'i> Parser<'s, 'i> {
             Tok::P(P::LParen) => {
                 let open = self.bump();
                 let mut items = Vec::new();
+                // `(min: lo, max: hi)` (Swift's labelled tuple): each element's label.
+                let mut labels = Vec::new();
                 let mut trailing_comma = false;
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
+                        labels.push(self.ident("a label"));
+                        self.bump();
+                    }
                     // `(+)`: an operator function anywhere a value goes (`let add: (Int, Int) -> Int = (+)`).
                     let item = match self.operator_function() {
                         Some(item) => item,
@@ -4081,10 +4189,28 @@ impl<'s, 'i> Parser<'s, 'i> {
                     return self.expr_node(ExprKind::Unit, span);
                 }
                 if items.len() == 1 && !trailing_comma {
+                    if let Some(label) = labels.first() {
+                        self.error(
+                            Diagnostic::error("B0101", label.span, "a tuple of one element takes no label")
+                                .label("a label names one of several elements")
+                                .help("remove the label, or add the other elements")
+                                .spec("41-the-types"),
+                        );
+                    }
                     let inner = items.pop().expect("one");
                     return self.expr_node(ExprKind::Paren(Box::new(inner)), span);
                 }
-                self.expr_node(ExprKind::Tuple(items), span)
+                let labels = self.tuple_labels(labels, items.len(), span);
+                self.expr_node(ExprKind::Tuple(items, labels), span)
+            }
+            // `[Int]()`, `[String: Int]()` (Swift's empty-collection initializers): the type, called.
+            Tok::P(P::LBracket) if self.empty_init_ahead() => {
+                let ty = self.type_expr();
+                let span = ty.span;
+                self.expr_node(
+                    ExprKind::TypeApply { name: Ident { name: "[]".into(), span }, args: vec![ty] },
+                    span,
+                )
             }
             Tok::P(P::LBracket) => {
                 let open = self.bump();
@@ -4257,7 +4383,10 @@ fn is_callee(expr: &Expr) -> bool {
 fn is_place(expr: &Expr) -> bool {
     match &expr.kind {
         ExprKind::Name(name) => !is_upper(name),
-        ExprKind::Field(inner, _) => is_place(inner),
+        // `Counter.count = 0`: a type's `static var`.
+        ExprKind::Field(inner, _) => {
+            is_place(inner) || matches!(&inner.kind, ExprKind::Name(n) if is_upper(n))
+        }
         // `posts[i].likes += 1` (2.0): an element, rebuilt with value semantics.
         ExprKind::Index(inner, _) => is_place(inner),
         // `next[keyPath: key] = v` (Swift's): a `var`'s copy with the field the key path names.

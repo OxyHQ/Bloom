@@ -120,6 +120,8 @@ pub enum CallRes {
     /// number itself.
     /// `String(x)` (Swift's `String(describing:)` of a value): as `"\(x)"` writes it.
     Describe,
+    /// `Tab(rawValue: s)` of a raw-value enum: the case of that raw value, or `none`.
+    RawInit(DefId),
     Convert {
         int: bool,
     },
@@ -205,6 +207,8 @@ pub enum Recv {
 pub enum FieldRes {
     /// A field of a struct, a TS object or a foreign value.
     Field,
+    /// `tab.rawValue` of a raw-value enum: the value itself (a case is its raw value in TS).
+    RawValue,
     /// `t.0`
     Index(usize),
     EnumCase(DefId, usize),
@@ -291,6 +295,10 @@ pub enum Ordering {
     Lt(Rc<str>),
     /// An enum of plain cases declared `Comparable`: the order its cases are declared in.
     Cases(DefId),
+    /// A number's, a string's or a date's: JS's `<`.
+    Native,
+    /// A generic's `T: Comparable`: its witness parameter, `$w_T_Comparable(a, b)`.
+    Witness(Rc<str>),
 }
 
 /// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
@@ -322,6 +330,8 @@ pub struct ClosureInfo {
     pub builder: bool,
     /// Given for a TS callback typed `=> T | null` (`FnTy.ret_null`): it returns `none` as `null`.
     pub null_ret: bool,
+    /// `reduce(into:)`'s closure: it gives back its first parameter, the result it changes.
+    pub returns_first: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -413,6 +423,19 @@ pub struct CheckResult {
     /// `c.bump(by: 2)` of a `mutating func`: the receiver's place, written back with the copy the
     /// member gives (its `inout self`), as an `&arg`'s is.
     pub mutating_receivers: HashMap<ExprId, AssignRes>,
+    /// `[1, 2]` where a `Set<T>` is expected: a set of the items.
+    pub set_literals: HashSet<ExprId>,
+    /// A dictionary or a set whose sequence method is called (`d.map { $0.key }`): read as its
+    /// elements' array (`(key: K, value: V)` pairs), with its own type.
+    pub elements_of: HashMap<ExprId, Ty>,
+    /// `{ k, v in … }` where a function of one tuple is expected: its parameters take the tuple
+    /// apart, as `{ (k, v) in … }`'s do.
+    pub splat_closures: HashSet<Span>,
+    /// `[Int]()`, `[String: Int]()`: an empty collection of this type.
+    pub empty_inits: HashMap<ExprId, Ty>,
+    /// `d.filter { … }` / `s.filter { … }`: the elements' array made back into a value of this
+    /// type (the receiver's).
+    pub collected: HashMap<ExprId, Ty>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -783,6 +806,10 @@ pub struct Checker<'o> {
     pending_witnesses: Vec<PendingWitnesses>,
     /// The enums declared `Comparable` (`enum Size: Comparable`).
     comparable: HashSet<DefId>,
+    /// Checking a `switch` case that ends in `fallthrough`: there it is allowed.
+    fallthrough_ok: u32,
+    /// The closure about to be checked is `reduce(into:)`'s: its first parameter is a `var`.
+    mutable_first_param: bool,
     /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
     covering: u32,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
@@ -913,6 +940,8 @@ impl<'o> Checker<'o> {
             key_values: HashMap::default(),
             pending_witnesses: Vec::new(),
             comparable: HashSet::default(),
+            fallthrough_ok: 0,
+            mutable_first_param: false,
             covering: 0,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
@@ -1135,7 +1164,7 @@ impl<'o> Checker<'o> {
             (Ty::KeyPath(a1, b1, w1), Ty::KeyPath(a2, b2, w2)) => {
                 w1 == w2 && self.unify(a1, a2) && self.unify(b1, b2)
             }
-            (Ty::Tuple(x), Ty::Tuple(y)) => {
+            (Ty::Tuple(x, _), Ty::Tuple(y, _)) => {
                 x.len() == y.len() && x.iter().zip(y).all(|(x, y)| self.unify(x, y))
             }
             (Ty::Adt(d1, x), Ty::Adt(d2, y)) => {
@@ -1646,8 +1675,10 @@ impl<'o> Checker<'o> {
                     .collect();
                 self.record_type(fields)
             }
-            TypeKind::Tuple(items) if items.is_empty() => Ty::Unit,
-            TypeKind::Tuple(items) => Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect()),
+            TypeKind::Tuple(items, _) if items.is_empty() => Ty::Unit,
+            TypeKind::Tuple(items, labels) => {
+                Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect(), written_labels(labels))
+            }
             TypeKind::Fn { is_async, throws, params, ret } => {
                 let params = params
                     .iter()
@@ -2020,9 +2051,22 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// A raw-value enum's raw type (`enum Tab: String`): `String` or `Int`.
+    pub(super) fn raw_type(&self, def: DefId) -> Option<Ty> {
+        match self.out.defs[def].variants().first()?.raw.as_ref()? {
+            RawValue::Str(_) => Some(Ty::Str),
+            RawValue::Int(_) => Some(Ty::Int),
+        }
+    }
+
     /// How values of `ty` are ordered, Swift's `Comparable`: its `static func <` (`T$$lt`), or an
     /// enum of plain cases declared `Comparable`, by case order.
     pub(super) fn ordering(&self, ty: &Ty) -> Option<Ordering> {
+        // `a < b` of a `T: Comparable`: the witness it is given.
+        if let Ty::Param(_, name) = self.resolve(ty) {
+            let bound = self.bounds_in_scope.iter().any(|(n, b)| n == &*name && *b == Bound::Comparable);
+            return bound.then(|| Ordering::Witness(witness_param(&name, "Comparable").into()));
+        }
         let Ty::Adt(def, _) = self.resolve(ty) else { return None };
         if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
             return Some(Ordering::Lt(func));
@@ -2393,16 +2437,97 @@ impl<'o> Checker<'o> {
         self.record_type_bounds(def, &e.generics, &e.constraints);
         self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
         let mut variants: Vec<VariantDef> = Vec::new();
+        // `enum Tab: String` / `enum Level: Int` (Swift's raw-value enums): the raw type.
+        let raw_type = e.conformances.iter().find_map(|c| match &c.kind {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && matches!(name.name.as_str(), "String" | "Int") =>
+            {
+                Some(name.name.clone())
+            }
+            _ => None,
+        });
+        let mut next_int: i64 = 0;
         for variant in &e.variants {
             if variants.iter().any(|v| v.name == variant.name.name) {
                 self.duplicate(&variant.name);
             }
-            let payload = variant
+            let payload: Vec<(Option<String>, Ty)> = variant
                 .payload
                 .iter()
                 .map(|p| (p.name.as_ref().map(|n| n.name.clone()), self.resolve_type(&p.ty)))
                 .collect();
-            variants.push(VariantDef { name: variant.name.name.clone(), payload });
+            let raw = match (&raw_type, &variant.raw) {
+                (None, None) => None,
+                (None, Some(value)) => {
+                    self.report(
+                        Diagnostic::error("B0106", value.span, "a raw value needs the enum's raw type")
+                            .label("this enum has none")
+                            .help(format!("write it: `enum {}: String {{ … }}` (or `: Int`)", e.name.name))
+                            .spec("45-enums-option-and-result"),
+                    );
+                    None
+                }
+                (Some(_), _) if !payload.is_empty() => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0106",
+                            variant.name.span,
+                            "a raw-value enum's case has no payload",
+                        )
+                        .label("a case is its raw value")
+                        .help("drop the payload, or the enum's raw type")
+                        .spec("45-enums-option-and-result"),
+                    );
+                    None
+                }
+                (Some(kind), written) => {
+                    let value = match (kind.as_str(), written.as_ref().map(|w| &w.kind)) {
+                        ("String", None) => Some(RawValue::Str(variant.name.name.clone())),
+                        ("String", Some(ExprKind::Str { parts, .. }))
+                            if parts.iter().all(|p| matches!(p, StrPart::Text(_))) =>
+                        {
+                            Some(RawValue::Str(plain_text(parts)))
+                        }
+                        ("Int", None) => Some(RawValue::Int(next_int)),
+                        ("Int", Some(ExprKind::Int(n))) => Some(RawValue::Int(*n)),
+                        ("Int", Some(ExprKind::Unary(UnaryOp::Neg, inner))) => match &inner.kind {
+                            ExprKind::Int(n) => Some(RawValue::Int(-n)),
+                            _ => None,
+                        },
+                        _ => None,
+                    };
+                    if value.is_none() {
+                        let at = written.as_ref().map_or(variant.name.span, |w| w.span);
+                        self.report(
+                            Diagnostic::error(
+                                "B0201",
+                                at,
+                                format!("a raw value of `{}` is a {kind} literal", e.name.name),
+                            )
+                            .label("not a literal of the raw type")
+                            .spec("45-enums-option-and-result"),
+                        );
+                    }
+                    if let Some(RawValue::Int(n)) = value {
+                        next_int = n + 1;
+                    }
+                    if let Some(clash) =
+                        value.as_ref().and_then(|v| variants.iter().find(|o| o.raw.as_ref() == Some(v)))
+                    {
+                        self.report(
+                            Diagnostic::error(
+                                "B0217",
+                                variant.name.span,
+                                format!("`{}` has the raw value of `{}`", variant.name.name, clash.name),
+                            )
+                            .label("raw values are unique")
+                            .spec("45-enums-option-and-result"),
+                        );
+                    }
+                    value
+                }
+            };
+            variants.push(VariantDef { name: variant.name.name.clone(), payload, raw });
         }
         // An enum with payloads is a TS union tagged by `kind` (or its `@jsTag`): no payload
         // label may be the tag's field.
@@ -3897,7 +4022,11 @@ impl<'o> Checker<'o> {
     /// end so. Read after the statement is checked, from its call's type.
     fn always_exits(&self, stmt: &Stmt) -> bool {
         match &stmt.kind {
-            StmtKind::Return(_) | StmtKind::Throw(_) | StmtKind::Break(_) | StmtKind::Continue(_) => true,
+            StmtKind::Return(_)
+            | StmtKind::Throw(_)
+            | StmtKind::Break(_)
+            | StmtKind::Continue(_)
+            | StmtKind::Fallthrough => true,
             StmtKind::Expr(e) => self.never_call(e),
             StmtKind::Do(d) => {
                 d.body.stmts.last().is_some_and(|s| self.always_exits(s))
@@ -4094,6 +4223,35 @@ impl<'o> Checker<'o> {
                 }
                 self.cond(&g.cond);
             }
+            // `fallthrough`: checked where its `switch` is (`fallthroughs`); anywhere else, misplaced.
+            StmtKind::Fallthrough => {
+                if self.fallthrough_ok == 0 {
+                    self.report(
+                        Diagnostic::error(
+                            "B0106",
+                            stmt.span,
+                            "`fallthrough` is a `switch` case's last statement",
+                        )
+                        .label("not the end of a case")
+                        .spec("6-expressions-and-control-flow"),
+                    );
+                }
+            }
+            // `func inner(…) { … }` (Swift's nested function): declared first, so it calls itself,
+            // and checked where it is, seeing the names around it.
+            StmtKind::Func(f) => {
+                if !f.generics.is_empty() {
+                    self.report(
+                        Diagnostic::error("B0106", f.name.span, "a nested function is not generic yet")
+                            .label("its type parameters")
+                            .help("declare it at the file's top level")
+                            .spec("5-values-functions-and-closures"),
+                    );
+                }
+                let ty = self.fn_signature(f);
+                self.declare(&f.name, ty, LocalKind::ModuleFn);
+                self.fn_body(f, false);
+            }
             StmtKind::Throw(value) => {
                 // `throw e` in a `func … throws(E)`: `e` is an `E`.
                 let raises = self.frames.last().and_then(|f| f.raises.clone()).filter(|t| *t != Ty::Unknown);
@@ -4190,8 +4348,9 @@ impl<'o> Checker<'o> {
             Ty::List(elem) => *elem,
             // `for ch in s` (Swift's): its characters, each a `Character` (grapheme cluster).
             Ty::Str | Ty::Strings(_) => Ty::Str,
-            Ty::Map(value) => Ty::Tuple(vec![Ty::Str, *value]),
-            Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::Tuple(vec![*key, *value]),
+            // A dictionary's elements (Swift's `(key: Key, value: Value)`).
+            Ty::Map(value) => Ty::entry(Ty::Str, *value),
+            Ty::JsMap(key, value) | Ty::Dict(key, value) => Ty::entry(*key, *value),
             Ty::Set(elem) => *elem,
             Ty::Unknown => Ty::Unknown,
             // A TS iterable: its items are TS's too.
@@ -4544,6 +4703,41 @@ impl<'o> Checker<'o> {
         true
     }
 
+    /// `Counter.count = v` (`+=`, …): a type's `static var` (`T$$count`), the file's own to write.
+    fn assign_static(&mut self, a: &AssignStmt) -> bool {
+        let ExprKind::Field(object, member) = &a.target.kind else { return false };
+        let ExprKind::Name(type_name) = &object.kind else { return false };
+        if self.lookup(type_name).is_some() || !self.type_names.contains_key(type_name.as_str()) {
+            return false;
+        }
+        let name = crate::extensions::mangle(crate::extensions::key(type_name), &member.name, true);
+        let Some(local) = self.lookup(&name) else { return false };
+        let info = self.out.locals[local].clone();
+        let target = self.expr(&a.target, None);
+        if info.kind != LocalKind::Var {
+            self.report(
+                Diagnostic::error("B0403", a.target.span, format!("cannot assign to `{type_name}.{}`", member.name))
+                    .label("a `static let`, or another file's `static var`")
+                    .help(format!(
+                        "declare it `static var`; another file changes it through a `static func` of `{type_name}`"
+                    ))
+                    .spec("43-soundness-rules"),
+            );
+            self.expr(&a.value, Some(&target));
+            return true;
+        }
+        self.used(&name, member.span);
+        if info.frame != self.frames.len() - 1 {
+            self.var_captured(&info, a.target.span);
+        }
+        let value = self.expr(&a.value, Some(&target));
+        if !self.coerce(&value, &target) {
+            self.mismatch(a.value.span, &value, &target);
+        }
+        self.out.assigns.insert(a.span, AssignRes::Var { local, fields: Vec::new() });
+        true
+    }
+
     fn assign(&mut self, a: &AssignStmt) {
         if self.assign_setter(a) || self.assign_subscript(a) {
             return;
@@ -4551,7 +4745,7 @@ impl<'o> Checker<'o> {
         if self.assign_key_path(a) {
             return;
         }
-        if self.assign_place(a) {
+        if self.assign_place(a) || self.assign_static(a) {
             return;
         }
         let mut fields = Vec::new();
@@ -4931,6 +5125,18 @@ impl<'o> Checker<'o> {
             PatternKind::Literal(expr) => {
                 self.expr(expr, Some(ty));
             }
+            // `2..<5`: bounds of the value's type, which orders (a number, a string).
+            PatternKind::Range { lo, hi, .. } => {
+                if !matches!(
+                    resolved,
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Unknown | Ty::Var(_) | Ty::Foreign(_)
+                ) {
+                    self.pattern_mismatch(pattern, "a range", &resolved);
+                }
+                for bound in [lo, hi].into_iter().flatten() {
+                    self.expr(bound, Some(ty));
+                }
+            }
             PatternKind::None => {
                 if !matches!(resolved, Ty::Option(_) | Ty::Unknown | Ty::Var(_)) {
                     self.pattern_mismatch(pattern, "`none`", &resolved);
@@ -4938,11 +5144,11 @@ impl<'o> Checker<'o> {
             }
             PatternKind::Tuple(items) => {
                 let tys = match &resolved {
-                    Ty::Tuple(tys) if tys.len() == items.len() => tys.clone(),
+                    Ty::Tuple(tys, _) if tys.len() == items.len() => tys.clone(),
                     Ty::Unknown | Ty::Foreign(_) => vec![resolved.clone(); items.len()],
                     Ty::Var(_) => {
                         let tys: Vec<Ty> = items.iter().map(|_| self.fresh()).collect();
-                        self.unify(&resolved, &Ty::Tuple(tys.clone()));
+                        self.unify(&resolved, &Ty::tuple(tys.clone()));
                         tys
                     }
                     _ => {
@@ -5153,6 +5359,10 @@ impl<'o> Checker<'o> {
         match &pattern.kind {
             PatternKind::Wildcard | PatternKind::Bind(_) => Pat::Wild,
             PatternKind::None => Pat::Ctor("none".into(), vec![]),
+            // A range covers some values only, as a literal does.
+            PatternKind::Range { .. } => {
+                Pat::Lit(self.source[pattern.span.start as usize..pattern.span.end as usize].to_string())
+            }
             PatternKind::Literal(expr) => match &expr.kind {
                 ExprKind::Bool(b) => Pat::Ctor(b.to_string(), vec![]),
                 ExprKind::Str { parts, .. } if matches!(ty, Ty::Strings(_)) => {
@@ -5846,11 +6056,44 @@ impl<'o> Checker<'o> {
         ty
     }
 
+    /// Each case's `fallthrough`, its last statement, into a next case that binds nothing.
+    fn fallthroughs(&mut self, m: &MatchExpr) {
+        for (index, arm) in m.arms.iter().enumerate() {
+            let ArmBody::Block(b) = &arm.body else { continue };
+            let Some(last) = b.stmts.last().filter(|s| matches!(s.kind, StmtKind::Fallthrough)) else {
+                continue;
+            };
+            let next = m.arms.get(index + 1);
+            let problem = match next {
+                None => Some("the last case has no case to fall into"),
+                Some(next) if crate::emit::binds(&next.pattern) => {
+                    Some("the next case binds names it would not have")
+                }
+                _ => None,
+            };
+            if let Some(problem) = problem {
+                self.report(
+                    Diagnostic::error("B0106", last.span, "this `fallthrough` has no case to run")
+                        .label(problem)
+                        .spec("6-expressions-and-control-flow"),
+                );
+            }
+        }
+    }
+
     fn match_value(&mut self, m: &MatchExpr, expected: Option<&Ty>, span: Span) -> Ty {
+        self.fallthroughs(m);
         let expected = expected.cloned();
         let tys = self.match_arms(m, span, &mut |checker, body| match body {
             ArmBody::Expr(e) => checker.expr(e, expected.as_ref()),
-            ArmBody::Block(b) => checker.block(b, expected.as_ref()),
+            // A case's last `fallthrough` is allowed there (`fallthroughs` checked the case after).
+            ArmBody::Block(b) => {
+                let falls = b.stmts.last().is_some_and(|s| matches!(s.kind, StmtKind::Fallthrough));
+                checker.fallthrough_ok += u32::from(falls);
+                let ty = checker.block(b, expected.as_ref());
+                checker.fallthrough_ok -= u32::from(falls);
+                ty
+            }
         });
         let mut ty = Ty::Never;
         for arm_ty in tys {
@@ -6210,19 +6453,42 @@ impl<'o> Checker<'o> {
                 Ty::Unknown
             }
             ExprKind::Paren(inner) => self.expr(inner, expected),
-            ExprKind::Tuple(items) if items.is_empty() => Ty::Unit,
-            ExprKind::Tuple(items) => {
-                let expected_items = match &expected_resolved {
-                    Some(Ty::Tuple(tys)) if tys.len() == items.len() => tys.clone(),
-                    _ => Vec::new(),
+            ExprKind::Tuple(items, _) if items.is_empty() => Ty::Unit,
+            ExprKind::Tuple(items, labels) => {
+                let (expected_items, expected_labels) = match &expected_resolved {
+                    Some(Ty::Tuple(tys, labels)) if tys.len() == items.len() => (tys.clone(), labels.clone()),
+                    _ => (Vec::new(), Labels::NONE),
                 };
+                // Its own labels (`(min: lo, max: hi)`), or those of the tuple expected there.
+                let labels = if labels.is_empty() { expected_labels } else { written_labels(labels) };
                 Ty::Tuple(
                     items
                         .iter()
                         .enumerate()
                         .map(|(i, item)| self.expr(item, expected_items.get(i)))
                         .collect(),
+                    labels,
                 )
+            }
+            // `let s: Set<Int> = [1, 2]` (Swift's `ExpressibleByArrayLiteral`): a set of the items.
+            ExprKind::List(items)
+                if matches!(&expected_resolved, Some(Ty::Set(_)))
+                    || matches!(&expected_resolved, Some(Ty::Option(inner)) if matches!(self.resolve(inner), Ty::Set(_))) =>
+            {
+                let elem = match &expected_resolved {
+                    Some(Ty::Set(elem)) => (**elem).clone(),
+                    Some(Ty::Option(inner)) => match self.resolve(inner) {
+                        Ty::Set(elem) => *elem,
+                        _ => self.fresh(),
+                    },
+                    _ => self.fresh(),
+                };
+                for item in items {
+                    self.expr(item, Some(&elem));
+                }
+                self.require_hashable(&elem, expr.span, "a set's element");
+                self.out.set_literals.insert(expr.id);
+                Ty::Set(Box::new(elem))
             }
             ExprKind::List(items) => {
                 // Where a `[T]?` is expected (`xs ?? ["anyone"]` beside a TS `ReplyPermission[]`), the
@@ -7012,7 +7278,24 @@ impl<'o> Checker<'o> {
         if let Some(local) = self.lookup(name) {
             self.used_value(name, local, expr.span);
             self.out.names.insert(expr.id, NameRes::Local(local));
-            if self.out.async_lets.contains(&local) {
+            // `await a + b` of `async let`s: the covering `await` reads each (`implicit_awaits`).
+            if self.out.async_lets.contains(&local) && self.covering > 0 {
+                if let Some((throws, _)) = self.pending.remove(&local)
+                    && throws
+                    && !self.trying
+                {
+                    self.report(
+                        Diagnostic::error(
+                            "B0223",
+                            expr.span,
+                            "this `async let` can throw, and it is not awaited with `try`",
+                        )
+                        .label("its call throws")
+                        .help("write `try await`")
+                        .spec("6-expressions-and-control-flow"),
+                    );
+                }
+            } else if self.out.async_lets.contains(&local) {
                 self.report(
                     Diagnostic::error(
                         "B0227",
@@ -8046,7 +8329,7 @@ impl<'o> Checker<'o> {
     fn await_pending(&mut self, expr: &Expr, inner: &Expr) -> Option<Ty> {
         let names: Vec<&Expr> = match &inner.kind {
             ExprKind::Name(_) => vec![inner],
-            ExprKind::Tuple(items) if !items.is_empty() => items.iter().collect(),
+            ExprKind::Tuple(items, _) if !items.is_empty() => items.iter().collect(),
             ExprKind::Paren(inside) => return self.await_pending(expr, inside),
             _ => return None,
         };
@@ -8086,11 +8369,11 @@ impl<'o> Checker<'o> {
             });
         }
         self.out.awaits.insert(expr.id, AwaitRes::Bloom);
-        if names.len() == 1 && !matches!(inner.kind, ExprKind::Tuple(_)) {
+        if names.len() == 1 && !matches!(inner.kind, ExprKind::Tuple(_, _)) {
             return tys.pop();
         }
         self.out.await_all.insert(expr.id);
-        Some(Ty::Tuple(tys))
+        Some(Ty::tuple(tys))
     }
 
     fn await_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
@@ -8922,6 +9205,14 @@ impl<'o> Checker<'o> {
         {
             return ty;
         }
+        // `tab.rawValue` of a raw-value enum (Swift's): its raw value, the case itself in TS.
+        if name.name == "rawValue"
+            && let Ty::Adt(def, _) = &resolved
+            && let Some(raw) = self.raw_type(*def)
+        {
+            self.out.fields.insert(expr.id, FieldRes::RawValue);
+            return raw;
+        }
         if matches!(resolved, Ty::Param(..) | Ty::Any(_))
             && let Some((witness, requirement)) = self.requirement(&resolved, &name.name)
             && !requirement.method
@@ -8967,7 +9258,13 @@ impl<'o> Checker<'o> {
                     other => Ty::Option(Box::new(other)),
                 }
             }
-            (Ty::Tuple(items), index) if index.parse::<usize>().is_ok() => {
+            // `t.key` of a `(key: K, value: V)`: its element, as `t.0` is.
+            (Ty::Tuple(items, labels), label) if labels.index(label).is_some() => {
+                let index = labels.index(label).expect("checked");
+                self.out.fields.insert(expr.id, FieldRes::Index(index));
+                items[index].clone()
+            }
+            (Ty::Tuple(items, _), index) if index.parse::<usize>().is_ok() => {
                 let index: usize = index.parse().expect("checked");
                 match items.get(index) {
                     Some(ty) => {
@@ -9002,12 +9299,9 @@ impl<'o> Checker<'o> {
             (Ty::Dict(..), "isEmpty") => prop(self, Recv::Dict, "isEmpty", Ty::Bool),
             (Ty::Dict(key, _), "keys") => prop(self, Recv::Dict, "keys", Ty::List(key.clone())),
             (Ty::Dict(_, value), "values") => prop(self, Recv::Dict, "values", Ty::List(value.clone())),
-            (Ty::Map(value), "entries") => prop(
-                self,
-                Recv::Map,
-                "entries",
-                Ty::List(Box::new(Ty::Tuple(vec![Ty::Str, (**value).clone()]))),
-            ),
+            (Ty::Map(value), "entries") => {
+                prop(self, Recv::Map, "entries", Ty::List(Box::new(Ty::entry(Ty::Str, (**value).clone()))))
+            }
             (Ty::JsMap(..), "count") => prop(self, Recv::JsMap, "count", Ty::Int),
             (Ty::JsMap(..), "isEmpty") => prop(self, Recv::JsMap, "isEmpty", Ty::Bool),
             (Ty::JsMap(key, _), "keys") => prop(self, Recv::JsMap, "keys", Ty::List(key.clone())),
@@ -9016,7 +9310,7 @@ impl<'o> Checker<'o> {
                 self,
                 Recv::JsMap,
                 "entries",
-                Ty::List(Box::new(Ty::Tuple(vec![(**key).clone(), (**value).clone()]))),
+                Ty::List(Box::new(Ty::entry((**key).clone(), (**value).clone()))),
             ),
             (Ty::Set(_), "count") => prop(self, Recv::Set, "count", Ty::Int),
             (Ty::Set(_), "isEmpty") => prop(self, Recv::Set, "isEmpty", Ty::Bool),
@@ -9117,6 +9411,7 @@ impl<'o> Checker<'o> {
                     ret: Ty::View(None),
                     builder: true,
                     null_ret: false,
+                    returns_first: false,
                 },
             );
             return Ty::Fn(f.clone());
@@ -9124,10 +9419,24 @@ impl<'o> Checker<'o> {
         self.push();
         let mut params = Vec::new();
         let mut param_tys = Vec::new();
+        // `{ k, v in … }` where a function of one tuple is expected (`d.filter { k, v in … }`, of
+        // `(key: K, value: V)`): Swift takes the tuple apart, as `{ (k, v) in … }` does.
+        let mut splat_labels = None;
+        if !c.tuple
+            && c.params.len() >= 2
+            && let Some(f) = expected_fn.as_ref()
+            && let [only] = f.params.as_slice()
+            && let Ty::Tuple(items, labels) = self.resolve(&only.ty)
+            && items.len() == c.params.len()
+        {
+            splat_labels = Some(labels);
+            self.out.splat_closures.insert(c.span);
+        }
+        let tuple = c.tuple || splat_labels.is_some();
         // `{ (a, b) in … }`: the one parameter is a tuple, its items named.
-        let items = match (c.tuple, expected_fn.as_ref().and_then(|f| f.params.first())) {
+        let items = match (tuple, expected_fn.as_ref().and_then(|f| f.params.first())) {
             (true, Some(p)) => match self.resolve(&p.ty) {
-                Ty::Tuple(items) if items.len() == c.params.len() => Some(items),
+                Ty::Tuple(items, _) if items.len() == c.params.len() => Some(items),
                 Ty::Var(_) => None,
                 other => {
                     self.report(
@@ -9149,7 +9458,7 @@ impl<'o> Checker<'o> {
             _ => None,
         };
         for (index, param) in c.params.iter().enumerate() {
-            let expected_param = match (&items, c.tuple) {
+            let expected_param = match (&items, tuple) {
                 (Some(items), _) => Some(items[index].clone()),
                 (None, true) => None,
                 (None, false) => expected_fn.as_ref().and_then(|f| f.params.get(index)).map(|p| p.ty.clone()),
@@ -9184,8 +9493,11 @@ impl<'o> Checker<'o> {
             });
             params.push((param, ty));
         }
-        if c.tuple {
-            let tuple = Ty::Tuple(param_tys.iter().map(|p| p.ty.clone()).collect());
+        if tuple {
+            let tuple = Ty::Tuple(
+                param_tys.iter().map(|p| p.ty.clone()).collect(),
+                splat_labels.unwrap_or(Labels::NONE),
+            );
             param_tys = vec![ParamTy {
                 labelled: false,
                 positional: false,
@@ -9258,7 +9570,10 @@ impl<'o> Checker<'o> {
         });
         let mut locals = Vec::new();
         for (param, ty) in params {
-            locals.push(self.declare(&param.name, ty, LocalKind::Param));
+            // `reduce(into:)`'s result: a `var` the closure changes.
+            let kind =
+                if std::mem::take(&mut self.mutable_first_param) { LocalKind::Var } else { LocalKind::Param };
+            locals.push(self.declare(&param.name, ty, kind));
         }
         let ret_resolved = self.resolve(&ret);
         if c.ret.is_none() {
@@ -9298,7 +9613,14 @@ impl<'o> Checker<'o> {
         // the call site gets its promise.
         let is_async = frame.is_async || expected_fn.as_ref().is_some_and(|f| f.is_async && !f.ts);
         let null_ret = expected_fn.as_ref().is_some_and(|f| f.ret_null);
-        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false, null_ret };
+        let info = ClosureInfo {
+            params: locals,
+            is_async,
+            ret: ret.clone(),
+            builder: false,
+            null_ret,
+            returns_first: false,
+        };
         self.out.closures.insert(c.span, info);
         let throws = escaped && expected_fn.as_ref().is_none_or(|f| f.throws);
         if throws {
@@ -9837,7 +10159,7 @@ fn equality_in(defs: &[Def], ty: &Ty, seen: &mut Vec<DefId>) -> Equality {
             out
         }
         Ty::Partial(inner) => equality_in(defs, inner, seen),
-        Ty::Tuple(items) => all(&mut items.iter().cloned(), seen),
+        Ty::Tuple(items, _) => all(&mut items.iter().cloned(), seen),
         Ty::List(t) | Ty::Map(t) => all(&mut std::iter::once((**t).clone()), seen),
         Ty::Dict(k, v) => all(&mut [(**k).clone(), (**v).clone()].into_iter(), seen),
         Ty::Result(a, b) => all(&mut [(**a).clone(), (**b).clone()].into_iter(), seen),
@@ -9951,7 +10273,7 @@ pub fn walk_names(expr: &Expr, f: &mut dyn FnMut(&str, ExprId)) {
         | ExprKind::Throwing(_, e)
         | ExprKind::Field(e, _)
         | ExprKind::OptField(e, _) => walk_names(e, f),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(|e| walk_names(e, f)),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(|e| walk_names(e, f)),
         ExprKind::Record(entries) => entries.iter().for_each(|e| walk_names(e.value(), f)),
         ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
             walk_names(k, f);
@@ -10047,7 +10369,8 @@ pub fn walk_stmts(stmts: &[Stmt], f: &mut dyn FnMut(&str, ExprId)) {
             }
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => walk_names(e, f),
             StmtKind::Return(None) => {}
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
+            StmtKind::Func(func) => walk_stmts(&func.body.stmts, f),
             StmtKind::Defer(block) => walk_stmts(&block.stmts, f),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| walk_names(e, f));
@@ -10100,7 +10423,7 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
 /// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
 pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
     let items = match &index.kind {
-        ExprKind::Tuple(items) => items.clone(),
+        ExprKind::Tuple(items, _) => items.clone(),
         _ => vec![index.clone()],
     };
     let member = Ident { name: "subscript".into(), span: index.span };
@@ -10410,4 +10733,13 @@ pub(crate) fn bloom_type(
     let def = *module.types.get(name)?;
     let map = import_defs_into(defs, &module.defs);
     Some((map[def], module.defs[def].generics.len()))
+}
+
+/// A tuple's written labels (`(key: K, value: V)`), every element's or none.
+fn written_labels(labels: &[Ident]) -> Labels {
+    if labels.is_empty() {
+        Labels::NONE
+    } else {
+        Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
+    }
 }

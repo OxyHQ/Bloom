@@ -72,7 +72,12 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
     // Each `var` by its name's span (what a `Local`'s span is).
     let mut declared: HashMap<Span, LocalId> = HashMap::new();
     for (id, local) in ck.locals.iter().enumerate() {
-        if local.kind == LocalKind::Var && matches!(local.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..)) {
+        // A module's `var` (`private var`, a `static var`) is never owned: another file reads it
+        // through its import, so a write in place would be seen there.
+        if local.kind == LocalKind::Var
+            && local.frame > 0
+            && matches!(local.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..) | Ty::Set(_))
+        {
             declared.insert(local.span, id);
         }
     }
@@ -234,7 +239,10 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
                 }
                 ExprKind::Binary(op, a, b)
                     if matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::Add)
-                        && matches!(ck.types.get(&a.id), Some(Ty::List(_) | Ty::Map(_) | Ty::Dict(..))) =>
+                        && matches!(
+                            ck.types.get(&a.id),
+                            Some(Ty::List(_) | Ty::Map(_) | Ty::Dict(..) | Ty::Set(_))
+                        ) =>
                 {
                     for side in [a, b] {
                         if owned_name(side).is_some() {
@@ -349,10 +357,12 @@ fn analyze_vars(file: &File, ck: &CheckResult) -> Cow {
 fn fresh(e: &Expr, ck: &CheckResult) -> bool {
     match &e.kind {
         ExprKind::List(_) | ExprKind::Map(_) => true,
+        // `[Int]()`: an empty one, made there.
+        ExprKind::Call(_) if ck.empty_inits.contains_key(&e.id) => true,
         ExprKind::Paren(inner) => fresh(inner, ck),
         ExprKind::Ternary(_, a, b) => fresh(a, ck) && fresh(b, ck),
         ExprKind::Call(_) => match ck.calls.get(&e.id) {
-            Some(CallRes::ArrayRepeating) => true,
+            Some(CallRes::ArrayRepeating | CallRes::Collection(_)) => true,
             Some(CallRes::Method { recv: Recv::List, name }) => matches!(
                 *name,
                 "map" | "filter" | "flatMap" | "slice" | "prefix" | "dropFirst" | "reversed" | "enumerated"
@@ -386,10 +396,9 @@ fn fields(file: &File, ck: &CheckResult, out: &mut Cow) {
             if member.modifiers.is_static || member.visibility != Visibility::Private || observers.is_some() {
                 continue;
             }
-            let typed = ck.defs[def]
-                .fields()
-                .iter()
-                .any(|f| f.name == name.name && matches!(f.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..)));
+            let typed = ck.defs[def].fields().iter().any(|f| {
+                f.name == name.name && matches!(f.ty, Ty::List(_) | Ty::Map(_) | Ty::Dict(..) | Ty::Set(_))
+            });
             if typed {
                 candidates.insert((def, name.name.clone()));
                 if let Some(value) = value {

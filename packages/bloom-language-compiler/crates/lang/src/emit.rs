@@ -643,6 +643,21 @@ fn helper_text(name: &str) -> &'static str {
         "mapWith" => {
             "function $mapWith<K, V>(map: ReadonlyMap<K, V>, key: K, value: V): ReadonlyMap<K, V> {\n  const copy = new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);\n  copy.set(key, value);\n  return copy;\n}"
         }
+        "setCopy" => {
+            "function $setCopy<T>(set: ReadonlySet<T>): Set<T> {\n  return new (set.constructor as new (s: ReadonlySet<T>) => Set<T>)(set);\n}"
+        }
+        "setRemove" => {
+            "function $setRemove<T>(set: Set<T>, x: T): T | undefined {\n  return set.delete(x) ? x : undefined;\n}"
+        }
+        "setFormUnion" => {
+            "function $setFormUnion<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of other) set.add(x);\n}"
+        }
+        "setFormIntersection" => {
+            "function $setFormIntersection<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of [...set]) if (!other.has(x)) set.delete(x);\n}"
+        }
+        "setSubtract" => {
+            "function $setSubtract<T>(set: Set<T>, other: ReadonlySet<T>): void {\n  for (const x of other) set.delete(x);\n}"
+        }
         "mapRemove" => {
             "function $mapRemove<K, V>(map: Map<K, V>, key: K): V | undefined {\n  const value = map.get(key);\n  map.delete(key);\n  return value;\n}"
         }
@@ -718,6 +733,9 @@ fn helper_text(name: &str) -> &'static str {
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
+        "rawCase" => {
+            "function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {\n  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;\n}"
+        }
         "sorted" => {
             "function $sorted<T>(items: readonly T[], before: (a: T, b: T) => boolean): readonly T[] {\n  return [...items].sort((a, b) => (before(a, b) ? -1 : before(b, a) ? 1 : 0));\n}"
         }
@@ -761,10 +779,10 @@ fn helper_text(name: &str) -> &'static str {
             "function $sortedNatural<T>(items: readonly T[]): readonly T[] {\n  return [...items].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));\n}"
         }
         "minOf" => {
-            "function $minOf<T>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item < out) out = item;\n  return out;\n}"
+            "function $minOf<T extends {}>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item < out) out = item;\n  return out;\n}"
         }
         "maxOf" => {
-            "function $maxOf<T>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item > out) out = item;\n  return out;\n}"
+            "function $maxOf<T extends {}>(items: readonly T[]): T | undefined {\n  let out: T | undefined;\n  for (const item of items) if (out === undefined || item > out) out = item;\n  return out;\n}"
         }
         "dropLast" => {
             "function $dropLast<T>(items: readonly T[], n: number): readonly T[] {\n  return items.slice(0, Math.max(0, items.length - Math.max(0, n)));\n}"
@@ -958,6 +976,7 @@ impl<'a> Emitter<'a> {
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
             Ty::Dict(k, v) => format!("Map<{}, {}>", self.ts_type(k), self.ts_type(v)),
+            Ty::Set(t) => format!("Set<{}>", self.ts_type(t)),
             other => self.ts_type(other),
         }
     }
@@ -982,7 +1001,16 @@ impl<'a> Emitter<'a> {
                 format!("ReadonlyMap<{}, {}>", self.ts_type(k), self.ts_type(v))
             }
             Ty::Set(t) => format!("ReadonlySet<{}>", self.ts_type(t)),
-            Ty::Tuple(items) => {
+            // `(key: K, value: V)`: TS's labelled tuple, `readonly [key: K, value: V]`.
+            Ty::Tuple(items, crate::types::Labels(Some(labels))) => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .zip(labels.iter())
+                    .map(|(t, label)| format!("{}: {}", js_name(label), self.ts_type(t)))
+                    .collect();
+                format!("readonly [{}]", parts.join(", "))
+            }
+            Ty::Tuple(items, _) => {
                 format!("readonly [{}]", items.iter().map(|t| self.ts_type(t)).collect::<Vec<_>>().join(", "))
             }
             // TS's `void | Promise<void>`: a callback that may finish later.
@@ -1460,6 +1488,9 @@ impl<'a> Emitter<'a> {
             WitnessArg::Codec(text) => text.clone(),
             WitnessArg::Param(name) => name.clone(),
             WitnessArg::Equal(ty) => self.eq_helper(ty),
+            // `Comparable`'s `<`: the type's `T$$lt` itself, or a comparison in its order.
+            WitnessArg::Lt(Ordering::Lt(func)) => js_name(func).to_string(),
+            WitnessArg::Lt(order) => format!("(a, b) => {}", self.ordered_lt(order, "a", "b")),
             // The opened `any P`'s own witness (its receiver, read once, in `opened_receiver`).
             WitnessArg::Opened => format!("{}.w", self.opened_receiver.clone().unwrap_or_default()),
         }
@@ -1473,7 +1504,7 @@ impl<'a> Emitter<'a> {
             .map(|(name, index, bound)| {
                 let t = generics.get(*index as usize).map_or("unknown".to_string(), |g| g.name.clone());
                 match bound {
-                    Bound::Equatable => format!("{name}: (a: {t}, b: {t}) => boolean"),
+                    Bound::Equatable | Bound::Comparable => format!("{name}: (a: {t}, b: {t}) => boolean"),
                     Bound::Codable => format!("{name}: Codec<{t}>"),
                     Bound::Protocol(p) => format!("{name}: {p}$Witness<{t}>"),
                 }
@@ -1588,7 +1619,7 @@ impl<'a> Emitter<'a> {
             .iter()
             .map(|v| {
                 if plain {
-                    return string_literal(&v.name);
+                    return case_literal(v);
                 }
                 let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
                 fields.extend(
@@ -1611,7 +1642,10 @@ impl<'a> Emitter<'a> {
     /// one with payloads.
     fn plain_case(&self, def: DefId, name: &str) -> String {
         if self.ck.defs[def].is_fieldless() {
-            string_literal(name)
+            match self.ck.defs[def].variants().iter().find(|v| v.name == name) {
+                Some(v) => case_literal(v),
+                None => string_literal(name),
+            }
         } else {
             format!("{{ {}: {} as const }}", prop_key(&self.enum_tag(def)), string_literal(name))
         }
@@ -2023,6 +2057,24 @@ impl<'a> Emitter<'a> {
                 let before = self.bufs.pop().expect("the condition");
                 let body = self.block_body(&w.body.stmts, Tail::Discard, self.signal.clone().as_deref());
                 let mut line = Frag::at(stmt.span, loop_label(w.label.as_ref()));
+                // `repeat { … } while c`: JS's `do … while`, its condition (with what it computes
+                // first, in a function of its own) after each turn, where `continue` goes.
+                if w.repeat {
+                    let cond = if before.is_empty() {
+                        cond
+                    } else {
+                        let awaits = before.iter().any(|l| l.text.contains("await"));
+                        let mut f = Frag::of(if awaits { "(await (async () => {\n" } else { "(() => {\n" });
+                        for l in before {
+                            f.f(l).s("\n");
+                        }
+                        f.s("return ").f(cond).s(if awaits { ";\n})())" } else { ";\n})()" });
+                        f
+                    };
+                    line.s("do ").f(body).s(" while (").f(cond).s(");");
+                    self.push_stmt(line);
+                    return;
+                }
                 if before.is_empty() && matches!(w.cond, Cond::Expr(_)) {
                     line.s("while (").f(cond).s(") ").f(body);
                 } else {
@@ -2129,6 +2181,13 @@ impl<'a> Emitter<'a> {
                 let mut line = Frag::at(stmt.span, "if (!(");
                 line.f(cond).s(")) ").f(body);
                 self.push_stmt(line);
+            }
+            // `fallthrough`: its next case's body is written after it (`match_stmt`).
+            StmtKind::Fallthrough => {}
+            // `func inner(…) { … }`: a JS function where it is (it captures, and calls itself).
+            StmtKind::Func(f) => {
+                let function = self.function(f, None);
+                self.push_stmt(function);
             }
             StmtKind::Throw(value) => {
                 let value = self.expr(value);
@@ -2931,7 +2990,24 @@ impl<'a> Emitter<'a> {
             match &arm.body {
                 ArmBody::Expr(e) => self.tail_expr(e, tail),
                 ArmBody::Block(b) => {
-                    self.stmts(&b.stmts, tail.clone(), signal.as_deref());
+                    // `fallthrough`: each next case's body after this one's, as Swift runs them.
+                    let mut stmts: Vec<Stmt> = Vec::new();
+                    let mut at = index;
+                    while let ArmBody::Block(body) = &m.arms[at].body {
+                        let falls =
+                            body.stmts.last().is_some_and(|s| matches!(s.kind, StmtKind::Fallthrough));
+                        let own = if falls { &body.stmts[..body.stmts.len() - 1] } else { &body.stmts[..] };
+                        stmts.extend(own.iter().cloned());
+                        if !falls || at + 1 >= m.arms.len() {
+                            break;
+                        }
+                        at += 1;
+                        if let ArmBody::Expr(e) = &m.arms[at].body {
+                            stmts.push(Stmt { kind: StmtKind::Expr(e.clone()), span: e.span });
+                            break;
+                        }
+                    }
+                    self.stmts(&stmts, tail.clone(), signal.as_deref());
                     if b.stmts.is_empty() {
                         self.bind_unit(tail);
                     }
@@ -2971,6 +3047,17 @@ impl<'a> Emitter<'a> {
             PatternKind::Literal(expr) => {
                 let value = self.expr(expr).text;
                 tests.push(format!("{subject} === {value}"));
+            }
+            // `2..<5`: within the bounds (`>= lo`, `< hi` or `<= hi`).
+            PatternKind::Range { lo, hi, closed } => {
+                if let Some(lo) = lo {
+                    let lo = self.operand(lo).text;
+                    tests.push(format!("{subject} >= {lo}"));
+                }
+                if let Some(hi) = hi {
+                    let hi = self.operand(hi).text;
+                    tests.push(format!("{subject} {} {hi}", if *closed { "<=" } else { "<" }));
+                }
             }
             PatternKind::None => tests.push(format!("{subject} == null")),
             PatternKind::Tuple(items) => {
@@ -3038,7 +3125,7 @@ impl<'a> Emitter<'a> {
                             return tests;
                         };
                         if d.is_fieldless() {
-                            tests.push(format!("{subject} === {}", string_literal(case)));
+                            tests.push(format!("{subject} === {}", case_literal(&variant)));
                         } else {
                             let tag = self.enum_tag(*def);
                             tests.push(format!(
@@ -3297,7 +3384,35 @@ impl<'a> Emitter<'a> {
                     self.helpers.insert("mapCopy");
                     out.wrap("$mapCopy(", ")")
                 }
+                Some(Ty::Set(_)) => {
+                    self.helpers.insert("setCopy");
+                    out.wrap("$setCopy(", ")")
+                }
                 _ => out.wrap("[...", "]"),
+            };
+        }
+        // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
+        if let Some(own) = self.ck.elements_of.get(&expr.id) {
+            out = match own {
+                Ty::Map(_) => out.wrap("Object.entries(", ")"),
+                Ty::Dict(..) | Ty::JsMap(..) => out.wrap("[...", ".entries()]"),
+                _ => out.wrap("[...", "]"),
+            };
+        }
+        // `d.filter { … }`: the elements' array made back into the receiver's kind.
+        if let Some(own) = self.ck.collected.get(&expr.id).cloned() {
+            out = match &own {
+                Ty::Map(_) => out.wrap("Object.fromEntries(", ")"),
+                Ty::Dict(key, _) => {
+                    let class = self.map_class(key);
+                    out.wrap(&format!("new {class}("), ")")
+                }
+                Ty::JsMap(..) => out.wrap("new Map(", ")"),
+                Ty::Set(elem) => {
+                    let class = self.set_class(elem);
+                    out.wrap(&format!("new {class}("), ")")
+                }
+                _ => out,
             };
         }
         // A `[String: V]` crossing between a JS object and a generic `[K: V]`'s `Map`: a copy in
@@ -3522,8 +3637,8 @@ impl<'a> Emitter<'a> {
             // A field's name; a nested key path its fields' names (`["author", "name"] as const`).
             ExprKind::KeyPath { path, chained, .. } => Frag::of(key_path_names(path, chained)),
             ExprKind::Paren(inner) => self.expr(inner).wrap("(", ")"),
-            ExprKind::Tuple(items) if items.is_empty() => Frag::of("undefined"),
-            ExprKind::Tuple(items) => {
+            ExprKind::Tuple(items, _) if items.is_empty() => Frag::of("undefined"),
+            ExprKind::Tuple(items, _) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 Frag::join(items, ", ").wrap("[", "] as const")
             }
@@ -3583,6 +3698,38 @@ impl<'a> Emitter<'a> {
                     _ => "typeof {} === \"number\"",
                 };
                 Frag::of(format!("({})", test.replace("{}", &value.text)))
+            }
+            // `[Int]()`, `[String: Int]()`: an empty one, typed (TS infers nothing from it).
+            ExprKind::Call(_) if self.ck.empty_inits.contains_key(&expr.id) => {
+                let ty = self.ck.empty_inits[&expr.id].clone();
+                match &ty {
+                    Ty::List(_) | Ty::Map(_) => {
+                        let ts = self.ts_mutable(&ty);
+                        let empty = if matches!(ty, Ty::Map(_)) { "{}" } else { "[]" };
+                        Frag::of(format!("({empty} as {ts})"))
+                    }
+                    Ty::Dict(key, value) | Ty::JsMap(key, value) => {
+                        let class = if matches!(ty, Ty::Dict(..)) { self.map_class(key) } else { "Map" };
+                        Frag::of(format!("new {class}<{}, {}>()", self.ts_type(key), self.ts_type(value)))
+                    }
+                    Ty::Set(elem) => {
+                        let class = self.set_class(elem);
+                        Frag::of(format!("new {class}<{}>()", self.ts_type(elem)))
+                    }
+                    _ => Frag::of("undefined"),
+                }
+            }
+            // `[1, 2]` where a `Set<T>` is expected: `new Set([1, 2])` (a `KeyedSet` for a key hashed
+            // by value).
+            ExprKind::List(items) if self.ck.set_literals.contains(&expr.id) => {
+                let elem = match self.ck.types.get(&expr.id) {
+                    Some(Ty::Set(elem)) => (**elem).clone(),
+                    _ => Ty::Unknown,
+                };
+                let class = self.set_class(&elem);
+                let ty = self.ts_type(&elem);
+                let values: Vec<Frag> = items.iter().map(|item| self.expr(item)).collect();
+                Frag::join(values, ", ").wrap(&format!("new {class}<{ty}>(["), "])")
             }
             ExprKind::List(items) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
@@ -3694,7 +3841,7 @@ impl<'a> Emitter<'a> {
                     inner = inside;
                 }
                 let items: Vec<Frag> = match &inner.kind {
-                    ExprKind::Tuple(items) => items.iter().map(|i| self.expr(i)).collect(),
+                    ExprKind::Tuple(items, _) => items.iter().map(|i| self.expr(i)).collect(),
                     _ => vec![self.expr(inner)],
                 };
                 Frag::join(items, ", ").wrap("(await Promise.all([", "]))")
@@ -3916,9 +4063,10 @@ impl<'a> Emitter<'a> {
     fn ordered_lt(&self, order: &Ordering, a: &str, b: &str) -> String {
         match order {
             Ordering::Lt(func) => format!("{}({a}, {b})", js_name(func)),
+            Ordering::Witness(name) => format!("{name}({a}, {b})"),
+            Ordering::Native => format!("({a} < {b})"),
             Ordering::Cases(def) => {
-                let names: Vec<String> =
-                    self.ck.defs[*def].variants().iter().map(|v| string_literal(&v.name)).collect();
+                let names: Vec<String> = self.ck.defs[*def].variants().iter().map(case_literal).collect();
                 let order = format!("[{}]", names.join(", "));
                 format!("({order}.indexOf({a}) < {order}.indexOf({b}))")
             }
@@ -4261,6 +4409,8 @@ impl<'a> Emitter<'a> {
                 let name = self.ck.defs[def].variants()[index].name.clone();
                 Frag::of(self.plain_case(def, &name))
             }
+            // `tab.rawValue`: a raw-value enum's case is its raw value.
+            Some(FieldRes::RawValue) => object,
             Some(FieldRes::TaskSignal) => Frag::of(self.signal.clone().unwrap_or_else(|| "undefined".into())),
             Some(FieldRes::Extension(func)) => {
                 let mut out = Frag::of(js_name(&func));
@@ -4407,7 +4557,9 @@ impl<'a> Emitter<'a> {
         let Some(Ty::Adt(def, _)) = self.ck.types.get(&m.scrutinee.id) else { return None };
         let d = &self.ck.defs[*def];
         let cases = d.variants().len();
+        // A raw-value enum's case is its raw value, not its name: no object keyed by names.
         if !d.is_fieldless()
+            || d.variants().iter().any(|v| v.raw.is_some())
             || matches!(d.origin, Origin::Ts { .. } | Origin::Record)
             || m.arms.len() != cases
         {
@@ -4531,6 +4683,10 @@ impl<'a> Emitter<'a> {
                     Ty::Foreign(ref path) if path.is_empty() => js_name(&p.name.name),
                     // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
                     Ty::Var(_) | Ty::Unknown | Ty::View(None) => js_name(&p.name.name),
+                    // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
+                    _ if self.owned_local(p.name.span).is_some() => {
+                        format!("{}: {}", js_name(&p.name.name), self.ts_mutable(&ty))
+                    }
                     _ => format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty)),
                 }
             })
@@ -4556,7 +4712,7 @@ impl<'a> Emitter<'a> {
         } else if c.tuple && std::mem::take(&mut self.enumerated) && c.params.len() == 2 {
             // `xs.enumerated().map { (i, x) in … }` is `xs.map((x, i) => …)`.
             vec![params[1].clone(), params[0].clone()]
-        } else if c.tuple {
+        } else if c.tuple || self.ck.splat_closures.contains(&c.span) {
             let names: Vec<String> = c.params.iter().map(|p| js_name(&p.name.name)).collect();
             let types: Vec<String> =
                 info.params
@@ -4614,6 +4770,19 @@ impl<'a> Emitter<'a> {
                     }
                     out
                 }
+            }
+            // `reduce(into:)`'s closure: its statements, then its first parameter given back.
+            _ if info.returns_first => {
+                self.bufs.push(Vec::new());
+                self.stmts(&c.body, Tail::Discard, None);
+                let lines = self.bufs.pop().expect("the closure");
+                let first = c.params.first().map_or("undefined".to_string(), |p| js_name(&p.name.name));
+                let mut out = Frag::of("{\n");
+                for line in lines {
+                    out.f(line).s("\n");
+                }
+                out.s(&format!("return {first};\n}}"));
+                out
             }
             _ => self.block_body(&c.body, tail, None),
         };
@@ -4762,10 +4931,14 @@ impl<'a> Emitter<'a> {
         if recv == Recv::Dict {
             self.helpers.insert("mapCopy");
         }
+        if recv == Recv::Set {
+            self.helpers.insert("setCopy");
+        }
         let copy = |place: Frag| -> Frag {
             match recv {
                 Recv::Map => place.wrap("{ ...", " }"),
                 Recv::Dict => place.wrap("$mapCopy(", ")"),
+                Recv::Set => place.wrap("$setCopy(", ")"),
                 _ => place.wrap("[...", "]"),
             }
         };
@@ -4849,7 +5022,22 @@ impl<'a> Emitter<'a> {
             (Recv::List, "append") => method("push", place, args),
             (Recv::List, "popLast") => method("pop", place, args),
             (Recv::List, "reverse") => method("reverse", place, args),
-            (Recv::Dict, "removeAll") => method("clear", place, args),
+            (Recv::Dict | Recv::Set, "removeAll") => method("clear", place, args),
+            (Recv::Set, "insert") => method("add", place, args).wrap("void ", ""),
+            (Recv::Set, "remove" | "formUnion" | "formIntersection" | "subtract") => {
+                let helper = match name {
+                    "remove" => "setRemove",
+                    "formUnion" => "setFormUnion",
+                    "formIntersection" => "setFormIntersection",
+                    _ => "setSubtract",
+                };
+                self.helpers.insert(helper);
+                let mut values = vec![place];
+                values.extend(args);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(Frag::join(values, ", ")).s(")");
+                out
+            }
             (Recv::Dict, "removeValue" | "updateValue") => {
                 let helper = if name == "removeValue" { "mapRemove" } else { "mapUpdate" };
                 self.helpers.insert(helper);
@@ -5621,6 +5809,14 @@ impl<'a> Emitter<'a> {
                 let value = call.args.first().map_or(Frag::of("\"\""), |a| self.expr(&a.value));
                 value.wrap(&format!("${helper}("), ")")
             }
+            // `Tab(rawValue: s)`: the case whose raw value it is (the value itself), or `undefined`.
+            CallRes::RawInit(def) => {
+                self.helpers.insert("rawCase");
+                let values: Vec<String> = self.ck.defs[def].variants().iter().map(case_literal).collect();
+                let mut out = Frag::of("$rawCase(");
+                out.f(self.expr(&call.args[0].value)).s(&format!(", [{}] as const)", values.join(", ")));
+                out
+            }
             // `String(x)`: the value as text, as its interpolation `"\(x)"` writes it.
             CallRes::Describe => {
                 let value = call.args[0].value.clone();
@@ -6070,6 +6266,28 @@ impl<'a> Emitter<'a> {
                 let f = args.next().map(|a| lambda(&a, 2)).unwrap_or_default();
                 call_on(object, "reduce", vec![f, initial])
             }
+            // `reduce(into:)`: JS's `reduce`, the closure giving back the result it changes.
+            (Recv::List, "reduceInto") => {
+                let initial_ty = call.args.first().map(|a| self.expr_ty(&a.value)).unwrap_or(Ty::Unknown);
+                let mut args = args.into_iter();
+                let mut initial = args.next().unwrap_or_default();
+                // A copy of a collection, as Swift's value is: the closure writes it in place.
+                initial = match initial_ty {
+                    Ty::List(_) => initial.wrap("[...", "]"),
+                    Ty::Map(_) => initial.wrap("{ ...", " }"),
+                    Ty::Dict(..) => {
+                        self.helpers.insert("mapCopy");
+                        initial.wrap("$mapCopy(", ")")
+                    }
+                    Ty::Set(elem) => {
+                        let class = self.set_class(&elem);
+                        initial.wrap(&format!("new {class}("), ")")
+                    }
+                    _ => initial,
+                };
+                let f = args.next().unwrap_or_default();
+                call_on(object, "reduce", vec![f, initial])
+            }
             (Recv::List, "contains") => call_on(object, "includes", args),
             (Recv::List, "sorted") if args.is_empty() => helper(self, "sortedNatural", vec![object]),
             (Recv::List, "sorted") => {
@@ -6435,7 +6653,7 @@ impl Emitter<'_> {
                 let inner = self.equal(a, b, inner, seen);
                 format!("{a} == null || {b} == null ? ({a} == null) === ({b} == null) : {inner}")
             }
-            Ty::Tuple(items) => {
+            Ty::Tuple(items, _) => {
                 let parts = items
                     .iter()
                     .enumerate()
@@ -6699,7 +6917,7 @@ fn same_path(a: &Expr, b: &Expr) -> bool {
     }
 }
 
-fn binds(pattern: &Pattern) -> bool {
+pub(crate) fn binds(pattern: &Pattern) -> bool {
     match &pattern.kind {
         PatternKind::Bind(_) => true,
         PatternKind::Case { args: Some(args), .. } | PatternKind::Tuple(args) | PatternKind::Or(args) => {
@@ -6732,9 +6950,9 @@ pub(crate) fn stmt_awaits(stmt: &Stmt) -> bool {
                 }
             }
         }
-        StmtKind::Break(_) | StmtKind::Continue(_) => {}
+        StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
         StmtKind::Throw(e) => visit(e),
-        StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) => {}
+        StmtKind::Return(None) | StmtKind::Defer(_) | StmtKind::Do(_) | StmtKind::Func(_) => {}
     }
     found
 }
@@ -6768,7 +6986,7 @@ fn expr_awaits(expr: &Expr) -> bool {
                 || i.then.stmts.iter().any(stmt_awaits)
         }
         ExprKind::Match(m) => expr_awaits(&m.scrutinee),
-        ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().any(expr_awaits),
+        ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().any(expr_awaits),
         ExprKind::Record(entries) => entries.iter().any(|e| expr_awaits(e.value())),
         _ => false,
     }
@@ -6846,7 +7064,8 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Return(Some(e)) | StmtKind::Expr(e) => self.collect(e, out),
             StmtKind::Return(None) => {}
-            StmtKind::Break(_) | StmtKind::Continue(_) => {}
+            StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => {}
+            StmtKind::Func(func) => func.body.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::Defer(b) => b.stmts.iter().for_each(|s| self.stmt_deps(s, out)),
             StmtKind::While(w) => {
                 w.cond.exprs().for_each(|e| self.collect(e, out));
@@ -6992,7 +7211,7 @@ impl<'a> Emitter<'a> {
             | ExprKind::Throwing(_, e)
             | ExprKind::Field(e, _)
             | ExprKind::OptField(e, _) => go(e),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().for_each(go),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => items.iter().for_each(go),
             ExprKind::Record(entries) => entries.iter().for_each(|e| go(e.value())),
             ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
                 go(k);
@@ -7208,7 +7427,9 @@ impl<'a> Emitter<'a> {
                 matches!(self.ck.fields.get(&expr.id), Some(FieldRes::EnumCase(..))) || go(object)
             }
             ExprKind::Binary(_, a, b) => go(a) & go(b),
-            ExprKind::Tuple(items) | ExprKind::List(items) => items.iter().fold(true, |all, e| go(e) & all),
+            ExprKind::Tuple(items, _) | ExprKind::List(items) => {
+                items.iter().fold(true, |all, e| go(e) & all)
+            }
             ExprKind::Record(entries) => entries.iter().fold(true, |all, e| go(e.value()) & all),
             ExprKind::Closure(c) => {
                 let mut only = !stmts_assign(&c.body);
@@ -8106,7 +8327,7 @@ impl<'a> Emitter<'a> {
     /// `id: (a, b)` is `[a, b]` and not a fresh array every render.
     fn dep_values(&mut self, id: &Expr) -> Vec<Frag> {
         match &id.kind {
-            ExprKind::Tuple(values) => values.iter().map(|v| self.expr(v)).collect(),
+            ExprKind::Tuple(values, _) => values.iter().map(|v| self.expr(v)).collect(),
             ExprKind::Paren(inner) => self.dep_values(inner),
             _ => vec![self.expr(id)],
         }
@@ -8889,4 +9110,13 @@ fn is_simple_operand(text: &str) -> bool {
         i += 1;
     }
     !text.is_empty() && quote.is_none()
+}
+
+/// A plain case's TS value: its raw value (a raw-value enum's, `"srch"`, `2`), else its name.
+fn case_literal(v: &VariantDef) -> String {
+    match &v.raw {
+        Some(RawValue::Str(s)) => string_literal(s),
+        Some(RawValue::Int(n)) => n.to_string(),
+        None => string_literal(&v.name),
+    }
 }

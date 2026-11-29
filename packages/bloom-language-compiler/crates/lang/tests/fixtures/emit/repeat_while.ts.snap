@@ -1,0 +1,41 @@
+
+export function digits(n: number): number {
+let count = 0;
+let rest = n;
+do {
+count = count + (1);
+rest = Math.trunc(rest / 10);
+} while (rest > 0);
+return count;
+}
+
+export function firstOver(xs: readonly number[], limit: number): number {
+let i = 0;
+outer: do {
+i = i + (1);
+if (i === 2) {
+continue outer;
+}
+} while (((i < xs.length) ? xs[i]! : (limit + 1)) <= limit);
+return i;
+}
+
+export function halves(n: number): number {
+let turns = 0;
+let x = n;
+do {
+turns = turns + (1);
+x = Math.trunc(x / 2);
+} while ((() => {
+let $t0: boolean;
+const $t1 = x;
+if (true && ($t1 > 1)) {
+$t0 = true;
+} else {
+$t0 = false;
+}
+return ($t0);
+})());
+return turns;
+}
+

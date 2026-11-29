@@ -1,0 +1,27 @@
+// Swift's raw-value enums: `enum Tab: String` (a case's raw value its name unless written) and
+// `enum Level: Int` (the one before plus one). In TS a case is its raw value, so the enum is TS's
+// string or number union; `Tab(rawValue:)` checks it.
+public enum Tab: String {
+  case home
+  case search = "srch"
+  case profile
+}
+
+public enum Level: Int {
+  case low = 1
+  case mid
+  case high = 10
+}
+
+public func pick(_ s: String, _ n: Int) -> String {
+  let tab = Tab(rawValue: s) ?? .home
+  let level = Level(rawValue: n) ?? .low
+  switch tab {
+  case .home:
+    return "h" + String(level.rawValue)
+  case .search:
+    return tab.rawValue
+  case .profile:
+    return level == .high ? "p!" : "p"
+  }
+}

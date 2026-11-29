@@ -1,0 +1,2 @@
+export declare function sum(): Promise<number>;
+export declare function sumTry(): Promise<number>;

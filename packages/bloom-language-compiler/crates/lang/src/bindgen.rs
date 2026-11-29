@@ -79,7 +79,7 @@ pub fn generate(npm: &str, version: &str, from: &Path, options: &Options) -> Res
                     Ty::Promise(inner) => ("async throws", inner.as_ref().clone()),
                     other => ("", other.clone()),
                 };
-                let ret = if matches!(&ret, Ty::Unit) || matches!(&ret, Ty::Tuple(t) if t.is_empty()) {
+                let ret = if matches!(&ret, Ty::Unit) || matches!(&ret, Ty::Tuple(t, _) if t.is_empty()) {
                     String::new()
                 } else {
                     format!(" -> {}", bloom_type(&ret, &defs, &mut used))
@@ -163,7 +163,7 @@ fn bloom_type(ty: &Ty, defs: &[crate::types::Def], used: &mut BTreeSet<usize>) -
         Ty::Option(t) => format!("{}?", bloom_type(t, defs, used)),
         Ty::Result(a, b) => format!("Result<{}, {}>", bloom_type(a, defs, used), bloom_type(b, defs, used)),
         Ty::Promise(t) => format!("Promise<{}>", bloom_type(t, defs, used)),
-        Ty::Tuple(items) if !items.is_empty() => {
+        Ty::Tuple(items, _) if !items.is_empty() => {
             let items: Vec<String> = items.iter().map(|t| bloom_type(t, defs, used)).collect();
             format!("({})", items.join(", "))
         }

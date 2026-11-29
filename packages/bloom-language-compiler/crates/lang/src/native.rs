@@ -331,7 +331,7 @@ fn event_of(t: &TypeExpr) -> Option<Result<Vec<(String, Type)>, String>> {
     };
     let TypeKind::Fn { params, ret, is_async, .. } = &t.kind else { return None };
     let void = matches!(&ret.kind, TypeKind::Named { name, args, .. } if args.is_empty() && name.name == "Void")
-        || matches!(&ret.kind, TypeKind::Tuple(items) if items.is_empty());
+        || matches!(&ret.kind, TypeKind::Tuple(items, _) if items.is_empty());
     if *is_async || !void {
         return Some(Err("an event is a closure that returns `Void`".into()));
     }
@@ -452,7 +452,7 @@ fn is_remover(t: &TypeExpr) -> bool {
     !*is_async
         && params.is_empty()
         && (matches!(&ret.kind, TypeKind::Named { name, args, .. } if args.is_empty() && name.name == "Void")
-            || matches!(&ret.kind, TypeKind::Tuple(items) if items.is_empty()))
+            || matches!(&ret.kind, TypeKind::Tuple(items, _) if items.is_empty()))
 }
 
 /// The module event `f` declares: an `on…` function of one event closure that returns

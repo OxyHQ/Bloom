@@ -1,0 +1,25 @@
+
+async function one(): Promise<number> {
+return 1;
+}
+
+async function two(): Promise<number> {
+return 2;
+}
+
+export async function sum(): Promise<number> {
+const a = one();
+a.catch(() => {});
+const b = one();
+b.catch(() => {});
+return (await a) + (await b);
+}
+
+export async function sumTry(): Promise<number> {
+const a = one();
+a.catch(() => {});
+const b = two();
+b.catch(() => {});
+return ((await a) * 2) + (await b);
+}
+

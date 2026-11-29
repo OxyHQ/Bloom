@@ -1,0 +1,2 @@
+export declare function empties(): readonly [readonly number[], Readonly<Record<string, number>>, ReadonlySet<string>, ReadonlyMap<number, string>, string | undefined];
+export declare function shared(base: ReadonlySet<number>): readonly [ReadonlySet<number>, ReadonlySet<number>];

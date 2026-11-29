@@ -1,0 +1,7 @@
+// `[T]()` takes no arguments (B0207), and a label a tuple lacks is no member of it.
+public func args() -> [Int] { [Int](3) }
+
+public func unknown() -> Int {
+  let t: (min: Int, max: Int) = (1, 2)
+  return t.mid
+}
