@@ -87,7 +87,8 @@ fn crate_module_src(name: &str, ts: &str) -> String {
 /// a fraction and a missing element all fail it, as they fail `Number.isInteger`).
 #[test]
 fn integer_parts_tested_by_is_integer_are_one_guard() {
-    let bloom = module(
+    // The first pass's text: `Int(exactly:)` and `Double.nan` check from #1131 on.
+    let bloom = crate_module_src(
         "clock2",
         "export function total(time: string): number | null {\n\
          \x20 const [hours, minutes] = time.split(':').map(Number);\n\
