@@ -1,0 +1,18 @@
+// A local `async` arrow called unawaited (`toggle(on);`, `() => toggle(on)`): the closure is
+// `async throws` (its await may reject), so the call is a task that awaits it with `try`,
+// and the rejection stays unhandled, as TS's was.
+
+import { save, unsave } from "./api"
+
+public struct SaveRow: View {
+  let id: String
+  let on: Bool
+
+  var body: some View {
+    VStack { Text(id) }
+    .task(id: (id, on)) {
+      let toggle = { next: Bool in if next { try await save(id) } else { try await unsave(id) } }
+      task { try await toggle(on) }
+    }
+  }
+}
