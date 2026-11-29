@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 
 export type Rows = ({ kind: 'lane'; id: string } | { kind: 'sources'; sources: string[] });
 

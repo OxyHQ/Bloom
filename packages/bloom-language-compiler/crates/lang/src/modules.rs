@@ -543,7 +543,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     // names them without importing `@oxy.so/bloom-language`, as it names `VStack`.
     for name in BLOOM_UI_NAMES {
         offered.entry((*name).to_string()).or_default().push(Offer::Runtime {
-            specifier: "@oxy.so/bloom-language",
+            // From the entry that exports it (`/core`), never the root (`entries::module_of`).
+            specifier: bloom_language_compiler::entries::module_of(name),
             module: crate::stdlib::MODULE.to_string(),
         });
     }

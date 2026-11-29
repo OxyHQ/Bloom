@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 
 export function shouldFeedOwnProfileScroll({ tab, isWeb, isPrivate = false }: { readonly tab: string; readonly isWeb: boolean; readonly isPrivate?: boolean }): boolean {
 return ((!isWeb) && (!isPrivate)) && (tab !== "media");

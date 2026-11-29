@@ -1,4 +1,4 @@
-import { VStack, inlineView } from "@oxy.so/bloom-language";
+import { VStack, inlineView } from "@oxy.so/bloom-language/core";
 import { Row } from "@/rows/row.bloom";
 import { Row as Again } from "@/rows";
 

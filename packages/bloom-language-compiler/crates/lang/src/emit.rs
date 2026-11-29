@@ -835,6 +835,15 @@ fn helper_text(name: &str) -> &'static str {
 
 impl<'a> Emitter<'a> {
     fn import_name(&mut self, module: &'static str, name: &str) {
+        // A language value from the entry that exports it (`toElement` from `/core`, `Command`
+        // from `/command`), never the root, which re-exports every one: a module carries the
+        // families it draws, on native too, where nothing is tree-shaken.
+        let module = if module == LANGUAGE {
+            let base = name.split(" as ").next().unwrap_or(name).trim();
+            bloom_language_compiler::entries::module_of(base)
+        } else {
+            module
+        };
         self.imports.entry(module).or_default().insert(name.to_string());
     }
 
@@ -910,6 +919,25 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // The language's root, written (`import { opacity } from "@oxy.so/bloom-language"`): each
+        // value from the entry that exports it, as the compiler's own imports are, so the file
+        // never loads the root's every family (`import_name`). Its types are erased: the root's.
+        if specifier == LANGUAGE
+            && let ImportKind::Named(specs) = &import.kind
+        {
+            for spec in specs {
+                let name = match &spec.alias {
+                    Some(alias) => format!("{} as {}", spec.name.name, alias.name),
+                    None => spec.name.name.clone(),
+                };
+                if spec.type_only {
+                    self.type_imports.entry(LANGUAGE.into()).or_default().insert(name);
+                } else {
+                    self.import_name(LANGUAGE, &name);
+                }
+            }
+            return Frag::default();
+        }
         let mut out = Frag::at(import.span, "import ");
         match &import.kind {
             ImportKind::Module(_) => {}

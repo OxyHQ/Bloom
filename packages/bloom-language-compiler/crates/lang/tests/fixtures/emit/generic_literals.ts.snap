@@ -1,4 +1,4 @@
-import { HStack, Text, inlineView } from "@oxy.so/bloom-language";
+import { HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
 import type { Child } from "@oxy.so/bloom-language";
 import { type Decision } from "@/corpus";
 function $eq0(a: "available" | "pending", b: "available" | "pending"): boolean {

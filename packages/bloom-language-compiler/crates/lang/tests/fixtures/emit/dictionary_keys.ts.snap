@@ -1,4 +1,4 @@
-import { KeyedMap as $KeyedMap, KeyedSet as $KeyedSet } from "@oxy.so/bloom-language";
+import { KeyedMap as $KeyedMap, KeyedSet as $KeyedSet } from "@oxy.so/bloom-language/core";
 function $mapCopy<K, V>(map: ReadonlyMap<K, V>): Map<K, V> {
   return new (map.constructor as new (m: ReadonlyMap<K, V>) => Map<K, V>)(map);
 }

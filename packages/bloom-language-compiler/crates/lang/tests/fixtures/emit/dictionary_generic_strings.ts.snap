@@ -1,4 +1,4 @@
-import { KeyedMap as $KeyedMap } from "@oxy.so/bloom-language";
+import { KeyedMap as $KeyedMap } from "@oxy.so/bloom-language/core";
 function $eq0(a: string, b: string): boolean {
   return a === b;
 }
