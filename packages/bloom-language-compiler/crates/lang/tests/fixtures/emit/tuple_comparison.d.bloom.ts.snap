@@ -1,0 +1,11 @@
+export type Level = "low" | "high";
+export interface Version {
+  readonly major: number;
+  readonly minor: number;
+}
+export declare function older(a: Version, b: Version): boolean;
+export declare function atLeast(a: readonly [number, string], b: readonly [number, string]): boolean;
+export declare function ranked(a: readonly [Level, number], b: readonly [Level, number]): boolean;
+export declare function sortedPairs(pairs: readonly (readonly [number, number])[]): readonly (readonly [number, number])[];
+export declare function largest<T>(items: readonly T[], $w_T_Equatable: (a: T, b: T) => boolean, $w_T_Comparable: (a: T, b: T) => boolean): T | undefined;
+export declare function largestPair(pairs: readonly (readonly [number, number])[]): (readonly [number, number]) | undefined;

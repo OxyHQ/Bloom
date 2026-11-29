@@ -1,0 +1,31 @@
+// Tuples compare lexicographically (Swift's `<` on tuples of up to six comparable elements).
+
+public enum Level: Comparable {
+  case low, high
+}
+
+public struct Version {
+  public var major: Int
+  public var minor: Int
+}
+
+public func older(_ a: Version, _ b: Version) -> Bool {
+  (a.major, a.minor) < (b.major, b.minor)
+}
+
+public func atLeast(_ a: (Int, String), _ b: (Int, String)) -> Bool { a >= b }
+
+public func ranked(_ a: (Level, Double), _ b: (Level, Double)) -> Bool { a > b }
+
+public func sortedPairs(_ pairs: [(Int, Int)]) -> [(Int, Int)] { pairs.sorted() }
+
+public func largest<T: Comparable>(_ items: [T]) -> T? {
+  var best: T? = none
+  for item in items {
+    if let b = best, !(item > b) { continue }
+    best = item
+  }
+  return best
+}
+
+public func largestPair(_ pairs: [(Int, Int)]) -> (Int, Int)? { largest(pairs) }

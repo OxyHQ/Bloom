@@ -156,3 +156,19 @@ let page: Paged<Int>.Page = Paged<Int>.Page(items: [1])
           (identifier)
           (array_literal
             (integer_literal)))))))
+
+====================
+nil, Swift's none
+====================
+
+let a: Int? = nil
+
+---
+
+(source_file
+  (property_declaration
+    (identifier)
+    (optional_type
+      (user_type
+        (type_identifier)))
+    (none_literal)))

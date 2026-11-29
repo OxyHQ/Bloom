@@ -299,6 +299,9 @@ pub enum Ordering {
     Native,
     /// A generic's `T: Comparable`: its witness parameter, `$w_T_Comparable(a, b)`.
     Witness(Rc<str>),
+    /// A tuple of comparable elements (Swift's, up to six): lexicographic, each element in its
+    /// own order (`$tupleLt(a, b, [lt0, lt1])`).
+    Tuple(Vec<Ordering>),
 }
 
 /// A `[String: V]` crossing between its two representations (`CheckResult::dict_bridges`): a JS
@@ -2136,6 +2139,20 @@ impl<'o> Checker<'o> {
         if let Ty::Param(_, name) = self.resolve(ty) {
             let bound = self.bounds_in_scope.iter().any(|(n, b)| n == &*name && *b == Bound::Comparable);
             return bound.then(|| Ordering::Witness(witness_param(&name, "Comparable").into()));
+        }
+        // `(a.major, a.minor) < (b.major, b.minor)`: each element comparable, as Swift's tuple `<`.
+        if let Ty::Tuple(items, _) = self.resolve(ty) {
+            if items.len() > 6 {
+                return None;
+            }
+            return items
+                .iter()
+                .map(|item| match self.resolve(item) {
+                    Ty::Int | Ty::Float | Ty::Str | Ty::Strings(_) | Ty::Date => Some(Ordering::Native),
+                    other => self.ordering(&other),
+                })
+                .collect::<Option<Vec<_>>>()
+                .map(Ordering::Tuple);
         }
         let Ty::Adt(def, _) = self.resolve(ty) else { return None };
         if let Some((func, _)) = self.extension_fn(ty, "lt", true) {
@@ -4387,6 +4404,7 @@ impl<'o> Checker<'o> {
                                     ),
                                 )
                                 .label("no value")
+                                .help("return a value of the function's type, or declare it `-> Void`")
                                 .spec("5-values-functions-and-closures"),
                             );
                         }
@@ -4969,6 +4987,11 @@ impl<'o> Checker<'o> {
     }
 
     fn assign(&mut self, a: &AssignStmt) {
+        // `_ = f()` (Swift's discard): the value is computed and dropped, nothing is assigned.
+        if is_discard(a) {
+            self.expr(&a.value, None);
+            return;
+        }
         if self.assign_setter(a) || self.assign_subscript(a) {
             return;
         }
@@ -5519,10 +5542,10 @@ impl<'o> Checker<'o> {
                     None
                 }
             },
-            Ty::Result(ok, err) => match name.name.as_str() {
-                "ok" => Some(vec![(**ok).clone()]),
-                "err" => Some(vec![(**err).clone()]),
-                _ => {
+            Ty::Result(ok, err) => match result_case(&name.name) {
+                Some("ok") => Some(vec![(**ok).clone()]),
+                Some(_) => Some(vec![(**err).clone()]),
+                None => {
                     self.unknown_case(name, &["ok", "err"], ty);
                     None
                 }
@@ -5652,7 +5675,8 @@ impl<'o> Checker<'o> {
             },
             PatternKind::Case { name, args, .. } => {
                 let ctor = match (&ty, name.name.as_str()) {
-                    (Ty::Option(_), "some" | "none") | (Ty::Result(..), "ok" | "err") => name.name.clone(),
+                    (Ty::Result(..), case) if let Some(case) = result_case(case) => case.to_string(),
+                    (Ty::Option(_), "some" | "none") => name.name.clone(),
                     _ => format!(".{}", name.name),
                 };
                 Pat::Ctor(ctor, args.iter().flatten().map(|p| self.to_pat(p)).collect())
@@ -7605,6 +7629,7 @@ impl<'o> Checker<'o> {
                     )
                     .label("its result is not there yet")
                     .fix(Span::new(expr.span.start, expr.span.start), "await ")
+                    .help("read it as `await name`")
                     .spec("8-effects-tasks-and-concurrency"),
                 );
             }
@@ -7737,6 +7762,15 @@ impl<'o> Checker<'o> {
             None => Ty::Unknown,
         };
         match &target {
+            // `.center` where a token set is expected (an object field's `anchor`, `dialogPlacement`):
+            // the token its Swift name names, as a modifier's own argument reads one.
+            Ty::Strings(set)
+                if set.token
+                    && let Some(token) = ui::swift_token(&set.name, &name.name) =>
+            {
+                self.out.swift_tokens.insert(expr.id, token.to_string());
+                Ty::Strings(set.clone())
+            }
             Ty::Adt(def, args) if matches!(self.out.defs[*def].kind, DefKind::Enum(_)) => {
                 let d = self.out.defs[*def].clone();
                 match d.variants().iter().position(|v| v.name == name.name) {
@@ -7891,6 +7925,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("may be `none`")
                         .fix(Span::new(field.span.start - 1, field.span.start), "?.")
+                        .help("write `?.` to read it when it is there, or unwrap it first (`if let x = …`)")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -7905,6 +7940,7 @@ impl<'o> Checker<'o> {
                         )
                         .label("never `none`")
                         .fix(Span::new(field.span.start - 2, field.span.start), ".")
+                        .help("write `.`: the value is always there")
                         .spec("45-enums-option-and-result"),
                     );
                     return Ty::Unknown;
@@ -9347,6 +9383,7 @@ impl<'o> Checker<'o> {
                     ),
                 )
                 .label("not a key")
+                .help("read an object by a `String` key, an array by an `Int` index")
                 .spec("12-standard-library-surface-draft"),
             ),
         }
@@ -9799,6 +9836,7 @@ impl<'o> Checker<'o> {
                             ),
                         )
                         .label("not a tuple of that many items")
+                        .help("take the tuple apart with as many names as it has items")
                         .spec("5-values-functions-and-closures"),
                     );
                     None
@@ -11139,6 +11177,87 @@ fn written_labels(labels: &[Ident]) -> Labels {
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
     }
+}
+
+/// A `Result`'s case by either name: `ok` / `err`, or Swift's `success` / `failure` (main's
+/// ruling: the same cases, the TS shape unchanged). A backend reads a `Result` pattern's or
+/// implicit member's name through it.
+pub fn result_case(name: &str) -> Option<&'static str> {
+    match name {
+        "ok" | "success" => Some("ok"),
+        "err" | "failure" => Some("err"),
+        _ => None,
+    }
+}
+
+/// `_ = value`: Swift's discard of a value (a call's result), never an assignment.
+pub(crate) fn is_discard(a: &AssignStmt) -> bool {
+    matches!(a.op, AssignOp::Set) && matches!(&a.target.kind, ExprKind::Name(n) if n == "_")
+}
+
+/// `ty` as Bloom writes a type, to be written into the source and parsed again: Swift's names
+/// (`Double`, `Void`), a record by its fields (`{ name: String, press: (() -> Void)? }`), a TS
+/// type Bloom cannot read as `Foreign<"…">`. `None` for what no source can write (an unsolved
+/// or unknown type).
+pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
+    let all =
+        |items: &[Ty]| -> Option<Vec<String>> { items.iter().map(|t| bloom_type_text(t, defs)).collect() };
+    Some(match ty {
+        Ty::Var(_) | Ty::Unknown | Ty::Never => return None,
+        Ty::Int => "Int".into(),
+        Ty::Float => "Double".into(),
+        Ty::Bool => "Bool".into(),
+        Ty::Str => "String".into(),
+        Ty::Unit => "Void".into(),
+        Ty::Tuple(items, _) if items.is_empty() => "Void".into(),
+        Ty::List(t) => format!("[{}]", bloom_type_text(t, defs)?),
+        Ty::Map(t) => format!("[String: {}]", bloom_type_text(t, defs)?),
+        Ty::Dict(k, v) => format!("[{}: {}]", bloom_type_text(k, defs)?, bloom_type_text(v, defs)?),
+        Ty::Set(t) => format!("Set<{}>", bloom_type_text(t, defs)?),
+        Ty::Option(t) => match &**t {
+            Ty::Fn(_) => format!("({})?", bloom_type_text(t, defs)?),
+            _ => format!("{}?", bloom_type_text(t, defs)?),
+        },
+        Ty::Result(a, b) => format!("Result<{}, {}>", bloom_type_text(a, defs)?, bloom_type_text(b, defs)?),
+        Ty::Tuple(items, Labels(Some(labels))) => {
+            let items = all(items)?;
+            let parts: Vec<String> = labels.iter().zip(items).map(|(l, t)| format!("{l}: {t}")).collect();
+            format!("({})", parts.join(", "))
+        }
+        Ty::Tuple(items, _) => format!("({})", all(items)?.join(", ")),
+        Ty::Fn(f) => {
+            let params: Vec<String> =
+                f.params.iter().map(|p| bloom_type_text(&p.ty, defs)).collect::<Option<_>>()?;
+            let effects = match (f.is_async, f.throws) {
+                (true, true) => " async throws",
+                (true, false) => " async",
+                (false, true) => " throws",
+                (false, false) => "",
+            };
+            format!("({}){effects} -> {}", params.join(", "), bloom_type_text(&f.ret, defs)?)
+        }
+        Ty::Adt(def, args) => {
+            let d = defs.get(*def)?;
+            if matches!(d.origin, Origin::Record) {
+                let DefKind::Struct(fields) = &d.kind else { return None };
+                let fields: Vec<String> = fields
+                    .iter()
+                    .map(|f| {
+                        let optional = if f.default == FieldDefault::Undefined { "?" } else { "" };
+                        Some(format!("{}{optional}: {}", f.name, bloom_type_text(&f.ty, defs)?))
+                    })
+                    .collect::<Option<_>>()?;
+                format!("{{ {} }}", fields.join(", "))
+            } else if args.is_empty() {
+                d.name.clone()
+            } else {
+                format!("{}<{}>", d.name, all(args)?.join(", "))
+            }
+        }
+        Ty::Foreign(text) if text.is_empty() => return None,
+        Ty::Foreign(text) => format!("Foreign<{}>", crate::emit::string_literal(text)),
+        other => Display { ty: other, defs }.to_string(),
+    })
 }
 
 #[cfg(test)]

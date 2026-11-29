@@ -11,6 +11,9 @@ TS-embedded language (`@oxy.so/bloom-language` chains in `.tsx`) is called
 **the embedded language** below; `.bloom` compiles *to* it, so everything the
 embedded language draws, `.bloom` draws the same way.
 
+A tour of the language in the order of Swift's book, every example compiled by a test, is
+[The Bloom Language](bloom-language-guide.mdx).
+
 Notation: `«x»` is a placeholder; "phase 0" marks what the prototype
 implements, "phase 1+" what is specified but not built yet.
 
@@ -77,9 +80,10 @@ pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, St
 - **Identifiers:** `[a-zA-Z_][a-zA-Z0-9_]*`. Types, views and enum names are `UpperCamel`;
   values, functions, fields and enum cases are `lowerCamel` (a warning otherwise, B0901).
 - **Keywords:** `as async await body case default defer else enum false fn for from if import in
-  let match none pub return screen layout struct task true type var view while`. Attribute words after `@`:
+  let match nil none pub return screen layout struct task true type var view while`. Attribute words after `@`:
   `state list record env`.
-- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none`;
+- **Literals:** `42`, `1_000`, `0xff` (Int); `1.5`, `2e3` (Float); `true`/`false`; `none` (or Swift's spelling, `nil`: the same value, and the formatter keeps
+  the one written);
   strings `"…"` with escapes `\n \t \" \\ \$ \u{1F600}` and interpolation `\(expr)` (2.0; 0.x `${expr}`);
   raw multi-line strings `"""…"""` (interpolation kept, indentation stripped to the closing
   delimiter).
@@ -136,7 +140,7 @@ block         = "{" { stmt ( NL | ";" ) } "}" ;
 stmt          = let_stmt | var_stmt | assign | "return" [ expr ] | "defer" block | while | for | expr ;
 let_stmt      = "let" pattern [ ":" type ] "=" expr ;
 var_stmt      = "var" IDENT [ ":" type ] "=" expr ;
-assign        = place ( "=" | "+=" | "-=" | "*=" ) expr ;
+assign        = place ( "=" | "+=" | "-=" | "*=" | "/=" | "%=" | "&=" | "|=" | "^=" | "<<=" | ">>=" ) expr ;
 place         = IDENT { "." IDENT } ;
 while         = "while" conds block ;             (* `while let x = next()` *)
 repeat        = "repeat" block "while" expr ;     (* Swift's: the body first, at least once *)
@@ -334,7 +338,8 @@ type (`c ? "x" : d ? 1 : none` is B0201). A chain of any length does (`a ? "\(x)
   (phase 1; phase 0 rejects it with B0210). `x == none` / `x != none` tests presence on any
   optional, a function's too. `T == T?` compares as optionals (`a == b` with `b: Int?`), as
   Swift does.
-- Integer division `/` on `Int` truncates toward zero; `%` follows the dividend's sign.
+- Integer division `/` on `Int` truncates toward zero, and so does `n /= k`; `%` (and `%=`)
+  follows the dividend's sign.
 - `Int` is a 64-bit signed integer, as Swift's is on every platform Bloom targets: the native
   backends (ADR 0003) compile it to Kotlin's `Long` and Swift's `Int`. The JS backend keeps it a
   JS `number` (zero-cost, and what TS reads), which is exact within ±(2^53 − 1)
@@ -464,7 +469,7 @@ a `switch` matches a value TS built. The tag field is `kind`, or the one `@jsTag
 the enum names (the codemod writes it from the TS union it migrates); a payload label equal to it
 is B0217. Natively the enum is a plain enum (a Kotlin sealed class, a Swift enum).
 
-`Option<T>` is written `T?`: `none`, `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
+`Option<T>` is written `T?`: `none` (Swift's `nil`), `x ?? fallback`, `x?.field`, `x?.method(…)`, `f?.(…)`,
 `if let v = x { … }`. A `?.` short-circuits the rest of its chain, as in JS: in
 `b?.label.uppercased()` the `.uppercased()` reads `b`'s label and the whole is `String?`. A
 link whose own type is optional is not read through (`b?.note.trimmed()` with `note: String?`
@@ -489,7 +494,11 @@ not on the respelled member. An optional call of a Unit function is Unit.
 `x!` (2.0, Swift's force unwrap, written against its operand) is the value of an optional;
 `none` there is a trap. A dev build checks it (`$unwrap(x)`, a `TypeError`); a release build
 emits TS's `x!`, so it costs nothing. `!` on a value that is never `none` is B0201.
-`Result<T, E>` has cases `ok(T)` and `err(E)`; `expr?` in a function returning
+`Result<T, E>` has cases `ok(T)` and `err(E)`, also named as Swift names them, `success(T)` and
+`failure(E)` (the same cases, the same TS shape; `check::result_case`). They are made with `ok(v)`
+and `err(e)`, `Result.success(v)` and `Result.failure(e)`, or, where a `Result` is expected,
+`.ok(v)` / `.success(v)` and `.err(e)` / `.failure(e)` (a `return`, a ternary's branch, an
+annotated `let`), and a `switch` matches either name; `expr?` in a function returning
 `Result<_, E>` returns the error early (in one returning `T?`, a `none` early). Inside
 `catching { … }` and in a closure TS calls (a TS parameter's function, sync or async, or one of no Bloom type),
 `expr?` on a `Result` throws its error instead: `catching` gives it as `.err`, and the promise
@@ -516,7 +525,11 @@ type's `==` (field by field for a struct). A type argument that does not conform
 type's `T$$self` (derived for a `Codable` struct, the standard library's for `String`, `Int`, …),
 or a generic type's `T.codec(…)` of its arguments' codecs (`Page$$codec(Post$$self)`,
 `Array$$codec(…)`), so `let page: Page<Post> = try await api.get("/feeds/home")` decodes with no
-codec written. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
+codec written. A `Codable` enum of plain cases is coded as its case's name (`"ready"`); one with
+payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
+labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
+with none), and an unknown case is a decoding error naming the cases. A generic `Codable` enum is
+not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
 interface (`<T: ProfileGridEntry>`). A shape is structural, as TS's `T extends ProfileGridEntry`
@@ -785,6 +798,9 @@ no place is B0403; a class's methods change it in place, so `mutating` there is 
 (`Version$$lt`). `a < b` calls it, and `>`, `<=` and `>=` are read through it as Swift derives them
 (`b < a`, `!(b < a)`, `!(a < b)`). `xs.sorted()`, `xs.min()` and `xs.max()` of its values use it. An
 enum of plain cases declared `Comparable` is ordered by its cases, as Swift synthesizes it. A
+tuple of up to six comparable elements is ordered lexicographically, each element in its own order
+(`(a.major, a.minor) < (b.major, b.minor)`, emitted `$tupleLt(a, b, [lt0, lt1])`), so it sorts and
+fills a `T: Comparable` too. A
 generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS's for numbers,
 strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
 `min()` and `max()` call it; a type that does not order is B0232.
@@ -818,7 +834,7 @@ and `a + b` of a `Vec2` calls it; so do `-` (`sub`), `*` (`mul`), `/` (`div`), `
 `static prefix func - (a: Vec2) -> Vec2` (`neg`, `-a`). Its operands take its parameters' types
 (`a * 2.0` of `static func * (a: Vec2, k: Double)`), and an operator a type lacks is B0201. `p += q`
 calls `static func += (a: inout Vec2, b: Vec2)` (`p = Vec2$$addAssign(p, q)`: the `inout` gives `p`
-back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=` and `*=` alike. A file that
+back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=`, `*=`, `/=` and `%=` alike. A file that
 names the type imports its operators' functions (and its `<`) with it. Not yet: an operator through
 a generic constraint (`T: AdditiveArithmetic`), and a custom operator's declaration (`infix
 operator`).
@@ -1066,6 +1082,8 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   matches the values within its bounds: `case 0..<50:`, `case 50...89:`, `case 90...:`, `case ..<0:`,
   also in `if case 0.0..<1.0 = x`. A range covers some values only, so a `switch` over a number
   needs its `default:`.
+- `_ = value` (Swift's discard) computes the value and drops it: `_ = try parse(text)` runs
+  the call for its effects and failures alone.
 - `repeat { … } while c` (Swift's) runs its body, then asks `c` for another turn (JS's
   `do … while`); `continue` goes to the condition, and a label names it as a `while`'s does.
 - `fallthrough` (Swift's), a case's last statement, runs the next case's body too, its pattern
@@ -1263,7 +1281,9 @@ own, and neither takes a view's modifiers (B0501).
 A `struct X: Screen` (or `Layout`) is the file's default export only in a route, a file under the
 app's router folder (`app/`), as Expo Router takes it; anywhere else it is its named export, so a
 route that renders it imports it by name (`import { WelcomeScreen }`).
-A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`):
+A data `struct` takes Swift's members too (`public let id: String`, `public var likes: Int`,
+or `public var likes = 0`, typed by its literal: an `Int`, `Double`, `Bool` or `String`; any other
+value needs its type written, B0101):
 they are its fields (one whose default is `none` is optional in the emitted TS, `readonly
 boosts?: number`, so a TS caller may leave it out; any other default stays required, since
 Bloom's own construction writes it); its methods, computed properties and `static` members, and an `enum`'s,
@@ -1394,6 +1414,18 @@ number or a string. SwiftUI's own names of a set's tokens are aliases in the tab
 condition may choose between two tokens (`.tint(isLiked ? .danger : .neutral)`). A name not in the
 set is B0502 with the closest name; an opacity not on the scale is B0502. The string tokens still compile. SwiftUI's modifier names (`.foregroundStyle`,
 `.background(_:)` as a style) are BloomUI's, phase B.
+
+**Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
+opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
+scroll's offset (Bloom's `useScrollOffset`: a list's, a scroll area's, the screen's): as the offset
+runs through `over` (a `ClosedRange<Double>`), each value goes linearly from the identity at the
+range's start to the one given at its end, clamped outside the range. With no enclosing scroll the
+view stays at the identity. `scale`, `x` and `y` are numbers (`Double`; `x`/`y` in points, as an
+offset's), `opacity` an opacity token, `anchor` the point it scales about. A scale or an opacity
+the chain also sets is multiplied, an offset added. It is drawn on the UI thread, never by a render
+per frame: a Reanimated worklet over the scroll's shared value on TS, a `graphicsLayer` over the
+list's state natively. It is not SwiftUI's `scrollTransition`, which is a view's phase as it enters
+and leaves the visible area.
 
 ### 7.2b View modifiers
 

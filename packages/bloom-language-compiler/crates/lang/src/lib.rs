@@ -233,6 +233,29 @@ pub fn clear_caches() {
 }
 
 /// Compiles one `.bloom` module to TypeScript.
+/// Each function declared without `-> T` whose result the checker inferred (a hook's: `func
+/// useIdentity() { … return { name, press } }`): the span of its name and the type as Bloom
+/// text, `{ name: String, press: (() -> Void)? }`, which a tool writes back as `-> T` (Swift
+/// requires it). A type no source can write (unsolved, unknown) is left out.
+pub fn inferred_returns(source: &str, filename: &str, options: &Options) -> Vec<(Span, String)> {
+    let front = check_source(source, filename, options, false);
+    let mut out = Vec::new();
+    for item in &front.file.items {
+        let ast::ItemKind::Fn(f) = &item.kind else { continue };
+        if f.ret.is_some() {
+            continue;
+        }
+        let Some(ty) = front.checked.fn_rets.get(&f.span) else { continue };
+        if matches!(ty, types::Ty::Unit) {
+            continue;
+        }
+        if let Some(text) = check::bloom_type_text(ty, &front.checked.defs) {
+            out.push((f.name.span, text));
+        }
+    }
+    out
+}
+
 pub fn compile(source: &str, filename: &str, options: &Options) -> Output {
     let Front { file, mut checked, mut errors, mut warnings, at, options: module_options } =
         check_source(source, filename, options, false);

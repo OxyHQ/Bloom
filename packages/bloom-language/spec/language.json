@@ -200,6 +200,7 @@
       "40": 0.4,
       "45": 0.45,
       "half": 0.5,
+      "55": 0.55,
       "60": 0.6,
       "70": 0.7,
       "75": 0.75,
@@ -1241,7 +1242,7 @@
     ["shadow"]
   ],
   "objects": {
-    "$comment": "The object parameters: the keys each takes, and the token set of every value (value: a number or a text, no token, as React Native takes it); orToken: one token of the set on its own is the object too. A typed object declares fields in place of keys: each key's type (string, number, boolean, action: a closure that takes nothing, value: anything, or a token set), `?` when it may be left out. A parameter `[name]` is a list of that object. A literal given to an object parameter is typed by it, each list element and ternary branch on its own, as Swift checks a literal against its context.",
+    "$comment": "The object parameters: the keys each takes, and the token set of every value (value: a number or a text, no token, as React Native takes it); orToken: one token of the set on its own is the object too. A typed object declares fields in place of keys: each key's type (string, number, boolean, action: a closure that takes nothing, value: anything, range: a ClosedRange<Double>, `{ lowerBound, upperBound }`, or a token set), `?` when it may be left out. A parameter `[name]` is a list of that object. A literal given to an object parameter is typed by it, each list element and ternary branch on its own, as Swift checks a literal against its context.",
     "dialogButton": {
       "$comment": "A dialog's button: Bloom's DialogAction.",
       "fields": {
@@ -1276,6 +1277,17 @@
       "tokens": "edgeDistance"
     },
     "offset": { "keys": ["x", "y"], "tokens": "padding" },
+    "scrollLinked": {
+      "$comment": "`.scrollLinked(over:scale:x:y:opacity:anchor:)`: the view's transform and opacity as the nearest enclosing scroll moves through `over` (a ClosedRange of its offset, `{ lowerBound, upperBound }`), each value the one at the range's end, from the identity at its start, linear and clamped; with no enclosing scroll, the identity. Drawn on the UI thread (a Reanimated worklet; Compose's graphicsLayer).",
+      "fields": {
+        "over": "range",
+        "scale": "number?",
+        "x": "number?",
+        "y": "number?",
+        "opacity": "opacity?",
+        "anchor": "anchor?"
+      }
+    },
     "placement": { "keys": ["sm", "md", "lg", "xl"], "tokens": "dialogPlacement" },
     "refreshTint": {
       "$comment": "A refresh control's tint by the platform that paints it: iOS's tintColor, Android's colors. One colour on its own paints both.",
@@ -1548,6 +1560,7 @@
     "ring": ["ring", "borderWidth?", "space?"],
     "position": ["edges"],
     "offset": ["offset"],
+    "scrollLinked": ["scrollLinked"],
     "zIndex": ["zIndex"],
     "hidden": ["value?"],
     "basis": ["length"],
@@ -2222,6 +2235,7 @@
     "sticky",
     "cursor",
     "offset",
+    "scrollLinked",
     "zIndex",
     "hidden",
     "basis",
@@ -2427,7 +2441,8 @@
         "delay",
         "anchor",
         "matchedGeometry",
-        "phases"
+        "phases",
+        "scrollLinked"
       ],
       "presentation": [
         "sheet",

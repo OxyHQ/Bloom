@@ -45,8 +45,8 @@ pub enum Kw {
 /// Every keyword, as written.
 pub const KEYWORDS: &[&str] = &[
     "as", "async", "await", "body", "case", "default", "defer", "else", "enum", "false", "fn", "for", "from",
-    "if", "import", "in", "layout", "let", "match", "none", "pub", "return", "screen", "struct", "task",
-    "true", "type", "var", "view", "while",
+    "if", "import", "in", "layout", "let", "match", "nil", "none", "pub", "return", "screen", "struct",
+    "task", "true", "type", "var", "view", "while",
 ];
 
 /// The 2.0 words that are keywords where they stand but names elsewhere (Swift's contextual
@@ -102,7 +102,8 @@ impl Kw {
             "layout" => Kw::Layout,
             "let" => Kw::Let,
             "match" => Kw::Match,
-            "none" => Kw::None,
+            // Swift's spelling of `none` (the formatter keeps what was written).
+            "none" | "nil" => Kw::None,
             "pub" => Kw::Pub,
             "return" => Kw::Return,
             "screen" => Kw::Screen,
@@ -197,6 +198,8 @@ pub enum P {
     PlusEq,
     MinusEq,
     StarEq,
+    SlashEq,
+    PercentEq,
     At,
     Dollar,
     Pipe,
@@ -257,6 +260,8 @@ impl P {
             P::PlusEq => "+=",
             P::MinusEq => "-=",
             P::StarEq => "*=",
+            P::SlashEq => "/=",
+            P::PercentEq => "%=",
             P::At => "@",
             P::Dollar => "$",
             P::Amp => "&",
@@ -307,6 +312,8 @@ impl P {
                 | P::PlusEq
                 | P::MinusEq
                 | P::StarEq
+                | P::SlashEq
+                | P::PercentEq
         )
     }
 
@@ -473,6 +480,7 @@ impl Lexer<'_> {
                                     format!("unexpected character `{ch}`"),
                                 )
                                 .label("not part of Bloom's syntax")
+                                .help("remove the character, or put it inside a string")
                                 .spec("2-lexical-structure"),
                             );
                         }
@@ -551,6 +559,8 @@ impl Lexer<'_> {
             (b'+', _) => (P::Plus, 1),
             (b'-', _) => (P::Minus, 1),
             (b'*', _) => (P::Star, 1),
+            (b'/', b'=') => (P::SlashEq, 2),
+            (b'%', b'=') => (P::PercentEq, 2),
             (b'/', _) => (P::Slash, 1),
             (b'%', _) => (P::Percent, 1),
             (b'!', _) => (P::Bang, 1),
@@ -920,7 +930,9 @@ mod tests {
     fn every_keyword_is_listed() {
         for word in super::KEYWORDS {
             let kw = Kw::from_word(word).expect("a keyword");
-            assert_eq!(kw.word(), *word);
+            // `nil` is Swift's spelling of `none`, the one keyword with two.
+            let word = if *word == "nil" { "none" } else { *word };
+            assert_eq!(kw.word(), word);
         }
     }
 

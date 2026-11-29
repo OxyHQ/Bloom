@@ -1,0 +1,16 @@
+// A struct's stored property takes its literal default's type (Swift's `var count = 0`).
+
+public struct Counter: Equatable {
+  public var count = 0
+  public var ratio = 0.5
+  public var title = "Hi \(1)"
+  public var on = false
+  public var offset = -3
+}
+
+public func make() -> Int {
+  var c = Counter()
+  c.count += 1
+  let d = Counter(count: 5, ratio: 1, title: "x", on: true, offset: 0)
+  return c.count + d.count + (c == d ? 1 : 0)
+}

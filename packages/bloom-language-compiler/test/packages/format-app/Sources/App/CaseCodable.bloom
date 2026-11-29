@@ -1,0 +1,28 @@
+// Codable for an enum with payloads, as Swift 5.5 synthesizes it: a case is an object of its name,
+// its payloads by their labels (`_0`, `_1` for unlabelled ones).
+
+public enum Figure: Codable, Equatable {
+  case disc(radius: Double)
+  case box(w: Double, h: Double)
+  case pair(Int, String)
+  case blank
+}
+
+/// Each figure encoded, each decoded back (equal to itself), and the error of a bad case.
+public func figuresRun() -> ([JSONValue], Bool, String) {
+  let figures: [Figure] = [.disc(radius: 1.5), .box(w: 2, h: 3), .pair(7, "x"), .blank]
+  let encoded = figures.map { Figure.encode($0) }
+  var same = true
+  for (index, value) in encoded.enumerated() {
+    let back = (try? Figure.decode(value, "figure")) ?? .blank
+    same = same && back == figures[index]
+  }
+  let wrong = jsonObject(["triangle": jsonObject([:])])
+  var failure = "decoded"
+  do {
+    _ = try Figure.decode(wrong, "figure")
+  } catch {
+    failure = error.localizedDescription
+  }
+  return (encoded, same, failure)
+}

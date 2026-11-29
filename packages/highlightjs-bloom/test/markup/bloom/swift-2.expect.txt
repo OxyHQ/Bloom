@@ -21,3 +21,5 @@
   <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-number">0</span><span class="hljs-operator">..&lt;</span>xs.count { <span class="hljs-keyword">if</span> xs[i] <span class="hljs-operator">==</span> x { <span class="hljs-keyword">return</span> i } }
   <span class="hljs-keyword">return</span> <span class="hljs-literal">none</span>
 }
+
+<span class="hljs-keyword">let</span> missing: <span class="hljs-type">Int</span><span class="hljs-operator">?</span> <span class="hljs-operator">=</span> <span class="hljs-literal">nil</span>
