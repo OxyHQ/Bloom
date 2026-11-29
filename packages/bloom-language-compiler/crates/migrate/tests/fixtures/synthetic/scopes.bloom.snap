@@ -11,7 +11,10 @@ private struct Options {
   var loud: Bool? = none
 }
 
-private typealias Tone = "calm" | "loud"
+private enum Tone: String {
+  case calm
+  case loud
+}
 
 private func isTone(_ value: String) -> Bool { value == "calm" || value == "loud" }
 
