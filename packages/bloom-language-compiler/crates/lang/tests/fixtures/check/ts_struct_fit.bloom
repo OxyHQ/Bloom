@@ -1,0 +1,8 @@
+// A TS value fits a Bloom struct only when every field it declares fits (B0201, naming the first).
+import { type Stranger } from "@/fans"
+
+public struct Member {
+  let id: String
+}
+
+public func memberOf(_ s: Stranger) -> Member { s }

@@ -438,6 +438,9 @@ pub struct CheckResult {
     /// A generic function's implicit type parameters, by its span: each `C.Item` of a `C:
     /// Container` (an associated type), after its declared ones.
     pub assoc_generics: HashMap<Span, Vec<String>>,
+    /// A TS value where a Bloom struct is expected (the interop rule): its type and the
+    /// struct's; the emitted value is the struct of its declared fields alone, a copy.
+    pub ts_structs: HashMap<ExprId, (Ty, Ty)>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
     /// TS writes in its place (the text may name what only the declaring file imports).
@@ -2614,6 +2617,49 @@ impl<'o> Checker<'o> {
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// Whether a value of the TS-declared `source` meets the Bloom struct `target` by its fields
+    /// (the interop rule): a TS type's object, where a struct of this program's is expected.
+    fn ts_struct(&self, source: DefId, target: DefId) -> bool {
+        let (s, t) = (&self.out.defs[source], &self.out.defs[target]);
+        matches!(s.origin, Origin::Ts { .. })
+            && matches!(t.origin, Origin::Local | Origin::Bloom { .. })
+            && matches!(t.kind, DefKind::Struct(_))
+            && t.class.is_none()
+    }
+
+    /// Whether the TS-typed `src` fits `dst` field by field (`ts_struct`), through optionals and
+    /// lists; else the first field of `dst` that does not.
+    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), String> {
+        match (self.resolve(src), self.resolve(dst)) {
+            (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
+                let have = self.out.defs[s].fields().to_vec();
+                for field in self.out.defs[d].fields().to_vec() {
+                    let want = substitute(&field.ty, &args);
+                    match have.iter().find(|f| f.name == field.name) {
+                        Some(given) => {
+                            let given = given.ty.clone();
+                            if self.ts_fits(&given, &want).is_err() {
+                                return Err(field.name.clone());
+                            }
+                        }
+                        None if matches!(self.resolve(&want), Ty::Option(_)) => {}
+                        None => return Err(field.name.clone()),
+                    }
+                }
+                Ok(())
+            }
+            (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_fits(&a, &b),
+            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.ts_fits(&a, &b),
+            (a, b) => {
+                if self.coerce(&a, &b) {
+                    Ok(())
+                } else {
+                    Err(String::new())
+                }
+            }
+        }
     }
 
     /// A `Foreign<"…">` alias named `name` whose text names what its file imports
@@ -6324,6 +6370,35 @@ impl<'o> Checker<'o> {
         }
         self.out.types.insert(expr.id, ty.clone());
         self.span_type((expr.span, ty.clone()));
+        // A TS value where a Bloom struct is expected (the interop rule, spec 10): it fits by its
+        // fields, structurally, as TS's own types do; the struct is made of its declared fields
+        // alone (`ts_structs`), a copy, so nothing else of the TS object reaches `==`, Codable,
+        // `description` or a write. Bloom to Bloom stays nominal.
+        if let Some(want @ Ty::Adt(target, _)) = expected.map(|e| self.resolve(e))
+            && let Ty::Adt(source, _) = self.resolve(&ty)
+            && source != target
+            && self.ts_struct(source, target)
+        {
+            match self.ts_fits(&ty, &want) {
+                Ok(()) => {
+                    self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
+                }
+                Err(field) => {
+                    let (shown, wanted) = (self.show(&ty), self.show(&want));
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            expr.span,
+                            format!("{shown} does not fit {wanted}: its `{field}` does not"),
+                        )
+                        .label(format!("a TS value, fit to {wanted} by its fields"))
+                        .help(format!("give it a `{field}` of {wanted}'s type, or make the field optional"))
+                        .spec("10-modules-and-interop"),
+                    );
+                }
+            }
+            return want;
+        }
         // A value passed as `any P`: packed with its conformance's witness.
         if let Some(Ty::Any(protocol)) = expected.map(|e| self.resolve(e))
             && let Ty::Adt(def, _) = self.resolve(&ty)

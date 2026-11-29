@@ -1,0 +1,18 @@
+// The interop rule: a TS value fits a Bloom struct by its fields, and the struct is made of its
+// declared fields alone, a copy (no TS field leaks into `==`, and no write
+// reaches the TS object).
+import { type Fan } from "./ts-struct-types"
+
+public struct Member: Equatable {
+  var id: String
+  var name: String? = none
+}
+
+/// Two fans as members (`==` of their declared fields), and one changed.
+public func tsStructsRun(_ a: Fan, _ b: Fan) -> (Bool, String) {
+  let x: Member = a
+  let y: Member = b
+  var z: Member = a
+  z.id = "changed"
+  return (x == y, z.id)
+}
