@@ -4515,7 +4515,7 @@ fn keyword_typo(word: &str) -> Option<&'static str> {
         "const" => "let",
         "switch" => "match",
         "elif" | "elsif" => "else if",
-        "null" | "nil" | "undefined" => "none",
+        "null" | "undefined" => "none",
         "export" => "pub",
         "interface" => "struct",
         "foreach" => "for",

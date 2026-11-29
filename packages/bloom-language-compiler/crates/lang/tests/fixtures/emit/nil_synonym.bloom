@@ -1,0 +1,20 @@
+// `nil` is Swift's spelling of `none`: the same value, and the formatter keeps what was written.
+
+public struct Profile {
+  public var nickname: String? = nil
+  public var bio: String? = none
+}
+
+public func shown(_ name: String?) -> String? {
+  if name == nil { return nil }
+  return name
+}
+
+public func describe(_ count: Int?) -> String {
+  switch count {
+  case nil:
+    return "unknown"
+  default:
+    return "\(count ?? 0)"
+  }
+}

@@ -1,0 +1,21 @@
+
+export interface Profile {
+  readonly nickname?: string | undefined;
+  readonly bio?: string | undefined;
+}
+
+export function shown(name: string | undefined): string | undefined {
+if (name == null) {
+return undefined;
+}
+return name;
+}
+
+export function describe(count: number | undefined): string {
+if (count == null) {
+return "unknown";
+} else {
+return `${count ?? 0}`;
+}
+}
+
