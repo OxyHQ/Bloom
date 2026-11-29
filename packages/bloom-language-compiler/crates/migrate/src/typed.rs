@@ -172,17 +172,12 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 Some((at, at + expected.len(), found.replace('_', expected)))
             }
             // `0..<n` with a `Float` bound (a TS `number` given to `Array.from({ length })`, which
-            // truncates it): `0..<n.truncated()`.
+            // truncates it): `0..<Int(n)` (Swift's `Int(_:)` truncates).
             ("B0201", _)
                 if d.message == "expected `Int`, found `Float`"
                     && (source[..start].ends_with("..<") || source[..start].ends_with("..<(")) =>
             {
-                let simple = text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
-                Some((
-                    start,
-                    end,
-                    if simple { format!("{text}.truncated()") } else { format!("({text}).truncated()") },
-                ))
+                Some((start, end, format!("Int({text})")))
             }
             // `a !== b` of a function's type parameter `T`: Swift's `<T: Equatable>`. (A caller's
             // `T` that is not `Equatable`, a TS object compared by identity, stays an error.)
@@ -213,24 +208,24 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 }
                 None
             }
-            // `xs.slice(0, n)` with a TS `number` bound: JS's `slice` truncates it, `n.truncated()`.
+            // `xs.slice(0, n)` with a TS `number` bound: JS's `slice` truncates it, `Int(n)`.
             ("B0201", _)
                 if d.message == "expected `Int`, found `Float`"
                     && text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
                     && (source[end..].starts_with(')') || source[end..].starts_with(','))
                     && enclosing_call(source, start).is_some_and(|callee| callee.ends_with(".slice")) =>
             {
-                Some((start, end, format!("{text}.truncated()")))
+                Some((start, end, format!("Int({text})")))
             }
             // `xs[i]` with a TS callback's `index: number` (a `Float` that is a whole number): the
-            // element at `i.truncated()`.
+            // element at `Int(i)`.
             ("B0201", _)
                 if d.message == "expected `Int`, found `Float`"
                     && (source[..start].ends_with('[') || source[..start].ends_with("?["))
                     && source[end..].starts_with(']')
                     && text.chars().all(|c| c.is_alphanumeric() || c == '_') =>
             {
-                Some((start, end, format!("{text}.truncated()")))
+                Some((start, end, format!("Int({text})")))
             }
             // `n = value` where `@state n = 7` took an `Int` from its literal but TS's state is a
             // `number`: the state is a `Float` (`@state n: Float = 7`).
@@ -277,7 +272,7 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 Some((start, end, format!("{value}.map {{ RawText($0) }}")))
             }
             // `Calendar.current.date(hour: h, …)` of a TS `number`: JS's date parts are truncated
-            // (ToIntegerOrInfinity), so the part is `h.truncated()`.
+            // (ToIntegerOrInfinity), so the part is `Int(h)`.
             ("B0201", _)
                 if d.message == "expected `Int`, found `Float`"
                     && ["year: ", "month: ", "day: ", "hour: ", "minute: ", "second: "]
@@ -288,12 +283,7 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                         source[from..start].contains(".date(")
                     }) =>
             {
-                let simple = text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
-                Some((
-                    start,
-                    end,
-                    if simple { format!("{text}.truncated()") } else { format!("({text}).truncated()") },
-                ))
+                Some((start, end, format!("Int({text})")))
             }
             ("B0201", _) if d.message == "expected `Int`, found `Float`" => {
                 let before = &source[..start];

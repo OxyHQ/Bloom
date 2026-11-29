@@ -80,3 +80,7 @@ section: Added
   - a view's `function` read above its place is translated there, as JS hoists it;
   - `migrate` refuses a public name another embedded-language module of the package also exports (`module:duplicate-name`: a 2.0 module is one namespace; a platform fork shares its names), and a migrated view's `jest.mock` factory reads the language when it draws, not as it runs.
   - JS's comparator sort of a copy (`[...xs].sort((a, b) => b.n - a.n)`) is Swift's `sorted { a, b in b.n < a.n }` (a Bloom list's `sort` is mutating, as Swift's is); `!!x` as a value is `Boolean(x)`, spelled (`x != none`) even for a TS component's prop or an optional `Bool`; a spread of an optional value has its fields only when it is there (`cached != none ? { ..cached, ..known } : { ..known }`).
+- Round 20 (lang-mention-20):
+  - a type-guard `filter` that tests the element's own presence (`Boolean(p)`, `!!p`, `p != null`) is `compactMap { $0 }`: a nullish test for any element, truthiness only for an object type (`""`, `0` and `false` are falsy);
+  - TS's rejections propagate as they did: an async closure handed to a local function that awaits it (a parameter typed `() => Promise<T>`) is `async throws`, and an `if` whose test awaits after its head (`c && !(await f())`) awaits with `try`; `void (async () => { … })()` is `task { … }`;
+  - an `Int` read from a TS `number` (a range or `slice` bound, a list index, a date part) is `Int(x)`.

@@ -37,8 +37,8 @@ private func atTime(_ day: Date, _ h: Float, _ m: Float) -> String {
     year: merged.components().year,
     month: merged.components().month,
     day: merged.components().day,
-    hour: h.truncated(),
-    minute: m.truncated(),
+    hour: Int(h),
+    minute: Int(m),
     second: 0,
   )
   merged.iso8601
