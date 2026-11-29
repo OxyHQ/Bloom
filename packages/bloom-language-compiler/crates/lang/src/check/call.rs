@@ -3457,6 +3457,14 @@ impl Checker<'_> {
     }
 
     fn view_call(&mut self, expr: &Expr, call: &Call, ty: &Ty) -> Ty {
+        // A view built by name as written (not a call the compiler made, which has no source).
+        if let ExprKind::Name(name) = &call.callee.kind
+            && self.source.get(call.callee.span.start as usize..call.callee.span.end as usize)
+                == Some(name.as_str())
+            && !self.lookup(name).is_some_and(|l| self.out.locals[l].span == call.callee.span)
+        {
+            self.out.built_views.insert(name.to_string());
+        }
         let Ty::Fn(generic) = ty else { return Ty::Unknown };
         // A `struct X: ViewModifier` is applied to a view, never drawn itself.
         if generic.ret == Ty::View(Some("viewModifier")) && self.modifier_arg != Some(expr.id) {
