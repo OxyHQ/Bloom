@@ -766,6 +766,12 @@ impl Checker<'_> {
             if !self.coerce(&ty, &bound) {
                 self.mismatch(arg.value.span, &ty, &bound);
             }
+            // A `Comparable` struct's bounds compare through its `<`.
+            if let Some(order) = self.ordering(&bound)
+                && order != super::Ordering::Native
+            {
+                self.out.orderings.insert(expr.id, order);
+            }
             self.out.calls.insert(expr.id, CallRes::Method { recv: Recv::Range, name: "contains" });
             return Ty::Bool;
         }
@@ -974,6 +980,11 @@ impl Checker<'_> {
             // A range's members are its `Int`s' array's, but its own `contains(x)` (two bounds).
             Ty::Range(bound, closed) => {
                 if member.name == "contains" && !labelled("where") {
+                    return None;
+                }
+                // `extension ClosedRange { func describe() … }`: the range's own member.
+                let range = Ty::Range(bound.clone(), closed);
+                if self.extension_fn(&range, &member.name, false).is_some() {
                     return None;
                 }
                 let ExprKind::Field(object, _) = &call.callee.kind else { return None };
