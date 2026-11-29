@@ -269,7 +269,8 @@ fn read_manifest(manifest: &Value, resources: &BTreeSet<String>) -> FromManifest
     for p in children(root, "uses-permission") {
         let a = attrs(p);
         let Some(name) = a.get("android:name") else { continue };
-        if name == "android.permission.INTERNET" {
+        // Bloom's manifest asks for the network itself; a removal of it (`tools:node`) is kept.
+        if name == "android.permission.INTERNET" && a.len() == 1 {
             continue;
         }
         if a.len() == 1 {
@@ -473,6 +474,14 @@ pub fn adopt(root: &Path) -> Result<bool, String> {
     if manifest_path.exists() {
         return Err(format!("{} exists already", manifest_path.display()));
     }
+    // The overrides are the app's own once written: an adoption never writes over them.
+    let native = root.join("Native/android");
+    if native.exists() {
+        return Err(format!(
+            "{} exists already: move it aside to adopt the app again (its files are the app's own overrides)",
+            native.display()
+        ));
+    }
     let package = read_json(&root.join("package.json"))?;
     let cli = installed(root, "@expo/cli")
         .ok_or("this is not an Expo app with its packages installed (no @expo/cli in node_modules)")?;
@@ -575,7 +584,6 @@ pub fn adopt(root: &Path) -> Result<bool, String> {
         return Err(format!("the generated Package.bloom does not parse: {}\n{text}", shown.join("; ")));
     }
 
-    let native = root.join("Native/android");
     write(&native.join("AndroidManifest.xml"), &from_manifest.overrides)?;
     if !resource_names.is_empty() {
         write(&native.join("res/values/overrides.xml"), &resources)?;
@@ -668,5 +676,37 @@ mod tests {
         assert!(o.contains("android:autoVerify=\"true\"") && !o.contains("data-generated"), "{o}");
         assert!(!o.contains("android.intent.action.MAIN"), "{o}");
         assert_eq!(out.dropped.len(), 2, "{:?}", out.dropped);
+    }
+
+    /// An Expo app that removes the network permission keeps it removed.
+    #[test]
+    fn a_removed_internet_permission_stays_removed() {
+        let manifest = json::parse(
+            r##"{"manifest": {"uses-permission": [{"$": {"android:name": "android.permission.INTERNET", "tools:node": "remove"}}]}}"##,
+        )
+        .unwrap();
+        let out = read_manifest(&manifest, &BTreeSet::new());
+        let o = &out.overrides;
+        assert!(
+            o.contains("<uses-permission android:name=\"android.permission.INTERNET\" tools:node=\"remove\""),
+            "{o}"
+        );
+        assert!(out.permissions.is_empty(), "{:?}", out.permissions);
+    }
+
+    /// A second adoption never writes over the overrides the app has edited.
+    #[test]
+    fn an_adoption_leaves_existing_overrides_alone() {
+        let root = std::env::temp_dir().join(format!("bloom-adopt-overrides-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Native/android")).unwrap();
+        std::fs::write(root.join("package.json"), "{}").unwrap();
+        std::fs::write(root.join("Native/android/AndroidManifest.xml"), "<manifest>edited</manifest>")
+            .unwrap();
+        let error = adopt(&root).unwrap_err();
+        assert!(error.contains("Native/android exists already"), "{error}");
+        let kept = std::fs::read_to_string(root.join("Native/android/AndroidManifest.xml")).unwrap();
+        assert_eq!(kept, "<manifest>edited</manifest>");
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

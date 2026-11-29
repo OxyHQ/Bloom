@@ -951,7 +951,7 @@ dependencies {{
     write(
         &kotlin_dir.join("MainApplication.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.app.Application\nimport android.os.Process\nimport com.facebook.react.PackageList\nimport com.facebook.react.ReactApplication\nimport com.facebook.react.ReactHost\nimport com.facebook.react.ReactInstanceEventListener\nimport com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative\nimport com.facebook.react.bridge.ReactContext\n{host_import}\nimport com.facebook.react.modules.network.ForwardingCookieHandler\nimport com.facebook.react.modules.network.OkHttpClientFactory\nimport com.facebook.react.modules.network.OkHttpClientProvider\nimport java.io.File\nimport java.net.URI\nimport okhttp3.Cache\nimport okhttp3.Request\n\nclass MainApplication : Application(), ReactApplication {{\n  override val reactHost: ReactHost by lazy {{\n    {host}(context = applicationContext, packageList = PackageList(this).packages).also {{ host ->\n      // The warm-up starts once the host's first instance is up: its native libraries are\n      // loaded and its bundle runs on the JS thread. Started in `onCreate`, it ran beside\n      // React Native's own start and delayed it.\n      host.addReactInstanceEventListener(\n        object : ReactInstanceEventListener {{\n          override fun onReactContextInitialized(context: ReactContext) {{\n            host.removeReactInstanceEventListener(this)\n            warmUp()\n          }}\n        }}\n      )\n    }}\n  }}\n\n  override fun onCreate() {{\n    super.onCreate()\n    // The app's HTTP clients (fetch's and the image pipeline's): React Native's, sharing\n    // one HTTP cache (OkHttp allows one `Cache` per directory, and React Native makes a\n    // client per module). They keep OkHttp's 5 requests per host: a screen of images\n    // loads its first and its 45th photo sooner at 5 than at 16.\n    val cache = Cache(File(cacheDir, \"http-cache\"), 10L * 1024 * 1024)\n    OkHttpClientProvider.setOkHttpClientFactory(\n      OkHttpClientFactory {{\n        OkHttpClientProvider.createClientBuilder(this, 0)\n          .cache(cache)\n          .build()\n      }}\n    )\n    loadReactNative(this)\n{app_created}  }}\n\n  // What the first requests would otherwise wait for, loaded on a thread of its own while\n  // the bundle runs: the WebView cookie store React Native's clients read cookies from\n  // (~100 ms to load, the first image requests all waiting on it), then OkHttp's call path\n  // (~50 ms for its classes), by a request to a closed local port.\n  private fun warmUp() {{\n    Thread {{\n      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)\n      runCatching {{ ForwardingCookieHandler().get(URI(\"http://127.0.0.1/\"), emptyMap()) }}\n      runCatching {{\n        OkHttpClientProvider.createClient(this)\n          .newCall(Request.Builder().url(\"http://127.0.0.1:9/\").build())\n          .execute()\n          .close()\n      }}\n    }}.start()\n  }}\n{app_configuration}}}\n",
+            "{header}package {id}\n\nimport android.app.Application\nimport android.os.Process\nimport com.facebook.react.PackageList\nimport com.facebook.react.ReactApplication\nimport com.facebook.react.ReactHost\nimport com.facebook.react.ReactInstanceEventListener\nimport com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative\nimport com.facebook.react.bridge.ReactContext\n{host_import}\nimport com.facebook.react.modules.network.ForwardingCookieHandler\nimport com.facebook.react.modules.network.OkHttpClientFactory\nimport com.facebook.react.modules.network.OkHttpClientProvider\nimport java.io.File\nimport java.net.URI\nimport okhttp3.Cache\nimport okhttp3.Request\n\nclass MainApplication : Application(), ReactApplication {{\n  override val reactHost: ReactHost by lazy {{\n    {host}(\n      context = applicationContext,\n      packageList = PackageList(this).packages,\n      // What a debug build asks Metro for: the entry the release bundle is built from.\n      jsMainModulePath = {main_module},\n    ).also {{ host ->\n      // The warm-up starts once the host's first instance is up: its native libraries are\n      // loaded and its bundle runs on the JS thread. Started in `onCreate`, it ran beside\n      // React Native's own start and delayed it.\n      host.addReactInstanceEventListener(\n        object : ReactInstanceEventListener {{\n          override fun onReactContextInitialized(context: ReactContext) {{\n            host.removeReactInstanceEventListener(this)\n            warmUp()\n          }}\n        }}\n      )\n    }}\n  }}\n\n  override fun onCreate() {{\n    super.onCreate()\n    // The app's HTTP clients (fetch's and the image pipeline's): React Native's, sharing\n    // one HTTP cache (OkHttp allows one `Cache` per directory, and React Native makes a\n    // client per module). They keep OkHttp's 5 requests per host: a screen of images\n    // loads its first and its 45th photo sooner at 5 than at 16.\n    val cache = Cache(File(cacheDir, \"http-cache\"), 10L * 1024 * 1024)\n    OkHttpClientProvider.setOkHttpClientFactory(\n      OkHttpClientFactory {{\n        OkHttpClientProvider.createClientBuilder(this, 0)\n          .cache(cache)\n          .build()\n      }}\n    )\n    loadReactNative(this)\n{app_created}  }}\n\n  // What the first requests would otherwise wait for, loaded on a thread of its own while\n  // the bundle runs: the WebView cookie store React Native's clients read cookies from\n  // (~100 ms to load, the first image requests all waiting on it), then OkHttp's call path\n  // (~50 ms for its classes), by a request to a closed local port.\n  private fun warmUp() {{\n    Thread {{\n      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)\n      runCatching {{ ForwardingCookieHandler().get(URI(\"http://127.0.0.1/\"), emptyMap()) }}\n      runCatching {{\n        OkHttpClientProvider.createClient(this)\n          .newCall(Request.Builder().url(\"http://127.0.0.1:9/\").build())\n          .execute()\n          .close()\n      }}\n    }}.start()\n  }}\n{app_configuration}}}\n",
             host_import = if expo {
                 "import android.content.res.Configuration\nimport expo.modules.ApplicationLifecycleDispatcher\nimport expo.modules.ExpoReactHostFactory"
             } else {
@@ -959,6 +959,7 @@ dependencies {{
             },
             // The stopgaps' lifecycle listeners and host handlers (Expo's), while they are linked.
             host = if expo { "ExpoReactHostFactory.getDefaultReactHost" } else { "getDefaultReactHost" },
+            main_module = quote(&layout.main_module()),
             app_created =
                 if expo { "    ApplicationLifecycleDispatcher.onApplicationCreate(this)\n" } else { "" },
             app_configuration = if expo {
@@ -1312,6 +1313,42 @@ mod tests {
     }
 
     const APP: &str = "public view App {\n  var body: View {\n    Text(\"hi\")\n  }\n}\n";
+
+    /// An adopted app's debug build asks Metro for its own entry (`expo-router/entry`), not
+    /// for React Native's default `index`, which an Expo Router app does not have.
+    #[test]
+    fn a_debug_build_asks_metro_for_the_adopted_entry() {
+        let package = package(
+            "adopted-entry",
+            "let package = Package(name: \"Shop\", platforms: [.android(26)], adopt: Expo(entry: \"expo-router/entry\"), targets: [])",
+            &[
+                ("node_modules/expo-router/package.json", "{}"),
+                ("node_modules/expo-router/entry.js", ""),
+                ("node_modules/react-native/package.json", "{}"),
+                ("node_modules/@react-native/gradle-plugin/package.json", "{}"),
+                ("node_modules/@react-native/gradle-plugin/gradlew", ""),
+                ("node_modules/@react-native/gradle-plugin/gradlew.bat", ""),
+                ("node_modules/@react-native/gradle-plugin/gradle/wrapper/gradle-wrapper.jar", ""),
+                ("node_modules/@react-native/gradle-plugin/gradle/wrapper/gradle-wrapper.properties", ""),
+            ],
+        );
+        let adopt = package.manifest.adopt.clone().unwrap();
+        let layout = hybrid::Layout::adopted(&package, &adopt).unwrap();
+        let overrides = hybrid::Overrides::default();
+        let inputs = GradleInputs {
+            layout: &layout,
+            libraries: &[],
+            release: false,
+            expo: None,
+            overrides: &overrides,
+            islands: false,
+        };
+        write_gradle(&package, &inputs).unwrap();
+        let kotlin = package.build_dir().join("android/app/src/main/java/so/bloom/shop/MainApplication.kt");
+        let app = std::fs::read_to_string(&kotlin).unwrap();
+        assert!(app.contains("jsMainModulePath = \"node_modules/expo-router/entry\""), "{app}");
+        let _ = std::fs::remove_dir_all(&package.root);
+    }
 
     /// A Bloom build's JS layer: React Native's Metro and Babel, the root on React Native's
     /// registry, and the Expo surface answered by Bloom's shims (no Expo runtime).
