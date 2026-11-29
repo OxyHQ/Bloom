@@ -41,7 +41,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),
     // The language's string helpers, from its `/text` (the strings and their break table, nothing
     // of the UI): one copy per app, which `runtime.ts` reads as `./text`.
-    ("text.ts", "// The language's string helpers (`@oxy.so/bloom-language/text`): one copy per app.\nexport * from '@oxy.so/bloom-language/text';\n"),
+    (
+        "text.ts",
+        "// The language's string helpers (`@oxy.so/bloom-language/text`): one copy per app.\nexport * from '@oxy.so/bloom-language/text';\n",
+    ),
 ];
 
 /// The standard library's own manifest: its module and its native modules (`.native`).
