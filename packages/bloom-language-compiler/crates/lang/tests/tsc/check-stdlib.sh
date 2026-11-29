@@ -14,10 +14,8 @@ out="$here/out-stdlib"
 rm -rf "$out" && mkdir -p "$out"
 # The runtime files (runtime.ts, routing.ts, router.ts, …) as written, the emitted files beside them.
 cp "$compiler"/stdlib/Bloom/*.ts "$out/"
-# The language's string helpers the standard library carries (`text.ts`, embedded: the source
-# tree's `text.ts` is a re-export for checks in place) and their break table.
+# The standard library's `text.ts` (embedded): a re-export of the language's `/text`.
 cp "$std/text.ts" "$out/text.ts"
-mkdir -p "$out/generated" && cp "$std"/generated/*.ts "$out/generated/"
 # The language's runtime, as far as the standard library names it.
 cat > "$out/bloom-language.d.ts" <<'TS'
 declare module '@oxy.so/bloom-language' {
@@ -35,9 +33,20 @@ declare module '@oxy.so/bloom-language' {
     $subscribe(fields: readonly string[], listener: () => void): () => void;
   }
 }
-// The values a module imports from the entry that exports them (`/core`), as the root's.
+// The values a module imports from the entry that exports them (`/core`, `/text`), as the root's.
 declare module '@oxy.so/bloom-language/core' {
   export * from '@oxy.so/bloom-language';
+}
+declare module '@oxy.so/bloom-language/text' {
+  export function characterCount(s: string): number;
+  export function characterSlice(s: string, start: number, end?: number): string;
+  export function characters(s: string): string[];
+  export function characterOffset(s: string, u: number): number;
+  export function utf16Offset(s: string, n: number): number;
+  export function characterBoundaries(s: string): readonly number[];
+  export function hashKey(value: unknown): string;
+  export class KeyedMap<K, V> extends Map<K, V> {}
+  export class KeyedSet<T> extends Set<T> {}
 }
 declare module '@oxy.so/bloom-language/video-view' {
   export function videoAttach(model: object, url?: string): void;
