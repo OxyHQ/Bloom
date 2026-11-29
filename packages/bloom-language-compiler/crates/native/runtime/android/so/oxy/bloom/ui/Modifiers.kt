@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -273,4 +274,65 @@ val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
 object Environment {
   val disabled: Boolean
     @androidx.compose.runtime.Composable get() = LocalDisabled.current
+}
+
+/** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */
+fun interface ScrollOffset {
+  fun px(): Float?
+}
+
+/** The nearest enclosing scroll's offset (a VirtualList's), for `.scrollLinked`. */
+val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
+
+/**
+ * A lazy list's offset from its top: exact while its first item is in view, and past any range a
+ * header's transition spans once it is not (its rows' heights above are not known).
+ */
+fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
+  if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+
+/** Where a view scales about (`.scrollLinked(anchor:)`, the spec's `anchor`): leading is left. */
+enum class Anchor(val origin: androidx.compose.ui.graphics.TransformOrigin) {
+  center(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)),
+  top(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)),
+  bottom(androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
+  leading(androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)),
+  trailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)),
+  topLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 0f)),
+  topTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0f)),
+  bottomLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
+  bottomTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+}
+
+/**
+ * `.scrollLinked(over: 0...170, scale: 0.45, y: 16)`: the view drawn scaled, moved and faded as
+ * its scroll goes through `over` (points), linearly from the identity at the range's start to these
+ * values at its end, clamped outside it; the identity outside a scroll. Read in the view's draw
+ * layer, so a scroll redraws it without composing or laying out anything (Reanimated's
+ * `interpolate(…, CLAMP)` over Bloom's `useScrollOffset` on React Native).
+ */
+fun Modifier.bloomScrollLinked(
+  over: ClosedRange<*>,
+  scale: Double? = null,
+  x: Double? = null,
+  y: Double? = null,
+  opacity: Double? = null,
+  anchor: Anchor = Anchor.center,
+): Modifier = composed {
+  val scroll = LocalScrollOffset.current
+  val from = (over.start as Number).toFloat()
+  val to = (over.endInclusive as Number).toFloat()
+  graphicsLayer {
+    val px = scroll.px()
+    val t = if (px == null || to <= from) 0f else ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+    if (scale != null) {
+      val s = 1f + (scale.toFloat() - 1f) * t
+      scaleX = s
+      scaleY = s
+    }
+    if (x != null) translationX = x.toFloat() * t * density
+    if (y != null) translationY = y.toFloat() * t * density
+    if (opacity != null) alpha = 1f + (opacity.toFloat() - 1f) * t
+    transformOrigin = anchor.origin
+  }
 }
