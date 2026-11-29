@@ -768,6 +768,7 @@ pub(crate) fn rewrite_importers(
             } else {
                 out
             };
+            let out = props_types(&out, dir, root, &drawn).unwrap_or(out);
             std::fs::write(&file, &out).map_err(|e| format!("{}: {e}", file.display()))?;
             let shown = file.strip_prefix(root).unwrap_or(&file).display().to_string();
             notes.push(format!("{shown}: imports the .bloom module(s)"));
@@ -789,6 +790,53 @@ pub(crate) fn rewrite_importers(
     }
     notes.extend(rewrite_barrel_importers(root, migrated, &stems)?);
     Ok(notes)
+}
+
+/// `React.ComponentProps<typeof X>` of a migrated view `X`: a view is a node factory, not a
+/// component, so its props are the module's `XProps` (its `.d.bloom.ts`), imported beside it.
+fn props_types(source: &str, dir: &Path, root: &Path, views: &[String]) -> Option<String> {
+    let mut out = source.to_string();
+    for name in views {
+        let props = format!("{name}Props");
+        let forms = [
+            format!("React.ComponentProps<typeof {name}>"),
+            format!("ComponentProps<typeof {name}>"),
+            format!("React.ComponentPropsWithoutRef<typeof {name}>"),
+            format!("ComponentPropsWithoutRef<typeof {name}>"),
+        ];
+        if !forms.iter().any(|f| out.contains(f.as_str())) {
+            continue;
+        }
+        // The import that names it: `import { …X… } from '<spec>.bloom'`.
+        let found = out
+            .match_indices("import {")
+            .map(|(at, _)| (at, out[at..at + out[at..].find('\n').unwrap_or(out.len() - at)].to_string()))
+            .find(|(_, l)| {
+                (l.contains(".bloom'") || l.contains(".bloom\""))
+                    && l.split(['{', '}', ',']).any(|n| n.trim() == name.as_str())
+            });
+        let Some((line_start, line)) = found else { continue };
+        let quote = if line.contains('\'') { '\'' } else { '"' };
+        let spec = line.rsplit(quote).nth(1)?.strip_suffix(".bloom")?;
+        let stem = if spec.starts_with('.') {
+            normalize(&dir.join(spec))
+        } else {
+            normalize(&root.join(spec.strip_prefix("@/")?))
+        };
+        let dts = std::fs::read_to_string(stem.with_extension("d.bloom.ts")).unwrap_or_default();
+        if !dts.contains(&format!("export interface {props} ")) {
+            continue;
+        }
+        for form in &forms {
+            out = out.replace(form.as_str(), &props);
+        }
+        if !line.contains(&props) {
+            let close = line_start + line.find('}')?;
+            let before = out[..close].trim_end().len();
+            out.insert_str(before, &format!(", type {props}"));
+        }
+    }
+    (out != source).then_some(out)
 }
 
 /// The importers of a barrel (`Attachments/index.ts`) that re-exports a migrated module's views
@@ -1421,6 +1469,34 @@ mod tests {
             "{out}"
         );
         assert!(out.contains("import { toElement }"), "{out}");
+    }
+
+    #[test]
+    fn a_views_component_props_are_its_props_type() {
+        let root = std::env::temp_dir().join(format!("bloomc-props-type-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("editor")).unwrap();
+        std::fs::write(
+            root.join("editor/ArticleEditor.d.bloom.ts"),
+            "export interface ArticleEditorProps {\n  readonly title: string;\n}\n\
+             export declare const ArticleEditor: (props: ArticleEditorProps) => ComposedView;\n",
+        )
+        .unwrap();
+        let caller = root.join("editor/ArticleEditor.test.tsx");
+        std::fs::write(
+            &caller,
+            "import React from 'react';\nimport { ArticleEditor } from './ArticleEditor';\n\n\
+             function draw(props: Partial<React.ComponentProps<typeof ArticleEditor>>) {\n  \
+             return <ArticleEditor title=\"a\" {...props} />;\n}\n",
+        )
+        .unwrap();
+        rewrite_importers(&root, &[(PathBuf::from("editor/ArticleEditor.bloom"), None)]).unwrap();
+        let out = std::fs::read_to_string(&caller).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(out.contains("Partial<ArticleEditorProps>"), "{out}");
+        assert!(
+            out.contains("import { ArticleEditor, type ArticleEditorProps } from './ArticleEditor.bloom'"),
+            "{out}"
+        );
     }
 
     #[test]
