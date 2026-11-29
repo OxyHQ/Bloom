@@ -310,7 +310,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 12] = [
+    let passes: [Pass; 13] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -333,6 +333,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| inferred_returns(text, &target, options),
         // A styling hook's result no line reads any more (its style is a modifier now).
         &|text| unused_style_hooks(text),
+        // i18next's `i18n.language`: the locale the view is drawn in (main's ruling).
+        &|text| locale_environment(text),
     ];
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
@@ -456,6 +458,52 @@ fn inferred_returns(source: &str, filename: &str, options: &bloom_lang::Options)
         out.replace_range(head..body, &format!(" -> {ty} "));
     }
     (out != source).then_some(out)
+}
+
+/// `let { i18n } = useTranslation()` read only as `i18n.language`, in a view: Swift's
+/// `@Environment(\.locale) private var locale` and `locale.identifier` (main's ruling: Bloom's
+/// locale is the app's chosen language, the BloomProvider's, as i18next's is).
+fn locale_environment(text: &str) -> Option<String> {
+    let line = text.lines().find(|l| l.trim() == "let { i18n } = useTranslation()")?;
+    let indent = &line[..line.len() - line.trim_start().len()];
+    // A view's member (one level in), and every read `i18n.language`.
+    if indent.len() != 2
+        || text.matches("i18n").count() - text.matches("i18next").count()
+            != text.matches("i18n.language").count() + 1
+    {
+        return None;
+    }
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    if text.match_indices("locale").any(|(at, _)| {
+        !text[..at].ends_with(|c: char| word(c) || c == '.' || c == '\\')
+            && !text[at + "locale".len()..].starts_with(|c: char| word(c) || c == ':')
+    }) {
+        return None;
+    }
+    let mut out = text.replacen(line, &format!("{indent}@Environment(\\.locale) private var locale"), 1);
+    out = out.replace("i18n.language", "locale.identifier");
+    if !out.contains("useTranslation(") {
+        out = out
+            .lines()
+            .filter_map(|l| {
+                if !(l.starts_with("import ") && l.contains("\"react-i18next\"")) {
+                    return Some(l.to_string());
+                }
+                let open = l.find('{')?;
+                let close = l.find('}')?;
+                let names: Vec<&str> = l[open + 1..close]
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty() && *n != "useTranslation")
+                    .collect();
+                (!names.is_empty())
+                    .then(|| format!("{}{{ {} }}{}", &l[..open], names.join(", "), &l[close + 1..]))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+    }
+    Some(out)
 }
 
 /// `let surfaceFill = useSurfaceFill()`, `let { colors } = useTheme()`: a styling hook's result
@@ -700,5 +748,20 @@ mod style_hook_tests {
         assert!(!out.contains("useSurfaceFill"), "{out}");
         assert!(out.contains("let { colors } = useTheme()"), "{out}");
         assert!(out.contains("import { useTheme } from"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod locale_tests {
+    use super::locale_environment;
+
+    #[test]
+    fn i18n_language_is_the_views_locale() {
+        let text = "import { useTranslation } from \"react-i18next\"\n\npublic struct Card: View {\n  let { i18n } = useTranslation()\n\n  \
+                    var body: some View {\n    Text(date.formatted(locale: i18n.language))\n  }\n}\n";
+        let out = locale_environment(text).expect("rewritten");
+        assert!(out.contains("  @Environment(\\.locale) private var locale\n"), "{out}");
+        assert!(out.contains("locale: locale.identifier"), "{out}");
+        assert!(!out.contains("react-i18next"), "{out}");
     }
 }
