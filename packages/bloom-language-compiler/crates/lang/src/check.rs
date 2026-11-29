@@ -2295,21 +2295,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Fn(f) => {
                     let ty = self.fn_signature(f);
                     let ty = self.js_options(item, ty, true);
-                    if let Ty::Fn(fn_ty) = &ty
-                        && !fn_ty.bounds.is_empty()
-                    {
-                        let params = fn_ty
-                            .bounds
-                            .iter()
-                            .filter_map(|(param, protocol)| match param {
-                                Ty::Param(index, name) => {
-                                    Some((witness_param(name, protocol), *index, Bound::of(protocol)))
-                                }
-                                _ => None,
-                            })
-                            .collect();
-                        self.out.witness_params.insert(f.span, params);
-                    }
+                    self.record_witness_params(f, &ty);
                     Some(self.declare_unique(&f.name, ty, LocalKind::ModuleFn))
                 }
                 ItemKind::View(v) => {
@@ -2984,6 +2970,26 @@ impl<'o> Checker<'o> {
         Ty::Fn(Rc::new(FnTy { options: true, ..(**fn_ty).clone() }))
     }
 
+    /// The witness parameters a generic function's constraints take (`$w_T_Equatable` of a
+    /// `<T: Equatable>`): declared by its emitted signature, passed by each call.
+    fn record_witness_params(&mut self, f: &FnDecl, ty: &Ty) {
+        if let Ty::Fn(fn_ty) = ty
+            && !fn_ty.bounds.is_empty()
+        {
+            let params = fn_ty
+                .bounds
+                .iter()
+                .filter_map(|(param, protocol)| match param {
+                    Ty::Param(index, name) => {
+                        Some((witness_param(name, protocol), *index, Bound::of(protocol)))
+                    }
+                    _ => None,
+                })
+                .collect();
+            self.out.witness_params.insert(f.span, params);
+        }
+    }
+
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
     /// `buttonStyle`), or the environment key named `k` in scope (an app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
@@ -3635,6 +3641,9 @@ impl<'o> Checker<'o> {
                 }
                 Member::Fn(f) => {
                     let ty = self.fn_signature(f);
+                    // A generic member's constraints take witnesses, as a module function's do
+                    // (`func pick<T: Equatable>(…)` reads `$w_T_Equatable`, its caller passes it).
+                    self.record_witness_params(f, &ty);
                     let local = self.declare(&f.name, ty, LocalKind::Handler);
                     self.fn_body(f, true);
                     vec![local]
