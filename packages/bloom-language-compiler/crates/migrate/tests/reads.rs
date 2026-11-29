@@ -100,3 +100,21 @@ fn integer_parts_tested_by_is_integer_are_one_guard() {
     assert!(bloom.contains("part.trimmed().isEmpty ? 0.0 :"), "{bloom}");
     assert!(!bloom.contains("Number"), "{bloom}");
 }
+
+/// `X(props)` above `const X = view(({ kind, ...visual }: P) => …)`, `P extends B`: the rest is
+/// B's fields as one record, though the view is declared after the call.
+#[test]
+fn a_rest_view_called_before_its_declaration_takes_its_base() {
+    let bloom = module(
+        "badge",
+        "import { view } from '@oxy.so/bloom-language';\n\
+         interface Visual { size?: string; tone?: string }\n\
+         export interface BadgeProps extends Visual { kind?: string }\n\
+         export function Badge(props: BadgeProps) {\n\
+         \x20 if (!props.kind) return null;\n\
+         \x20 return Marker(props);\n}\n\
+         const Marker = view(function Marker({ kind, ...visual }: BadgeProps) {\n\
+         \x20 return Text(kind ?? visual.size ?? '');\n});\n",
+    );
+    assert!(bloom.contains("visual: { size: props.size, tone: props.tone }"), "{bloom}");
+}
