@@ -245,7 +245,7 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFlo
 fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
-  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val tick = rememberLongPressTick()
   if (onLongPress == null) {
     onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
       anchor()
@@ -257,8 +257,8 @@ fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null)
       indication = null,
       onLongClick = {
         anchor()
-        // React Native's Pressable gives a long press Android's own haptic.
-        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+        // React Native's Pressable gives a long press Android's own haptic (the material's).
+        tick()
         onLongPress()
       },
     ) {
@@ -271,12 +271,12 @@ fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null)
 /** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
 fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
-  val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+  val tick = rememberLongPressTick()
   val run by androidx.compose.runtime.rememberUpdatedState(action)
   onPlaced { placed[0] = it }.pointerInput(Unit) {
     detectTapGestures(onLongPress = {
       placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
-      haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+      tick()
       run()
     })
   }

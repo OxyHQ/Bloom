@@ -17,7 +17,7 @@
 //! (`range`, `sleep(for:)`, `ContinuousClock`, `print`) are the Kotlin runtime in
 //! `runtime/android/` (`so.oxy.bloom.ui`), drawn with Compose Foundation, not Material.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
@@ -141,6 +141,9 @@ struct Emitter<'a> {
     scopes: Vec<&'static str>,
     /// Emitting an actor's members: its methods run isolated.
     actor: bool,
+    /// Locals declared with no value (`let label: String`): their first write has no name entry in
+    /// the checker's tables, and a top-level function of the same name must not take it.
+    deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
     /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
@@ -344,6 +347,7 @@ impl<'a> Emitter<'a> {
             fresh: 0,
             scopes: Vec::new(),
             actor: false,
+            deferred: HashSet::new(),
             return_label: None,
             modifier_content: None,
             owner_generics: Vec::new(),
@@ -2278,6 +2282,14 @@ impl<'a> Emitter<'a> {
                 let value = self.mutable_value(&v.value);
                 format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
             }
+            // `let label: String` / `var n: Int` with no value (core19b's deferred initialization):
+            // a typed `var` with no initializer, Kotlin's definite assignment. Not `val`: Swift
+            // lets a `let` be set once in a `do` and once in its `catch`, which Kotlin's `val`
+            // refuses; the checker already holds a `let` to one write per path.
+            StmtKind::Deferred(d) => {
+                self.deferred.insert(d.name.name.clone());
+                format!("{p}var {}: {}\n", kw(&d.name.name), self.ty(&d.ty))
+            }
             StmtKind::Var(v) => {
                 let ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&v.value);
@@ -3343,6 +3355,25 @@ impl<'a> Emitter<'a> {
         format!(".{kname}({})", args.join(", "))
     }
 
+    /// A slice of `b` (core19a's `slices`): a partial range drops or takes, any other range is the
+    /// runtime's `bloomSlice`. `dot` is `.`, or `?.` through an optional receiver.
+    fn slice(&mut self, b: &str, dot: &str, index: &Expr) -> String {
+        match &index.kind {
+            ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
+                format!("{b}{dot}drop(({}).toInt())", self.expr(lo))
+            }
+            ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
+                let hi = self.expr(hi);
+                if *closed {
+                    format!("{b}{dot}take(({hi}).toInt() + 1)")
+                } else {
+                    format!("{b}{dot}take(({hi}).toInt())")
+                }
+            }
+            _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+        }
+    }
+
     /// An opacity token's fraction as a Kotlin Double, through a ternary's branches.
     fn opacity_value(&mut self, e: &Expr) -> Option<String> {
         let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
@@ -3631,19 +3662,28 @@ impl<'a> Emitter<'a> {
             // `VirtualListRow(item, index)`, its fields bound to the closure's names.
             ("VirtualList", Some(c)) if c.params.len() <= 2 => {
                 let names: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+                // Over `.enumerated()` the row is `{ i, person in }`, Swift's (offset, element); over
+                // the list itself (#1122's `indexed_rows`) it is `{ person, i in }`, FlashList's
+                // `{ item, index }`: the item first.
+                let mut enumerated = false;
                 if names.len() == 2
                     && let Some(first) = args.first_mut()
                     && let Some(base) = first.strip_suffix(".enumerated()")
                 {
                     *first = base.to_string();
+                    enumerated = true;
                 }
                 let inner = pad(indent + 1);
                 let mut bind = String::new();
                 match names.as_slice() {
                     [item] => bind.push_str(&format!("{inner}val {item} = row__.item\n")),
-                    [index, item] => {
+                    [index, item] if enumerated => {
                         bind.push_str(&format!("{inner}val {index} = row__.index\n"));
                         bind.push_str(&format!("{inner}val {item} = row__.item\n"));
+                    }
+                    [item, index] => {
+                        bind.push_str(&format!("{inner}val {item} = row__.item\n"));
+                        bind.push_str(&format!("{inner}val {index} = row__.index\n"));
                     }
                     _ => {}
                 }
@@ -4035,6 +4075,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Name(n)
                 if self.decls.funcs.contains_key(n)
                     && !self.is_local(e)
+                    && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_))) =>
             {
                 format!("::{}", kw(n))
@@ -4205,22 +4246,16 @@ impl<'a> Emitter<'a> {
             // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` (core19a's `slices`): a new list.
             ExprKind::Index(base, index) if self.file.checked.slices.contains(&e.id) => {
                 let b = self.expr(base);
-                match &index.kind {
-                    ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
-                        format!("{b}.drop(({}).toInt())", self.expr(lo))
-                    }
-                    ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
-                        let hi = self.expr(hi);
-                        if *closed {
-                            format!("{b}.take(({hi}).toInt() + 1)")
-                        } else {
-                            format!("{b}.take(({hi}).toInt())")
-                        }
-                    }
-                    _ => format!("{b}.bloomSlice({})", self.expr(index)),
-                }
+                self.slice(&b, ".", index)
             }
             ExprKind::Index(base, index) => format!("{}[{}]", self.expr(base), self.expr(index)),
+            // `maybe?[1..<3]` (#1110's slices through an optional), `maybe?[i]`: `none` when the
+            // receiver is.
+            ExprKind::OptIndex(base, index) if self.file.checked.slices.contains(&e.id) => {
+                let b = self.expr(base);
+                self.slice(&b, "?.", index)
+            }
+            ExprKind::OptIndex(base, index) => format!("{}?.get({})", self.expr(base), self.expr(index)),
             ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
                 self.inout_call(e, call)
             }
