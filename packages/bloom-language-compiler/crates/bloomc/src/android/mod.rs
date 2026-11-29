@@ -1232,6 +1232,10 @@ fn publish_release(
         println!("bloom: every artifact carries the certificate {expected}");
     }
     std::fs::create_dir_all(dist).map_err(|e| e.to_string())?;
+    for (from, to) in &artifacts {
+        std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+    }
+    // The dropped ABIs' APKs leave once the new release is complete.
     let kept: Vec<&PathBuf> = artifacts.iter().map(|(_, to)| to).collect();
     let prefix = format!("{name}-");
     for entry in std::fs::read_dir(dist).map_err(|e| e.to_string())?.flatten() {
@@ -1240,9 +1244,6 @@ fn publish_release(
         if file.starts_with(&prefix) && file.ends_with(".apk") && !kept.contains(&&path) {
             std::fs::remove_file(&path).map_err(|e| format!("{}: {e}", path.display()))?;
         }
-    }
-    for (from, to) in &artifacts {
-        std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
     }
     let mut copied = artifacts.into_iter().map(|(_, to)| to);
     let aab = copied.next().expect("the bundle is first");
