@@ -21,7 +21,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Profile: the controls, the meta line and the link chips.
          "mapPin", "flower", "arrowRightS", "lineChart", "hand", "notification3",
          "notification3Fill", "sendPlaneFill", "link", "arrowRightUp", "upload2",
-         "externalLink", "sparkling"]
+         "externalLink", "sparkling",
+         # Profile: the pinned post's context line, and a community's badge.
+         "pushpin", "group"]
 
 def component(name):
     name = ALIASES.get(name, name)
