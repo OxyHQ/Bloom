@@ -2475,6 +2475,24 @@ impl Tr<'_> {
                     return lines.join("\n");
                 }
             }
+            // `if (c && !(await tsCall())) …` outside a `try`: the await is not the test's head,
+            // so it runs only when `c` holds. TS's rejection propagates out of the block, so the
+            // block's awaits from here are `try await` (the closure is `async throws`); nothing
+            // catches what the TS did not catch.
+            if !self.propagate
+                && !self.in_do
+                && let Statement::IfStatement(s) = statement
+                && awaited_test(&s.test).is_none()
+                && let Some(awaited) = inner_await(&s.test)
+                && !self.awaits_bloom(awaited)
+            {
+                let in_do = std::mem::replace(&mut self.in_do, true);
+                let rest = self.block_stmts(&statements[i..], end, tail);
+                self.in_do = in_do;
+                let reviews = self.take_reviews();
+                lines.push(format!("{note}{reviews}{rest}"));
+                return lines.join("\n");
+            }
             // `if (c) continue;` in a loop's body: the rest of the body runs when `!c`.
             if loop_block
                 && let Statement::IfStatement(s) = statement
@@ -3049,6 +3067,16 @@ impl Tr<'_> {
                 format!("if {test} {{\n{then}\n}}")
             }
             Expression::UnaryExpression(u) if u.operator == UnaryOperator::Void => match &u.argument {
+                // `void (async () => { … })()`: Swift's `task { … }`, the body in place.
+                Expression::CallExpression(c)
+                    if c.arguments.is_empty()
+                        && let Expression::ArrowFunctionExpression(a) = c.callee.without_parentheses()
+                        && a.r#async
+                        && a.params.items.is_empty()
+                        && a.params.rest.is_none() =>
+                {
+                    format!("task {{\n{}\n}}", self.closure_body(a))
+                }
                 Expression::CallExpression(_) => format!("task {{ await {} }}", self.expr(&u.argument)),
                 other => self.refuse("operator:void", "`void` of something other than a call", other.span()),
             },
@@ -4192,6 +4220,18 @@ fn writes_state(tr: &Tr, statement: &Statement) -> bool {
 }
 
 /// The awaited call an `if` tests: `await f()`, `!(await f())`, parenthesised.
+/// The awaited value of the first `await` in a condition's `&&`/`||`/`!`/comparison operands
+/// (not inside a closure).
+fn inner_await<'b, 'a>(test: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
+    match test.without_parentheses() {
+        Expression::AwaitExpression(a) => Some(&a.argument),
+        Expression::UnaryExpression(u) => inner_await(&u.argument),
+        Expression::LogicalExpression(l) => inner_await(&l.left).or_else(|| inner_await(&l.right)),
+        Expression::BinaryExpression(b) => inner_await(&b.left).or_else(|| inner_await(&b.right)),
+        _ => None,
+    }
+}
+
 fn awaited_test<'b, 'a>(test: &'b Expression<'a>) -> Option<&'b Expression<'a>> {
     match test.without_parentheses() {
         Expression::AwaitExpression(a) => Some(&a.argument),
