@@ -1,0 +1,15 @@
+// A stored property written without a type whose default is an expression (Swift's): the type its
+// default has, inferred before anything reads the field.
+func base() -> Int { 40 }
+
+public struct Draft {
+  public var title = "untitled".uppercased()
+  public var size = base() + 2
+  public var tags = ["a", "b"].map { $0.uppercased() }
+  public var ratio = 3 / 2.0
+}
+
+public func describe() -> String {
+  let d = Draft()
+  return "\(d.title) \(d.size + 1) \(d.tags.count) \(d.ratio)"
+}

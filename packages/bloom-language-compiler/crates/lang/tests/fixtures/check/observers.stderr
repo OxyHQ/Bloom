@@ -6,12 +6,3 @@ error[B0106]: a `let` has no observers
   |
 help: make it a `var`
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
-
-error[B0101]: stored property `made` needs a type
- --> check/observers.bloom:6:14
-  |
-6 |   public var made = [1] {
-  |              ^^^^ its value is not a literal or an initializer (`[T]()`, `T(…)`)
-  |
-help: write `var made: T = …`
-  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

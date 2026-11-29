@@ -1,0 +1,7 @@
+export interface Draft {
+  readonly title: string;
+  readonly size: number;
+  readonly tags: readonly string[];
+  readonly ratio: number;
+}
+export declare function describe(): string;

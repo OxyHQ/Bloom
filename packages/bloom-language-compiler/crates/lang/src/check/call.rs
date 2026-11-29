@@ -4694,7 +4694,7 @@ fn ordinal(n: usize) -> String {
 }
 
 /// Whether `ty` still has an unsolved type variable.
-fn contains_var(ty: &Ty) -> bool {
+pub(super) fn contains_var(ty: &Ty) -> bool {
     let mut found = false;
     map_ty(ty, &mut |t| {
         if matches!(t, Ty::Var(_)) {
