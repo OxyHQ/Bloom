@@ -658,9 +658,9 @@ mod tests {
             );
             assert!(metro.contains(&format!("'{name}'")), "{name} reaches the web bundle:\n{metro}");
             assert!(
-                bloom_lang::stdlib::SOURCES
-                    .iter()
-                    .any(|(f, text)| *f == "runtime.ts" && text.contains(&format!("require('{name}')")))
+                bloom_lang::stdlib::SOURCES.iter().any(
+                    |(f, text)| *f == "native-storage.ts" && text.contains(&format!("require('{name}')"))
+                )
             );
         }
         // Edge to edge: the screen (its background) is outermost, under the status bar; the
