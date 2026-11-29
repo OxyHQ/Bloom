@@ -1,0 +1,7 @@
+import { note, type SettingsProps } from "@/settings-props";
+
+export function handler(): NonNullable<SettingsProps['onUpdated']> {
+const handle: NonNullable<SettingsProps['onUpdated']> = (account: Parameters<(NonNullable<SettingsProps["onUpdated"]>)>[0], change: Parameters<(NonNullable<SettingsProps["onUpdated"]>)>[1]) => note(account.id, change.cleared);
+return handle;
+}
+

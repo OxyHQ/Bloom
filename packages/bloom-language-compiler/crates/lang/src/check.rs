@@ -3078,6 +3078,32 @@ impl<'o> Checker<'o> {
 
     /// A TS type's text that names a Bloom type in scope (`Session`, `string`), as the
     /// type; else the TS type itself.
+    /// A TS indexed access of a type in scope, `T['k']` (also `T["k"]`, and either inside
+    /// `NonNullable<…>`): the field's type, present under `NonNullable`. `None` for any other text.
+    fn indexed_ts(&self, text: &str) -> Option<Ty> {
+        let text = text.trim();
+        let (inner, present) = match text.strip_prefix("NonNullable<").and_then(|t| t.strip_suffix('>')) {
+            Some(inner) => (inner.trim(), true),
+            None => (text, false),
+        };
+        let (name, rest) = inner.split_once('[')?;
+        let key = rest.strip_suffix(']')?.trim().trim_matches(|c| c == '\'' || c == '"');
+        let def = match self.type_names.get(name.trim()) {
+            Some(TypeName::Def(def)) => *def,
+            // A TS interface imported as a type: its Bloom reading, a struct of its fields.
+            Some(TypeName::Ty(ty)) => match self.resolve(ty) {
+                Ty::Adt(def, _) => def,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let field = self.out.defs[def].fields().iter().find(|f| f.name == key)?.ty.clone();
+        Some(match (present, self.resolve(&field)) {
+            (true, Ty::Option(inner)) => *inner,
+            (_, ty) => ty,
+        })
+    }
+
     fn named_ts(&self, text: &str) -> Ty {
         match text {
             "number" => Ty::Float,
@@ -10352,6 +10378,16 @@ impl<'o> Checker<'o> {
             // A closure where an optional function is expected (`filter: ((T) -> Bool)?`).
             Some(Ty::Option(inner)) => match self.resolve(&inner) {
                 Ty::Fn(f) => Some(f),
+                _ => None,
+            },
+            // `Foreign<"NonNullable<SettingsProps['onUpdated']>">`: a TS type's member, read
+            // through the interface it names, so the closure's parameters are typed.
+            Some(Ty::Foreign(text)) => match self.indexed_ts(&text).map(|t| self.resolve(&t)) {
+                Some(Ty::Fn(f)) => Some(f),
+                Some(Ty::Option(inner)) => match self.resolve(&inner) {
+                    Ty::Fn(f) => Some(f),
+                    _ => None,
+                },
                 _ => None,
             },
             _ => None,
