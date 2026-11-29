@@ -460,7 +460,7 @@ fn slug(name: &str) -> String {
 }
 
 fn app_id(package: &Package) -> String {
-    package.manifest.app.id.clone().unwrap_or_else(|| application_id(package))
+    application_id(package)
 }
 
 fn display_name(package: &Package) -> String {
