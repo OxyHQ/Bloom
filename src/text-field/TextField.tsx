@@ -53,6 +53,7 @@ import {
   TEXT_FIELD_RING_WIDTH,
   TEXT_FIELD_STACK_GAP,
   TEXT_FIELD_TEXT,
+  textFieldText,
   TEXT_FIELD_TRAILING_GAP,
   TEXT_FIELD_WEB_TRANSITION,
   resolveIconColor,
@@ -215,7 +216,7 @@ export function TextField({
     Math.max(
       0,
       (TEXT_FIELD_GEOMETRY[size].height -
-        TEXT_FIELD_TEXT.lineHeight -
+        textFieldText(size).lineHeight -
         (bare ? 2 * TEXT_FIELD_RING_WIDTH : 0)) /
         2,
     ),
@@ -606,6 +607,7 @@ export function TextFieldInput({
 
   const geometry = TEXT_FIELD_GEOMETRY[ctx.size];
   const multiline = rest.multiline === true;
+  const valueText = multiline ? TEXT_FIELD_TEXT : textFieldText(ctx.size);
 
   const flattened: TextStyle = StyleSheet.flatten([
     a.relative,
@@ -613,8 +615,8 @@ export function TextFieldInput({
     a.flex_1,
     {
       fontFamily: SANS_FONT_FAMILY,
-      fontSize: TEXT_FIELD_TEXT.fontSize,
-      fontWeight: TEXT_FIELD_TEXT.fontWeight,
+      fontSize: valueText.fontSize,
+      fontWeight: valueText.fontWeight,
       color: fieldDisabled ? ctx.palette.textDisabled : ctx.palette.text,
       minWidth: 0,
       // Longhands, so caller-authored physical padding wins on
@@ -643,7 +645,7 @@ export function TextFieldInput({
         },
     // A single-line iOS `TextInput` with a `lineHeight` sits its glyphs low, so
     // the 20px line box is web's alone; native centres within the height.
-    !multiline ? web({ lineHeight: TEXT_FIELD_TEXT.lineHeight }) : undefined,
+    !multiline ? web({ lineHeight: valueText.lineHeight }) : undefined,
     android({ includeFontPadding: false }),
     WEB_INPUT_OUTLINE_RESET,
     // `disabled:cursor-not-allowed` on the control.
