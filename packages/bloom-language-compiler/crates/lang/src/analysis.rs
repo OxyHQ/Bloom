@@ -262,11 +262,19 @@ impl Analysis {
             }
             _ => {}
         }
-        out.extend(call::method_names(ty).into_iter().map(|n| MemberInfo {
-            name: n.into(),
-            kind: MemberKind::Method,
-            ty: None,
-        }));
+        // The Swift spellings, never a deprecated JS one (`startsWith` is offered as `hasPrefix`).
+        let swift: &[&str] = match ty {
+            Ty::Str | Ty::Strings(_) => &["hasPrefix", "hasSuffix", "components", "replacingOccurrences"],
+            Ty::List(_) => &["first", "firstIndex", "contains", "allSatisfy", "element"],
+            _ => &[],
+        };
+        out.extend(
+            call::method_names(ty)
+                .into_iter()
+                .filter(|n| !call::JS_SPELLED.contains(n))
+                .chain(swift.iter().copied())
+                .map(|n| MemberInfo { name: n.into(), kind: MemberKind::Method, ty: None }),
+        );
         out
     }
 

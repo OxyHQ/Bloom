@@ -8,7 +8,7 @@ struct FullName {
   var full: String {
     get { "\(first) \(last)" }
     set(value) {
-      let parts = value.split(" ")
+      let parts = value.components(separatedBy: " ")
       first = parts.first ?? ""
       last = parts.last ?? ""
     }

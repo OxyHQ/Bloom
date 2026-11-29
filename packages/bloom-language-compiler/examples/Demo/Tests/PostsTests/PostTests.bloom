@@ -14,6 +14,6 @@ test("the fixture decodes through derived Codable") {
   let page = try await homeFeed()
   #expect(page.items.count == 3)
   #expect(page.cursor == "next")
-  #expect(page.items.at(1)?.isLiked == true)
-  #expect(page.items.at(0)?.createdAt.iso8601 == "2026-11-26T18:00:00.000Z")
+  #expect(page.items.element(at: 1)?.isLiked == true)
+  #expect(page.items.element(at: 0)?.createdAt.iso8601 == "2026-11-26T18:00:00.000Z")
 }

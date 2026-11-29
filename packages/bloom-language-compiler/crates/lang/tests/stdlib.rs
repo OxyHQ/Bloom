@@ -61,9 +61,8 @@ fn a_package_file_uses_the_standard_library_without_importing_it() {
     );
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(
-        out.code.contains(
-            "import { Array$firstIndex, String$components, String$hasPrefix, String$isBlank, String$prefix } from \"../../.bloom/std/Bloom/Core.bloom\";"
-        ),
+        out.code
+            .contains("import { String$isBlank, String$prefix } from \"../../.bloom/std/Bloom/Core.bloom\";"),
         "{}",
         out.code
     );

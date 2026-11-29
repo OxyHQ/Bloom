@@ -67,7 +67,7 @@ $t3 = await Promise.all([fetchCount(query), fetchCount("all")]);
 $t4 = $error instanceof Error ? $error : new Error(String($error));
 }
 if ($t4 === undefined) {
-setTotal(($t3[0] / $t3[1]) + (a + b));
+setTotal(($t3[0] / $t3[1]) + a + b);
 } else {
 setTotal(0.0);
 }
