@@ -1,0 +1,21 @@
+// A VirtualList's rows in Swift's forms: a function of the item given by name (`List(people,
+// rowContent:)`), and a trailing row of the item and its index.
+public struct Person: Identifiable {
+  public let id: String
+  public let name: String
+}
+
+public struct People: View {
+  let people: [Person]
+  var body: some View {
+    let renderItem = { (item: Person) in Text(item.name) }
+    VirtualList(people, renderItem)
+  }
+}
+
+public struct Numbered: View {
+  let people: [Person]
+  var body: some View {
+    VirtualList(people) { person, index in Text("\(index). \(person.name)") }
+  }
+}

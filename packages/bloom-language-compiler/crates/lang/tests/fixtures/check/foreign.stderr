@@ -1,7 +1,16 @@
+error[B0223]: this TS promise can reject, and it is not marked with `try`
+ --> check/foreign.bloom:9:5
+  |
+9 |     await section.update(section.value)
+  |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ a call that can fail
+  |
+help: write `try await` (`try? await` for `none` on a rejection, `do { try await … } catch { … }` to handle it)
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
 error[B0430]: this async call is neither awaited nor started as a task
-  --> check/foreign.bloom:12:36
+  --> check/foreign.bloom:13:36
    |
-12 |     Button(Text("Save")).onPress { save() }
+13 |     Button(Text("Save")).onPress { save() }
    |                                    ^^^^^^ its result (and any failure) would be dropped
    |
 help: write `await` before it, or start it on its own: `task { await … }`

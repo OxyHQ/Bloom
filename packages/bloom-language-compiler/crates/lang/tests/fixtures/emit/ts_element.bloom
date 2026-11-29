@@ -7,13 +7,13 @@ import { Frame } from "@/elements/Frame"
 import { Panel } from "@/elements/Panel"
 import { presentSheet } from "@/sheet"
 
-public func openPanel(label: String) async {
-  await presentSheet { surface in (Suspense(fallback: none) { Panel(title: label, onClose: { surface.dismiss() }) }) }
+public func openPanel(label: String) async throws {
+  try await presentSheet { surface in (Suspense(fallback: none) { Panel(title: label, onClose: { surface.dismiss() }) }) }
 }
 
 // Several children: `jsxs`, as TS's JSX writes a static list.
-public func openPanels(label: String) async {
-  await presentSheet { surface in
+public func openPanels(label: String) async throws {
+  try await presentSheet { surface in
     Frame {
       Panel(title: label, onClose: { surface.dismiss() })
       Panel(title: "\(label) 2", onClose: { surface.dismiss() })
@@ -22,8 +22,8 @@ public func openPanels(label: String) async {
 }
 
 // A Bloom node in the tree, or a modifier on a TS component: a Bloom view, crossing as one.
-public func openMixed(label: String) async {
-  await presentSheet { surface in
+public func openMixed(label: String) async throws {
+  try await presentSheet { surface in
     Frame {
       Text(label)
       Panel(title: label, onClose: { surface.dismiss() })
@@ -31,8 +31,8 @@ public func openMixed(label: String) async {
   }
 }
 
-public func openModified(label: String) async {
-  await presentSheet { surface in Panel(title: label, onClose: { surface.dismiss() }).padding(.md) }
+public func openModified(label: String) async throws {
+  try await presentSheet { surface in Panel(title: label, onClose: { surface.dismiss() }).padding(.md) }
 }
 
 // Inside a Bloom tree, TS components all the way down are one `Embed` of the TS element: no

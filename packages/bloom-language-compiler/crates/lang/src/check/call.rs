@@ -2818,6 +2818,45 @@ impl Checker<'_> {
                 self.boundary(&arg.value, Some(&row));
                 continue;
             }
+            // `VirtualList(people, renderRow)`, a Bloom function of the item (Swift's
+            // `List(people, rowContent:)`): it is called with the item, `{ item } => renderRow(item)`.
+            if ctor == "VirtualList"
+                && index == 1
+                && let ExprKind::Name(name) = &arg.value.kind
+                && let Some(local) = self.lookup(name)
+                && matches!(self.resolve(&self.out.locals[local].ty.clone()), Ty::Fn(f) if !f.ts && f.params.len() == 1)
+                && let Some(item) = self.virtual_list_item(call)
+            {
+                let ty = self.expr(&arg.value, None);
+                {
+                    let want = Ty::Fn(Rc::new(FnTy {
+                        params: vec![ParamTy {
+                            labelled: false,
+                            positional: true,
+                            name: None,
+                            ty: item,
+                            optional: false,
+                            rest: false,
+                            inout: false,
+                            null: false,
+                        }],
+                        ret: Ty::Option(Box::new(Ty::View(None))),
+                        is_async: false,
+                        generics: 0,
+                        ts: false,
+                        options: false,
+                        throws: false,
+                        bounds: Vec::new(),
+                        shapes: Vec::new(),
+                        ret_null: false,
+                    }));
+                    if !self.coerce(&ty, &want) {
+                        self.mismatch(arg.value.span, &ty, &want);
+                    }
+                    self.out.row_values.insert(arg.value.id);
+                    continue;
+                }
+            }
             // A child's place: a list of views is a child there (`Embed(c ? a : xs.map(f))`).
             if param == "..." || param == "view" || ctor == "Embed" {
                 self.child_slots.insert(arg.value.id);
@@ -2882,11 +2921,16 @@ impl Checker<'_> {
         let params = match (enumerated, row.params.len()) {
             (true, 2) => vec![param(Ty::Int), param(item)],
             (false, 1) => vec![param(item)],
+            // `{ item, index in … }`: the item and its index, FlashList's `{ item, index }`.
+            (false, 2) => {
+                self.out.indexed_rows.insert(row.span);
+                vec![param(item), param(Ty::Int)]
+            }
             (_, count) => {
                 let want = if enumerated {
                     "two parameters, its index and its item (`{ i, post in … }`)"
                 } else {
-                    "one parameter, its item (`{ post in … }`)"
+                    "one parameter, its item (`{ post in … }`), or two, its item and its index"
                 };
                 self.report(
                     Diagnostic::error("B0503", row.span, format!("a row takes {want}, not {count}"))
@@ -2917,6 +2961,21 @@ impl Checker<'_> {
     /// (`{ row in … }`): `(VirtualListRow<T>) -> View?`, `T` the items' element, so `row.item` is
     /// the item and `row.index` its index. `None` for any other row (a function value, a typed
     /// closure), which TypeScript checks against `VirtualListRowFn<T>`.
+    /// The element of a `VirtualList`'s items (`[T]` or `[T]?`).
+    fn virtual_list_item(&mut self, call: &Call) -> Option<Ty> {
+        let items = call.args.first()?;
+        let items = self.out.types.get(&items.value.id).cloned()?;
+        let item = match self.resolve(&items) {
+            Ty::List(item) => *item,
+            Ty::Option(inner) => match self.resolve(&inner) {
+                Ty::List(item) => *item,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(self.resolve(&item))
+    }
+
     fn virtual_list_row(&mut self, call: &Call, row: &Expr) -> Option<Ty> {
         let ExprKind::Closure(closure) = &row.kind else { return None };
         if closure.tuple || closure.params.len() != 1 || closure.params[0].ty.is_some() {

@@ -1593,7 +1593,12 @@ in those closures throws the same way (4.5).
 
 - `async fn` / `await`. Awaiting a Bloom async function yields its result. **A TS function that
   returns a promise has the Bloom type `(A) -> Promise<T>`, and awaiting a `Promise<T>` yields
-  `Result<T, Error>`**, because a JS promise can reject; `await f()?` propagates (`await` binds tighter than `?`, as Rust's `.await?`). A synchronous
+  `Result<T, Error>`**, because a JS promise can reject; `await f()?` propagates (`await` binds tighter than `?`, as Rust's `.await?`).
+  `try await f()` throws the rejection and gives `T` (Swift's form), `try? await f()` gives `T?`.
+  Its rejection is never dropped: an `await` of a TS promise on a line of its own (`await save()`,
+  `task { await save() }`), or where a plain value is expected (`let n: Int = await count()`), is
+  B0223, whose fix is `try await`; its `Result` is read only where it is asked for (`match await
+  f()`, `let r = await f()`, `let r: Result<T, Error> = …`). A synchronous
   TS throw is a panic (a bug), as in Rust. A Bloom `async` function (or closure) never rejects,
   so it is TS's `(A) => Promise<T>` where TS takes one (`onRefresh: reload`); a closure that
   awaits, given for one, has `T` as its result.
@@ -1876,7 +1881,8 @@ the `effect` member, `@ref`, `equal(old, new)` and `..Props`.
 5. Derived values are `let` members; handlers are `fn` members or closures. Never memoise by hand.
 6. No null: `T?`, `none`, `??`, `?.`, `if let`. No exceptions: `Result`, `?`, `match`.
 7. `match` arms start with `case`; an enum case at the start of a line is `Type.case`.
-8. Awaiting a TS promise gives `Result<T, Error>`. An optional one (TS's `void | Promise<void>`, read
+8. Awaiting a TS promise is `try await f()` (it can reject; `await f()` alone, dropped, is B0223), or
+   `Result<T, Error>` where one is read (`match await f()`). An optional one (TS's `void | Promise<void>`, read
    `Promise<Unit>?`, or `Promise<T> | undefined`) is awaited as JS awaits it, giving `T?` (`Unit`).
 9. TS: `import { x } from "pkg"`; hooks (`useX`) only as view members; TS components are nodes
    with named-argument props; named arguments to a TS function become one options object; a TS

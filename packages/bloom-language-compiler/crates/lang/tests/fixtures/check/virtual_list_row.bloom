@@ -14,6 +14,6 @@ public struct People: View {
 public struct Counted: View {
   let people: [Person]
   var body: some View {
-    VirtualList(people) { i, person in Text(person.name) }
+    VirtualList(people) { person, index in Text("\(index). \(person.name)") }
   }
 }
