@@ -119,3 +119,6 @@ export const FLOATING_CONTROL_SIZE = 'lg';
 export function useFabDiameter(size?: 'xs' | 'sm' | 'md' | 'lg'): number {
   return FAB_METRICS[size ?? 'md'].diameter;
 }
+
+/** Bloom's scroll offset context, from its source: what `.scrollLinked()` follows. */
+export { ScrollOffsetProvider, useScrollOffset } from '../../../../../src/layout/scroll-offset';

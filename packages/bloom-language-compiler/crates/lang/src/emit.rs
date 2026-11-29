@@ -940,6 +940,11 @@ impl<'a> Emitter<'a> {
                             Some((_, member, true)) => member.starts_with(|c: char| c.is_ascii_uppercase()),
                             _ => false,
                         };
+                        // `ClosedRange` named only to type a modifier's `range` field
+                        // (`.scrollLinked(over:)`): the emitted range is an object literal.
+                        if name == "ClosedRange" && crate::codable::is_synthetic(spec.span) {
+                            return false;
+                        }
                         !name.contains('$')
                             || used.contains(name)
                             || named.contains(name)
