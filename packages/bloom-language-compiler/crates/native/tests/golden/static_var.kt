@@ -14,13 +14,13 @@ data object Counter
 var Counter__count = 0L
 val Counter__step = 2L
 fun Counter__bump(): Long {
-  count = count + step
-  return count
+  Counter__count = Counter__count + Counter__step
+  return Counter__count
 }
 
 fun run(): Long {
-  Counter = Counter.copy(count = 10L)
-  Counter = Counter.copy(count = Counter__count + 1L)
+  Counter__count = 10L
+  Counter__count = Counter__count + 1L
   return Counter__bump() + Counter__count
 }
 
@@ -30,8 +30,8 @@ var Ids__next = 1L
 var Ids__names: List<String> = listOf<String>()
 fun Ids__make(name: String): Long {
   val id = Ids__next
-  Self = Self.copy(next = Ids__next + 1L)
-  run { val inPlace1 = names.toMutableList(); inPlace1.bloomAppend(name); names = inPlace1 }
+  Ids__next = Ids__next + 1L
+  run { val inPlace1 = Ids__names.toMutableList(); inPlace1.bloomAppend(name); Ids__names = inPlace1 }
   return id
 }
 
