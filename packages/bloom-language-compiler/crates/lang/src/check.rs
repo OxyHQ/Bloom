@@ -1266,6 +1266,9 @@ impl<'o> Checker<'o> {
             (Ty::Fn(f), Ty::Fn(g)) => {
                 f.params.len() == g.params.len()
                     && f.is_async == g.is_async
+                    // `throws` is part of the type (`[() throws -> Int]` is not `[() -> Int]`); a
+                    // TS function type has no checked errors.
+                    && (f.throws == g.throws || f.ts || g.ts)
                     && f.params.iter().zip(&g.params).all(|(p, q)| self.unify(&p.ty, &q.ty))
                     && self.unify(&f.ret, &g.ret)
             }
@@ -4709,7 +4712,15 @@ impl<'o> Checker<'o> {
                 }
             }
             StmtKind::Do(d) => {
-                let catches = !d.catches.is_empty();
+                // The body's throws are handled only by a catch of every error (`catch`,
+                // `catch let e`): with typed catches alone, as in Swift, another error leaves the
+                // `do`, so its function must throw.
+                let catches = d.catches.iter().any(|c| {
+                    c.ty.is_none()
+                        && c.pattern
+                            .as_ref()
+                            .is_none_or(|p| matches!(p.kind, PatternKind::Wildcard | PatternKind::Bind(_)))
+                });
                 if catches {
                     self.frames.last_mut().expect("a frame").handled += 1;
                 }
@@ -6679,6 +6690,30 @@ impl<'o> Checker<'o> {
         self.breakables.push((self.frames.len(), Breakable::Switch(m.scrutinee.span)));
         let ty = self.match_value(m, expected, span);
         self.breakables.pop();
+        // A `switch` that gives a value (`let n: Int = switch …`) has no `break`: each case is a
+        // value, as in Swift, where a `break` left it giving nothing.
+        let value = expected
+            .map(|e| self.resolve(e))
+            .is_some_and(|e| !matches!(e, Ty::Unit | Ty::Var(_) | Ty::Unknown));
+        if value {
+            let breaks: Vec<Span> = self
+                .out
+                .switch_breaks
+                .iter()
+                .filter(|(at, scrutinee)| {
+                    **scrutinee == m.scrutinee.span && span.start <= at.start && at.end <= span.end
+                })
+                .map(|(at, _)| *at)
+                .collect();
+            for at in breaks {
+                self.report(
+                    Diagnostic::error("B0219", at, "`break` cannot leave a `switch` that gives a value")
+                        .label("this case would give nothing")
+                        .help("give the case a value, or make the `switch` a statement that assigns one")
+                        .spec("62-control-flow-and-errors-20"),
+                );
+            }
+        }
         ty
     }
 

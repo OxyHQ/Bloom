@@ -1,0 +1,46 @@
+// Devin's findings on the older language PRs (#1017, #1021, #1066, #1084): each is an error now.
+enum LoadError: Error {
+  case missing
+}
+
+enum OtherError: Error {
+  case gone
+}
+
+func load() throws -> Int { throw LoadError.missing }
+
+// A catch of one error type alone does not handle the others: the function must throw.
+func onlyTyped() -> Int {
+  do {
+    return try load()
+  } catch let e as LoadError {
+    return 0
+  }
+}
+
+// A `switch` that gives a value has no `break`.
+func amount(_ flag: Bool, _ skip: Bool) -> Int {
+  let amount: Int = switch flag {
+  case true:
+    if skip { break }
+    1
+  case false:
+    2
+  }
+  return amount
+}
+
+struct Box<T> {
+  let value: T
+}
+
+// `throws` is part of a function type inside a generic too.
+func run(_ b: Box<() -> Int>) -> Int { b.value() }
+func runThrowing(_ f: () throws -> Int) -> Int { run(Box(value: f)) }
+
+struct Holder {
+  let parse: (String) throws -> Int
+}
+
+// A throwing function given by any expression is a throwing call's argument.
+func parsed(_ h: Holder, _ texts: [String]) -> [Int] { texts.map(h.parse) }

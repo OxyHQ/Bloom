@@ -16,7 +16,9 @@ impl Checker<'_> {
     pub(super) fn call(&mut self, expr: &Expr, call: &Call, expected: Option<&Ty>) -> Ty {
         let hook_allowed = std::mem::take(&mut self.hook_allowed) | self.hook_args.remove(&expr.id);
         // A hook given as an argument of a call that may call one is unconditional too.
-        if hook_allowed && !call.optional {
+        // Not in an optional chain (`title?.contains(useTerm())`): its arguments run only when
+        // the chain does, so a hook there is conditional.
+        if hook_allowed && !call.optional && !optionally_chained(&call.callee) {
             for arg in &call.args {
                 if let ExprKind::Call(inner) = &arg.value.kind
                     && !inner.optional
@@ -1329,10 +1331,11 @@ impl Checker<'_> {
                 continue;
             }
             self.expr(&arg.value, Some(ty));
+            // A throwing function given by any expression (`map(h.f)`, `map((load))`), by its type.
             throwing |= match (&arg.value.kind, self.out.names.get(&arg.value.id)) {
                 (ExprKind::Name(_), Some(NameRes::Local(local))) => throws(self, &self.out.locals[*local].ty),
                 (ExprKind::Closure(c), _) => self.throwing_closures.contains(&c.span),
-                _ => false,
+                _ => self.out.types.get(&arg.value.id).cloned().is_some_and(|ty| throws(self, &ty)),
             };
         }
         if let (Some(trailing), Some(ty)) = (&call.trailing, params.get(call.args.len())) {
@@ -4987,4 +4990,14 @@ pub(super) fn swift_builtin(recv: &Ty, name: &str, call: &Call) -> Option<&'stat
         (Ty::List(_), "element", [Some("at")], false) => "at",
         _ => return None,
     })
+}
+
+/// Whether `callee` is read through an optional chain (`a?.b.f`, `xs?[0].f`, `g?().f`).
+fn optionally_chained(callee: &Expr) -> bool {
+    match &callee.kind {
+        ExprKind::OptField(..) | ExprKind::OptIndex(..) => true,
+        ExprKind::Field(object, _) | ExprKind::Index(object, _) => optionally_chained(object),
+        ExprKind::Call(call) => call.optional || optionally_chained(&call.callee),
+        _ => false,
+    }
 }

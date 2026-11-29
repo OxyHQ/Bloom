@@ -1,0 +1,34 @@
+error[B0224]: errors thrown from here are not handled
+  --> check/older_review_fixes.bloom:15:12
+   |
+15 |     return try load()
+   |            ^^^^^^^^^^ this function does not throw
+   |
+help: mark the function `throws`, catch it in `do { … } catch { … }`, or write `try?`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
+
+error[B0219]: `break` cannot leave a `switch` that gives a value
+  --> check/older_review_fixes.bloom:25:15
+   |
+25 |     if skip { break }
+   |               ^^^^^ this case would give nothing
+   |
+help: give the case a value, or make the `switch` a statement that assigns one
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20
+
+error[B0201]: expected `() -> Int`, found `() throws -> Int`
+  --> check/older_review_fixes.bloom:39:65
+   |
+39 | func runThrowing(_ f: () throws -> Int) -> Int { run(Box(value: f)) }
+   |                                                                 ^ this is `() throws -> Int`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0223]: this call can throw, and it is not marked with `try`
+  --> check/older_review_fixes.bloom:46:56
+   |
+46 | func parsed(_ h: Holder, _ texts: [String]) -> [Int] { texts.map(h.parse) }
+   |                                                        ^^^^^^^^^^^^^^^^^^ a throwing call
+   |
+help: write `try` before it (`try?` for `none` on an error, `do { try … } catch { … }` to handle it)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow

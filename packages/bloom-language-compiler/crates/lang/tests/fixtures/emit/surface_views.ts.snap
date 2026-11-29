@@ -34,7 +34,7 @@ $t0 = $[7];
 }
 return $t0;
 }, (a: PostRowProps, b: PostRowProps): boolean => {
-return (a.post.id === b.post.id && a.post.text === b.post.text && a.post.likes === b.post.likes && a.post.isLiked === b.post.isLiked) && (a.dense === b.dense);
+return (a.post.id === b.post.id && a.post.text === b.post.text && a.post.likes === b.post.likes && a.post.isLiked === b.post.isLiked) && (a.dense == b.dense);
 });
 
 const $view0 = Button(Text("Send"));
