@@ -232,6 +232,9 @@ impl Tr<'_> {
                 "a `function` expression (an arrow or a member `fn`)",
                 f.span,
             ),
+            // `f?.(x)` inside a longer chain (`window.matchMedia?.(q).matches`): still the optional
+            // call TS wrote, never the call unguarded.
+            Expression::CallExpression(call) if call.optional => self.optional_call_expr(call),
             Expression::CallExpression(call) => self.call(call),
             Expression::ChainExpression(chain) => match &chain.expression {
                 ChainElement::CallExpression(call) => self.optional_call_expr(call),
