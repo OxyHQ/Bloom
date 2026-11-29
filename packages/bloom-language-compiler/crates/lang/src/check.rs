@@ -3994,6 +3994,18 @@ impl<'o> Checker<'o> {
             return;
         }
         let resolved = ts::resolve(&self.path, specifier, self.options);
+        // `@/components/AccountBadge` through the `paths` map, with a `.bloom` module there and no
+        // TS module but its declarations (`X.d.bloom.ts`): the module, read as any `.bloom` import
+        // is, so a check and a build read one signature (lang-mention-22).
+        if !relative
+            && Path::new(specifier).extension().is_none()
+            && resolved.as_deref().is_none_or(|p| p.to_string_lossy().ends_with(".d.bloom.ts"))
+            && let Some(module) = ts::resolve(&self.path, &format!("{specifier}.bloom"), self.options)
+            && module.is_file()
+        {
+            self.import_bloom(import, &module);
+            return;
+        }
         let file = resolved.as_deref().and_then(ts::read);
         if let Some(path) = resolved {
             self.out.dependencies.insert(path);

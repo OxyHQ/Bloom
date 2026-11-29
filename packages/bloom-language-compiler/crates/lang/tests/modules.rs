@@ -690,3 +690,31 @@ fn a_foreign_union_naming_imports_is_that_type_where_it_is_imported() {
         declaring.code
     );
 }
+
+#[test]
+fn a_bloom_modules_declarations_read_as_the_module_beside_them() {
+    // lang-mention-22: through a `paths` alias with TS imports allowed, `@/components/AccountBadge`
+    // resolved to `AccountBadge.d.bloom.ts`, a TS function of one props object, so a labelled call
+    // checked there and failed in the build, which reads `AccountBadge.bloom`. Both read the module.
+    let root = package(
+        "declarations-beside",
+        &[
+            (
+                "components/AccountBadge.bloom",
+                "public struct AccountBadgeProps {\n  public let isFederated: Bool\n  public let kind: String\n}\n\npublic func AccountBadge(_ props: AccountBadgeProps) -> View? {\n  props.isFederated ? Text(props.kind) : none\n}\n",
+            ),
+            (
+                "components/AccountBadge.d.bloom.ts",
+                "import type { Child } from \"@oxy.so/bloom-language\";\nexport interface AccountBadgeProps {\n  readonly isFederated: boolean;\n  readonly kind: string;\n}\nexport declare function AccountBadge(props: AccountBadgeProps): Child | undefined;\n",
+            ),
+            (
+                "components/UserName.bloom",
+                "import { AccountBadge } from \"@/components/AccountBadge\"\n\npublic func userName(_ federated: Bool) -> View? {\n  AccountBadge(isFederated: federated, kind: \"x\")\n}\n",
+            ),
+        ],
+    );
+    let mut options = Options { allow_ts_imports: true, root: Some(root.clone()), ..Options::default() };
+    options.paths.insert("@/*".into(), vec!["*".into()]);
+    let out = build(&root, "components/UserName.bloom", &options);
+    assert!(codes(&out).contains(&"B0207"), "{:?}", out.diagnostics);
+}
