@@ -1268,6 +1268,20 @@ impl Tr<'_> {
         if let Some(text) = self.date_call(call) {
             return text;
         }
+        // `s.split(':').map(Number)`: each part as `Number(part)` reads it (`number_call`).
+        if let Expression::StaticMemberExpression(m) = &call.callee
+            && m.property.name == "map"
+            && let [Argument::Identifier(f)] = call.arguments.as_slice()
+            && f.name == "Number"
+            && !self.imported.contains("Number")
+            && let Expression::CallExpression(inner) = m.object.without_parentheses()
+            && matches!(&inner.callee, Expression::StaticMemberExpression(s) if s.property.name == "split")
+        {
+            let list = self.expr(&m.object);
+            return format!(
+                "{list}.map {{ part in (part.trimmed().isEmpty ? 0.0 : (Float(part) ?? Double.nan)) }}"
+            );
+        }
         if let Some(text) = self.number_call(call) {
             return text;
         }
@@ -1417,7 +1431,7 @@ impl Tr<'_> {
                             Expression::Identifier(_) | Expression::StaticMemberExpression(_)
                         ) =>
                     {
-                        Some(format!("({text}.trimmed().isEmpty ? 0 : (Float({text}) ?? Double.nan))"))
+                        Some(format!("({text}.trimmed().isEmpty ? 0.0 : (Float({text}) ?? Double.nan))"))
                     }
                     "Int" => Some(format!("{text}.toFloat()")),
                     "Float" => Some(text),
