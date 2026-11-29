@@ -1,10 +1,11 @@
 /**
  * `@oxy.so/bloom-language/core`: the language without its chrome. Its views,
  * modifiers, values and renderer, as the root exports them. The root is this
- * entry and every chrome family's (`/command`, `/settings-modal`, `/sidebar`,
- * `/rail`, `/page-footer`, `/layout`). A module that imports from here and
- * from the chrome families it draws carries no other chrome, on every
- * platform, tree-shaken or not (bloomc imports from them; core-weight.test.ts).
+ * entry, every chrome family's (`/command`, `/settings-modal`, `/sidebar`,
+ * `/rail`, `/page-footer`, `/layout`) and the strings' (`/text`). A module
+ * that imports from here and from the chrome families it draws carries no
+ * other chrome, on every platform, tree-shaken or not (bloomc imports from
+ * them; core-weight.test.ts).
  */
 export {
   actions,
@@ -301,14 +302,3 @@ export { toast } from '../toast';
 export type { ToastContent } from '../toast';
 
 // Strings in characters (Swift's): what compiled `.bloom` code counts, slices and indexes by.
-export {
-  characterBoundaries,
-  characterCount,
-  characterOffset,
-  characters,
-  characterSlice,
-  hashKey,
-  KeyedMap,
-  KeyedSet,
-  utf16Offset,
-} from '../text';

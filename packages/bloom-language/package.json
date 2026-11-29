@@ -1568,6 +1568,20 @@
         "default": "./lib/commonjs/entries/core.js"
       }
     },
+    "./text": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/text.d.ts",
+        "default": "./src/entries/text.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/text.d.ts",
+        "default": "./lib/module/entries/text.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/text.d.ts",
+        "default": "./lib/commonjs/entries/text.js"
+      }
+    },
     "./command": {
       "react-native": {
         "types": "./lib/typescript/module/entries/command.d.ts",

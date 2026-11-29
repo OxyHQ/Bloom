@@ -15,7 +15,10 @@
  *   from) reaches a chrome family's module or a Bloom family only the chrome
  *   draws, or exceeds its budget: on native, where nothing is tree-shaken, a
  *   view pays for the chrome only by importing its slice (`/command`…);
- * - a chrome slice does not reach its chrome module.
+ * - a chrome slice does not reach its chrome module;
+ * - the core reaches the strings (`text.js`, its graphemes table), which are
+ *   `/text`'s, or `/text` reaches the renderer or any Bloom module: the
+ *   standard library's string helpers are `/text`, one table per app.
  *
  * `--report` also prints what each family's entry adds over the root.
  *
@@ -42,7 +45,7 @@ const CORE = new Set(['confirmation-dialog', 'draw', 'overlays', 'product']);
 /** The root's budget: minified bytes and gzip of the language and the Bloom it reaches. */
 const ROOT_BUDGET = { bytes: 2160 * KiB, gzip: 740 * KiB };
 /** The core's budget: the root without its chrome (`/core`). */
-const CORE_BUDGET = { bytes: 1480 * KiB, gzip: 500 * KiB };
+const CORE_BUDGET = { bytes: 1450 * KiB, gzip: 490 * KiB };
 
 /** The root's slices (`/core` and each chrome family), from generate-entries.mjs. */
 const slices = Object.keys(
@@ -197,8 +200,21 @@ for (const family of new Set(core.inputs.map(bloomOf).filter(Boolean)))
 for (const key of ['bytes', 'gzip'])
   if (core[key] > CORE_BUDGET[key])
     problems.push(`the core's ${key} ${kib(core[key])} exceed the budget ${kib(CORE_BUDGET[key])}`);
+const STRINGS =
+  /packages\/bloom-language\/lib\/module\/(text|generated\/graphemes\.generated)\.js$/;
+for (const input of core.inputs.filter((input) => STRINGS.test(input)))
+  problems.push(`the core reaches ${input.split('lib/module/')[1]}: the strings are /text's`);
+if (slices.includes('text')) {
+  const text = await measure('@oxy.so/bloom-language/text');
+  console.log(`text: ${kib(text.bytes)} (gzip ${kib(text.gzip)}), ${text.inputs.length} modules`);
+  for (const input of text.inputs)
+    if (!STRINGS.test(input) && !/(entries\/text|\/entry)\.js$/.test(input))
+      problems.push(
+        `/text reaches ${relative(repoRoot, join(repoRoot, input))}: it loads only the strings`,
+      );
+}
 for (const slice of slices) {
-  if (slice === 'core') continue;
+  if (slice === 'core' || slice === 'text') continue;
   const chrome = CHROME[slice];
   if (chrome === undefined) {
     problems.push(`${slice}: a slice of the root with no CHROME row here`);
