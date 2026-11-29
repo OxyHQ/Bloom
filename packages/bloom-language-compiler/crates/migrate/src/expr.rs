@@ -1927,17 +1927,6 @@ impl Tr<'_> {
             let compare = call.arguments[0].as_expression().map(|e| self.expr(e)).unwrap_or_default();
             return format!("{object}.sorted {{ ({compare})($0, $1) < 0 }}");
         }
-        // `.onBack(null)`: no Back, where `undefined` is Bloom's own; `none` is the latter.
-        if let Expression::StaticMemberExpression(m) = &call.callee
-            && m.property.name == "onBack"
-            && matches!(call.arguments.as_slice(), [Argument::NullLiteral(_)])
-        {
-            return self.refuse(
-                "null:undefined-distinct",
-                "`.onBack(null)` (no Back) is not `.onBack(undefined)` (Bloom's Back), and Bloom's `none` is the latter",
-                call.span,
-            );
-        }
         let callee = match &call.callee {
             Expression::StaticMemberExpression(m) => {
                 let method = m.property.name.as_str();
@@ -2225,6 +2214,35 @@ impl Tr<'_> {
         };
         let note = self.note(at.start);
         let sep = if note.is_empty() { String::new() } else { format!("\n{note}") };
+        // `.onBack(null)` is no Back, `.onBack(undefined)` Bloom's own (`none`): Swift's
+        // `.navigationBarBackButtonHidden(_:)` says the first (main's ruling), and `false` keeps
+        // an earlier `.onBack(handler)`.
+        if name == "onBack"
+            && let [arg] = call.arguments.as_slice()
+            && let Some(arg) = arg.as_expression()
+        {
+            let null = |e: &Expression| matches!(e.without_parentheses(), Expression::NullLiteral(_));
+            let undefined = |e: &Expression| matches!(e.without_parentheses(), Expression::Identifier(i) if i.name == "undefined");
+            match arg.without_parentheses() {
+                e if null(e) => return format!("{receiver}{sep}.navigationBarBackButtonHidden()"),
+                Expression::ConditionalExpression(c) if null(&c.consequent) || null(&c.alternate) => {
+                    let test = self.expr(&c.test);
+                    // Hidden where the `null` branch is taken.
+                    let (hidden, other) = if null(&c.alternate) {
+                        (format!("!({test})"), &c.consequent)
+                    } else {
+                        (test, &c.alternate)
+                    };
+                    let handler = if undefined(other) || null(other) {
+                        String::new()
+                    } else {
+                        format!(".onBack({})", self.expr(other))
+                    };
+                    return format!("{receiver}{sep}{handler}.navigationBarBackButtonHidden({hidden})");
+                }
+                _ => {}
+            }
+        }
         if name == "modifier"
             && let [Argument::Identifier(id)] = call.arguments.as_slice()
             && let Some(chain) = self.modifiers.get(id.name.as_str())
