@@ -278,6 +278,17 @@ it('forwards continuous pager selection and semantic long presses after item cha
   props.onIndexLongPress?.(1);
   expect(onValueLongPress).toHaveBeenLastCalledWith('home');
 });
+it('forwards a press-in by destination, and arms none without a handler', () => {
+  const onValuePressIn = jest.fn();
+  const base = { Navigation, Item, Blur, items, value: 'home', onValueChange: () => {} };
+  const view = render(<BottomBarBase {...base} />);
+  expect(
+    Navigation.mock.calls[Navigation.mock.calls.length - 1]![0].onIndexPressIn,
+  ).toBeUndefined();
+  view.rerender(<BottomBarBase {...base} onValuePressIn={onValuePressIn} />);
+  Navigation.mock.calls[Navigation.mock.calls.length - 1]![0].onIndexPressIn?.(1);
+  expect(onValuePressIn).toHaveBeenLastCalledWith('search');
+});
 it.each([0, 34])('applies inset %s once and lets a shell own the sole measured claim', (inset) => {
   const safeArea = jest
     .spyOn(SafeArea, 'useSafeAreaInsets')

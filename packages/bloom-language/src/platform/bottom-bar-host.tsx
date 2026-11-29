@@ -7,7 +7,7 @@
  * Its action is the shell's: while the screen in front shows a primary action
  * of its own, the bar's steps aside, as the shell's own FAB does.
  */
-import { createElement } from 'react';
+import { createContext, createElement, useContext } from 'react';
 import { useScreenActionClaimed } from '@oxy.so/bloom/app-shell/hooks';
 import { BottomBar } from '@oxy.so/bloom/bottom-bar';
 
@@ -43,16 +43,28 @@ function itemsOf(node: Node) {
 
 const NOOP = () => {};
 
+/**
+ * Press-in on a tab, from what draws the bar rather than from the language: the
+ * shell's destination bar hands its pager's `prepareDestination` down here
+ * when a destination prepares (`router/bar.tsx`). Internal: no modifier spells
+ * it, and without a provider a bar arms nothing extra.
+ */
+export const BottomBarPressInContext = createContext<((value: string) => void) | undefined>(
+  undefined,
+);
+
 export function BottomBarHost({ node, render }: NodeHostProps) {
   const values = valuesOf(node);
   const items = itemsOf(node);
   const selection = values.selection as Binding<string> | undefined;
   const action = useScreenActionClaimed() ? undefined : values.action;
+  const onValuePressIn = useContext(BottomBarPressInContext);
   return (
     <BottomBar
       items={items}
       value={selection?.[0] ?? ''}
       onValueChange={selection?.[1] ?? NOOP}
+      onValuePressIn={onValuePressIn}
       action={action ? render(action as Child) : undefined}
       minimizeProgress={values.minimize as Progress | undefined}
       activeProgress={values.progress as Progress | undefined}

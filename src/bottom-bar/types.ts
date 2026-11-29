@@ -11,6 +11,11 @@ export interface BottomBarProps {
   activeProgress?: SharedValue<number>;
   /** Long press on a destination (for example an account switcher). */
   onValueLongPress?: (value: string) => void;
+  /**
+   * A finger landing on a destination, before release: a hint to get it ready
+   * (`TabBarProps.onIndexPressIn`). Not a selection; nothing may follow it.
+   */
+  onValuePressIn?: (value: string) => void;
   /** Static action sibling; outside the navigation scrub detector. */
   action?: ReactNode;
   /** Auto places the action above navigation when side-by-side targets would be cramped. */

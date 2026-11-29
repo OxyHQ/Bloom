@@ -130,6 +130,8 @@ type BarContextValue = {
   /** Report a selection made by a button press. */
   selectIndex: (index: number) => void;
   longPressIndex: ((index: number) => void) | undefined;
+  /** Set only when the bar was given `onIndexPressIn`. */
+  pressInIndex: ((index: number) => void) | undefined;
 };
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
@@ -204,6 +206,7 @@ function TabBarBody({
   activeProgress,
   onIndexChange,
   onIndexLongPress,
+  onIndexPressIn,
   theme: themeOverrides,
   haptics = true,
   blur = true,
@@ -350,6 +353,11 @@ function TabBarBody({
   );
   const hasLongPress = onIndexLongPress !== undefined;
 
+  // Press-in is a hint, reported once per touch from whichever of the two
+  // reporters this bar has (see `onIndexPressIn`), never a selection.
+  const pressInIndex = useCallback((index: number) => onIndexPressIn?.(index), [onIndexPressIn]);
+  const hasPressIn = onIndexPressIn !== undefined;
+
   // CONTROLLED path: the bar owns the highlight when `activeIndex` is provided,
   // so it tracks the prop even when a consumer renders custom children instead
   // of `TabBarButton`s. Syncing an imperative animation to a controlled prop is
@@ -487,27 +495,35 @@ function TabBarBody({
         isDragging.value = false;
       });
 
-    const tap = Gesture.Tap()
+    const tapBase = Gesture.Tap()
       // Real fingers drift a few points — the default tolerance (~2pt) makes
       // ordinary taps fail. Past 6pt horizontal the pan takes over.
       .maxDistance(16)
-      .maxDuration(400)
-      .onEnd((event, success) => {
-        if (!success) {
-          return;
-        }
-        const index = Math.round(indexAtX(event.x, progress.value));
-        // Same rule as the controlled path above: appear at the tapped tab when
-        // hidden, slide to it when already on screen.
-        //
-        // A tap is a discrete writer, so on the DRIVEN path it stands down like
-        // the others and the driver carries the highlight to the tapped tab.
-        // The scrub is the one gesture that does not: a finger dragging the
-        // pill is manipulating the bar itself, not asking for a page.
-        moveSelection(slideIndex, highlightOpacity, index, driven);
-        setMinimized(minimized, 0);
-        runOnJS(selectIndex)(index);
-      });
+      .maxDuration(400);
+    // Touch-down, before the race is decided: the one place every real finger
+    // on this bar is seen first. Added only for a bar that asked for it.
+    const tap = (
+      hasPressIn
+        ? tapBase.onBegin((event) => {
+            runOnJS(pressInIndex)(Math.round(indexAtX(event.x, progress.value)));
+          })
+        : tapBase
+    ).onEnd((event, success) => {
+      if (!success) {
+        return;
+      }
+      const index = Math.round(indexAtX(event.x, progress.value));
+      // Same rule as the controlled path above: appear at the tapped tab when
+      // hidden, slide to it when already on screen.
+      //
+      // A tap is a discrete writer, so on the DRIVEN path it stands down like
+      // the others and the driver carries the highlight to the tapped tab.
+      // The scrub is the one gesture that does not: a finger dragging the
+      // pill is manipulating the bar itself, not asking for a page.
+      moveSelection(slideIndex, highlightOpacity, index, driven);
+      setMinimized(minimized, 0);
+      runOnJS(selectIndex)(index);
+    });
 
     if (!hasLongPress) return Gesture.Race(pan, tap);
 
@@ -536,6 +552,8 @@ function TabBarBody({
     selectIndex,
     hasLongPress,
     longPressIndex,
+    hasPressIn,
+    pressInIndex,
     tick,
     driven,
     isDragging,
@@ -708,6 +726,7 @@ function TabBarBody({
       driven,
       selectIndex,
       longPressIndex: onIndexLongPress ? longPressIndex : undefined,
+      pressInIndex: onIndexPressIn ? pressInIndex : undefined,
     }),
     [
       scrollable,
@@ -723,6 +742,8 @@ function TabBarBody({
       selectIndex,
       onIndexLongPress,
       longPressIndex,
+      onIndexPressIn,
+      pressInIndex,
       recipe.paint.theme,
     ],
   );
@@ -1005,6 +1026,17 @@ function TabBarButtonBody({
       }
       delayLongPress={LONG_PRESS_MIN_DURATION}
       {...pressableProps}
+      // A bar without the scrub gesture (scrollable, folding) has no touch-down
+      // of its own, so its buttons report press-in; with the gesture, its
+      // `onBegin` does, and reporting here too would say it twice.
+      onPressIn={
+        bar?.pressInIndex && bar.scrollable
+          ? (event) => {
+              bar.pressInIndex?.(index);
+              pressableProps.onPressIn?.(event);
+            }
+          : pressableProps.onPressIn
+      }
       // ASSISTIVE TECHNOLOGY, on native, is the one activation the bar's gesture
       // cannot see: TalkBack and VoiceOver activate a view without ever
       // producing a touch, so the `Tap` gesture never runs and the selection has

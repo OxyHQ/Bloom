@@ -80,6 +80,7 @@ export function BottomBarBase({
   onValueChange,
   activeProgress,
   onValueLongPress,
+  onValuePressIn,
   action,
   actionPlacement = 'auto',
   actionSizing = 'intrinsic',
@@ -533,6 +534,13 @@ export function BottomBarBase({
                     onValueLongPress
                       ? (index) => {
                           if (items[index]) onValueLongPress(items[index].name);
+                        }
+                      : undefined
+                  }
+                  onIndexPressIn={
+                    onValuePressIn
+                      ? (index) => {
+                          if (items[index]) onValuePressIn(items[index].name);
                         }
                       : undefined
                   }

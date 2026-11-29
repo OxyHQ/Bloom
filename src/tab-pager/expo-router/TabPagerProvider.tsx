@@ -186,6 +186,14 @@ export function TabPagerProvider({
     [model, router, selectTab],
   );
 
+  // Press-in on a bar item: the destination's own warm-up, nothing else. It
+  // neither selects nor moves the highlight, and the page in front is skipped:
+  // pressing it is a reselect, which has nothing to get ready.
+  const prepareDestination = useCallback((name: string) => {
+    if (name === activeDestinationRef.current) return;
+    destinationsRef.current.find((candidate) => candidate.name === name)?.prepare?.();
+  }, []);
+
   const value = useMemo<TabPagerContextValue>(
     () => ({
       pages: model.pages,
@@ -196,6 +204,7 @@ export function TabPagerProvider({
       selectTab,
       leaveTab,
       selectDestination,
+      prepareDestination,
       registerCommitter,
       registerReselect,
     }),
@@ -207,6 +216,7 @@ export function TabPagerProvider({
       selectTab,
       leaveTab,
       selectDestination,
+      prepareDestination,
       registerCommitter,
       registerReselect,
     ],

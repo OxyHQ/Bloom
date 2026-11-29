@@ -66,6 +66,13 @@ for the rows:
   an icon.
 - **`onPress`** makes it an action rather than a place (Settings opening a
   dialog); **`onLongPress`** adds a second one (the account switcher on Profile).
+- **`prepare`** gets the destination ready the moment a finger lands on its bar
+  item, before the press is released: warm what its first frame draws (a native
+  island's props, a query). It is a hint, not a selection: the press may become
+  a scrub or be cancelled, so keep it cheap, idempotent and harmless when
+  nothing follows. It is not called for the destination already in front, and
+  a bar whose destinations have none arms nothing extra. `prepareDestination(name)`
+  on `useTabPager()` runs it from anywhere else that knows a press is coming.
 
 Pressing a destination does the same thing wherever it is drawn: its `onPress`
 if it is an action; a reselect if it is already in front — the screen in front
