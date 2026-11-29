@@ -33,3 +33,5 @@ section: Added
 - The Kotlin runtime's images decode to cover their view and no larger (`inSampleSize`, then the
   decoder's own scaling), into a memory cache of at most 24 MB (it was up to 96 MB, beside React
   Native's own caches) that gives way on `onTrimMemory`.
+- The Kotlin runtime's video buffers ten seconds ahead and plays from one, as an app's React
+  Native players are set to (Media3's default is fifty seconds, held in the Java heap).
