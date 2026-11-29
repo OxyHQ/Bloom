@@ -10022,19 +10022,44 @@ thread_local! {
     /// Never dropped: see [`ts::ThreadCache`].
     static MODULES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
         ts::thread_cache(HashMap::default());
+    /// The same, read inside an import cycle (its own types whole, its imports' as names): what
+    /// another read in a cycle is given. Deterministic for the files it read, so kept as they are.
+    static CYCLES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
+        ts::thread_cache(HashMap::default());
+}
+
+/// `path` without its `.` and `..` segments, as written (no file system read).
+fn normalized(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// Forgets the imported modules read from `path` (or every one).
 pub fn forget(path: Option<&Path>) {
-    MODULES.with(|m| match path {
-        Some(path) => m.borrow_mut().retain(|_, sig| sig.files.iter().all(|(p, _)| p != path)),
-        None => m.borrow_mut().clear(),
-    });
+    for cache in [&MODULES, &CYCLES] {
+        cache.with(|m| match path {
+            Some(path) => m.borrow_mut().retain(|_, sig| sig.files.iter().all(|(p, _)| p != path)),
+            None => m.borrow_mut().clear(),
+        });
+    }
 }
 
 /// The signatures of the `.bloom` module at `path`, read once and reused while
 /// it and what it imports are unchanged on disk (checked once per compile).
 fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Signatures>> {
+    // One file is one module however it is reached (`a/../b.bloom` is `b.bloom`): read once.
+    let normal = normalized(path);
+    let path = normal.as_path();
     let key = (path.to_path_buf(), specifier.to_string());
     let epoch = ts::epoch();
     let cached = MODULES.with(|m| m.borrow().get(&key).cloned());
@@ -10054,6 +10079,16 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
     // whatever order the files are read in. Never cached: only the read that started the cycle
     // is.
     let cycle = READING.with(|r| r.borrow().contains(path));
+    // A read inside a cycle that was read so before, its files unchanged: the stdlib's modules
+    // import one another, and each was read again for each module that imported it.
+    if cycle
+        && let Some(sig) = CYCLES.with(|m| m.borrow().get(&key).cloned())
+        && (sig.checked.get() == epoch
+            || sig.files.iter().all(|(p, stamp)| ts::stamp(p).unwrap_or((None, 0)) == *stamp))
+    {
+        sig.checked.set(epoch);
+        return Some(sig);
+    }
     let source = std::fs::read_to_string(path).ok()?;
     if !cycle {
         READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));
@@ -10109,6 +10144,9 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         files: files.collect(),
         checked: std::cell::Cell::new(epoch),
     });
+    if cycle {
+        CYCLES.with(|m| m.borrow_mut().insert(key.clone(), sig.clone()));
+    }
     if !cycle {
         MODULES.with(|m| m.borrow_mut().insert(key, sig.clone()));
     }
@@ -11052,5 +11090,24 @@ fn written_labels(labels: &[Ident]) -> Labels {
         Labels::NONE
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
+    }
+}
+
+#[cfg(test)]
+mod normalized_paths {
+    use super::normalized;
+    use std::path::Path;
+
+    /// A module reached by two relative paths is one key (`signatures`'s cache): the stdlib was
+    /// read again for each directory that imported it.
+    #[test]
+    fn a_path_through_dot_dot_is_the_file_it_names() {
+        let a =
+            normalized(Path::new("/app/components/Post/Attachments/../../../.bloom/std/Bloom/JSON.bloom"));
+        let b = normalized(Path::new("/app/components/settings/pages/../../../.bloom/std/Bloom/JSON.bloom"));
+        assert_eq!(a, Path::new("/app/.bloom/std/Bloom/JSON.bloom"));
+        assert_eq!(a, b);
+        assert_eq!(normalized(Path::new("./a/./b.bloom")), Path::new("a/b.bloom"));
+        assert_eq!(normalized(Path::new("../a.bloom")), Path::new("../a.bloom"));
     }
 }
