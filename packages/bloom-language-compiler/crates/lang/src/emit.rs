@@ -3727,6 +3727,19 @@ impl<'a> Emitter<'a> {
 
     fn expr_inner(&mut self, expr: &Expr) -> Frag {
         match &expr.kind {
+            // `lazy { … }` of React's: `lazy(lazyLoader(() => …))`.
+            ExprKind::Call(call) if self.ck.lazy_calls.contains(&expr.id) => {
+                self.import_name(LANGUAGE, "lazyLoader");
+                let callee = self.expr(&call.callee);
+                let loader = match (&call.trailing, call.args.first()) {
+                    (Some(closure), _) => self.closure(closure),
+                    (None, Some(arg)) => self.expr(&arg.value),
+                    _ => Frag::of("undefined"),
+                };
+                let mut out = callee;
+                out.s("(lazyLoader(").f(loader).s("))");
+                out
+            }
             // Only a subscript's index (`slice`), which the checker holds it to.
             ExprKind::PartialRange { .. } => Frag::of("undefined"),
             // `&xs`: an owned `var`'s own storage, which the function writes in place; any other

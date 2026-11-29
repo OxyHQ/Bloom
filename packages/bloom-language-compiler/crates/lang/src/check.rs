@@ -524,6 +524,10 @@ pub struct CheckResult {
     /// `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` on an array: the elements the range covers,
     /// a new array (Swift's `ArraySlice`, as an `Array`).
     pub slices: HashSet<ExprId>,
+    /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
+    /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
+    /// is a Bloom view is drawn as a component, not called as one.
+    pub lazy_calls: HashSet<ExprId>,
     /// A view's `let`s, and a hook function's top-level ones, whose value calls a hook (drawn
     /// every render, never in a memo scope).
     pub hook_lets: HashSet<Span>,
@@ -5890,6 +5894,14 @@ impl<'o> Checker<'o> {
                 },
                 ExprKind::Await(inner) | ExprKind::Paren(inner) => root = Some(&**inner),
                 _ => break,
+            }
+        }
+        // Its loader is wrapped (`lazyLoader`): a module's Bloom view becomes a component, so the
+        // loader's result is no longer held to `lazy`'s own (a view is not a React component).
+        if let Some(closure) = closure {
+            self.out.lazy_calls.insert(value.id);
+            if let [Stmt { kind: StmtKind::Expr(body), .. }] = closure.body.as_slice() {
+                self.out.foreign_checks.remove(&body.id);
             }
         }
         Some(Ty::Foreign("".into()))
