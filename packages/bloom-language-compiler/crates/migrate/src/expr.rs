@@ -1470,6 +1470,14 @@ impl Tr<'_> {
         {
             let receiver = self.expr(&m.object);
             let receiver = if is_postfix_text(&receiver) { receiver } else { format!("({receiver})") };
+            // The test is the element's own presence (`Boolean(p)`, `!!p`, `p != null`): Swift's
+            // `compactMap { $0 }`. A nullish test drops only `none` whatever the type; truthiness
+            // does the same only when the guarded type is an object type (`""` and `0` are falsy).
+            if let Some(nullish) = presence_test(body, &id.name)
+                && (nullish || object_type(&p.type_annotation))
+            {
+                return format!("{receiver}.compactMap {{ $0 }}");
+            }
             let name = self.name(&id.name, id.span);
             let head = std::mem::replace(&mut self.head, false);
             let test = self.test(body, false);
@@ -2880,6 +2888,88 @@ fn keyed_modifier(name: &str) -> bool {
     let [kind] = kinds else { return false };
     spec::OBJECTS.iter().any(|(k, ..)| k == kind)
         && !spec::NODES.iter().any(|n| n.params.iter().any(|(m, _)| *m == name))
+}
+
+/// Whether `body` tests only that `param` is there: `Some(true)` for a nullish test
+/// (`p != null`, `p !== undefined`, `p != null && p !== undefined`), `Some(false)` for its
+/// truthiness (`Boolean(p)`, `!!p`, `p`).
+fn presence_test(body: &Expression, param: &str) -> Option<bool> {
+    let is_param =
+        |e: &Expression| matches!(e.without_parentheses(), Expression::Identifier(i) if i.name == param);
+    let nullish = |e: &Expression| match e.without_parentheses() {
+        Expression::NullLiteral(_) => true,
+        Expression::Identifier(i) => i.name == "undefined",
+        _ => false,
+    };
+    match body.without_parentheses() {
+        e if is_param(e) => Some(false),
+        Expression::CallExpression(c)
+            if matches!(&c.callee, Expression::Identifier(i) if i.name == "Boolean")
+                && matches!(c.arguments.as_slice(), [a] if a.as_expression().is_some_and(is_param)) =>
+        {
+            Some(false)
+        }
+        Expression::UnaryExpression(u) if u.operator == UnaryOperator::LogicalNot => {
+            match u.argument.without_parentheses() {
+                Expression::UnaryExpression(v)
+                    if v.operator == UnaryOperator::LogicalNot && is_param(&v.argument) =>
+                {
+                    Some(false)
+                }
+                _ => None,
+            }
+        }
+        // `p != null` and `p != undefined` drop both; `p !== null` alone keeps `undefined`, so
+        // only together with `p !== undefined` is it the same test.
+        Expression::BinaryExpression(b)
+            if b.operator == BinaryOperator::Inequality
+                && (is_param(&b.left) && nullish(&b.right) || nullish(&b.left) && is_param(&b.right)) =>
+        {
+            Some(true)
+        }
+        Expression::LogicalExpression(l) if l.operator == LogicalOperator::And => {
+            let strict = |e: &Expression, null: bool| match e.without_parentheses() {
+                Expression::BinaryExpression(b) if b.operator == BinaryOperator::StrictInequality => {
+                    let other = if is_param(&b.left) {
+                        &b.right
+                    } else if is_param(&b.right) {
+                        &b.left
+                    } else {
+                        return false;
+                    };
+                    match other.without_parentheses() {
+                        Expression::NullLiteral(_) => null,
+                        Expression::Identifier(i) => !null && i.name == "undefined",
+                        _ => false,
+                    }
+                }
+                _ => false,
+            };
+            (strict(&l.left, true) && strict(&l.right, false)
+                || strict(&l.left, false) && strict(&l.right, true))
+            .then_some(true)
+        }
+        _ => None,
+    }
+}
+
+/// Whether a TS type is an object type, whose values are all truthy: a named type or an
+/// object, list, tuple or function type. Keywords, literals and unions are not (`""`, `0`
+/// and `false` are falsy).
+fn object_type(ty: &Option<oxc_allocator::Box<'_, oxc_ast::ast::TSTypeAnnotation<'_>>>) -> bool {
+    use oxc_ast::ast::TSType;
+    let Some(ty) = ty else { return false };
+    match &ty.type_annotation {
+        TSType::TSTypeReference(r) => !matches!(
+            &r.type_name,
+            oxc_ast::ast::TSTypeName::IdentifierReference(i) if matches!(i.name.as_str(), "String" | "Number" | "Boolean" | "BigInt")
+        ),
+        TSType::TSTypeLiteral(_)
+        | TSType::TSArrayType(_)
+        | TSType::TSTupleType(_)
+        | TSType::TSFunctionType(_) => true,
+        _ => false,
+    }
 }
 
 /// Whether `text` is a name or a member chain, so `!` binds to all of it.

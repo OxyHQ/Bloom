@@ -435,8 +435,8 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 }
             }
             // `xs.filter((x): x is T => Boolean(x))` the codemod wrote `compactMap { x in !!x ? x :
-            // none }`, on a TS array (a `.map(…)` of a TS value): JS's `filter` again, which is what
-            // the TS ran, `filter { x in !!x }`.
+            // none }` (or `compactMap { $0 }`), on a TS array (a `.map(…)` of a TS value): JS's
+            // `filter` again, which is what the TS ran, `filter { x in !!x }` (`filter { !!$0 }`).
             ("B0601", "compactMap")
                 if d.message.contains("is a Bloom list's") && source[..start].ends_with('.') =>
             {
@@ -445,6 +445,10 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     let open = rest.find('{').filter(|i| rest[..*i].trim().is_empty())?;
                     let close = rest[open..].find('}').map(|i| open + i)?;
                     let body = rest[open + 1..close].trim();
+                    // `compactMap { $0 }`, the element's own presence.
+                    if body == "$0" {
+                        return Some((start, end + close + 1, "filter { !!$0 }".to_string()));
+                    }
                     let (param, value) = body.split_once(" in ")?;
                     let param = param.trim();
                     let truthy = format!("!!{param} ? {param} : none");
