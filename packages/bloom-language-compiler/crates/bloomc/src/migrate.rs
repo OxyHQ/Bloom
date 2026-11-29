@@ -633,7 +633,15 @@ pub(crate) fn rewrite_importers(
                     && !rest[i + 1 + len + 2..].trim_start().starts_with(".then")
                 {
                     out.push(quote);
-                    out.push_str(&format!(").then((m) => ({{ default: m.{name} }}))"));
+                    // A view is a node factory, and `lazy` takes a component: one drawing it.
+                    if views.iter().any(|v| v == name) {
+                        out.push_str(&format!(
+                            ").then((m) => ({{ default: (props: object) => toElement(m.{name}(props as never)) }}))"
+                        ));
+                        needs_to_element = true;
+                    } else {
+                        out.push_str(&format!(").then((m) => ({{ default: m.{name} }}))"));
+                    }
                     rest = &rest[i + 1 + len + 2..];
                     continue;
                 }
@@ -1310,6 +1318,35 @@ mod tests {
              /* drags ESM in at import time */\n\
              jest.mock('@/Post/LaneChip.bloom', () => ({ __esModule: true, LaneChip: () => null }));\n"
         );
+    }
+
+    #[test]
+    fn a_lazily_imported_default_view_is_drawn_by_a_component() {
+        let root = std::env::temp_dir().join(format!("bloomc-lazy-default-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("insights")).unwrap();
+        std::fs::write(
+            root.join("insights/InsightsView.d.bloom.ts"),
+            "export declare const InsightsView: (props: InsightsViewProps) => ComposedView;\n",
+        )
+        .unwrap();
+        let caller = root.join("insights/LazyInsightsView.tsx");
+        std::fs::write(
+            &caller,
+            "import { lazy } from 'react';\n\nconst View = lazy(() => import('./InsightsView'));\n",
+        )
+        .unwrap();
+        rewrite_importers(
+            &root,
+            &[(PathBuf::from("insights/InsightsView.bloom"), Some("InsightsView".into()))],
+        )
+        .unwrap();
+        let out = std::fs::read_to_string(&caller).unwrap();
+        std::fs::remove_dir_all(&root).unwrap();
+        assert!(
+            out.contains("import('./InsightsView.bloom').then((m) => ({ default: (props: object) => toElement(m.InsightsView(props as never)) }))"),
+            "{out}"
+        );
+        assert!(out.contains("toElement"), "{out}");
     }
 
     #[test]
