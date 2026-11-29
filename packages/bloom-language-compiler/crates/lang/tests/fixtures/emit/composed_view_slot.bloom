@@ -1,0 +1,15 @@
+// TS's `ComposedView` (a `view()` factory's result) is a view: a slot of `(props: P) =>
+// ComposedView` takes a view function, and a `ComposedView` result is a view (lang-mention-22).
+import { drawName } from "@/name-view"
+
+public func header() -> some View {
+  drawName({ props in Text(props.name) }, "x")
+}
+
+struct Name: View {
+  let name: String
+  var body: some View { Text(name) }
+}
+
+// A Bloom view given as the TS slot's function: its factory takes the props object.
+public func named() -> some View { drawName(Name, "y") }

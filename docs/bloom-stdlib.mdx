@@ -312,6 +312,7 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 - `var squareRoot: Double`: The square root.
 - `var isFinite: Bool`: Whether the value is neither infinite nor NaN.
 - `var isNaN: Bool`: Whether the value is NaN.
+- `var isInfinite: Bool`: Whether the value is infinite, positive or negative (Swift's `isInfinite`).
 - `func formatted(digits: Int? = none, fractionDigits: ClosedRange<Int>? = none, currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`""`: the device's locale), Swift's `FormatStyle` over `Intl.NumberFormat`:  - `formatted(digits: 1)`: exactly that many decimal places (`1234.5` is `1,234.5` in English); - `formatted(fractionDigits: 0...3)`: at least 0 and at most 3 (JS's `toLocaleString()`; `{ maximumFractionDigits: n }` is `0...n`); - `formatted(currency: "USD")`: in that currency (ISO 4217), with its own decimal places unless `fractionDigits` says otherwise (`$1,234.50`).  With none of them, no decimal places.
 - `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`), as a person in `locale` writes it.
 - `static func random(in from: Double, to: Double) -> Double`: A uniformly distributed value in `from..<to`.

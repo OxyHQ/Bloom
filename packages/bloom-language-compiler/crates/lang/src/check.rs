@@ -126,6 +126,10 @@ pub enum CallRes {
     Convert {
         int: bool,
     },
+    /// `Int(exactly: x)`: `x` when it is a whole number (not NaN, not infinite), else `none`.
+    Exactly,
+    /// `await Task.yield()`: one microtask's deferral (`Promise.resolve()`).
+    TaskYield,
     Struct(DefId),
     Partial(DefId),
     /// `s.with(field: v)`.
@@ -224,6 +228,9 @@ pub enum FieldRes {
     ErrorField,
     /// `Task.signal`.
     TaskSignal,
+    /// `Double.nan`, `Double.infinity` where the standard library is not in scope (a file of no
+    /// package): JS's `NaN`, `Infinity`.
+    JsConstant(&'static str),
     /// `Task.isCancelled`.
     TaskCancelled,
     /// `Task.cancellation`: awaited, it returns once the task is cancelled (the view leaves or
@@ -1531,6 +1538,21 @@ impl<'o> Checker<'o> {
                 self.unify(&a1, &a2) && self.unify(&b1, &b2)
             }
             (Ty::Fn(f), Ty::Fn(g)) => {
+                // A Bloom view given where TS takes a function of one props object (`(props:
+                // NameProps) => ComposedView`): its factory takes its props as that one object
+                // (`Name({ name })`), which TS checks against the slot's type.
+                if g.ts
+                    && g.params.len() == 1
+                    && !f.params.is_empty()
+                    // A view's props (named, neither labelled nor positional), not a function's
+                    // labelled parameters (which it takes in order).
+                    && f.params.iter().all(|p| p.name.is_some() && !p.positional && !p.labelled)
+                    && matches!(self.resolve(&f.ret), Ty::View(_))
+                    && matches!(self.resolve(&g.ret), Ty::View(_))
+                    && !matches!(self.resolve(&g.params[0].ty), Ty::Fn(_))
+                {
+                    return true;
+                }
                 if f.params.len() > g.params.len() && f.params[g.params.len()..].iter().any(|p| !p.optional) {
                     return false;
                 }
@@ -9460,6 +9482,19 @@ impl<'o> Checker<'o> {
             if self.type_names.contains_key(type_name) {
                 self.used(type_name, object.span);
             }
+            // `Double.nan` / `Double.infinity` (Swift's), the standard library's where it is in
+            // scope (a package's), else JS's own constants.
+            if type_name == "Double"
+                && let Some(js) = match name.name.as_str() {
+                    "nan" => Some("NaN"),
+                    "infinity" => Some("Infinity"),
+                    _ => None,
+                }
+                && self.lookup(&crate::extensions::mangle("Double", &name.name, true)).is_none()
+            {
+                self.out.fields.insert(expr.id, FieldRes::JsConstant(js));
+                return Ty::Float;
+            }
             if type_name == "Task" && matches!(name.name.as_str(), "signal" | "isCancelled" | "cancellation")
             {
                 if !self.frames.iter().any(|f| f.task) {
@@ -10098,6 +10133,7 @@ impl<'o> Checker<'o> {
                 | (Ty::Set(_), "values")
                 | (Ty::Result(..), "isOk")
                 | (Ty::JsError, "message" | "name")
+                | (Ty::Float | Ty::Int, "isNaN" | "isFinite" | "isInfinite")
         );
         let field = match &resolved {
             Ty::Adt(def, _) => self.out.defs[*def].fields().iter().any(|f| f.name == name.name),
@@ -10237,6 +10273,10 @@ impl<'o> Checker<'o> {
                 }
             }
             (Ty::Result(..), "isOk") => prop(self, Recv::Result, "isOk", Ty::Bool),
+            // Swift's classification of a `Double` (`isNaN`, `isFinite`, `isInfinite`).
+            (Ty::Float | Ty::Int, "isNaN") => prop(self, Recv::Float, "isNaN", Ty::Bool),
+            (Ty::Float | Ty::Int, "isFinite") => prop(self, Recv::Float, "isFinite", Ty::Bool),
+            (Ty::Float | Ty::Int, "isInfinite") => prop(self, Recv::Float, "isInfinite", Ty::Bool),
             (Ty::JsError, "message" | "name") => {
                 self.out.fields.insert(expr.id, FieldRes::ErrorField);
                 Ty::Str

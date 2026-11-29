@@ -1,0 +1,4 @@
+export declare function parseHour(text: string): number | undefined;
+export declare function whole(x: number): number | undefined;
+export declare function limit(): number;
+export declare function settle(): Promise<number>;

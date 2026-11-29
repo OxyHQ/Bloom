@@ -1925,8 +1925,10 @@ impl Mapper<'_> {
             let element = if name.ends_with("ReactNode") { "ReactNode" } else { "ReactElement" };
             return Ty::Foreign(format!("import(\"react\").{element}").into());
         }
-        // The embedded language's view types, now followed through its re-exports: a view.
-        if matches!(name, "ViewNode" | "AnyView") {
+        // The embedded language's view types, now followed through its re-exports: a view. Its
+        // `ComposedView` (what a `view()` factory returns, `ViewModifiers<ComposedView>`) is one
+        // too, never the modifiers interface it is spelled with.
+        if matches!(name, "ViewNode" | "AnyView" | "ComposedView") {
             return Ty::View(None);
         }
         // A node's own type (`ScrollViewNode`, what `ScrollView(…)` returns): a view of that kind,

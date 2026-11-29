@@ -1,0 +1,27 @@
+function $toFloat(text: string): number | undefined {
+  const value = Number(text.trim());
+  return text.trim() !== "" && !Number.isNaN(value) ? value : undefined;
+}
+
+export function parseHour(text: string): number | undefined {
+const value: number = (text.trim().length === 0) ? 0.0 : ($toFloat(text) ?? NaN);
+if ((Number.isNaN(value) || (!Number.isFinite(value))) || (Math.abs(value) === Infinity)) {
+return undefined;
+}
+return (Number.isInteger(value) ? value : undefined);
+}
+
+export function whole(x: number): number | undefined {
+const $t0 = x * 2;
+return (Number.isInteger($t0) ? $t0 : undefined);
+}
+
+export function limit(): number {
+return Infinity;
+}
+
+export async function settle(): Promise<number> {
+await (Promise.resolve());
+return 1;
+}
+
