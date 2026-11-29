@@ -28,6 +28,10 @@ const { digest } = require('./native');
  * `.bloom` file and line. A `.tsx` module's hoisted declarations still shift
  * lines below them (its map is not composed here; Metro's adapter composes it).
  *
+ * Under `babel-jest`, `import(x)` runs where Jest's CommonJS runtime cannot run
+ * `import()` (`./dynamic-import`): a lazy screen loads its real module in a
+ * test, whatever the Babel preset leaves for its bundler.
+ *
  * A `.bloom` module's cache key holds the content of every file its compile
  * reads (the `.bloom` modules and TS declarations it imports), so editing a
  * declaration it imports compiles it again.
@@ -37,7 +41,7 @@ function createTransformer(options = {}) {
   const loaded = require(upstreamPath);
   const upstreamModule = loaded.default ?? loaded;
   const upstream = upstreamModule.createTransformer
-    ? upstreamModule.createTransformer(upstreamOptions)
+    ? upstreamModule.createTransformer(withDynamicImport(upstreamPath, upstreamOptions, options))
     : upstreamModule;
 
   /**
@@ -85,6 +89,21 @@ function createTransformer(options = {}) {
         : upstream.process(module.code, module.filename, transformOptions);
     },
   };
+}
+
+/**
+ * `babel-jest`'s options with `./dynamic-import` among its plugins: `import(x)`
+ * as a promise of `require(x)` where Jest cannot run `import()` (its CommonJS
+ * runtime), in every module this transformer hands it, `.bloom` or TS. Another
+ * upstream transformer's options are its own; `{ dynamicImport: false }` keeps
+ * `babel-jest`'s as given.
+ */
+function withDynamicImport(upstreamPath, upstreamOptions, options) {
+  if (options.dynamicImport === false || !/(^|[/\\])babel-jest([/\\]|$)/.test(upstreamPath)) {
+    return upstreamOptions;
+  }
+  const plugin = require.resolve('./dynamic-import');
+  return { ...upstreamOptions, plugins: [...(upstreamOptions?.plugins ?? []), plugin] };
 }
 
 module.exports = { createTransformer };

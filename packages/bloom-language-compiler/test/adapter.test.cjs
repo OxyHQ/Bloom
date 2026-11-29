@@ -259,3 +259,37 @@ test('bloom-lang-dts writes Name.d.bloom.ts beside each .bloom file, once', () =
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('under babel-jest, import(x) is a promise of require(x) where Jest cannot run import()', () => {
+  const babel = {
+    babelrc: false,
+    configFile: false,
+    presets: [require.resolve('@babel/preset-typescript')],
+  };
+  const transformer = createTransformer({ upstream: [require.resolve('babel-jest'), babel] });
+  const source = 'export const load = (): Promise<unknown> => import("./Screen");\n';
+  const file = path.join(__dirname, 'lazy.ts');
+  const run = (supportsDynamicImport) =>
+    transformer.process(source, file, {
+      config: { cwd: __dirname, rootDir: __dirname },
+      supportsDynamicImport,
+    }).code;
+  const cjs = run(false);
+  assert.match(
+    cjs,
+    /Promise\.resolve\(\)\.then\(\(\) => _interopRequireWildcard\(require\("\.\/Screen"\)\)\)/,
+  );
+  assert.doesNotMatch(cjs, /\bimport\(/);
+  // Jest's ESM mode runs import() itself.
+  assert.match(run(true), /import\("\.\/Screen"\)/);
+  // Opted out, the upstream's options are as given.
+  const kept = createTransformer({
+    upstream: [require.resolve('babel-jest'), babel],
+    dynamicImport: false,
+  });
+  const keptCode = kept.process(source, file, {
+    config: { cwd: __dirname, rootDir: __dirname },
+    supportsDynamicImport: false,
+  }).code;
+  assert.match(keptCode, /import\("\.\/Screen"\)/);
+});
