@@ -7,6 +7,7 @@ const {
   hostFilename,
   isBloomFile,
 } = require('./compile');
+const { withHostFile } = require('./host-files');
 const { digestOf } = require('./dependencies');
 const { digest } = require('./native');
 
@@ -82,15 +83,20 @@ function createTransformer(options = {}) {
         .update(`${key}$bloom-language$${digest}$${imports}`)
         .digest('hex');
     },
+    // A `.bloom` module's host file (`<file>.bloom.ts`) reads as its compiled code meanwhile
+    // (`./host-files`): a plugin that reads its file (Reanimated's worklets) finds it.
     process(source, filename, transformOptions) {
       const module = prepared(source, filename, transformOptions);
-      return upstream.process(module.code, module.filename, transformOptions);
+      const run = () => upstream.process(module.code, module.filename, transformOptions);
+      return isBloomFile(filename) ? withHostFile(module.filename, module.code, run) : run();
     },
     async processAsync(source, filename, transformOptions) {
       const module = prepared(source, filename, transformOptions);
-      return upstream.processAsync
-        ? upstream.processAsync(module.code, module.filename, transformOptions)
-        : upstream.process(module.code, module.filename, transformOptions);
+      const run = () =>
+        upstream.processAsync
+          ? upstream.processAsync(module.code, module.filename, transformOptions)
+          : upstream.process(module.code, module.filename, transformOptions);
+      return isBloomFile(filename) ? withHostFile(module.filename, module.code, run) : run();
     },
   };
 }

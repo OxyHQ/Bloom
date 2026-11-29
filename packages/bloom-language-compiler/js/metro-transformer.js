@@ -5,6 +5,7 @@ const { manifest } = require('./dependencies');
 const { DEPENDENCIES } = require('./metro-cache');
 const { digest } = require('./native');
 const { remapMetroMap } = require('./remap');
+const { withHostFile } = require('./host-files');
 
 /**
  * A Metro transform worker that compiles Bloom chains and `.bloom` modules,
@@ -54,13 +55,19 @@ async function transform(config, projectRoot, filename, data, options) {
   const module = compiled(config, projectRoot, filename, data);
   if (!module) return upstream(config).transform(config, projectRoot, filename, data, options);
 
-  const result = await upstream(config).transform(
-    config,
-    projectRoot,
-    module.filename,
-    Buffer.from(module.code, 'utf8'),
-    options,
-  );
+  // Its host file (`<file>.bloom.ts`, not on disk) reads as the compiled code meanwhile
+  // (`./host-files`): Reanimated's worklets plugin reads the file it transforms.
+  const run = () =>
+    upstream(config).transform(
+      config,
+      projectRoot,
+      module.filename,
+      Buffer.from(module.code, 'utf8'),
+      options,
+    );
+  const result = await (isBloomFile(filename)
+    ? withHostFile(path.resolve(projectRoot, module.filename), module.code, run)
+    : run());
   for (const output of result.output) {
     if (output.data.map && module.map) output.data.map = remapMetroMap(output.data.map, module.map);
     // Its positions describe the compiled module. Metro rebuilds names from
