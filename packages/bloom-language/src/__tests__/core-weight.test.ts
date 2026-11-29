@@ -115,8 +115,11 @@ describe('the core renderer', () => {
       for (const kind of kinds) expect(root(kind)).toBeDefined();
   });
 
-  it('loads no chrome host and no Bloom family only the chrome draws', () => {
-    const { modules, packages } = reachedFrom(join(SRC, 'render.tsx'));
+  it.each([
+    ['the renderer', 'render.tsx'],
+    ['the core entry (`/core`, what bloomc imports a view from)', 'entries/core.ts'],
+  ])('%s loads no chrome host and no Bloom family only the chrome draws', (_, entry) => {
+    const { modules, packages } = reachedFrom(join(SRC, entry));
     const loaded = [...modules].map((file) =>
       relative(SRC, file).replace(/\.(web|native|ios|android)?\.?tsx?$/, ''),
     );
