@@ -23,7 +23,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "notification3Fill", "sendPlaneFill", "link", "arrowRightUp", "upload2",
          "externalLink", "sparkling",
          # Profile: the pinned post's context line, and a community's badge.
-         "pushpin", "group"]
+         "pushpin", "group",
+         # Notifications: the action badges (notificationDescriptors).
+         "chat3", "at", "doubleQuotesL", "userAddFill", "editBox", "calendar", "groupFill"]
 
 def component(name):
     name = ALIASES.get(name, name)
