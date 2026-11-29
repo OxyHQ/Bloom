@@ -192,7 +192,8 @@ runs:
           if [ "$VARIANT" = predictive ]; then
             bash "$gradle" -p scripts/native-check -Pbloom.predictiveBackEnabled=true -Prnscreens.nativeBackOwnershipEnabled=true :bloom:testDebugUnitTest :screensWithCustomAutolinkName:compileDebugKotlin :screensWithCustomAutolinkName:compileDebugJavaWithJavac --console=plain --max-workers=2
           else
-            bash "$gradle" -p scripts/native-check :bloom:testDebugUnitTest --console=plain --max-workers=2
+            # With the language stdlib's native modules (stdlib-native/).
+            bash "$gradle" -p scripts/native-check :bloom:testDebugUnitTest :stdlibNative:testDebugUnitTest --console=plain --max-workers=2
           fi
         fi
 

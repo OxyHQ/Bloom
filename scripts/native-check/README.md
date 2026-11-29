@@ -21,13 +21,19 @@ With JDK 17+, Android SDKs 36/37, Build Tools 37.0.0 and Gradle 9.4.1 (plus NDK 
 
 ```sh
 # Default compatibility; never apply the fixture patch first.
-gradle -p scripts/native-check :bloom:testDebugUnitTest --max-workers=2
+gradle -p scripts/native-check :bloom:testDebugUnitTest :stdlibNative:testDebugUnitTest --max-workers=2
 
 # In a separate clean installation:
 patch --batch --forward --fuzz=0 -p1 -d node_modules/react-native < scripts/native-check/patches/react-native-0.88.0.patch
 patch --batch --forward --fuzz=0 -p1 -d node_modules/react-native-screens < scripts/native-check/patches/react-native-screens-4.30.0.patch
 gradle -p scripts/native-check -Pbloom.predictiveBackEnabled=true -Prnscreens.nativeBackOwnershipEnabled=true :bloom:testDebugUnitTest :screensWithCustomAutolinkName:compileDebugKotlin :screensWithCustomAutolinkName:compileDebugJavaWithJavac --max-workers=2
 ```
+
+`:stdlibNative` compiles the language stdlib's native modules
+(`packages/bloom-language-compiler/stdlib/Bloom/Native/`, without their React Native
+module classes) and runs their Robolectric tests. BloomStorage's: an app moving from a
+`--with-expo` build to Bloom's own modules keeps its `@Model` records, `KeyValueStore` and
+`SecureStore` secrets. Robolectric has no Android Keystore, so the test installs an in-memory one.
 
 Callback tests cover cancellation, completion acknowledgement, invalidation and
 rapid overlapping gestures. They do not replace device validation of retained

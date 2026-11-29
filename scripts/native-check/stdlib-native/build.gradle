@@ -1,0 +1,33 @@
+// The Android side of the language stdlib's native modules
+// (packages/bloom-language-compiler/stdlib/Bloom/Native/<Module>/android), compiled and run
+// under Robolectric. The React Native module and package classes stay out (they need the
+// codegen spec `bloom build` generates); what they call is here. BloomStorage: its stores and
+// databases, and what an app keeps across a move from Expo's modules to Bloom's.
+apply plugin: 'com.android.library'
+if (project.extensions.findByName('kotlin') == null) {
+  apply plugin: 'org.jetbrains.kotlin.android'
+}
+
+def storage = file('../../../packages/bloom-language-compiler/stdlib/Bloom/Native/BloomStorage/android')
+
+android {
+  namespace 'so.oxy.bloom.stdlib'
+  compileSdkVersion rootProject.ext.compileSdkVersion
+  defaultConfig {
+    minSdkVersion rootProject.ext.minSdkVersion
+  }
+  sourceSets {
+    main.kotlin.srcDir(storage)
+    main.kotlin.exclude('**/BloomStorageModule.kt', '**/BloomStoragePackage.kt')
+  }
+  compileOptions {
+    sourceCompatibility JavaVersion.VERSION_17
+    targetCompatibility JavaVersion.VERSION_17
+  }
+  testOptions.unitTests.includeAndroidResources = false
+}
+
+dependencies {
+  testImplementation 'junit:junit:4.13.2'
+  testImplementation 'org.robolectric:robolectric:4.15.1'
+}

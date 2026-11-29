@@ -265,8 +265,12 @@ fn prebuild(package: &Package) -> Result<(), String> {
     write(&stamp, &key)
 }
 
-/// `so.bloom.<name>`, from the package name.
+/// The app's id: `App(id:)`, else `so.bloom.<name>` from the package name. The Expo build
+/// and Bloom's own take the same one, so either installs over the other as the same app.
 pub fn application_id(package: &Package) -> String {
+    if let Some(id) = &package.manifest.app.id {
+        return id.clone();
+    }
     let name: String = package.manifest.name.chars().filter(char::is_ascii_alphanumeric).collect();
     format!("so.bloom.{}", name.to_lowercase())
 }
@@ -687,5 +691,27 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `App(id:)` is the Expo build's package too: with another id, an app moving to
+    /// `bloom build android` would install beside itself, with none of its data.
+    #[test]
+    fn the_expo_build_takes_the_apps_id() {
+        let source = "let package = Package(name: \"Shop\", platforms: [.android(26)], app: App(id: \"so.oxy.shop\"), targets: [.app(\"Shop\")])";
+        let package = Package {
+            root: std::env::temp_dir(),
+            manifest: bloom_lang::package::parse(source, "x").unwrap(),
+            source: source.into(),
+        };
+        assert_eq!(application_id(&package), "so.oxy.shop");
+        assert!(app_json(&package).contains("\"package\": \"so.oxy.shop\""), "{}", app_json(&package));
+        let plain =
+            "let package = Package(name: \"Shop\", platforms: [.android(26)], targets: [.app(\"Shop\")])";
+        let package = Package {
+            manifest: bloom_lang::package::parse(plain, "x").unwrap(),
+            source: plain.into(),
+            ..package
+        };
+        assert_eq!(application_id(&package), "so.bloom.shop");
     }
 }
