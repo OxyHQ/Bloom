@@ -703,8 +703,22 @@ pub const BLOOM_UI_NAMES: &[&str] = &["IconComponent", "ViewModifier", "defineMo
 const BLOOM_UI_TYPES: &[&str] = &["IconComponent", "ViewModifier"];
 
 /// The members operators' `static func`s lower to (`extensions::operator_name`).
-const OPERATOR_MEMBERS: &[&str] =
-    &["lt", "add", "sub", "mul", "div", "rem", "neg", "not", "addAssign", "subAssign", "mulAssign"];
+/// Every operator's function name (`extensions::operator_name`'s), which `a + b` and `a /= b` call.
+pub(crate) const OPERATOR_MEMBERS: &[&str] = &[
+    "lt",
+    "add",
+    "sub",
+    "mul",
+    "div",
+    "rem",
+    "neg",
+    "not",
+    "addAssign",
+    "subAssign",
+    "mulAssign",
+    "divAssign",
+    "remAssign",
+];
 
 /// Imports, into `file`, each name it uses (`free_names`, and the extension members
 /// written after a dot) from the one place `offered` has it.

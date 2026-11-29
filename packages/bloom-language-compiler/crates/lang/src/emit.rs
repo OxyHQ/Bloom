@@ -381,7 +381,9 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             items.f(emitted).s("\n");
         }
     }
-    items.f(emitter.witnesses());
+    // Conformance witnesses ahead of the items, which may read them as the module loads (a
+    // top-level `let p = item as? Post`); their members are hoisted functions.
+    let witnesses = emitter.witnesses();
     let mut code = Frag::default();
     code.f(emitter.header());
     code.text.reserve(body.text.len() + items.text.len() + 512);
@@ -397,7 +399,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         code.s(helper_text(helper)).s("\n");
     }
     code.f(emitter.eq_functions());
-    code.s("\n").f(items);
+    code.s("\n").f(witnesses).f(items);
     let dts = emitter.dts(file);
     let map = Mappings { points: dedup(code.marks) };
     Emitted { code: code.text, dts, map, diagnostics: emitter.diagnostics }
@@ -1449,11 +1451,22 @@ impl<'a> Emitter<'a> {
         out
     }
 
-    /// The witness objects of the module's conformances (`T$$P`), after every item.
+    /// A protocol's witness interface as this module names it: its own, or another module's by
+    /// an import type (`import("./Titled.bloom").Titled$Witness`), which no import brings.
+    fn witness_type(&self, protocol: DefId) -> String {
+        let name = &self.ck.defs[protocol].name;
+        match &self.ck.defs[protocol].origin {
+            Origin::Bloom { specifier } => format!("import({}).{name}$Witness", string_literal(specifier)),
+            _ => format!("{name}$Witness"),
+        }
+    }
+
+    /// The witness objects of the module's conformances (`T$$P`), ahead of the items.
     fn witnesses(&mut self) -> Frag {
         let mut out = Frag::default();
         for c in self.ck.conformances.clone() {
             let (ty, protocol) = (self.ck.defs[c.def].name.clone(), self.ck.defs[c.protocol].name.clone());
+            let witness_type = self.witness_type(c.protocol);
             let export = if c.exported { "export " } else { "" };
             let name = crate::extensions::mangle(&ty, &protocol, true);
             let members: Vec<String> = c
@@ -1486,7 +1499,7 @@ impl<'a> Emitter<'a> {
                 .collect();
             let given: String = c.assoc.iter().map(|t| format!(", {}", self.ts_type(t))).collect();
             out.s(&format!(
-                "{export}const {name}: {protocol}$Witness<{ty}{given}> = {{ {} }};\n",
+                "{export}const {name}: {witness_type}<{ty}{given}> = {{ {} }};\n",
                 members.join(", ")
             ));
         }
@@ -2528,23 +2541,25 @@ impl<'a> Emitter<'a> {
             out.f(value);
             value = out;
         }
+        // Whether the place assigned is an `Int`.
+        let int_target = match (&a.target.kind, &res) {
+            (
+                ExprKind::Name(_),
+                AssignRes::Var { local, .. } | AssignRes::State { local, .. } | AssignRes::Bound { local },
+            ) => matches!(self.ck.locals[*local].ty, Ty::Int),
+            _ => matches!(self.ck.types.get(&a.target.id), Some(Ty::Int)),
+        };
         // `n += k` on an `Int`: a dev build traps a result outside ±(2^53 − 1), as `n + k` does.
         let int_check = self.options.dev
             && op.is_some()
             && matches!(self.ck.types.get(&a.value.id), Some(Ty::Int))
-            && match (&a.target.kind, &res) {
-                (
-                    ExprKind::Name(_),
-                    AssignRes::Var { local, .. }
-                    | AssignRes::State { local, .. }
-                    | AssignRes::Bound { local },
-                ) => matches!(self.ck.locals[*local].ty, Ty::Int),
-                _ => matches!(self.ck.types.get(&a.target.id), Some(Ty::Int)),
-            };
+            && int_target;
         if int_check {
             self.helpers.insert("int");
         }
-        let int_division = a.op == AssignOp::Div && matches!(self.ck.types.get(&a.value.id), Some(Ty::Int));
+        // `n /= k` of two `Int`s truncates; a `Double` divided by an `Int` does not.
+        let int_division =
+            a.op == AssignOp::Div && matches!(self.ck.types.get(&a.value.id), Some(Ty::Int)) && int_target;
         // `p += q` of a type with an operator's function: `p = T$$addAssign(p, q)` / `T$$add(p, q)`.
         let user_op = self.ck.assign_operators.get(&a.span).map(|f| js_name(f));
         let combine = |current: Frag, value: Frag| -> Frag {
@@ -3565,7 +3580,17 @@ impl<'a> Emitter<'a> {
                         self.push_stmt(stmt);
                         name
                     };
-                    Frag::of(range_array_text(&value, closed))
+                    // `box?.range.map { … }`: `none` with the chain, which the member after it
+                    // continues (`?.map`).
+                    if self.ck.chain_links.contains(&expr.id) {
+                        self.guarded.insert(expr.id);
+                        Frag::of(format!(
+                            "({value} == null ? undefined : {})",
+                            range_array_text(&value, closed)
+                        ))
+                    } else {
+                        Frag::of(range_array_text(&value, closed))
+                    }
                 }
                 Ty::Map(_) => out.wrap("Object.entries(", ")"),
                 Ty::Dict(..) | Ty::JsMap(..) => out.wrap("[...", ".entries()]"),
@@ -3709,6 +3734,19 @@ impl<'a> Emitter<'a> {
 
     fn expr_inner(&mut self, expr: &Expr) -> Frag {
         match &expr.kind {
+            // `lazy { … }` of React's: `lazy(lazyLoader(() => …))`.
+            ExprKind::Call(call) if self.ck.lazy_calls.contains(&expr.id) => {
+                self.import_name(LANGUAGE, "lazyLoader");
+                let callee = self.expr(&call.callee);
+                let loader = match (&call.trailing, call.args.first()) {
+                    (Some(closure), _) => self.closure(closure),
+                    (None, Some(arg)) => self.expr(&arg.value),
+                    _ => Frag::of("undefined"),
+                };
+                let mut out = callee;
+                out.s("(lazyLoader(").f(loader).s("))");
+                out
+            }
             // Only a subscript's index (`slice`), which the checker holds it to.
             ExprKind::PartialRange { .. } => Frag::of("undefined"),
             // `&xs`: an owned `var`'s own storage, which the function writes in place; any other
@@ -3824,9 +3862,22 @@ impl<'a> Emitter<'a> {
                 let (def, protocol) = self.ck.existential_casts[&expr.id];
                 let witness =
                     crate::extensions::mangle(&self.ck.defs[def].name, &self.ck.defs[protocol].name, true);
-                let value = self.path_or_temp(subject);
                 let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
-                Frag::of(format!("({value}?.w === {witness} ? {value}.self as {ts} : undefined)"))
+                // A path read twice as it is; any other value once, through a parameter (a
+                // module-level cast has no statements before it to hold a temp).
+                if is_path(subject) && !matches!(subject.kind, ExprKind::Call(_)) {
+                    let value = self.operand(subject).text;
+                    return Frag::of(format!(
+                        "({value}?.w === {witness} ? {value}.self as {ts} : undefined)"
+                    ));
+                }
+                let value = self.expr(subject);
+                let existential = self.ts_type(&Ty::Any(protocol));
+                let mut out = Frag::of(format!(
+                    "((x: {existential} | undefined) => (x?.w === {witness} ? x.self as {ts} : undefined))("
+                ));
+                out.f(value).s(")");
+                out
             }
             ExprKind::CastAs(subject, _, forced) if self.ck.union_casts.contains_key(&expr.id) => {
                 let set = self.ck.union_casts[&expr.id].clone();
@@ -4107,8 +4158,11 @@ impl<'a> Emitter<'a> {
                 out
             }
             // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]`: JS's `slice` of the indices it covers.
-            ExprKind::Index(object, index) if self.ck.slices.contains(&expr.id) => {
-                let chained = self.ck.chain_links.contains(&object.id);
+            ExprKind::Index(object, index) | ExprKind::OptIndex(object, index)
+                if self.ck.slices.contains(&expr.id) =>
+            {
+                let chained =
+                    matches!(expr.kind, ExprKind::OptIndex(..)) || self.ck.chain_links.contains(&object.id);
                 let list = self.operand(object);
                 let mut inner = &**index;
                 while let ExprKind::Paren(e) = &inner.kind {
@@ -4324,7 +4378,12 @@ impl<'a> Emitter<'a> {
             if matches!(order, Ordering::Tuple(_)) {
                 self.helpers.insert("tupleLt");
             }
-            let a = self.operand(lhs).text;
+            // `a > b` is `lt(b, a)`: `a` is read first, as written, into a temp unless a path.
+            let a = if matches!(op, BinaryOp::Gt | BinaryOp::Le) {
+                self.read_once(lhs)
+            } else {
+                self.operand(lhs).text
+            };
             let b = self.operand(rhs).text;
             return Frag::of(match op {
                 BinaryOp::Lt => self.ordered_lt(&order, &a, &b),
@@ -4575,6 +4634,10 @@ impl<'a> Emitter<'a> {
         };
         // Whether the object may be `none` here: by this `?.`, or by the chain before it.
         let maybe_none = opt || self.ck.chain_links.contains(&object.id);
+        // `r.count`, `r?.count`, `box?.range.count`: from the range's bounds, `none` with it.
+        if let Some(FieldRes::Prop { recv: Recv::Range, name: prop }) = res {
+            return self.range_prop(expr, object, prop, maybe_none);
+        }
         if maybe_none && wraps {
             let value = self.path_or_temp(object);
             let lowered = self.field_lowered(res, Frag::of(value.clone()), name, ".");
@@ -4582,10 +4645,6 @@ impl<'a> Emitter<'a> {
             out.f(lowered).s(")");
             self.guarded.insert(expr.id);
             return out;
-        }
-        // `r.count`, `(0..<n).last`: from the range's bounds.
-        if let Some(FieldRes::Prop { recv: Recv::Range, name: prop }) = res {
-            return self.range_prop(expr, object, prop, opt);
         }
         let read = match &res {
             Some(
@@ -6361,7 +6420,13 @@ impl<'a> Emitter<'a> {
             if matches!(order, Ordering::Tuple(_)) {
                 self.helpers.insert("tupleLt");
             }
-            let object = self.operand(receiver);
+            // `p?.sorted()`: `none` with `p`, the list read once.
+            let maybe_none = optional || self.ck.chain_links.contains(&receiver.id);
+            let guard = maybe_none.then(|| self.path_or_temp(receiver));
+            let object = match &guard {
+                Some(name) => Frag::of(name.clone()),
+                None => self.operand(receiver),
+            };
             let before = if name == "max" {
                 self.ordered_lt(&order, "$b", "$a")
             } else {
@@ -6372,9 +6437,29 @@ impl<'a> Emitter<'a> {
             if name != "sorted" {
                 out.s("[0]");
             }
+            if let Some(name) = guard {
+                self.guarded.insert(expr.id);
+                return out.wrap(&format!("({name} == null ? undefined : "), ")");
+            }
             return out;
         }
         // `(0..<n).contains(i)`: between its bounds, each read once.
+        // `r?.contains(i)`, `box?.range.contains(i)`: `none` with the range.
+        if recv == Recv::Range
+            && name == "contains"
+            && (optional || self.ck.chain_links.contains(&receiver.id))
+        {
+            let range = self.range_value(receiver);
+            let closed = self.range_closed(receiver);
+            let value = self.read_once(&call.args[0].value);
+            let below = if closed { "<=" } else { "<" };
+            return Frag::at(
+                expr.span,
+                format!(
+                    "({range} == null ? undefined : ({range}.lowerBound <= {value} && {value} {below} {range}.upperBound))"
+                ),
+            );
+        }
         if recv == Recv::Range && name == "contains" && !optional {
             let (lo, hi, closed) = self.range_bounds(receiver);
             let value = self.read_once(&call.args[0].value);
@@ -6900,7 +6985,7 @@ impl Emitter<'_> {
         }
         let (lo, hi, closed, guard) = if optional {
             let value = self.range_value(object);
-            let closed = matches!(self.ck.types.get(&object.id), Some(Ty::Range(_, true)));
+            let closed = self.range_closed(object);
             (format!("{value}.lowerBound"), format!("{value}.upperBound"), closed, Some(value))
         } else {
             let (lo, hi, closed) = self.range_bounds(object);
@@ -6970,6 +7055,15 @@ impl Emitter<'_> {
         let closed = matches!(self.ck.types.get(&expr.id), Some(Ty::Range(_, true)));
         let value = self.range_value(expr);
         Frag::of(range_array_text(&value, closed))
+    }
+
+    /// Whether a range-typed (or optional range) `expr` is a `ClosedRange`.
+    fn range_closed(&self, expr: &Expr) -> bool {
+        match self.ck.types.get(&expr.id) {
+            Some(Ty::Range(_, closed)) => *closed,
+            Some(Ty::Option(inner)) => matches!(&**inner, Ty::Range(_, true)),
+            _ => false,
+        }
     }
 
     /// A range's bounds as operands each read once (a literal's sides, or a value's fields), and
@@ -9381,7 +9475,8 @@ impl<'a> Emitter<'a> {
             let (ty, protocol) = (self.ck.defs[c.def].name.clone(), self.ck.defs[c.protocol].name.clone());
             let name = crate::extensions::mangle(&ty, &protocol, true);
             let given: String = c.assoc.iter().map(|t| format!(", {}", self.ts_type(t))).collect();
-            out.push_str(&format!("export declare const {name}: {protocol}$Witness<{ty}{given}>;\n"));
+            let witness_type = self.witness_type(c.protocol);
+            out.push_str(&format!("export declare const {name}: {witness_type}<{ty}{given}>;\n"));
         }
         // Only what the declarations name, imported as types.
         let mut header = String::new();

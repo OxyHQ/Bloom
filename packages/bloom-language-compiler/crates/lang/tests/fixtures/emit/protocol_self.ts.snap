@@ -1,4 +1,5 @@
 
+export const Size$$Scaled: Scaled$Witness<Size> = { factor: (self: Size) => self.factor, with: Size$with };
 export interface Scaled$Witness<Self> {
   factor(self: Self): number;
   with(self: Self, factor: number): Self;
@@ -27,4 +28,3 @@ const t: Size = s;
 return t.factor + (Scaled$same(s, t, Size$$Scaled) ? 1 : 0);
 }
 
-export const Size$$Scaled: Scaled$Witness<Size> = { factor: (self: Size) => self.factor, with: Size$with };

@@ -4,6 +4,9 @@ import { Node, type Child, type ComposedView } from './node';
 import { drawRead } from './render';
 import { rising, risingOf } from './rising-chrome';
 
+/** The functions `view()` and `inlineView()` made: a Bloom view's export (`isViewFactory`). */
+const FACTORIES = new WeakSet<object>();
+
 const NO_CHILDREN: readonly Child[] = [];
 const NO_PROPS = Object.freeze({});
 
@@ -66,8 +69,17 @@ export function view<P extends object = Record<string, never>>(
   ViewHost.displayName = body.name || 'View';
   const component = memo(ViewHost, equal) as unknown as ComponentType<object>;
   const read = body as (props: object) => Child | (() => Child);
-  return (...args) =>
+  const factory: (
+    ...props: Record<string, never> extends P ? [props?: P] : [props: P]
+  ) => ComposedView = (...args) =>
     new Node('view', { component, props: args[0] ?? NO_PROPS, body: read }, NO_CHILDREN);
+  FACTORIES.add(factory);
+  return factory;
+}
+
+/** Whether `value` is a Bloom view (what `view()` or `inlineView()` made). */
+export function isViewFactory(value: unknown): value is (props?: object) => ComposedView {
+  return typeof value === 'function' && FACTORIES.has(value);
 }
 
 /**
@@ -83,5 +95,10 @@ export function view<P extends object = Record<string, never>>(
 export function inlineView<P extends object = Record<string, never>>(
   body: (props: P) => Child,
 ): (...props: Record<string, never> extends P ? [props?: P] : [props: P]) => ComposedView {
-  return (...args) => new Node('view', { body: body((args[0] ?? NO_PROPS) as P) }, NO_CHILDREN);
+  const factory: (
+    ...props: Record<string, never> extends P ? [props?: P] : [props: P]
+  ) => ComposedView = (...args) =>
+    new Node('view', { body: body((args[0] ?? NO_PROPS) as P) }, NO_CHILDREN);
+  FACTORIES.add(factory);
+  return factory;
 }

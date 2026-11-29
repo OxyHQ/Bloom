@@ -1,0 +1,15 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+export declare function hasFirst(): boolean;
+export interface Box {
+  readonly range: { readonly lowerBound: number; readonly upperBound: number };
+  readonly half: { readonly lowerBound: number; readonly upperBound: number };
+}
+export declare function contains(r: { readonly lowerBound: number; readonly upperBound: number } | undefined | null, box: Box | undefined | null): readonly (boolean | undefined)[];
+export declare function count(r: { readonly lowerBound: number; readonly upperBound: number } | undefined | null, box: Box | undefined | null): number;
+export declare function doubled(box: Box | undefined | null): (readonly number[]) | undefined;
+export declare function slices(xs: readonly number[], box: Box, maybe: (readonly number[]) | undefined | null): readonly ((readonly number[]) | undefined)[];
+export declare function divided(divisor: number): number;
+export declare function sortedPairs(pairs: (readonly (readonly [number, number])[]) | undefined | null): readonly (readonly [number, number])[];
+export declare function record(): { nil: number };
+export type Status = "ready";
+export declare function optionalResult(): $Result<Status, string> | undefined;

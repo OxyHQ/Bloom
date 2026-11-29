@@ -1683,7 +1683,9 @@ so a wrong path is a compile error.
   `.d.ts` (4.7); a module that writes `export = N` (`@types/react`) exports namespace `N`'s
   members (`import { type ComponentType, lazy, memo } from "react"`).
   `let Panel = lazy { import("./Panel") }` (React's `lazy`, imported) is a component whose props
-  TS checks; `import("…")` is a dynamic import, emitted as written. A `use[A-Z]` function is a hook (7.3). An import is a **component** (a node,
+  TS checks; `import("…")` is a dynamic import, emitted as written. Its loader is wrapped in the
+  runtime's `lazyLoader`, so a module's `default` that is a Bloom view
+  (`lazy { import("./Panel").then { m in ({ default: m.Panel }) } }`) is drawn as a component. A `use[A-Z]` function is a hook (7.3). An import is a **component** (a node,
   7.2) when its type is a React component type (`ComponentType`, `FC`, `ComponentClass`, the
   exotic ones: `MemoExoticComponent`, `ForwardRefExoticComponent`, `LazyExoticComponent`,
   `NamedExoticComponent`; a wrapped component gives its props), a function of one props object

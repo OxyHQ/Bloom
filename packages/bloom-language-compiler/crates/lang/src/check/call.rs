@@ -2667,7 +2667,12 @@ impl Checker<'_> {
     }
 
     fn result_ctor(&mut self, expr: &Expr, call: &Call, ok: bool, expected: Option<&Ty>) -> Ty {
-        let (ok_ty, err_ty) = match expected.map(|e| self.resolve(e)) {
+        // `let v: Result<S, E>? = .ok(x)`: the optional's `Result`.
+        let expected = expected.map(|e| match self.resolve(e) {
+            Ty::Option(inner) => self.resolve(&inner),
+            other => other,
+        });
+        let (ok_ty, err_ty) = match expected {
             Some(Ty::Result(a, b)) => (*a, *b),
             _ => (self.fresh(), self.fresh()),
         };
@@ -3577,6 +3582,32 @@ impl Checker<'_> {
                                     self.mismatch(arg.value.span, &found, expected);
                                 }
                             }
+                        }
+                    }
+                    // A typed object's required field (`over:` of `.scrollLinked`, no `?`) is
+                    // written, or the value it builds is missing one (read at the draw).
+                    if let Some(fields) = &typed {
+                        let missing: Vec<&str> = fields
+                            .iter()
+                            .filter(|(_, kind)| !kind.ends_with('?'))
+                            .map(|(key, _)| *key)
+                            .filter(|key| {
+                                !named.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == *key))
+                            })
+                            .collect();
+                        if !missing.is_empty() {
+                            let list =
+                                missing.iter().map(|k| format!("`{k}:`")).collect::<Vec<_>>().join(", ");
+                            self.report(
+                                Diagnostic::error(
+                                    "B0207",
+                                    name.span,
+                                    format!("`.{}` needs {list}", name.name),
+                                )
+                                .help(format!("write `.{}({}: …)`", name.name, missing[0]))
+                                .label("missing a required argument")
+                                .docs(ui::modifier_docs(&name.name)),
+                            );
                         }
                     }
                 }

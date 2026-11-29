@@ -1,4 +1,4 @@
-import { Embed, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Embed, VStack, inlineView, lazyLoader } from "@oxy.so/bloom-language";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { Badge, Chip, Lazy, log, notify, Pill } from "@/ui/components";
@@ -17,7 +17,7 @@ export const Badges = inlineView(function Badges() {
 return $view0;
 });
 
-const Panel = lazy(() => (import("@/ui/memoed") satisfies Promise<Awaited<ReturnType<(Parameters<typeof lazy>[0])>>>));
+const Panel = lazy(lazyLoader(() => import("@/ui/memoed")));
 
 export interface MemoedProps {
   readonly title: string;
