@@ -8,7 +8,7 @@ public struct MediaEntry {
   let mediaIndex: Float
 }
 
-public func firstUri(_ entries: [MediaEntry]) -> String { entries.at(0)?.uri ?? "" }
+public func firstUri(_ entries: [MediaEntry]) -> String { entries.element(at: 0)?.uri ?? "" }
 
 public func describe(_ entry: { postId: String, mediaIndex: Float?, label: String }) -> String {
   "\(entry.label) \(entry.postId)"

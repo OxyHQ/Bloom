@@ -1,6 +1,6 @@
 // What TS's flow proved, read as Bloom's: `!Array.isArray(xs)` is `xs == none` (bloomc narrows `xs`
 // after it), an operand `p?.w && …` tested is `p!.w!`, and a TS callback's `index: number` reads a
-// list at `index.truncated()`.
+// list at `Int(index)`.
 
 private func total(_ xs: [Float]?) -> Float {
   if xs == none || xs.count == 0 { return 0 }
@@ -14,7 +14,7 @@ private func ratio(_ p: { w: Float?, h: Float? }? = none) -> Float {
 }
 
 private func label(_ names: [String], _ pick: ((Float) -> String) -> String) -> String {
-  pick { i in names[i.truncated()] }
+  pick { i in names[Int(i)] }
 }
 
 public struct Totals: View {

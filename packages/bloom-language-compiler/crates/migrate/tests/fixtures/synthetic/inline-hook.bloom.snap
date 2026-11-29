@@ -23,7 +23,9 @@ public struct Thread: View {
       parents = [..parents, fresh?.parentId ?? parentId]
     } catch {}
   }
-  let heading = ids.enumerated().all({ (index, part) in part.count > index }) ? "Thread" : "Replies"
+  let heading = ids
+    .enumerated()
+    .allSatisfy({ (index, part) in part.count > index }) ? "Thread" : "Replies"
   func title() -> String { "\(heading) (\(parents.count))" }
 
   var body: some View {

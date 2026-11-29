@@ -21,8 +21,8 @@ private let LABELS: [String: String] = { a: "A", b: "B" }
 
 public func Tabs(_ arg: TabsProps) -> View {
   let { tabs, author, note } = arg
-  let first = tabs.at(0)?.label ?? ""
-  let second = tabs.at(1) ?? tabs[0]
+  let first = tabs.element(at: 0)?.label ?? ""
+  let second = tabs.element(at: 1) ?? tabs[0]
   let name = ({
     if author?.name == none || author?.name.isEmpty { return "" }
     return author!.name

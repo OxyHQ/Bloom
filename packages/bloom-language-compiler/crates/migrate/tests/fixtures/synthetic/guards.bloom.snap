@@ -12,7 +12,7 @@ public struct Guards: View {
   let ids = post?.authors?.map { a in a.id } ?? []
   let first = post?.tags?[0] ?? ""
   let path = pathOf()
-  let about = path?.endsWith("/about") ?? false
+  let about = path?.hasSuffix("/about") ?? false
   let likes = engagement?.likes ?? 0
   let viewsLabel = views != none && views > 0 ? "\(views)" : ""
 

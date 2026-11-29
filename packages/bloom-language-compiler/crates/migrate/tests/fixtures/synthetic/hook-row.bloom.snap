@@ -19,6 +19,6 @@ private struct Row: View {
 public struct Rows: View {
   let labels: [String]
   var body: some View {
-    VStack { Row(label: labels.at(0) ?? "") }
+    VStack { Row(label: labels.element(at: 0) ?? "") }
   }
 }

@@ -5,7 +5,7 @@
 public struct Dots: View {
   let count: Float
   @State private var seen = Set<String>()
-  let rows = (0..<count.truncated()).map { index in Text("Row \(index)").id(index) }
+  let rows = (0..<Int(count)).map { index in Text("Row \(index)").id(index) }
   let blanks = (0..<3).map { i in Text("Blank \(i)").id(i) }
   let slots = (0..<4)
   func mark(_ id: String) {
@@ -13,7 +13,9 @@ public struct Dots: View {
     next = next.inserting(id)
     seen = next
   }
-  func pick<T: Equatable>(_ values: [T], _ chosen: T) -> Bool { values.any { v in v == chosen } }
+  func pick<T: Equatable>(_ values: [T], _ chosen: T) -> Bool {
+    values.contains { v in v == chosen }
+  }
 
   var body: some View {
     // bloom: review: spread children are one `[View]` child: one keyed slot (+1 fiber), not siblings

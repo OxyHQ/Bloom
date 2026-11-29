@@ -24,7 +24,7 @@ public func visibleTabs() -> [Tab] {
 }
 
 public func tabIndex(_ drafts: [Draft], _ key: String) -> Float {
-  let index = drafts.findIndex { draft in draft.key == key }
+  let index = drafts.firstIndex { draft in draft.key == key }
   index != none ? index : 0
 }
 
