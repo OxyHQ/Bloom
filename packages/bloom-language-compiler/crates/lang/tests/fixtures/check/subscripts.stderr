@@ -13,4 +13,5 @@ error[B0207]: no `subscript` of `Table` takes 2 argument(s)
 22 |   table[0, 1] = 3
    |         ^^^^ its subscripts take other arguments
    |
+help: pass as many indices as one of its subscripts takes
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#5-values-functions-and-closures

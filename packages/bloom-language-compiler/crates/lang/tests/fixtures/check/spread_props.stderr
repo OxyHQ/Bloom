@@ -30,6 +30,7 @@ error[B0207]: `..` spreads a record's fields as props, and `[String]` is not one
 35 |       Card(..xs)
    |            ^^^^ not a struct or record
    |
+help: spread a record or a struct (`..props`)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#71-views-and-state
 
 error[B0201]: expected `String`, found `Int`

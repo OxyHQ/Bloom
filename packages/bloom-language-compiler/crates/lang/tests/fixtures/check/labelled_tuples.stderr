@@ -13,4 +13,5 @@ error[B0205]: `(min: Int, max: Int)` has no member `mid`
 6 |   return t.mid
   |            ^^^ no such member
   |
+help: read a member the type declares, or extend it (`extension T { … }`)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft

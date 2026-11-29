@@ -1246,9 +1246,12 @@ ButtonGroup(Button(Text('Day')), Button(Text('Week'))).separated().size('sm')
   on `.glass()`, `glassProminent` `.style('solid').tint('accent')` on `.glass()`,
   whose untinted glass takes the button's fill. A `.tint()` the chain names
   wins, and a `.glass()` it names (`clear`, a tint) is the glass instead. A
-  button on glass is Apple's size, the 44pt `lg` rung (Bloom's
-  `FLOATING_CONTROL_SIZE`, measured on iOS 26 and 27), whatever size its
-  chain or its environment names: the control decides it, never its caller.
+  button on glass is sized by its input: Apple's 44pt `lg` rung under a finger
+  (native, and the web with a coarse pointer; Bloom's `FLOATING_CONTROL_SIZE`,
+  measured on iOS 26 and 27), and 36 (`md`) under a fine pointer, its box its
+  hit area (Bloom's `floatingControlSize`, docs/control-sizing.mdx). It follows a
+  change of input device, and whatever size its chain or its environment names,
+  the control decides it, never its caller.
 
   | | Android, OxyOS | iOS (not verified) | Web |
   | --- | --- | --- | --- |

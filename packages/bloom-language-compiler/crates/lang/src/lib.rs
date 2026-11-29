@@ -164,8 +164,11 @@ pub fn interface(source: &str, filename: &str, options: &Options) -> String {
 pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
     ts::next_epoch();
     codable::reset();
+    let t0 = std::time::Instant::now();
     let (mut file, syntax, lowering) = lowered(source);
+    let t1 = std::time::Instant::now();
     let resolution = modules::prepare(&mut file, source, filename, options);
+    let t2 = std::time::Instant::now();
     let module_options = for_module(&resolution, options);
     let options = module_options.as_ref().unwrap_or(options);
     // A module's file is read by its absolute path: its root is the build directory.
@@ -173,6 +176,16 @@ pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
     let at = absolute.as_ref().map(|p| p.to_string_lossy().into_owned());
     let at = at.as_deref().unwrap_or(filename);
     let (mut result, expected, path) = check::check_recording(&file, source, at, options);
+    if std::env::var_os("BLOOM_PHASES").is_some() {
+        let t3 = std::time::Instant::now();
+        let ms = |a: std::time::Instant, b: std::time::Instant| (b - a).as_secs_f64() * 1e3;
+        eprintln!(
+            "analyze: parse+lower {:.1} prepare {:.1} check {:.1} ms",
+            ms(t0, t1),
+            ms(t1, t2),
+            ms(t2, t3)
+        );
+    }
     result.diagnostics.extend(lowering);
     rules(&file, source, &mut result);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut result.diagnostics));
@@ -256,8 +269,11 @@ pub(crate) struct Front {
 pub(crate) fn check_source(source: &str, filename: &str, options: &Options, spans: bool) -> Front {
     ts::next_epoch();
     codable::reset();
+    let t0 = std::time::Instant::now();
     let (mut file, syntax, lowering) = lowered(source);
+    let t1 = std::time::Instant::now();
     let resolution = modules::prepare(&mut file, source, filename, options);
+    let t2 = std::time::Instant::now();
     let module_options = for_module(&resolution, options);
     let effective = module_options.as_ref().unwrap_or(options);
     // A module's file is read by its absolute path: its root is the build directory.
@@ -268,6 +284,16 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
     } else {
         check::check_for_emit(&file, source, &at, effective)
     };
+    if std::env::var_os("BLOOM_PHASES").is_some() {
+        let t3 = std::time::Instant::now();
+        let ms = |a: std::time::Instant, b: std::time::Instant| (b - a).as_secs_f64() * 1e3;
+        eprintln!(
+            "phases: parse+lower {:.1} prepare {:.1} check {:.1} ms",
+            ms(t0, t1),
+            ms(t1, t2),
+            ms(t2, t3)
+        );
+    }
     checked.diagnostics.extend(lowering);
     rules(&file, source, &mut checked);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut checked.diagnostics));
@@ -362,4 +388,10 @@ fn merge(syntax: Vec<Diagnostic>, checked: Vec<Diagnostic>) -> (Vec<Diagnostic>,
         checked.into_iter().partition(|d| d.severity == Severity::Error);
     warnings.splice(0..0, deprecations);
     if has_syntax { (syntax, warnings) } else { (errors, warnings) }
+}
+
+/// How many imported `.bloom` modules' signatures have been read so far (each read once while it
+/// is unchanged, however many files import it): the performance gate's measure.
+pub fn signature_reads() -> u64 {
+    check::SIGNATURE_READS.load(std::sync::atomic::Ordering::Relaxed)
 }

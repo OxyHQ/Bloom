@@ -81,6 +81,15 @@ fn response(id: &Value, result: Value) -> Value {
     object([("jsonrpc", "2.0".into()), ("id", id.clone()), ("result", result)])
 }
 
+/// A request's error: its JSON-RPC code and why.
+fn error_response(id: &Value, code: i32, message: &str) -> Value {
+    object([
+        ("jsonrpc", "2.0".into()),
+        ("id", id.clone()),
+        ("error", object([("code", Value::Number(code as f64)), ("message", message.into())])),
+    ])
+}
+
 impl Server {
     fn handle(&mut self, method: &str, message: &Value) -> Vec<Value> {
         let id = message.get("id");
@@ -135,6 +144,14 @@ impl Server {
             }
             "textDocument/completion" => vec![response(id, self.completion(&uri, position))],
             "textDocument/formatting" => vec![response(id, self.formatting(&uri))],
+            "textDocument/signatureHelp" => vec![response(id, self.signature_help(&uri, position))],
+            "textDocument/rename" => {
+                let new_name = params.get("newName").as_str().unwrap_or("").to_string();
+                match self.rename(&uri, position, &new_name) {
+                    Ok(edit) => vec![response(id, edit)],
+                    Err(message) => vec![error_response(id, -32602, &message)],
+                }
+            }
             "textDocument/codeAction" => vec![response(id, self.code_actions(&uri, params.get("range")))],
             // Any other request is answered "not supported"; notifications are ignored.
             _ if !id.is_null() => vec![object([
@@ -259,6 +276,76 @@ impl Server {
         )
     }
 
+    /// The signature of the call `position` is in (`f(a, |`): its declaration's header, labels and
+    /// all, for a function of this file, else its type; the parameter the cursor is at.
+    fn signature_help(&mut self, uri: &str, position: &Value) -> Value {
+        let Some(offset) = self.offset(uri, position) else { return Value::Null };
+        let Some((text, analysis)) = self.analysed(uri) else { return Value::Null };
+        let Some((callee, active)) = text::open_call(text, offset as usize) else { return Value::Null };
+        let Some(def) = analysis.definition_at(callee as u32) else { return Value::Null };
+        let d = &analysis.definitions[def];
+        let (label, params) = match d.origin {
+            DefinitionOrigin::Local if d.full_span.end > d.full_span.start => {
+                let source = &text[d.full_span.start as usize..d.full_span.end as usize];
+                match text::signature_of(source) {
+                    Some(found) => found,
+                    None => return Value::Null,
+                }
+            }
+            _ => match &d.ty {
+                Some(ty) if ty.starts_with('(') || ty.starts_with("async (") => {
+                    (format!("{}{}", d.name, ty.trim_start_matches("async ")), text::type_params(ty))
+                }
+                _ => return Value::Null,
+            },
+        };
+        let parameters: Vec<Value> = params.into_iter().map(|p| object([("label", p.into())])).collect();
+        object([
+            (
+                "signatures",
+                Value::Array(vec![object([
+                    ("label", label.into()),
+                    ("parameters", Value::Array(parameters)),
+                ])]),
+            ),
+            ("activeSignature", Value::Number(0.0)),
+            ("activeParameter", Value::Number(active as f64)),
+        ])
+    }
+
+    /// Renames the name at `position` and each reference to it, in this file: a local, a parameter,
+    /// or an item it does not export (another file's references to an exported one are not read
+    /// here, so it is refused rather than half renamed).
+    fn rename(&mut self, uri: &str, position: &Value, new_name: &str) -> Result<Value, String> {
+        let valid = new_name.starts_with(|c: char| c.is_alphabetic() || c == '_')
+            && new_name.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if !valid {
+            return Err(format!("`{new_name}` is not a name"));
+        }
+        let Some(offset) = self.offset(uri, position) else { return Err("no document".into()) };
+        let Some((text, analysis)) = self.analysed(uri) else { return Err("no analysis".into()) };
+        let Some(def) = analysis.definition_at(offset) else { return Err("nothing to rename here".into()) };
+        let d = &analysis.definitions[def];
+        if d.origin != DefinitionOrigin::Local || d.kind == DefinitionKind::Import || d.span.end == 0 {
+            return Err(format!("`{}` is declared in another file: rename it there", d.name));
+        }
+        // An exported item: other files name it.
+        let declared = &text[d.full_span.start as usize..d.span.start.max(d.full_span.start) as usize];
+        let exported = declared.split(|c: char| !c.is_alphanumeric()).any(|w| w == "public" || w == "pub");
+        if d.kind == DefinitionKind::Item && exported {
+            return Err(format!(
+                "`{}` is exported: other files name it, so it is not renamed from here yet",
+                d.name
+            ));
+        }
+        let edits: Vec<Value> = analysis
+            .references_to(def)
+            .into_iter()
+            .map(|span| object([("range", range(text, span)), ("newText", new_name.into())]))
+            .collect();
+        Ok(object([("changes", object([(uri, Value::Array(edits))]))]))
+    }
+
     fn completion(&mut self, uri: &str, position: &Value) -> Value {
         let Some(offset) = self.offset(uri, position) else { return Value::Null };
         let options = self.options(uri);
@@ -357,6 +444,11 @@ fn capabilities() -> Value {
                     object([("triggerCharacters", Value::Array(vec![".".into(), "\"".into()]))]),
                 ),
                 ("documentFormattingProvider", true.into()),
+                ("renameProvider", true.into()),
+                (
+                    "signatureHelpProvider",
+                    object([("triggerCharacters", Value::Array(vec!["(".into(), ",".into()]))]),
+                ),
                 ("codeActionProvider", object([("codeActionKinds", Value::Array(vec!["quickfix".into()]))])),
             ]),
         ),
@@ -571,7 +663,7 @@ mod tests {
         let out = replies(&[
             STARTED.into(),
             r#"{"jsonrpc":"2.0","method":"initialized","params":{}}"#.into(),
-            r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{}}"#.into(),
+            r#"{"jsonrpc":"2.0","id":2,"method":"textDocument/inlayHint","params":{}}"#.into(),
             r#"{"jsonrpc":"2.0","id":3,"method":"shutdown"}"#.into(),
             r#"{"jsonrpc":"2.0","method":"exit"}"#.into(),
         ]);
@@ -664,6 +756,58 @@ mod tests {
         let lines: Vec<&Value> =
             references.as_array().iter().map(|l| l.get("range").get("start").get("line")).collect();
         assert_eq!(lines, [&Value::Number(5.0), &Value::Number(11.0)]);
+    }
+
+    fn rename(id: u32, uri: &str, line: u32, character: u32, name: &str) -> String {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":{id},"method":"textDocument/rename","params":{{"textDocument":{{"uri":"{uri}"}},"position":{{"line":{line},"character":{character}}},"newName":"{name}"}}}}"#
+        )
+    }
+
+    #[test]
+    fn signature_help_shows_the_called_functions_parameters() {
+        let uri = "file:///tmp/bloomc-lsp-signature.bloom";
+        let source =
+            "func total(_ a: Int, of b: Int) -> Int { a + b }\n\nfunc use() -> Int { total(1, |2) }\n";
+        let (text, line, column) = cursor(source);
+        let out = replies(&[open(uri, &text), request(1, "textDocument/signatureHelp", uri, line, column)]);
+        let help = result(&out, 1);
+        let signature = &help.get("signatures").as_array()[0];
+        assert_eq!(signature.get("label").as_str(), Some("total(_ a: Int, of b: Int) -> Int"));
+        let labels: Vec<&str> =
+            signature.get("parameters").as_array().iter().filter_map(|p| p.get("label").as_str()).collect();
+        assert_eq!(labels, ["_ a: Int", "of b: Int"]);
+        assert_eq!(help.get("activeParameter"), &Value::Number(1.0));
+    }
+
+    #[test]
+    fn renames_a_name_and_its_references_in_the_file() {
+        let uri = "file:///tmp/bloomc-lsp-rename.bloom";
+        let (text, line, column) = cursor(&PANEL.replace("draft = Draft()", "draft = Dr|aft()"));
+        let out = replies(&[open(uri, &text), rename(1, uri, line, column, "Note")]);
+        let edits = result(&out, 1).get("changes").get(uri).as_array().to_vec();
+        // `struct Draft` (line 5) and its use (line 11), both `Note`.
+        let lines: Vec<&Value> = edits.iter().map(|e| e.get("range").get("start").get("line")).collect();
+        assert_eq!(lines, [&Value::Number(5.0), &Value::Number(11.0)]);
+        assert!(edits.iter().all(|e| e.get("newText").as_str() == Some("Note")));
+    }
+
+    #[test]
+    fn refuses_to_rename_an_exported_item_or_into_no_name() {
+        let uri = "file:///tmp/bloomc-lsp-rename-refused.bloom";
+        // `pub view Panel` is exported: another file's references are not read here.
+        let (text, line, column) = cursor(&PANEL.replace("pub view Panel", "pub view Pa|nel"));
+        let (_, draft_line, draft_column) = cursor(&PANEL.replace("draft = Draft()", "draft = Dr|aft()"));
+        let out = replies(&[
+            open(uri, &text),
+            rename(1, uri, line, column, "Screen"),
+            rename(2, uri, draft_line, draft_column, "two words"),
+        ]);
+        for (id, said) in [(1.0, "exported"), (2.0, "is not a name")] {
+            let reply = out.iter().find(|m| m.get("id") == &Value::Number(id)).expect("a reply");
+            let message = reply.get("error").get("message").as_str().unwrap_or("").to_string();
+            assert!(message.contains(said), "{message}");
+        }
     }
 
     #[test]

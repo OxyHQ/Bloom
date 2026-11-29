@@ -250,6 +250,7 @@ impl Checker<'_> {
                                                 ),
                                             )
                                             .label("not a number or a string")
+                                            .help("convert it: `String(x)` for text, `Int(s)` / `Double(s)` to read a number")
                                             .spec("12-standard-library-surface-draft"),
                                         );
                                     }
@@ -306,6 +307,9 @@ impl Checker<'_> {
                                     "`Regex` takes a pattern and its flags",
                                 )
                                 .label("`Regex(\"…\")` or `Regex(\"…\", \"g\")`")
+                                .help(
+                                    "write `Regex(\"pattern\")`, or `Regex(\"pattern\", \"gi\")` with flags",
+                                )
                                 .spec("12-standard-library-surface-draft"),
                             );
                         }
@@ -340,6 +344,7 @@ impl Checker<'_> {
                             self.report(
                                 Diagnostic::error("B0207", call.callee.span, "`Array` takes one collection")
                                     .label("`Array(0..<n)`, `Array(xs)` or `Array(set)`")
+                                    .help("pass one collection: `Array(0..<n)`, `Array(xs)` or `Array(set)`")
                                     .spec("63-ranges"),
                             );
                             self.args_unchecked(call);
@@ -362,6 +367,7 @@ impl Checker<'_> {
                                         ),
                                     )
                                     .label("not a collection")
+                                    .help("pass a range (`0..<n`), a list or a set")
                                     .spec("63-ranges"),
                                 );
                                 Ty::Unknown
@@ -391,6 +397,7 @@ impl Checker<'_> {
                                     "`import(…)` takes one module path",
                                 )
                                 .label("a string literal")
+                                .help("write `import(\"./Screen\")`, one path")
                                 .spec("10-modules-and-interop"),
                             );
                             self.args_unchecked(call);
@@ -527,6 +534,7 @@ impl Checker<'_> {
                             self.report(
                                 Diagnostic::error("B0204", call.callee.span, "`Partial<…>` takes a struct")
                                     .label("not a struct")
+                                    .help("write `Partial<S>(…)` of a struct `S`")
                                     .spec("44-structs"),
                             );
                             Ty::Unknown
@@ -545,6 +553,7 @@ impl Checker<'_> {
                                 format!("`{}<…>` cannot be called", name.name),
                             )
                             .label("not a struct")
+                            .help("call a struct of it (`Box<Int>(…)`), or a function")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -831,6 +840,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", call.callee.span, "`EnvironmentKey` takes a name and its default")
                     .label("`EnvironmentKey(\"session\", default: …)`")
+                    .help("write `EnvironmentKey(\"session\", default: value)`")
                     .spec("74-environment"),
             );
             self.args_unchecked(call);
@@ -1071,6 +1081,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", call.callee.span, what)
                     .label("one positional argument, or none")
+                    .help("pass one value, or none")
                     .spec("12-standard-library-surface-draft"),
             );
         }
@@ -1089,6 +1100,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", call.callee.span, "`catching` takes a block: `catching { … }`")
                     .label("a trailing block, no arguments")
+                    .help("write `catching { … }`, a trailing block and no arguments")
                     .spec("12-standard-library-surface-draft"),
             );
             self.args_unchecked(call);
@@ -1098,6 +1110,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", ret.span, "`return` inside `catching { … }`")
                     .label("the block's last line is its value")
+                    .help("end the block with its value instead of `return` (its last line is what `catching` gives)")
                     .spec("12-standard-library-surface-draft"),
             );
         }
@@ -1135,6 +1148,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", call.callee.span, what)
                     .label("its arguments")
+                    .help("pass the arguments its signature takes")
                     .spec("12-standard-library-surface-draft"),
             );
         }
@@ -1182,6 +1196,7 @@ impl Checker<'_> {
                     format!("this takes {} argument(s), not {count}", params.len()),
                 )
                 .label("wrong number of arguments")
+                .help("pass its parameters in order (`f(a, b)`), a labelled one by its label (`f(a, of: b)`)")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -1256,6 +1271,12 @@ impl Checker<'_> {
                 self.out.calls.insert(expr.id, CallRes::Bloom { order, rest });
                 if f.is_async { Ty::Async(Box::new(f.ret.clone())) } else { f.ret.clone() }
             }
+            // A value typed a TS component (`let Playground: ComponentType? = …`): drawn as an
+            // element (`createElement(Playground)`), as an imported TS component is; its props are
+            // TS's to check.
+            Ty::Foreign(text) if crate::ts::is_component_type(&text) => {
+                self.component_call(expr, call, &Ty::Foreign("".into()))
+            }
             Ty::Foreign(text) => {
                 self.out.calls.insert(expr.id, CallRes::Ts);
                 // A literal given to a TS function Bloom cannot read (`StyleSheet.create(video:
@@ -1323,6 +1344,7 @@ impl Checker<'_> {
                         format!("{} cannot be called", self.show(&other)),
                     )
                     .label("not a function")
+                    .help("call a function, a struct or an enum case")
                     .spec("5-values-functions-and-closures"),
                 );
                 self.args_unchecked(call);
@@ -1604,6 +1626,7 @@ impl Checker<'_> {
                 self.report(
                     Diagnostic::error("B0207", arg.span, "this parameter is given twice")
                         .label("already given")
+                        .help("give each parameter once")
                         .spec("5-values-functions-and-closures"),
                 );
                 continue;
@@ -1686,6 +1709,7 @@ impl Checker<'_> {
                             } else {
                                 "a trailing closure fills a function parameter"
                             })
+                            .help("pass the closure by its label (`f(onTap: { … })`), or give the function a closure parameter last")
                             .spec("5-values-functions-and-closures"),
                     );
                     self.closure(trailing, None, false);
@@ -1745,6 +1769,7 @@ impl Checker<'_> {
                         ),
                     )
                     .label("not a struct or record")
+                    .help("spread a record or a struct (`..props`)")
                     .spec("71-views-and-state"),
                 );
                 return;
@@ -1884,6 +1909,7 @@ impl Checker<'_> {
                         )
                         .label("an extra argument")
                         .fix(arg.span, "")
+                        .help("remove it, or give the function a parameter for it")
                         .spec("5-values-functions-and-closures"),
                     );
                     self.boundary(&arg.value, None);
@@ -2001,6 +2027,7 @@ impl Checker<'_> {
                     format!("missing argument(s): {}", names.join(", ")),
                 )
                 .label("this TS function needs them")
+                .help("pass them in order; a TS parameter written `p?` may be left out")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -2049,6 +2076,7 @@ impl Checker<'_> {
                                         format!("`{}` is given twice", key.name),
                                     )
                                     .label("a record has each key once")
+                                    .help("give each field once")
                                     .spec("44-structs"),
                                 );
                             }
@@ -2080,6 +2108,7 @@ impl Checker<'_> {
                         self.report(
                             Diagnostic::error("B0208", key.span, format!("`{}` is given twice", key.name))
                                 .label("a record has each key once")
+                                .help("give each field once")
                                 .spec("44-structs"),
                         );
                     }
@@ -2264,6 +2293,9 @@ impl Checker<'_> {
                             "a spread comes before the fields it is overridden by",
                         )
                         .label("move it first")
+                        .help(
+                            "write the spread first, then the fields that override it: `S(..base, name: v)`",
+                        )
                         .spec("44-structs"),
                     );
                 }
@@ -2302,6 +2334,7 @@ impl Checker<'_> {
                     )
                     .label("a field without its name")
                     .fix(Span::new(arg.span.start, arg.span.start), format!("{next}: "))
+                    .help("name each argument by its field")
                     .spec("44-structs"),
                 );
                 self.boundary(&arg.value, None);
@@ -2317,6 +2350,7 @@ impl Checker<'_> {
                                 format!("`{}` is given twice", label.name),
                             )
                             .label("already given")
+                            .help("give each field once")
                             .spec("44-structs"),
                         );
                     }
@@ -2345,6 +2379,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", trailing.span, format!("`{}` takes no trailing closure", d.name))
                     .label("a struct's fields are named arguments")
+                    .help("pass its fields by name; a struct is no function of a closure")
                     .spec("44-structs"),
             );
         }
@@ -2458,6 +2493,7 @@ impl Checker<'_> {
                         format!("`{}` is a struct, with no `{}`", d.name, name.name),
                     )
                     .label("structs have no cases")
+                    .help("read a field the struct declares")
                     .spec("44-structs"),
                 );
             } else {
@@ -2489,6 +2525,7 @@ impl Checker<'_> {
                     format!("`.{}` carries {} value(s), not {count}", variant.name, variant.payload.len()),
                 )
                 .label("wrong number of values")
+                .help("pass one value per payload the case carries")
                 .spec("45-enums-option-and-result"),
             );
         }
@@ -2557,6 +2594,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0207", expr.span, "a binding is `Binding(get: value, set: { v in … })`")
                     .label("give `get:` and `set:`, in that order")
+                    .help("write `Binding(get: value, set: { v in … })`")
                     .spec("72-builders-modifiers-and-tokens"),
             );
             self.args_unchecked(call);
@@ -2982,6 +3020,7 @@ impl Checker<'_> {
             self.report(
                 Diagnostic::error("B0504", closure.span, "a builder takes no parameters")
                     .label("children are listed, not computed from parameters")
+                    .help("list the builder's children: `VStack { Text(a); Text(b) }`, no `x in`")
                     .spec("72-builders-modifiers-and-tokens"),
             );
         }
@@ -3095,6 +3134,7 @@ impl Checker<'_> {
                         format!("this component needs {}", missing.join(", ")),
                     )
                     .label("missing required props")
+                    .help("pass each prop it needs by name")
                     .spec("72-builders-modifiers-and-tokens"),
                 );
             }
@@ -3981,6 +4021,7 @@ impl Checker<'_> {
                 )
                 .label("no such method")
                 .maybe_help(help)
+                .help("call a method the type declares, or extend it (`extension T { func … }`)")
                 .spec("12-standard-library-surface-draft"),
             );
             self.args_unchecked(call);

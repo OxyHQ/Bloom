@@ -12,4 +12,5 @@ error[B0201]: `+` does not apply to `Bool`
 9 |     Text(form.skills.first ?? "").disabled(form.isComplete + 1)
   |                                            ^^^^^^^^^^^^^^^ this is `Bool`
   |
+help: declare the operator on the type (`static func + (a: T, b: T) -> T`), or convert the operand
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#61-precedence-high-to-low

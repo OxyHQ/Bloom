@@ -27,6 +27,7 @@ import { Loading as BloomLoading } from '@oxy.so/bloom/loading';
 import * as BloomSkeleton from '@oxy.so/bloom/skeleton';
 import { hoverGroupProps, pressHighlight, SubtleHover } from '@oxy.so/bloom/subtle-hover';
 import { Button as BloomButton, FLOATING_CONTROL_SIZE } from '@oxy.so/bloom/button';
+import { useTouchInput } from './touch';
 import { EngagementAction, EngagementBar, EngagementGroup } from '@oxy.so/bloom/engagement-bar';
 import { BloomImage } from '@oxy.so/bloom/image';
 import { Fab as BloomFab, FAB_SHAPES, fabCornerRadius, useFabDiameter } from '@oxy.so/bloom/fab';
@@ -2427,6 +2428,17 @@ function glassStates(layers: readonly Layer[]): LiveCondition[] {
   return [...states];
 }
 
+/**
+ * A button on glass at the input's size: Apple's 44pt (`lg`) under a finger, 36 (`md`) under a fine
+ * pointer, Bloom's `floatingControlSize` (docs/control-sizing.mdx). Its hit area is its box.
+ */
+function glassSized(host: (props: Record<string, unknown>) => ReactElement | null) {
+  return function GlassSized(props: Record<string, unknown>): ReactElement {
+    const touch = useTouchInput();
+    return draw(host, { ...props, size: touch ? FLOATING_CONTROL_SIZE : 'md' });
+  };
+}
+
 /** A Button and a FAB on a glass that varies with their state: each reports it to the box around the glass. */
 function ReportingButton(props: Record<string, unknown>): ReactElement {
   return draw(Reporting, { host: BloomButton, ...props });
@@ -2434,6 +2446,13 @@ function ReportingButton(props: Record<string, unknown>): ReactElement {
 function ReportingFab(props: Record<string, unknown>): ReactElement {
   return draw(Reporting, { host: BloomFab, ...props });
 }
+const GlassButton = glassSized(
+  BloomButton as unknown as (props: Record<string, unknown>) => ReactElement,
+);
+const GlassReportingButton = glassSized(ReportingButton);
+const GlassPairedButton = glassSized(
+  PairedButton as unknown as (props: Record<string, unknown>) => ReactElement,
+);
 
 function renderHost(
   node: Node,
@@ -2762,8 +2781,9 @@ function renderHost(
       Object.assign(props, {
         appearance: ownValue(p, 'style')?.value,
         tone: ownValue(p, 'tint')?.value,
-        // A button on glass is Bloom's one floating size (44), whatever its chain says.
-        size: p.control ? FLOATING_CONTROL_SIZE : ownValue(p, 'size')?.value,
+        // A button on glass is at the input's size (44 under a finger, 36 under a fine pointer:
+        // `glassSized`), whatever its chain says.
+        size: p.control ? undefined : ownValue(p, 'size')?.value,
         leadingIcon: inked || content ? undefined : icon,
         icon: inked && glyph && !content ? renderNode(glyph, ctx, undefined) : undefined,
         trailingIcon: content ? undefined : trailing,
@@ -2801,13 +2821,20 @@ function renderHost(
         const out = boxOf('component', 'B');
         return drawHost(
           palette,
-          PairedButton,
+          p.control ? GlassPairedButton : PairedButton,
           painted(out, pairPaint(`B|${layerKey}|${flex}`, out, colors)),
           props,
         );
       }
-      const button = p.control?.reports.length ? ReportingButton : BloomButton;
-      if (button === ReportingButton) props.reports = p.control?.reports;
+      const reporting = Boolean(p.control?.reports.length);
+      if (reporting) props.reports = p.control?.reports;
+      const button = p.control
+        ? reporting
+          ? GlassReportingButton
+          : GlassButton
+        : reporting
+          ? ReportingButton
+          : BloomButton;
       // Its ink at rest and under the pointer, painted from their roles: Bloom's `color` and `hoverColor`.
       const inks = buttonInks(p);
       if (inks.length > 0) {

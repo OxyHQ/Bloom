@@ -4,7 +4,7 @@ error[B0205]: `BadgeProps` has no field `labl`
 8 |       Badge(labl: "x")
   |             ^^^^ no such field
   |
-help: did you mean `label`?
+help: match a field the type declares
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0206]: this component needs `label`
@@ -13,6 +13,7 @@ error[B0206]: this component needs `label`
 8 |       Badge(labl: "x")
   |       ^^^^^ missing required props
   |
+help: pass each prop it needs by name
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#72-builders-modifiers-and-tokens
 
 error[B0201]: expected `String`, found `Int`
@@ -29,6 +30,7 @@ error[B0206]: this component needs `title`
 18 |   body { Card(count: 1) }
    |          ^^^^ missing required props
    |
+help: pass each prop it needs by name
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#72-builders-modifiers-and-tokens
 
 warning[B0950]: `view`/`screen`/`layout` declarations is Bloom 0.x (2 times in this file)

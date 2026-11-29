@@ -21,4 +21,7 @@ bloom_fmt = { path = "../fmt" }
 bloom_lang = { path = "../lang" }
 bloom_language_compiler = { path = "../compiler" }
 oxc_sourcemap = { workspace = true }
+# A pool whose threads live as long as the process: each keeps its caches (TS files, module
+# signatures) from one pass to the next (`parallel::map`).
+rayon = "1.12"
 

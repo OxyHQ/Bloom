@@ -130,7 +130,7 @@ nothing published in the last week resolves, except first-party packages.
 | `bloom init --adopt` | an existing Expo app becomes a package: `Package.bloom` and its native config's override layer (below) |
 | `bloom check [--tsc] [--allow-ts-imports] [paths…]` | the manifest and every module; with `--tsc`, also runs `tsc` over the binding modules' emitted TS |
 | `bloom fmt [--check] [paths…]` | formats the package's files |
-| `bloom lsp` | the language server, module-aware |
+| `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
 | `bloom build web\|android [--release] [--store] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops  `--store` is a store release: the app bundle `<Name>.aab` and one APK per ABI, `<Name>-<abi>.apk` (React Native's four ABIs unless `BLOOM_ANDROID_ABIS` names others) |
 | `bloom run web\|android [--release] [--device <serial>]` | the dev server with fast refresh; with `--release`, the built app, installed and started |
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |

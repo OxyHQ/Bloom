@@ -3440,6 +3440,20 @@ impl<'a> Emitter<'a> {
                 _ => out.wrap("[...", "]"),
             };
         }
+        // A TS value where a Bloom struct is expected: the struct of its declared fields alone
+        // (`ts_structs`), a copy.
+        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned() {
+            let value = if is_path_text(&out.text) {
+                out.text.clone()
+            } else {
+                let name = self.temp();
+                let mut stmt = Frag::of(format!("const {name} = "));
+                stmt.f(out).s(";");
+                self.push_stmt(stmt);
+                name
+            };
+            out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+        }
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
             out = match own {
@@ -5030,6 +5044,68 @@ impl<'a> Emitter<'a> {
         self.assign_override = Some((res, value));
         self.assign(&target, expr.span);
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
+    }
+
+    /// A TS value `value` (of `src`) as the Bloom struct `dst` of its declared fields alone, a copy;
+    /// through optionals and lists (`ts_structs`).
+    fn ts_projection(&self, value: &str, src: &Ty, dst: &Ty, depth: usize) -> String {
+        match (src, dst) {
+            (Ty::Adt(s, _), Ty::Adt(d, _))
+                if s != d
+                    && matches!(self.ck.defs[*s].origin, Origin::Ts { .. })
+                    && matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
+            {
+                let have = self.ck.defs[*s].fields();
+                let fields: Vec<String> = self.ck.defs[*d]
+                    .fields()
+                    .iter()
+                    .map(|f| {
+                        let read = member_path(value, &f.name);
+                        let inner = match have.iter().find(|h| h.name == f.name) {
+                            Some(h) => self.ts_projection(&read, &h.ty, &f.ty, depth + 1),
+                            None => "undefined".to_string(),
+                        };
+                        format!("{}: {inner}", prop_key(&f.name))
+                    })
+                    .collect();
+                format!("({{ {} }})", fields.join(", "))
+            }
+            // A TS value Bloom could not type, where a struct is expected: its declared fields by name
+            // (TS checks each read).
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
+                if matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
+            {
+                let fields: Vec<String> = self.ck.defs[*d]
+                    .fields()
+                    .iter()
+                    .map(|f| {
+                        let read = member_path(value, &f.name);
+                        format!(
+                            "{}: {}",
+                            prop_key(&f.name),
+                            self.ts_projection(&read, &Ty::Foreign("".into()), &f.ty, depth + 1)
+                        )
+                    })
+                    .collect();
+                format!("({{ {} }})", fields.join(", "))
+            }
+            (Ty::Option(a), Ty::Option(b)) => {
+                let inner = self.ts_projection(value, a, b, depth);
+                if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
+            }
+            // A TS value Bloom could not type may be absent: kept absent.
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Option(b)) => {
+                let inner = self.ts_projection(value, src, b, depth);
+                if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
+            }
+            (a, Ty::Option(b)) => self.ts_projection(value, a, b, depth),
+            (Ty::List(a), Ty::List(b)) => {
+                let item = format!("$e{depth}");
+                let inner = self.ts_projection(&item, a, b, depth + 1);
+                if inner == item { value.to_string() } else { format!("{value}.map(({item}) => {inner})") }
+            }
+            _ => value.to_string(),
+        }
     }
 
     /// The class of a `[K: V]` (and of a `Set<K>`): a JS `Map`/`Set` for a key JS compares as

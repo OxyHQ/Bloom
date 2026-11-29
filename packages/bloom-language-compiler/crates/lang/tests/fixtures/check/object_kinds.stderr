@@ -4,7 +4,7 @@ error[B0205]: `accessibilityValue` has no field `step`
 11 |         .accessibilityValue({ now: 1, step: 2 })
    |                                       ^^^^ no such field
    |
-help: its fields are `min`, `max`, `now`, `text`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0206]: `dialogButton` needs `label`
@@ -30,7 +30,7 @@ error[B0205]: `dialogButton` has no field `hidden`
 15 |           { label: "Go", color: "danger", hidden: true },
    |                                           ^^^^^^ no such field
    |
-help: its fields are `label`, `color`, `onPress`, `disabled`, `loading`, `shouldCloseOnPress`, `initialFocus`, `testID`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0201]: expected `String`, found `Int`

@@ -4,7 +4,7 @@ error[B0205]: `VirtualListRow<Person>` has no field `name`
 10 |     VirtualList(people, { person in Text(person.name) })
    |                                                 ^^^^ no such field
    |
-help: a row is `{ item, index }`: the item's `name` is `.item.name`
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 error[B0503]: a row takes one parameter, its item (`{ post in … }`), not 2

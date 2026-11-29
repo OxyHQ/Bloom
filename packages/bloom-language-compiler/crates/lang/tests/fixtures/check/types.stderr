@@ -49,7 +49,7 @@ error[B0205]: `Post` has no field `like`
 19 |   post.like
    |        ^^^^ no such field
    |
-help: did you mean `likes`?
+help: match a field the type declares
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs
 
 warning[B0950]: `fn` is Bloom 0.x (5 times in this file)

@@ -84,8 +84,7 @@ impl PackageGraph {
 
     /// The `.bloom` files of target `index`, sorted.
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
-        let mut out = Vec::new();
-        collect_bloom(&self.dir(index), &mut out);
+        let mut out = bloom_files(&self.dir(index));
         // A nested target's files are its own.
         let nested: Vec<PathBuf> = (0..self.manifest.targets.len())
             .filter(|&i| i != index && self.dir(i).starts_with(self.dir(index)))
@@ -97,7 +96,35 @@ impl PackageGraph {
     }
 }
 
-fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
+/// The `.bloom` files under `dir` (its dot directories and `node_modules` aside), walked once and
+/// kept while no directory of it changed (a file added, removed or renamed changes its directory's
+/// modified time): each file's compile asked for its module's files again, walking the tree.
+fn bloom_files(dir: &Path) -> Vec<PathBuf> {
+    type Walked = (Vec<(PathBuf, Option<std::time::SystemTime>)>, Vec<PathBuf>);
+    thread_local! {
+        static WALKED: RefCell<HashMap<PathBuf, Rc<Walked>>> = RefCell::new(HashMap::new());
+    }
+    let modified = |d: &Path| std::fs::metadata(d).and_then(|m| m.modified()).ok();
+    let kept = WALKED.with(|w| w.borrow().get(dir).cloned());
+    if let Some(walked) = kept
+        && walked.0.iter().all(|(d, at)| modified(d) == *at)
+    {
+        return walked.1.clone();
+    }
+    let mut dirs = Vec::new();
+    let mut files = Vec::new();
+    walk_bloom(dir, &mut dirs, &mut files);
+    let dirs = dirs.into_iter().map(|d| {
+        let at = modified(&d);
+        (d, at)
+    });
+    let walked = Rc::new((dirs.collect(), files.clone()));
+    WALKED.with(|w| w.borrow_mut().insert(dir.to_path_buf(), walked));
+    files
+}
+
+fn walk_bloom(dir: &Path, dirs: &mut Vec<PathBuf>, out: &mut Vec<PathBuf>) {
+    dirs.push(dir.to_path_buf());
     let Ok(entries) = std::fs::read_dir(dir) else { return };
     for entry in entries.flatten() {
         let path = entry.path();
@@ -107,7 +134,7 @@ fn collect_bloom(dir: &Path, out: &mut Vec<PathBuf>) {
             continue;
         }
         if path.is_dir() {
-            collect_bloom(&path, out);
+            walk_bloom(&path, dirs, out);
         } else if path.extension().is_some_and(|e| e == "bloom") {
             out.push(path);
         }
@@ -336,6 +363,8 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let bindings = matches!(target.kind, TargetKind::Bindings { .. } | TargetKind::Native { .. });
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
+    // The module's files, as walked; canonicalized only if an import names one another way.
+    let mut own_files = OwnFiles::new(graph.files(index));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -350,7 +379,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         // in scope already, as a sibling's are, so the import is dropped rather than read as TS,
         // which would hide them.
         if let Some(sibling) = own_file_import(&import, &path, options)
-            && graph.files(index).iter().any(|f| same_file(f, &sibling))
+            && own_files.contains(&sibling)
         {
             // `import { ListCard as ListCardComponent, type ListCardData } from "@/…/ListCard"`:
             // a renaming is the only way to rename, so the renamed names stay, imported from the
@@ -402,6 +431,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
                         format!("`{}` is imported twice", found.name),
                     )
                     .label("remove this import")
+                    .help("remove the second import")
                     .toolchain(SPEC),
                 );
                 continue;
@@ -1274,8 +1304,29 @@ fn own_file_import(import: &Import, from: &Path, options: &Options) -> Option<Pa
     (found.extension().is_some_and(|e| e == "bloom") && found.is_file()).then_some(found)
 }
 
-fn same_file(a: &Path, b: &Path) -> bool {
-    a == b || matches!((a.canonicalize(), b.canonicalize()), (Ok(x), Ok(y)) if x == y)
+/// A module's files, for whether an import names one of them: by its path as walked, else (a
+/// symlink, a path through `..`) canonicalized, each file once. Each import compared itself with
+/// every file of the module, canonicalizing both, which was most of a compile's module resolution.
+struct OwnFiles {
+    files: std::collections::HashSet<PathBuf>,
+    canonical: Option<std::collections::HashSet<PathBuf>>,
+}
+
+impl OwnFiles {
+    fn new(files: Vec<PathBuf>) -> OwnFiles {
+        OwnFiles { files: files.into_iter().collect(), canonical: None }
+    }
+
+    fn contains(&mut self, path: &Path) -> bool {
+        if self.files.contains(path) {
+            return true;
+        }
+        let Ok(wanted) = path.canonicalize() else { return false };
+        let files = &self.files;
+        self.canonical
+            .get_or_insert_with(|| files.iter().filter_map(|f| f.canonicalize().ok()).collect())
+            .contains(&wanted)
+    }
 }
 
 #[cfg(test)]

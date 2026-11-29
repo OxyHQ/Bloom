@@ -438,6 +438,9 @@ pub struct CheckResult {
     /// A generic function's implicit type parameters, by its span: each `C.Item` of a `C:
     /// Container` (an associated type), after its declared ones.
     pub assoc_generics: HashMap<Span, Vec<String>>,
+    /// A TS value where a Bloom struct is expected (the interop rule): its type and the
+    /// struct's; the emitted value is the struct of its declared fields alone, a copy.
+    pub ts_structs: HashMap<ExprId, (Ty, Ty)>,
     /// A `Foreign<"…">` alias the file declares or imports (`typealias Rows = Foreign<"{ … } |
     /// { … }">`): its text (or its mapped union's TS path) → the alias's name, which the emitted
     /// TS writes in its place (the text may name what only the declaring file imports).
@@ -1756,6 +1759,7 @@ impl<'o> Checker<'o> {
                         format!("`{}` takes {want} type argument(s), not {}", name.name, args.len()),
                     )
                     .label("wrong number of type arguments")
+                    .help("give it as many type arguments as it declares: `Box<Int>`")
                     .spec("46-generics"),
                 );
                 return false;
@@ -1845,6 +1849,7 @@ impl<'o> Checker<'o> {
                             format!("`any` takes a protocol, and {shown} is not one"),
                         )
                         .label("not a protocol")
+                        .help("name a protocol: `any Titled`")
                         .spec("48-protocols"),
                     );
                     Ty::Unknown
@@ -1935,6 +1940,7 @@ impl<'o> Checker<'o> {
                                 format!("a key path is into a struct, not {}", self.show(&root)),
                             )
                             .label("not a struct")
+                            .help("start the key path at a struct: `\\Post.title`")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -1959,6 +1965,7 @@ impl<'o> Checker<'o> {
                                 format!("`Partial` takes a struct, not {}", self.show(&inner)),
                             )
                             .label("not a struct")
+                            .help("write `Partial<S>` of a struct `S`")
                             .spec("44-structs"),
                         );
                         Ty::Unknown
@@ -2569,6 +2576,7 @@ impl<'o> Checker<'o> {
                                 format!("a raw value of `{}` is a {kind} literal", e.name.name),
                             )
                             .label("not a literal of the raw type")
+                            .help("write the case's raw value as the enum's raw type: `case home = \"home\"` for a `String` enum")
                             .spec("45-enums-option-and-result"),
                         );
                     }
@@ -2585,6 +2593,7 @@ impl<'o> Checker<'o> {
                                 format!("`{}` has the raw value of `{}`", variant.name.name, clash.name),
                             )
                             .label("raw values are unique")
+                            .help("give each case its own raw value")
                             .spec("45-enums-option-and-result"),
                         );
                     }
@@ -2614,6 +2623,56 @@ impl<'o> Checker<'o> {
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// Whether a value of the TS-declared `source` meets the Bloom struct `target` by its fields
+    /// (the interop rule): a TS type's object, where a struct of this program's is expected.
+    fn ts_struct(&self, source: DefId, target: DefId) -> bool {
+        let (s, t) = (&self.out.defs[source], &self.out.defs[target]);
+        matches!(s.origin, Origin::Ts { .. })
+            && matches!(t.origin, Origin::Local | Origin::Bloom { .. })
+            && matches!(t.kind, DefKind::Struct(_))
+            && t.class.is_none()
+    }
+
+    /// Whether the TS-typed `src` fits `dst` field by field (`ts_struct`), through optionals and
+    /// lists; else the first field of `dst` that does not.
+    fn ts_fits(&mut self, src: &Ty, dst: &Ty) -> Result<(), String> {
+        match (self.resolve(src), self.resolve(dst)) {
+            (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
+                let have = self.out.defs[s].fields().to_vec();
+                for field in self.out.defs[d].fields().to_vec() {
+                    let want = substitute(&field.ty, &args);
+                    match have.iter().find(|f| f.name == field.name) {
+                        Some(given) => {
+                            let given = given.ty.clone();
+                            if self.ts_fits(&given, &want).is_err() {
+                                return Err(field.name.clone());
+                            }
+                        }
+                        None if matches!(self.resolve(&want), Ty::Option(_)) => {}
+                        None => return Err(field.name.clone()),
+                    }
+                }
+                Ok(())
+            }
+            // A TS type Bloom could not read (an index signature's `[key: string]: unknown`):
+            // TS's to check, the struct read from it by its fields' names.
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
+                if matches!(self.out.defs[d].kind, DefKind::Struct(_)) =>
+            {
+                Ok(())
+            }
+            (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_fits(&a, &b),
+            (a, Ty::Option(b)) if !matches!(a, Ty::Option(_)) => self.ts_fits(&a, &b),
+            (a, b) => {
+                if self.coerce(&a, &b) {
+                    Ok(())
+                } else {
+                    Err(String::new())
+                }
+            }
+        }
     }
 
     /// A `Foreign<"…">` alias named `name` whose text names what its file imports
@@ -3726,6 +3785,7 @@ impl<'o> Checker<'o> {
                                     )
                                     .label("not exported there")
                                     .maybe_help(help)
+                                    .help("import a name the module exports, or export it there (`public`)")
                                     .spec("10-modules-and-interop"),
                                 );
                             }
@@ -4394,6 +4454,7 @@ impl<'o> Checker<'o> {
                             "`fallthrough` is a `switch` case's last statement",
                         )
                         .label("not the end of a case")
+                        .help("end a `switch` case with it, before the next `case`")
                         .spec("6-expressions-and-control-flow"),
                     );
                 }
@@ -4529,6 +4590,7 @@ impl<'o> Checker<'o> {
                         format!("`for … in` walks a list, not {}", self.show(&other)),
                     )
                     .label("not a list")
+                    .help("walk a list, a range (`0..<n`), a dictionary, a set or a string")
                     .spec("6-expressions-and-control-flow"),
                 );
                 Ty::Unknown
@@ -4652,6 +4714,7 @@ impl<'o> Checker<'o> {
                             format!("{shown} has no place to assign here"),
                         )
                         .label("not a struct's field, nor a list's element")
+                        .help("assign a `var`, a field of one, or an element of a `var`'s list")
                         .spec("43-soundness-rules"),
                     );
                     Ty::Unknown
@@ -4680,6 +4743,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -4855,6 +4919,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -5076,6 +5141,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -5523,6 +5589,7 @@ impl<'o> Checker<'o> {
             Diagnostic::error("B0205", name.span, format!("{} has no field `{}`", self.show(ty), name.name))
                 .label("no such field")
                 .maybe_help(help)
+                .help("match a field the type declares")
                 .spec("44-structs"),
         );
     }
@@ -5531,6 +5598,7 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0303", pattern.span, format!("{what} cannot match {}", self.show(ty)))
                 .label(format!("the value is {}", self.show(ty)))
+                .help("match a pattern of the value's type")
                 .spec("45-enums-option-and-result"),
         );
     }
@@ -6059,6 +6127,7 @@ impl<'o> Checker<'o> {
                             format!("the branches give {} and {}", self.show(&ra), self.show(&rb)),
                         )
                         .label("every branch gives the same type")
+                        .help("give every branch one type: convert one (`Double(x)`, `String(x)`), or make the result optional")
                         .spec("6-expressions-and-control-flow"),
                     );
                 }
@@ -6257,6 +6326,7 @@ impl<'o> Checker<'o> {
                 self.report(
                     Diagnostic::error("B0106", last.span, "this `fallthrough` has no case to run")
                         .label(problem)
+                        .help("fall through into a next case that binds nothing, or remove it")
                         .spec("6-expressions-and-control-flow"),
                 );
             }
@@ -6315,6 +6385,35 @@ impl<'o> Checker<'o> {
         }
         self.out.types.insert(expr.id, ty.clone());
         self.span_type((expr.span, ty.clone()));
+        // A TS value where a Bloom struct is expected (the interop rule, spec 10): it fits by its
+        // fields, structurally, as TS's own types do; the struct is made of its declared fields
+        // alone (`ts_structs`), a copy, so nothing else of the TS object reaches `==`, Codable,
+        // `description` or a write. Bloom to Bloom stays nominal.
+        if let Some(want @ Ty::Adt(target, _)) = expected.map(|e| self.resolve(e))
+            && let Ty::Adt(source, _) = self.resolve(&ty)
+            && source != target
+            && self.ts_struct(source, target)
+        {
+            match self.ts_fits(&ty, &want) {
+                Ok(()) => {
+                    self.out.ts_structs.insert(expr.id, (self.zonk(&ty), self.zonk(&want)));
+                }
+                Err(field) => {
+                    let (shown, wanted) = (self.show(&ty), self.show(&want));
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            expr.span,
+                            format!("{shown} does not fit {wanted}: its `{field}` does not"),
+                        )
+                        .label(format!("a TS value, fit to {wanted} by its fields"))
+                        .help(format!("give it a `{field}` of {wanted}'s type, or make the field optional"))
+                        .spec("10-modules-and-interop"),
+                    );
+                }
+            }
+            return want;
+        }
         // A value passed as `any P`: packed with its conformance's witness.
         if let Some(Ty::Any(protocol)) = expected.map(|e| self.resolve(e))
             && let Ty::Adt(def, _) = self.resolve(&ty)
@@ -7196,6 +7295,7 @@ impl<'o> Checker<'o> {
                                 format!("{} has no subscript", self.show(&other)),
                             )
                             .label("not a list or a dictionary")
+                            .help("declare a `subscript` on the type, or index a list or a dictionary")
                             .spec("12-standard-library-surface-draft"),
                         );
                         Ty::Unknown
@@ -7319,6 +7419,7 @@ impl<'o> Checker<'o> {
                                 format!("{} cannot be indexed", self.show(&other)),
                             )
                             .label("not a list or a map")
+                            .help("index a list (`xs[0]`), a dictionary (`d[key]`), or a type with a `subscript`")
                             .spec("12-standard-library-surface-draft"),
                         );
                         Ty::Unknown
@@ -7372,6 +7473,7 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0201", span, format!("{op} does not apply to {}", self.show(ty)))
                 .label(format!("this is {}", self.show(ty)))
+                .help("declare the operator on the type (`static func + (a: T, b: T) -> T`), or convert the operand")
                 .spec("61-precedence-high-to-low"),
         );
     }
@@ -7729,6 +7831,7 @@ impl<'o> Checker<'o> {
                     self.report(
                         Diagnostic::error("B0204", name.span, format!("`{}` is not a struct", name.name))
                             .label("a key path starts at a struct")
+                            .help("start the key path at a struct: `\\Post.title`")
                             .spec("44-structs"),
                     );
                     return Ty::Unknown;
@@ -7808,6 +7911,7 @@ impl<'o> Checker<'o> {
                         format!("a key path reads a struct's field, and this is {shown}"),
                     )
                     .label("not a struct")
+                    .help("read a stored field of a struct in the key path")
                     .spec("44-structs"),
                 );
                 return Ty::Unknown;
@@ -7893,6 +7997,7 @@ impl<'o> Checker<'o> {
                             format!("{} has no fields to bind", self.show(&other)),
                         )
                         .label("not a struct")
+                        .help("bind the fields of a struct or a record")
                         .spec("72-builders-modifiers-and-tokens"),
                     );
                     return Ty::Unknown;
@@ -9024,6 +9129,7 @@ impl<'o> Checker<'o> {
                         format!("no `subscript` of `{owner}` takes {arity} argument(s)"),
                     )
                     .label("its subscripts take other arguments")
+                    .help("pass as many indices as one of its subscripts takes")
                     .spec("5-values-functions-and-closures"),
                 );
                 return true;
@@ -9059,6 +9165,7 @@ impl<'o> Checker<'o> {
                     format!("this `subscript` takes {} argument(s), not {}", indices.len(), call.args.len()),
                 )
                 .label("the subscript's arguments")
+                .help("pass as many indices as the subscript takes")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -9510,6 +9617,7 @@ impl<'o> Checker<'o> {
                                 format!("this tuple has {} items; `.{index}` is past them", items.len()),
                             )
                             .label("out of range")
+                            .help("read an index below the tuple's length, or one of its labels")
                             .spec("41-the-types"),
                         );
                         Ty::Unknown
@@ -9592,6 +9700,7 @@ impl<'o> Checker<'o> {
                     )
                     .label("no such member")
                     .maybe_help(help)
+                    .help("read a member the type declares, or extend it (`extension T { … }`)")
                     .spec("12-standard-library-surface-draft"),
                 );
                 Ty::Unknown
@@ -9947,19 +10056,48 @@ thread_local! {
     /// Never dropped: see [`ts::ThreadCache`].
     static MODULES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
         ts::thread_cache(HashMap::default());
+    /// The same, read inside an import cycle (its own types whole, its imports' as names): what
+    /// another read in a cycle is given. Deterministic for the files it read, so kept as they are.
+    static CYCLES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
+        ts::thread_cache(HashMap::default());
+}
+
+/// How many `.bloom` modules' signatures were read (not found cached), across threads: what the
+/// performance gate bounds (`signature_reads`).
+pub static SIGNATURE_READS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// `path` without its `.` and `..` segments, as written (no file system read).
+fn normalized(path: &Path) -> PathBuf {
+    use std::path::Component;
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if matches!(out.components().next_back(), Some(Component::Normal(_))) => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 /// Forgets the imported modules read from `path` (or every one).
 pub fn forget(path: Option<&Path>) {
-    MODULES.with(|m| match path {
-        Some(path) => m.borrow_mut().retain(|_, sig| sig.files.iter().all(|(p, _)| p != path)),
-        None => m.borrow_mut().clear(),
-    });
+    for cache in [&MODULES, &CYCLES] {
+        cache.with(|m| match path {
+            Some(path) => m.borrow_mut().retain(|_, sig| sig.files.iter().all(|(p, _)| p != path)),
+            None => m.borrow_mut().clear(),
+        });
+    }
 }
 
 /// The signatures of the `.bloom` module at `path`, read once and reused while
 /// it and what it imports are unchanged on disk (checked once per compile).
 fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Signatures>> {
+    // One file is one module however it is reached (`a/../b.bloom` is `b.bloom`): read once.
+    let normal = normalized(path);
+    let path = normal.as_path();
     let key = (path.to_path_buf(), specifier.to_string());
     let epoch = ts::epoch();
     let cached = MODULES.with(|m| m.borrow().get(&key).cloned());
@@ -9979,6 +10117,17 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
     // whatever order the files are read in. Never cached: only the read that started the cycle
     // is.
     let cycle = READING.with(|r| r.borrow().contains(path));
+    // A read inside a cycle that was read so before, its files unchanged: the stdlib's modules
+    // import one another, and each was read again for each module that imported it.
+    if cycle
+        && let Some(sig) = CYCLES.with(|m| m.borrow().get(&key).cloned())
+        && (sig.checked.get() == epoch
+            || sig.files.iter().all(|(p, stamp)| ts::stamp(p).unwrap_or((None, 0)) == *stamp))
+    {
+        sig.checked.set(epoch);
+        return Some(sig);
+    }
+    SIGNATURE_READS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let source = std::fs::read_to_string(path).ok()?;
     if !cycle {
         READING.with(|r| r.borrow_mut().insert(path.to_path_buf()));
@@ -10034,6 +10183,9 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         files: files.collect(),
         checked: std::cell::Cell::new(epoch),
     });
+    if cycle {
+        CYCLES.with(|m| m.borrow_mut().insert(key.clone(), sig.clone()));
+    }
     if !cycle {
         MODULES.with(|m| m.borrow_mut().insert(key, sig.clone()));
     }
@@ -10977,5 +11129,24 @@ fn written_labels(labels: &[Ident]) -> Labels {
         Labels::NONE
     } else {
         Labels(Some(labels.iter().map(|l| Rc::from(l.name.as_str())).collect()))
+    }
+}
+
+#[cfg(test)]
+mod normalized_paths {
+    use super::normalized;
+    use std::path::Path;
+
+    /// A module reached by two relative paths is one key (`signatures`'s cache): the stdlib was
+    /// read again for each directory that imported it.
+    #[test]
+    fn a_path_through_dot_dot_is_the_file_it_names() {
+        let a =
+            normalized(Path::new("/app/components/Post/Attachments/../../../.bloom/std/Bloom/JSON.bloom"));
+        let b = normalized(Path::new("/app/components/settings/pages/../../../.bloom/std/Bloom/JSON.bloom"));
+        assert_eq!(a, Path::new("/app/.bloom/std/Bloom/JSON.bloom"));
+        assert_eq!(a, b);
+        assert_eq!(normalized(Path::new("./a/./b.bloom")), Path::new("a/b.bloom"));
+        assert_eq!(normalized(Path::new("../a.bloom")), Path::new("../a.bloom"));
     }
 }
