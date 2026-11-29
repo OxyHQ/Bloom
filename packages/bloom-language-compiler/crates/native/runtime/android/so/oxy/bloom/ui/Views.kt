@@ -208,6 +208,9 @@ fun <T : Identifiable> VirtualList(
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
   }
+  // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
+  val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }
+  androidx.compose.runtime.CompositionLocalProvider(LocalScrollOffset provides offset) {
   LazyColumn(modifier.fillMaxSize(), state = state) {
     if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
@@ -227,6 +230,7 @@ fun <T : Identifiable> VirtualList(
       from = at + 1
     }
     if (footerContent != null) item(key = LIST_FOOTER, contentType = LIST_FOOTER) { footerContent() }
+  }
   }
   if (onEndReached != null) {
     val action by rememberUpdatedState(onEndReached)
