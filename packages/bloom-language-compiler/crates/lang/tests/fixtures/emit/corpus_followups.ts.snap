@@ -1,7 +1,7 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Embed, Text, VStack, view } from "@oxy.so/bloom-language";
 import { Chip } from "@oxy.so/bloom-language/containers";
+import { Embed, Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { Retry, type Selected, type Tab, refetch } from "@/corpus";

@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 
 export const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title, badge: (self: Post) => Titled$badge(self, Post$$Titled) };
 export const Post$$Pinned: Pinned$Witness<Post> = { pinned: (self: Post) => self.pinned };

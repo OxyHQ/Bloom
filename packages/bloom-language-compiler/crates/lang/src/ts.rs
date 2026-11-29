@@ -1084,11 +1084,13 @@ fn in_package(dir: &Path, sub: &str) -> Option<PathBuf> {
         }
         return json_field(&manifest, "source").and_then(|path| with_extensions(&dir.join(path)));
     }
-    // `exports["./sub"]`, or a pattern of it (`"./icons/Ri*"`), as Node and TS resolve it.
-    if let Some(path) = export_target(&manifest, sub)
-        && let Some(found) = with_extensions(&dir.join(path))
-    {
-        return Some(found);
+    // `exports["./sub"]`, or a pattern of it (`"./icons/Ri*"`), as Node and TS resolve it: its
+    // conditions in order, the first whose file is there (a package's `types` may be unbuilt,
+    // its `react-native` source is there: the repository's own packages).
+    for path in export_target(&manifest, sub) {
+        if let Some(found) = with_extensions(&dir.join(path)) {
+            return Some(found);
+        }
     }
     with_extensions(&dir.join(sub))
 }
@@ -1096,7 +1098,7 @@ fn in_package(dir: &Path, sub: &str) -> Option<PathBuf> {
 /// What a package's `exports` gives for `./{sub}`: the exact key, else the pattern whose
 /// prefix before its one `*` is longest (Node's order), its `*` replaced by what it matched.
 /// A conditions object is read `types` first, then `react-native`, `import`, `default`.
-fn export_target(manifest: &str, sub: &str) -> Option<String> {
+fn export_target(manifest: &str, sub: &str) -> Vec<String> {
     use oxc_ast::ast::{Expression, ObjectExpression, ObjectPropertyKind, PropertyKey};
     fn key_of(property: &ObjectPropertyKind) -> Option<String> {
         match property {
@@ -1120,13 +1122,15 @@ fn export_target(manifest: &str, sub: &str) -> Option<String> {
     let Ok(Expression::ParenthesizedExpression(root)) =
         Parser::new(&allocator, &text, SourceType::mjs()).parse_expression()
     else {
-        return None;
+        return Vec::new();
     };
-    let Expression::ObjectExpression(root) = &root.expression else { return None };
-    let Some(Expression::ObjectExpression(exports)) = value_of(root, "exports") else { return None };
+    let Expression::ObjectExpression(root) = &root.expression else { return Vec::new() };
+    let Some(Expression::ObjectExpression(exports)) = value_of(root, "exports") else { return Vec::new() };
     let wanted = format!("./{sub}");
     if let Some(target) = value_of(exports, &wanted) {
-        return condition(target);
+        let mut out = Vec::new();
+        conditions(target, &mut out);
+        return out;
     }
     let mut best: Option<(usize, &Expression, String)> = None;
     for property in &exports.properties {
@@ -1143,32 +1147,41 @@ fn export_target(manifest: &str, sub: &str) -> Option<String> {
             best = Some((prefix.len(), &p.value, middle));
         }
     }
-    let (_, target, middle) = best?;
-    Some(condition(target)?.replace('*', &middle))
+    let Some((_, target, middle)) = best else { return Vec::new() };
+    let mut out = Vec::new();
+    conditions(target, &mut out);
+    out.into_iter().map(|path| path.replace('*', &middle)).collect()
 }
 
-/// A target of `exports`: a path, the first of a list that resolves, or a conditions object.
-fn condition(target: &oxc_ast::ast::Expression) -> Option<String> {
+/// Every path a target of `exports` names, in the order its conditions are read (`types`,
+/// `react-native`, `import`, `default`, each in turn).
+fn conditions(target: &oxc_ast::ast::Expression, out: &mut Vec<String>) {
     use oxc_ast::ast::{ArrayExpressionElement, Expression, ObjectPropertyKind, PropertyKey};
     match target {
-        Expression::StringLiteral(s) => Some(s.value.as_str().unwrap_or_default().to_string()),
-        Expression::ArrayExpression(items) => items.elements.iter().find_map(|item| match item {
-            ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_) => None,
-            other => other.as_expression().and_then(condition),
-        }),
-        Expression::ObjectExpression(object) => {
-            ["types", "react-native", "import", "default"].iter().find_map(|name| {
-                object.properties.iter().find_map(|property| match property {
-                ObjectPropertyKind::ObjectProperty(p)
-                    if matches!(&p.key, PropertyKey::StringLiteral(k) if k.value.as_str() == Some(*name)) =>
+        Expression::StringLiteral(s) => out.push(s.value.as_str().unwrap_or_default().to_string()),
+        Expression::ArrayExpression(items) => {
+            for item in &items.elements {
+                if !matches!(
+                    item,
+                    ArrayExpressionElement::SpreadElement(_) | ArrayExpressionElement::Elision(_)
+                ) && let Some(e) = item.as_expression()
                 {
-                    condition(&p.value)
+                    conditions(e, out);
                 }
-                _ => None,
-            })
-            })
+            }
         }
-        _ => None,
+        Expression::ObjectExpression(object) => {
+            for name in ["types", "react-native", "import", "default"] {
+                for property in &object.properties {
+                    if let ObjectPropertyKind::ObjectProperty(p) = property
+                        && matches!(&p.key, PropertyKey::StringLiteral(k) if k.value.as_str() == Some(name))
+                    {
+                        conditions(&p.value, out);
+                    }
+                }
+            }
+        }
+        _ => {}
     }
 }
 

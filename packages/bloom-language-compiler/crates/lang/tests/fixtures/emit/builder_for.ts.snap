@@ -1,5 +1,4 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language";
-import { opacity } from "@oxy.so/bloom-language";
+import { Text, VStack, inlineView, opacity } from "@oxy.so/bloom-language/core";
 
 const $view0 = Text("Spread");
 const $view1 = Text("A sibling follows");

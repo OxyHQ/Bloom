@@ -1,4 +1,4 @@
-import { Button, HStack, Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Button, HStack, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 
 export interface BadgeProps {
   readonly title: string;

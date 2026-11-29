@@ -1,4 +1,4 @@
-import { HStack, Item, Menu, Text, actions as $actions, inlineView, menu } from "@oxy.so/bloom-language";
+import { HStack, Item, Menu, Text, actions as $actions, inlineView, menu } from "@oxy.so/bloom-language/core";
 import { useRouter } from "@/navigation/router";
 
 export interface Post {

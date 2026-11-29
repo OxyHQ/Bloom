@@ -1,4 +1,4 @@
-import { Loading, Observable, Text, VStack, defineEnvironment, inlineView } from "@oxy.so/bloom-language";
+import { Loading, Observable, Text, VStack, defineEnvironment, inlineView } from "@oxy.so/bloom-language/core";
 import type { Binding, Child } from "@oxy.so/bloom-language";
 import { Dictionary$merging } from "../../.bloom/std/Bloom/Core.bloom";
 

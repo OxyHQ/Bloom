@@ -1,4 +1,4 @@
-import { Embed, HStack, Icon, inlineView } from "@oxy.so/bloom-language";
+import { Embed, HStack, Icon, inlineView } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { RiHeart3Line } from "@oxy.so/bloom/icons/RiHeart3Line";
