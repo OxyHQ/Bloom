@@ -19,8 +19,8 @@ public struct Dots: View {
     // bloom: review: spread children are one `[View]` child: one keyed slot (+1 fiber), not siblings
     // bloom: review: spread children are one `[View]` child: one keyed slot (+1 fiber), not siblings
     VStack {
-      for v in rows { v }
-      for v in blanks { v }
+      rows
+      blanks
       Text("\(slots.count) slots")
       Text(pick(["a", "b"], "a") ? "picked" : "none")
       Button("Mark").onPress { mark("a") }

@@ -2,7 +2,11 @@
 // a local object or list built in place a `var` its writes reassign, a computed
 // key a dictionary, and a value `||` chain spelled from the types.
 
-private type Tab = "all" | "mentions" | "likes"
+private enum Tab: String {
+  case all
+  case mentions
+  case likes
+}
 
 public struct Profile {
   var name: String? = none
@@ -11,9 +15,9 @@ public struct Profile {
 
 private func label(_ tab: Tab) -> String {
   switch tab {
-  case "all":
+  case .all:
     return "All"
-  case "mentions", "likes":
+  case .mentions, .likes:
     return "Activity"
   case _:
     return "Other"
@@ -25,7 +29,7 @@ private func count(_ tags: [String]) -> [String: Float] {
   var seen: [String] = []
   for tag in tags {
     if tag != "" {
-      counts = counts.setting(tag, (counts[tag] ?? 0) + 1)
+      counts[tag] = (counts[tag] ?? 0) + 1
       seen = [..seen, tag]
     }
   }
@@ -39,14 +43,13 @@ public struct Header: View {
   @State private var synced = title
   // bloom: review: TS adjusted state while drawing; here an effect does it after the render (one render with the earlier state)
 
-  let name = ((profile?.name ?? "") == "" ? ((profile?.handle ?? "") ==
-    "" ? title : profile?.handle ?? "") : profile?.name ?? "")
+  let name = profile?.name || (profile?.handle || title)
 
   var body: some View {
     VStack {
       Text(name)
       Text(shown)
-      Text(label("all"))
+      Text(label(.all))
     }
     .onChange(of: title) {
       _, _ in
