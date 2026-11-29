@@ -336,6 +336,8 @@ The remainder of `x / y` with `x`'s sign (C's `fmod`, Swift's `truncatingRemaind
 ### `extension Int`
 
 - `static let zero: Int`: Zero (Swift's `AdditiveArithmetic.zero`): `x ?? .zero`.
+- `static let max: Int`: The greatest `Int` (Swift's `Int.max`): JS's greatest safe integer, 2^53 − 1, as an `Int` is a JS number.
+- `static let min: Int`: The least `Int` (Swift's `Int.min`): −(2^53 − 1).
 - `func formatted(currency: String? = none, locale: String = "") -> String`: The value as a person in `locale` writes it (`1234` is `1,234` in English); with `currency`, in that currency (`$1,234.00`).
 - `func compact(locale: String = "") -> String`: Compact (`1.2K`, `3.4M`): how Mention shows counts.
 - `var isEven: Bool`: Whether the value is even.

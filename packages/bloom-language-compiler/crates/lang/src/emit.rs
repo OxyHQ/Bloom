@@ -3628,6 +3628,18 @@ impl<'a> Emitter<'a> {
                 };
                 Frag::of(format!("({})", test.replace("{}", &value.text)))
             }
+            // `[1, 2]` where a `Set<T>` is expected: `new Set([1, 2])` (a `KeyedSet` for a key hashed
+            // by value).
+            ExprKind::List(items) if self.ck.set_literals.contains(&expr.id) => {
+                let elem = match self.ck.types.get(&expr.id) {
+                    Some(Ty::Set(elem)) => (**elem).clone(),
+                    _ => Ty::Unknown,
+                };
+                let class = self.set_class(&elem);
+                let ty = self.ts_type(&elem);
+                let values: Vec<Frag> = items.iter().map(|item| self.expr(item)).collect();
+                Frag::join(values, ", ").wrap(&format!("new {class}<{ty}>(["), "])")
+            }
             ExprKind::List(items) => {
                 let items: Vec<Frag> = items.iter().map(|i| self.expr(i)).collect();
                 let list = Frag::join(items, ", ").wrap("[", "]");
@@ -4580,6 +4592,10 @@ impl<'a> Emitter<'a> {
                     Ty::Foreign(ref path) if path.is_empty() => js_name(&p.name.name),
                     // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
                     Ty::Var(_) | Ty::Unknown | Ty::View(None) => js_name(&p.name.name),
+                    // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
+                    _ if self.owned_local(p.name.span).is_some() => {
+                        format!("{}: {}", js_name(&p.name.name), self.ts_mutable(&ty))
+                    }
                     _ => format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty)),
                 }
             })
@@ -4663,6 +4679,19 @@ impl<'a> Emitter<'a> {
                     }
                     out
                 }
+            }
+            // `reduce(into:)`'s closure: its statements, then its first parameter given back.
+            _ if info.returns_first => {
+                self.bufs.push(Vec::new());
+                self.stmts(&c.body, Tail::Discard, None);
+                let lines = self.bufs.pop().expect("the closure");
+                let first = c.params.first().map_or("undefined".to_string(), |p| js_name(&p.name.name));
+                let mut out = Frag::of("{\n");
+                for line in lines {
+                    out.f(line).s("\n");
+                }
+                out.s(&format!("return {first};\n}}"));
+                out
             }
             _ => self.block_body(&c.body, tail, None),
         };
@@ -6125,6 +6154,28 @@ impl<'a> Emitter<'a> {
                 let mut args = args.into_iter();
                 let initial = args.next().unwrap_or_default();
                 let f = args.next().map(|a| lambda(&a, 2)).unwrap_or_default();
+                call_on(object, "reduce", vec![f, initial])
+            }
+            // `reduce(into:)`: JS's `reduce`, the closure giving back the result it changes.
+            (Recv::List, "reduceInto") => {
+                let initial_ty = call.args.first().map(|a| self.expr_ty(&a.value)).unwrap_or(Ty::Unknown);
+                let mut args = args.into_iter();
+                let mut initial = args.next().unwrap_or_default();
+                // A copy of a collection, as Swift's value is: the closure writes it in place.
+                initial = match initial_ty {
+                    Ty::List(_) => initial.wrap("[...", "]"),
+                    Ty::Map(_) => initial.wrap("{ ...", " }"),
+                    Ty::Dict(..) => {
+                        self.helpers.insert("mapCopy");
+                        initial.wrap("$mapCopy(", ")")
+                    }
+                    Ty::Set(elem) => {
+                        let class = self.set_class(&elem);
+                        initial.wrap(&format!("new {class}("), ")")
+                    }
+                    _ => initial,
+                };
+                let f = args.next().unwrap_or_default();
                 call_on(object, "reduce", vec![f, initial])
             }
             (Recv::List, "contains") => call_on(object, "includes", args),

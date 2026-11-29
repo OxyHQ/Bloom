@@ -1,0 +1,15 @@
+// Swift's `reduce(into:)` (its result a `var` the closure changes, a copy of the initial value) and a
+// `Set` written as an array literal where a `Set<T>` is expected.
+public func sums(_ xs: [Int]) -> (Int, [String: Int]) {
+  let total = xs.reduce(into: 0) { acc, x in acc += x }
+  let empty: [String: Int] = [:]
+  let counts = ["a", "b", "a"].reduce(into: empty) { counts, word in
+    counts[word] = (counts[word] ?? 0) + 1
+  }
+  return (total, counts)
+}
+
+public func tags() -> Set<String> {
+  let base: Set<String> = ["a", "b"]
+  return base
+}

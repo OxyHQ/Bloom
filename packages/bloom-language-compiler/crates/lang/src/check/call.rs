@@ -866,6 +866,13 @@ impl Checker<'_> {
             {
                 false
             }
+            // `xs.contains(where: { … })` (Swift's): the standard library's, beside `contains(x)`.
+            Ty::List(_)
+                if member.name == "contains"
+                    && call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "where")) =>
+            {
+                false
+            }
             other => method_names(other).contains(&member.name.as_str()),
         };
         if shadowed {
@@ -2931,6 +2938,7 @@ impl Checker<'_> {
                 ret: Ty::View(None),
                 builder: true,
                 null_ret: false,
+                returns_first: false,
             },
         );
     }
@@ -3060,6 +3068,7 @@ impl Checker<'_> {
                                 ret: Ty::View(None),
                                 builder: true,
                                 null_ret: false,
+                                returns_first: false,
                             },
                         );
                     } else {
@@ -3856,6 +3865,46 @@ impl Checker<'_> {
     fn method_call(&mut self, expr: &Expr, call: &Call, recv: &Ty, name: &Ident) -> Ty {
         if let Some(ret) = self.mutating_call(expr, call, recv, name) {
             return ret;
+        }
+        // `xs.reduce(into: 0) { acc, x in acc += x }` (Swift's): the closure's first parameter is
+        // the result, a `var` it changes, given back after each element.
+        if name.name == "reduce"
+            && let Ty::List(elem) = self.resolve(recv)
+            && let [first] = call.args.as_slice()
+            && first.label.as_ref().is_some_and(|l| l.name == "into")
+            && let Some(update) = call.trailing.as_deref()
+        {
+            let result = self.expr(&first.value, None);
+            let param = |ty: Ty| ParamTy {
+                labelled: false,
+                positional: false,
+                name: None,
+                ty,
+                optional: false,
+                rest: false,
+                inout: false,
+                null: false,
+            };
+            let expected = Ty::Fn(Rc::new(FnTy {
+                params: vec![param(result.clone()), param(*elem)],
+                ret: Ty::Unit,
+                is_async: false,
+                generics: 0,
+                ts: false,
+                options: false,
+                throws: false,
+                bounds: Vec::new(),
+                shapes: Vec::new(),
+                ret_null: false,
+            }));
+            self.mutable_first_param = true;
+            self.closure(update, Some(&expected), false);
+            self.mutable_first_param = false;
+            if let Some(info) = self.out.closures.get_mut(&update.span) {
+                info.returns_first = true;
+            }
+            self.out.calls.insert(expr.id, CallRes::Method { recv: Recv::List, name: "reduceInto" });
+            return result;
         }
         let Some((recv_kind, method, params, ret)) = self.method_sig(recv, &name.name) else {
             let methods = method_names(recv);

@@ -1,0 +1,15 @@
+// Swift's collection API at run time: `reduce(into:)`, `contains(where:)`, a `Set` literal, `Int.max`.
+
+/// Word counts (the initial value untouched), a `contains(where:)`, a set's size, `Int.max`.
+public func collectionsRun(_ words: [String]) -> ([String: Int], Int, Bool, Int, Bool) {
+  let start: [String: Int] = ["seed": 1]
+  let counts = words.reduce(into: start) { counts, word in counts[word] = (counts[word] ?? 0) + 1 }
+  let unique: Set<String> = ["a", "a", "b"]
+  return (
+    counts,
+    start.count,
+    words.contains(where: { $0.count > 3 }),
+    unique.count,
+    Int.max > 1_000_000,
+  )
+}

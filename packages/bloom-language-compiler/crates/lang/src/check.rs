@@ -330,6 +330,8 @@ pub struct ClosureInfo {
     pub builder: bool,
     /// Given for a TS callback typed `=> T | null` (`FnTy.ret_null`): it returns `none` as `null`.
     pub null_ret: bool,
+    /// `reduce(into:)`'s closure: it gives back its first parameter, the result it changes.
+    pub returns_first: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -421,6 +423,8 @@ pub struct CheckResult {
     /// `c.bump(by: 2)` of a `mutating func`: the receiver's place, written back with the copy the
     /// member gives (its `inout self`), as an `&arg`'s is.
     pub mutating_receivers: HashMap<ExprId, AssignRes>,
+    /// `[1, 2]` where a `Set<T>` is expected: a set of the items.
+    pub set_literals: HashSet<ExprId>,
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
@@ -793,6 +797,8 @@ pub struct Checker<'o> {
     comparable: HashSet<DefId>,
     /// Checking a `switch` case that ends in `fallthrough`: there it is allowed.
     fallthrough_ok: u32,
+    /// The closure about to be checked is `reduce(into:)`'s: its first parameter is a `var`.
+    mutable_first_param: bool,
     /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
     covering: u32,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
@@ -924,6 +930,7 @@ impl<'o> Checker<'o> {
             pending_witnesses: Vec::new(),
             comparable: HashSet::default(),
             fallthrough_ok: 0,
+            mutable_first_param: false,
             covering: 0,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
@@ -6411,6 +6418,26 @@ impl<'o> Checker<'o> {
                         .collect(),
                 )
             }
+            // `let s: Set<Int> = [1, 2]` (Swift's `ExpressibleByArrayLiteral`): a set of the items.
+            ExprKind::List(items)
+                if matches!(&expected_resolved, Some(Ty::Set(_)))
+                    || matches!(&expected_resolved, Some(Ty::Option(inner)) if matches!(self.resolve(inner), Ty::Set(_))) =>
+            {
+                let elem = match &expected_resolved {
+                    Some(Ty::Set(elem)) => (**elem).clone(),
+                    Some(Ty::Option(inner)) => match self.resolve(inner) {
+                        Ty::Set(elem) => *elem,
+                        _ => self.fresh(),
+                    },
+                    _ => self.fresh(),
+                };
+                for item in items {
+                    self.expr(item, Some(&elem));
+                }
+                self.require_hashable(&elem, expr.span, "a set's element");
+                self.out.set_literals.insert(expr.id);
+                Ty::Set(Box::new(elem))
+            }
             ExprKind::List(items) => {
                 // Where a `[T]?` is expected (`xs ?? ["anyone"]` beside a TS `ReplyPermission[]`), the
                 // list is a `[T]`: its literals take `T` (a string literal union) as one would.
@@ -9312,6 +9339,7 @@ impl<'o> Checker<'o> {
                     ret: Ty::View(None),
                     builder: true,
                     null_ret: false,
+                    returns_first: false,
                 },
             );
             return Ty::Fn(f.clone());
@@ -9453,7 +9481,10 @@ impl<'o> Checker<'o> {
         });
         let mut locals = Vec::new();
         for (param, ty) in params {
-            locals.push(self.declare(&param.name, ty, LocalKind::Param));
+            // `reduce(into:)`'s result: a `var` the closure changes.
+            let kind =
+                if std::mem::take(&mut self.mutable_first_param) { LocalKind::Var } else { LocalKind::Param };
+            locals.push(self.declare(&param.name, ty, kind));
         }
         let ret_resolved = self.resolve(&ret);
         if c.ret.is_none() {
@@ -9493,7 +9524,14 @@ impl<'o> Checker<'o> {
         // the call site gets its promise.
         let is_async = frame.is_async || expected_fn.as_ref().is_some_and(|f| f.is_async && !f.ts);
         let null_ret = expected_fn.as_ref().is_some_and(|f| f.ret_null);
-        let info = ClosureInfo { params: locals, is_async, ret: ret.clone(), builder: false, null_ret };
+        let info = ClosureInfo {
+            params: locals,
+            is_async,
+            ret: ret.clone(),
+            builder: false,
+            null_ret,
+            returns_first: false,
+        };
         self.out.closures.insert(c.span, info);
         let throws = escaped && expected_fn.as_ref().is_none_or(|f| f.throws);
         if throws {

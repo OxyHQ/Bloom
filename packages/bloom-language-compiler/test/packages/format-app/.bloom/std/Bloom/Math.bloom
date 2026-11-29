@@ -146,6 +146,13 @@ extension Int {
   /// Zero (Swift's `AdditiveArithmetic.zero`): `x ?? .zero`.
   public static let zero: Int = 0
 
+  /// The greatest `Int` (Swift's `Int.max`): JS's greatest safe integer, 2^53 − 1, as an `Int` is
+  /// a JS number.
+  public static let max: Int = 9007199254740991
+
+  /// The least `Int` (Swift's `Int.min`): −(2^53 − 1).
+  public static let min: Int = -9007199254740991
+
   /// The value as a person in `locale` writes it (`1234` is `1,234` in English); with
   /// `currency`, in that currency (`$1,234.00`).
   public func formatted(currency: String? = none, locale: String = "") -> String {
