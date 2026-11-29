@@ -1,0 +1,34 @@
+// Swift's `catch Pattern` over an untyped `throws`: `catch ParseError.notANumber(let s)` and
+// `catch let e as ParseError` test the error is one of the enum's values (by its cases), then the
+// pattern; any other error goes on to the next catch.
+enum ParseError: Error {
+  case notANumber(String)
+  case empty
+}
+
+enum Flag: Error {
+  case stop
+  case skip
+}
+
+func parse(_ s: String) throws -> Int {
+  if s.isEmpty { throw ParseError.empty }
+  if s == "stop" { throw Flag.stop }
+  guard let n = s.toInt() else { throw ParseError.notANumber(s) }
+  return n
+}
+
+public func describe(_ s: String) -> String {
+  do {
+    let n = try parse(s)
+    return "\(n)"
+  } catch ParseError.notANumber(let text) {
+    return "not a number: \(text)"
+  } catch let e as ParseError {
+    return e == .empty ? "empty" : "other parse error"
+  } catch Flag.stop {
+    return "stopped"
+  } catch {
+    return "unknown"
+  }
+}
