@@ -464,6 +464,11 @@ pub struct CheckResult {
     /// `VirtualList(posts) { post in … }`: the trailing row closures, handed FlashList's
     /// `{ item }` (`{ item, index }` when `true`: `VirtualList(posts.enumerated()) { i, post in … }`).
     pub row_closures: HashMap<Span, bool>,
+    /// `VirtualList(posts) { post, index in … }`: a trailing row of the item, then its index.
+    pub indexed_rows: HashSet<Span>,
+    /// `VirtualList(people, renderRow)`: a Bloom function of the item, called with FlashList's
+    /// `{ item }`'s item (`({ item }) => renderRow(item)`).
+    pub row_values: HashSet<ExprId>,
     /// `RawText(c ? Text("v") : s)`: a text run that is a view in one branch and a string in
     /// the other, emitted as is (one Text host whose child is either).
     pub mixed_runs: HashSet<ExprId>,
@@ -790,6 +795,11 @@ pub struct Checker<'o> {
     paths: Vec<(usize, LocalId, FieldPath, Ty)>,
     /// Inside `try …`: a call of a throwing function here is marked.
     trying: bool,
+    /// Checking `e?`'s `e`: an awaited TS promise's `Result` is handled there.
+    questioned: bool,
+    /// The `await` whose value is dropped (a line of its own, `await save()`): a TS promise's
+    /// `Result` there would drop its rejection.
+    discarded_await: Option<ExprId>,
     /// Reads of `@Observable` models by views: the view, the local holding the model, the read.
     view_reads: Vec<(usize, LocalId, Read)>,
     /// The member function of a type being checked (`FeedModel$like`), and what each
@@ -967,6 +977,8 @@ impl<'o> Checker<'o> {
             closure_throws: false,
             paths: Vec::new(),
             trying: false,
+            questioned: false,
+            discarded_await: None,
             view_reads: Vec::new(),
             member_fn: None,
             member_reads: HashMap::default(),
@@ -4690,6 +4702,13 @@ impl<'o> Checker<'o> {
                 }
             }
             StmtKind::Expr(expr) => {
+                let mut core = expr;
+                while let ExprKind::Paren(e) = &core.kind {
+                    core = e;
+                }
+                if matches!(core.kind, ExprKind::Await(_)) {
+                    self.discarded_await = Some(core.id);
+                }
                 // An `if … else` or a `switch` on a line of its own is a statement: each branch's
                 // lines are statements (an async call in one is B0430 there), never a value.
                 let statement = matches!(expr.kind, ExprKind::If(_) | ExprKind::Match(_));
@@ -7494,7 +7513,7 @@ impl<'o> Checker<'o> {
                 }
                 self.join(&a, &b, expr.span)
             }
-            ExprKind::Await(inner) => self.await_expr(expr, inner),
+            ExprKind::Await(inner) => self.await_expr(expr, inner, expected_resolved.as_ref()),
             ExprKind::Try(inner) => self.try_expr(expr, inner),
             ExprKind::Force(inner) => self.force(inner, expected_resolved.as_ref()),
             // `try f()`: a JS exception propagates; `try? f()` is `none` when it throws.
@@ -7520,15 +7539,19 @@ impl<'o> Checker<'o> {
                 let ty = self.expr(inner, expected_inner.as_ref());
                 self.trying = outer;
                 self.try_default = outer_default;
-                // `try await` on a TS promise: its rejection is thrown, not a `Result`.
-                if matches!(kind, TryKind::Plain | TryKind::Force)
-                    && let ExprKind::Await(_) = &inner.kind
+                // `try await` on a TS promise: its rejection is thrown, not a `Result`; `try?
+                // await` is `none` on one, as for any throwing call.
+                if let ExprKind::Await(_) = &inner.kind
                     && self.out.awaits.get(&inner.id) == Some(&AwaitRes::Ts)
                     && let Ty::Result(value, _) = self.resolve(&ty)
                 {
                     self.out.awaits.insert(inner.id, AwaitRes::Bloom);
                     self.out.types.insert(inner.id, (*value).clone());
-                    return *value;
+                    return match (kind, self.resolve(&value)) {
+                        (TryKind::Optional, Ty::Option(_) | Ty::Unit) => *value,
+                        (TryKind::Optional, _) => Ty::Option(value),
+                        _ => *value,
+                    };
                 }
                 match (kind, self.resolve(&ty)) {
                     (TryKind::Optional, Ty::Option(_)) => ty,
@@ -9146,7 +9169,16 @@ impl<'o> Checker<'o> {
         Some(Ty::tuple(tys))
     }
 
-    fn await_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
+    fn await_expr(&mut self, expr: &Expr, inner: &Expr, expected: Option<&Ty>) -> Ty {
+        // What handles a TS promise's rejection here: an enclosing `try` (`try await`, `try?`),
+        // a `?` on its `Result` (`await f()?`), or its `Result` read as one (`match await f()`,
+        // `let r = await f()`, `let r: Result<T, Error> = …`). Dropped (a line of its own) or
+        // where a plain value is expected, its rejection would be lost: B0223.
+        let questioned = std::mem::take(&mut self.questioned);
+        let discarded = self.discarded_await.take() == Some(expr.id);
+        let plain =
+            expected.is_some_and(|e| !matches!(self.resolve(e), Ty::Result(..) | Ty::Var(_) | Ty::Unknown));
+        let handled = self.trying || questioned || !(discarded || plain);
         // `await a() + b()`: an operand that is no call of its own covers the calls in it.
         let mut core = inner;
         while let ExprKind::Paren(e) = &core.kind {
@@ -9206,6 +9238,10 @@ impl<'o> Checker<'o> {
             }
             Ty::Promise(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
+                if !handled {
+                    self.unhandled_rejection(expr);
+                    return *t;
+                }
                 Ty::Result(t, Box::new(Ty::JsError))
             }
             // An optional TS promise: TS's `void | Promise<void>` (a callback that may finish
@@ -9219,11 +9255,20 @@ impl<'o> Checker<'o> {
                     Ty::Option(t) => Ty::Option(t),
                     t => Ty::Option(Box::new(t)),
                 };
+                if !handled {
+                    self.unhandled_rejection(expr);
+                    return value;
+                }
                 Ty::Result(Box::new(value), Box::new(Ty::JsError))
             }
             Ty::Foreign(text) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
-                Ty::Result(Box::new(foreign_of(&text, |t| format!("Awaited<{t}>"))), Box::new(Ty::JsError))
+                let value = foreign_of(&text, |t| format!("Awaited<{t}>"));
+                if !handled {
+                    self.unhandled_rejection(expr);
+                    return value;
+                }
+                Ty::Result(Box::new(value), Box::new(Ty::JsError))
             }
             Ty::Unknown => Ty::Unknown,
             other => {
@@ -9270,8 +9315,40 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `await f()` of a TS promise that nothing handles: it can reject (a JS promise may), and
+    /// Swift's `await` of a throwing call is `try await`, so this is B0223, never a dropped
+    /// failure.
+    fn unhandled_rejection(&mut self, expr: &Expr) {
+        // Only an `await` written as one: a synthesized one (an extern function's body, B0821's)
+        // is the compiler's.
+        let written = self.source.get(expr.span.start as usize..expr.span.end as usize);
+        if !written.is_some_and(|w| w.starts_with("await")) {
+            return;
+        }
+        self.report(
+            Diagnostic::error(
+                "B0223",
+                expr.span,
+                "this TS promise can reject, and it is not marked with `try`",
+            )
+            .label("a call that can fail")
+            .help(
+                "write `try await` (`try? await` for `none` on a rejection, `do { try await … } catch { … }` \
+                     to handle it)",
+            )
+            .fix(Span::new(expr.span.start, expr.span.start), "try ")
+            .spec("8-effects-tasks-and-concurrency"),
+        );
+    }
+
     fn try_expr(&mut self, expr: &Expr, inner: &Expr) -> Ty {
+        let mut core = inner;
+        while let ExprKind::Paren(e) = &core.kind {
+            core = e;
+        }
+        let outer = std::mem::replace(&mut self.questioned, matches!(core.kind, ExprKind::Await(_)));
         let ty = self.expr(inner, None);
+        self.questioned = outer;
         let ret = self.frames.last().expect("a frame").ret.clone();
         let ret_resolved = self.resolve(&ret);
         match self.resolve(&ty) {

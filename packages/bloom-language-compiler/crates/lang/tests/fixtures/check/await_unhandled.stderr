@@ -1,0 +1,26 @@
+error[B0223]: this TS promise can reject, and it is not marked with `try`
+ --> check/await_unhandled.bloom:6:3
+  |
+6 |   await ping()
+  |   ^^^^^^^^^^^^ a call that can fail
+  |
+help: write `try await` (`try? await` for `none` on a rejection, `do { try await … } catch { … }` to handle it)
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0223]: this TS promise can reject, and it is not marked with `try`
+  --> check/await_unhandled.bloom:10:16
+   |
+10 |   let n: Int = await fetchCount("a")
+   |                ^^^^^^^^^^^^^^^^^^^^^ a call that can fail
+   |
+help: write `try await` (`try? await` for `none` on a rejection, `do { try await … } catch { … }` to handle it)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0223]: this TS promise can reject, and it is not marked with `try`
+  --> check/await_unhandled.bloom:15:10
+   |
+15 |   task { await ping() }
+   |          ^^^^^^^^^^^^ a call that can fail
+   |
+help: write `try await` (`try? await` for `none` on a rejection, `do { try await … } catch { … }` to handle it)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency

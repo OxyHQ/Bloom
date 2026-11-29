@@ -6,7 +6,6 @@ import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { Retry, type Selected, type Tab, refetch } from "@/corpus";
 import * as __extern0 from "@tanstack/react-query";
-type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
 
 export interface QueryResult<T> {
   readonly data: T | undefined;
@@ -47,13 +46,7 @@ const posts: readonly Post[] = await (top());
 return { topPosts: posts, total: 1 };
 };
 const $fn2 = () => void (async () => {
-let $t0: $Result<Awaited<ReturnType<typeof refetch>>, Error>;
-try {
-$t0 = { ok: true, value: await refetch() };
-} catch ($error) {
-$t0 = { ok: false, error: $error instanceof Error ? $error : new Error(String($error)) };
-}
-$t0;
+await (refetch());
 })();
 const $view0 = Embed($jsx(Retry, { onRetry: $fn2 } satisfies ComponentProps<typeof Retry>));
 const $view1 = Chip(Text("x"));
@@ -76,19 +69,19 @@ $[1] = topPosts;
 } else {
 topPosts = $[1];
 }
-let $t1;
+let $t0;
 if ($[6] !== size || $[7] !== tabs || $[8] !== value || $[9] !== support || $[10] !== topPosts) {
 const side = SIDES[size];
-$t1 = VStack($view0, tabs.map((tab) => Text(tab).foreground((value === tab) ? ("foreground") : ("muted"))), ($[2] !== support ? ($[2] = support, $[3] = $view1.tint(support ? "success" : undefined)) : $[3]), ($[4] !== topPosts ? ($[4] = topPosts, $[5] = Text(`${count(topPosts)}`)) : $[5])).frame({ width: side, height: side });
+$t0 = VStack($view0, tabs.map((tab) => Text(tab).foreground((value === tab) ? ("foreground") : ("muted"))), ($[2] !== support ? ($[2] = support, $[3] = $view1.tint(support ? "success" : undefined)) : $[3]), ($[4] !== topPosts ? ($[4] = topPosts, $[5] = Text(`${count(topPosts)}`)) : $[5])).frame({ width: side, height: side });
 $[6] = size;
 $[7] = tabs;
 $[8] = value;
 $[9] = support;
 $[10] = topPosts;
-$[11] = $t1;
+$[11] = $t0;
 } else {
-$t1 = $[11];
+$t0 = $[11];
 }
-return $t1;
+return $t0;
 });
 

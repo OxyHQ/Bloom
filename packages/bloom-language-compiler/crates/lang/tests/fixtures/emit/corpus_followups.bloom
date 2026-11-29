@@ -48,7 +48,7 @@ public struct Followups: View {
     let side = SIDES[size]
     VStack {
       // R1: a closure where TS takes `() => Promise<void> | void`.
-      Retry(onRetry: { task { await refetch() } })
+      Retry(onRetry: { task { try await refetch() } })
       // R3: a TS literal union compared with a `String`.
       for tab in tabs {
         Text(tab).foreground(value == tab ? .foreground : .muted)

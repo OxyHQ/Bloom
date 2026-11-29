@@ -5,6 +5,7 @@ view Settings {
   let count = section.isLoading ? 1 : 0
 
   async fn save() {
+    // A TS promise awaited on a line of its own: its rejection would be dropped (B0223).
     await section.update(section.value)
   }
 

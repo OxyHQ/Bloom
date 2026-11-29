@@ -1,0 +1,32 @@
+// An awaited TS promise can reject: where its failure would be dropped (a line of its own) or a
+// plain value is expected, `await` alone is B0223, with `try ` as its fix (Swift's `try await`).
+import { fetchCount, ping } from "@/api"
+
+func dropped() async {
+  await ping()
+}
+
+func plain() async -> Int {
+  let n: Int = await fetchCount("a")
+  return n
+}
+
+func inTask() {
+  task { await ping() }
+}
+
+// Handled: `try`, `try?`, `?`, and a `Result` read as one.
+func handled() async throws -> Double {
+  try await ping()
+  let a = try await fetchCount("a")
+  let b = (try? await fetchCount("b")) ?? 0
+  let c: Result<Double, Error> = await fetchCount("c")
+  let d = await fetchCount("d")
+  if case .success(let m) = d {
+    return m
+  }
+  switch c {
+  case .success(let n): return a + b + n
+  case .failure: return a + b
+  }
+}
