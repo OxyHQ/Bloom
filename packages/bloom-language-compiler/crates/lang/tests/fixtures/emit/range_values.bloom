@@ -88,3 +88,9 @@ public struct Ticks: View {
 public func slices(_ xs: [Int], _ n: Int, _ r: Range<Int>) -> [[Int]] {
   [xs[1..<3], xs[1...2], xs[2...], xs[..<n], xs[...n], xs[r], xs[(n - 1)...]]
 }
+
+// A string by a range of character offsets (Bloom's `Int` offsets, where Swift takes
+// `String.Index`): its characters, as `count` counts them.
+public func strings(_ s: String, _ n: Int) -> [String] {
+  [s[1..<3], s[..<n], s[n...], s[...1]]
+}
