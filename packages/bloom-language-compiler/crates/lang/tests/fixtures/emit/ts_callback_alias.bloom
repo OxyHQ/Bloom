@@ -4,14 +4,14 @@
 import { presentSheet } from "@/sheet"
 
 public struct Opener: View {
-  func open() async {
-    await presentSheet { surface in
+  func open() async throws {
+    try await presentSheet { surface in
       // TS renders what it returns (`ReactNode`): the view crosses as an element.
       Button(Text("Close")).onPress { surface.dismiss() }
     }
   }
 
   var body: some View {
-    Button(Text("Open")).onPress { Task { await open() } }
+    Button(Text("Open")).onPress { Task { try await open() } }
   }
 }

@@ -4993,12 +4993,17 @@ impl<'a> Emitter<'a> {
         let row = self.ck.row_closures.get(&c.span).copied();
         let params: Vec<String> = if let Some(enumerated) = row {
             // A `VirtualList`'s trailing row: FlashList hands it `{ item, index }`.
-            let item = info.params.last().map(|l| self.ck.locals[*l].ty.clone()).unwrap_or(Ty::Unknown);
+            let indexed = self.ck.indexed_rows.contains(&c.span);
+            let item = if indexed { info.params.first() } else { info.params.last() }
+                .map(|l| self.ck.locals[*l].ty.clone())
+                .unwrap_or(Ty::Unknown);
             let item_ty =
                 if matches!(item, Ty::Var(_) | Ty::Unknown) { "unknown".into() } else { self.ts_type(&item) };
             let names: Vec<String> = c.params.iter().map(|p| js_name(&p.name.name)).collect();
             let fields = if enumerated {
                 format!("{{ item: {}, index: {} }}", names[1], names[0])
+            } else if indexed {
+                format!("{{ item: {}, index: {} }}", names[0], names[1])
             } else {
                 format!("{{ item: {} }}", names[0])
             };
@@ -5919,6 +5924,13 @@ impl<'a> Emitter<'a> {
                         && let ExprKind::Field(list, _) = &inner.callee.kind
                     {
                         values.push(self.node_arg(list));
+                        continue;
+                    }
+                    // `VirtualList(people, renderRow)`: called with the row's item.
+                    if self.ck.row_values.contains(&arg.value.id) {
+                        let mut value = Frag::of("({ item }) => (");
+                        value.f(self.expr(&arg.value)).s(")(item)");
+                        values.push(value.wrap("(", ")"));
                         continue;
                     }
                     let value = self.node_arg(&arg.value);

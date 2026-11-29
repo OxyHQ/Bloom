@@ -1,0 +1,40 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Text, inlineView, view } from "@oxy.so/bloom-language";
+import { VirtualList } from "@oxy.so/bloom-language/list";
+
+export interface Person {
+  readonly id: string;
+  readonly name: string;
+}
+
+const $fn0 = (item: Person) => Text(item.name);
+export interface PeopleProps {
+  readonly people: readonly Person[];
+}
+export const People = view(function People(props: PeopleProps) {
+"use no memo";
+const $ = $c(2);
+const { people } = props;
+let $t0;
+if ($[0] !== people) {
+const renderItem = $fn0;
+$t0 = VirtualList(people, (({ item }) => (renderItem)(item)));
+$[0] = people;
+$[1] = $t0;
+} else {
+$t0 = $[1];
+}
+return $t0;
+});
+
+const $fn1 = ({ item: person, index: index }: { item: Person; index: number }) => Text(`${index}. ${person.name}`);
+export interface NumberedProps {
+  readonly people: readonly Person[];
+}
+export const Numbered = inlineView(function Numbered(props: NumberedProps) {
+"use no memo";
+const { people } = props;
+return VirtualList(people, $fn1);
+});
+
