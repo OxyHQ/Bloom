@@ -1105,7 +1105,9 @@ impl<'o> Checker<'o> {
             (Ty::Float, Ty::Int) => {
                 // `Int(x.rounded())`: rounded, then the `Int` (`Int(x)` alone truncates).
                 let written = &self.source[span.start as usize..span.end as usize];
-                let rounded = ["rounded()", "floor()", "ceil()", "truncated()"].iter().any(|m| written.ends_with(&format!(".{m}")));
+                let rounded = ["rounded()", "floor()", "ceil()", "truncated()"]
+                    .iter()
+                    .any(|m| written.ends_with(&format!(".{m}")));
                 let simple = written.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '$'));
                 let fixed = match (rounded, simple) {
                     (true, _) => format!("Int({written})"),
@@ -1113,7 +1115,9 @@ impl<'o> Checker<'o> {
                     (false, false) => format!("Int(({written}).rounded())"),
                 };
                 diagnostic = diagnostic.fix(span, fixed.clone());
-                Some(format!("convert it: `{fixed}` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)"))
+                Some(format!(
+                    "convert it: `{fixed}` (or `.floor()`, `.ceil()`, `.truncated()`; `Int(x)` alone truncates; a `Double` never narrows implicitly)"
+                ))
             }
             (Ty::Option(inner), other) if self.compatible(inner, other) => Some(
                 "it may be `none`: unwrap it with `?? fallback`, `if let value = …`, `?.` or `match`"
@@ -7644,6 +7648,13 @@ impl<'o> Checker<'o> {
                     Ty::List(elem) if self.slice_index(index) => {
                         self.out.slices.insert(expr.id);
                         Ty::List(elem)
+                    }
+                    // `s[1..<3]`, `s[..<n]`: the characters a range of `Int` offsets covers (Bloom
+                    // indexes a string by its characters' offsets, where Swift takes
+                    // `String.Index`).
+                    Ty::Str | Ty::Strings(_) if self.slice_index(index) => {
+                        self.out.slices.insert(expr.id);
+                        Ty::Str
                     }
                     // `xs[i]` is the element, as in Swift: out of range is a trap (dev
                     // builds check it), and `xs.at(i)` is the optional read.

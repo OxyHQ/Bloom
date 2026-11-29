@@ -1,4 +1,4 @@
-import { HStack, Text, inlineView } from "@oxy.so/bloom-language";
+import { HStack, Text, characterSlice as $characterSlice, inlineView } from "@oxy.so/bloom-language";
 
 export function window(from: number, to: number): { readonly lowerBound: number; readonly upperBound: number } {
 return { lowerBound: from, upperBound: to };
@@ -94,5 +94,9 @@ return HStack(Array.from({ length: span.upperBound - span.lowerBound }, ($_, i) 
 
 export function slices(xs: readonly number[], n: number, r: { readonly lowerBound: number; readonly upperBound: number }): readonly (readonly number[])[] {
 return [xs.slice(1, 3), xs.slice(1, 3), xs.slice(2), xs.slice(0, n), xs.slice(0, n + 1), xs.slice(r.lowerBound, r.upperBound), xs.slice((n - 1))];
+}
+
+export function strings(s: string, n: number): readonly string[] {
+return [$characterSlice(s, 1, 3), $characterSlice(s, 0, n), $characterSlice(s, n), $characterSlice(s, 0, 2)];
 }
 

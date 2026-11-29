@@ -737,6 +737,7 @@ impl Checker<'_> {
             let chained = optional
                 || matches!(&call.callee.kind, ExprKind::Field(object, _) if self.out.chain_links.contains(&object.id));
             let fix = match rewrite.strip_prefix('@') {
+                _ if rewrite == "!" => None,
                 Some(whole) if chained => {
                     let (convert, _) = whole.split_once('(').unwrap_or((whole, ""));
                     let receiver = match &call.callee.kind {
@@ -4798,6 +4799,7 @@ pub const JS_SPELLED: &[&str] = &[
     "indexOf",
     "at",
     "slice",
+    "match",
 ];
 
 /// A standard library member spelled by its JS name (`s.startsWith(x)`, `xs.find { … }`): the
@@ -4858,6 +4860,14 @@ pub(super) fn js_spelling(
         }
         (Ty::List(_), "at", 1, true) => ("element(at:)", tail("element", format!("at: {}", arg(0)?))),
         (Ty::List(_), "slice", 2, true) => ("xs[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?)),
+        (Ty::Str | Ty::Strings(_), "slice", 2, true) => {
+            ("s[a..<b]", format!("@{recv_text}[{}..<{}]", arg(0)?, arg(1)?))
+        }
+        (Ty::Str | Ty::Strings(_), "slice", 1, true) => ("s[a...]", format!("@{recv_text}[{}...]", arg(0)?)),
+        // A JS match array has no Swift spelling to rewrite to: said, not fixed.
+        (Ty::Str | Ty::Strings(_), "match", 1, true) => {
+            ("firstMatch(of:)` or `matches(of:)` with a `Regex", "!".into())
+        }
         _ => return None,
     })
 }

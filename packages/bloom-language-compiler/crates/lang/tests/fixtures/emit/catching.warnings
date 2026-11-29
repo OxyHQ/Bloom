@@ -42,3 +42,12 @@ warning[B0950]: `${…}` interpolation is Bloom 0.x (once in this file)
    |
 help: write `\(…)`, or run `bloomc migrate --from 0.x` on the file
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#141-bloomc-migrate---from-0x-20
+
+warning[B0951]: `match` is deprecated: Bloom spells it as Swift does, `firstMatch(of:)` or `matches(of:)` with a `Regex`
+  --> emit/catching.bloom:32:44
+   |
+32 | pub fn digits(text: String) -> Bool { text.match(Regex("[0-9]+")) != none }
+   |                                            ^^^^^ a JS name
+   |
+help: write the Swift name (`bloom fmt --fix` rewrites it); the JS name is an error in the next major
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#12-standard-library-surface-draft

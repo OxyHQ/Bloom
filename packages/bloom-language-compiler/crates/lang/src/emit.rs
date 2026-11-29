@@ -4166,6 +4166,13 @@ impl<'a> Emitter<'a> {
                         Frag::of(format!("{range}.lowerBound, {range}.upperBound{plus}"))
                     }
                 };
+                // A string's characters (`$characterSlice`, as `s.count` counts them).
+                if matches!(self.ck.types.get(&object.id), Some(Ty::Str | Ty::Strings(_))) {
+                    self.import_text("characterSlice as $characterSlice");
+                    let mut out = Frag::of("$characterSlice(");
+                    out.f(list).s(", ").f(args).s(")");
+                    return out;
+                }
                 let mut out = list;
                 out.s(if chained { "?.slice(" } else { ".slice(" }).f(args).s(")");
                 out
