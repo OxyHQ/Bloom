@@ -10302,10 +10302,8 @@
   "opacity-55": {
    "count": 1,
    "apps": 1,
-   "status": "token",
-   "scale": "opacity",
-   "value": "0.55",
-   "language": ".opacity(…)"
+   "status": "mapped",
+   "language": ".opacity('55')"
   },
   "opacity-[0.16]": {
    "count": 1,
@@ -11614,10 +11612,8 @@
   "text-white/55": {
    "count": 1,
    "apps": 1,
-   "status": "token",
-   "scale": "opacity",
-   "value": "white at 55%",
-   "language": ".foreground('white/…')"
+   "status": "mapped",
+   "language": ".foreground('white/55')"
   },
   "text-white/60": {
    "count": 1,

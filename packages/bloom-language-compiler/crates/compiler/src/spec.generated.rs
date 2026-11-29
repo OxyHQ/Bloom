@@ -44,7 +44,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("color", &["foreground", "muted", "textTertiary", "primary", "primaryText", "onPrimary", "secondary", "onSecondary", "tertiary", "onTertiary", "background", "surface", "popover", "border", "input", "success", "successText", "warning", "warningText", "error", "info", "mutedFill", "card", "destructive", "white", "black", "transparent", "onSurface", "accent", "errorText", "infoText", "surfaceFill"]),
     ("colorRole", &["foreground", "muted", "textTertiary", "primary", "primaryText", "onPrimary", "secondary", "onSecondary", "tertiary", "onTertiary", "background", "surface", "popover", "border", "input", "success", "successText", "warning", "warningText", "error", "info", "mutedFill", "card", "destructive", "white", "black", "transparent", "onSurface", "accent", "errorText", "infoText", "surfaceFill"]),
     ("borderWidth", &["3", "4", "hairline", "thin", "thick", "0.5", "1.5", "2.5"]),
-    ("opacity", &["5", "10", "20", "25", "30", "40", "45", "60", "70", "75", "80", "85", "90", "transparent", "12.5", "31.4", "half", "opaque"]),
+    ("opacity", &["5", "10", "20", "25", "30", "40", "45", "55", "60", "70", "75", "80", "85", "90", "transparent", "12.5", "31.4", "half", "opaque"]),
     ("hitSlop", &["4", "5", "none", "sm", "md", "lg"]),
     ("shrink", &["20", "never", "normal", "first"]),
     ("flex", &["1", "auto", "initial", "none", "grow"]),
