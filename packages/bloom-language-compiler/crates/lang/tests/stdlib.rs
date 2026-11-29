@@ -1066,3 +1066,25 @@ fn comparable_elements_order_naturally() {
     }
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
+
+/// A JS-named conversion in an optional chain (`b?.s.toInt()`) is mapped over the chain by its
+/// fix-it (`(b?.s).flatMap { Int($0) }`), and the fixed file checks.
+#[test]
+fn an_optional_chains_js_conversion_is_mapped_over_it() {
+    let source = "public struct Box {\n  public let s: String\n  public let n: Int\n}\npublic func a(_ b: Box?) -> Int? { b?.s.toInt() }\npublic func f(_ b: Box?) -> Double? { b?.n.toFloat() }\npublic func g(_ s: String?) -> Int? { s?.toInt() }\n";
+    let root = package("chained-js-names", &[("Sources/Model/Box.bloom", source)]);
+    let path = root.join("Sources/Model/Box.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    let fixes: Vec<String> =
+        out.warnings.iter().filter_map(|w| w.fix.clone()).map(|(_, text)| text).collect();
+    assert_eq!(
+        fixes,
+        ["(b?.s).flatMap { Int($0) }", "(b?.n).map { Double($0) }", "s.flatMap { Int($0) }"],
+        "{}",
+        rendered(&out)
+    );
+    let fixed = "public struct Box {\n  public let s: String\n  public let n: Int\n}\npublic func a(_ b: Box?) -> Int? { (b?.s).flatMap { Int($0) } }\npublic func f(_ b: Box?) -> Double? { (b?.n).map { Double($0) } }\npublic func g(_ s: String?) -> Int? { s.flatMap { Int($0) } }\n";
+    std::fs::write(&path, fixed).unwrap();
+    let out = compile(fixed, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty() && out.warnings.is_empty(), "{}", rendered(&out));
+}
