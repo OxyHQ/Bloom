@@ -1,0 +1,4 @@
+type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+export declare function checked(n: number): $Result<number, string>;
+export declare function ternary(n: number): $Result<number, string>;
+export declare function annotated(n: number): $Result<number, string>;

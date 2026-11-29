@@ -652,6 +652,10 @@ impl Checker<'_> {
                 };
                 match target {
                     Ty::Adt(def, targs) => self.case_call(expr, call, def, name, targs, expected),
+                    // `.ok(v)` / `.err(e)` where a `Result` is expected: `ok(v)` / `err(e)`.
+                    Ty::Result(..) if matches!(name.name.as_str(), "ok" | "err") => {
+                        self.result_ctor(expr, call, name.name == "ok", expected)
+                    }
                     _ => {
                         self.report(
                             Diagnostic::error(

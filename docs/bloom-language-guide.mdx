@@ -646,12 +646,11 @@ public func validate(_ text: String) -> Bool {
 ```
 
 `Result` holds a success or a failure as a value. Its cases are `.ok` and `.err` (Swift's
-`.success` and `.failure`), and `ok(value)` and `err(error)` make one.
+`.success` and `.failure`).
 
 ```bloom
 public func checked(_ n: Int) -> Result<Int, String> {
-  if n < 0 { return err("negative") }
-  return ok(n)
+  n >= 0 ? .ok(n) : .err("negative")
 }
 
 public func describe(_ r: Result<Int, String>) -> String {

@@ -492,7 +492,8 @@ not on the respelled member. An optional call of a Unit function is Unit.
 `x!` (2.0, Swift's force unwrap, written against its operand) is the value of an optional;
 `none` there is a trap. A dev build checks it (`$unwrap(x)`, a `TypeError`); a release build
 emits TS's `x!`, so it costs nothing. `!` on a value that is never `none` is B0201.
-`Result<T, E>` has cases `ok(T)` and `err(E)`; `expr?` in a function returning
+`Result<T, E>` has cases `ok(T)` and `err(E)`, made with `ok(v)` and `err(e)` or, where a
+`Result` is expected, `.ok(v)` and `.err(e)` (a `return`, a ternary's branch, an annotated `let`); `expr?` in a function returning
 `Result<_, E>` returns the error early (in one returning `T?`, a `none` early). Inside
 `catching { … }` and in a closure TS calls (a TS parameter's function, sync or async, or one of no Bloom type),
 `expr?` on a `Result` throws its error instead: `catching` gives it as `.err`, and the promise
