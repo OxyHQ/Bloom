@@ -307,6 +307,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "lazy"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "module"
           },
           "named": true,
@@ -650,6 +659,15 @@
           "content": {
             "type": "STRING",
             "value": "internal"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
+            "value": "lazy"
           },
           "named": true,
           "value": "identifier"
@@ -1279,6 +1297,15 @@
           "type": "ALIAS",
           "content": {
             "type": "STRING",
+            "value": "lazy"
+          },
+          "named": true,
+          "value": "identifier"
+        },
+        {
+          "type": "ALIAS",
+          "content": {
+            "type": "STRING",
             "value": "module"
           },
           "named": true,
@@ -1885,6 +1912,10 @@
         {
           "type": "STRING",
           "value": "prefix"
+        },
+        {
+          "type": "STRING",
+          "value": "lazy"
         }
       ]
     },

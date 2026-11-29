@@ -167,6 +167,7 @@
   "final"
   "mutating"
   "prefix"
+  "lazy"
   "inout"
   "extern"
   "module"

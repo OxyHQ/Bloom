@@ -5530,6 +5530,10 @@
     "named": false
   },
   {
+    "type": "lazy",
+    "named": false
+  },
+  {
     "type": "let",
     "named": false
   },

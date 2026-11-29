@@ -1,0 +1,10 @@
+// A struct has no `lazy var`, and one whose value is no literal names its type (B0106).
+struct S {
+  let a: Int
+  lazy var b: Int = a * 2
+}
+
+final class C {
+  let a = 1
+  lazy var b = a.toFloat() * 2.0
+}

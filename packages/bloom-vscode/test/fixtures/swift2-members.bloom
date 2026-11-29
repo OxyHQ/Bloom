@@ -118,3 +118,11 @@ public struct Step {
 //              ^^^^^^ storage.modifier.bloom
   public func first(_ xs: [Int]) -> [Int] { xs.prefix(size) }
 }
+
+/// A `lazy var` (Swift's): set on its first read; `lazy` stays a name elsewhere.
+public final class Totals {
+  public let rows: [Int] = []
+
+  public lazy var sum: Int = rows.reduce(0, +)
+//       ^^^^ storage.modifier.bloom
+}

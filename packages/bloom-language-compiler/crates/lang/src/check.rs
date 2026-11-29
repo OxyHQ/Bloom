@@ -4533,7 +4533,11 @@ impl<'o> Checker<'o> {
             AssignRes::Bound { local }
         } else {
             let observable = class.as_ref().map(|(_, c)| c.observable);
-            let raw = !model || self.in_init || observable == Some(false);
+            // A `lazy var`'s field (`lazy$total`, `extensions::lazy_members`) is never observed,
+            // as Swift's `@Observable` takes a `lazy var` only `@ObservationIgnored`: its first
+            // read fills it while the view draws.
+            let lazy = matches!(&a.target.kind, ExprKind::Field(_, n) if n.name.starts_with("lazy$"));
+            let raw = !model || self.in_init || observable == Some(false) || lazy;
             AssignRes::Place { local, model: model.then_some(observable.unwrap_or(false)), raw }
         };
         self.out.assigns.insert(a.span, res);

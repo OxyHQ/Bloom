@@ -728,6 +728,11 @@ impl<'s, 'i> Parser<'s, 'i> {
                     self.bump();
                     modifiers.is_mutating = true;
                 }
+                // `lazy var total: Int = …` (Swift's).
+                Tok::Ident(word) if word == "lazy" && matches!(self.nth(1), Tok::Kw(Kw::Var)) => {
+                    self.bump();
+                    modifiers.is_lazy = true;
+                }
                 // `static prefix func - (a: Self) -> Self` (Swift's prefix operator).
                 Tok::Ident(word)
                     if word == "prefix" && matches!(self.nth(1), Tok::Ident(f) if f == "func") =>
@@ -747,7 +752,9 @@ impl<'s, 'i> Parser<'s, 'i> {
             Tok::Kw(_) => true,
             Tok::P(P::LParen) => matches!(self.nth(2), Tok::Ident(n) if n == "set"),
             Tok::Ident(n) => {
-                is_decl_word(n) || (n == "prefix" && matches!(self.nth(2), Tok::Ident(f) if f == "func"))
+                is_decl_word(n)
+                    || (n == "prefix" && matches!(self.nth(2), Tok::Ident(f) if f == "func"))
+                    || (n == "lazy" && matches!(self.nth(2), Tok::Kw(Kw::Var)))
             }
             _ => false,
         }

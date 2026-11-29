@@ -202,6 +202,8 @@ var hljsGrammar = (() => {
       },
       // `static prefix func -`: `prefix` before `func` (elsewhere a name, `xs.prefix(3)`).
       { scope: "keyword", match: /\bprefix(?=\s+func\b)/ },
+      // `lazy var total: Int = …`: `lazy` before `var` (elsewhere a name, `lazy(() => import(…))`).
+      { scope: "keyword", match: /\blazy(?=\s+var\b)/ },
       { scope: "keyword", match: /\b(?:public|internal|private|fileprivate)\(set\)/ },
       { scope: "keyword", match: /\b(?:get|set)\b(?=\s*(?:set\s*)?\})/ },
       // A property's accessor opening its block: `get {`, `set(v) {`, `willSet {`, `didSet(old) {`.

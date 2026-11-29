@@ -80,3 +80,10 @@
   <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">prefix</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">-</span> (a: <span class="hljs-type">Step</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Step</span> { <span class="hljs-type">Step</span>(size: <span class="hljs-number">0</span> <span class="hljs-operator">-</span> a.size) }
   <span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">first</span>(_ xs: [<span class="hljs-type">Int</span>]) <span class="hljs-operator">-&gt;</span> [<span class="hljs-type">Int</span>] { xs.<span class="hljs-title function_ invoke__">prefix</span>(size) }
 }
+
+<span class="hljs-comment">/// A `lazy var` (Swift&#x27;s): set on its first read; `lazy` stays a name elsewhere.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">final</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">Totals</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> rows: [<span class="hljs-type">Int</span>] <span class="hljs-operator">=</span> []
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">lazy</span> <span class="hljs-keyword">var</span> sum: <span class="hljs-type">Int</span> <span class="hljs-operator">=</span> rows.<span class="hljs-title function_ invoke__">reduce</span>(<span class="hljs-number">0</span>, <span class="hljs-operator">+</span>)
+}

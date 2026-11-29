@@ -1,0 +1,32 @@
+// Swift's `lazy var` of a class: a field `lazy$x`, empty, and the computed `x` that fills it on its first
+// read (its value read as the members are, `self` implicit); an `@Observable` class's is never observed.
+final class Report {
+  let rows: [Int]
+  var computed = 0
+
+  lazy var total: Int = {
+    computed += 1
+    return rows.reduce(0, +)
+  }()
+
+  lazy var label = "rows: \(rows.count)"
+
+  init(rows: [Int]) {
+    self.rows = rows
+  }
+}
+
+public func run() -> (Int, Int, Int, String) {
+  let r = Report(rows: [1, 2, 3])
+  let a = r.total
+  let b = r.total
+  return (a, b, r.computed, r.label)
+}
+
+@Observable final class Feed {
+  var items: [String] = []
+
+  lazy var summary: String = "\(items.count) items"
+}
+
+public func peek() -> String { Feed().summary }
