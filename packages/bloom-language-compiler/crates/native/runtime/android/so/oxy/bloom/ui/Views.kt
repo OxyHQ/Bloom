@@ -330,6 +330,18 @@ internal fun textStyleOf(
 }
 
 /**
+ * `.textShadow(token)`: a shadow under the glyphs, as React Native's `textShadowColor`,
+ * `textShadowOffset` and `textShadowRadius` draw it: the offset and the blur in points.
+ */
+class TextShadowSpec(val argb: Long, val x: Float, val y: Float, val radius: Float) {
+  fun shadow(density: Float) = androidx.compose.ui.graphics.Shadow(
+    color = Color(argb),
+    offset = Offset(x * density, y * density),
+    blurRadius = radius * density,
+  )
+}
+
+/**
  * `Text(…)`: Bloom's `Text` in Bloom's sans face, at its type (`textStyleOf`); then `.weight()`
  * over it, as the TypeScript runtime's `textStyle` writes them.
  */
@@ -343,6 +355,7 @@ fun Text(
   lines: Long? = null,
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
+  textShadow: TextShadowSpec? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
@@ -350,6 +363,7 @@ fun Text(
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
+  if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     text,
     modifier,
@@ -385,6 +399,7 @@ fun Text(
   lines: Long? = null,
   monospacedDigit: Boolean = false,
   textAlign: TextAlignment? = null,
+  textShadow: TextShadowSpec? = null,
   modifier: Modifier = Modifier,
 ) {
   val color = foreground ?: currentForeground
@@ -392,6 +407,7 @@ fun Text(
   if (weight != null) style = style.copy(fontWeight = weight)
   if (monospacedDigit) style = style.copy(fontFeatureSettings = "tnum")
   if (textAlign != null) style = style.copy(textAlign = textAlign.compose)
+  if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   val uri = androidx.compose.ui.platform.LocalUriHandler.current
   val text = androidx.compose.runtime.remember(runs) {
     androidx.compose.ui.text.buildAnnotatedString {
