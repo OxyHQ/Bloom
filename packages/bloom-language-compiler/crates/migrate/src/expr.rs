@@ -662,7 +662,16 @@ impl Tr<'_> {
         self.name(name, span)
     }
 
-    fn static_member(&mut self, object: &Expression, property: &str, optional: bool, _span: Span) -> String {
+    fn static_member(&mut self, object: &Expression, property: &str, optional: bool, span: Span) -> String {
+        // `l.title` inside `if let title = l["title"]?.string { … }` (`json_ternary`).
+        if !self.scope.narrowed_members.is_empty()
+            && let Some(name) = self
+                .src
+                .get(span.start as usize..span.end as usize)
+                .and_then(|t| self.scope.narrowed_members.get(t))
+        {
+            return name.clone();
+        }
         // `err.response?.data?.error` on a thrown value read as TS shapes it (`scan_json_errors`).
         if let Some(text) = self.json_read(object, property) {
             return text;
@@ -1109,6 +1118,11 @@ impl Tr<'_> {
 
     /// A name or a prop with its declared Bloom type, as the output writes the name.
     fn declared(&mut self, e: &Expression) -> Option<(String, String)> {
+        // A JSON member a kind test bound to a name (`crate::json`): that name.
+        if let Some(name) = self.narrowed_member(e).cloned() {
+            let ty = self.scope.decl.get(&name)?.clone();
+            return Some((name, ty));
+        }
         let name = match e.without_parentheses() {
             Expression::Identifier(id) => {
                 self.scope.renames.get(id.name.as_str()).cloned().unwrap_or(id.name.to_string())
@@ -2787,7 +2801,14 @@ impl Tr<'_> {
             let name = match &param.pattern {
                 BindingPattern::BindingIdentifier(id) => {
                     self.scope.renames.remove(id.name.as_str());
-                    self.bind(&id.name, id.span)
+                    let name = self.bind(&id.name, id.span);
+                    // `(l: Record<string, unknown>) => …`: its reads are JSON reads (`crate::json`).
+                    if let Some(ty) = ty.as_deref().and_then(|t| t.strip_prefix(": "))
+                        && crate::json::is_json_type(ty)
+                    {
+                        self.scope.decl.insert(name.clone(), ty.to_string());
+                    }
+                    name
                 }
                 BindingPattern::ObjectPattern(pattern) => {
                     let name = if several { format!("arg{index}") } else { "arg".to_string() };

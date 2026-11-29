@@ -90,6 +90,9 @@ pub struct Scope {
     /// `const { isNested = false } = props` of written-out props: the stored property's own
     /// default (`var isNested: Bool = false`), which is TS's destructure default exactly.
     pub field_defaults: Vec<(String, String)>,
+    /// A JSON member a kind test narrowed, by its TS text (`l.title`), and the name bound to the
+    /// read (`if let title = l["title"]?.string { … }`).
+    pub narrowed_members: HashMap<String, String>,
 }
 
 pub struct Tr<'s> {
@@ -2000,6 +2003,12 @@ impl<'s> Tr<'s> {
                     }
                     if let Some(f) = call.arguments.first().and_then(|a| a.as_expression()) {
                         self.note_props_type(f);
+                        // `X(props)` above `const X = view(({ kind, ...visual }: P) => …)`: the
+                        // rest's base is known before the call is written (`Tr::rest_bases`).
+                        if let Some((rest, taken, base)) = crate::view::rest_base_props(body, f) {
+                            self.rest_views.insert(name.clone(), (rest, taken));
+                            self.rest_bases.insert(name.clone(), base);
+                        }
                     }
                 }
                 if self.is_lang(callee, "defineModifier") {
