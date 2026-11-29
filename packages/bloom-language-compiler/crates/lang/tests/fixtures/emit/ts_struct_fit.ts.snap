@@ -1,0 +1,28 @@
+import { type Fan } from "@/fans";
+
+export interface Avatar {
+  readonly url: string;
+}
+
+export interface Badge {
+  readonly title: string;
+}
+
+export interface Member {
+  readonly id: string;
+  readonly name?: string | undefined;
+  readonly avatar: Avatar;
+  readonly badges: readonly Badge[];
+}
+
+export function memberOf(fan: Fan): Member {
+return ({ id: fan.id, name: fan.name, avatar: ({ url: fan.avatar.url }), badges: fan.badges.map(($e1) => ({ title: $e1.title })) });
+}
+
+export function sameMember(a: Fan, b: Fan): boolean {
+const x: Member = ({ id: a.id, name: a.name, avatar: ({ url: a.avatar.url }), badges: a.badges.map(($e1) => ({ title: $e1.title })) });
+let y: Member = ({ id: b.id, name: b.name, avatar: ({ url: b.avatar.url }), badges: b.badges.map(($e1) => ({ title: $e1.title })) });
+y = { ...y, name: "renamed" };
+return x.id === y.id && x.name === y.name && x.avatar.url === y.avatar.url && x.badges.length === y.badges.length && x.badges.every(($x0, $i0) => $x0.title === y.badges[$i0]!.title);
+}
+

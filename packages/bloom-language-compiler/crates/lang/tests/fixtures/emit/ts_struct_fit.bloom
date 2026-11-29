@@ -1,0 +1,29 @@
+// The interop rule: a TS value where a Bloom struct is expected fits by its fields, and the struct
+// is made of its declared fields alone, a copy (through nested structs, optionals and lists): a TS
+// field it does not declare (`secret`) never reaches `==`, Codable or `description`, and no write
+// reaches the TS object. Bloom to Bloom stays nominal.
+import { type Fan } from "@/fans"
+
+public struct Avatar: Equatable {
+  let url: String
+}
+
+public struct Badge: Equatable {
+  let title: String
+}
+
+public struct Member: Equatable {
+  var id: String
+  var name: String? = none
+  let avatar: Avatar
+  let badges: [Badge]
+}
+
+public func memberOf(_ fan: Fan) -> Member { fan }
+
+public func sameMember(_ a: Fan, _ b: Fan) -> Bool {
+  let x: Member = a
+  var y: Member = b
+  y.name = "renamed"
+  return x == y
+}
