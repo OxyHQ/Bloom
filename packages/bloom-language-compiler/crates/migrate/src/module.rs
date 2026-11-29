@@ -1284,7 +1284,9 @@ impl<'s> Tr<'s> {
             match &param.pattern {
                 BindingPattern::ObjectPattern(p) if p.rest.is_none() => {}
                 BindingPattern::BindingIdentifier(p)
-                    if exported && f.body.as_ref().is_some_and(|b| only_member_reads(b, &p.name)) => {}
+                    if exported
+                        && (name.starts_with(|c: char| c.is_ascii_uppercase())
+                            || f.body.as_ref().is_some_and(|b| only_member_reads(b, &p.name))) => {}
                 _ => continue,
             }
             let local_calls = uses.calls.get(name).copied().unwrap_or(0);
@@ -1352,7 +1354,10 @@ impl<'s> Tr<'s> {
                 // `f(input: Options)` read only as `input.field`: its fields are the labels.
                 BindingPattern::BindingIdentifier(p) if exported => {
                     let Some(body) = &f.body else { continue };
-                    if !only_member_reads(body, &p.name) || fields.is_empty() {
+                    // A component function (`AccountBadge(props)`, drawn as `<AccountBadge … />`) may
+                    // hand its props on whole: they are the record of its labels (`@jsOptions`).
+                    let component = name.starts_with(|c: char| c.is_ascii_uppercase());
+                    if !(only_member_reads(body, &p.name) || component) || fields.is_empty() {
                         continue;
                     }
                     params = fields.clone();
