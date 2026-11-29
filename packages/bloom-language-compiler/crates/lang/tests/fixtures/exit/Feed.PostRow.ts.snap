@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Avatar, Button, HStack, Icon, ScrollView, Spacer, Text, VStack, useObserved, view } from "@oxy.so/bloom-language";
+import { Avatar, Button, HStack, Icon, ScrollView, Spacer, Text, VStack, useObserved, view } from "@oxy.so/bloom-language/core";
 import { useState } from "react";
 import { RiHeartFill } from "@oxy.so/bloom/icons/RiHeartFill";
 import { RiHeartLine } from "@oxy.so/bloom/icons/RiHeartLine";

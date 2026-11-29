@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, HStack, Observable, Text, VStack, useObserved, view } from "@oxy.so/bloom-language";
+import { Button, HStack, Observable, Text, VStack, useObserved, view } from "@oxy.so/bloom-language/core";
 import { useEffect, useState } from "react";
 function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   const out = items.slice();

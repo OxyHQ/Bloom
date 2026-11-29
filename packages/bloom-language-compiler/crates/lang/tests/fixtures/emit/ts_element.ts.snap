@@ -1,4 +1,4 @@
-import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language";
+import { Embed, Text, VStack, inlineView, toElement } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx, jsxs as $jsxs } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { Suspense } from "react";

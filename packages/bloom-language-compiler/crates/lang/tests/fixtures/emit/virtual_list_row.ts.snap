@@ -1,4 +1,4 @@
-import { Text, inlineView } from "@oxy.so/bloom-language";
+import { Text, inlineView } from "@oxy.so/bloom-language/core";
 import { VirtualList } from "@oxy.so/bloom-language/list";
 
 export interface Person {

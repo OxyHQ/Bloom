@@ -1,4 +1,4 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 import type { Child } from "@oxy.so/bloom-language";
 import { fetchCount, ping } from "@/api";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };

@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/core";
 import { joinClasses } from "@/api";
 function $toInt(text: string): number | undefined {
   const value = Number(text.trim());
