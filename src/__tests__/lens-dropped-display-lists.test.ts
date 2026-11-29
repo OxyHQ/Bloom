@@ -10,16 +10,22 @@
 //
 // The engine changes only through patches/bloom.patch (sync-from-upstream.sh), so every guard is asserted in the
 // engine's source with comments stripped, and also as an added line of the patch.
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const lens = join(__dirname, '../../packages/bloom-lens');
-const engine = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+// Since the split the engine is its own Gradle project (android-engine), and the Expo adapter
+// (android/) keeps the menu and the chrome: a file is read from whichever holds it.
+const engineDir = join(lens, 'android-engine/src/main/java/so/oxy/bloom/glassmenu');
+const adapterDir = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+function source(file: string): string {
+  return join(existsSync(join(engineDir, file)) ? engineDir : adapterDir, file);
+}
 const patch = readFileSync(join(lens, 'patches/bloom.patch'), 'utf8');
 
 // Kotlin without its comments: a comment that names a guard must not satisfy the gate.
 function code(file: string): string {
-  return readFileSync(join(engine, file), 'utf8')
+  return readFileSync(source(file), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n')
     .map((line) => line.replace(/\/\/.*$/, ''))
@@ -116,7 +122,7 @@ describe('lens: a RenderNode drawn again without being recorded again checks tha
 
   it('strips comments: a guard named only in a comment does not count', () => {
     expect(code('backdrop/GlassBackdrop.kt')).not.toMatch(/hwui drops the display list/);
-    expect(readFileSync(join(engine, 'backdrop/GlassBackdrop.kt'), 'utf8')).toMatch(
+    expect(readFileSync(source('backdrop/GlassBackdrop.kt'), 'utf8')).toMatch(
       /hwui drops the display list/,
     );
   });
