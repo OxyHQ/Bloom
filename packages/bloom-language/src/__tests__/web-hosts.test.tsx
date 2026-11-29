@@ -48,7 +48,7 @@ describe('glass on the web is Bloom’s frosted Surface', () => {
     const saved = global.window;
     global.window = { matchMedia };
     try {
-      const r = mount(toElement(Button('Done').glass()));
+      const r = mount(toElement(Button(Text('Done')).glass()));
       expect(only(r, 'BloomButton').props.size).toBe('md');
       expect(matchMedia).toHaveBeenCalledWith('(pointer: coarse)');
       // A touchscreen attached: the button follows the input device.
