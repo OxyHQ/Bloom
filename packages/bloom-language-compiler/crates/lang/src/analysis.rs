@@ -50,6 +50,9 @@ pub struct Definition {
     /// Its type as Bloom writes it (none for a type itself).
     pub ty: Option<String>,
     pub origin: DefinitionOrigin,
+    /// A field's or a case's type (`Post` for `Post.likes`): what tells two members of one name
+    /// apart across files.
+    pub owner: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -488,6 +491,7 @@ impl Builder<'_> {
                     full_span,
                     ty: Some(Display { ty: &local.ty, defs: &ck.defs }.to_string()),
                     origin,
+                    owner: None,
                 },
             );
             // Module-level names are visible everywhere; others from where they are declared.
@@ -534,6 +538,7 @@ impl Builder<'_> {
                     full_span,
                     ty: None,
                     origin: origin.clone(),
+                    owner: None,
                 },
             );
             self.out.type_defs.insert(index, id);
@@ -553,6 +558,7 @@ impl Builder<'_> {
                         full_span: span.1,
                         ty: Some(Display { ty: &field.ty, defs: &ck.defs }.to_string()),
                         origin: origin.clone(),
+                        owner: Some(def.name.clone()),
                     },
                 );
             }
@@ -571,6 +577,7 @@ impl Builder<'_> {
                         full_span: span.1,
                         ty: Some(def.name.clone()),
                         origin: origin.clone(),
+                        owner: Some(def.name.clone()),
                     },
                 );
             }

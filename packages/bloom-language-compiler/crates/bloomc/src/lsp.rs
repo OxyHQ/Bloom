@@ -368,10 +368,11 @@ impl Server {
         Ok(object([("changes", object([(uri, Value::Array(edits))]))]))
     }
 
-    /// The name at `offset` when other files may name it (an item this file exports, or one
-    /// another `.bloom` file declares): each `.bloom` file of the project that names it, with its
-    /// uri, its text, the spans that refer to it, and the declaration's span when it is there.
-    /// `None` for a name only this file sees.
+    /// The name at `offset` when other files may name it (an item this file exports or its
+    /// directory module shares, one of such a type's fields or cases, or a name another `.bloom`
+    /// file declares): each `.bloom` file of the project that names it, with its uri, its text,
+    /// the spans that refer to it, and the declaration's span when it is there. `None` for a name
+    /// only this file sees. The files not open are analysed in parallel.
     #[allow(clippy::type_complexity)]
     fn across_files(
         &mut self,
@@ -382,75 +383,76 @@ impl Server {
         let (text, analysis) = self.analysed(uri)?;
         let def = analysis.definition_at(offset)?;
         let d = &analysis.definitions[def];
-        let name = d.name.clone();
+        let (name, kind, owner) = (d.name.clone(), d.kind, d.owner.clone());
+        let member = matches!(kind, DefinitionKind::Field | DefinitionKind::Case);
+        let exported = |full: Span, at: Span| {
+            let declared = &text[full.start as usize..at.start.max(full.start) as usize];
+            declared
+                .split(|c: char| !c.is_alphanumeric())
+                .any(|w| matches!(w, "public" | "pub" | "internal" | "package"))
+        };
         let declaring = match &d.origin {
-            DefinitionOrigin::Bloom(path) => crate::files::normalize(path),
-            DefinitionOrigin::Local if d.kind == DefinitionKind::Item && d.span.end > 0 => {
-                let declared =
-                    &text[d.full_span.start as usize..d.span.start.max(d.full_span.start) as usize];
-                let exported = declared
-                    .split(|c: char| !c.is_alphanumeric())
-                    .any(|w| matches!(w, "public" | "pub" | "internal" | "package"));
+            DefinitionOrigin::Bloom(path) if kind != DefinitionKind::Import || !member => {
+                crate::files::normalize(path)
+            }
+            DefinitionOrigin::Local if (kind == DefinitionKind::Item || member) && d.span.end > 0 => {
+                // A member is as visible as its type.
+                let shared = if member {
+                    analysis.definitions.iter().any(|t| {
+                        t.kind == DefinitionKind::Item
+                            && Some(&t.name) == owner.as_ref()
+                            && t.origin == DefinitionOrigin::Local
+                            && exported(t.full_span, t.span)
+                    })
+                } else {
+                    exported(d.full_span, d.span)
+                };
                 // A file of a directory module: its siblings see its items unexported too.
-                if !exported && !in_package(&here) {
+                if !shared && !in_package(&here) {
                     return None;
                 }
                 here.clone()
             }
             _ => return None,
         };
-        let mut out = Vec::new();
+        // Each file that holds the name: an open one's text and analysis, else its text to read.
+        let mut open = Vec::new();
+        let mut closed = Vec::new();
         for path in project_files(&declaring, self.root.as_deref()) {
             let file_uri = uri_of(&path);
-            let source = match self.documents.get(&file_uri) {
-                Some(document) => document.text.clone(),
-                None => match std::fs::read_to_string(&path) {
-                    Ok(source) => source,
-                    Err(_) => continue,
-                },
-            };
-            if !text::has_word(&source, &name) {
+            if let Some(document) = self.documents.get(&file_uri) {
+                if text::has_word(&document.text, &name) {
+                    open.push((path, file_uri));
+                }
                 continue;
             }
-            let analysis = match self.documents.contains_key(&file_uri) {
-                true => match self.analysed(&file_uri) {
-                    Some((_, analysis)) => analysis.clone(),
-                    None => continue,
-                },
-                false => bloom_lang::analyze(&source, &path.to_string_lossy(), &self.options(&file_uri)),
-            };
-            let own = path == declaring;
-            let mut spans = Vec::new();
-            let mut declared = None;
-            for (index, d) in analysis.definitions.iter().enumerate() {
-                if d.name != name {
-                    continue;
-                }
-                let ours = match &d.origin {
-                    DefinitionOrigin::Bloom(origin) => crate::files::normalize(origin) == declaring,
-                    DefinitionOrigin::Local => own && d.kind == DefinitionKind::Item,
-                    DefinitionOrigin::Ts(..) => false,
-                };
-                if !ours {
-                    continue;
-                }
-                if own && d.origin == DefinitionOrigin::Local {
-                    declared = Some(d.span);
-                }
-                // A reference written as the name (an import renamed with `as` is not this name).
-                spans.extend(
-                    analysis
-                        .references_to(index)
-                        .into_iter()
-                        .filter(|s| source.get(s.start as usize..s.end as usize) == Some(name.as_str())),
-                );
+            let Ok(source) = std::fs::read_to_string(&path) else { continue };
+            if text::has_word(&source, &name) {
+                let options = self.options(&file_uri);
+                closed.push((path, file_uri, source, options));
             }
-            spans.sort_by_key(|s| s.start);
-            spans.dedup();
+        }
+        let wanted = Wanted { name: &name, kind, owner: owner.as_deref(), declaring: &declaring };
+        let mut out = Vec::new();
+        for (path, file_uri) in open {
+            if let Some((source, analysis)) = self.analysed(&file_uri) {
+                let (spans, declared) = wanted.find(analysis, source, path == declaring);
+                if !spans.is_empty() {
+                    out.push((file_uri.clone(), source.to_string(), spans, declared));
+                }
+            }
+        }
+        let jobs = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
+        let found = crate::parallel::map(&closed, jobs, |(path, _, source, options)| {
+            let analysis = bloom_lang::analyze(source, &path.to_string_lossy(), options);
+            wanted.find(&analysis, source, *path == declaring)
+        });
+        for ((_, file_uri, source, _), (spans, declared)) in closed.into_iter().zip(found) {
             if !spans.is_empty() {
                 out.push((file_uri, source, spans, declared));
             }
         }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
         Some(out)
     }
 
@@ -620,6 +622,52 @@ fn in_ts_file(path: &Path, name: &str) -> Option<Value> {
         .min();
     let span = declared.map_or(Span::new(0, 0), |at| Span::new(at as u32, (at + name.len()) as u32));
     Some(location(&uri_of(path), &source, span))
+}
+
+/// A name other files may refer to, by what declares it (`across_files`).
+struct Wanted<'a> {
+    name: &'a str,
+    kind: DefinitionKind,
+    owner: Option<&'a str>,
+    declaring: &'a Path,
+}
+
+impl Wanted<'_> {
+    /// The spans of `analysis` (of `source`) that refer to it, and its declaration's when `own`
+    /// (the declaring file).
+    fn find(&self, analysis: &Analysis, source: &str, own: bool) -> (Vec<Span>, Option<Span>) {
+        let member = matches!(self.kind, DefinitionKind::Field | DefinitionKind::Case);
+        let mut spans = Vec::new();
+        let mut declared = None;
+        for (index, d) in analysis.definitions.iter().enumerate() {
+            let same_kind = d.kind == self.kind
+                || (!member && matches!(d.kind, DefinitionKind::Item | DefinitionKind::Import));
+            if d.name != self.name || !same_kind || d.owner.as_deref() != self.owner {
+                continue;
+            }
+            let ours = match &d.origin {
+                DefinitionOrigin::Bloom(origin) => crate::files::normalize(origin) == self.declaring,
+                DefinitionOrigin::Local => own && d.kind != DefinitionKind::Import,
+                DefinitionOrigin::Ts(..) => false,
+            };
+            if !ours {
+                continue;
+            }
+            if own && d.origin == DefinitionOrigin::Local {
+                declared = Some(d.span);
+            }
+            // A reference written as the name (an import renamed with `as` is not this name).
+            spans.extend(
+                analysis
+                    .references_to(index)
+                    .into_iter()
+                    .filter(|s| source.get(s.start as usize..s.end as usize) == Some(self.name)),
+            );
+        }
+        spans.sort_by_key(|s| s.start);
+        spans.dedup();
+        (spans, declared)
+    }
 }
 
 /// Whether `path` is a file of a 2.0 package (a `Package.bloom` above it): a directory module's
@@ -1020,6 +1068,21 @@ mod tests {
         assert_eq!(
             declared[0].get("range").get("start"),
             &json::parse(r#"{"line":4,"character":12}"#).unwrap()
+        );
+        // A field of an exported type: its declaration and its reads in every file.
+        let (text, line, column) = cursor(&shapes.replacen("let side", "let si|de", 1));
+        let out = replies(&[open(&shapes_uri, &text), rename(1, &shapes_uri, line, column, "edge")]);
+        let changes = result(&out, 1).get("changes").clone();
+        let count = |path: &str| changes.get(&uri_of(&dir.join(path))).as_array().len();
+        // Shapes: `let side` and `Square(side: 1)`; Sides: `s.side`; Use: `s.side`.
+        assert_eq!(
+            (
+                count("Sources/Kit/Shapes.bloom"),
+                count("Sources/Kit/Sides.bloom"),
+                count("Sources/App/Use.bloom")
+            ),
+            (2, 1, 1),
+            "{changes:?}"
         );
         std::fs::remove_dir_all(dir).unwrap();
     }
