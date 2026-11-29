@@ -63,6 +63,8 @@ fun Double__random(`in`: Double, to: Double): Double {
 }
 
 val Int__zero: Long = 0L
+val Int__max: Long = 9007199254740991L
+val Int__min: Long = -9007199254740991L
 fun Long.formatted(currency: String? = null, locale: String = ""): String {
   run {
     val code = currency

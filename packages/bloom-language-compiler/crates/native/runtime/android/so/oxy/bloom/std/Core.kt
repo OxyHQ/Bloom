@@ -58,6 +58,38 @@ val String.characters: List<String>
   get() {
     return graphemes(this)
   }
+val String.first: String?
+  get() {
+    return graphemes(this).firstOrNull()
+  }
+val String.last: String?
+  get() {
+    return graphemes(this).lastOrNull()
+  }
+val String.isLetter: Boolean
+  get() {
+    return isOne(this, "letter")
+  }
+val String.isNumber: Boolean
+  get() {
+    return isOne(this, "number")
+  }
+val String.isWhitespace: Boolean
+  get() {
+    return isOne(this, "whitespace")
+  }
+val String.isUppercase: Boolean
+  get() {
+    return isOne(this, "uppercase")
+  }
+val String.isLowercase: Boolean
+  get() {
+    return isOne(this, "lowercase")
+  }
+val String.isPunctuation: Boolean
+  get() {
+    return isOne(this, "punctuation")
+  }
 val String.characterCount: Long
   get() {
     return this.count
@@ -272,8 +304,12 @@ fun <T> concat(a: List<T>, b: List<T>): List<T> {
   return buildList { addAll(a); addAll(b) }
 }
 
-fun stride(from: Long, to: Long, by: Long = 1L): List<Long> {
+fun stride_0_from_to_by(from: Long, to: Long, by: Long = 1L): List<Long> {
   return arrayOfRange(from, to, by)
+}
+
+fun stride_0_from_through_by(from: Long, through: Long, by: Long = 1L): List<Long> {
+  return arrayOfRange(from, (if (by > 0L) through + 1L else through - 1L), by)
 }
 
 fun range(n: Long): List<Long> {
@@ -286,9 +322,6 @@ fun <A, B> zip(a: List<A>, b: List<B>): List<Pair<A, B>> {
 
 fun <Value, T> Map<String, Value>.mapValues(transform: (Value) -> T): Map<String, T> {
   return this.toList().fold(mapOf<String, T>(), { out, e -> out.setting(e.first, transform(e.second)) })
-}
-fun <Value> Map<String, Value>.filter(predicate: (String, Value) -> Boolean): Map<String, Value> {
-  return this.toList().fold(mapOf<String, Value>(), { out, e -> (if (predicate(e.first, e.second)) out.setting(e.first, e.second) else out) })
 }
 fun <Value> Map<String, Value>.merging(other: Map<String, Value>): Map<String, Value> {
   return other.toList().fold(this, { out, e -> out.setting(e.first, e.second) })
