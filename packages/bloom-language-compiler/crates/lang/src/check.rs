@@ -4582,6 +4582,7 @@ impl<'o> Checker<'o> {
                         format!("`for … in` walks a list, not {}", self.show(&other)),
                     )
                     .label("not a list")
+                    .help("walk a list, a range (`0..<n`), a dictionary, a set or a string")
                     .spec("6-expressions-and-control-flow"),
                 );
                 Ty::Unknown
@@ -4733,6 +4734,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -4908,6 +4910,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -5129,6 +5132,7 @@ impl<'o> Checker<'o> {
                             format!("`{}` needs a number, found {}", op.text(), self.show(&value)),
                         )
                         .label("not a number")
+                        .help("`+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list")
                         .spec("61-precedence-high-to-low"),
                     );
                 }
@@ -6112,6 +6116,7 @@ impl<'o> Checker<'o> {
                             format!("the branches give {} and {}", self.show(&ra), self.show(&rb)),
                         )
                         .label("every branch gives the same type")
+                        .help("give every branch one type: convert one (`Double(x)`, `String(x)`), or make the result optional")
                         .spec("6-expressions-and-control-flow"),
                     );
                 }
@@ -7401,6 +7406,7 @@ impl<'o> Checker<'o> {
                                 format!("{} cannot be indexed", self.show(&other)),
                             )
                             .label("not a list or a map")
+                            .help("index a list (`xs[0]`), a dictionary (`d[key]`), or a type with a `subscript`")
                             .spec("12-standard-library-surface-draft"),
                         );
                         Ty::Unknown
@@ -7454,6 +7460,7 @@ impl<'o> Checker<'o> {
         self.report(
             Diagnostic::error("B0201", span, format!("{op} does not apply to {}", self.show(ty)))
                 .label(format!("this is {}", self.show(ty)))
+                .help("declare the operator on the type (`static func + (a: T, b: T) -> T`), or convert the operand")
                 .spec("61-precedence-high-to-low"),
         );
     }

@@ -1182,6 +1182,7 @@ impl Checker<'_> {
                     format!("this takes {} argument(s), not {count}", params.len()),
                 )
                 .label("wrong number of arguments")
+                .help("pass its parameters in order (`f(a, b)`), a labelled one by its label (`f(a, of: b)`)")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -1610,6 +1611,7 @@ impl Checker<'_> {
                 self.report(
                     Diagnostic::error("B0207", arg.span, "this parameter is given twice")
                         .label("already given")
+                        .help("give each parameter once")
                         .spec("5-values-functions-and-closures"),
                 );
                 continue;
@@ -1890,6 +1892,7 @@ impl Checker<'_> {
                         )
                         .label("an extra argument")
                         .fix(arg.span, "")
+                        .help("remove it, or give the function a parameter for it")
                         .spec("5-values-functions-and-closures"),
                     );
                     self.boundary(&arg.value, None);
@@ -2007,6 +2010,7 @@ impl Checker<'_> {
                     format!("missing argument(s): {}", names.join(", ")),
                 )
                 .label("this TS function needs them")
+                .help("pass them in order; a TS parameter written `p?` may be left out")
                 .spec("5-values-functions-and-closures"),
             );
         }
@@ -2323,6 +2327,7 @@ impl Checker<'_> {
                                 format!("`{}` is given twice", label.name),
                             )
                             .label("already given")
+                            .help("give each field once")
                             .spec("44-structs"),
                         );
                     }

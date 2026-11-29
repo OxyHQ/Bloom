@@ -58,4 +58,5 @@ error[B0201]: `+=` needs a number, found `Bool`
 43 |   next[keyPath: \Prefs.hideLikes] += true
    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ not a number
    |
+help: `+=` and the others add numbers; a `String` takes `+=` of a `String`, a list `+=` of a list
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#61-precedence-high-to-low

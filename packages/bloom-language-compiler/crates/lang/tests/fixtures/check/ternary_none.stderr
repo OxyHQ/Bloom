@@ -4,4 +4,5 @@ error[B0201]: the branches give `"x"` and `Int`
 3 |   let label = c ? "x" : d ? 1 : none
   |               ^^^^^^^^^^^^^^^^^^^^^^ every branch gives the same type
   |
+help: give every branch one type: convert one (`Double(x)`, `String(x)`), or make the result optional
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
