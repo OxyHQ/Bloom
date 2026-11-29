@@ -70,3 +70,13 @@
     <span class="hljs-keyword">set</span> { cells[row <span class="hljs-operator">*</span> <span class="hljs-number">2</span> <span class="hljs-operator">+</span> col] <span class="hljs-operator">=</span> newValue }
   }
 }
+
+<span class="hljs-comment">/// Operators&#x27; functions (Swift&#x27;s): `a + b` calls `+`, `-a` the prefix `-`; `prefix` stays a name</span>
+<span class="hljs-comment">/// elsewhere.</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">struct</span> <span class="hljs-title class_">Step</span> {
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> size: <span class="hljs-type">Int</span>
+
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">+</span> (a: <span class="hljs-type">Step</span>, b: <span class="hljs-type">Step</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Step</span> { <span class="hljs-type">Step</span>(size: a.size <span class="hljs-operator">+</span> b.size) }
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">static</span> <span class="hljs-keyword">prefix</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">-</span> (a: <span class="hljs-type">Step</span>) <span class="hljs-operator">-&gt;</span> <span class="hljs-type">Step</span> { <span class="hljs-type">Step</span>(size: <span class="hljs-number">0</span> <span class="hljs-operator">-</span> a.size) }
+  <span class="hljs-keyword">public</span> <span class="hljs-keyword">func</span> <span class="hljs-title function_">first</span>(_ xs: [<span class="hljs-type">Int</span>]) <span class="hljs-operator">-&gt;</span> [<span class="hljs-type">Int</span>] { xs.<span class="hljs-title function_ invoke__">prefix</span>(size) }
+}

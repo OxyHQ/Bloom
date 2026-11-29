@@ -25,6 +25,25 @@ pub fn is_init(name: &str) -> bool {
 }
 
 /// The name a member `member` of type `owner` is lowered to.
+/// The name an operator's `static func` lowers to (`+` is `add`, so `T$$add`); `prefix`: a prefix
+/// operator's (`-` is `neg`).
+pub fn operator_name(op: &str, prefix: bool) -> Option<&'static str> {
+    Some(match (op, prefix) {
+        ("<", _) => "lt",
+        ("-", true) => "neg",
+        ("!", true) => "not",
+        ("+", false) => "add",
+        ("-", false) => "sub",
+        ("*", false) => "mul",
+        ("/", false) => "div",
+        ("%", false) => "rem",
+        ("+=", false) => "addAssign",
+        ("-=", false) => "subAssign",
+        ("*=", false) => "mulAssign",
+        _ => return None,
+    })
+}
+
 pub fn mangle(owner: &str, member: &str, is_static: bool) -> String {
     format!("{owner}{}{member}", if is_static { "$$" } else { "$" })
 }
@@ -362,7 +381,9 @@ fn lower_member(owner: &Owner, member: &TypeMember, ids: &mut Ids, out: &mut Vec
         TypeMemberKind::Func(f) => {
             let mut f = f.clone();
             // `static func <` (Swift's `Comparable`): `T$$lt`, which `a < b` of the type calls.
-            let member_name = if f.name.name == "<" { "lt" } else { f.name.name.as_str() };
+            // `static func +` is `T$$add` (`a + b` calls it), prefix `-` `T$$neg`, `+=` `T$$addAssign`.
+            let member_name = operator_name(&f.name.name, member.modifiers.is_prefix || f.params.len() == 1)
+                .unwrap_or(f.name.name.as_str());
             f.name = Ident { name: mangle(&owner.key, member_name, is_static), span: f.name.span };
             f.generics = owner.generics.iter().cloned().chain(f.generics).collect();
             f.constraints.extend(owner.constraints.iter().cloned());
@@ -1161,7 +1182,8 @@ fn lower_members(file: &mut File) {
                         Some(name.name.clone())
                     }
                     TypeMemberKind::Func(f)
-                        if !matches!(f.name.name.as_str(), "init" | "<" | "==")
+                        if f.name.name != "init"
+                            && f.name.name.starts_with(|c: char| c.is_alphabetic() || c == '_')
                             && !file_names.contains(&f.name.name) =>
                     {
                         Some(f.name.name.clone())

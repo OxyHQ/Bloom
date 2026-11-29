@@ -110,6 +110,7 @@ const CONTEXTUAL_KEYWORDS = [
   'open',
   'private',
   'protocol',
+  'prefix',
   'public',
   'repeat',
   'rethrows',
@@ -282,7 +283,7 @@ export default grammar({
         'pub',
       ),
 
-    member_modifier: (_) => choice('static', 'final', 'mutating'),
+    member_modifier: (_) => choice('static', 'final', 'mutating', 'prefix'),
 
     /** `pub default view X`: the file's default export. */
     default_modifier: (_) => 'default',
@@ -494,8 +495,17 @@ export default grammar({
           optional($.modifiers),
           optional('async'),
           choice('func', 'fn'),
-          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`).
-          field('name', choice($._name, alias('==', $.operator), alias('<', $.operator))),
+          // `static func ==` and `static func <` (Swift's `Equatable` and `Comparable`), and an
+          // operator's (`static func +`, `+=`, `static prefix func -`).
+          field(
+            'name',
+            choice(
+              $._name,
+              ...['==', '<', '+', '-', '*', '/', '%', '+=', '-=', '*=', '!'].map((op) =>
+                alias(op, $.operator),
+              ),
+            ),
+          ),
           optional(field('type_parameters', $.type_parameters)),
           field('parameters', $.parameters),
           optional('async'),

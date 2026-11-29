@@ -728,6 +728,13 @@ impl<'s, 'i> Parser<'s, 'i> {
                     self.bump();
                     modifiers.is_mutating = true;
                 }
+                // `static prefix func - (a: Self) -> Self` (Swift's prefix operator).
+                Tok::Ident(word)
+                    if word == "prefix" && matches!(self.nth(1), Tok::Ident(f) if f == "func") =>
+                {
+                    self.bump();
+                    modifiers.is_prefix = true;
+                }
                 _ => break,
             }
         }
@@ -739,7 +746,9 @@ impl<'s, 'i> Parser<'s, 'i> {
         match self.nth(1) {
             Tok::Kw(_) => true,
             Tok::P(P::LParen) => matches!(self.nth(2), Tok::Ident(n) if n == "set"),
-            Tok::Ident(n) => is_decl_word(n),
+            Tok::Ident(n) => {
+                is_decl_word(n) || (n == "prefix" && matches!(self.nth(2), Tok::Ident(f) if f == "func"))
+            }
             _ => false,
         }
     }
@@ -1998,10 +2007,23 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let span = self.bump();
                 Ident { name: "==".into(), span }
             }
-            // `static func < (a: Self, b: Self) -> Bool` (Swift's `Comparable`).
-            Tok::P(P::Lt) => {
+            // `static func < (a: Self, b: Self) -> Bool` (Swift's `Comparable`), and the arithmetic
+            // operators' functions, `static func + (a: Self, b: Self) -> Self`, `+=`, prefix `-`.
+            Tok::P(
+                op @ (P::Lt
+                | P::Plus
+                | P::Minus
+                | P::Star
+                | P::Slash
+                | P::Percent
+                | P::PlusEq
+                | P::MinusEq
+                | P::StarEq
+                | P::Bang),
+            ) => {
+                let name = op.text().to_string();
                 let span = self.bump();
-                Ident { name: "<".into(), span }
+                Ident { name, span }
             }
             // `func body(content: Content) -> some View`: a `ViewModifier`'s requirement.
             Tok::Kw(Kw::Body) => {

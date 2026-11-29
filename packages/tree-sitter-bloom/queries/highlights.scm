@@ -165,6 +165,8 @@
   "open"
   "static"
   "final"
+  "mutating"
+  "prefix"
   "inout"
   "extern"
   "module"

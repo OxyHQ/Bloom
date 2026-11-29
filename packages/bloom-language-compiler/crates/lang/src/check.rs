@@ -433,6 +433,11 @@ pub struct CheckResult {
     pub splat_closures: HashSet<Span>,
     /// `[Int]()`, `[String: Int]()`: an empty collection of this type.
     pub empty_inits: HashMap<ExprId, Ty>,
+    /// `a + b`, `-a` of a type with an operator's `static func` (`T$$add`, `T$$neg`): it, called.
+    pub operator_calls: HashMap<ExprId, Rc<str>>,
+    /// `p += q` (by the statement's span) of such a type: `p = func(p, q)`, its `+=` (an `inout`
+    /// function gives `p` back) or its `+`.
+    pub assign_operators: HashMap<Span, Rc<str>>,
     /// `d.filter { … }` / `s.filter { … }`: the elements' array made back into a value of this
     /// type (the receiver's).
     pub collected: HashMap<ExprId, Ty>,
@@ -4876,6 +4881,23 @@ impl<'o> Checker<'o> {
             AssignOp::Set => {
                 self.expr(&a.value, Some(&place_ty));
             }
+            // `p += q` of a type with `static func +=` (Swift's), or with `static func +`:
+            // `p = T$$addAssign(p, q)` (its `inout` gives `p` back), or `p = T$$add(p, q)`.
+            op if matches!(self.resolve(&place_ty), Ty::Adt(..))
+                && let Some(base) = op.text().strip_suffix('=')
+                && let Some((func, f)) = self
+                    .operator_fn(&place_ty, op.text(), false, a.span)
+                    .or_else(|| self.operator_fn(&place_ty, base, false, a.span)) =>
+            {
+                let value = self.expr(&a.value, Some(&f.params[1].ty));
+                if !self.coerce(&value, &f.params[1].ty) {
+                    self.mismatch(a.value.span, &value, &f.params[1].ty);
+                }
+                if !matches!(self.resolve(&f.ret), Ty::Unit) && !self.coerce(&f.ret, &place_ty) {
+                    self.mismatch(a.span, &f.ret, &place_ty);
+                }
+                self.out.assign_operators.insert(a.span, func);
+            }
             op => {
                 let value = self.expr(&a.value, Some(&place_ty));
                 // `&=`, `|=`, `^=`, `<<=`, `>>=` take an `Int`.
@@ -6734,6 +6756,14 @@ impl<'o> Checker<'o> {
                         self.out.foreign_checks.insert(operand.id, Ty::Float);
                         return Ty::Float;
                     }
+                    // `-v` of a type with `static prefix func -`: its function (`T$$neg`).
+                    if let Some((func, f)) = self.operator_fn(&ty, "-", true, expr.span) {
+                        if !self.unify(&f.params[0].ty, &ty) {
+                            self.mismatch(operand.span, &ty, &f.params[0].ty);
+                        }
+                        self.out.operator_calls.insert(expr.id, func);
+                        return f.ret.clone();
+                    }
                     if !matches!(ty, Ty::Int | Ty::Float | Ty::Unknown) {
                         self.operand_error(operand.span, "`-`", &ty);
                     }
@@ -8107,6 +8137,9 @@ impl<'o> Checker<'o> {
                 // The operand's own type: an `Int` stays one where a `Float` is expected, so
                 // `i / j` truncates even then.
                 let left = self.actual(lhs, &left);
+                if let Some(ret) = self.binary_operator(expr, op, &left, lhs, rhs) {
+                    return ret;
+                }
                 match &left {
                     Ty::Str | Ty::Strings(_) if op == BinaryOp::Add => {
                         let right = self.expr(rhs, None);
@@ -9046,6 +9079,44 @@ impl<'o> Checker<'o> {
     }
 
     /// The lowered function of `ty`'s extension member `name`, when there is one in scope.
+    /// A type's operator function (`static func + (a: Vec2, b: Vec2) -> Vec2`, `T$$add`), for
+    /// `op` on a value of `ty`; `prefix`: a prefix operator's (`-v`, `T$$neg`).
+    fn operator_fn(&mut self, ty: &Ty, op: &str, prefix: bool, span: Span) -> Option<(Rc<str>, Rc<FnTy>)> {
+        if !matches!(self.resolve(ty), Ty::Adt(..)) {
+            return None;
+        }
+        let name = crate::extensions::operator_name(op, prefix)?;
+        let (func, local) = self.extension_fn(ty, name, true)?;
+        let fn_ty = self.out.locals[local].ty.clone();
+        let Ty::Fn(f) = self.instantiate(&fn_ty) else { return None };
+        if f.params.len() != if prefix { 1 } else { 2 } {
+            return None;
+        }
+        self.used(&func, span);
+        Some((func, f))
+    }
+
+    /// `a + b` of a type with `static func +`: its function, called (`operator_calls`).
+    fn binary_operator(
+        &mut self,
+        expr: &Expr,
+        op: BinaryOp,
+        left: &Ty,
+        lhs: &Expr,
+        rhs: &Expr,
+    ) -> Option<Ty> {
+        let (func, f) = self.operator_fn(left, op.text(), false, expr.span)?;
+        if !self.unify(&f.params[0].ty, left) {
+            self.mismatch(lhs.span, left, &f.params[0].ty);
+        }
+        let right = self.expr(rhs, Some(&f.params[1].ty));
+        if !self.coerce(&right, &f.params[1].ty) {
+            self.mismatch(rhs.span, &right, &f.params[1].ty);
+        }
+        self.out.operator_calls.insert(expr.id, func);
+        Some(f.ret.clone())
+    }
+
     pub(super) fn extension_fn(&self, ty: &Ty, name: &str, is_static: bool) -> Option<(Rc<str>, LocalId)> {
         let owner = self.extension_owner(ty)?;
         let func = crate::extensions::mangle(&owner, name, is_static);

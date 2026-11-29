@@ -779,6 +779,16 @@ generic `T: Comparable` is given its `<` beside its `==` (`$w_T_Comparable`): JS
 strings and dates, the type's `static func <`, or an enum's case order. Its `a < b`, `sorted()`,
 `min()` and `max()` call it; a type that does not order is B0232.
 
+**Operators** (Swift's): a type's `static func + (a: Vec2, b: Vec2) -> Vec2 { … }` is `Vec2$$add`,
+and `a + b` of a `Vec2` calls it; so do `-` (`sub`), `*` (`mul`), `/` (`div`), `%` (`rem`) and
+`static prefix func - (a: Vec2) -> Vec2` (`neg`, `-a`). Its operands take its parameters' types
+(`a * 2.0` of `static func * (a: Vec2, k: Double)`), and an operator a type lacks is B0201. `p += q`
+calls `static func += (a: inout Vec2, b: Vec2)` (`p = Vec2$$addAssign(p, q)`: the `inout` gives `p`
+back), or, without one, the type's `+` (`p = Vec2$$add(p, q)`); `-=` and `*=` alike. A file that
+names the type imports its operators' functions (and its `<`) with it. Not yet: an operator through
+a generic constraint (`T: AdditiveArithmetic`), and a custom operator's declaration (`infix
+operator`).
+
 **Subscripts** (Swift's): `subscript(row: Int, col: Int) -> Int { get { … } set { … } }`, or a
 getter alone (`subscript(_ i: Int) -> Int { cells[i] }`). `grid[r, c]` reads it (`T$subscript(grid,
 r, c)`) and `grid[r, c] = v` writes it (`T$set$subscript(grid, r, c, v)`): a class's in place, a
