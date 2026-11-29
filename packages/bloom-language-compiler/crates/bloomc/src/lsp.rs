@@ -357,11 +357,18 @@ impl Server {
         let Some((text, analysis)) = self.analysed(uri) else { return Err("no analysis".into()) };
         let Some(def) = analysis.definition_at(offset) else { return Err("nothing to rename here".into()) };
         let d = &analysis.definitions[def];
-        if d.origin != DefinitionOrigin::Local || d.kind == DefinitionKind::Import || d.span.end == 0 {
+        // `import { load as fetch }`: the alias, in the clause and at each use.
+        let alias = d.imported.as_ref().is_some_and(|(n, _)| *n != d.name);
+        if !alias
+            && (d.origin != DefinitionOrigin::Local || d.kind == DefinitionKind::Import || d.span.end == 0)
+        {
             return Err(format!("`{}` is declared outside the project's `.bloom` files", d.name));
         }
-        let edits: Vec<Value> = analysis
-            .references_to(def)
+        let mut spans = analysis.references_to(def);
+        if alias && !spans.contains(&d.span) {
+            spans.insert(0, d.span);
+        }
+        let edits: Vec<Value> = spans
             .into_iter()
             .map(|span| object([("range", range(text, span)), ("newText", new_name.into())]))
             .collect();
@@ -382,8 +389,11 @@ impl Server {
         let (text, analysis) = self.analysed(uri)?;
         let def = analysis.definition_at(offset)?;
         let d = &analysis.definitions[def];
-        // An import's declaring module's name (`load` for `import { load as fetch }`).
-        let name = d.imported.as_ref().map_or_else(|| d.name.clone(), |(n, _)| n.clone());
+        // An alias (`import { load as fetch }`) is this file's own name: renamed here, as TS does.
+        if d.imported.as_ref().is_some_and(|(n, _)| *n != d.name) {
+            return None;
+        }
+        let name = d.name.clone();
         let declaring = match &d.origin {
             DefinitionOrigin::Bloom(path) => crate::files::normalize(path),
             DefinitionOrigin::Local if d.kind == DefinitionKind::Item && d.span.end > 0 => {
@@ -1009,18 +1019,15 @@ mod tests {
             (1, 2, 2, 1, 0),
             "{changes:?}"
         );
-        // From the alias: the declaration is renamed, never the module's other `fetch`.
+        // From the alias: the alias alone, in its clause and at its use (as TS renames one), never
+        // the module's other `fetch` nor `load`.
         let c_uri = uri_of(&dir.join("c.bloom"));
         let source = std::fs::read_to_string(dir.join("c.bloom")).unwrap();
         let (text, line, column) = cursor(&source.replacen("{ fetch()", "{ fet|ch()", 1));
         let out = replies(&[open(&c_uri, &text), rename(1, &c_uri, line, column, "read")]);
         let changes = result(&out, 1).get("changes").clone();
-        let declared = changes.get(&rows_uri).as_array().to_vec();
-        assert_eq!(declared.len(), 1, "{changes:?}");
-        assert_eq!(
-            declared[0].get("range").get("start"),
-            &json::parse(r#"{"line":0,"character":7}"#).unwrap()
-        );
+        assert!(changes.get(&rows_uri).is_null(), "{changes:?}");
+        assert_eq!(changes.get(&c_uri).as_array().len(), 2, "{changes:?}");
         std::fs::remove_dir_all(dir).unwrap();
     }
 
@@ -1204,5 +1211,166 @@ mod tests {
         assert_eq!(path_of("file:///C:/a/x.bloom"), "C:/a/x.bloom");
         assert_eq!(uri_of(Path::new("/a/My App/x.bloom")), "file:///a/My%20App/x.bloom");
         assert_eq!(uri_of(Path::new("C:\\a\\x.bloom")), "file:///C:/a/x.bloom");
+    }
+
+    // ---- Devin review triage (#1108): each asserts the correct behaviour, so a failure confirms.
+
+    /// Writes `files` into a fresh temp dir, opens `open_name` with its `|` cursor, renames there
+    /// to `to`, and returns the dir and each file's edits as (file, line, column) triples.
+    fn triage_rename(
+        tag: &str,
+        files: &[(&str, &str)],
+        open_name: &str,
+        to: &str,
+    ) -> (PathBuf, Vec<(String, u32, u32)>) {
+        let dir = std::env::temp_dir().join(format!("bloomc-triage-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A 2.0 package, so an item declared here reaches `across_files` (see triage_plain_dir).
+        if !tag.starts_with("plain") {
+            std::fs::write(dir.join("Package.bloom"), "").unwrap();
+        }
+        for (name, text) in files {
+            std::fs::write(dir.join(name), text.replace('|', "")).unwrap();
+        }
+        let opened = files.iter().find(|(n, _)| *n == open_name).unwrap().1;
+        let uri = uri_of(&dir.join(open_name));
+        let (text, line, column) = cursor(opened);
+        let out = replies(&[open(&uri, &text), rename(1, &uri, line, column, to)]);
+        let reply = out.iter().find(|m| m.get("id") == &Value::Number(1.0)).expect("a reply").clone();
+        eprintln!("{tag}: {}", json::write(&reply));
+        let changes = reply.get("result").get("changes").clone();
+        let mut edits = Vec::new();
+        for (name, _) in files {
+            for e in changes.get(&uri_of(&dir.join(name))).as_array().iter() {
+                let start = e.get("range").get("start");
+                edits.push((
+                    name.to_string(),
+                    start.get("line").as_u32().unwrap(),
+                    start.get("character").as_u32().unwrap(),
+                ));
+            }
+        }
+        edits.sort();
+        (dir, edits)
+    }
+
+    #[test]
+    fn triage_named_import_is_renamed() {
+        let (dir, edits) = triage_rename(
+            "import",
+            &[
+                ("a.bloom", "public func title|Row() -> Int { 1 }\n"),
+                (
+                    "b.bloom",
+                    "import { titleRow } from \"./a.bloom\"\n\npublic func use() -> Int { titleRow() }\n",
+                ),
+            ],
+            "a.bloom",
+            "row",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        // The declaration, the import's name, and the call.
+        assert!(edits.contains(&("b.bloom".into(), 0, 9)), "the import is not renamed: {edits:?}");
+    }
+
+    #[test]
+    fn triage_alias_rename_leaves_the_other_export() {
+        let (dir, edits) = triage_rename(
+            "alias",
+            &[
+                ("a.bloom", "public func load() -> Int { 1 }\npublic func fetch() -> Int { 2 }\n"),
+                (
+                    "b.bloom",
+                    "import { load as fetch } from \"./a.bloom\"\n\npublic func use() -> Int { fe|tch() }\n",
+                ),
+            ],
+            "b.bloom",
+            "reload",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(
+            !edits.iter().any(|(f, _, _)| f == "a.bloom"),
+            "the unrelated `fetch` export is renamed: {edits:?}"
+        );
+    }
+
+    #[test]
+    fn triage_same_named_nested_fn_and_field_are_left() {
+        let (dir, edits) = triage_rename(
+            "nested",
+            &[
+                (
+                    "a.bloom",
+                    "public struct Stats {\n  public let count: Int\n}\n\npublic func cou|nt() -> Int { 1 }\n\nfunc other() -> Int {\n  func count() -> Int { 2 }\n  return count()\n}\n",
+                ),
+                (
+                    "b.bloom",
+                    "import { count, Stats } from \"./a.bloom\"\n\npublic func use(_ s: Stats) -> Int { s.count + count() }\n",
+                ),
+            ],
+            "a.bloom",
+            "total",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        let stray: Vec<_> = edits
+            .iter()
+            .filter(|(f, l, c)| (f == "a.bloom" && *l >= 7) || (f == "b.bloom" && *l == 2 && *c < 42))
+            .collect();
+        assert!(stray.is_empty(), "unrelated `count`s are renamed: {stray:?} of {edits:?}");
+    }
+
+    #[test]
+    fn triage_extensionless_import_is_renamed() {
+        let (dir, edits) = triage_rename(
+            "extless",
+            &[
+                ("a.bloom", "public func row|Count() -> Int { 1 }\n"),
+                ("b.bloom", "import { rowCount } from \"./a\"\n\npublic func use() -> Int { rowCount() }\n"),
+            ],
+            "a.bloom",
+            "rows",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(
+            edits.iter().any(|(f, _, _)| f == "b.bloom"),
+            "the extensionless importer is skipped: {edits:?}"
+        );
+    }
+
+    #[test]
+    fn triage_named_import_from_the_importer_side() {
+        let (dir, edits) = triage_rename(
+            "plain-importer",
+            &[
+                ("a.bloom", "public func titleRow() -> Int { 1 }\n"),
+                (
+                    "b.bloom",
+                    "import { titleRow } from \"./a.bloom\"\n\npublic func use() -> Int { title|Row() }\n",
+                ),
+            ],
+            "b.bloom",
+            "row",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(edits.contains(&("b.bloom".into(), 0, 9)), "the import is not renamed: {edits:?}");
+    }
+
+    #[test]
+    fn triage_plain_dir_public_func_reaches_importers() {
+        let (dir, edits) = triage_rename(
+            "plain-decl",
+            &[
+                ("a.bloom", "public func title|Row() -> Int { 1 }\n"),
+                (
+                    "b.bloom",
+                    "import { titleRow } from \"./a.bloom\"\n\npublic func use() -> Int { titleRow() }\n",
+                ),
+            ],
+            "a.bloom",
+            "row",
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(edits.iter().any(|(f, _, _)| f == "b.bloom"), "renamed in its own file alone: {edits:?}");
     }
 }
