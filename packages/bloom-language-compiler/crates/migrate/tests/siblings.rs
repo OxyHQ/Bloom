@@ -28,3 +28,30 @@ fn a_file_private_name_a_sibling_declares_is_private() {
     assert_eq!(m.status, Status::Migrated, "{:?}", m.reasons);
     assert!(m.bloom.as_deref().unwrap_or_default().contains("private let AVATAR_SIZE = 64"), "{:?}", m.bloom);
 }
+
+/// A TS `ReactNode` handed on as an optional string, to a sibling's `View?` (pokes' `meta` to
+/// ProfileCard's): its text node when present.
+#[test]
+fn an_optional_string_handed_to_an_optional_view_is_its_text() {
+    let root = std::env::temp_dir().join(format!("bloom-migrate-meta-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Meta\",\n  platforms: [.web],\n  targets: [\n    .app(\"Meta\", path: \".\"),\n  ]\n)\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("Row.bloom"),
+        "public struct Row: View {\n  var meta: View? = none\n\n  var body: some View {\n    VStack {\n      if let meta = meta { meta }\n    }\n  }\n}\n",
+    )
+    .unwrap();
+    let ts = "import { view } from '@oxy.so/bloom-language';\nimport { Row } from './Row';\n\n\
+              export const Poke = view(function Poke({ meta }: { meta?: string }) {\n  return Row({ meta });\n});\n";
+    let file = root.join("Poke.tsx");
+    let options =
+        bloom_lang::Options { package: Some(root.clone()), allow_ts_imports: true, ..Default::default() };
+    let m = migrate(ts, &file.to_string_lossy(), &options);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(matches!(m.status, Status::Migrated | Status::NeedsReview), "{:?} {:?}", m.reasons, m.bloom);
+    assert!(m.bloom.as_deref().unwrap_or_default().contains("meta.map { RawText($0) }"), "{:?}", m.bloom);
+}

@@ -269,6 +269,13 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
             {
                 Some((start, end, format!("RawText({text})")))
             }
+            // An optional string where an optional view is expected (a TS `ReactNode` handed on:
+            // pokes' `meta` to ProfileCard's): its text node when present, Swift's `Optional.map`.
+            ("B0201", _) if d.message == "expected `View?`, found `String?`" => {
+                let simple = text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.');
+                let value = if simple { text.to_string() } else { format!("({text})") };
+                Some((start, end, format!("{value}.map {{ RawText($0) }}")))
+            }
             // `Calendar.current.date(hour: h, …)` of a TS `number`: JS's date parts are truncated
             // (ToIntegerOrInfinity), so the part is `h.truncated()`.
             ("B0201", _)
