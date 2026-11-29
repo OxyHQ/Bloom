@@ -37,7 +37,7 @@ error[B0406]: `&` passes a place to an `inout` parameter, and this is none
 help: pass the value itself, without `&`
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#5-values-functions-and-closures
 
-error[B0201]: expected `Float`, found `Int`
+error[B0201]: expected `Double`, found `Int`
   --> check/inout_args.bloom:13:10
    |
 13 |   widen(&n)

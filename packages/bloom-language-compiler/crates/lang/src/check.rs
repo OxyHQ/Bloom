@@ -1100,7 +1100,7 @@ impl<'o> Checker<'o> {
         .spec("43-soundness-rules");
         let help = match (&actual, &expected) {
             (Ty::Float, Ty::Int) => {
-                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Float` never narrows implicitly)".to_string())
+                Some("convert it: `.rounded()`, `.floor()`, `.ceil()` or `.truncated()` (a `Double` never narrows implicitly)".to_string())
             }
             (Ty::Option(inner), other) if self.compatible(inner, other) => Some(
                 "it may be `none`: unwrap it with `?? fallback`, `if let value = …`, `?.` or `match`"
@@ -2056,7 +2056,7 @@ impl<'o> Checker<'o> {
         candidates.extend(
             [
                 "Int",
-                "Float",
+                "Double",
                 "Bool",
                 "String",
                 "Unit",

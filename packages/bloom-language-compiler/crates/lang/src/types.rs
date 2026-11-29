@@ -432,7 +432,7 @@ fn write_ty(f: &mut impl Write, ty: &Ty, defs: &[Def]) -> fmt::Result {
     };
     match ty {
         Ty::Int => f.write_str("Int"),
-        Ty::Float => f.write_str("Float"),
+        Ty::Float => f.write_str("Double"),
         Ty::Bool => f.write_str("Bool"),
         Ty::Str => f.write_str("String"),
         Ty::Unit => f.write_str("Unit"),
