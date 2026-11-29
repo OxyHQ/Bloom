@@ -25,6 +25,9 @@ struct Flow<'a> {
     mutable: bool,
     /// Inside a loop's body: a `let` assigned here could be assigned on each turn.
     looping: usize,
+    /// For each `do` being followed, innermost last: the states its body may throw from (before a
+    /// `try`'s statement takes effect, or at a `throw`), where its catches start.
+    throwing: Vec<Vec<State>>,
     errors: Vec<Diagnostic>,
 }
 
@@ -58,6 +61,12 @@ impl Flow<'_> {
 
     /// Whether the path goes on after `stmt`.
     fn stmt(&mut self, stmt: &Stmt, state: &mut State) -> bool {
+        // `x = try load()`: a throw leaves before the statement assigns, from the state before it.
+        if throws_here(stmt)
+            && let Some(points) = self.throwing.last_mut()
+        {
+            points.push(*state);
+        }
         match &stmt.kind {
             StmtKind::Let(l) => self.reads(&l.value, *state),
             StmtKind::Var(v) => self.reads(&v.value, *state),
@@ -86,6 +95,9 @@ impl Flow<'_> {
             }
             StmtKind::Throw(e) => {
                 self.reads(e, *state);
+                if let Some(points) = self.throwing.last_mut() {
+                    points.push(*state);
+                }
                 return false;
             }
             StmtKind::Break(_) | StmtKind::Continue(_) | StmtKind::Fallthrough => return false,
@@ -120,12 +132,18 @@ impl Flow<'_> {
                 self.looping -= 1;
             }
             StmtKind::Do(d) => {
-                let mut outs = vec![self.block(&d.body.stmts, *state)];
-                // A catch starts where the body may have stopped: anywhere in it.
-                let mut from = *state;
-                if let Some(Some(body)) = outs.first() {
-                    from.maybe |= body.maybe;
+                if d.catches.is_empty() {
+                    return self.block(&d.body.stmts, *state).map(|after| *state = after).is_some();
                 }
+                self.throwing.push(Vec::new());
+                let mut outs = vec![self.block(&d.body.stmts, *state)];
+                let points = self.throwing.pop().unwrap_or_default();
+                // A catch starts from where the body may throw: joined over each such point (a
+                // body that never throws reaches its catches from where it began).
+                let from = points
+                    .into_iter()
+                    .reduce(|a, b| State { surely: a.surely && b.surely, maybe: a.maybe || b.maybe });
+                let from = from.unwrap_or(*state);
                 for catch in &d.catches {
                     outs.push(self.block(&catch.body.stmts, from));
                 }
@@ -298,10 +316,54 @@ impl Checker<'_> {
     /// `let name: T` (or `var`) with no value: its deferred initialization over `rest`, the
     /// statements after it in its block (module doc).
     pub(super) fn deferred_flow(&mut self, d: &DeferredStmt, rest: &[Stmt]) {
-        let mut flow = Flow { name: &d.name.name, mutable: d.mutable, looping: 0, errors: Vec::new() };
+        let mut flow = Flow {
+            name: &d.name.name,
+            mutable: d.mutable,
+            looping: 0,
+            throwing: Vec::new(),
+            errors: Vec::new(),
+        };
         let _ = flow.block(rest, State::default());
         for error in flow.errors {
             self.report(error);
         }
+    }
+}
+
+/// Whether `stmt`'s own expressions (not the blocks inside it, followed on their own) hold a `try`
+/// that may throw.
+fn throws_here(stmt: &Stmt) -> bool {
+    let exprs: Vec<&Expr> = match &stmt.kind {
+        StmtKind::Let(l) => vec![&l.value],
+        StmtKind::Var(v) => vec![&v.value],
+        StmtKind::Assign(a) => vec![&a.target, &a.value],
+        StmtKind::Return(Some(e)) | StmtKind::Throw(e) => vec![e],
+        StmtKind::For(f) => vec![&f.iter],
+        StmtKind::Expr(e) => match &e.kind {
+            ExprKind::If(i) => i.cond.clauses().iter().filter_map(cond_expr).collect(),
+            ExprKind::Match(m) => vec![&m.scrutinee],
+            _ => vec![e],
+        },
+        StmtKind::While(w) => w.cond.clauses().iter().filter_map(cond_expr).collect(),
+        StmtKind::Guard(g) => g.cond.clauses().iter().filter_map(cond_expr).collect(),
+        _ => Vec::new(),
+    };
+    exprs.into_iter().any(|e| {
+        let mut found = false;
+        crate::analysis::walk_expr(e, &mut |node| {
+            if let crate::analysis::Node::Expr(inner) = node
+                && matches!(inner.kind, ExprKind::Throwing(TryKind::Plain, _))
+            {
+                found = true;
+            }
+        });
+        found
+    })
+}
+
+fn cond_expr(clause: &Cond) -> Option<&Expr> {
+    match clause {
+        Cond::Expr(e) | Cond::Let(_, e) | Cond::Case(_, e) => Some(e),
+        Cond::List(_) => None,
     }
 }

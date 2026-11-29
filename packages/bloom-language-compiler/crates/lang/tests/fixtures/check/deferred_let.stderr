@@ -33,3 +33,12 @@ error[B0405]: `d` is read before it is assigned
    |
 help: assign `d = …` on every path before this
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20
+
+error[B0405]: `result` is a `let`, assigned already
+  --> check/deferred_let.bloom:30:5
+   |
+30 |     result = 0
+   |     ^^^^^^ assigned a second time
+   |
+help: assign it once on each path, or declare it `var result`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#62-control-flow-and-errors-20

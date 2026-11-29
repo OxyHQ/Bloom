@@ -50,6 +50,9 @@ pub struct Definition {
     /// Its type as Bloom writes it (none for a type itself).
     pub ty: Option<String>,
     pub origin: DefinitionOrigin,
+    /// An import's name in the module that declares it, and its span in the import clause
+    /// (`load` in `import { load as fetch }`): what a rename of the declaration edits there.
+    pub imported: Option<(String, Span)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -313,6 +316,9 @@ struct Builder<'a> {
     containers: Vec<Span>,
     /// Import spec local-name spans → the file it comes from.
     imports: HashMap<Span, DefinitionOrigin>,
+    /// An import's local name span → the name its module declares it by, and that name's span in
+    /// the import (`load` in `import { load as fetch }`).
+    exported: HashMap<Span, (String, Span)>,
 }
 
 pub fn build(
@@ -333,6 +339,7 @@ pub fn build(
         full: HashMap::default(),
         containers: vec![file.span],
         imports: HashMap::default(),
+        exported: HashMap::default(),
     };
     b.declarations();
     b.definitions();
@@ -352,16 +359,17 @@ impl Builder<'_> {
     fn declarations(&mut self) {
         for import in &self.file.imports {
             let ImportKind::Named(specs) = &import.kind else { continue };
-            let bloom = import.source.ends_with(".bloom");
-            let dir = self.path.parent().unwrap_or(Path::new("."));
-            let origin = if bloom {
-                DefinitionOrigin::Bloom(dir.join(&import.source))
-            } else {
-                DefinitionOrigin::Ts(crate::ts::resolve(self.path, &import.source, self.options), None)
+            let origin = match bloom_import(self.path, &import.source, self.options) {
+                Some(path) => DefinitionOrigin::Bloom(path),
+                None => {
+                    DefinitionOrigin::Ts(crate::ts::resolve(self.path, &import.source, self.options), None)
+                }
             };
             for spec in specs {
                 self.imports.insert(spec.local().span, origin.clone());
                 self.full.insert(spec.local().span, spec.span);
+                // `import { load as fetch }`: the declaring module's name, and where it is written.
+                self.exported.insert(spec.local().span, (spec.name.name.clone(), spec.name.span));
             }
         }
         for item in &self.file.items {
@@ -463,6 +471,8 @@ impl Builder<'_> {
                     LocalKind::Param | LocalKind::Prop => DefinitionKind::Param,
                     LocalKind::State => DefinitionKind::State,
                     LocalKind::Hook if self.is_attr_member(local.span) => DefinitionKind::State,
+                    // A nested function is a local of its body, never a module item.
+                    LocalKind::ModuleFn if local.frame > 0 => DefinitionKind::Local,
                     LocalKind::ModuleFn | LocalKind::ModuleConst | LocalKind::View | LocalKind::Handler => {
                         DefinitionKind::Item
                     }
@@ -480,6 +490,7 @@ impl Builder<'_> {
                     full_span,
                     ty: Some(Display { ty: &local.ty, defs: &ck.defs }.to_string()),
                     origin,
+                    imported: self.exported.get(&local.span).cloned(),
                 },
             );
             // Module-level names are visible everywhere; others from where they are declared.
@@ -526,6 +537,7 @@ impl Builder<'_> {
                     full_span,
                     ty: None,
                     origin: origin.clone(),
+                    imported: None,
                 },
             );
             self.out.type_defs.insert(index, id);
@@ -545,6 +557,7 @@ impl Builder<'_> {
                         full_span: span.1,
                         ty: Some(Display { ty: &field.ty, defs: &ck.defs }.to_string()),
                         origin: origin.clone(),
+                        imported: None,
                     },
                 );
             }
@@ -563,6 +576,7 @@ impl Builder<'_> {
                         full_span: span.1,
                         ty: Some(def.name.clone()),
                         origin: origin.clone(),
+                        imported: None,
                     },
                 );
             }
@@ -1110,4 +1124,23 @@ fn walk_if<'a>(i: &'a IfExpr, f: &mut dyn FnMut(Node<'a>)) {
         Some(Else::Block(b)) => walk_block(b, f),
         None => {}
     }
+}
+
+/// The `.bloom` module an import names, as the checker resolves it: a `.bloom` spelling (relative
+/// or through the `paths` map, `@/rows/Row.bloom`), or an extensionless relative one with a
+/// `.bloom` file (or only platform files) beside it. `None` for a TS import.
+fn bloom_import(path: &Path, source: &str, options: &crate::Options) -> Option<PathBuf> {
+    let dir = path.parent().unwrap_or(Path::new("."));
+    if source.ends_with(".bloom") {
+        return Some(crate::ts::resolve(path, source, options).unwrap_or_else(|| dir.join(source)));
+    }
+    let relative = source.starts_with("./") || source.starts_with("../");
+    if !relative || Path::new(source).extension().is_some() {
+        return None;
+    }
+    let beside = dir.join(format!("{source}.bloom"));
+    if beside.is_file() {
+        return Some(beside);
+    }
+    crate::modules::PLATFORMS.iter().map(|p| dir.join(format!("{source}.{p}.bloom"))).find(|p| p.is_file())
 }

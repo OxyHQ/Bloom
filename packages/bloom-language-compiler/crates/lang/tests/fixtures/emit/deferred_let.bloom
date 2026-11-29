@@ -38,3 +38,22 @@ public func total(_ xs: [Int]) -> Int {
   }
   return sum
 }
+
+enum LoadError: Error {
+  case notANumber
+}
+
+func load(_ text: String) throws -> Int {
+  guard let n = text.toInt() else { throw LoadError.notANumber }
+  return n
+}
+
+public func parsedOrZero(_ text: String) -> Int {
+  let result: Int
+  do {
+    result = try load(text)
+  } catch {
+    result = 0
+  }
+  return result
+}

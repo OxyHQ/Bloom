@@ -382,12 +382,15 @@ impl Server {
         let (text, analysis) = self.analysed(uri)?;
         let def = analysis.definition_at(offset)?;
         let d = &analysis.definitions[def];
-        let name = d.name.clone();
+        // An import's declaring module's name (`load` for `import { load as fetch }`).
+        let name = d.imported.as_ref().map_or_else(|| d.name.clone(), |(n, _)| n.clone());
         let declaring = match &d.origin {
             DefinitionOrigin::Bloom(path) => crate::files::normalize(path),
             DefinitionOrigin::Local if d.kind == DefinitionKind::Item && d.span.end > 0 => {
-                let declared =
-                    &text[d.full_span.start as usize..d.span.start.max(d.full_span.start) as usize];
+                // Its modifiers, from its line's start (a 0.x item's `pub` is outside its span).
+                let start =
+                    text[..d.full_span.start.min(d.span.start) as usize].rfind('\n').map_or(0, |i| i + 1);
+                let declared = &text[start..d.span.start as usize];
                 let exported = declared
                     .split(|c: char| !c.is_alphanumeric())
                     .any(|w| matches!(w, "public" | "pub" | "internal" | "package"));
@@ -423,11 +426,18 @@ impl Server {
             let mut spans = Vec::new();
             let mut declared = None;
             for (index, d) in analysis.definitions.iter().enumerate() {
-                if d.name != name {
+                // The name its module declares it by (an alias's import names the declaration).
+                let declared_as = d.imported.as_ref().map_or(d.name.as_str(), |(n, _)| n.as_str());
+                if declared_as != name {
                     continue;
                 }
+                // Items and their imports: never a field or a case of an imported type, nor a
+                // nested function (a local) of the same name.
                 let ours = match &d.origin {
-                    DefinitionOrigin::Bloom(origin) => crate::files::normalize(origin) == declaring,
+                    DefinitionOrigin::Bloom(origin) => {
+                        matches!(d.kind, DefinitionKind::Item | DefinitionKind::Import)
+                            && crate::files::normalize(origin) == declaring
+                    }
                     DefinitionOrigin::Local => own && d.kind == DefinitionKind::Item,
                     DefinitionOrigin::Ts(..) => false,
                 };
@@ -437,7 +447,11 @@ impl Server {
                 if own && d.origin == DefinitionOrigin::Local {
                     declared = Some(d.span);
                 }
-                // A reference written as the name (an import renamed with `as` is not this name).
+                // The import clause's name (`import { Row }`, `import { load as fetch }`'s `load`).
+                if let Some((_, at)) = &d.imported {
+                    spans.push(*at);
+                }
+                // A reference written as the name (an alias's uses keep the alias).
                 spans.extend(
                     analysis
                         .references_to(index)
@@ -589,9 +603,10 @@ fn in_bloom_file(path: &Path, wanted: &Definition, options: &bloom_lang::Options
     let source = std::fs::read_to_string(path).ok()?;
     let analysis = bloom_lang::analyze(&source, &path.to_string_lossy(), options);
     let kind = if wanted.kind == DefinitionKind::Import { DefinitionKind::Item } else { wanted.kind };
+    let name = wanted.imported.as_ref().map_or(wanted.name.as_str(), |(n, _)| n.as_str());
     let found = analysis.definitions.iter().find(|d| {
         d.origin == DefinitionOrigin::Local
-            && d.name == wanted.name
+            && d.name == name
             && d.kind == kind
             && (kind != DefinitionKind::Case || d.ty == wanted.ty)
     })?;
@@ -952,6 +967,61 @@ mod tests {
         let reply = out.iter().find(|m| m.get("id") == &Value::Number(1.0)).expect("a reply");
         let message = reply.get("error").get("message").as_str().unwrap_or("").to_string();
         assert!(message.contains("is not a name"), "{message}");
+    }
+
+    #[test]
+    fn a_cross_file_rename_edits_imports_and_keeps_aliases_and_nested_names() {
+        let dir = std::env::temp_dir().join(format!("bloomc-lsp-imports-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let rows = "pub fn load() -> Int { 1 }\n\npub fn fetch() -> Int { 2 }\n";
+        std::fs::write(dir.join("rows.bloom"), rows).unwrap();
+        // A named import, an extensionless one, an alias, and a nested function named `load`.
+        std::fs::write(
+            dir.join("a.bloom"),
+            "import { load } from \"./rows.bloom\"\n\npub fn a() -> Int { load() }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("b.bloom"),
+            "import { load } from \"./rows\"\n\npub fn b() -> Int { load() }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("c.bloom"),
+            "import { load as fetch } from \"./rows.bloom\"\n\npub fn c() -> Int { fetch() }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("d.bloom"),
+            "pub fn d() -> Int {\n  func load() -> Int { 3 }\n  return load()\n}\n",
+        )
+        .unwrap();
+        let rows_uri = uri_of(&dir.join("rows.bloom"));
+        let (text, line, column) = cursor(&rows.replacen("fn load", "fn lo|ad", 1));
+        let out = replies(&[open(&rows_uri, &text), rename(1, &rows_uri, line, column, "read")]);
+        let changes = result(&out, 1).get("changes").clone();
+        let edits = |file: &str| changes.get(&uri_of(&dir.join(file))).as_array().len();
+        // rows: the declaration; a and b: the import and the call; c: the import's `load` alone
+        // (`fetch` stays its alias); d: nothing (its `load` is its own).
+        assert_eq!(
+            (edits("rows.bloom"), edits("a.bloom"), edits("b.bloom"), edits("c.bloom"), edits("d.bloom")),
+            (1, 2, 2, 1, 0),
+            "{changes:?}"
+        );
+        // From the alias: the declaration is renamed, never the module's other `fetch`.
+        let c_uri = uri_of(&dir.join("c.bloom"));
+        let source = std::fs::read_to_string(dir.join("c.bloom")).unwrap();
+        let (text, line, column) = cursor(&source.replacen("{ fetch()", "{ fet|ch()", 1));
+        let out = replies(&[open(&c_uri, &text), rename(1, &c_uri, line, column, "read")]);
+        let changes = result(&out, 1).get("changes").clone();
+        let declared = changes.get(&rows_uri).as_array().to_vec();
+        assert_eq!(declared.len(), 1, "{changes:?}");
+        assert_eq!(
+            declared[0].get("range").get("start"),
+            &json::parse(r#"{"line":0,"character":7}"#).unwrap()
+        );
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

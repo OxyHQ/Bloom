@@ -16,3 +16,18 @@ func f(_ on: Bool, _ xs: [Int]) -> String {
   d = "late"
   return a + b + read()
 }
+
+enum Stop: Error {
+  case now
+}
+
+func g() -> Int {
+  let result: Int
+  do {
+    result = 1
+    throw Stop.now
+  } catch {
+    result = 0
+  }
+  return result
+}

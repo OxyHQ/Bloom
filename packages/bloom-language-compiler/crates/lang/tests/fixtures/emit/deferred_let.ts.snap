@@ -44,3 +44,26 @@ sum = sum + (x);
 return sum;
 }
 
+type LoadError = "notANumber";
+
+function load(text: string): number {
+const $t1 = $toInt(text);
+if (!($t1 != null)) {
+throw "notANumber";
+}
+return $t1;
+}
+
+export function parsedOrZero(text: string): number {
+let result: number;
+try {
+result = load(text);
+} catch ($error) {
+const error = $error as Error;
+{
+result = 0;
+}
+}
+return result;
+}
+
