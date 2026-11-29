@@ -1,8 +1,8 @@
-error[B0201]: expected `Meters`, found `Float`
+error[B0201]: expected `Meters`, found `Double`
  --> check/operators.bloom:8:41
   |
 8 | func mixed(_ m: Meters) -> Meters { m + 1.5 }
-  |                                         ^^^ this is `Float`
+  |                                         ^^^ this is `Double`
   |
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
 
