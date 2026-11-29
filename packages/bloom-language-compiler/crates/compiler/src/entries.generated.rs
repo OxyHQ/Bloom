@@ -113,8 +113,9 @@ pub const LANGUAGE_MODULES: &[&str] = &[
     "@oxy.so/bloom-language/zoomable-media-gallery",
 ];
 
-/// Each value a family's entry exports, by name (sorted), and its module: what
-/// code that writes imports (bloomc's emitter) imports a constructor from.
+/// Each value a family's entry, or the router, exports, by name (sorted), and its
+/// module: what code that writes imports (bloomc's emitter) imports a constructor
+/// from (a layout's `Stack()` and `TabView()` are the router's).
 pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("Accordion", "@oxy.so/bloom-language/accordion"),
     ("AccordionContent", "@oxy.so/bloom-language/accordion"),
@@ -158,6 +159,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("AmenityFilter", "@oxy.so/bloom-language/stay-filters"),
     ("AmenityList", "@oxy.so/bloom-language/listings"),
     ("AnimatedCheck", "@oxy.so/bloom-language/animated-check"),
+    ("AppLayout", "@oxy.so/bloom-language/router"),
     ("AreaChartCard", "@oxy.so/bloom-language/chart-cards"),
     ("AreaRangeFilter", "@oxy.so/bloom-language/stay-filters"),
     ("AttachmentMenu", "@oxy.so/bloom-language/chat-composer"),
@@ -242,6 +244,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("DataTableSelect", "@oxy.so/bloom-language/data-table"),
     ("DatePicker", "@oxy.so/bloom-language/date-picker"),
     ("DateRangePicker", "@oxy.so/bloom-language/date-picker"),
+    ("Destination", "@oxy.so/bloom-language/router"),
     ("DestinationSuggestions", "@oxy.so/bloom-language/stay-search"),
     ("Dialog", "@oxy.so/bloom-language/overlays"),
     ("DirectionsSteps", "@oxy.so/bloom-language/places"),
@@ -350,6 +353,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("OrderStatusTimeline", "@oxy.so/bloom-language/order-status"),
     ("OutlineNav", "@oxy.so/bloom-language/generic"),
     ("Pagination", "@oxy.so/bloom-language/generic"),
+    ("Panel", "@oxy.so/bloom-language/router"),
     ("PatientInfoCard", "@oxy.so/bloom-language/dashboard-cards"),
     ("PaymentMethodList", "@oxy.so/bloom-language/payment-method"),
     ("PaymentMethodMark", "@oxy.so/bloom-language/payment-method"),
@@ -421,6 +425,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("SettingsTextField", "@oxy.so/bloom-language/settings"),
     ("SettingsValue", "@oxy.so/bloom-language/settings"),
     ("SharedMediaGrid", "@oxy.so/bloom-language/chat"),
+    ("Sheet", "@oxy.so/bloom-language/router"),
     ("Shelf", "@oxy.so/bloom-language/media"),
     ("ShelfSkeleton", "@oxy.so/bloom-language/media"),
     ("SleepScoreCard", "@oxy.so/bloom-language/chart-cards"),
@@ -432,6 +437,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("Sparkline", "@oxy.so/bloom-language/chart-cards"),
     ("SpinnerIcon", "@oxy.so/bloom-language/spinner-icon"),
     ("SplitBar", "@oxy.so/bloom-language/stat-bar"),
+    ("Stack", "@oxy.so/bloom-language/router"),
     ("StageBarsCard", "@oxy.so/bloom-language/chart-cards"),
     ("StatBar", "@oxy.so/bloom-language/stat-bar"),
     ("StatCard", "@oxy.so/bloom-language/stat-cards"),
@@ -453,6 +459,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("SwitchFilterRow", "@oxy.so/bloom-language/stay-filters"),
     ("TabContent", "@oxy.so/bloom-language/containers"),
     ("TabItem", "@oxy.so/bloom-language/containers"),
+    ("TabView", "@oxy.so/bloom-language/router"),
     ("Table", "@oxy.so/bloom-language/table"),
     ("TableBody", "@oxy.so/bloom-language/table"),
     ("TableCell", "@oxy.so/bloom-language/table"),
@@ -492,7 +499,10 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("WebSearch", "@oxy.so/bloom-language/web-search"),
     ("WishlistCard", "@oxy.so/bloom-language/listing-card"),
     ("WriteReviewPrompt", "@oxy.so/bloom-language/place-reviews"),
+    ("layout", "@oxy.so/bloom-language/router"),
+    ("navigate", "@oxy.so/bloom-language/router"),
     ("provideVideoPlayers", "@oxy.so/bloom-language/video-view"),
+    ("screen", "@oxy.so/bloom-language/router"),
     ("setVideoDecoders", "@oxy.so/bloom-language/video-view"),
     ("videoAttach", "@oxy.so/bloom-language/video-view"),
     ("videoPause", "@oxy.so/bloom-language/video-view"),

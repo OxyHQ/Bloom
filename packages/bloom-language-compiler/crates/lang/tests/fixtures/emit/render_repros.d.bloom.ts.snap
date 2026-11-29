@@ -1,0 +1,7 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export declare const HomeLayout: import("react").ComponentType<{}>;
+export interface InsightsProps {
+  readonly flag: boolean;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Insights())`), or from TSX as `toElement(Insights())`. */
+export declare const Insights: (props: InsightsProps) => ComposedView;
