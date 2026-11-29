@@ -2041,6 +2041,12 @@ impl<'s> Tr<'s> {
                     }
                     if let Some(f) = call.arguments.first().and_then(|a| a.as_expression()) {
                         self.note_props_type(f);
+                        // `X(props)` above `const X = view(({ kind, ...visual }: P) => …)`: the
+                        // rest's base is known before the call is written (`Tr::rest_bases`).
+                        if let Some((rest, taken, base)) = crate::view::rest_base_props(body, f) {
+                            self.rest_views.insert(name.clone(), (rest, taken));
+                            self.rest_bases.insert(name.clone(), base);
+                        }
                     }
                 }
                 if self.is_lang(callee, "defineModifier") {
