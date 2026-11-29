@@ -17,6 +17,7 @@
 
 mod comments;
 mod dates;
+mod enums;
 mod expr;
 mod i18n;
 mod importers;
@@ -286,7 +287,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 7] = [
+    let passes: [Pass; 8] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -297,6 +298,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
         &|text| swiftui::icons(text, &target),
+        // A file's own string union as Swift's raw-value enum (main's ruling; same-file only).
+        &|text| enums::string_unions(text, &target, options),
     ];
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
