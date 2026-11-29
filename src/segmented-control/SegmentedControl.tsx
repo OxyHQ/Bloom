@@ -56,11 +56,13 @@ import { useHapticFeedback } from '../hooks/use-haptics';
 /**
  * A segmented control using Bloom's canonical surface and text roles.
  *
- *              small    medium   large
- *   segment h  24       28       36
- *   padding-x  8        10       12
- *   text       body-2   body     body     (-medium selected, -regular not)
- *   control h  32       36       44       (4px track padding, 2px gap)
+ *              xs         small    medium   large
+ *   segment h  16         24       28       36
+ *   padding-x  6          8        10       12
+ *   text       caption-1  body-2   body     body     (-medium selected, -regular not)
+ *   control h  24         32       36       44       (4px track padding, 2px gap)
+ *
+ * The track is a button's height at the same size: one scale for every line control.
  *
  *   track      backgroundSecondary
  *   thumb      card, shadow-2xs, slides under the
@@ -80,7 +82,7 @@ type SegmentedControlSize = BloomSize;
 type SegmentedControlVariant = 'solid' | 'plain';
 
 const GEOMETRY = {
-  xs: { height: 20, paddingHorizontal: 6, type: 'caption-1' },
+  xs: { height: 16, paddingHorizontal: 6, type: 'caption-1' },
   sm: { height: 24, paddingHorizontal: 8, type: 'body-2' },
   md: { height: 28, paddingHorizontal: 10, type: 'body' },
   lg: { height: 36, paddingHorizontal: 12, type: 'body' },
