@@ -163,6 +163,48 @@ fn every_emit_fixture_checks_as_a_native_tree() {
     assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
 
+/// The forms a rewrite takes apart before the walk reaches them are recorded too: a `Button`'s
+/// `Label` content and each icon member in it (both arms of a ternary), and a `Toggle`'s
+/// `.description(d)`, which folds into the `Toggle` call.
+#[test]
+fn the_nested_bloomui_forms_a_rewrite_takes_apart_are_recorded() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui-nested");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("Sources/App")).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Shop\",\n  platforms: [.iOS(17), .android(26), .web],\n  targets: [.app(\"App\")]\n)\n",
+    )
+    .unwrap();
+    let source = r#"public struct Row: View {
+  let likes: Int
+  let isLiked: Bool
+  @State private var on = false
+  var body: some View {
+    VStack {
+      Button { like() } label: {
+        Label("\(likes)", icon: isLiked ? .heartFill : .heart)
+      }
+      Toggle("Alerts", isOn: $on).description("When someone replies")
+    }
+  }
+  func like() {}
+}
+"#;
+    let path = root.join("Sources/App/Row.bloom");
+    std::fs::write(&path, source).unwrap();
+    let tree = backend::native_tree(source, &path.to_string_lossy(), &Options::default());
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let forms = &tree.result.ui_forms;
+    assert!(forms.values().any(|f| f.written == "Label"), "{forms:?}");
+    assert!(forms.values().any(|f| f.written == ".description"), "{forms:?}");
+    let glyphs: std::collections::BTreeSet<&str> =
+        forms.values().filter(|f| f.written == "icon").filter_map(|f| f.detail.as_deref()).collect();
+    assert_eq!(glyphs, ["RiHeartFill", "RiHeartLine"].into_iter().collect(), "{forms:?}");
+    let file_ids = all_expr_ids(&tree.file);
+    assert!(forms.keys().all(|id| file_ids.contains(id)), "{forms:?}");
+}
+
 /// A package file's BloomUI forms (`List`, `ForEach`, `Label`, an icon member, `.lineLimit`,
 /// `.refreshable`): rewritten before checking, each recorded by its written id (`ui_forms`), so
 /// a native backend draws it as written from `file`, its parts typed.
