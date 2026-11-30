@@ -312,6 +312,24 @@ private fun <T : Identifiable> PagingList(
   endThreshold: Double,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  // No pager until the list has a height: a host laid out at zero first (an island before React
+  // Native sizes it) would give every page no height, and the pager would settle on the last one.
+  // Bloom's ScreenPager waits for its height the same way.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    if (constraints.hasBoundedHeight && constraints.maxHeight > 0) {
+      SizedPagingList(items, position, onEndReached, endThreshold, row)
+    }
+  }
+}
+
+@Composable
+private fun <T : Identifiable> SizedPagingList(
+  items: List<T>,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
   val state = androidx.compose.foundation.pager.rememberPagerState { items.size }
   val latest by rememberUpdatedState(items)
   val write by rememberUpdatedState(position)
@@ -337,7 +355,7 @@ private fun <T : Identifiable> PagingList(
   }
   androidx.compose.foundation.pager.VerticalPager(
     state = state,
-    modifier = modifier.fillMaxSize(),
+    modifier = Modifier.fillMaxSize(),
     beyondViewportPageCount = 1,
     key = { page -> items[page].id },
   ) { page ->
