@@ -27,6 +27,7 @@ struct Driven: View {
       Video(player: player).videoGravity(.fit).controls(.hidden).poster(URL.parse("https://example.com/a.jpg"))
       Button("Play") { player.play() }
       Button("Back") { player.seek(to: 0) }
+      Button("Mute") { player.isMuted = true }
       Text("\(player.currentTime) of \(player.duration)")
     }
   }
