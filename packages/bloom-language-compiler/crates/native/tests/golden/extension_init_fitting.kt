@@ -23,7 +23,7 @@ fun Spec__init_a_enabled__(a: Long, enabled: Boolean = true, f: () -> Long): Spe
 }
 
 fun trailing(): Spec {
-  return Spec__init_a_enabled__(1L, { 2L })
+  return Spec__init_a_enabled__(1L, f = { 2L })
 }
 
 fun memberwise(): Spec {

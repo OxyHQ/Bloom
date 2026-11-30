@@ -12,14 +12,14 @@ import so.oxy.bloom.std.*
 @Immutable
 data class Adder(
   val base: Long,
-) {
-  fun callAsFunction(x: Long): Long {
-    return base + x
-  }
-  fun callAsFunction(times: Long): Long {
-    val x = times
-    return base * x
-  }
+)
+
+fun Adder_callAsFunction_0__(self: Adder, x: Long): Long {
+  return Math.addExact(self.base, x)
+}
+fun Adder_callAsFunction_0_times(self: Adder, times: Long): Long {
+  val x = times
+  return Math.multiplyExact(self.base, x)
 }
 
 class Counter() {
@@ -28,17 +28,17 @@ class Counter() {
   init {
   }
 
-  suspend fun callAsFunction(by: Long = 1L): Long {
+  suspend fun Counter_callAsFunction(by: Long = 1L): Long {
     val step = by
-    count = count + step
-    return count
+    this.count = Math.addExact(this.count, step)
+    return this.count
   }
 }
 
 suspend fun use(add: Adder, c: Counter): Long {
-  val a = add(2L) + add(times = 3L)
-  val b = c()
-  val d = c(by = 5L)
-  return a + b + d
+  val a = Math.addExact(Adder_callAsFunction_0__(add, 2L), Adder_callAsFunction_0_times(add, 3L))
+  val b = c.Counter_callAsFunction()
+  val d = c.Counter_callAsFunction(5L)
+  return Math.addExact(Math.addExact(a, b), d)
 }
 
