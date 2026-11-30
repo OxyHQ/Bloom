@@ -1,6 +1,6 @@
 ---
 title: Trust Badge
-description: The check-seal beside a person's name, tinted from grey to verified blue by the account's reputation level.
+description: The check-seal beside a person's name, tinted from grey to verified blue by the account's reputation score.
 order: 107
 ---
 
@@ -9,9 +9,9 @@ order: 107
 ```tsx
 import { TrustBadge } from '@oxy.so/bloom/trust-badge';
 
-<TrustBadge level={account.trustLevel} />
-<TrustBadge level={3} size="sm" />
-<TrustBadge level={2} onPress={openExplainer} />
+<TrustBadge score={account.trustScore} />
+<TrustBadge score={60} size="sm" />
+<TrustBadge score={25} onPress={openExplainer} />
 ```
 
 `TrustBadge` is the mark that sits next to a name and says how much the
@@ -19,29 +19,23 @@ account's reputation has earned. It is a statement, not a control.
 
 | prop                 | decides                                                                                  |
 | -------------------- | ---------------------------------------------------------------------------------------- |
-| `level`              | `0`..`4`; any number is rounded and clamped, a non-finite one is `0`. Level `0` renders nothing |
+| `score`              | `0`..`100`, a percentage computed by Oxy; any number is clamped, a non-finite one is `0`. Score `0` renders nothing |
 | `size`               | `xs` 14, `sm` 16, `md` 18 (default), `lg` 22; follows the nearest `BloomScope`           |
 | `onPress`            | opts in to a pressable `button`; absent, the mark is inert                               |
-| `accessibilityLabel` | replaces the localised "Trust level N of 4"                                              |
+| `accessibilityLabel` | replaces the localised "Trust level N of 100"                                            |
 | `style`, `testID`    |                                                                                          |
 
-## Levels
+## Score
 
-Colour steps in thirds from the theme's secondary text grey (level 1, so it
-reads in light and dark mode) to exactly `#0095F6`, the verified blue, at level
-4 in both modes. Colour is never the only signal; the shape steps too:
-
-| level | shape                       |
-| ----- | --------------------------- |
-| 1     | outlined seal               |
-| 2     | outlined seal over a pale fill |
-| 3     | solid seal                  |
-| 4     | solid seal inside a ring    |
+Bloom only draws the score; Oxy computes it. The colour blends linearly in sRGB
+from the theme's secondary text grey at score `1` (so it reads in light and dark
+mode) to exactly `#0095F6`, the verified blue, at score `100` in both modes. The
+shape is the same at every score: a solid seal inside a ring.
 
 ## Accessibility
 
 Inert by default: `accessibilityRole="image"` with the label "Trust level N of
-4", localised through `BloomProvider locale` (`TRUST_BADGE_MESSAGES`). That is
+100", localised through `BloomProvider locale` (`TRUST_BADGE_MESSAGES`). That is
 what keeps it from stealing the tap of the post or profile row it sits in. With
 `onPress` it is a `button` with the same name, a larger touch area on native,
 and it stops the tap from reaching the row.
