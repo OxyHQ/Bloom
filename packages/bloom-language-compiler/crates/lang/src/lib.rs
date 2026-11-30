@@ -408,7 +408,7 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
     let t0 = std::time::Instant::now();
     let (mut file, syntax, lowering) = lowered(source);
     let t1 = std::time::Instant::now();
-    let resolution = modules::prepare(&mut file, source, filename, options);
+    let mut resolution = modules::prepare(&mut file, source, filename, options);
     let t2 = std::time::Instant::now();
     let module_options = for_module(&resolution, options);
     let effective = module_options.as_ref().unwrap_or(options);
@@ -431,6 +431,7 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
         );
     }
     checked.diagnostics.extend(lowering);
+    checked.ui_forms = resolution.ui_forms.drain(..).collect();
     rules(&file, source, &mut checked);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut checked.diagnostics));
     resolved(resolution, &mut errors, &mut warnings, &mut checked.dependencies, effective);

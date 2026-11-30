@@ -556,6 +556,10 @@ pub struct CheckResult {
     /// `x as? JSError` (or `HTTPError`) on a TS value: the cast's argument is that value, which
     /// TS takes as an `Error` there (`x as unknown as Error`).
     pub foreign_casts: HashSet<ExprId>,
+    /// The BloomUI forms the lowering rewrote before checking (`List`, `ForEach`, `Label`, an
+    /// icon member), by their ids in the parser's tree: what a native backend draws as written
+    /// (`backend::native_tree`'s `file`). Their arguments and closures are typed in this result.
+    pub ui_forms: HashMap<ExprId, crate::bloomui::UiForm>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,

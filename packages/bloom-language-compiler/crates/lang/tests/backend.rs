@@ -162,3 +162,68 @@ fn every_emit_fixture_checks_as_a_native_tree() {
     }
     assert!(differ.is_empty(), "{}", differ.join("\n"));
 }
+
+/// A package file's BloomUI forms (`List`, `ForEach`, `Label`, an icon member, `.lineLimit`,
+/// `.refreshable`): rewritten before checking, each recorded by its written id (`ui_forms`), so
+/// a native backend draws it as written from `file`, its parts typed.
+#[test]
+fn the_bloomui_forms_a_lowering_rewrote_are_recorded_by_their_written_ids() {
+    let root = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("native-tree-ui");
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("Sources/App")).unwrap();
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Shop\",\n  platforms: [.iOS(17), .android(26), .web],\n  targets: [.app(\"App\")]\n)\n",
+    )
+    .unwrap();
+    let source = r#"public struct Shop: View {
+  let items: [String]
+  @State private var liked = false
+  var body: some View {
+    VStack {
+      List(items) { item in
+        Text(item).lineLimit(1)
+      }
+      .refreshable { await reload() }
+      ForEach(items) { item in
+        Label(item, icon: .heart)
+      }
+      Toggle("Liked", isOn: $liked)
+    }
+  }
+  func reload() async {}
+}
+"#;
+    let path = root.join("Sources/App/Shop.bloom");
+    std::fs::write(&path, source).unwrap();
+    let tree = backend::native_tree(source, &path.to_string_lossy(), &Options::default());
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let written: std::collections::BTreeSet<&str> =
+        tree.result.ui_forms.values().map(|f| f.written.as_str()).collect();
+    for form in ["List", "ForEach", "Label", "Toggle", "icon", ".lineLimit", ".refreshable"] {
+        assert!(written.contains(form), "{form} not recorded: {written:?}");
+    }
+    let refresh = tree.result.ui_forms.values().find(|f| f.written == ".refreshable").unwrap();
+    assert_eq!(refresh.detail.as_deref(), Some("__refreshing0"));
+    // Each recorded form is a node of the tree as written, and its row's `Text` is typed.
+    let file_ids = all_expr_ids(&tree.file);
+    assert!(tree.result.ui_forms.keys().all(|id| file_ids.contains(id)), "{:?}", tree.result.ui_forms);
+    let mut texts = Vec::new();
+    bloomlang_walk(&tree.file, &mut |e| {
+        if let bloom_lang::ast::ExprKind::Call(c) = &e.kind
+            && matches!(&c.callee.kind, bloom_lang::ast::ExprKind::Name(n) if n == "Text")
+        {
+            texts.push(e.id);
+        }
+    });
+    assert!(!texts.is_empty());
+    assert!(texts.iter().all(|id| tree.result.calls.contains_key(id)), "{texts:?}");
+}
+
+fn bloomlang_walk(file: &bloom_lang::Ast, f: &mut dyn FnMut(&bloom_lang::ast::Expr)) {
+    bloom_lang::analysis::walk_file(file, &mut |node| {
+        if let bloom_lang::analysis::Node::Expr(e) = node {
+            f(e);
+        }
+    });
+}
