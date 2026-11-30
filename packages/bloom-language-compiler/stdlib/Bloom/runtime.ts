@@ -4,6 +4,8 @@
 // each one states its type, and tsc checks the crossing.
 
 import { useSyncExternalStore } from 'react';
+// The native store modules, by platform (`native-storage.web.ts` requires none).
+import { nativeStorageModule } from './native-storage';
 // The language's string helpers, written beside this file (`text.ts`, the same source): not the
 // language's index, which loads the whole UI runtime.
 import { characterCount, characterOffset, characters as segment, utf16Offset } from './text';
@@ -1167,17 +1169,19 @@ export function fileStorage(fs: FileSystemModule): StorageBackend {
 function nativeStorage(kind: string): StorageBackend | undefined {
   if (!onNative()) return undefined;
   try {
+    const module = nativeStorageModule(kind);
+    if (module === undefined) return undefined;
     switch (kind) {
       case 'kv':
         return sqliteStorage(
-          (
-            require('expo-sqlite') as { openDatabaseSync(name: string): SQLiteDatabase }
-          ).openDatabaseSync('bloom-kv.db'),
+          (module as { openDatabaseSync(name: string): SQLiteDatabase }).openDatabaseSync(
+            'bloom-kv.db',
+          ),
         );
       case 'secure':
-        return secureStorage(require('expo-secure-store') as SecureStoreModule);
+        return secureStorage(module as SecureStoreModule);
       case 'file':
-        return fileStorage(require('expo-file-system') as FileSystemModule);
+        return fileStorage(module as FileSystemModule);
     }
   } catch (error) {
     console.warn(`Bloom: the ${kind} store keeps its values in memory only (${String(error)})`);

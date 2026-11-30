@@ -34,6 +34,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
+    // Its native store modules, a file of their own so that the web's (`.web.ts`) requires none.
+    ("native-storage.ts", include_str!("../../../stdlib/Bloom/native-storage.ts")),
+    ("native-storage.web.ts", include_str!("../../../stdlib/Bloom/native-storage.web.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),

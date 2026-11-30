@@ -1143,3 +1143,20 @@ fn an_optional_chains_js_conversion_is_mapped_over_it() {
     let out = compile(fixed, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty() && out.warnings.is_empty(), "{}", rendered(&out));
 }
+
+#[test]
+fn the_native_store_modules_are_a_platform_file_of_their_own() {
+    // lang-runtime-split-1: `runtime.ts` required expo-sqlite, expo-secure-store and
+    // expo-file-system itself, so a web bundle carried them (71 KB). They are
+    // `native-storage.ts`'s, and the web's `native-storage.web.ts` requires none.
+    let root = package("native-storage", &[]);
+    stdlib::ensure(&root);
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("native-storage.ts")).unwrap();
+    let web = std::fs::read_to_string(dir.join("native-storage.web.ts")).unwrap();
+    let runtime = std::fs::read_to_string(dir.join("runtime.ts")).unwrap();
+    assert!(native.contains("require('expo-sqlite')"), "{native}");
+    assert!(!web.contains("require("), "{web}");
+    assert!(runtime.contains("from './native-storage'"), "{runtime}");
+    assert!(!runtime.contains("require('expo-"), "{runtime}");
+}
