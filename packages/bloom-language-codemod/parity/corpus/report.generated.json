@@ -2,9 +2,9 @@
   "app": "parity/sample-app",
   "files": 22,
   "changedFiles": 22,
-  "candidates": 251,
-  "converted": 250,
-  "regions": 97,
+  "candidates": 254,
+  "converted": 253,
+  "regions": 99,
   "rate": 99.6,
   "overridden": [],
   "bloomComponents": {

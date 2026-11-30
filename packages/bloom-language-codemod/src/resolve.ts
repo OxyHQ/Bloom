@@ -591,6 +591,14 @@ function finish(
     if (merged) mods.push(merged);
   }
 
+  // A coloured border of a class beside a style's `borderColor`: the inline colour wins in the
+  // JSX, the class's own colour in the chain (it draws later), so the two draw different lines.
+  if (
+    mods.some((m) => m.name === 'borderColor') &&
+    mods.some((m) => m.name === 'border' && m.args[0] !== undefined)
+  )
+    fail('borderColor', 'border-color-overlap', 'a border colour a class and the style both set');
+
   // Two paddings (or margins) of one side: the language adds paddings and keeps
   // the later margin, CSS keeps the rule Tailwind writes later. Either way, a conflict.
   // A safe-area padding is a padding of its sides: NativeWind's `pt-safe` replaces `p-6`'s top,
