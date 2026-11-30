@@ -318,6 +318,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [shelfSkeleton](#shelfskeleton) | `ShelfSkeleton` | `@oxy.so/bloom-language/media` |
 | [subscriptionPlans](#subscriptionplans) | `SubscriptionPlans` | `@oxy.so/bloom-language/media` |
 | [subscriptionPrice](#subscriptionprice) | `SubscriptionPrice` | `@oxy.so/bloom-language/media` |
+| [trustBadge](#trustbadge) | `TrustBadge` | `@oxy.so/bloom-language/media` |
 | [userHoverCard](#userhovercard) | `UserHoverCard` | `@oxy.so/bloom-language/media` |
 | [cardForm](#cardform) | `CardForm` | `@oxy.so/bloom-language/card-form` |
 | [cardFormCountry](#cardformcountry) | `CardFormCountry` | `@oxy.so/bloom-language/card-form` |
@@ -5559,6 +5560,22 @@ Takes the universal modifiers.
 Imported from `@oxy.so/bloom-language/media`.
 
 Takes the universal modifiers.
+
+### `trustBadge`
+
+- `TrustBadge(level: number)`: Bloom `TrustBadge` at `level` (rounded and clamped to 0 to 4): 1 an outlined grey seal, stepping to 4, the verified blue seal in a ring. Level 0 draws nothing.
+
+Imported from `@oxy.so/bloom-language/media`.
+
+Token sets:
+
+- `.size()`: [controlSize](bloom-language-tokens.mdx#controlsize), `'xs'`, `'sm'`, `'md'`, `'lg'`
+
+Modifiers:
+
+- [`.size()`](bloom-language-modifiers.mdx#size) `(value: ControlSize)`: `xs` 14, `sm` 16, `md` 18 (default), `lg` 22 points.
+
+And every universal modifier.
 
 ### `userHoverCard`
 

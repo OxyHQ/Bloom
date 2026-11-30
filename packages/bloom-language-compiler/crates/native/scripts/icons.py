@@ -31,7 +31,10 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Videos: the reel's music line.
          "music2",
          # A menu's chosen row.
-         "check"]
+         "check",
+         # An author's trust badge (TrustBadge's levels 1 and 2), a sensitive media's cover and
+         # its content-warning row.
+         "verifiedBadgeLine", "eyeOff", "alert"]
 
 def component(name):
     name = ALIASES.get(name, name)

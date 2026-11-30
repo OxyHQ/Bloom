@@ -5,6 +5,7 @@ export {
   ShelfSkeleton,
   SubscriptionPlans,
   SubscriptionPrice,
+  TrustBadge,
   UserHoverCard,
 } from '../controls/media';
 export type {
@@ -17,6 +18,7 @@ export type {
   SubscriptionPlansOptions,
   SubscriptionPlansView,
   SubscriptionPriceView,
+  TrustBadgeView,
   UserHoverCardOptions,
   UserHoverCardView,
 } from '../controls/media';
