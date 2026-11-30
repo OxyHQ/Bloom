@@ -51,6 +51,7 @@ export { Observable } from './observable';
 export {
   $derive,
   $effect,
+  $observe,
   $observed,
   $onChange,
   $r,
@@ -59,6 +60,7 @@ export {
   $uniqueId,
   $v,
   type Getter,
+  type Observation,
   root,
   untrack,
   type Value,

@@ -242,6 +242,56 @@ export function $derive<T>(fn: () => T): Getter<T> {
 }
 
 /**
+ * What the standard library's `observe…` functions return (`QueryObservation<S>`, a struct of
+ * closure fields: its TS object is `{ handle, state, dispose }`).
+ */
+export interface Observation<S> {
+  /** What it shows now. */
+  state(): S;
+  /** Its end: it stops listening. */
+  dispose(): void;
+}
+
+/**
+ * A view's `@Query` (and its kin) on the DOM: `$observe((prev, onChange) => observeKeyedQuery(…,
+ * onChange, prev))`, read as `x()`.
+ *
+ * - `make` runs now, in a computation: what it reads (a state, a prop) is tracked, and a change
+ *   runs it again with the current observation as `prev`. One it returns in `prev`'s place is
+ *   that one updated (`reusing:`); a new one replaces it, and the old one is disposed.
+ * - `onChange`, the same for the observation's life, is what the observation calls when what it
+ *   shows changes: each reader reads `state()` again.
+ * - The view going away disposes the current observation; a read after it is `undefined`.
+ */
+export function $observe<S>(
+  make: (prev: Observation<S> | undefined, onChange: () => void) => Observation<S>,
+): Getter<S> {
+  const [version, setVersion] = $signal(0);
+  let changes = 0;
+  let current: Observation<S> | undefined;
+  let disposed = false;
+  const onChange = () => {
+    if (!disposed) setVersion(++changes);
+  };
+  effect(() => {
+    const prev = current;
+    current = make(prev, onChange);
+    if (prev !== undefined && prev !== current) untrack(() => prev.dispose());
+    // The observation is new or updated: its readers read it again.
+    if (prev !== undefined) untrack(onChange);
+  });
+  onCleanup(() => {
+    disposed = true;
+    current?.dispose();
+    current = undefined;
+  });
+  return $r(() => {
+    version();
+    return current === undefined ? (undefined as S) : untrack(() => current!.state());
+  });
+}
+
+/**
  * `.onChange(of: value) { old, new in }`: `action` runs in the flush after `value()` changes by
  * `equal` (the type's `==`), with the old and the new value. Not on the first value.
  */
