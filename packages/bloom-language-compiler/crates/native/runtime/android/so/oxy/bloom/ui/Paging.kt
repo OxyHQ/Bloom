@@ -332,21 +332,6 @@ internal fun <T : Identifiable> PagedList(
     VideoPool.pagerShown()
     onDispose { VideoPool.pagerGone() }
   }
-  // The pages the window holds: the page it rests on, or the two a swipe is between, and one more
-  // each side. Derived, so the list is measured again only when the window changes, never for
-  // each frame of a swipe: a swipe only moves the pages (the placement below reads the position).
-  val window by remember(state) {
-    derivedStateOf {
-      val count = state.pageCount
-      if (count == 0) IntRange.EMPTY
-      else {
-        val position = state.resting(count)
-        val first = floor(position).toInt()
-        val last = if (position - first > 0f) first + 1 else first
-        (first - 1).coerceAtLeast(0)..(last + 1).coerceAtMost(count - 1)
-      }
-    }
-  }
   val density = LocalDensity.current
   val fling = remember(state, density) { PagingFling(state, density) }
   val scope = rememberCoroutineScope()
@@ -386,16 +371,17 @@ internal fun <T : Identifiable> PagedList(
     state.pageHeight = h
     val count = provider.itemCount
     if (count == 0 || h <= 0) return@LazyLayout layout(w, maxOf(h, 0)) {}
+    val position = state.resting(count)
+    val first = floor(position).toInt()
+    val last = if (position - first > 0f) first + 1 else first
+    val from = (first - 1).coerceAtLeast(0)
+    val to = (last + 1).coerceAtMost(count - 1)
     val page = Constraints.fixed(w, h)
-    val placed = window.filter { it < count }.map { index -> index to compose(index).map { it.measure(page) } }
+    val placed = (from..to).map { index -> index to compose(index).map { it.measure(page) } }
     layout(w, h) {
-      // Read here, in the placement: a swipe's frame places the pages again, and measures nothing.
-      val position = state.resting(count)
       for ((index, placeables) in placed) {
         val y = ((index - position) * h).roundToInt()
-        // Each page on its own layer: moving it moves the layer, and nothing of the page is drawn
-        // again (placed in the list's own layer, every frame of a swipe recorded all three pages).
-        for (placeable in placeables) placeable.placeWithLayer(0, y)
+        for (placeable in placeables) placeable.place(0, y)
       }
     }
   }
