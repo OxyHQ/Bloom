@@ -1,0 +1,78 @@
+// Actors are serialised and re-entrant at `await`, as Swift's are, on every backend (the
+// owner's ruling): this module's trace is the same on TS (`test/actor-reentrancy.test.ts`),
+// Kotlin and Swift (each backend's conformance run of this file compares the same lines).
+
+actor RefreshLedger {
+  var log: [String] = []
+  var refreshes = 0
+
+  /// A refresh that waits in the middle: another call runs while it does.
+  func refresh(_ caller: Int) async -> Int {
+    log.append("start \(caller)")
+    await Task.yield()
+    refreshes += 1
+    log.append("end \(caller)")
+    return refreshes
+  }
+
+  func lines() -> [String] { log }
+}
+
+/// Three concurrent refreshes of one actor: each starts in call order, the next one starting
+/// while the one before waits, and each refreshes.
+///
+///     start 1, start 2, start 3, end 1, end 2, end 3, refreshed 1 2 3
+public func actorReentrancyTrace() async -> [String] {
+  let ledger = RefreshLedger()
+  async let a = ledger.refresh(1)
+  async let b = ledger.refresh(2)
+  async let c = ledger.refresh(3)
+  let (x, y, z) = await (a, b, c)
+  var trace = await ledger.lines()
+  trace.append("refreshed \(x) \(y) \(z)")
+  return trace
+}
+
+/// Swift's idiom for one refresh among concurrent callers: a stored in-flight `Task` that later
+/// callers await (oxy-core-bloom-1's `Gate`). Right only under re-entrant actors: a caller sees
+/// `pending` while the first refresh awaits, and the refresh's own call back into the gate
+/// (`noteRefreshing`) runs meanwhile instead of waiting for the refresh to end.
+public actor TokenGate {
+  var pending: Task<String>? = none
+  var refreshes = 0
+  var notes = 0
+
+  public init() {}
+
+  public func refresh(_ work: () async throws -> String) async throws -> String {
+    if let inFlight = self.pending {
+      return try await inFlight.value()
+    }
+    let running = Task.run { _ in try await work() }
+    self.pending = running
+    self.refreshes += 1
+    defer { self.pending = none }
+    return try await running.value()
+  }
+
+  public func noteRefreshing() { notes += 1 }
+
+  public func counts() -> String { "refreshes \(refreshes) notes \(notes)" }
+}
+
+/// Three concurrent refreshes through one gate: one refresh, its token to every caller.
+///
+///     token token token, refreshes 1 notes 1
+public func tokenGateTrace() async throws -> [String] {
+  let gate = TokenGate()
+  let work: () async throws -> String = {
+    await gate.noteRefreshing()
+    await Task.yield()
+    return "token"
+  }
+  async let a = gate.refresh(work)
+  async let b = gate.refresh(work)
+  async let c = gate.refresh(work)
+  let (x, y, z) = try await (a, b, c)
+  return ["\(x) \(y) \(z)", await gate.counts()]
+}

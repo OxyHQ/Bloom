@@ -1275,22 +1275,19 @@ export function storageIsNative(kind: string): boolean {
 
 // ---- actors -------------------------------------------------------------------
 
-/** Each actor's last queued call (settled or not): the next one starts after it. */
-const actorTails = new WeakMap<object, Promise<unknown>>();
-
 /**
- * An actor's method: `work` starts once the actor's earlier calls have ended (whether
- * they returned or threw), so its methods run one at a time, in call order.
+ * An actor's method, as Swift's actors run them: serialised and re-entrant at `await`.
+ * Each call starts as a job of its own, in call order (JS's job queue is first in, first
+ * out), and JS runs each stretch between two `await`s to its end, so no two of an actor's
+ * stretches interleave. An `async` method does not hold the actor across an `await`: a call
+ * made meanwhile runs while it waits (5 concurrent `refresh()` calls refresh 5 times, as on
+ * Kotlin and Swift; one shared in-flight `Task` refreshes once, Swift's idiom). A call that
+ * throws reaches only its caller. `actor` is the instance the method is isolated to: every
+ * actor's calls share the one job queue, as Swift's share its cooperative pool.
  */
 export function actorQueue<A, T>(actor: A, work: () => T | Promise<T>): Promise<T> {
-  const key = actor as object;
-  const previous = actorTails.get(key) ?? Promise.resolve();
-  const next = previous.then(work, work);
-  actorTails.set(
-    key,
-    next.catch(() => undefined),
-  );
-  return next;
+  void actor;
+  return Promise.resolve().then(work);
 }
 
 // ---- refresh ------------------------------------------------------------------
