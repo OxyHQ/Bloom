@@ -157,6 +157,12 @@ class VmFunction(@JvmField val module: VmModule, @JvmField val ir: IrFunction, @
   /** Quickened code: `Q` opcodes and their operands, labels as indices into it. */
   @JvmField var code = IntArray(0)
 
+  /**
+   * Whether it is linked: inlined and quickened, with every function its code can reach. A patch
+   * loaded `lazy` links a function at its first entry from the store build (`VmPatch.ensure`).
+   */
+  @JvmField @Volatile var linked = false
+
   /** What the code names: callees, tables, globals, constants. */
   @JvmField var pool = arrayOfNulls<Any?>(0)
 
@@ -211,6 +217,10 @@ class VmModule(@JvmField val ir: IrModule) {
  * are not `local` are its bindings, which `BloomPatch` puts in the guards' slots.
  */
 class VmPatch(@JvmField val host: BloomHost, @JvmField val modules: List<VmModule>) {
+  private val linkers = HashMap<VmModule, Linker>()
+
+  internal fun linker(m: VmModule): Linker = linkers.getOrPut(m) { Linker(host, this, m) }
+
   /** Its bindings by symbol. */
   @JvmField val bindings: Map<String, VmFunction> = HashMap<String, VmFunction>().also { m ->
     for (mod in modules) for (f in mod.functions) if (!f.ir.has(Flags.LOCAL)) m[f.symbol] = f
@@ -224,20 +234,74 @@ class VmPatch(@JvmField val host: BloomHost, @JvmField val modules: List<VmModul
   /** Calls the patch's binding `symbol` with boxed arguments (a test's or a host's entry). */
   fun call(symbol: String, vararg args: Any?): Any? {
     val f = bindings[symbol] ?: throw IllegalArgumentException("the patch binds no `$symbol`")
+    if (!f.linked) ensure(f)
     return Interp.invokeBoxed(f, arrayOf(*args), null, null)
   }
 
+  /**
+   * Links `f` and every function of the patch its code can reach (its calls, closures and function
+   * values, found in each quickened function's pool), so code running on the VM only ever reaches
+   * linked code. An entry from the store build calls it when `f` is not linked yet.
+   */
+  fun ensure(f: VmFunction) {
+    synchronized(this) {
+      if (f.linked) return
+      val work = ArrayDeque<VmFunction>()
+      val seen = HashSet<VmFunction>()
+      work.add(f)
+      seen.add(f)
+      val done = ArrayList<VmFunction>()
+      while (work.isNotEmpty()) {
+        val g = work.removeFirst()
+        if (g.linked) continue
+        linker(g.module).linkOne(g)
+        done.add(g)
+        // What its code names: quickened calls and values (the pool), and the calls a driver
+        // performs from the IR (an async call, a view's content), by their imports.
+        val reach = ArrayList<Any?>()
+        reach.addAll(g.pool)
+        val body = g.body
+        for (k in body.ops.indices) {
+          val a = body.args[k]
+          when (body.ops[k]) {
+            Op.CALL, Op.FUNC -> reach.add(linker(g.module).callee(a[1]))
+            Op.CALL_LOCAL, Op.CLOSURE, Op.FUNC_LOCAL -> reach.add(g.module.functions[a[1]])
+          }
+        }
+        for (v in reach) {
+          val h = when (v) {
+            is VmFunction -> v
+            is VmClosure -> v.fn
+            else -> null
+          }
+          if (h != null && !h.linked && seen.add(h)) work.add(h)
+        }
+      }
+      // Published together, once all of them are: another thread sees linked code or none.
+      for (g in done) g.linked = true
+    }
+  }
+
   companion object {
-    /** Decodes, verifies, checks against `host` and links `modules` (the `.blir` bytes). */
-    fun load(host: BloomHost, modules: List<ByteArray>): VmPatch {
+    /**
+     * Decodes, verifies, checks against `host` and links `modules` (the `.blir` bytes). `lazy`
+     * (a cold start's patch, bound on the main thread before the first frame) leaves each
+     * function's inlining and quickening to its first entry: the main thread pays only for the
+     * check, and for the functions the first frames run.
+     */
+    fun load(host: BloomHost, modules: List<ByteArray>, lazy: Boolean = false): VmPatch {
       val decoded = modules.map { IrModule.decode(it) }
       val errors = ArrayList<String>()
       for (m in decoded) errors += Verify.errors(m)
       if (errors.isNotEmpty()) throw VmLoadError("the patch does not verify:\n" + errors.joinToString("\n"))
       val vms = decoded.map { VmModule(it) }
       val patch = VmPatch(host, vms)
-      for (m in vms) Linker(host, patch, m).check()
-      for (m in vms) Linker(host, patch, m).link()
+      for (m in vms) patch.linker(m).check()
+      for (m in vms) patch.linker(m).types()
+      if (!lazy) {
+        for (m in vms) patch.linker(m).link()
+        for (m in vms) for (f in m.functions) f.linked = true
+      }
       return patch
     }
   }
@@ -248,7 +312,7 @@ class VmPatch(@JvmField val host: BloomHost, @JvmField val modules: List<VmModul
  * the store build (or the patch) has, with the same signature hash; every type the store build's
  * layout, unless the module defines it.
  */
-private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
+internal class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
   private val ir = m.ir
 
   fun check() {
@@ -277,19 +341,32 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
     if (errors.isNotEmpty()) throw VmLoadError("module ${ir.name} does not fit the store build:\n" + errors.joinToString("\n"))
   }
 
-  fun link() {
+  /** The module's type tables: the store build's, or the layouts it defines. */
+  fun types() {
     m.types = Array(ir.types.size) { i ->
       val t = ir.types[i]
       val sym = ir.string(t.symbol)
       val def = t.def
       if (def != null) DefinedTable(sym, t.layout, def, ir) else host.type(sym)
     }
-    for (f in m.functions) {
-      f.body = Inliner(f).run()
-      f.nregs = f.body.kinds.size
-      f.kinds = f.body.kinds
-    }
+  }
+
+  /** Every function of the module, inlined then quickened. */
+  fun link() {
+    for (f in m.functions) inline(f)
     for (f in m.functions) Quickener(f).run()
+  }
+
+  /** One function (a lazy patch's, at its first entry). Quickening reads only its callees' IR. */
+  fun linkOne(f: VmFunction) {
+    inline(f)
+    Quickener(f).run()
+  }
+
+  private fun inline(f: VmFunction) {
+    f.body = Inliner(f).run()
+    f.nregs = f.body.kinds.size
+    f.kinds = f.body.kinds
   }
 
   private fun kindWord(k: Int) = when (k) { 1 -> "fn"; 2 -> "native"; 3 -> "global"; 4 -> "view"; else -> "env" }

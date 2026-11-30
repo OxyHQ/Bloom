@@ -55,7 +55,11 @@ object BloomPatch {
     return Staged.LIVE
   }
 
-  /** At a cold start, before any AOT code runs: binds `patch` at once. */
+  /**
+   * At a cold start, before any AOT code runs: binds `patch` at once. Load it `lazy`
+   * (`VmPatch.load(host, modules, lazy = true)`), so each function links at its first call and
+   * the main thread pays for the check only.
+   */
   fun boot(patch: VmPatch) {
     bind(patch)
   }
@@ -113,7 +117,7 @@ object BloomPatch {
     val table = arrayOfNulls<VmEntry>(host.slots)
     for ((sym, f) in patch.bindings) {
       val i = host.slot(sym)
-      if (i >= 0) table[i] = VmEntry(f)
+      if (i >= 0) table[i] = VmEntry(f, patch)
     }
     current = patch
     slots = table
@@ -127,8 +131,14 @@ object BloomPatch {
  * thread's stack; the guard writes its arguments into it at `s.base`; `end*` runs it and
  * returns its result as the AOT function's return type.
  */
-class VmEntry(@JvmField val fn: VmFunction) {
+class VmEntry(@JvmField val fn: VmFunction, @JvmField val patch: VmPatch) {
+  /** Links its function at its first call, when its patch was loaded `lazy`. */
+  fun ready() {
+    if (!fn.linked) patch.ensure(fn)
+  }
+
   fun begin(): VmStack {
+    if (!fn.linked) patch.ensure(fn)
     val st = VmStack.current()
     st.entrySp = st.enter()
     st.base = st.push(fn.nregs)
@@ -180,6 +190,7 @@ class VmEntry(@JvmField val fn: VmFunction) {
 
   /** An `async` binding's entry: its arguments boxed, its frames on a stack of its own. */
   suspend fun callAsync(args: Array<Any?>): Any? {
+    if (!fn.linked) patch.ensure(fn)
     BloomPatch.asyncInFlight.incrementAndGet()
     try {
       return Async.invokeBoxed(fn, args, null, null)

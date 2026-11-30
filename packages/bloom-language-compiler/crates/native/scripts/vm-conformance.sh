@@ -5,6 +5,7 @@
 # twice, AOT, then with the program's own IR bound over it (tests/jvm/vm/VmConformance.kt), so
 # every function the IR covers runs on the VM and is held to the same TypeScript values.
 # BLOOM / BLOOM_NATIVE: the binaries (default: release builds of this checkout in CARGO_TARGET_DIR).
+# VM_LAZY=1: each patch loaded `lazy` (VmPatch.load), its functions linked at their first call.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)

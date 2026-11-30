@@ -3,7 +3,8 @@
 // so every function the IR covers runs on the Bloom VM through its entry guard, and the
 // unchanged harness checks the same TypeScript values it checks AOT.
 //
-//   java … VmConformanceKt <harness class> <bindings class> <ir dir>
+//   [VM_LAZY=1] java … VmConformanceKt <harness class> <bindings class> <ir dir>
+// VM_LAZY: the patch loaded `lazy`, each function linked at its first call.
 import so.oxy.bloom.vm.BloomHost
 import so.oxy.bloom.vm.BloomPatch
 import so.oxy.bloom.vm.VmPatch
@@ -12,7 +13,7 @@ fun main(args: Array<String>) {
   val (harness, bindings, dir) = args
   val host = Class.forName(bindings).getField("INSTANCE").get(null) as BloomHost
   val modules = java.io.File(dir).listFiles { f -> f.name.endsWith(".blir") }!!.sortedBy { it.name }.map { it.readBytes() }
-  val patch = VmPatch.load(host, modules)
+  val patch = VmPatch.load(host, modules, lazy = System.getenv("VM_LAZY") == "1")
   BloomPatch.boot(patch)
   val bound = patch.bindings.keys.count { host.slot(it) >= 0 }
   println("vm: ${patch.bindings.size} IR bindings, $bound of ${host.slots} guarded functions bound to the VM")
