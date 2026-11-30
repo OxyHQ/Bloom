@@ -1,0 +1,10 @@
+// A prop typed by a TS alias of a component type is drawn where it is called (`$jsx`), as an
+// imported TS component is, never called as a function (lang-mention-24's ChannelHeader).
+import { type NameComponent } from "@/name-component"
+
+public struct Header: View {
+  let NameComponent: NameComponent
+  var body: some View {
+    VStack { NameComponent(name: "x") }
+  }
+}
