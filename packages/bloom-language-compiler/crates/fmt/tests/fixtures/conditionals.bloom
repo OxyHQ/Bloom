@@ -1,0 +1,45 @@
+// Swift's compile-time conditionals: every branch is formatted, each directive at the
+// indentation of what it encloses.
+#if   os(web)
+import { webOnly } from "./web-only"
+#endif
+
+#if DEBUG
+public let verbose = true
+#else
+public let verbose = false
+#endif // DEBUG
+
+public struct Probe: View {
+  #if os(iOS)
+  let inset: Double = 2
+  #else
+  let inset: Double = 1
+  #endif
+  var body: some View {
+    VStack {
+      Text("always")
+      #if DEBUG
+        Text("debug build")
+      #endif
+      Text("chained")
+        #if os(web)
+        .padding(.sm)
+        #endif
+    }
+  }
+}
+
+public func total() -> Int {
+  var n = 1
+  #if DEBUG && !os(Android)
+  n += 10
+  #elseif os(Android)
+    #if DEBUG
+    n += 20
+    #endif
+  #else
+  n += 100
+  #endif
+  return n
+}

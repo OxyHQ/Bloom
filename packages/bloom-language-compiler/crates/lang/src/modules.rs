@@ -169,10 +169,12 @@ pub fn find_root(path: &Path) -> Option<PathBuf> {
 }
 
 type Loaded = Rc<Result<PackageGraph, Vec<Diagnostic>>>;
+/// A file's summary by its path and how its conditionals were read (`#if os(web)`).
+type Summaries = HashMap<(PathBuf, crate::conditions::Mode), (crate::ts::Stamp, Rc<Summary>)>;
 
 thread_local! {
     static PACKAGES: RefCell<HashMap<PathBuf, (crate::ts::Stamp, Loaded)>> = RefCell::new(HashMap::new());
-    static SUMMARIES: RefCell<HashMap<PathBuf, (crate::ts::Stamp, Rc<Summary>)>> = RefCell::new(HashMap::new());
+    static SUMMARIES: RefCell<Summaries> = RefCell::new(HashMap::new());
 }
 
 /// The package at `root`, read once per change of its manifest.
@@ -217,8 +219,10 @@ pub struct Summary {
 /// The top-level items of the file at `path` (read once per change).
 pub fn summary(path: &Path) -> Rc<Summary> {
     let stamp = crate::ts::stamp(path).unwrap_or((None, 0));
+    // Its conditionals read as this build reads them: one entry per build.
+    let key = (path.to_path_buf(), crate::conditions::mode());
     if let Some(found) =
-        SUMMARIES.with(|s| s.borrow().get(path).filter(|(st, _)| *st == stamp).map(|(_, v)| v.clone()))
+        SUMMARIES.with(|s| s.borrow().get(&key).filter(|(st, _)| *st == stamp).map(|(_, v)| v.clone()))
     {
         return found;
     }
@@ -235,7 +239,7 @@ pub fn summary(path: &Path) -> Rc<Summary> {
         .map(|(name, protocol, visibility)| (name, protocol, Access::of(visibility)))
         .collect();
     let summary = Rc::new(Summary { members, witnesses, ..summarize(&file) });
-    SUMMARIES.with(|s| s.borrow_mut().insert(path.to_path_buf(), (stamp, summary.clone())));
+    SUMMARIES.with(|s| s.borrow_mut().insert(key, (stamp, summary.clone())));
     summary
 }
 

@@ -1,0 +1,7 @@
+<span class="hljs-keyword">#if</span> <span class="hljs-title function_ invoke__">os</span>(web)
+<span class="hljs-keyword">import</span> { webOnly } <span class="hljs-keyword">from</span> <span class="hljs-string">&quot;./web-only&quot;</span>
+<span class="hljs-keyword">#elseif</span> <span class="hljs-type">DEBUG</span> <span class="hljs-operator">&amp;&amp;</span> <span class="hljs-operator">!</span><span class="hljs-title function_ invoke__">os</span>(<span class="hljs-type">Android</span>)
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> verbose <span class="hljs-operator">=</span> <span class="hljs-literal">true</span>
+<span class="hljs-keyword">#else</span>
+<span class="hljs-keyword">public</span> <span class="hljs-keyword">let</span> verbose <span class="hljs-operator">=</span> <span class="hljs-literal">false</span>
+<span class="hljs-keyword">#endif</span>

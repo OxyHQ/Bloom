@@ -50,6 +50,8 @@
     },
     // 0.x `@state`; 2.0 `@State`, `@Environment(\.k)`, `@Observable`, `@extern("name")`.
     attribute: { pattern: /@[A-Za-z_]\w*/, alias: 'atrule' },
+    // A compile-time conditional (Swift's): `#if os(web)`, `#elseif DEBUG`, `#else`, `#endif`.
+    directive: { pattern: /#(?:if|elseif|else|endif)\b/, alias: 'keyword' },
     // A test macro: `#expect(…)`.
     macro: { pattern: /#[A-Za-z_]\w*/, alias: 'property' },
     // A key path: `\.likes`, `\Post.title`, `\Post.author.name`, `\.editor?.name`; its root is a type.

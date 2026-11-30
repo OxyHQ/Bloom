@@ -119,6 +119,8 @@ impl<'a> Formatter<'a> {
             CommentKind::Line => text(format!("//{}", comment.text.trim_end())),
             CommentKind::Doc => text(format!("///{}", comment.text.trim_end())),
             CommentKind::Block => text(format!("/*{}*/", comment.text)),
+            // `#if os(web)`: one space between its words, as Swift's formatter writes it.
+            CommentKind::Directive => text(comment.text.split_whitespace().collect::<Vec<_>>().join(" ")),
         }
     }
 
@@ -141,7 +143,7 @@ impl<'a> Formatter<'a> {
                 .filter(|&c| c == '\n')
                 .count();
             out.push(match (comment.kind, breaks) {
-                (CommentKind::Block, 0) => text(" "),
+                (CommentKind::Block | CommentKind::Directive, 0) => text(" "),
                 (_, 0 | 1) => hardline(),
                 _ => Doc::BlankLine,
             });
@@ -175,9 +177,14 @@ impl<'a> Formatter<'a> {
     /// after the block's last element.
     fn dangling(&mut self, offset: u32) -> Doc {
         let mut out = Vec::new();
+        let mut previous: Option<u32> = None;
         while let Some(comment) = self.comments.get(self.next).filter(|c| c.span.start < offset) {
             self.next += 1;
-            out.push(hardline());
+            // A comment on a directive's line (`#endif // DEBUG`) stays on it.
+            let same_line = previous
+                .is_some_and(|end| !self.source[end as usize..comment.span.start as usize].contains('\n'));
+            out.push(if same_line { text(" ") } else { hardline() });
+            previous = (comment.kind == CommentKind::Directive).then_some(comment.span.end);
             out.push(Self::comment_doc(comment));
             if comment.kind != CommentKind::Block {
                 out.push(Doc::BreakParent);
@@ -271,8 +278,31 @@ impl<'a> Formatter<'a> {
             let trailing = self.trailing(import.span.end);
             imports.push((import.source.as_str(), concat(vec![leading, doc, trailing])));
         }
-        imports.sort_by(|a, b| a.0.cmp(b.0));
+        // Imports in a conditional (`#if os(web)`) keep their order: sorted, one would leave
+        // its branch.
+        let conditional = file.imports.last().is_some_and(|last| {
+            self.comments.iter().any(|c| c.kind == CommentKind::Directive && c.span.start < last.span.end)
+        });
+        if !conditional {
+            imports.sort_by(|a, b| a.0.cmp(b.0));
+        }
         out.push(join(imports.into_iter().map(|(_, doc)| doc).collect(), hardline));
+        // The directives that close the imports' conditionals (`#endif`) end them, above the
+        // empty line before the items.
+        if let Some(last) = file.imports.last() {
+            let mut end = last.span.end;
+            while let Some(comment) = self.comments.get(self.next).filter(|c| {
+                c.kind == CommentKind::Directive
+                    && file.items.first().is_none_or(|i| c.span.start < i.span.start)
+                    && !self.blank_between(end, c.span.start)
+            }) {
+                self.next += 1;
+                out.push(hardline());
+                out.push(Self::comment_doc(comment));
+                end = comment.span.end;
+                out.push(self.trailing(end));
+            }
+        }
         if !file.imports.is_empty() && !file.items.is_empty() {
             out.push(Doc::BlankLine);
         }

@@ -11,7 +11,7 @@ use crate::lexer::{Kw, P, RawPart, Tok, Token, lex};
 type Requirements = Vec<(Ident, TypeExpr)>;
 
 pub fn parse(source: &str) -> (File, Comments, Vec<Diagnostic>) {
-    let lexed = lex(source, 0, source.len());
+    let lexed = crate::lexer::lex_file(source, crate::conditions::mode());
     let mut next_id = 0;
     let mut parser = Parser::new(source, lexed.tokens, &mut next_id);
     parser.diagnostics = lexed.diagnostics;

@@ -60,8 +60,28 @@ fn every_example_of_the_guide_compiles() {
     let mut failures = Vec::new();
     for example in &examples {
         let path = root.join(format!("Sources/Line{}/Example.bloom", example.line));
-        let out = compile(&example.source, &path.to_string_lossy(), &Options::default());
-        let reported: Vec<_> = out.diagnostics.iter().chain(&out.warnings).collect();
+        // Built for each platform: an example's `#if os(…)` branches each compile.
+        let outs: Vec<_> = bloom_lang::Platform::ALL
+            .iter()
+            .map(|&p| {
+                compile(
+                    &example.source,
+                    &path.to_string_lossy(),
+                    &Options { platform: Some(p), ..Options::default() },
+                )
+            })
+            .collect();
+        let mut reported: Vec<_> = Vec::new();
+        for out in &outs {
+            for d in out.diagnostics.iter().chain(&out.warnings) {
+                if !reported
+                    .iter()
+                    .any(|r: &&bloom_lang::Diagnostic| r.span == d.span && r.message == d.message)
+                {
+                    reported.push(d);
+                }
+            }
+        }
         let at = format!("docs/bloom-language-guide.mdx:{}", example.line);
         match &example.fails {
             None if !reported.is_empty() => failures.push(format!(

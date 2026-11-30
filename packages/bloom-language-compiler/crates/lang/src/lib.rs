@@ -18,6 +18,7 @@ mod chains;
 mod check;
 mod codable;
 mod composition;
+pub mod conditions;
 mod cow;
 pub mod diagnostic;
 mod emit;
@@ -51,6 +52,7 @@ use std::path::PathBuf;
 
 pub use analysis::{Analysis, Definition, DefinitionKind, DefinitionOrigin, MemberInfo, MemberKind};
 pub use ast::{Comments, File as Ast, Span};
+pub use conditions::Platform;
 pub use diagnostic::{Diagnostic, Label, Severity};
 
 /// The language's keywords (spec section 2), for editors and highlighters.
@@ -79,6 +81,12 @@ pub struct Options {
     pub package: Option<PathBuf>,
     /// The migration mode: app modules may import TS by path (`--allow-ts-imports`).
     pub allow_ts_imports: bool,
+    /// The platform the build is for, what `#if os(web)` tests (spec 2.4): Metro's, Jest's,
+    /// `bloom build`'s. Without it, [`check`] checks a file that tests `os(…)` for each
+    /// platform, and [`compile`] reports B0112 there.
+    pub platform: Option<Platform>,
+    /// What `#if DEBUG` tests; without it, `dev`. [`check`] checks a file that tests it both ways.
+    pub debug: Option<bool>,
 }
 
 /// A compiled `.bloom` module.
@@ -132,6 +140,31 @@ pub fn parse(source: &str, filename: &str) -> (Ast, Comments, Vec<Diagnostic>) {
 
 /// Parses and checks `source`, without emitting.
 pub fn check(source: &str, filename: &str, options: &Options) -> Checked {
+    let configurations = configurations(source, options);
+    if configurations.len() > 1 {
+        // Each platform's (and configuration's) build checked, its findings once each: a type
+        // error in the Android branch is one whichever platform is being edited for.
+        let mut all = Checked::default();
+        for (i, options) in configurations.iter().enumerate() {
+            let one = check(source, filename, options);
+            if i == 0 {
+                all.types = one.types;
+            }
+            for (into, from) in [(&mut all.diagnostics, one.diagnostics), (&mut all.warnings, one.warnings)] {
+                for d in from {
+                    if !into.iter().any(|e| e.code == d.code && e.span == d.span && e.message == d.message) {
+                        into.push(d);
+                    }
+                }
+            }
+            for path in one.dependencies {
+                if !all.dependencies.contains(&path) {
+                    all.dependencies.push(path);
+                }
+            }
+        }
+        return all;
+    }
     let Front { mut checked, mut errors, mut warnings, .. } = check_source(source, filename, options, true);
     for diagnostic in errors.iter_mut().chain(warnings.iter_mut()) {
         codable::anchor(diagnostic);
@@ -141,12 +174,48 @@ pub fn check(source: &str, filename: &str, options: &Options) -> Checked {
     Checked { types: checked.types(source), diagnostics: errors, warnings, dependencies }
 }
 
+/// The builds [`check`] checks `source` as: each platform when it tests `os(…)` and none is
+/// named, each configuration when it tests `DEBUG` and none is set; else `options` itself.
+fn configurations(source: &str, options: &Options) -> Vec<Options> {
+    let usage = conditions::usage(source);
+    let platforms: Vec<Option<Platform>> = match options.platform {
+        None if usage.os => Platform::ALL.iter().copied().map(Some).collect(),
+        platform => vec![platform],
+    };
+    let debugs: Vec<Option<bool>> = match options.debug {
+        None if usage.debug => vec![Some(true), Some(false)],
+        debug => vec![debug],
+    };
+    if platforms.len() * debugs.len() == 1 {
+        return vec![options.clone()];
+    }
+    let mut out = Vec::new();
+    for &platform in &platforms {
+        for &debug in &debugs {
+            out.push(Options { platform, debug, ..options.clone() });
+        }
+    }
+    out
+}
+
+/// What a compile's `#if`s test (`crate::conditions`): `DEBUG` is `dev` unless set.
+fn build_conditions(options: &Options) -> conditions::Conditions {
+    conditions::Conditions { platform: options.platform, debug: Some(options.debug.unwrap_or(options.dev)) }
+}
+
+/// What an editor's reads (definitions, an outline) see when no platform is named: the web's
+/// branches; [`check`]'s diagnostics are every platform's.
+fn editor_conditions(options: &Options) -> conditions::Conditions {
+    conditions::Conditions { platform: options.platform.or(Some(Platform::Web)), ..build_conditions(options) }
+}
+
 /// What other files see of the `.bloom` file `source`, as text (see [`check::interface`]):
 /// its visible declarations' types and signatures, one per line, each starting with
 /// `public` (other modules see it) or `internal` (only its own module's other files do).
 /// A build that keys a file's importers on the lines they see rechecks them only when
 /// those change: a body, a comment or a private item changes none.
 pub fn interface(source: &str, filename: &str, options: &Options) -> String {
+    let _conditions = conditions::enter(editor_conditions(options));
     ts::next_epoch();
     // Lowered as for a build (overloads mangled, `describe$0$count`, extensions and
     // compositions), so an overload added beside a declaration changes its importers' lines.
@@ -164,6 +233,7 @@ pub fn interface(source: &str, filename: &str, options: &Options) -> String {
 /// Parses and checks `source` for an editor: its definitions and references,
 /// scopes, members and expected types, with the diagnostics of [`check`].
 pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
+    let _conditions = conditions::enter(editor_conditions(options));
     ts::next_epoch();
     codable::reset();
     let t0 = std::time::Instant::now();
@@ -197,6 +267,19 @@ pub fn analyze(source: &str, filename: &str, options: &Options) -> Analysis {
         diagnostic.render(source, filename);
     }
     let mut analysis = analysis::build(&file, source, &result, expected, &path, options);
+    // The other platforms' and configurations' findings too (`check`), when it tests them.
+    let configurations = configurations(source, options);
+    if configurations.len() > 1 {
+        drop(_conditions);
+        let all = check(source, filename, options);
+        for (into, from) in [(&mut errors, all.diagnostics), (&mut warnings, all.warnings)] {
+            for d in from {
+                if !into.iter().any(|e| e.code == d.code && e.span == d.span && e.message == d.message) {
+                    into.push(d);
+                }
+            }
+        }
+    }
     analysis.diagnostics = errors;
     analysis.warnings = warnings;
     analysis.dependencies = std::mem::take(&mut result.dependencies).into_iter().collect();
@@ -292,6 +375,7 @@ pub(crate) struct Front {
 /// The front end every backend shares: parse, lower, resolve the module, check, and the
 /// file's rules. `spans`: keep every typed span (an analysis reads them; an emit does not).
 pub(crate) fn check_source(source: &str, filename: &str, options: &Options, spans: bool) -> Front {
+    let _conditions = conditions::enter(build_conditions(options));
     ts::next_epoch();
     codable::reset();
     let t0 = std::time::Instant::now();

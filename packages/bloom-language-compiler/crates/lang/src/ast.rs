@@ -1244,6 +1244,9 @@ pub enum CommentKind {
     Block,
     /// `/// …`: attached to the next item.
     Doc,
+    /// `#if os(web)`, `#else`, `#endif`: a compile-time conditional's line, which the formatter
+    /// prints where it was (`crate::conditions`, every branch kept).
+    Directive,
 }
 
 #[derive(Debug, Clone, PartialEq)]

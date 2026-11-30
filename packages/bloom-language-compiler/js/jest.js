@@ -24,6 +24,8 @@ const { digest } = require('./native');
  *
  * `{ allowTsImports: true }` is the migration mode (`--allow-ts-imports`, ADR 0002
  * section 4): an app module may import TS by path, as `bloom migrate` checks its output.
+ * `{ platform: 'web' }` names the platform `#if os(…)` tests where the project's
+ * `haste.defaultPlatform` does not; `{ debug: false }` builds `#if DEBUG`'s `#else`.
  *
  * A `.bloom` module reaches the upstream transformer as the TypeScript it
  * compiles to, named `<file>.bloom.ts` so Babel's TypeScript preset parses
@@ -54,9 +56,18 @@ function createTransformer(options = {}) {
    * root (Jest's `rootDir`: its tsconfig's `paths`, `node_modules`).
    */
   const migration = options.allowTsImports ? { allowTsImports: true } : {};
+  // What `#if os(…)` and `#if DEBUG` test: the project's platform (`haste.defaultPlatform`,
+  // React Native's and Expo's presets set it), or the transformer's `platform`; a test run is a
+  // debug build, as Swift's are, unless the transformer says `debug: false`.
+  const conditions = (transformOptions) => {
+    const platform =
+      options.platform ?? transformOptions?.config?.haste?.defaultPlatform ?? undefined;
+    return { ...(platform ? { platform } : {}), debug: options.debug ?? true };
+  };
   const bloomOptions = (transformOptions) => {
     const root = transformOptions?.config?.rootDir;
-    return root ? { root, ...migration } : migration;
+    const base = { ...migration, ...conditions(transformOptions) };
+    return root ? { root, ...base } : base;
   };
   const prepared = (source, filename, transformOptions) => {
     if (!isBloomFile(filename)) {
@@ -78,8 +89,10 @@ function createTransformer(options = {}) {
       const imports = isBloomFile(filename)
         ? digestOf(bloomDependencies(source, filename, bloomOptions(transformOptions)))
         : '';
-      // The migration mode is in the key: it changes what a `.bloom` module compiles to.
-      const mode = migration.allowTsImports ? 'allow-ts-imports' : '';
+      // The migration mode and the conditions are in the key: they change what a `.bloom`
+      // module compiles to.
+      const { platform = '', debug } = conditions(transformOptions);
+      const mode = `${migration.allowTsImports ? 'allow-ts-imports' : ''}$${platform}$${debug}`;
       return crypto
         .createHash('sha1')
         .update(`${key}$bloom-language$${digest}$${imports}$${mode}`)

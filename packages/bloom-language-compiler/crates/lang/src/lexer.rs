@@ -398,6 +398,28 @@ pub fn lex(source: &str, start: usize, end: usize) -> Lexed {
     lexed
 }
 
+/// Lexes a whole file with its compile-time conditionals read (`crate::conditions`): a build's
+/// active branches, or every branch for the formatter, before line breaks are folded.
+pub fn lex_file(source: &str, mode: crate::conditions::Mode) -> Lexed {
+    let mut lexer = Lexer {
+        src: source.as_bytes(),
+        text: source,
+        pos: 0,
+        end: source.len(),
+        out: Lexed {
+            tokens: Vec::with_capacity(source.len() / 4 + 8),
+            comments: Vec::new(),
+            diagnostics: Vec::new(),
+        },
+    };
+    lexer.run();
+    let mut lexed = lexer.out;
+    let tokens = std::mem::take(&mut lexed.tokens);
+    let tokens = crate::conditions::apply(tokens, source, &mut lexed.comments, &mut lexed.diagnostics, mode);
+    lexed.tokens = fold_newlines(tokens);
+    lexed
+}
+
 struct Lexer<'s> {
     src: &'s [u8],
     text: &'s str,

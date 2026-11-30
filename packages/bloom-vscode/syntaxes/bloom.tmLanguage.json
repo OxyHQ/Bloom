@@ -11,6 +11,7 @@
         { "include": "#comments" },
         { "include": "#strings" },
         { "include": "#attributes" },
+        { "include": "#directives" },
         { "include": "#macros" },
         { "include": "#key-path" },
         { "include": "#declarations" },
@@ -134,6 +135,28 @@
       "match": "(@)([A-Za-z_][A-Za-z0-9_]*)\\b",
       "name": "storage.modifier.attribute.bloom",
       "captures": { "1": { "name": "punctuation.definition.attribute.bloom" } }
+    },
+    "directives": {
+      "comment": "A compile-time conditional's line (Swift's, spec 2.4): `#if os(web)`, `#elseif DEBUG`, `#else`, `#endif`.",
+      "begin": "^\\s*((#)(?:if|elseif|else|endif))\\b",
+      "end": "(?=$|//|/\\*)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.directive.conditional.bloom" },
+        "2": { "name": "punctuation.definition.directive.bloom" }
+      },
+      "name": "meta.preprocessor.conditional.bloom",
+      "patterns": [
+        {
+          "match": "\\b(os)\\s*(\\()\\s*([A-Za-z_][A-Za-z0-9_]*)\\s*(\\))",
+          "captures": {
+            "1": { "name": "support.function.directive.bloom" },
+            "3": { "name": "support.constant.platform.bloom" }
+          }
+        },
+        { "match": "\\bDEBUG\\b", "name": "support.constant.condition.bloom" },
+        { "match": "\\b(?:true|false)\\b", "name": "constant.language.boolean.bloom" },
+        { "match": "!|&&|\\|\\|", "name": "keyword.operator.logical.bloom" }
+      ]
     },
     "macros": {
       "comment": "A test macro: `#expect(…)`.",

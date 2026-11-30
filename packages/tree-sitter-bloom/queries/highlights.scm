@@ -434,6 +434,8 @@
   (block_comment)
 ] @comment
 
+(directive) @keyword.directive
+
 ((comment) @comment.documentation
   (#match? @comment.documentation "^///([^/]|$)"))
 
