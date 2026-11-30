@@ -1438,6 +1438,9 @@ impl Tr<'_> {
         {
             return self.hook_state(pattern, call);
         }
+        if immutable && let Some(text) = self.promise_all_let(d, init) {
+            return text;
+        }
         // A `Map`/`Set` changed in place (`s.add(x)`) is a `var` its changes reassign.
         let mut immutable = immutable;
         if let (BindingPattern::BindingIdentifier(id), Expression::NewExpression(n)) =
@@ -3320,6 +3323,44 @@ impl Tr<'_> {
             None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), false),
         };
         Some(format!("Task.run {{ _ in\ntry await sleep(for: .milliseconds({ms}))\n{body}\n}}"))
+    }
+
+    /// `const [a, b] = await Promise.all([x, y])`: Swift's concurrent bindings, each started at
+    /// once and awaited together (`async let`), a rejection thrown as `Promise.all`'s is.
+    fn promise_all_let(&mut self, d: &VariableDeclarator, init: &Expression) -> Option<String> {
+        let BindingPattern::ArrayPattern(pattern) = &d.id else { return None };
+        let Expression::AwaitExpression(awaited) = init.without_parentheses() else { return None };
+        let Expression::CallExpression(call) = awaited.argument.without_parentheses() else { return None };
+        let Expression::StaticMemberExpression(m) = &call.callee else { return None };
+        if m.property.name != "all"
+            || !matches!(&m.object, Expression::Identifier(o) if o.name == "Promise")
+            || self.imported.contains("Promise")
+            || self.bound.contains("Promise")
+            || pattern.rest.is_some()
+        {
+            return None;
+        }
+        let [Argument::ArrayExpression(list)] = call.arguments.as_slice() else { return None };
+        if list.elements.len() != pattern.elements.len() {
+            return None;
+        }
+        let mut names = Vec::new();
+        for element in &pattern.elements {
+            let Some(BindingPattern::BindingIdentifier(id)) = element else { return None };
+            names.push((id.name.to_string(), id.span));
+        }
+        let mut lines = Vec::new();
+        let mut started = Vec::new();
+        for ((name, _), element) in names.iter().zip(&list.elements) {
+            let e = element.as_expression()?;
+            let value = self.expr(e);
+            let task = format!("{name}Value");
+            lines.push(format!("async let {task} = {value}"));
+            started.push(task);
+        }
+        let bound: Vec<String> = names.iter().map(|(name, span)| self.bind(name, *span)).collect();
+        lines.push(format!("let ({}) = try await ({})", bound.join(", "), started.join(", ")));
+        Some(lines.join("\n"))
     }
 
     fn set_state(&mut self, state: &str, call: &CallExpression) -> String {

@@ -196,3 +196,19 @@ fn an_embedded_fragment_of_one_element_is_the_element() {
     assert!(bloom.contains("Badge(label: \"x\")"), "{bloom}");
     assert!(!bloom.contains("Embed("), "{bloom}");
 }
+
+/// `const [a, b] = await Promise.all([x(), y()])`: Swift's concurrent bindings, started at once and
+/// awaited together (bloomc compiles them to `Promise.all`).
+#[test]
+fn a_promise_all_destructure_is_async_lets() {
+    let bloom = crate_module_src(
+        "both",
+        "declare function rooms(kind: string): Promise<string[]>;\n\
+         export async function load(): Promise<number> {\n\
+         \x20 const [live, scheduled] = await Promise.all([rooms('live'), rooms('scheduled')]);\n\
+         \x20 return live.length + scheduled.length;\n}\n",
+    );
+    assert!(bloom.contains("async let liveValue = rooms(\"live\")"), "{bloom}");
+    assert!(bloom.contains("let (live, scheduled) = try await (liveValue, scheduledValue)"), "{bloom}");
+    assert!(!bloom.contains("Promise"), "{bloom}");
+}
