@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
+        "usage: bloom-native emit --target kotlin-compose|swiftui|dom|ir <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
     );
     ExitCode::from(2)
 }
@@ -74,6 +74,39 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Bloom IR is one binary module (ADR 0004, Bloom Updates).
+    if target == bloom_native::Target::Ir {
+        let Some(out) = &out else { return usage() };
+        return match bloom_native::ir::compile(&program) {
+            Ok(bytes) => {
+                let path = out.join(bloom_native::ir::module_path(&program));
+                let _ = std::fs::create_dir_all(out);
+                if let Err(e) = std::fs::write(&path, &bytes) {
+                    eprintln!("bloom-native: {}: {e}", path.display());
+                    return ExitCode::FAILURE;
+                }
+                eprintln!(
+                    "bloom-native: {} bytes of Bloom IR for {} in {} ms",
+                    bytes.len(),
+                    program.name,
+                    started.elapsed().as_millis()
+                );
+                ExitCode::SUCCESS
+            }
+            Err(problems) => {
+                let sources: std::collections::HashMap<_, _> = program
+                    .modules
+                    .iter()
+                    .flat_map(|m| m.files.iter().map(|f| (f.path.clone(), f.source.clone())))
+                    .collect();
+                for p in &problems {
+                    eprintln!("{}", p.render(sources.get(&p.file).map(String::as_str)));
+                }
+                eprintln!("bloom-native: {} construct(s) not covered", problems.len());
+                ExitCode::FAILURE
+            }
+        };
+    }
     let emitted = match bloom_native::emit(&program, target) {
         Ok(e) => e,
         Err(problems) => {

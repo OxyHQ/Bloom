@@ -1,0 +1,52 @@
+// Mention's feed page (shared-types' HydratedPost, the fields a row draws), decoded by the
+// Codable the compiler derives (the same as linked-client's).
+
+public struct PostAuthor: Codable, Equatable {
+  public let id: String
+  public let username: String
+  public let name: String
+  public let avatar: String?
+  public let verified: Bool
+}
+
+public struct PostStats: Codable, Equatable {
+  public let likes: Int
+  public let reposts: Int
+  public let replies: Int
+}
+
+public struct MediaItem: Codable, Equatable {
+  public let id: String
+  public let type: String
+  public let url: String
+}
+
+public struct HydratedPost: Codable, Equatable {
+  public let id: String
+  public let text: String
+  public let createdAt: String
+  public let author: PostAuthor
+  public let stats: PostStats
+  public let media: [MediaItem]
+  public let isLiked: Bool
+}
+
+public struct FeedPage: Codable, Equatable {
+  public let items: [HydratedPost]
+  public let nextCursor: String?
+  public let hasMore: Bool
+}
+
+/// Decodes `text` `rounds` times: a checksum of what was read.
+public func decodeMany(_ text: String, _ rounds: Int) throws -> Int {
+  var total = 0
+  var round = 0
+  while round < rounds {
+    let page = try JSON.decode(FeedPage.self, from: text)
+    for post in page.items {
+      total += post.stats.likes + post.media.count
+    }
+    round += 1
+  }
+  return total
+}

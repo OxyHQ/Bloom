@@ -1,0 +1,70 @@
+// The feed rows' model (examples/NativeBench, Sources/Feed/Post.bloom): a like, and the age label.
+
+public struct Author: Equatable {
+  public let name: String
+  public let handle: String
+  public let isVerified: Bool
+}
+
+public struct Post: Equatable {
+  public let id: String
+  public let author: Author
+  public let text: String
+  public let minutesAgo: Int
+  public var replies: Int = 0
+  public var reposts: Int = 0
+  public var likes: Int = 0
+  public var isLiked: Bool = false
+}
+
+extension Post {
+  public func liked(_ on: Bool) -> Post {
+    Post(
+      id: self.id,
+      author: self.author,
+      text: self.text,
+      minutesAgo: self.minutesAgo,
+      replies: self.replies,
+      reposts: self.reposts,
+      likes: self.likes + (on == self.isLiked ? 0 : (on ? 1 : -1)),
+      isLiked: on,
+    )
+  }
+
+  /// "5m", "3h", "2d".
+  public var age: String {
+    if self.minutesAgo < 60 {
+      return "\(self.minutesAgo)m"
+    }
+    if self.minutesAgo < 1440 {
+      return "\(self.minutesAgo / 60)h"
+    }
+    return "\(self.minutesAgo / 1440)d"
+  }
+}
+
+/// `n` posts, as the bench's fixtures make them.
+public func makePosts(_ n: Int) -> [Post] {
+  var out: [Post] = []
+  var i = 0
+  while i < n {
+    let author = Author(name: "User \(i % 17)", handle: "user\(i % 17)", isVerified: i % 5 == 0)
+    out.append(Post(id: "p\(i)", author: author, text: "Post \(i)", minutesAgo: i * 37, likes: i * 3))
+    i += 1
+  }
+  return out
+}
+
+/// Each row's like and age label, `rounds` times over `posts`: a checksum.
+public func rows(_ posts: [Post], _ rounds: Int) -> Int {
+  var total = 0
+  var r = 0
+  while r < rounds {
+    for post in posts {
+      let liked = post.liked(!post.isLiked)
+      total += liked.likes + liked.age.count
+    }
+    r += 1
+  }
+  return total
+}

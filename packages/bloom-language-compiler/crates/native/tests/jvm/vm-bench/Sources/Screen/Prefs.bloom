@@ -1,0 +1,73 @@
+// Settings → Notifications' model (examples/NativeBench, Sources/Settings), as written there.
+
+public enum PrefKey {
+  case pushEnabled
+  case likes
+  case boosts
+  case follows
+  case mentions
+  case replies
+  case quotes
+}
+
+public struct Prefs: Equatable {
+  public var pushEnabled: Bool = true
+  public var likes: Bool = true
+  public var boosts: Bool = true
+  public var follows: Bool = true
+  public var mentions: Bool = true
+  public var replies: Bool = true
+  public var quotes: Bool = true
+}
+
+extension Prefs {
+  func isOn(_ key: PrefKey) -> Bool {
+    switch key {
+    case .pushEnabled:
+      self.pushEnabled
+    case .likes:
+      self.likes
+    case .boosts:
+      self.boosts
+    case .follows:
+      self.follows
+    case .mentions:
+      self.mentions
+    case .replies:
+      self.replies
+    case .quotes:
+      self.quotes
+    }
+  }
+
+  func setting(_ key: PrefKey, _ on: Bool) -> Prefs {
+    Prefs(
+      pushEnabled: key == .pushEnabled ? on : self.pushEnabled,
+      likes: key == .likes ? on : self.likes,
+      boosts: key == .boosts ? on : self.boosts,
+      follows: key == .follows ? on : self.follows,
+      mentions: key == .mentions ? on : self.mentions,
+      replies: key == .replies ? on : self.replies,
+      quotes: key == .quotes ? on : self.quotes,
+    )
+  }
+}
+
+/// `n` toggles, as the screen runs them: the switch reads its value, the save writes the new
+/// preferences, `.onChange` compares them. The number of changes.
+public func toggles(_ n: Int) -> Int {
+  let keys = [PrefKey.pushEnabled, PrefKey.likes, PrefKey.boosts, PrefKey.follows, PrefKey.mentions, PrefKey.replies, PrefKey.quotes]
+  var prefs = Prefs()
+  var changes = 0
+  var i = 0
+  while i < n {
+    let key = keys[i % 7]
+    let next = prefs.setting(key, !prefs.isOn(key))
+    if next != prefs {
+      changes += 1
+    }
+    prefs = next
+    i += 1
+  }
+  return changes
+}
