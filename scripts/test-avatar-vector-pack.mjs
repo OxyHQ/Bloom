@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import {
   blobHashes,
+  compressBytes,
   decodeBlob,
+  decompressBytes,
   encodeBlob,
   packVectorAsset,
   readVectorAsset,
@@ -36,7 +38,7 @@ test('packing shares identical payloads and unpacks to the original', () => {
   );
 });
 
-test('a payload decodes to exactly its numbers, each column in as few bytes as it needs', () => {
+test('a payload decodes to exactly its numbers, each column as steps from the last', () => {
   const samples = Array.from({ length: 64 }, (_, i) => [
     Math.round(Math.sin(i / 7) * 325000) / 100000,
     0.5,
@@ -57,18 +59,58 @@ test('a payload decodes to exactly its numbers, each column in as few bytes as i
   };
   const blob = encodeBlob(value);
   assert.deepStrictEqual(decodeBlob(blob), value);
-  assert.deepEqual(blob.faces, {
-    rows: 2,
-    decimals: 0,
-    columns: [
-      [0, 2],
-      [1, 1],
-      [3, 2],
+  assert.deepEqual(blob.faces, { rows: 2, decimals: 0 });
+  assert.deepEqual(blob.rotation, { samples: samples.length, width: 4, decimals: 6 });
+  assert.deepEqual(encodeBlob(decodeBlob(blob)), blob);
+  // Integers beyond four bytes, and steps that change sign, come back exactly too.
+  const wide = {
+    faces: [
+      [0, 2 ** 40, -(2 ** 45)],
+      [2 ** 50, -(2 ** 50), 7],
+    ],
+  };
+  assert.deepStrictEqual(decodeBlob(encodeBlob(wide)), wide);
+});
+
+test('the LZ77 stream gives back its bytes: empty, literal, repeated and overlapping', () => {
+  const cases = [
+    [],
+    [7],
+    [1, 2, 3],
+    Array(300).fill(9),
+    Array.from({ length: 5000 }, (_, i) => (i * 7919) % 251),
+    Array.from({ length: 4000 }, (_, i) => [1, 2, 3, 4, 5][i % 5] + (i % 997 === 0 ? 1 : 0)),
+  ];
+  for (const bytes of cases) {
+    const input = Buffer.from(bytes);
+    const packed = compressBytes(input);
+    assert.deepEqual(decompressBytes(packed, input.length), input);
+  }
+  // A run is one literal and one overlapping match: a few bytes, whatever its length.
+  assert.ok(compressBytes(Buffer.from(Array(300).fill(9))).length <= 5);
+  assert.throws(() => decompressBytes(Buffer.from([3, 0, 0, 0]), 4), /wrong size/);
+});
+
+test('a format 3 payload (fixed-width columns) is still read, to repack', () => {
+  // points [[1, 2, 3], [1, 4, 3]]: x is all 1, y is 2 + [0, 2] in one byte, z all 3.
+  const blob = {
+    points: {
+      rows: 2,
+      decimals: 0,
+      columns: [
+        [1, 0],
+        [2, 1],
+        [3, 0],
+      ],
+    },
+    data: Buffer.from([0, 2]).toString('base64'),
+  };
+  assert.deepStrictEqual(decodeBlob(blob), {
+    points: [
+      [1, 2, 3],
+      [1, 4, 3],
     ],
   });
-  // A column that never changes takes no bytes.
-  assert.deepEqual(blob.rotation.columns[1], [500000, 0]);
-  assert.deepEqual(encodeBlob(decodeBlob(blob)), blob);
 });
 
 test('packing fails loudly on numbers it cannot hold exactly', () => {
@@ -79,17 +121,10 @@ test('packing fails loudly on numbers it cannot hold exactly', () => {
   );
   assert.throws(() => encodeBlob({ scale: { samples: [1, -0, 1] } }), /-0 would come back as 0/);
   assert.throws(() => encodeBlob({ scale: { samples: [0.1 + 0.2, 0, 0] } }), /not exact/);
-  assert.throws(
-    () =>
-      encodeBlob({
-        faces: [
-          [0, 0, 0],
-          [0, 0, 2 ** 33],
-        ],
-      }),
-    /does not fit 4 bytes/,
-  );
+  assert.throws(() => encodeBlob({ faces: [[0, 0, 2 ** 53]] }), /not exact/);
+  assert.throws(() => encodeBlob({ faces: [[0, 0, 2 ** 52]] }), /a step of .* is not safe/);
   assert.throws(() => encodeBlob({ shimmer: { samples: [1] } }), /unknown width/);
+  assert.throws(() => encodeBlob({ size: { value: [1] } }), /a payload field the blob uses/);
 });
 
 test('every shipped payload is named by its content and nothing is orphaned', () => {
