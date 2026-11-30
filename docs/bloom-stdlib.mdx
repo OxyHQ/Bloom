@@ -1435,3 +1435,68 @@ A socket's events written into `@Model` stores, applied together once per frame.
 
 - `static func listen(_ socket: EventSocket, _ handlers: [String: (JSONValue) -> Unit]) -> Realtime`: Calls each handler with its event's payload; `cancel()` stops listening.
 - `func cancel()`: Stops listening.
+
+## Documents
+
+Bloom (I/O): picking documents, as UIKit's `UIDocumentPickerViewController` does.
+
+```swift
+let picked = try await DocumentPicker.pick([.pdf, .image])
+if let file = picked.first { upload(file.url, name: file.name) }
+
+```
+
+It is Bloom's own on every platform, with no Expo module: Android opens the system picker of
+the Storage Access Framework (`ACTION_OPEN_DOCUMENT`) through Bloom's `BloomDocuments`
+module, iOS presents `UIDocumentPickerViewController`, and the web (the DOM renderer and the
+React path alike) a hidden `<input type="file">`. During a port to Bloom only, an app on React
+Native without Bloom's native layer hands its own picker to `DocumentPicker.install(picker)`
+from a TS module, and `pick` calls it there.
+
+### `struct UTType: Equatable`
+
+A kind of document, as Uniform Type Identifiers name them: what a picker offers.
+
+- `let preferredMIMEType: String`: The MIME type, or a family of them (`image/*`), every platform's picker takes.
+
+### `extension UTType`
+
+- `static let item: UTType`: Any document.
+- `static let data: UTType`: Any document's bytes (as `item`: a picker offers every file).
+- `static let image: UTType`
+- `static let movie: UTType`
+- `static let video: UTType`
+- `static let audio: UTType`
+- `static let text: UTType`
+- `static let plainText: UTType`
+- `static let pdf: UTType`
+- `static let json: UTType`
+- `static let commaSeparatedText: UTType`
+- `static let zip: UTType`
+- `init?(mimeType: String)`: The type of a MIME type (`"application/epub+zip"`); `none` when it is not one.
+
+### `struct PickedDocument: Equatable`
+
+A document the person picked.
+
+- `let url: URL`: Where it is read from: a `content:` URL on Android, a `file:` URL of the app's copy on iOS, a `blob:` URL on the web. An upload sends it as a file part.
+- `let name: String`: Its file name, as the person saw it.
+- `let size: Int?`: Its size in bytes, when the provider says.
+- `let mimeType: String?`: Its MIME type, when known.
+
+### `extension PickedDocument`
+
+- `func release()`: Lets go of what the platform holds for the document once the app is done with it (it was uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the page's memory until then. Call it only after every read of `url` (an upload, a preview) has ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears them.
+
+### `enum DocumentPicker`
+
+The system's document picker.
+
+- `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
+- `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+## DocumentPickerNative
+
+Bloom (I/O): the native side of `DocumentPicker` (Documents.bloom), its own file so that no
+module imports it: the native sidecar (`document-picker.ts`) calls the generated bridge itself,
+and a web build (whose sidecar is `document-picker.web.ts`) carries no TurboModule.

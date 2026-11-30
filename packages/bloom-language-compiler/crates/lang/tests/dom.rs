@@ -717,3 +717,35 @@ fn observable_models_are_observed_for_the_fields_a_view_reads() {
     );
     assert!(js.contains("model$observed().$set(\"filter\", \"\");"), "{js}");
 }
+
+/// A platform API the web runs without its native module (`DocumentPicker.pick`): compiled for the
+/// DOM, the standard library's module reaches no TurboModule bridge (the DOM bundle has no React
+/// Native, and rejects one), while a React Native build keeps it; an app view calling the picker
+/// compiles for the DOM.
+#[test]
+fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
+    let root = package(
+        "document-picker",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Attach.bloom",
+                "public func attach() async throws -> Int {\n  let picked = try await DocumentPicker.pick([.pdf])\n  for file in picked { file.release() }\n  return picked.count\n}\n",
+            ),
+        ],
+    );
+    bloom_lang::stdlib::ensure(&root);
+    let std = "./.bloom/std/Bloom/Documents.bloom";
+    let web = build(&root, std, &dom());
+    assert!(web.diagnostics.is_empty(), "{:?}", web.diagnostics);
+    assert!(!web.code.contains("NativeBloomDocumentsBridge"), "{}", web.code);
+    // The native sidecar (React Native's build) reaches it; the web's, which the DOM build takes,
+    // does not.
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("document-picker.ts")).unwrap();
+    assert!(native.contains("./NativeBloomDocumentsBridge"), "{native}");
+    let web_sidecar = std::fs::read_to_string(dir.join("document-picker.web.ts")).unwrap();
+    assert!(!web_sidecar.contains("NativeBloom"), "{web_sidecar}");
+    let app = build(&root, "Sources/Settings/Attach.bloom", &dom());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+}
