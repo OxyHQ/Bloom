@@ -8,28 +8,9 @@ import {
 } from 'react';
 import type { TextInput, TextInputSelectionChangeEvent } from 'react-native';
 import type { BloomSize, BloomTone } from '@oxy.so/bloom/appearance';
-import { Checkbox as BloomCheckbox } from '@oxy.so/bloom/checkbox';
 import { Field as BloomField } from '@oxy.so/bloom/field';
 import { Label as BloomLabel } from '@oxy.so/bloom/label';
-import { RadioGroup as BloomRadioGroup } from '@oxy.so/bloom/radio';
 import { Search as BloomSearch, type SearchToken } from '@oxy.so/bloom/search';
-import {
-  SegmentedControl,
-  SegmentedControlItem,
-  SegmentedControlItemText,
-} from '@oxy.so/bloom/segmented-control';
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectIcon,
-  SelectItem,
-  SelectItemIndicator,
-  SelectItemText,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from '@oxy.so/bloom/select';
 import { Switch } from '@oxy.so/bloom/switch';
 import {
   TextField as BloomTextField,
@@ -43,26 +24,17 @@ import { Textarea } from '@oxy.so/bloom/textarea';
 
 import type { Binding } from '../binding';
 import type { ENUMS } from '../generated/spec.generated';
-import { isSurfaceFill, type Palette, paletteColor, surfaced, withSurface } from '../paint';
-import type { ThemeColors } from '@oxy.so/bloom/theme';
 import {
   type ButtonView,
   type Child,
   type IconComponent,
-  isNode,
   Node,
   type ViewModifiers,
   type ViewNode,
 } from '../node';
 import type { ColorName, TextContentType } from '../tokens';
-import {
-  boxAs,
-  type ControlDraw,
-  type ControlRenderer,
-  defineControl,
-  lastOf,
-  slot,
-} from './draw';
+import { boxAs, type ControlDraw, type ControlRenderer, defineControl, lastOf, slot } from './draw';
+import type { OptionGroupProps, OptionProps } from './inputs-options';
 
 /** Inputs: text fields, toggles, pickers and search. */
 export type InputKind =
@@ -117,20 +89,6 @@ interface LabelProps {
 }
 interface ToggleProps {
   readonly isOn: Binding<boolean>;
-}
-interface CheckboxProps {
-  readonly isOn: Binding<boolean>;
-  readonly label: string | undefined;
-}
-interface ChoiceProps<V extends string = string> {
-  readonly selection: Binding<V> | Selection<V>;
-}
-interface OptionProps {
-  readonly value: string;
-  readonly label: string;
-}
-interface OptionGroupProps {
-  readonly label: string;
 }
 interface SearchProps {
   readonly text: Binding<string>;
@@ -382,12 +340,6 @@ export function Toggle(isOn: Binding<boolean>): ToggleView {
   return new Node('toggle', { isOn } satisfies ToggleProps, NO_CHILDREN);
 }
 
-/** Bloom `Checkbox`, with its label beside the box when given. */
-export function Checkbox(isOn: Binding<boolean>, label?: string): CheckboxView {
-  defineControl('checkbox', checkbox);
-  return new Node('checkbox', { isOn, label } satisfies CheckboxProps, NO_CHILDREN);
-}
-
 /** One choice of a picker: its value and what it says. */
 export function Option<V extends string>(value: V, label: string): OptionView<V> {
   return new Node('option', { value, label } satisfies OptionProps, NO_CHILDREN);
@@ -401,68 +353,22 @@ export function OptionGroup<V extends string>(
   return new Node('optionGroup', { label } satisfies OptionGroupProps, options as Child[]);
 }
 
-/** Bloom `RadioGroup`: the selection is one of its options' values. */
-export function RadioGroup<V extends string>(
-  selection: Binding<V> | Selection<V>,
-  ...options: OptionChild<V>[]
-): RadioGroupView {
-  defineControl('radioGroup', radioGroup);
-  return new Node('radioGroup', { selection } satisfies ChoiceProps<V>, options as Child[]);
-}
-
-/** Bloom `SegmentedControl`: the selection is one of its options' values. */
-export function Segmented<V extends string>(
-  selection: Binding<V>,
-  ...options: OptionChild<V>[]
-): SegmentedView {
-  defineControl('segmented', segmented);
-  return new Node('segmented', { selection } satisfies ChoiceProps<V>, options as Child[]);
-}
-
-/** Bloom `Select`: the selection is one of its options' values, or none yet. */
-export function Picker<V extends string>(
-  selection: Selection<V>,
-  ...options: OptionChild<V>[]
-): PickerView {
-  defineControl('picker', picker);
-  return new Node('picker', { selection } satisfies ChoiceProps<V>, options as Child[]);
-}
-
 /** Bloom `Search`: a search field over `text`. */
 export function Search(text: Binding<string>): SearchView {
   defineControl('search', search);
   return new Node('search', { text } satisfies SearchProps, NO_CHILDREN);
 }
 
+// Each family below draws one Bloom component family: a constructor and its renderer in a module
+// of their own, re-exported here, so a bundle that tree-shakes drops a family it never calls (its
+// module, and the Bloom family it draws, with it). A renderer here keeps its Bloom import alive
+// while the tree shaker runs, whatever the minifier drops after.
+export { Checkbox } from './inputs-checkbox';
+export { RadioGroup } from './inputs-radio';
+export { Segmented } from './inputs-segmented';
+export { Picker } from './inputs-picker';
+
 // ── Rendering ────────────────────────────────────────────────────
-
-interface OptionOf {
-  readonly node: Node;
-  readonly props: OptionProps;
-  /** The heading of the group it is in, if any. */
-  readonly group: string | undefined;
-}
-
-/** A picker's options, in order (groups and arrays flattened, absent ones left out). */
-function optionsOf(children: readonly Child[], group?: string): OptionOf[] {
-  const out: OptionOf[] = [];
-  for (const child of children) {
-    if (Array.isArray(child)) out.push(...optionsOf(child, group));
-    else if (isNode(child) && child.kind === 'optionGroup')
-      out.push(...optionsOf(child.children, (child.props as OptionGroupProps).label));
-    else if (isNode(child) && child.kind === 'option')
-      out.push({ node: child, props: child.props as OptionProps, group });
-  }
-  return out;
-}
-
-/** An option's own value modifier (an option takes no box). */
-function optionValue<K extends 'description' | 'disabled' | 'testID'>(
-  node: Node,
-  kind: K,
-): string | boolean | undefined {
-  return (lastOf(node, kind) as { value: string | boolean } | undefined)?.value;
-}
 
 /** The props an input's focus binding gives it: its ref, and handlers that write the binding. */
 interface FocusProps {
@@ -650,212 +556,6 @@ const toggle: ControlRenderer = (d) => {
     accessibilityLabel: d.label,
     testID: d.testID,
   });
-};
-
-const checkbox: ControlRenderer = (d) => {
-  const { isOn, label } = d.node.props as CheckboxProps;
-  return d.component(BloomCheckbox, {
-    key: d.key,
-    checked: isOn[0],
-    onCheckedChange: isOn[1],
-    label,
-    description: d.own('description')?.value,
-    size: d.own('size')?.value,
-    tone: d.own('tint')?.value,
-    disabled: d.own('disabled')?.value,
-    readOnly: d.own('readOnly') === undefined ? undefined : true,
-    indeterminate: d.own('indeterminate')?.value,
-    accessibilityLabel: d.label,
-    testID: d.testID,
-  });
-};
-
-/** A radio option as data, its swatch colours as roles the theme paints. */
-interface RadioOptionOf {
-  readonly value: string;
-  readonly label: string;
-  readonly description: string | undefined;
-  readonly disabled: boolean | undefined;
-  readonly testID: string | undefined;
-  readonly tint?: ColorName;
-  readonly foreground?: ColorName;
-}
-
-/** A group's options with their swatches' colours painted from a palette, as an app hands Bloom them. */
-function paintedOptions(options: readonly RadioOptionOf[], colors: ThemeColors) {
-  return options.map(({ tint, foreground, ...option }) => ({
-    ...option,
-    color: tint === undefined ? undefined : paletteColor(colors, tint),
-    foreground: foreground === undefined ? undefined : paletteColor(colors, foreground),
-  }));
-}
-
-/**
- * Bloom's `RadioGroup` whose swatches paint the surface fill, drawn under
- * `OnSurface`, which hands it the fill: its options painted in its tree's palette.
- */
-function SurfaceRadioGroup({
-  options,
-  palette,
-  surface,
-  ...props
-}: Record<string, unknown> & {
-  options: readonly RadioOptionOf[];
-  palette: Palette;
-  surface?: string;
-}): ReactElement {
-  return createElement(BloomRadioGroup, {
-    ...props,
-    options: paintedOptions(options, withSurface(palette.paint, surface)),
-  });
-}
-
-const radioGroup: ControlRenderer = (d) => {
-  const [value, setValue] = (d.node.props as ChoiceProps).selection;
-  const options = optionsOf(d.node.children).map(({ node, props }): RadioOptionOf => {
-    const tint = lastOf(node, 'tint')?.value as ColorName | undefined;
-    const foreground = lastOf(node, 'foreground')?.value as ColorName | undefined;
-    return {
-      value: props.value,
-      label: props.label,
-      description: optionValue(node, 'description') as string | undefined,
-      disabled: optionValue(node, 'disabled') as boolean | undefined,
-      testID: optionValue(node, 'testID') as string | undefined,
-      ...(tint === undefined ? null : { tint }),
-      ...(foreground === undefined ? null : { foreground }),
-    };
-  });
-  const painted = options.some(
-    (option) => option.tint !== undefined || option.foreground !== undefined,
-  );
-  // A swatch of the surface fill reads it where the group is drawn (`OnSurface`).
-  const onSurface = options.some(
-    (option) => isSurfaceFill(option.tint) || isSurfaceFill(option.foreground),
-  );
-  const props = {
-    key: d.key,
-    label: d.label,
-    value,
-    onValueChange: setValue,
-    options,
-    variant: d.own('style')?.value,
-    size: d.own('size')?.value,
-    tone: d.own('tint')?.value,
-    disabled: d.own('disabled')?.value,
-    testID: d.testID,
-  };
-  if (onSurface)
-    return d.component(...surfaced(SurfaceRadioGroup, { ...props, palette: d.palette }, true));
-  // Swatches of the theme's roles are painted from the tree's palette, as an app paints them.
-  return d.component(
-    BloomRadioGroup,
-    painted ? { ...props, options: paintedOptions(options, d.palette.paint) } : props,
-  );
-};
-
-const segmented: ControlRenderer = (d) => {
-  const [value, setValue] = (d.node.props as ChoiceProps).selection;
-  return d.component(
-    SegmentedControl,
-    {
-      key: d.key,
-      label: d.label,
-      type: d.own('tabs') === undefined ? 'radio' : 'tabs',
-      value,
-      onValueChange: setValue,
-      variant: d.own('style')?.value,
-      size: d.own('size')?.value,
-      disabled: d.own('disabled')?.value,
-      accessibilityHint: d.hint,
-      testID: d.testID,
-    },
-    ...optionsOf(d.node.children).map(({ node, props }) => (
-      <SegmentedControlItem
-        key={props.value}
-        value={props.value}
-        disabled={optionValue(node, 'disabled') as boolean | undefined}
-        testID={optionValue(node, 'testID') as string | undefined}
-      >
-        <SegmentedControlItemText>{props.label}</SegmentedControlItemText>
-      </SegmentedControlItem>
-    )),
-  );
-};
-
-/** A picker's option as Bloom's list item: its value, label, state, mark and group. */
-interface PickerItem extends OptionProps {
-  readonly disabled: boolean | undefined;
-  readonly leading: ReactElement | undefined;
-  readonly group: string | undefined;
-}
-
-/**
- * A picker's row in Bloom's list: its mark, the indicator, then the label. The
- * first row of a group carries the group's heading, as Bloom's grouped select
- * draws it (`SelectContent` keeps a flat list of items).
- */
-function pickerRow(item: PickerItem, index: number, items: readonly PickerItem[]): ReactElement {
-  const row = (
-    <SelectItem
-      value={item.value}
-      label={item.label}
-      disabled={item.disabled}
-      leading={item.leading}
-    >
-      <SelectItemIndicator />
-      <SelectItemText>{item.label}</SelectItemText>
-    </SelectItem>
-  );
-  if (item.group === undefined || items[index - 1]?.group === item.group) return row;
-  return (
-    <SelectGroup>
-      <SelectLabel>{item.group}</SelectLabel>
-      {row}
-    </SelectGroup>
-  );
-}
-
-/** The trigger's mark: the chosen option's, as `SelectValue` takes a mark that follows the value. */
-const chosenMark = (item: unknown) => (item as PickerItem | undefined)?.leading ?? null;
-
-const picker: ControlRenderer = (d) => {
-  const [value, setValue] = (d.node.props as ChoiceProps).selection;
-  // A picker's placeholder is a text (`PickerView.placeholder`); only a text field's takes `null`.
-  const placeholder = d.own('placeholder')?.value as string | undefined;
-  const presented = d.own('presented')?.value;
-  const items = optionsOf(d.node.children).map(({ node, props, group }): PickerItem => {
-    const leading = lastOf(node, 'leadingView')?.value;
-    return {
-      ...props,
-      disabled: optionValue(node, 'disabled') as boolean | undefined,
-      leading: leading === undefined ? undefined : (slot(d, leading) as ReactElement),
-      group,
-    };
-  });
-  const marked = items.some((item) => item.leading !== undefined);
-  return (
-    <Select
-      key={d.key}
-      value={value}
-      onValueChange={setValue}
-      // Bloom's select is controlled only when `open` is given at all.
-      {...(presented === undefined ? null : { open: presented[0], onOpenChange: presented[1] })}
-      size={d.own('size')?.value as BloomSize | undefined}
-      disabled={d.own('disabled')?.value}
-    >
-      {d.component(
-        SelectTrigger,
-        { label: d.label, testID: d.testID },
-        <SelectValue placeholder={placeholder} leading={marked ? chosenMark : undefined} />,
-        <SelectIcon />,
-      )}
-      <SelectContent
-        label={d.label}
-        items={items}
-        renderItem={(item, index) => pickerRow(item, index, items)}
-      />
-    </Select>
-  );
 };
 
 const search: ControlRenderer = (d) => {
