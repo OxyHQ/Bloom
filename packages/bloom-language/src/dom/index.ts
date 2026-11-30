@@ -47,9 +47,11 @@ export {
   VStack,
   ZStack,
 } from './nodes';
+export { Observable } from './observable';
 export {
   $derive,
   $effect,
+  $observed,
   $onChange,
   $r,
   $signal,

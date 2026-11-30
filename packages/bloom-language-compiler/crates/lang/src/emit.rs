@@ -1565,7 +1565,13 @@ impl<'a> Emitter<'a> {
             return out;
         }
         let extends = if observable {
-            self.import_name(LANGUAGE, "Observable");
+            // One class either way: the DOM runtime's, which the React path re-exports, imported
+            // from `/dom` on the DOM, where a page without React resolves nothing else.
+            if self.options.renderer == crate::Renderer::Dom {
+                self.dom_import("Observable");
+            } else {
+                self.import_name(LANGUAGE, "Observable");
+            }
             " extends Observable"
         } else {
             ""
