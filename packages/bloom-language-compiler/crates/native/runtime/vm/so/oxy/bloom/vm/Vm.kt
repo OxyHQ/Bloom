@@ -164,6 +164,27 @@ class VmFunction(@JvmField val module: VmModule, @JvmField val ir: IrFunction, @
   /** Each IR instruction's pc in `code`, plus one past the end. */
   @JvmField var pcs = IntArray(0)
 
+  /**
+   * The view frame's props this function reads, itself or through the closures it makes (`PROP`):
+   * the view driver keys a content closure's memo on these only, as an AOT lambda captures only
+   * what it reads.
+   */
+  val propsRead: IntArray by lazy {
+    val seen = HashSet<VmFunction>()
+    val out = java.util.TreeSet<Int>()
+    fun walk(f: VmFunction) {
+      if (!seen.add(f)) return
+      for (k in f.ir.ops.indices) {
+        when (f.ir.ops[k]) {
+          Op.PROP -> out.add(f.ir.args[k][2])
+          Op.CLOSURE, Op.FUNC_LOCAL -> walk(f.module.functions[f.ir.args[k][1]])
+        }
+      }
+    }
+    walk(this)
+    out.toIntArray()
+  }
+
   /** Each IR instruction's operands as quickening planned them (a driver performs a `YIELD` with these). */
   @JvmField var args: Array<IntArray> = ir.args
 

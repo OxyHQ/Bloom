@@ -51,7 +51,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --patchable --out "$OUT/$dir/src" 2>&1 | grep 'patchable' || true
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" "$STD/ConcurrencyExterns.kt" ${extra[@]+"${extra[@]}"} \
-    "$VM"/*.kt "$HERE/tests/jvm/vm/VmConformance.kt" \
+    $(ls "$VM"/*.kt | grep -v ViewDriver) "$HERE/tests/jvm/vm/VmConformance.kt" \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -E 'error:' -A3 || true
   bindings=$(cd "$OUT/$dir/src" && find . -name BloomVmBindings.kt | sed 's#^\./##; s#\.kt$##; s#/#.#g')
   run() { java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "$@"; }

@@ -3040,10 +3040,31 @@ impl<'a> Emitter<'a> {
             props.push(format!("{c}: @Composable (Modifier) -> Unit"));
         }
         let outer_content = std::mem::replace(&mut self.modifier_content, content);
+        // A patchable build (Bloom Updates): the view's `@State`s are cells the VM's frame holds,
+        // remembered above the guard, so a screen keeps its state across a patch.
+        let patchable = self.patchable
+            && self.module != "std"
+            && v.generics.is_empty()
+            && v.kind != ViewKind::Modifier
+            && !self.inlinable(v);
+        let mut cells: Vec<String> = Vec::new();
+        let mut guard_at = 0;
         self.locals.push(scope);
         let mut body = String::new();
         for m in &v.members {
             match m {
+                Member::State(s) if s.attr == StateAttr::State && patchable => {
+                    let value = self.expr(&s.value);
+                    let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                    let name = kw(&s.name.name);
+                    let cell = format!("{}__cell", s.name.name);
+                    let _ = writeln!(
+                        body,
+                        "  val {cell} = remember {{ mutableStateOf{ty}({value}) }}\n  var {name} by {cell}"
+                    );
+                    cells.push(cell);
+                    guard_at = body.len();
+                }
                 Member::State(s) if s.attr == StateAttr::State => {
                     let value = self.expr(&s.value);
                     let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
@@ -3107,6 +3128,22 @@ impl<'a> Emitter<'a> {
                 // (stable values by `==`, lambdas by what they capture).
                 Member::Equal(_) => {}
             }
+        }
+        if patchable {
+            let props: Vec<String> = v.params.iter().flatten().map(|p| kw(&p.name.name)).collect();
+            let symbol = format!("{}.{}$body", self.module, v.name.name);
+            self.vm_fns.push(crate::vm::FnRecord {
+                symbol: symbol.clone(),
+                form: crate::vm::CallForm::Free(String::new()),
+                kinds: String::new(),
+                ret: 'u',
+                suspends: false,
+                guard: true,
+                callable: false,
+                type_args: 0,
+                param_types: Vec::new(),
+            });
+            body.insert_str(guard_at, &crate::vm::view_guard(&symbol, &props, &cells));
         }
         let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
         self.modifier_content = outer_content;

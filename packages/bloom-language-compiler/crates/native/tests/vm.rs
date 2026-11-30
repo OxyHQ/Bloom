@@ -17,3 +17,20 @@ fn check(rel: &str, want: String) {
 fn the_opcode_table_is_the_irs() {
     check("runtime/vm/so/oxy/bloom/vm/Ops.generated.kt", bloom_native::vm::ops_kotlin());
 }
+
+#[test]
+fn a_patchable_project_carries_the_whole_vm() {
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("runtime/vm/so/oxy/bloom/vm");
+    let mut have: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".kt"))
+        .map(|n| format!("so/oxy/bloom/vm/{n}"))
+        .collect();
+    have.sort();
+    let mut listed: Vec<String> =
+        bloom_native::android::vm_runtime_files().iter().map(|s| s.to_string()).collect();
+    listed.sort();
+    assert_eq!(have, listed, "android.rs's VM_RUNTIME must list every file of runtime/vm");
+}

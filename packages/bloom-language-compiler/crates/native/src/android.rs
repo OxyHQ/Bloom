@@ -286,8 +286,33 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
         .chain(THEME_ENGINE)
         .copied()
         .chain(std_runtime(program))
+        .chain(vm_runtime(program))
         .map(|(path, text)| crate::Emitted { path: path.into(), text: (*text).to_string() })
         .collect()
+}
+
+/// The Bloom VM (ADR 0004 D4): in a patchable store build only (`--patchable`).
+const VM_RUNTIME: &[(&str, &str)] = &[
+    ("so/oxy/bloom/vm/Async.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Async.kt")),
+    ("so/oxy/bloom/vm/BloomPatch.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/BloomPatch.kt")),
+    ("so/oxy/bloom/vm/Host.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Host.kt")),
+    ("so/oxy/bloom/vm/Interp.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Interp.kt")),
+    ("so/oxy/bloom/vm/Module.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Module.kt")),
+    ("so/oxy/bloom/vm/Ops.generated.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Ops.generated.kt")),
+    ("so/oxy/bloom/vm/Values.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Values.kt")),
+    ("so/oxy/bloom/vm/Verify.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Verify.kt")),
+    ("so/oxy/bloom/vm/ViewDriver.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/ViewDriver.kt")),
+    ("so/oxy/bloom/vm/Vm.kt", include_str!("../runtime/vm/so/oxy/bloom/vm/Vm.kt")),
+];
+
+/// The VM's runtime files a patchable project carries (tests/vm.rs keeps it the whole of runtime/vm).
+pub fn vm_runtime_files() -> Vec<&'static str> {
+    VM_RUNTIME.iter().map(|(path, _)| *path).collect()
+}
+
+/// The VM's sources when `program` is a patchable build.
+fn vm_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    VM_RUNTIME.iter().copied().filter(move |_| program.patchable)
 }
 
 /// The standard library modules' externs `program` compiles (`STD_RUNTIME`).
@@ -429,7 +454,13 @@ dependencies {{
             "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
-    for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))
+    for (path, text) in RUNTIME
+        .iter()
+        .chain(ENGINE)
+        .chain(THEME_ENGINE)
+        .copied()
+        .chain(std_runtime(program))
+        .chain(vm_runtime(program))
     {
         write(&dir.join("app/src/main/kotlin").join(path), text)?;
     }

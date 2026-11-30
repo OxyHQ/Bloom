@@ -220,6 +220,17 @@ pub(crate) fn guard(
     s
 }
 
+/// A view's guard, after its state cells: a bound patch draws the body on the VM with the view's
+/// props, its cells and its modifier (`ViewDriver.Body`), in place of the AOT body.
+pub(crate) fn view_guard(symbol: &str, props: &[String], cells: &[String]) -> String {
+    let slot = slot_placeholder(symbol);
+    format!(
+        "  if (so.oxy.bloom.vm.BloomPatch.on) {{\n    val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n    if (vmE != null) {{\n      so.oxy.bloom.vm.ViewDriver.Body(vmE, arrayOf<Any?>({}), arrayOf<androidx.compose.runtime.MutableState<*>>({}), modifier)\n      return\n    }}\n  }}\n",
+        props.join(", "),
+        cells.join(", ")
+    )
+}
+
 /// A register kind's letter for a Kotlin type as the backend writes it.
 pub(crate) fn kind_of_kotlin(ty: &str) -> char {
     match ty.trim() {
@@ -741,6 +752,9 @@ fn builtin(symbol: &str) -> Option<String> {
         "std.Array.joined(_:_:)" => call("rr", 'r', "cast<List<Any?>>(r[at]) + cast<List<Any?>>(r[at + 1])"),
         "std.Array.init(repeating:count:)" => call("ri", 'r', "arrayRepeating(r[at], p[at + 1])"),
         "std.KeyPath.init(path:get:)" => call("rr", 'r', "KeyPath<Any?, Any?>(cast(r[at]), cast(r[at + 1]))"),
+        "std.WritableKeyPath.init(path:get:set:)" => {
+            call("rrr", 'r', "WritableKeyPath<Any?, Any?>(cast(r[at]), cast(r[at + 1]), cast(r[at + 2]))")
+        }
         _ => None,
     }
 }

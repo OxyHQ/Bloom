@@ -25,13 +25,9 @@ ICU4J=${ICU4J:-$(find "$HOME/.gradle/caches/modules-2/files-2.1/com.ibm.icu" "$G
 [ -n "$ICU4J" ] || { echo "vm-bench: no ICU4J jar (set ICU4J)" >&2; exit 1; }
 WORK=${VM_WORK:-$HOME/.cache/bloom-vm-android/bench}
 rm -rf "$WORK" && mkdir -p "$WORK"
-cp -r "$C/crates/ir/tests/fixtures/VMBench" "$WORK/pkg"
-cp -r "$HERE/tests/jvm/vm/micro" "$WORK/micro"
-for pkg in pkg micro; do
-  (cd "$WORK/$pkg" && "$BLOOM" ir --platform android --out "$WORK/ir" 2>&1 | tail -1)
-done
+"$HERE/scripts/vm-bench-package.sh" "$WORK/pkg"
+(cd "$WORK/pkg" && "$BLOOM" ir --platform android --out "$WORK/ir" 2>&1 | tail -1)
 "$BLOOM_NATIVE" emit --target kotlin-compose "$WORK/pkg" --std JSON,Core,Time,URL --patchable --out "$WORK/kt" 2>&1 | grep -v '^bloom-native: emitted'
-"$BLOOM_NATIVE" emit --target kotlin-compose "$WORK/micro" --patchable --out "$WORK/kt-micro" 2>&1 | grep -v '^bloom-native: emitted'
 node "$HERE/tests/jvm/vm/page.mjs" "$WORK/page200.json"
 STD=$HERE/runtime/android/so/oxy/bloom/std
 mkdir -p "$WORK/shim"
@@ -39,7 +35,7 @@ for f in TimeExterns LocalizationExterns; do
   sed 's/android\.icu\./com.ibm.icu./g; s/android\.os\.Build\.VERSION\.SDK_INT/34/g' "$STD/$f.kt" > "$WORK/shim/$f.kt"
 done
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -jvm-target 17 -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$WORK/classes" \
-  $(find "$WORK/kt" "$WORK/kt-micro" -name "*.kt") "$STD"/{Std,Builtins,Externs,InPlace,KeyPaths,Tuples,ConcurrencyExterns}.kt "$WORK"/shim/*.kt \
-  "$HERE"/runtime/vm/so/oxy/bloom/vm/*.kt "$HERE/tests/jvm/vm/VMBench.kt" \
+  $(find "$WORK/kt" -name "*.kt") "$STD"/{Std,Builtins,Externs,InPlace,KeyPaths,Tuples,ConcurrencyExterns}.kt "$WORK"/shim/*.kt \
+  $(ls "$HERE"/runtime/vm/so/oxy/bloom/vm/*.kt | grep -v ViewDriver) "$HERE/tests/jvm/vm/VMBench.kt" \
   "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$HERE/tests/jvm/vm/StateStubs.kt" 2>&1 | grep -E '^(error|.*: error)' -A3 || true
 java -cp "$WORK/classes:$STDLIB:$COROUTINES:$ICU4J" VMBenchKt "$WORK/ir" "$WORK/page200.json" "${1:-3}"

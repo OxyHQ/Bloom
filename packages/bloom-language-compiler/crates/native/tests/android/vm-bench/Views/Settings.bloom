@@ -1,0 +1,58 @@
+// The view the bench recomposes through the Bloom VM (ADR 0004 D4): Settings → Notifications as
+// examples/NativeBench draws it, a label and seven rows, each reading a `@State`
+// (the rows' switches are drawn as their state's label: the backend's `Toggle(_:isOn:)` does not
+// compile against the runtime yet). The bench changes
+// `tick` once a frame, so the whole body recomposes every frame.
+
+public struct NotificationSettings: View {
+  let tick: Int
+  @State private var push = true
+  @State private var likes = true
+  @State private var boosts = true
+  @State private var follows = false
+  @State private var mentions = true
+  @State private var replies = false
+  @State private var quotes = true
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      Text("Notifications \(tick)")
+      HStack {
+        Text("Push notifications")
+        Spacer()
+        Text(push ? "On" : "Off")
+      }
+      HStack {
+        Text("Likes")
+        Spacer()
+        Text(likes ? "On" : "Off")
+      }
+      HStack {
+        Text("Boosts")
+        Spacer()
+        Text(boosts ? "On" : "Off")
+      }
+      HStack {
+        Text("New followers")
+        Spacer()
+        Text(follows ? "On" : "Off")
+      }
+      HStack {
+        Text("Mentions")
+        Spacer()
+        Text(mentions ? "On" : "Off")
+      }
+      HStack {
+        Text("Replies")
+        Spacer()
+        Text(replies ? "On" : "Off")
+      }
+      HStack {
+        Text("Quotes")
+        Spacer()
+        Text(quotes ? "On" : "Off")
+      }
+    }
+    .padding(.md)
+  }
+}

@@ -14,7 +14,7 @@ ESBUILD_DIR=${ESBUILD_DIR:-$(for d in "$C/../../node_modules/esbuild" "$(git -C 
 WORK=${VM_WORK:-$HOME/.cache/bloom-vm-android/bench}
 TS=$WORK/ts
 rm -rf "$TS" && mkdir -p "$TS"
-for pkg in pkg micro; do "$BLOOMC" build "$WORK/$pkg" --out "$TS" 2>&1 | tail -1; done
+"$BLOOMC" build "$WORK/pkg" --out "$TS" 2>&1 | tail -1
 "$BLOOMC" build "$WORK/pkg/.bloom/std/Bloom" --out "$TS/.bloom/std/Bloom" 2>&1 | tail -1
 (cd "$WORK/pkg/.bloom/std/Bloom" && find . -name '*.ts' ! -name '*.d.bloom.ts' -exec cp --parents {} "$TS/.bloom/std/Bloom/" \;)
 # The standard library's UI half imports React and Expo; the bench's logic never runs it.
