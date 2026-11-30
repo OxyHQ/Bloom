@@ -1818,6 +1818,12 @@ impl<'s> Tr<'s> {
             hooks: Vec<&'static str>,
             all: usize,
             bound: Vec<(u32, Option<String>, bool)>,
+            /// Inside a hook function (`function useX`, `const useX = …`): its calls stay TanStack's
+            /// (Bloom's `@Query` is a view's), so only the binding's options are vetted there.
+            in_hook: usize,
+        }
+        fn is_hook_name(name: &str) -> bool {
+            name.strip_prefix("use").and_then(|r| r.chars().next()).is_some_and(|c| c.is_ascii_uppercase())
         }
         fn hook<'h>(hooks: &[&'h str], call: &oxc_ast::ast::CallExpression) -> Option<&'h str> {
             let Expression::Identifier(id) = &call.callee else { return None };
@@ -1832,13 +1838,13 @@ impl<'s> Tr<'s> {
                 _ => false,
             }
         }
-        fn options_ok(call: &oxc_ast::ast::CallExpression, infinite: bool) -> bool {
+        fn options_ok(call: &oxc_ast::ast::CallExpression, infinite: bool, in_hook: bool) -> bool {
             let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return false };
             let allowed = if infinite { INFINITE_OPTIONS } else { OPTIONS };
             // Bloom's `@Query`/`@PagedQuery` (`crate::expr::swift_forms`) also take `retry`,
             // `gcTime`, a queryFn's body and its `signal`, any first page, and a `getNextPageParam`
             // of the last page and the pages.
-            let keyed = crate::expr::swift_forms() && (!infinite || crate::view::paged_queries());
+            let keyed = crate::expr::swift_forms() && !in_hook && (!infinite || crate::view::paged_queries());
             let mut has_fn = false;
             let mut has_cursor = !infinite;
             for p in &o.properties {
@@ -1923,19 +1929,43 @@ impl<'s> Tr<'s> {
                 }
                 oxc_ast_visit::walk::walk_call_expression(self, call);
             }
+            fn visit_function(
+                &mut self,
+                f: &oxc_ast::ast::Function<'a>,
+                flags: oxc_syntax::scope::ScopeFlags,
+            ) {
+                let hook_fn = f.id.as_ref().is_some_and(|id| is_hook_name(&id.name));
+                self.in_hook += hook_fn as usize;
+                oxc_ast_visit::walk::walk_function(self, f, flags);
+                self.in_hook -= hook_fn as usize;
+            }
             fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
+                // `const useX = (…) => …`: a hook function.
+                if let BindingPattern::BindingIdentifier(id) = &d.id
+                    && is_hook_name(&id.name)
+                    && matches!(
+                        &d.init,
+                        Some(Expression::ArrowFunctionExpression(_) | Expression::FunctionExpression(_))
+                    )
+                {
+                    self.in_hook += 1;
+                    oxc_ast_visit::walk::walk_variable_declarator(self, d);
+                    self.in_hook -= 1;
+                    return;
+                }
                 if let Some(Expression::CallExpression(call)) = &d.init
                     && let Some(name) = hook(&self.hooks, call)
                 {
                     let infinite = name == "useInfiniteQuery";
                     // `error` is read from Bloom's `@PagedQuery` only (TanStack's binding has none).
-                    let paged = crate::expr::swift_forms() && crate::view::paged_queries();
+                    let paged =
+                        crate::expr::swift_forms() && crate::view::paged_queries() && self.in_hook == 0;
                     let result: &[&str] = match (infinite, paged) {
                         (true, true) => INFINITE_RESULT,
                         (true, false) => &INFINITE_RESULT[..INFINITE_RESULT.len() - 1],
                         (false, _) => RESULT,
                     };
-                    let ok = options_ok(call, infinite);
+                    let ok = options_ok(call, infinite, self.in_hook > 0);
                     let reads = match &d.id {
                         BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
                         BindingPattern::ObjectPattern(p) => {
