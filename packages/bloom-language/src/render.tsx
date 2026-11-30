@@ -348,6 +348,7 @@ const DRAWN_BY_HOSTS: ReadonlySet<string> = new Set([
   'icon',
   'embed',
   'view',
+  'linearGradient',
 ]);
 
 /** One pass over a node's modifiers: what it draws with, sorted by what it affects. */
@@ -1153,6 +1154,8 @@ interface Context {
   inText?: boolean;
   /** A child of an `HStack`: a `Divider` here runs top to bottom. */
   inRow?: boolean;
+  /** A `ZStack`'s own children: a `LinearGradient` among them covers the stack. */
+  layered?: ReadonlySet<Child>;
   /** The `.animation()` in scope, from this view or above it, across `view()` bodies. */
   animation: AnimationScope | undefined;
   /** The scope `EnvContext` carries at this point of the React tree (`Env.animation`). */
@@ -1231,7 +1234,12 @@ function drawOutermost(
     palette,
     animated,
     out,
-    { ...props, ...outer.props, style: outer.style },
+    // A host's own style (a gradient's image) stays, under the motion's.
+    {
+      ...props,
+      ...outer.props,
+      style: props.style === undefined ? outer.style : [...(props.style as unknown[]), outer.style],
+    },
     ...children,
   );
 }
@@ -2293,8 +2301,18 @@ function gradientInk(palette: Palette, token: InkToken): string {
   if (fixed !== undefined) return fixed;
   const ref = ink(token);
   if (typeof ref === 'string') return ref;
-  if (IS_WEB && COLORS[ref.role].web !== null) return webInk(ref);
-  return themeColor(palette.paint, ref);
+  // The surface's own fill is its leaf's to paint (`OnSurface`), and a gradient has none: the
+  // checker refuses it, and TS gets the page's background rather than no colour.
+  const named =
+    ref.role === 'surfaceFill'
+      ? role(
+          ref.opacity === undefined
+            ? 'background'
+            : (`background/${ref.token.split('/')[1]}` as ColorToken),
+        )
+      : ref;
+  if (IS_WEB && COLORS[named.role].web !== null) return webInk(named);
+  return themeColor(palette.paint, named);
 }
 
 /** A role's CSS variable on the web, as a glyph's fill; the surface fill has none (its leaf paints it). */
@@ -2565,7 +2583,7 @@ function renderHost(
       const children: ReactNode[] = [
         draw(DepthStack, {
           alignment: ownValue(p, 'alignment')?.value ?? 'center',
-          children: renderChildren(node.children, ctx),
+          children: renderChildren(node.children, { ...ctx, layered: new Set(node.children) }),
         }),
       ];
       const wash = ownValue(p, 'hoverHighlight');
@@ -3162,14 +3180,22 @@ function renderHost(
       );
       // The space it is given, as SwiftUI's gradient takes it: grown along its stack and
       // stretched across it, but for a side its own frame sets.
+      // In a `ZStack` it covers the stack, which its other children size, as `Fill` does.
+      const layered = ctx.layered?.has(node) === true;
       const out = cachedStyle(
         'host',
-        `LG|${layerKey}|${flex}`,
+        `LG|${layerKey}|${flex}|${layered ? 'Z' : ''}`,
         () => {
           const own = boxStyle(layer, flex, p);
           const greedy: Resolved = {};
-          if (own.height === undefined && own.flex === undefined) greedy.flexGrow = 1;
-          if (own.width === undefined) greedy.alignSelf = 'stretch';
+          if (layered) {
+            greedy.position = 'absolute';
+            if (own.height === undefined) Object.assign(greedy, { top: 0, bottom: 0 });
+            if (own.width === undefined) Object.assign(greedy, { left: 0, right: 0 });
+          } else {
+            if (own.height === undefined && own.flex === undefined) greedy.flexGrow = 1;
+            if (own.width === undefined) greedy.alignSelf = 'stretch';
+          }
           return Object.assign(greedy, own);
         },
         () => boxVariants(layer, flex, p),
