@@ -4350,7 +4350,10 @@ impl Checker<'_> {
                 Diagnostic::error(
                     "B0207",
                     list.value.span,
-                    format!("`LinearGradient`'s {} are written in the list", if stops { "stops" } else { "colors" }),
+                    format!(
+                        "`LinearGradient`'s {} are written in the list",
+                        if stops { "stops" } else { "colors" }
+                    ),
                 )
                 .label("a list literal goes here")
                 .help(if stops {
@@ -4389,10 +4392,14 @@ impl Checker<'_> {
             });
             let Some(stop) = stop.filter(|_| labelled) else {
                 self.report(
-                    Diagnostic::error("B0207", item.span, "a gradient's stop is `Gradient.Stop(color:location:)`")
-                        .label("not a stop")
-                        .help("write `Gradient.Stop(color: .black.opacity(0.6), location: 0.4)`")
-                        .docs(ui::node_docs(kind)),
+                    Diagnostic::error(
+                        "B0207",
+                        item.span,
+                        "a gradient's stop is `Gradient.Stop(color:location:)`",
+                    )
+                    .label("not a stop")
+                    .help("write `Gradient.Stop(color: .black.opacity(0.6), location: 0.4)`")
+                    .docs(ui::node_docs(kind)),
                 );
                 self.boundary(item, None);
                 continue;
@@ -4415,13 +4422,21 @@ impl Checker<'_> {
             self.out.types.insert(value.id, Ty::Strings(set.clone()));
             // The surface's own fill is painted by the surface's leaf: a gradient has none.
             if set.name == "color"
-                && self.out.swift_tokens.get(&value.id).is_some_and(|t| t.split('/').next() == Some("surfaceFill"))
+                && self
+                    .out
+                    .swift_tokens
+                    .get(&value.id)
+                    .is_some_and(|t| t.split('/').next() == Some("surfaceFill"))
             {
                 self.report(
-                    Diagnostic::error("B0502", value.span, "a gradient's colour is not the surface's own fill")
-                        .label("`.surfaceFill` is the fill of the surface it is drawn on")
-                        .help("name the colour: `.background`, `.card`, or a colour token at an opacity")
-                        .docs(ui::token_docs(set)),
+                    Diagnostic::error(
+                        "B0502",
+                        value.span,
+                        "a gradient's colour is not the surface's own fill",
+                    )
+                    .label("`.surfaceFill` is the fill of the surface it is drawn on")
+                    .help("name the colour: `.background`, `.card`, or a colour token at an opacity")
+                    .docs(ui::token_docs(set)),
                 );
             }
             return;
@@ -4429,8 +4444,11 @@ impl Checker<'_> {
         self.report(
             Diagnostic::error("B0502", value.span, format!("`LinearGradient`'s `{label}:` takes {what}"))
                 .label(format!("not one of the {} tokens", set.name))
-                .help(format!("write one of the {} tokens by its Swift name (`.{}`)", set.name,
-                    ui::swift_names(&set.name).next().unwrap_or("top")))
+                .help(format!(
+                    "write one of the {} tokens by its Swift name (`.{}`)",
+                    set.name,
+                    ui::swift_names(&set.name).next().unwrap_or("top")
+                ))
                 .docs(ui::token_docs(set)),
         );
         self.boundary(value, None);
