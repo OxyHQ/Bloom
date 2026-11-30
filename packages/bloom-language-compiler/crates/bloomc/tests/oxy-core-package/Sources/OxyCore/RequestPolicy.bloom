@@ -14,22 +14,6 @@ public let SAFE_METHODS: Set<String> = ["GET"]
 /// The methods a credential generation may pin: writes only.
 public let GENERATION_METHODS: Set<String> = ["POST", "PUT", "PATCH", "DELETE"]
 
-/// Secret proofs that must remain within the configured API origin.
-public let REQUESTER_PROOF_HEADERS: Set<String> = [
-  "x-oxy-requester-token",
-  "x-oxy-task-id",
-  "x-oxy-capability-ticket",
-  "x-oxy-mcp-media-token",
-  "x-oxy-requester-context",
-  "x-oxy-presented-requester-context",
-  "x-oxy-presented-service-token",
-]
-
-/// Whether `name` is a requester proof header.
-public func isRequesterProofHeader(_ name: String) -> Bool {
-  REQUESTER_PROOF_HEADERS.contains(name.lowercased())
-}
-
 /// What a request asked for, as `RequestOptions` carries it (none: the default).
 public struct RequestAsk: Equatable {
   public let method: String
@@ -41,14 +25,18 @@ public struct RequestAsk: Equatable {
   public let retry: Bool?
   /// Whether the request pins a credential generation (`expectedCredentialGeneration`).
   public let pinsGeneration: Bool
+  /// Whether it carries a per-call proof header, which the host names: on TypeScript the retiring
+  /// proofs of ADR 0066, kept to the API's own origin until their last caller moves to
+  /// `actingFor`. No native client sends one.
+  public let carriesProof: Bool
 }
 
 /// How a request is sent.
 public struct RequestPlan: Equatable {
   /// It carries the session's bearer: the access-token provider is read first.
   public let sessionAuth: Bool
-  /// It carries a requester proof, which must target the API's own origin.
-  public let carriesRequesterProof: Bool
+  /// It carries a per-call proof header, which must target the API's own origin.
+  public let carriesProof: Bool
   /// Read from and written to the response cache.
   public let cache: Bool
   /// Shared with an identical request in flight.
@@ -79,10 +67,9 @@ public func plan(_ ask: RequestAsk, cacheDisabled: Bool, retryEnabled: Bool) -> 
       return .refuse(.generationNeedsImplicitWrite)
     }
   }
-  let carriesRequesterProof = ask.headerNames.contains(where: { isRequesterProofHeader($0) })
   // Per-call authority is not in the instance's session cache key: a response authenticated by
   // explicit headers is never shared or kept.
-  let perCallAuthority = carriesRequesterProof
+  let perCallAuthority = ask.carriesProof
     || ask.headerNames.contains(where: { name in
       let lower = name.lowercased()
       return lower == "authorization" || lower == "x-oxy-user-id"
@@ -96,7 +83,7 @@ public func plan(_ ask: RequestAsk, cacheDisabled: Bool, retryEnabled: Bool) -> 
   let retry = pinned ? false : (ask.retry ?? retryByDefault)
   return .send(RequestPlan(
     sessionAuth: !ask.skipAuth && !explicitAuthorization,
-    carriesRequesterProof: carriesRequesterProof,
+    carriesProof: ask.carriesProof,
     cache: cacheAsked && !cacheDisabled,
     deduplicate: deduplicateAsked,
     retry: retry,

@@ -27,7 +27,7 @@ plan GET, cache off: auth true proof false cache false dedupe true retry true
 plan POST: auth true proof false cache false dedupe false retry false
 plan PUT, retry off: auth true proof false cache false dedupe false retry false
 plan GET with Authorization: auth false proof false cache false dedupe false retry true
-plan GET with a requester proof: auth true proof true cache false dedupe false retry true
+plan GET with a proof header: auth true proof true cache false dedupe false retry true
 plan pinned POST: auth true proof false cache false dedupe false retry false
 plan pinned GET: refused
 plan skipAuth GET, cache asked off: auth false proof false cache false dedupe true retry true

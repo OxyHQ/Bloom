@@ -215,12 +215,12 @@ func describePlan(_ d: RequestDecision) -> String {
   case .refuse(_):
     return "refused"
   case .send(let p):
-    return "auth \(p.sessionAuth) proof \(p.carriesRequesterProof) cache \(p.cache) dedupe \(p.deduplicate) retry \(p.retry)"
+    return "auth \(p.sessionAuth) proof \(p.carriesProof) cache \(p.cache) dedupe \(p.deduplicate) retry \(p.retry)"
   }
 }
 
-func ask(_ method: String, _ headers: [String], skipAuth: Bool = false, cache: Bool? = none, pins: Bool = false) -> RequestAsk {
-  RequestAsk(method: method, headerNames: headers, skipAuth: skipAuth, cache: cache, deduplicate: none, retry: none, pinsGeneration: pins)
+func ask(_ method: String, _ headers: [String], skipAuth: Bool = false, cache: Bool? = none, pins: Bool = false, proof: Bool = false) -> RequestAsk {
+  RequestAsk(method: method, headerNames: headers, skipAuth: skipAuth, cache: cache, deduplicate: none, retry: none, pinsGeneration: pins, carriesProof: proof)
 }
 
 func requestLines() -> [String] {
@@ -230,7 +230,7 @@ func requestLines() -> [String] {
     "plan POST: \(describePlan(plan(ask("POST", ["Content-Type"]), cacheDisabled: false, retryEnabled: true)))",
     "plan PUT, retry off: \(describePlan(plan(ask("PUT", []), cacheDisabled: false, retryEnabled: false)))",
     "plan GET with Authorization: \(describePlan(plan(ask("GET", ["authorization"]), cacheDisabled: false, retryEnabled: true)))",
-    "plan GET with a requester proof: \(describePlan(plan(ask("GET", ["X-Oxy-Task-Id"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan GET with a proof header: \(describePlan(plan(ask("GET", ["X-Proof"], proof: true), cacheDisabled: false, retryEnabled: true)))",
     "plan pinned POST: \(describePlan(plan(ask("POST", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
     "plan pinned GET: \(describePlan(plan(ask("GET", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
     "plan skipAuth GET, cache asked off: \(describePlan(plan(ask("GET", [], skipAuth: true, cache: false), cacheDisabled: false, retryEnabled: true)))",
