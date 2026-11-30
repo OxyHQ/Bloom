@@ -2,13 +2,20 @@ package so.oxy.bloom.ui
 
 import android.content.Context
 import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
+import android.view.Surface
 import android.view.TextureView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,21 +59,26 @@ class VideoPlayer(val url: String) {
   var duration by mutableStateOf(0.0)
     internal set
 
-  /** The decoder it plays on now, lent by [VideoPool] to its [Video]. */
-  internal var decoder: ExoPlayer? = null
+  /** The decoder it is bound to now, lent by [VideoPool] to its [Video] (main thread). */
+  internal var decoder: VideoDecoder? = null
+
+  /** Where a decoder that takes it up starts, in ms: written where it was let go or sought. */
+  @Volatile internal var resumeMs = 0L
 
   fun play() {
     isPlaying = true
   }
 
   fun pause() {
-    decoder?.let { currentTime = it.currentPosition / 1000.0 }
+    decoder?.readPosition(this)
     isPlaying = false
   }
 
   fun seek(to: Double) {
     currentTime = maxOf(0.0, to)
-    decoder?.seekTo((currentTime * 1000).toLong())
+    val ms = (currentTime * 1000).toLong()
+    resumeMs = ms
+    decoder?.run { it.seekTo(ms) }
   }
 }
 
@@ -77,17 +89,83 @@ enum class VideoGravity { fill, fit }
 enum class VideoControls { hidden, automatic }
 
 /**
- * The decoders every [Video] borrows while its player plays: one for the app by default (the
- * ruled contract; [max] raises it). A player that starts takes the decoder of the least
- * recently played one, which pauses, gives its source up and keeps its position, to resume
- * from there when it plays again.
+ * One of the pool's decoders: an ExoPlayer whose application thread is its own
+ * `HandlerThread`, never main. ExoPlayer blocks its application thread on a surface or source
+ * change until the playback thread lets go, so on main that was a long frame at every page
+ * change. Every call to the player is posted to its thread with [run]; its listeners run there
+ * too, and post what the UI needs back to main.
+ */
+internal class VideoDecoder(context: Context, id: Int) {
+  private val thread = HandlerThread("BloomVideo-$id").apply { start() }
+  private val handler = Handler(thread.looper)
+  private lateinit var exo: ExoPlayer
+
+  /** Set on main once [destroy] is called: nothing posted after it runs. */
+  var dead = false
+    private set
+
+  /** The position the last poll read, in ms (the decoder's thread writes it). */
+  @Volatile var positionMs = 0L
+
+  init {
+    // Built on its own thread, the looper it plays on.
+    handler.post {
+      exo = ExoPlayer.Builder(context).setLooper(thread.looper).setLoadControl(VideoPool.loadControl()).build()
+    }
+  }
+
+  /** Runs [block] on the decoder's thread, after everything posted before it. */
+  fun run(block: (ExoPlayer) -> Unit): Boolean = !dead && handler.post { block(exo) }
+
+  /** Reads the position on the decoder's thread and writes it to [player] on main. */
+  fun readPosition(player: VideoPlayer) {
+    run { exo ->
+      val pos = exo.currentPosition
+      val length = exo.duration
+      positionMs = pos
+      VideoPool.main.post {
+        if (player.decoder === this) {
+          player.currentTime = pos / 1000.0
+          if (length != C.TIME_UNSET) player.duration = length / 1000.0
+        }
+      }
+    }
+  }
+
+  fun destroy() {
+    run { it.release() }
+    dead = true
+    thread.quitSafely()
+  }
+}
+
+/**
+ * The decoders every [Video] borrows: one for the app by default (the ruled contract; [max]
+ * raises it), and [PAGER_MAX] while a paging list is on screen, for its front page and the two
+ * beside it ([LocalVideoWarm]), as React Native's reel keeps a window of players of radius one.
+ *
+ * A view holds a decoder while its player plays or while it is warm; holding is not playing, so
+ * a warm page that comes to the front only starts, with no new source and no new surface. A
+ * warm view takes only a free decoder (or waits for one); a view that plays takes, if none is
+ * free, the decoder of the least recently played warm view, else of the least recently played
+ * one, which pauses, gives its source up and keeps its position, to resume from there.
+ *
+ * Its bookkeeping is main-thread; every player call is posted to the decoder's own thread.
  */
 internal object VideoPool {
   var max = 1
-  private val free = ArrayDeque<ExoPlayer>()
+  const val PAGER_MAX = 3
+  private var pagers = 0
+  private var made = 0
+  private val free = ArrayDeque<VideoDecoder>()
 
   /** Lent decoders by their views, least recently played first. */
-  private val lent = LinkedHashMap<Any, Pair<ExoPlayer, VideoPlayer>>()
+  private val lent = LinkedHashMap<VideoSlot, VideoDecoder>()
+
+  /** Views that would hold a decoder and have none yet, first come first. */
+  private val waiting = LinkedHashSet<VideoSlot>()
+
+  val main = Handler(Looper.getMainLooper())
 
   /**
    * Ten seconds ahead, playing from one: React Native's players in the same app buffer so
@@ -97,48 +175,139 @@ internal object VideoPool {
   const val BUFFER_AHEAD_MS = 10_000
   const val BUFFER_TO_PLAY_MS = 1_000
 
-  private fun loadControl() =
+  fun loadControl() =
     DefaultLoadControl.Builder()
       .setBufferDurationsMs(BUFFER_AHEAD_MS, BUFFER_AHEAD_MS, BUFFER_TO_PLAY_MS, BUFFER_TO_PLAY_MS)
       .build()
 
-  fun acquire(context: Context, owner: Any, player: VideoPlayer): ExoPlayer {
-    lent.remove(owner)?.let { (exo, _) ->
-      lent[owner] = exo to player
-      return exo
-    }
-    val exo = free.removeFirstOrNull() ?: if (lent.size + free.size < max) {
-      ExoPlayer.Builder(context.applicationContext).setLoadControl(loadControl()).build()
-    } else {
-      val (oldest, entry) = lent.entries.first()
-      lent.remove(oldest)
-      val (taken, from) = entry
-      from.pause()
-      from.decoder = null
-      taken.stop()
-      taken.clearMediaItems()
-      taken.clearVideoSurface()
-      taken
-    }
-    lent[owner] = exo to player
-    return exo
+  private fun limit() = if (pagers > 0) maxOf(max, PAGER_MAX) else max
+
+  /** A paging list came on screen: up to [PAGER_MAX] decoders while one is. */
+  fun pagerShown() {
+    pagers++
+    serve()
   }
 
-  fun release(owner: Any) {
-    val (exo, player) = lent.remove(owner) ?: return
-    if (player.decoder === exo) {
-      player.currentTime = exo.currentPosition / 1000.0
-      player.decoder = null
+  fun pagerGone() {
+    pagers--
+    while (free.isNotEmpty() && lent.size + free.size > limit()) free.removeLast().destroy()
+  }
+
+  /** Brings [slot]'s decoder in line with what it asks: held or not, playing or not. */
+  fun sync(slot: VideoSlot) {
+    if (!slot.hold) {
+      waiting.remove(slot)
+      release(slot)
+      return
     }
-    exo.stop()
-    exo.clearMediaItems()
-    exo.clearVideoSurface()
-    free.addLast(exo)
+    val d = slot.decoder ?: (take(slot) ?: run {
+      waiting.add(slot)
+      return
+    }).also { d ->
+      waiting.remove(slot)
+      lent[slot] = d
+      bind(slot, d)
+    }
+    if (slot.play && !slot.played) {
+      // The most recently played now: the last its decoder is taken from.
+      lent.remove(slot)
+      lent[slot] = d
+    }
+    slot.played = slot.play
+    val want = Triple(slot.play, slot.muted, slot.loops)
+    if (slot.applied != want) {
+      slot.applied = want
+      val (play, muted, loops) = want
+      d.run { exo ->
+        exo.volume = if (muted) 0f else 1f
+        exo.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+        exo.playWhenReady = play
+      }
+    }
+  }
+
+  private fun take(slot: VideoSlot): VideoDecoder? {
+    free.removeFirstOrNull()?.let { return it }
+    if (lent.size + free.size < limit()) return VideoDecoder(slot.context ?: return null, ++made)
+    if (!slot.play) return null
+    val victim = lent.keys.firstOrNull { !it.play } ?: lent.keys.firstOrNull() ?: return null
+    val d = lent.remove(victim) ?: return null
+    unbind(victim, d)
+    victim.player.let { if (it.isPlaying) it.pause() }
+    if (victim.hold) waiting.add(victim)
+    return d
+  }
+
+  private fun release(slot: VideoSlot) {
+    val d = lent.remove(slot) ?: return
+    unbind(slot, d)
+    if (lent.size + free.size + 1 > limit()) {
+      d.destroy()
+    } else {
+      free.addLast(d)
+      serve()
+    }
+  }
+
+  /** Lends free decoders (or ones still to make) to the views waiting for one. */
+  private fun serve() {
+    while (waiting.isNotEmpty() && (free.isNotEmpty() || lent.size + free.size < limit())) {
+      val next = waiting.first()
+      waiting.remove(next)
+      sync(next)
+      if (next.decoder == null) return
+    }
+  }
+
+  private fun bind(slot: VideoSlot, d: VideoDecoder) {
+    val player = slot.player
+    slot.decoder = d
+    slot.applied = null
+    player.decoder = d
+    val listener = slot.listenerFor()
+    slot.listener = listener
+    val surface = slot.surface
+    if (surface != null) slot.surfaceUsers.add(d)
+    val url = player.url
+    d.run { exo ->
+      exo.addListener(listener)
+      if (surface != null) exo.setVideoSurface(surface)
+      exo.setMediaItem(mediaItem(url), player.resumeMs)
+      exo.prepare()
+    }
+  }
+
+  private fun unbind(slot: VideoSlot, d: VideoDecoder) {
+    val player = slot.player
+    val listener = slot.listener
+    slot.decoder = null
+    slot.listener = null
+    slot.applied = null
+    slot.played = false
+    slot.firstFrame = false
+    if (player.decoder === d) player.decoder = null
+    // The exact position, read where the decoder plays: it becomes `currentTime` on main.
+    d.run { exo ->
+      val pos = exo.currentPosition
+      player.resumeMs = pos
+      d.positionMs = 0
+      listener?.let(exo::removeListener)
+      exo.stop()
+      exo.clearMediaItems()
+      exo.clearVideoSurface()
+      main.post { if (player.decoder == null) player.currentTime = pos / 1000.0 }
+    }
   }
 
   /** How many decoders exist (lent or free): the pool's bound, for the bench. */
   fun decoders(): Int = lent.size + free.size
 }
+
+/**
+ * Inside a paging list, the front page and the pages beside it: a [Video] there holds a decoder
+ * with its source prepared and paused, so coming to the front only starts it.
+ */
+internal val LocalVideoWarm = compositionLocalOf { false }
 
 /**
  * A source as media3 plays it: an HLS playlist named as one, since HLS is not found by
@@ -157,22 +326,96 @@ internal fun mediaItem(url: String): MediaItem {
   }
 }
 
-/** A video view's own state: its picture, the player it borrowed, and the first frame. */
-private class VideoSlot {
+/**
+ * A video view's own state (main thread): its picture's surface, what it asks of the pool, the
+ * decoder it holds, and the first frame.
+ */
+internal class VideoSlot(val player: VideoPlayer) {
+  var context: Context? = null
+  var hold = false
+  var play = false
+  var muted = false
+  var loops = false
+
+  /** Whether [play] was applied as playing to the decoder held now. */
+  var played = false
+  var applied: Triple<Boolean, Boolean, Boolean>? = null
+  var decoder: VideoDecoder? = null
+  var listener: Player.Listener? = null
+
   var texture: TextureView? = null
-  var player: ExoPlayer? = null
+  var surface: Surface? = null
+  private var surfaceTexture: SurfaceTexture? = null
+
+  /** The decoders given [surface]: each lets it go before it is released. */
+  val surfaceUsers = LinkedHashSet<VideoDecoder>()
+
   var firstFrame by mutableStateOf(false)
   var size: VideoSize = VideoSize.UNKNOWN
   var fit: ContentFit = ContentFit.cover
-  val listener = object : Player.Listener {
+
+  /** A binding's listener: it runs on the decoder's thread and is stale once unbound. */
+  fun listenerFor(): Player.Listener = object : Player.Listener {
     override fun onRenderedFirstFrame() {
-      firstFrame = true
+      val me = this
+      VideoPool.main.post { if (listener === me) firstFrame = true }
     }
 
     override fun onVideoSizeChanged(videoSize: VideoSize) {
-      size = videoSize
-      fitTexture()
+      val me = this
+      VideoPool.main.post {
+        if (listener === me) {
+          size = videoSize
+          fitTexture()
+        }
+      }
     }
+  }
+
+  /**
+   * The TextureView's surface, handed to the decoder on its thread. Released only once every
+   * decoder that had it has let it go (so returning false from destroyed: it is ours to free),
+   * which ExoPlayer's own TextureView binding instead waits for on main.
+   */
+  val surfaceListener = object : TextureView.SurfaceTextureListener {
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+      val s = Surface(st)
+      surface = s
+      surfaceTexture = st
+      decoder?.let { d ->
+        surfaceUsers.add(d)
+        d.run { it.setVideoSurface(s) }
+      }
+    }
+
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) = fitTexture()
+
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+      val s = surface
+      surface = null
+      surfaceTexture = null
+      val users = surfaceUsers.filter { !it.dead }
+      surfaceUsers.clear()
+      fun free() {
+        s?.release()
+        st.release()
+      }
+      if (s == null || users.isEmpty()) {
+        free()
+        return false
+      }
+      val left = java.util.concurrent.atomic.AtomicInteger(users.size)
+      for (d in users) {
+        val posted = d.run { exo ->
+          exo.clearVideoSurface(s)
+          if (left.decrementAndGet() == 0) free()
+        }
+        if (!posted && left.decrementAndGet() == 0) free()
+      }
+      return false
+    }
+
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
   }
 
   /** The picture fitted to its box: `cover` fills it (cropped), `contain` fits inside it. */
@@ -197,7 +440,8 @@ private class VideoSlot {
 /**
  * `Video(player:)`: the picture of [player], on a TextureView (it clips and scrolls with the
  * page), with its `.poster(url)` until the first frame is on screen, fitted by `.videoGravity`
- * (or `contentFit`). It borrows the pool's decoder only while its player plays.
+ * (or `contentFit`). It holds a pool decoder while its player plays, or while it is warm (a
+ * paging list's front page or one beside it), prepared and paused until it plays.
  */
 @Composable
 fun Video(
@@ -209,44 +453,34 @@ fun Video(
   modifier: Modifier = Modifier,
 ) {
   val context = LocalContext.current
-  val slot = remember(player) { VideoSlot() }
+  val slot = remember(player) { VideoSlot(player) }
   slot.fit = when (videoGravity) {
     VideoGravity.fill -> ContentFit.cover
     VideoGravity.fit -> ContentFit.contain
     null -> contentFit
   }
   val playing = player.isPlaying
+  val warm = LocalVideoWarm.current
   val muted = player.isMuted
   val loops = player.loops
-  DisposableEffect(player, playing) {
-    if (playing) {
-      val exo = VideoPool.acquire(context, slot, player)
-      slot.player = exo
-      player.decoder = exo
-      exo.addListener(slot.listener)
-      slot.texture?.let { exo.setVideoTextureView(it) }
-      exo.setMediaItem(mediaItem(player.url), (player.currentTime * 1000).toLong())
-      exo.prepare()
-      exo.playWhenReady = true
-    }
-    onDispose {
-      slot.player?.removeListener(slot.listener)
-      slot.player = null
-      slot.firstFrame = false
-      VideoPool.release(slot)
-    }
+  SideEffect {
+    slot.context = context.applicationContext
+    slot.hold = playing || warm
+    slot.play = playing
+    slot.muted = muted
+    slot.loops = loops
+    VideoPool.sync(slot)
   }
-  slot.player?.let { exo ->
-    exo.volume = if (muted) 0f else 1f
-    exo.repeatMode = if (loops) Player.REPEAT_MODE_ONE else Player.REPEAT_MODE_OFF
+  DisposableEffect(slot) {
+    onDispose {
+      slot.hold = false
+      VideoPool.sync(slot)
+    }
   }
   // The position and the length, while it plays.
   LaunchedEffect(player, playing) {
     while (playing) {
-      slot.player?.let { exo ->
-        player.currentTime = exo.currentPosition / 1000.0
-        if (exo.duration != C.TIME_UNSET) player.duration = exo.duration / 1000.0
-      }
+      slot.decoder?.readPosition(player)
       delay(250)
     }
   }
@@ -256,7 +490,7 @@ fun Video(
       factory = { c ->
         TextureView(c).also { view ->
           slot.texture = view
-          slot.player?.setVideoTextureView(view)
+          view.surfaceTextureListener = slot.surfaceListener
           view.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> slot.fitTexture() }
         }
       },
