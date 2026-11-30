@@ -1,0 +1,6 @@
+// An `@State` whose first value is a record literal: the lazy initializer's body is the object,
+// parenthesised, never a block (lang-mention-render-2's video-upload).
+public struct Draft: View {
+  @State private var draft = { title: "", description: "" }
+  var body: some View { Text(draft.title) }
+}
