@@ -5170,7 +5170,9 @@ materials, layering, the environment, every modifier's parameters, and which
 node kinds take which modifiers. `bun run generate` (in the package) writes:
 
 - `src/generated/spec.generated.ts`: the runtime's tables;
-- `src/generated/web-sheet.generated.ts`: the web stylesheet and its class table;
+- `src/generated/web-sheet.generated.ts`: the web stylesheet and its class table,
+  compact (one template per property and its values), which `src/web-classes.ts`
+  expands once on the web; native loads none of it (`web-classes.native.ts`);
 - `../bloom-language-compiler/crates/compiler/src/spec.generated.rs`: the
   compiler's tables.
 

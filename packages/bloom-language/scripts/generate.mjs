@@ -6,7 +6,8 @@
  * - `src/generated/spec.generated.ts`: the runtime's tables (scales, colour
  *   roles, layering, environment, modifier and node rules);
  * - `src/generated/web-sheet.generated.ts`: the web stylesheet, one atomic class
- *   per property and token value, and the table the runtime picks classes from;
+ *   per property and token value, written compactly (one template per property
+ *   and the values filling it) for `src/web-classes.ts` to expand on the web;
  * - `../bloom-language-compiler/crates/compiler/src/spec.generated.rs`: the
  *   compiler's tables (every name it checks a chain against);
  * - `src/generated/sf-symbols.generated.ts`: each mapped Bloom icon's SF Symbol,
@@ -22,6 +23,7 @@
  * logical properties, which react-native-web leaves to per-render localisation.
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync, mkdirSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -335,6 +337,8 @@ const roleValue = (role) => webColor(colors[role][1]);
 
 const rules = [];
 const classes = {};
+/** Each rule's place in the order it was written: the tie-break the stable sort keeps. */
+const pushRule = (rule) => rules.push({ ...rule, seq: rules.length });
 
 /**
  * One class for one property at one value. `key` is what the runtime looks the
@@ -347,7 +351,7 @@ function addClass(property, value, key) {
   const name = `bl${hash(key)}`;
   if (LOGICAL[property]) {
     const css = typeof value === 'number' ? `${value}px` : value;
-    rules.push({ order: LOGICAL_ORDER, name, text: `.${name}{${LOGICAL[property]}:${css};}` });
+    pushRule({ order: LOGICAL_ORDER, name, key, text: `.${name}{${LOGICAL[property]}:${css};}` });
   } else {
     const [, ordered] = atomic(preprocess({ [property]: value }, {}));
     if (ordered.length !== 1)
@@ -355,9 +359,10 @@ function addClass(property, value, key) {
     const [[ruleTexts, order]] = ordered;
     for (const text of ruleTexts) {
       const own = /^\.[\w-]+/.exec(text)[0];
-      rules.push({
+      pushRule({
         order,
         name,
+        key,
         text: `.${name}${text.slice(own.length).replace(/^(\S*) \{/, '$1{')}`,
       });
     }
@@ -432,9 +437,10 @@ for (const value of spaceValues) {
     if (classes[id]) continue;
     const name = `bl${hash(id)}`;
     const reverse = `var(--tw-space-${axis}-reverse)`;
-    rules.push({
+    pushRule({
       order: LOGICAL_ORDER,
       name,
+      key: id,
       text: `:where(.${name} > :not(:last-child)){--tw-space-${axis}-reverse:0;margin-${side}-start:calc(${value}px * ${reverse});margin-${side}-end:calc(${value}px * calc(1 - ${reverse}));}`,
     });
     classes[id] = name;
@@ -570,20 +576,105 @@ for (const value of Object.values(scales.anchor)) valueClass('transformOrigin', 
 // the sheet is the same text on every run.
 rules.sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
+const fullSheet = rules.map((rule) => rule.text).join('\n');
+
+/**
+ * The sheet as the runtime holds it (web-classes.ts): each rule is a template
+ * of one property, its class name `¤` and its value `§`, and the values that
+ * fill it (a role as `@role`, filled with the role's web colour). The class
+ * name is `bl` + the FNV-1a of `property:value`, as above, so the class table
+ * is the keys alone. The runtime expands it once, on the first view styled on
+ * the web, and the expansion is checked here (and by the digest, in
+ * web-classes.test.ts) to be the sheet and the table react-native-web's
+ * compiler wrote, character for character.
+ */
+const roleCss = Object.fromEntries(classRoles.map((role) => [role, roleValue(role)]));
+const NAME = '¤';
+const VALUE = '§';
+const SEPARATOR = '|';
+const fill = (template, name, value) => template.replace(NAME, name).split(VALUE).join(value);
+const substitute = (value) => (value.startsWith('@') ? roleCss[value.slice(1)] : value);
+const groups = [];
+for (const rule of rules.toSorted((a, b) => a.seq - b.seq)) {
+  const property = rule.key.slice(0, rule.key.indexOf(':'));
+  const value = rule.key.slice(property.length + 1);
+  if (value.includes(SEPARATOR) || value.includes(NAME) || value.includes(VALUE))
+    throw new Error(`web sheet: ${rule.key} holds a reserved character`);
+  const css = substitute(value);
+  if (css === undefined) throw new Error(`web sheet: ${rule.key} names no role with a colour`);
+  let group = groups.find(
+    (g) =>
+      g.property === property &&
+      g.order === rule.order &&
+      fill(g.template, rule.name, css) === rule.text,
+  );
+  if (group === undefined) {
+    const named = rule.text.replace(`.${rule.name}`, `.${NAME}`);
+    group = { property, order: rule.order, template: named.split(css).join(VALUE), values: [] };
+    if (fill(group.template, rule.name, css) !== rule.text) group.template = named; // A rule whose value is not in its text (a transform's components).
+    groups.push(group);
+  }
+  group.values.push(value);
+}
+
+/** The runtime's expansion (web-classes.ts, `expand`), run here against the compiler's output. */
+function expand() {
+  const names = {};
+  const out = [];
+  for (const { property, order, template, values } of groups) {
+    for (const value of values) {
+      const key = `${property}:${value}`;
+      names[key] ??= `bl${hash(key)}`;
+      out.push({ order, name: names[key], text: fill(template, names[key], substitute(value)) });
+    }
+  }
+  out.sort((a, b) => a.order - b.order || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { names, sheet: out.map((rule) => rule.text).join('\n') };
+}
+{
+  const expanded = expand();
+  if (expanded.sheet !== fullSheet)
+    throw new Error('web sheet: the compact form expands to another sheet');
+  const want = Object.entries(classes).sort();
+  const got = Object.entries(expanded.names).sort();
+  if (JSON.stringify(want) !== JSON.stringify(got))
+    throw new Error('web sheet: the compact form names other classes');
+}
+const digest = (text) => createHash('sha256').update(text).digest('hex');
+const classDigest = digest(
+  Object.entries(classes)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, name]) => `${key}=${name}`)
+    .join('\n'),
+);
+
 const webSheet = `// ${HEADER}
 /* eslint-disable */
 
 /**
- * Every class the language can put on a react-native-web host, in
- * react-native-web's precedence order. Adopted once on the web (web-sheet.ts).
+ * Every class the language can put on a react-native-web host, compactly: each
+ * entry is one property's rule template (\`${NAME}\` its class, \`${VALUE}\` its value), its
+ * place in react-native-web's precedence order, and the values that fill it,
+ * \`${SEPARATOR}\`-separated (a role as \`@role\`, filled from \`WEB_ROLES\`). Expanded once,
+ * on the web only (web-classes.ts); native never loads it (web-classes.native.ts).
  */
-export const WEB_SHEET = ${JSON.stringify(rules.map((rule) => rule.text).join('\n'))};
+export const WEB_RULES: readonly (readonly [property: string, order: number, template: string, values: string])[] = ${JSON.stringify(
+  groups.map((g) => [g.property, g.order, g.template, g.values.join(SEPARATOR)]),
+)};
 
-/** \`property:value\` (a role as \`property:@role\`) → the class that sets it. */
-export const WEB_CLASS: Readonly<Record<string, string>> = ${ts(classes)};
+/** Each colour role's web value, for the rules a role fills. */
+export const WEB_ROLES: Readonly<Record<string, string>> = ${ts(roleCss)};
 
 /** The custom property each transform component sets; \`transform:<components>\` composes them. */
 export const GEOMETRY_VAR = ${ts(GEOMETRY_VAR)} as const;
+
+/**
+ * The SHA-256 of the sheet react-native-web's compiler wrote and of its class
+ * table (\`key=class\` lines, by key): what the expansion must give back
+ * (web-classes.test.ts). Read by that test only.
+ */
+export const WEB_SHEET_DIGEST = ${JSON.stringify(digest(fullSheet))};
+export const WEB_CLASS_DIGEST = ${JSON.stringify(classDigest)};
 `;
 
 // ── The compiler's tables ────────────────────────────────────────

@@ -43,7 +43,11 @@ import {
   Z_INDEX,
 } from '../generated/spec.generated';
 import { RADIUS, SHADOW_BOX } from './support/bloom-design-tokens';
-import { WEB_CLASS, WEB_SHEET } from '../generated/web-sheet.generated';
+import { webClasses, webSheet } from '../web-classes';
+
+/** The class table and the sheet, as the runtime expands them. */
+const WEB_CLASS: Readonly<Record<string, string>> = Object.fromEntries(webClasses());
+const WEB_SHEET = webSheet();
 import type {
   ActionBarView,
   AppLayoutView,

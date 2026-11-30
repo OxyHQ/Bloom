@@ -5,7 +5,11 @@ import { LIGHT, PaintContext } from './support/bloom-theme';
 import { HStack, Icon, Image, Text, VStack, ZStack } from '../primitives';
 import { toElement } from '../render';
 import { defineTokens } from '../tokens';
-import { WEB_CLASS, WEB_SHEET } from '../generated/web-sheet.generated';
+import { webClasses, webSheet } from '../web-classes';
+
+/** The class table and the sheet, as the runtime expands them. */
+const WEB_CLASS: Readonly<Record<string, string>> = Object.fromEntries(webClasses());
+const WEB_SHEET = webSheet();
 
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native'),
