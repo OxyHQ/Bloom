@@ -321,7 +321,18 @@ impl Tr<'_> {
             match &param.type_annotation {
                 Some(t) => {
                     let ty = self.ty(&t.type_annotation);
-                    out.push(if param.optional { optional_ty(&ty) } else { ty });
+                    // `(id: string | null) => void`: Bloom hands the callback TS's `null` for `none`.
+                    let null = !param.optional
+                        && ty.ends_with('?')
+                        && matches!(&t.type_annotation, TSType::TSUnionType(u)
+                            if u.types.iter().any(|t| matches!(t, TSType::TSNullKeyword(_))));
+                    out.push(if param.optional {
+                        optional_ty(&ty)
+                    } else if null {
+                        format!("@jsNull {ty}")
+                    } else {
+                        ty
+                    });
                 }
                 None => out.push(self.refuse(
                     "type:untyped-param",
