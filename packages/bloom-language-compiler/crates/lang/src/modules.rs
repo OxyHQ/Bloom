@@ -27,7 +27,7 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use crate::Options;
-use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, Span, Visibility};
+use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, ItemKind, Span, Visibility};
 use crate::diagnostic::{Diagnostic, closest};
 use crate::lexer::{self, P, Tok};
 use crate::package::{self, KnownPackage, Manifest, TargetKind, known_package};
@@ -746,8 +746,35 @@ fn import_uses(
     let mut uses = free_names(source);
     // The instance members of the file's own types (`exp` of a `TokenClaims`, `log` of an actor):
     // `exp` in its methods is `self.exp`, never the standard library's `exp(_:)`.
+    let owners = crate::extensions::member_names(file);
     let local_members: BTreeSet<String> =
-        crate::extensions::member_names(file).into_iter().flat_map(|(_, names)| names).collect();
+        owners.iter().flat_map(|(_, names)| names.iter().cloned()).collect();
+    // Where each member is `self`'s: the bodies of the types (and extensions) that declare it. A
+    // use of the name anywhere else (`exp(x)` in a free function beside `Claims.exp`) is the
+    // standard library's.
+    let mut member_scopes: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+    for item in &file.items {
+        let owner = match &item.kind {
+            ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::Protocol(_) => {
+                item.kind.name().name.as_str()
+            }
+            ItemKind::Extension(x) => x.name.name.as_str(),
+            _ => continue,
+        };
+        for (_, names) in owners.iter().filter(|(o, _)| o == owner || crate::extensions::key(owner) == o) {
+            for name in names {
+                member_scopes.entry(name.as_str()).or_default().push(item.span);
+            }
+        }
+    }
+    let all_uses = all_free_names(source);
+    let only_a_member = |name: &str| -> bool {
+        let scopes = member_scopes.get(name).map(Vec::as_slice).unwrap_or(&[]);
+        all_uses
+            .iter()
+            .filter(|(n, _)| n == name)
+            .all(|(_, at)| scopes.iter().any(|s| s.start <= at.start && at.end <= s.end))
+    };
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -880,7 +907,7 @@ fn import_uses(
         if chosen.iter().any(|o| !o.is_std()) {
             chosen.retain(|o| !o.is_std());
         }
-        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) {
+        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) && only_a_member(&name) {
             continue;
         }
         if chosen.len() > 1 {
@@ -1207,8 +1234,16 @@ fn cast_targets(source: &str) -> BTreeMap<String, Span> {
 pub fn free_names(source: &str) -> Vec<(String, Span)> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    names_in(source, 0, source.len(), &mut seen, &mut out);
+    names_in(source, 0, source.len(), &mut seen, &mut out, false);
     out.sort_by_key(|(_, span)| span.start);
+    out
+}
+
+/// Every use of each free name ([`free_names`] keeps the first).
+fn all_free_names(source: &str) -> Vec<(String, Span)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    names_in(source, 0, source.len(), &mut seen, &mut out, true);
     out
 }
 
@@ -1218,6 +1253,7 @@ fn names_in(
     end: usize,
     seen: &mut BTreeSet<String>,
     out: &mut Vec<(String, Span)>,
+    every: bool,
 ) {
     let tokens = lexer::lex(source, start, end).tokens;
     for (i, token) in tokens.iter().enumerate() {
@@ -1227,7 +1263,7 @@ fn names_in(
                 // `"\(name)"`: the names inside an interpolation.
                 for part in parts {
                     if let lexer::RawPart::Interp(span) = part {
-                        names_in(source, span.start as usize, span.end as usize, seen, out);
+                        names_in(source, span.start as usize, span.end as usize, seen, out, every);
                     }
                 }
                 continue;
@@ -1251,7 +1287,7 @@ fn names_in(
         if matches!(previous, Some(Tok::P(P::LParen | P::Comma))) && matches!(next, Some(Tok::P(P::Colon))) {
             continue;
         }
-        if seen.insert(name.clone()) {
+        if seen.insert(name.clone()) || every {
             out.push((name.clone(), token.span));
         }
     }
