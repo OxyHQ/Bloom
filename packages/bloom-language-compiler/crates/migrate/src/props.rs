@@ -141,6 +141,47 @@ pub fn declared_return(from: &str, specifier: &str, function: &str) -> Option<(S
     Some((name.name.to_string(), args))
 }
 
+/// A query policy another module exports (`export const membershipQueryPolicy = { staleTime: 0,
+/// retry: false, meta: { persist: false } } as const`), as `@Query`'s labelled arguments. `None`
+/// when it is not one object of literal options Bloom's queries take.
+pub fn query_policy(from: &str, specifier: &str, name: &str, paged: bool) -> Option<Vec<String>> {
+    let file = resolve(Path::new(from), specifier)?;
+    let source = std::fs::read_to_string(&file).ok()?;
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &source, SourceType::from_path(&file).unwrap_or_default()).parse();
+    if parsed.diagnostics.has_errors() {
+        return None;
+    }
+    for statement in &parsed.program.body {
+        let Statement::ExportDeclaration(e) = statement else { continue };
+        let Declaration::VariableDeclaration(v) = &e.declaration else { continue };
+        for d in &v.declarations {
+            let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &d.id else { continue };
+            if id.name != name {
+                continue;
+            }
+            let mut init = d.init.as_ref()?.without_parentheses();
+            while let oxc_ast::ast::Expression::TSAsExpression(a) = init {
+                init = a.expression.without_parentheses();
+            }
+            let oxc_ast::ast::Expression::ObjectExpression(o) = init else { return None };
+            let mut args = Vec::new();
+            for property in &o.properties {
+                let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
+                let key = crate::view::key_name(&p.key)?;
+                args.push(match key.as_str() {
+                    "staleTime" | "gcTime" => format!("{key}: {}", crate::view::duration(&p.value)?),
+                    "refetchInterval" if !paged => format!("{key}: {}", crate::view::duration(&p.value)?),
+                    "retry" => format!("retry: {}", crate::view::query_retry(&p.value)?),
+                    _ => crate::view::query_option(&key, &p.value)?,
+                });
+            }
+            return Some(args);
+        }
+    }
+    None
+}
+
 /// The file a relative specifier names (`./types` → `./types.ts`).
 fn resolve(from: &Path, specifier: &str) -> Option<PathBuf> {
     let base = if specifier.starts_with("./") || specifier.starts_with("../") {

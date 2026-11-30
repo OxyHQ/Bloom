@@ -1848,7 +1848,17 @@ impl<'s> Tr<'s> {
             let mut has_fn = false;
             let mut has_cursor = !infinite;
             for p in &o.properties {
-                let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = p else { return false };
+                let p = match p {
+                    oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => p,
+                    // `...membershipQueryPolicy`: an imported policy, inlined by `@Query`
+                    // (`crate::props::query_policy`).
+                    oxc_ast::ast::ObjectPropertyKind::SpreadProperty(s)
+                        if keyed && matches!(s.argument.without_parentheses(), Expression::Identifier(_)) =>
+                    {
+                        continue;
+                    }
+                    _ => return false,
+                };
                 let Some(key) = crate::view::key_name(&p.key) else { return false };
                 // `placeholderData: keepPreviousData`: `@Query`'s `keepsPrevious: true`.
                 let keeps = keyed
@@ -1857,6 +1867,7 @@ impl<'s> Tr<'s> {
                     && matches!(&p.value, Expression::Identifier(id) if id.name == "keepPreviousData");
                 if !(allowed.contains(&key.as_str())
                     || keyed && matches!(key.as_str(), "retry" | "gcTime")
+                    || keyed && crate::view::query_option(&key, &p.value).is_some()
                     || keeps)
                     || p.computed
                 {

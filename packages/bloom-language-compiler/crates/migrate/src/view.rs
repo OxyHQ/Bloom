@@ -1377,8 +1377,26 @@ impl Tr<'_> {
         // The fetch closure's parameters: `signal`, and a page's `pageParam` first.
         let mut fetch_params: Vec<String> = Vec::new();
         let (mut initial_page, mut next_page) = (None, None);
+        // `...membershipQueryPolicy`: a policy object another module exports, its options inlined
+        // (the query's own keys after it win).
+        let mut spread_args: Vec<String> = Vec::new();
         for property in &o.properties {
-            let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
+            let p = match property {
+                oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) => p,
+                oxc_ast::ast::ObjectPropertyKind::SpreadProperty(spread) => {
+                    let Expression::Identifier(policy) = spread.argument.without_parentheses() else {
+                        return None;
+                    };
+                    let specifier = self.import_sources.get(policy.name.as_str())?.clone();
+                    spread_args.extend(crate::props::query_policy(
+                        &self.path,
+                        &specifier,
+                        &policy.name,
+                        paged,
+                    )?);
+                    continue;
+                }
+            };
             let key = key_name(&p.key)?;
             match key.as_str() {
                 "queryKey" => args.insert(0, format!("key: {}", self.expr(&p.value))),
@@ -1505,19 +1523,22 @@ impl Tr<'_> {
                         .unwrap_or_else(|| format!(".milliseconds({})", self.expr(&p.value)));
                     args.push(format!("{key}: {value}"));
                 }
-                "retry" => args.push(format!(
-                    "retry: {}",
-                    match p.value.without_parentheses() {
-                        Expression::BooleanLiteral(b) if b.value => ".always".to_string(),
-                        Expression::BooleanLiteral(_) => ".never".to_string(),
-                        Expression::NumericLiteral(n) if n.value == 0.0 => ".never".to_string(),
-                        Expression::NumericLiteral(n) if n.value.fract() == 0.0 =>
-                            format!(".count({})", n.value as i64),
-                        _ => return None,
-                    }
-                )),
-                _ => return None,
+                "retry" => args.push(format!("retry: {}", query_retry(&p.value)?)),
+                _ => match query_option(&key, &p.value) {
+                    Some(arg) => args.push(arg),
+                    None => return None,
+                },
             }
+        }
+        for arg in spread_args {
+            let label = arg.split(':').next().unwrap_or_default();
+            if !args.iter().any(|a| a.split(':').next() == Some(label)) {
+                args.push(arg);
+            }
+        }
+        // Labelled arguments in the order the property's lowering declares them.
+        if !spread_args_sorted(&mut args) {
+            return None;
         }
         let fetch = fetch?;
         if !args.first().is_some_and(|a| a.starts_with("key: ")) {
@@ -5791,7 +5812,65 @@ pub fn query_field(field: &str) -> Option<&'static str> {
 
 /// A constant number of milliseconds (`5 * 60 * 1000`, `60_000`) as the `Duration` that reads it
 /// best: whole minutes, whole seconds, or milliseconds.
-fn duration(e: &Expression) -> Option<String> {
+/// TanStack's `retry` as Bloom's `QueryRetry`.
+pub(crate) fn query_retry(e: &Expression) -> Option<String> {
+    Some(match e.without_parentheses() {
+        Expression::BooleanLiteral(b) if b.value => ".always".to_string(),
+        Expression::BooleanLiteral(_) => ".never".to_string(),
+        Expression::NumericLiteral(n) if n.value == 0.0 => ".never".to_string(),
+        Expression::NumericLiteral(n) if n.value.fract() == 0.0 => format!(".count({})", n.value as i64),
+        _ => return None,
+    })
+}
+
+/// A query option with a literal value: `refetchOnWindowFocus: b` is `refetchOnFocus: b`, and
+/// `meta: { persist: false }` (kept out of the app's persisted query storage) is `persists: false`.
+pub(crate) fn query_option(key: &str, value: &Expression) -> Option<String> {
+    match (key, value.without_parentheses()) {
+        ("refetchOnWindowFocus", Expression::BooleanLiteral(b)) => {
+            Some(format!("refetchOnFocus: {}", b.value))
+        }
+        ("meta", Expression::ObjectExpression(o)) => {
+            let [oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p)] = o.properties.as_slice() else {
+                return None;
+            };
+            match (key_name(&p.key).as_deref(), p.value.without_parentheses()) {
+                (Some("persist"), Expression::BooleanLiteral(b)) if !b.value => {
+                    Some("persists: false".into())
+                }
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+/// `args` in `@Query`/`@PagedQuery`'s declared order; false when one has no place there.
+fn spread_args_sorted(args: &mut [String]) -> bool {
+    const ORDER: &[&str] = &[
+        "key",
+        "initialPage",
+        "nextPage",
+        "select",
+        "enabled",
+        "staleTime",
+        "gcTime",
+        "retry",
+        "refetchInterval",
+        "refetchOnFocus",
+        "keepsPrevious",
+        "placeholder",
+        "persists",
+    ];
+    let rank = |a: &String| ORDER.iter().position(|o| a.split(':').next() == Some(*o));
+    if args.iter().any(|a| rank(a).is_none()) {
+        return false;
+    }
+    args.sort_by_key(|a| rank(a));
+    true
+}
+
+pub(crate) fn duration(e: &Expression) -> Option<String> {
     fn value(e: &Expression) -> Option<f64> {
         match e.without_parentheses() {
             Expression::NumericLiteral(n) => Some(n.value),
