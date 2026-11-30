@@ -1675,12 +1675,15 @@ in those closures throws the same way (4.5).
   an async function (B0215); `x` is read only with `await` (B0227), and it is awaited before its
   block ends (B0227: an unread result would drop its error). Compiled to `const x = f();`, the
   promise marked handled until it is awaited.
-- **`actor Name { … }`** (2.0) is a class whose instance methods run one at a time, in call
-  order: each method `m` is `async` from outside (a call is `await counter.increment()`) and
-  runs through the actor's queue (`actorIsolated`, the standard library's Concurrency), an
-  `async` one holding it until its end. The actor's own members call each other directly
-  (`m$isolated`), so a call from inside never waits on itself. Unlike Swift's, an actor is not
-  re-entrant at its `await`s.
+- **`actor Name { … }`** (2.0) is a class whose instance methods are serialised and re-entrant
+  at `await`, as Swift's are, on every backend: each method `m` is `async` from outside (a call
+  is `await counter.increment()`) and starts through the actor's queue (`actorIsolated`, the
+  standard library's Concurrency), one at a time and in call order. No two stretches between
+  `await`s interleave. An `async` method does not hold the actor across an `await`: another
+  call runs while it waits, so state read before an `await` may have changed after it (five
+  concurrent `refresh()` calls refresh five times; one shared in-flight `Task` that later
+  callers await refreshes once, Swift's idiom). The actor's own members call each other
+  directly (`m$isolated`), so a call from inside never waits on itself.
 
 ## 9. Navigation
 
