@@ -153,7 +153,11 @@ class BloomActorExecutor {
     }
   }
 
-  /** Runs the queued jobs in order; after a batch it lets the pool run others, still started. */
+  /**
+   * Runs the queued jobs in order; after a batch it lets the pool run others, still started. A
+   * job that throws (a coroutine's own reports its failure, so only a foreign `Runnable` could)
+   * leaves the rest to a drain started again first, so the actor never stalls started.
+   */
   private fun drain() {
     repeat(64) {
       val job = synchronized(this) {
@@ -162,8 +166,17 @@ class BloomActorExecutor {
           return
         }
       }
-      job.run()
+      try {
+        job.run()
+      } catch (failure: Throwable) {
+        redrain()
+        throw failure
+      }
     }
+    redrain()
+  }
+
+  private fun redrain() {
     kotlinx.coroutines.Dispatchers.Default.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable { drain() })
   }
 

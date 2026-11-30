@@ -4,6 +4,8 @@
 import bloom.actorreentrancyjvm.actorreentrancy.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.async
+import so.oxy.bloom.std.BloomActorExecutor
 
 private var failed = 0
 
@@ -14,6 +16,7 @@ private fun check(what: String, got: Any?, want: Any?) {
   }
 }
 
+@OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
 fun main() {
   runBlocking {
     check(
@@ -30,6 +33,18 @@ fun main() {
     waiter.cancel()
     waiter.join()
     check("cancelledTasks after the waiter's cancellation", cancelledTasks(group), 2L)
+    // A job that throws out of the executor's drain (a foreign Runnable: a coroutine reports its
+    // own failure) leaves the actor running: the next call still runs (native-land-1, #1245).
+    val thrown = java.util.concurrent.atomic.AtomicInteger()
+    val before = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { _, _ -> thrown.incrementAndGet() }
+    val executor = BloomActorExecutor()
+    executor.enqueue(Runnable { throw IllegalStateException("a foreign job") }, null)
+    // Awaited apart from the call, so a stalled actor times out here instead of hanging.
+    val call = kotlinx.coroutines.GlobalScope.async(kotlinx.coroutines.Dispatchers.Default) { executor.isolate { "ran" } }
+    val after = kotlinx.coroutines.withTimeoutOrNull(5_000) { call.await() }
+    Thread.setDefaultUncaughtExceptionHandler(before)
+    check("a call after a job that threw", after, "ran")
   }
   println("actor reentrancy (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
