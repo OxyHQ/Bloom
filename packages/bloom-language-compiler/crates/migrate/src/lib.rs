@@ -106,6 +106,23 @@ pub fn is_language_module(source: &str) -> bool {
 /// Migrates one module. `filename` is the `.tsx` path (relative to
 /// `options.root` or absolute); the output is compiled as its `.bloom` twin.
 pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> Migration {
+    let first = migrate_once(source, filename, options);
+    // React Native's FlatList written as Bloom's VirtualList types its rows, which a FlatList
+    // left unchecked (a generic hook's result the TS typed by its type arguments): when that
+    // file does not check, it is migrated again with its lists left React Native's.
+    if first.status == Status::Refused && jsx::wrote_virtual_lists() {
+        jsx::set_virtual_lists(false);
+        let again = migrate_once(source, filename, options);
+        jsx::set_virtual_lists(true);
+        if again.status != Status::Refused {
+            return again;
+        }
+    }
+    first
+}
+
+fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> Migration {
+    jsx::reset_virtual_lists();
     if !is_language_module(source) {
         return Migration {
             status: Status::Skipped,
