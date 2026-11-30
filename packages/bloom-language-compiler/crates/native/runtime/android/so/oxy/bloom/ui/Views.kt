@@ -1226,6 +1226,7 @@ fun LinearGradient(
       drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
     },
   )
+}
 
 /**
  * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
