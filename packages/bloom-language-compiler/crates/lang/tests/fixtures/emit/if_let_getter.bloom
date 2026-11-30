@@ -1,0 +1,31 @@
+// `if let` and `guard let` of a computed property (an extension's `var`) bind its value once:
+// the getter runs once, and TS narrows the binding (it narrows no call's result).
+public struct Box: Equatable {
+  public let raw: String
+}
+
+extension Box {
+  public var known: String? { self.raw.isEmpty ? none : self.raw }
+}
+
+public func shout(_ b: Box) -> String {
+  if let x = b.known {
+    return x.uppercased()
+  }
+  return ""
+}
+
+public func length(_ b: Box) -> Int {
+  guard let x = b.known else {
+    return 0
+  }
+  return x.count
+}
+
+/// A stored field is still read in place.
+public func rawLength(_ b: Box?) -> Int {
+  if let box = b {
+    return box.raw.count
+  }
+  return 0
+}
