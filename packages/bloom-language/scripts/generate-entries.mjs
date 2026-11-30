@@ -53,7 +53,7 @@ const MODULE = '@oxy.so/bloom-language';
  * each name from its slice (`module_of`). The compiler turns it on with the emit that imports
  * from them (#1142); until then its table is the families' alone.
  */
-const COMPILER_SLICES = false;
+const COMPILER_SLICES = true;
 /** The slices the compiler's table lists. */
 const compilerSlices = () => (COMPILER_SLICES ? slices : []);
 
