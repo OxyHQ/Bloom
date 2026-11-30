@@ -283,7 +283,13 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             ([dir], Some(out)) if args.lib => library::build(
                 dir,
                 out,
-                &build::BuildOptions { jobs, cache: false, dev: args.dev, platform: args.platform },
+                &build::BuildOptions {
+                    jobs,
+                    cache: false,
+                    dev: args.dev,
+                    platform: args.platform,
+                    renderer: args.renderer,
+                },
                 if args.emit_ts { library::Emit::Ts } else { library::Emit::Js },
             ),
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
