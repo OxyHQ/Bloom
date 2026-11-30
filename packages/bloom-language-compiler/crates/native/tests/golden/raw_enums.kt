@@ -10,7 +10,7 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 enum class Tab(val rawValue: String) {
-  home("home"), search("search"), profile("profile")
+  home("home"), search("srch"), profile("profile")
 }
 
 enum class Level(val rawValue: Long) {

@@ -25,3 +25,9 @@ func greatestOfBoth<U: Comparable>(_ a: [U], _ b: [U]) -> U? { greatest(a + b) }
 public func tops() -> (Int?, String?, Int?) {
   (greatest([3, 1, 2]), greatest(["b", "a"]), greatestOfBoth([1], [2]))
 }
+
+public final class Tally {
+  public lazy var total: Int = 3
+
+  public init() {}
+}

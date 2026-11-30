@@ -8,12 +8,8 @@
 import { act, createElement } from 'react';
 import TestRenderer from 'react-test-renderer';
 
-import {
-  localize,
-  registerCatalog,
-  setPreferredLocale,
-  useLocaleIdentifier,
-} from '../stdlib/Bloom/runtime';
+import { useLocaleIdentifier } from '../stdlib/Bloom/locale-hook';
+import { localize, registerCatalog, setPreferredLocale } from '../stdlib/Bloom/runtime';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

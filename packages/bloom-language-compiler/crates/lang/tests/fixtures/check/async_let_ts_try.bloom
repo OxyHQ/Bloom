@@ -1,0 +1,8 @@
+// A TS promise may reject: the `async let` of one is awaited with `try` (B0223 otherwise).
+import { roomsService } from "@/services/roomsService"
+
+public func load() async -> Int {
+  async let rooms = roomsService.getRooms()
+  let all = await rooms
+  return all.count
+}

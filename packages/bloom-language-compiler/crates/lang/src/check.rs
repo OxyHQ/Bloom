@@ -556,6 +556,10 @@ pub struct CheckResult {
     /// `x as? JSError` (or `HTTPError`) on a TS value: the cast's argument is that value, which
     /// TS takes as an `Error` there (`x as unknown as Error`).
     pub foreign_casts: HashSet<ExprId>,
+    /// The BloomUI forms the lowering rewrote before checking (`List`, `ForEach`, `Label`, an
+    /// icon member), by their ids in the parser's tree: what a native backend draws as written
+    /// (`backend::native_tree`'s `file`). Their arguments and closures are typed in this result.
+    pub ui_forms: HashMap<ExprId, crate::bloomui::UiForm>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,
@@ -9383,8 +9387,11 @@ impl<'o> Checker<'o> {
 
     /// `async let x = f()`: `f()` starts now; `x` holds its promise until `await x`.
     fn async_let(&mut self, l: &LetStmt) {
-        let frame = self.frames.last().expect("a frame");
-        if !frame.is_async || frame.closure {
+        let frame = self.frames.last_mut().expect("a frame");
+        // A closure that starts one is async, as one that awaits is (a `queryFn: { … }`).
+        if frame.closure {
+            frame.is_async = true;
+        } else if !frame.is_async {
             self.report(
                 Diagnostic::error("B0215", l.span, "`async let` is only allowed in an async function")
                     .label("this function is not async")
@@ -9417,6 +9424,16 @@ impl<'o> Checker<'o> {
         }
         let value = match self.resolve(&ty) {
             Ty::Async(value) => *value,
+            // A TS call's promise (`async let rooms = roomsService.getRooms()`): started now,
+            // awaited where `await rooms` is; it may reject, so that is a `try await`.
+            Ty::Promise(value) => {
+                throws = true;
+                *value
+            }
+            Ty::Foreign(text) => {
+                throws = true;
+                foreign_of(&text, |t| format!("Awaited<{t}>"))
+            }
             Ty::Unknown => Ty::Unknown,
             other => {
                 self.report(

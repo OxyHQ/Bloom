@@ -57,6 +57,38 @@ pub fn lower_wrappers(file: &mut Ast) {
     crate::extensions::lower_wrappers(file);
 }
 
+/// A `.bloom` file as a native backend (Kotlin, Swift, the Bloom IR) reads it, in two trees whose
+/// expressions share their ids. The lowerings are the language's only (members, wrappers,
+/// lazy properties, nested types, overloads, `useMemo`/`useCallback`, protocol compositions):
+/// a view's nodes stay as written (`List`, `ForEach`); what TS draws them with is the TS
+/// emit's choice, in its call resolutions, never a rewrite of the tree.
+pub struct NativeTree {
+    /// The type members in their bodies (struct, class, enum and protocol members as written),
+    /// with the language's lowerings that keep them there: nested types hoisted, property
+    /// wrappers and lazy properties lowered. A backend emits a type with its members from it.
+    pub file: Ast,
+    /// The checker's tree, as [`checked`]'s: the members lowered to functions (setters,
+    /// subscripts, mutating methods, derived `Codable`). The Bloom IR reads it.
+    pub lowered: Ast,
+    /// The checker's side tables, keyed by the expression ids both trees share.
+    pub result: CheckResult,
+    pub diagnostics: Vec<Diagnostic>,
+    pub warnings: Vec<Diagnostic>,
+}
+
+/// `source` checked for a native backend ([`NativeTree`]). Give `options.platform`: its
+/// `#if os(…)` branches are the platform's.
+pub fn native_tree(source: &str, filename: &str, options: &Options) -> NativeTree {
+    let crate::Front { file: lowered, checked, mut errors, mut warnings, .. } =
+        crate::check_source(source, filename, options, true);
+    crate::render_all(&mut errors, &mut warnings, source, filename);
+    let file = {
+        let _conditions = crate::conditions::enter(crate::build_conditions(options));
+        crate::lowered_in_place(source)
+    };
+    NativeTree { file, lowered, result: checked, diagnostics: errors, warnings }
+}
+
 /// `ty` as Bloom writes it (`[Post]`, `LoadState`, `Int?`).
 pub fn display(ty: &Ty, result: &CheckResult) -> String {
     Display { ty, defs: &result.defs }.to_string()
