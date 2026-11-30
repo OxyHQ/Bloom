@@ -902,7 +902,6 @@ export function subscribeLocale(listener: () => void): () => void {
   return () => localeListeners.delete(listener);
 }
 
-
 /** Registers the strings of `locale` (`bloom build` registers the package's catalogs). */
 export function registerCatalog(locale: string, catalog: unknown): void {
   catalogs.set(locale, catalog as Catalog);
