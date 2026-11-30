@@ -23,3 +23,9 @@ const { live } = props;
 return VStack($view1, Embed($jsx(IconCircle, { icon: live ? RiBroadcastLine : RiCalendarLine } satisfies ComponentProps<typeof IconCircle>)));
 });
 
+const $view2 = Embed($jsx(EmptyState, { title: "None", footer: (toElement(Text("Add one"))) } satisfies ComponentProps<typeof EmptyState>));
+export const EmptyParen = inlineView(function EmptyParen() {
+"use no memo";
+return $view2;
+});
+

@@ -25,3 +25,11 @@ public struct Room: View {
     }
   }
 }
+
+// A parenthesized view where TS takes an element (`bloom migrate` keeps TS's `footer: (<X/>)`)
+// is the view: it crosses as an element too (lang-mention-23).
+public struct EmptyParen: View {
+  var body: some View {
+    EmptyState(title: "None", footer: (Text("Add one")))
+  }
+}
