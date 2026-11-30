@@ -951,7 +951,7 @@ export function localize(
         ? 'other'
         : count === 0 && found.zero !== undefined
           ? 'zero'
-          : new Intl.PluralRules(locale).select(count);
+          : pluralCategory(count, locale);
     text = found[category] ?? found.other ?? key;
   }
   return text.replace(
@@ -961,8 +961,32 @@ export function localize(
   );
 }
 
+/**
+ * Each locale's plural rules, made once. A JS engine without `Intl.PluralRules` (React Native's
+ * Hermes ships without it unless the app adds a polyfill), or a locale it cannot resolve, gets
+ * i18next's own fallback (`count === 1 ? 'one' : 'other'`), so a localized string shows what
+ * the app's i18next shows there instead of throwing "undefined cannot be used as a constructor".
+ */
+const pluralRules = new Map<string, { select(n: number): string }>();
+const fallbackPluralRule = { select: (n: number) => (n === 1 ? 'one' : 'other') };
+
+function pluralRuleFor(locale: string): { select(n: number): string } {
+  let rule = pluralRules.get(locale);
+  if (rule) return rule;
+  try {
+    rule =
+      typeof Intl !== 'undefined' && typeof Intl.PluralRules === 'function'
+        ? new Intl.PluralRules(locale || undefined)
+        : fallbackPluralRule;
+  } catch {
+    rule = fallbackPluralRule;
+  }
+  pluralRules.set(locale, rule);
+  return rule;
+}
+
 export function pluralCategory(n: number, locale: string): string {
-  return new Intl.PluralRules(locale || undefined).select(n);
+  return pluralRuleFor(locale).select(n);
 }
 
 // ---- actors -------------------------------------------------------------------
