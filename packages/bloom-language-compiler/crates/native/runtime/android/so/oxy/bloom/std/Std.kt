@@ -125,3 +125,6 @@ class BloomLazy<T>(private val initial: () -> T) {
     set = true
   }
 }
+
+/** TS's `Partial<T>` (`T.patch(field: v)`): some of `T`'s fields, by name. */
+data class Partial<T>(val fields: Map<String, Any?> = emptyMap())

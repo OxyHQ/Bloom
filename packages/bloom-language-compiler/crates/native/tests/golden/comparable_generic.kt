@@ -24,20 +24,20 @@ enum class Size {
   small, large
 }
 
-fun <T : Comparable<T>> largest(a: T, b: T): T {
-  return (if (run { val l1 = a; val r1 = b; (l1 < r1) }) b else a)
+fun <T> largest(a: T, b: T, _w_T_Comparable: (T, T) -> Boolean): T {
+  return (if (run { val l1 = a; val r1 = b; _w_T_Comparable(l1, r1) }) b else a)
 }
 
-fun <T : Comparable<T>> smallestOf(xs: List<T>): T? {
-  return xs.sorted().firstOrNull()
+fun <T> smallestOf(xs: List<T>, _w_T_Comparable: (T, T) -> Boolean): T? {
+  return xs.sortedWith({ x, y -> if (_w_T_Comparable(x, y)) -1 else if (_w_T_Comparable(y, x)) 1 else 0 }).firstOrNull()
 }
 
-fun <T : Comparable<T>> same(a: T, b: T): Boolean {
-  return a == b || !(run { val l2 = a; val r2 = b; (l2 < r2) }) && !(run { val l3 = b; val r3 = a; (l3 < r3) })
+fun <T> same(a: T, b: T, _w_T_Comparable: (T, T) -> Boolean): Boolean {
+  return a == b || !(run { val l2 = a; val r2 = b; _w_T_Comparable(l2, r2) }) && !(run { val l3 = b; val r3 = a; _w_T_Comparable(l3, r3) })
 }
 
 fun run(): Tuple5<Long, String, Long, Size, Boolean> {
-  val v = largest(Version(1L), Version(3L))
-  return Tuple5(largest(2L, 5L), largest("a", "b"), (smallestOf(listOf(Version(4L), Version(2L))) ?: v).major, largest(Size.large, Size.small), same(1L, 1L))
+  val v = largest(Version(1L), Version(3L), { a, b -> Version__lt(a, b) })
+  return Tuple5(largest(2L, 5L, { a, b -> (a < b) }), largest("a", "b", { a, b -> (a < b) }), (smallestOf(listOf(Version(4L), Version(2L)), { a, b -> Version__lt(a, b) }) ?: v).major, largest(Size.large, Size.small, { a, b -> (a < b) }), same(1L, 1L, { a, b -> (a < b) }))
 }
 

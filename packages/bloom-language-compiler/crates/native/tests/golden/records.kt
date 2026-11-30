@@ -35,8 +35,7 @@ fun card(title: String): Card {
 }
 
 fun patch(): Partial<Style> {
-  return { 
-}
+  return Partial<Style>()
 }
 
 fun meta(id: Long): String {
