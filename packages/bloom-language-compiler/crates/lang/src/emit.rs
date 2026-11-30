@@ -184,6 +184,10 @@ struct Emitter<'a> {
     temps: usize,
     imports: BTreeMap<&'static str, BTreeSet<String>>,
     type_imports: BTreeMap<String, BTreeSet<String>>,
+    /// The feature families the module's modifiers draw with (`.animation` → `motion`, `.alert` →
+    /// `overlays`): each imported for its effect, `import "@oxy.so/bloom-language/motion";`, which
+    /// registers the family's drawing. A view without it throws, naming the import.
+    families: BTreeSet<&'static str>,
     helpers: BTreeSet<&'static str>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
@@ -316,6 +320,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         temps: 0,
         imports: BTreeMap::new(),
         type_imports: BTreeMap::new(),
+        families: BTreeSet::new(),
         helpers: BTreeSet::new(),
         hoisted: Vec::new(),
         view_generics: String::new(),
@@ -861,7 +866,18 @@ impl<'a> Emitter<'a> {
             let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
+        for family in &self.families {
+            out.s(&format!("import {};\n", string_literal(&format!("{LANGUAGE}/{family}"))));
+        }
         out
+    }
+
+    /// The family a language modifier draws with, imported for its effect (`families`).
+    fn modifier_family(&mut self, name: &str) {
+        let table = bloom_language_compiler::spec::MODIFIER_FAMILIES;
+        if let Ok(at) = table.binary_search_by(|(kind, _)| (*kind).cmp(name)) {
+            self.families.insert(table[at].1);
+        }
     }
 
     fn import(&mut self, import: &Import) -> Frag {
@@ -6102,6 +6118,7 @@ impl<'a> Emitter<'a> {
             }
             CallRes::Modifier { object } => {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { unreachable!() };
+                self.modifier_family(&name.name);
                 let receiver = self.operand(receiver);
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.node_arg(&a.value)).collect();
