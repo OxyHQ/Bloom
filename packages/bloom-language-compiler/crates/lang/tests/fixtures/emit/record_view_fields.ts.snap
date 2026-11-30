@@ -1,0 +1,19 @@
+import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import type { Child } from "@oxy.so/bloom-language";
+
+export interface Chrome {
+  readonly title: string;
+  readonly headerActions: Child | undefined;
+  readonly summary: Child;
+  readonly renderTab: (p0: string) => Child;
+}
+
+export interface ShellProps {
+  readonly chrome: Chrome;
+}
+export const Shell = inlineView(function Shell(props: ShellProps) {
+"use no memo";
+const { chrome } = props;
+return VStack(Text(chrome.title), chrome.summary, chrome.renderTab("posts"));
+});
+
