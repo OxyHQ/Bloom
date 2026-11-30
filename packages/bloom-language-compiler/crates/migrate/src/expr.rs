@@ -2120,6 +2120,17 @@ impl Tr<'_> {
             for property in &o.properties {
                 let ObjectPropertyKind::ObjectProperty(p) = property else { unreachable!() };
                 let PropertyKey::StaticIdentifier(key) = &p.key else { unreachable!() };
+                // What only `@Query` takes (`retry`, a queryFn's body), on a call `@Query` could not
+                // write (a hook function's): refused, so the file is migrated again with JS's forms.
+                let binding_only = key.name != "retry"
+                    && !matches!(&p.value, Expression::ArrowFunctionExpression(a) if key.name == "queryFn" && a.get_expression().is_none());
+                if !binding_only {
+                    return self.refuse(
+                        "tanstack:options",
+                        "a TanStack option only Bloom's `@Query` takes, outside a view",
+                        call.span,
+                    );
+                }
                 let value = match &p.value {
                     Expression::ArrowFunctionExpression(arrow) if key.name == "queryFn" => {
                         let Some(body) = arrow.get_expression() else { unreachable!() };
