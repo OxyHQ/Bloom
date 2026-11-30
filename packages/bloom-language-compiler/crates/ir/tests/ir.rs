@@ -296,6 +296,18 @@ fn a_generic_functions_natives_are_typed_at_its_calls() {
 }
 
 #[test]
+fn a_lazy_var_keeps_its_value_boxed_in_its_optional_field() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let m = lowered.unit("Shop.Tally$total").unwrap().ir.as_ref().unwrap();
+    let text = bloom_ir::text::disassemble(m);
+    // The `Int` computed on the first read goes into `lazy$total: Int?` as a boxed value.
+    let set = text.lines().find(|l| l.contains(" SET ")).expect(&text);
+    let boxed = text.lines().find(|l| l.contains(" BOX_I ")).expect(&text);
+    let reg = boxed.split_whitespace().nth(2).unwrap().trim_end_matches(',');
+    assert!(set.trim_end().ends_with(reg), "{text}");
+}
+
+#[test]
 fn a_writable_key_path_has_its_setter() {
     let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
     let m = lowered.unit("Shop.pricePath").unwrap().ir.as_ref().unwrap();

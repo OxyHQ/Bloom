@@ -1139,9 +1139,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                     return self.no(span, "this place");
                 };
                 let obj = self.expr(fx, base);
-                let Some((ty, index)) = self.field_of(base, &field.name) else {
+                let base_ty = self.ty(base).cloned();
+                let Some((ty, index, field_ty)) = self.field_in(base_ty.as_ref(), &field.name) else {
                     return self.no(span, format!("the field `{}` here", field.name));
                 };
+                // In the field's kind: an `Int` into an `Int?` field (a `lazy var`'s) is boxed.
+                let value = self.coerce(fx, value, kind(field_ty.as_ref()));
                 fx.fb.emit(op::SET, &[obj, ty, index, value]);
             }
             AssignRes::Place { local, model: None, .. } => {
@@ -1289,7 +1292,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                     fx.fb.emit(op::NATIVE, &[out, n, first, 3]);
                 }
                 ExprKind::Field(b, f) => {
-                    let (ty, index) = self.field_of(b, &f.name).expect("checked above");
+                    let base_ty = self.ty(b).cloned();
+                    let (ty, index, field_ty) =
+                        self.field_in(base_ty.as_ref(), &f.name).expect("checked above");
+                    let new = self.coerce(fx, new, kind(field_ty.as_ref()));
                     if self.is_class(self.ty(b)) {
                         // A class's field is written in place: the levels above it are unchanged.
                         fx.fb.emit(op::SET, &[container, ty, index, new]);
