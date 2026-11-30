@@ -236,7 +236,9 @@ impl Checker<'_> {
             op::AWAIT if !self.f.has(flags::ASYNC) => {
                 self.error(Some(at), "AWAIT outside an async function".into())
             }
-            op::NODE | op::VIEW | op::EMIT if !(self.f.has(flags::VIEW) || self.f.has(flags::BUILDER)) => {
+            op::NODE | op::VIEW | op::EMIT | op::HOOK
+                if !(self.f.has(flags::VIEW) || self.f.has(flags::BUILDER)) =>
+            {
                 self.error(Some(at), format!("{} outside a view's body or a builder", info.name))
             }
             op::GET | op::SET | op::WITH | op::NEW | op::ENUM | op::CASE | op::PAYLOAD => self.layout(at, i),

@@ -343,6 +343,7 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | `0x97` | `NODE` | `d? site native a:r first count` | Draws the BloomUI node with the chain `a` and the range as its arguments, in a UI group of the site; `d` = it, where the platform's nodes are values. |
 | `0x98` | `VIEW` | `d? site view a:r first count` | Draws the Bloom view, its props the range, with the chain `a`, in a UI group of the site. |
 | `0x99` | `EMIT` | `a:r` | In a builder: `a` is its next child (a no-op where nodes draw as they are called). |
+| `0x9A` | `HOOK` | `d? site native first count` | Calls a native that keeps UI state across renders (a hook: `std.useQuery`), in a UI group of the site, so what it remembers keeps its place. |
 {/* opcodes:end */}
 
 ## Semantics
@@ -409,6 +410,10 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
     the patch's hash). A patch to a patch therefore restarts the body's own `remember`s and
     effects, the way a remount would: `LaunchedEffect`s are cancelled and `DisposableEffect`s
     dispose.
+- **Hooks.** A view member whose native keeps state across renders (`@Query`, `@PagedQuery`,
+  `useKeyedQuery`, …) is called by `HOOK`, which carries a site like a node does. The VM opens the
+  same kind of UI group for it, so the state it remembers keeps its place. A hook member's change
+  is a change to the view's slots: it applies at a cold start.
 - **Modifiers before the node.** A chain is built first (`MODS`, then one `MOD` per modifier, in
   source order) and handed to `NODE`, because Compose takes a `Modifier` as an argument. A
   SwiftUI VM applies the chain to the node's value instead.
