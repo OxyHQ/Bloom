@@ -8,6 +8,7 @@ import { bind, bindClass, type Child, doc, el, insert, type Node } from './core'
 import { taker } from './environment';
 import { GLYPHS } from './icons.generated';
 import { iconSize, space } from './tokens.generated';
+import { type Listbox, openListbox } from './listbox';
 import { closeLayer, initialFocusWithin, type Layer, openLayer, restoreFocus } from './overlay';
 import { $v, onCleanup, type Value } from './reactive';
 
@@ -467,43 +468,77 @@ export function SettingsSelect(
   binding: readonly [Value<string>, (value: string) => unknown],
   options: Value<readonly { readonly value: string; readonly label: string }[]>,
 ): BloomElement {
-  const e: BloomElement = el('div', 'bl-select');
-  const field = el('div', 'bl-select-field bl-material');
-  const value = el('div', 'bl-select-value');
+  // The trigger (`SelectTrigger`): a button that toggles the list, its field inside it.
+  const e: BloomElement = el('button', 'bl-select');
+  (e as HTMLButtonElement).type = 'button';
+  e.setAttribute('aria-haspopup', 'listbox');
+  e.setAttribute('aria-expanded', 'false');
+  const field = el('span', 'bl-select-field bl-material');
+  const value = el('span', 'bl-select-value');
   field.append(value, svg(18, 16, CHEVRON_PATH, { color: 'var(--bl-select-chevron)', width: 2 }));
-  const select = el('select', 'bl-select-native');
-  e.append(field, select);
-  bind(label, (l) => select.setAttribute('aria-label', l));
+  e.append(field);
+  bind(label, (l) => e.setAttribute('aria-label', l));
   let current = '';
   let list: readonly { readonly value: string; readonly label: string }[] = [];
   const show = () => {
     value.textContent = list.find((o) => o.value === current)?.label ?? '';
-    select.value = current;
   };
   bind(options, (o) => {
     list = o;
-    select.replaceChildren(
-      ...o.map((option) => {
-        const opt = el('option');
-        opt.value = option.value;
-        opt.textContent = option.label;
-        return opt;
-      }),
-    );
     show();
   });
   bind(binding[0], (v) => {
     current = v;
     show();
   });
-  select.addEventListener('change', () => void binding[1](select.value));
+  let open: Listbox | null = null;
+  let keyboard = false;
+  const close = () => {
+    open?.close();
+    open = null;
+    e.setAttribute('aria-expanded', 'false');
+  };
+  const openList = (fromKeyboard: boolean) => {
+    if (open) return;
+    open = openListbox({
+      anchor: e,
+      label: e.getAttribute('aria-label') ?? '',
+      options: list,
+      selected: current,
+      keyboard: fromKeyboard,
+      choose: (v) => void binding[1](v),
+      dismiss: close,
+    });
+    e.setAttribute('aria-expanded', 'true');
+  };
+  // A dropdown trigger toggles. Enter and Space press it (a keyboard open focuses the list);
+  // ArrowDown and ArrowUp open it too, and move focus into a list the pointer opened.
+  e.addEventListener('click', () => {
+    const fromKeyboard = keyboard;
+    keyboard = false;
+    if (open) close();
+    else openList(fromKeyboard);
+  });
+  e.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (!open) keyboard = true;
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    if (open) open.focus();
+    else openList(true);
+  });
+  onCleanup(close);
   return own(
     e,
     {
       disabled: (v: Value<boolean> = true) =>
         bind(v, (d) => {
-          select.disabled = !!d;
+          (e as HTMLButtonElement).disabled = !!d;
           e.classList.toggle('bl-disabled', !!d);
+          if (d) close();
         }),
       size: (v: Value<string>) => bindClass(e, 'bl-select-', v),
     },

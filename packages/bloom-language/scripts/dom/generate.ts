@@ -488,10 +488,30 @@ needs(
       '--bl-select-shadow': t.shadow,
       '--bl-select-text': palette.text,
       '--bl-select-chevron': t.chevron ?? palette.textSecondary ?? palette.text,
+      '--bl-select-ring': t.ring,
+      '--bl-select-ring-offset': t.ringOffset,
     };
   }),
 );
 
+// A select's list (`SelectContent`, `FloatingPanel`): the menu palette's surface, edge shadow, row
+// highlight and inks, and its rules (`listbox.css`), only on a page that opens one.
+needs(
+  ['bl-listbox'],
+  [
+    moded(atDepth(0), (mode) => {
+      const palette = resolveMenuPalette(buildTheme('oxy', mode));
+      return {
+        '--bl-menu-surface': translucentTint(palette.surface),
+        '--bl-menu-shadow': palette.shadow,
+        '--bl-menu-row': palette.rowHighlight,
+        '--bl-menu-text': palette.text,
+        '--bl-menu-text2': palette.textSecondary,
+      };
+    }),
+    minify(readFileSync(join(out, 'listbox.css'), 'utf8')),
+  ].join('\n'),
+);
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
 const GLYPHS: Record<string, string> = {
   info: 'RiInformationLine',
