@@ -38,6 +38,7 @@ export {
   Group,
   FAB,
   Fill,
+  LinearGradient,
   Grid,
   Header,
   HStack,
@@ -62,6 +63,7 @@ export {
   ZStack,
 } from './primitives';
 export type { SidebarRow, TreeRow } from './primitives';
+export type { GradientColors, GradientStop } from './gradient';
 export { asComponent, lazyLoader } from './lazy';
 export { inlineView, isViewFactory, view } from './view';
 export { Observable, useObserved } from './observable';
@@ -137,6 +139,7 @@ export type {
   EngagementTone,
   FabView,
   FillView,
+  LinearGradientView,
   FrameSpec,
   GridView,
   HeaderPresentation,

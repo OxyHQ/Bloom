@@ -202,7 +202,9 @@ import {
   type GeometryKey,
   type Paint,
   type PaintVariant,
+  themeColor,
 } from './paint';
+import { type LinearGradientProps, linearGradientImage } from './gradient';
 import {
   DURATION,
   HIT_SLOP,
@@ -2281,6 +2283,26 @@ function iconPaint(color: ColorToken): Paint {
   return paint;
 }
 
+/**
+ * A gradient stop's colour as its CSS: a role's variable on the web (at its opacity, as
+ * `webInk` mixes it), its theme colour natively; an app's own colour as written.
+ */
+function gradientInk(palette: Palette, token: InkToken): string {
+  // White, black and transparent are the same in every theme, and in no palette.
+  const fixed = fixedInk(token);
+  if (fixed !== undefined) return fixed;
+  const ref = ink(token);
+  if (typeof ref === 'string') return ref;
+  if (IS_WEB && COLORS[ref.role].web !== null) return webInk(ref);
+  return themeColor(palette.paint, ref);
+}
+
+/** A role's CSS variable on the web, as a glyph's fill; the surface fill has none (its leaf paints it). */
+function webFill(color: ColorToken): string | undefined {
+  const ref = role(color);
+  return COLORS[ref.role].web === null ? undefined : webInk(ref);
+}
+
 const iconVariantPaints = new Map<string, Paint>();
 
 /**
@@ -3134,6 +3156,29 @@ function renderHost(
     }
     case 'fill':
       return drawContainer(BloomFill, {}, node, p, ctx, boxOf('component', 'FL'), behaviour, key);
+    case 'linearGradient': {
+      const image = linearGradientImage(node.props as LinearGradientProps, (color) =>
+        gradientInk(palette, color),
+      );
+      // The space it is given, as SwiftUI's gradient takes it: grown along its stack and
+      // stretched across it, but for a side its own frame sets.
+      const out = cachedStyle(
+        'host',
+        `LG|${layerKey}|${flex}`,
+        () => {
+          const own = boxStyle(layer, flex, p);
+          const greedy: Resolved = {};
+          if (own.height === undefined && own.flex === undefined) greedy.flexGrow = 1;
+          if (own.width === undefined) greedy.alignSelf = 'stretch';
+          return Object.assign(greedy, own);
+        },
+        () => boxVariants(layer, flex, p),
+      );
+      const props = hostProps(behaviour, key);
+      // The web draws a CSS background image; React Native the same gradient as its own.
+      props.style = [IS_WEB ? { backgroundImage: image } : { experimental_backgroundImage: image }];
+      return drawOutermost(palette, box, behaviour ? hostFor(p) : View, out, props);
+    }
     case 'ratio':
       return drawContainer(
         BloomAspectRatio,

@@ -1428,6 +1428,10 @@ type fileUploadChecks = [
   Expect<'fileUpload: the universal modifiers', Universal<View<'FileUpload'>, "disabled">>,
 ];
 
+type linearGradientChecks = [
+  Expect<'linearGradient: the universal modifiers', Universal<View<'LinearGradient'>>>,
+];
+
 type videoChecks = [
   Expect<'video: the universal modifiers', Universal<View<'Video'>>>,
   Expect<"video.contentFit(contentFit)", Ok<At<View<'Video'>['contentFit'], '0'>, S['contentFit']>>,

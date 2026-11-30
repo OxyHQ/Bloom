@@ -2,6 +2,8 @@ import type { ReactNode } from 'react';
 import type { AvatarGroupItem } from '@oxy.so/bloom/avatar-group';
 import type { BloomImageSource } from '@oxy.so/bloom/image';
 
+import type { GradientColors } from './gradient';
+import type { AnchorName } from './motion/tokens';
 import type { ShapeName } from './tokens';
 
 import {
@@ -60,6 +62,7 @@ import {
   type AspectRatioView,
   type DividerView,
   type FillView,
+  type LinearGradientView,
   type GridView,
   type MenuItemView,
   type MenuSectionView,
@@ -285,6 +288,21 @@ export function Divider(label?: Child): DividerView {
 /** Bloom `Fill`: its children cover the whole of the view it is in. */
 export function Fill(...children: Child[]): FillView {
   return new Node('fill', null, children);
+}
+
+/**
+ * SwiftUI's `LinearGradient`: `gradient`'s colours from `startPoint` to `endPoint` of its box
+ * (unit points: `.top`, `.bottomTrailing`, …), over the space it is given, as a `Color` fills
+ * it. `.bloom` writes `LinearGradient(colors: [.transparent, .black.opacity(0.6)], startPoint:
+ * .top, endPoint: .bottom)`, the colours evenly spaced, or `LinearGradient(stops:
+ * [Gradient.Stop(color: .clear, location: 0), …], …)`, each at its own location.
+ */
+export function LinearGradient(
+  gradient: GradientColors,
+  startPoint: AnchorName,
+  endPoint: AnchorName,
+): LinearGradientView {
+  return new Node('linearGradient', { gradient, startPoint, endPoint }, NO_CHILDREN);
 }
 
 /**
