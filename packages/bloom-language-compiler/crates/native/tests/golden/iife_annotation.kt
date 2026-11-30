@@ -17,15 +17,15 @@ data class Item(
 )
 
 fun items(names: List<String>?, uris: List<String>): List<Item> {
-  val all: List<Item> = { 
+  val all: List<Item> = (f1@{ 
     run {
       val names = names
       if (names != null) {
-        return names.map({ n -> (Item(id = n, uri = null, name = n)) })
+        return@f1 names.map({ n -> (Item(id = n, uri = null, name = n)) })
       }
     }
-    return uris.map({ u -> (Item(id = u, uri = u)) })
-}()
+    return@f1 uris.map({ u -> (Item(id = u, uri = u)) })
+})()
   return all
 }
 
@@ -36,12 +36,12 @@ data class Row(
 )
 
 fun rows(ids: List<String>): Long {
-  val all = { 
+  val all = (f2@{ 
     if (ids.isEmpty()) {
-      return listOf<Row>()
+      return@f2 listOf<Row>()
     }
-    return ids.map({ i -> (Row(id = i)) })
-}()
+    return@f2 ids.map({ i -> (Row(id = i)) })
+})()
   val twice = { n: Long -> n * 2L }
   return twice(all.count)
 }

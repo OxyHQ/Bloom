@@ -17,10 +17,10 @@ data class Tagged(
 
 fun tagged(tags: List<String>, run: (String) -> Unit): Tagged {
   var handlers: MutableMap<String, () -> Unit> = mutableMapOf()
-  val add = { tag: String -> 
+  val add = (f1@{ tag: String -> 
     handlers[tag] = { run(tag) }
-    return tag
-}
+    return@f1 tag
+})
   val rows = tags.map({ t -> add(t) })
   return Tagged(tags = rows, actions = handlers.toMap())
 }
