@@ -34,3 +34,13 @@ public struct Hover: View {
     }
   }
 }
+
+// A provider that only hands its children back (`return children`) is a view too: React calls it
+// with its props, so a closure of the children would hand React the props object.
+public struct PlaybackProvider: View {
+  let pathname: String
+  let children: View
+  var body: some View {
+    children
+  }
+}

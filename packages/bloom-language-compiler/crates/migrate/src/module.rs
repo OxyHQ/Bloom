@@ -854,6 +854,9 @@ fn element_value(
         {
             true
         }
+        // `return children` (a provider that only hands its children back): drawn as they are, so
+        // the component is a view React calls with its props, not a closure of the children.
+        Expression::Identifier(id) if depth == 0 && id.name == "children" => true,
         Expression::Identifier(id) if depth == 0 => elements
             .iter()
             .find(|(n, _)| *n == id.name.as_str())

@@ -33,6 +33,20 @@ fn a_route_that_draws_its_screen_is_left_alone() {
     assert!(!bloom.contains(".ownScreen()"), "{bloom}");
 }
 
+/// A route that draws Bloom's TS `<Screen>` element (`@oxy.so/bloom/screen`): that component draws
+/// the screen, so the route is a surface of its own and the language's host adds no second Screen.
+#[test]
+fn a_route_drawing_the_ts_screen_element_owns_its_screen() {
+    let bloom = route(
+        "lanes",
+        "import { Screen } from '@oxy.so/bloom/screen';\n\
+         import { Header, Text, VStack, toElement } from '@oxy.so/bloom-language';\n\n\
+         export default function ProbeScreen() {\n  const header = toElement(Header('Probe').inPage());\n  \
+         return <Screen header={header}>{toElement(VStack(Text('body')))}</Screen>;\n}\n",
+    );
+    assert!(bloom.contains(".ownScreen()"), "{bloom}");
+}
+
 /// `useLocalSearchParams<{ id: string }>()` whose TS tests `id` (`if (id)`): the type argument is
 /// not checked against the URL, and the guard says the param can be absent, so it is optional.
 #[test]

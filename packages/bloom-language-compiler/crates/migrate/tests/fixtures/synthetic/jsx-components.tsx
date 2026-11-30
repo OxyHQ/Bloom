@@ -29,3 +29,14 @@ export function Hover({ title, children }: { title?: string; children: React.Rea
   }
   return <Card title={title}>{children}</Card>;
 }
+
+interface PlaybackProviderProps {
+  pathname: string;
+  children: React.ReactNode;
+}
+
+// A provider that only hands its children back (`return children`) is a view too: React calls it
+// with its props, so a closure of the children would hand React the props object.
+export function PlaybackProvider({ children }: PlaybackProviderProps) {
+  return children;
+}
