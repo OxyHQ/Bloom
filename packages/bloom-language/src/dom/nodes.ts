@@ -6,8 +6,9 @@
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
 import { GLYPHS } from './icons.generated';
-import { iconSize } from './tokens.generated';
-import { $v, type Value } from './reactive';
+import { iconSize, space } from './tokens.generated';
+import { closeLayer, initialFocusWithin, type Layer, openLayer, restoreFocus } from './overlay';
+import { $v, onCleanup, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
 export interface BloomElement extends HTMLElement {
@@ -495,4 +496,204 @@ export function Icon(glyph: Value<string>): BloomElement {
     e.style.setProperty('--bl-icon', `${px}px`);
   };
   return own(e, { size: (v: Value<string | number>) => bind(v, sized) });
+}
+
+/** Bloom's close glyph (`RiCloseLine`), the dialog bar's. */
+const CLOSE_PATH =
+  'M11.9997 10.5865L16.9495 5.63672L18.3637 7.05093L13.4139 12.0007L18.3637 16.9504L16.9495 18.3646L11.9997 13.4149L7.04996 18.3646L5.63574 16.9504L10.5855 12.0007L5.63574 7.05093L7.04996 5.63672L11.9997 10.5865Z';
+
+/** A dialog's header (Bloom's `DialogHeaderConfig`): what the DOM draws of it. */
+interface DialogHeader {
+  readonly title?: string;
+  readonly largeTitle?: boolean;
+}
+
+let dialogIds = 0;
+
+/**
+ * `Dialog(content)` (Bloom's `Dialog`, `dialog/Dialog.web.tsx`): a modal card centred over the
+ * page, presented while its binding holds (`.presented($open)`). In the flow it is nothing (an
+ * anchor that takes no space); open, it is a layer at the end of the body (`overlay.ts`): the
+ * backdrop (the page frosted and dimmed), and the panel, Bloom's floating material, with its
+ * header (a bar with the close button over a large title that collapses into it as the body
+ * scrolls) and the content, which scrolls inside the panel's height cap.
+ *
+ * The page under it is inert and still; Escape (not an IME's), the close button and a press on
+ * the backdrop (`.dismissOnBackdrop(false)` turns that off) write the binding false; focus moves
+ * into the panel and back to the opener when it closes. The content is built once, with the view,
+ * and kept while closed.
+ */
+export function Dialog(...content: Child[]): BloomElement {
+  const anchor: BloomElement = el('div', 'bl-dialog-anchor');
+  const id = `bl-dialog-${++dialogIds}`;
+  const root = el('div', 'bl-dialog-root');
+  // The backdrop is a button (Bloom's `Backdrop`): "Dismiss <the dialog's name>".
+  const backdrop = el('button', 'bl-dialog-backdrop');
+  (backdrop as HTMLButtonElement).type = 'button';
+  const panel = el('div', 'bl-dialog bl-material bl-live');
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-modal', 'true');
+  panel.tabIndex = -1;
+  const body = el('div', 'bl-dialog-body');
+  const inner = el('div', 'bl-dialog-content');
+  insert(inner, content);
+  body.appendChild(inner);
+  panel.appendChild(body);
+  root.append(backdrop, panel);
+
+  let binding: readonly [Value<boolean>, (value: boolean) => unknown] | null = null;
+  let dismissOnBackdrop = true;
+  let onDismissed: (() => unknown) | null = null;
+  let open = false;
+  let opener: Element | null = null;
+  let leaving: ReturnType<typeof setTimeout> | null = null;
+  const dismiss = () => binding?.[1](false);
+  const layer: Layer = { root, panel, dismiss };
+
+  const show = () => {
+    if (leaving !== null) clearTimeout(leaving);
+    leaving = null;
+    root.classList.remove('bl-leaving');
+    opener = doc().activeElement;
+    doc().body.appendChild(root);
+    openLayer(layer);
+    body.scrollTop = 0;
+    initialFocusWithin(panel).focus({ preventScroll: true });
+  };
+  const hide = (now: boolean) => {
+    closeLayer(layer);
+    restoreFocus(opener, panel);
+    opener = null;
+    const done = () => {
+      leaving = null;
+      root.remove();
+      onDismissed?.();
+    };
+    if (now) return done();
+    // Bloom's centred card fades out in 150 ms (`CENTER_FADE_OUT_DURATION`).
+    root.classList.add('bl-leaving');
+    leaving = setTimeout(done, 150);
+  };
+  onCleanup(() => {
+    if (open) hide(true);
+    else if (leaving !== null) {
+      clearTimeout(leaving);
+      root.remove();
+    }
+  });
+
+  backdrop.addEventListener('click', () => {
+    if (dismissOnBackdrop) dismiss();
+  });
+  // Its name follows the dialog's: its label, else its title.
+  let label: string | null = null;
+  let titled = '';
+  const named = () => {
+    const name = label ?? titled;
+    if (name) backdrop.setAttribute('aria-label', `Dismiss ${name}`);
+    else backdrop.setAttribute('aria-label', 'Dismiss');
+  };
+  named();
+
+  // The header: the bar (its small title, faded in as the large one scrolls under it, and the
+  // close button) over the body's large title.
+  let bar: HTMLElement | null = null;
+  const header = (config: Value<DialogHeader>) => {
+    bar = el('div', 'bl-dialog-bar');
+    const small = el('h2', 'bl-dialog-bar-title');
+    small.id = `${id}-title`;
+    // The close action (`DialogHeader`'s, through `HeaderActions`): an icon button in a group
+    // whose material is a surface one level up from the panel's.
+    const group = el('div', 'bl-dialog-actions bl-material bl-live');
+    group.setAttribute('role', 'group');
+    group.setAttribute('aria-label', 'More actions');
+    const close = el('button', 'bl-dialog-close');
+    (close as HTMLButtonElement).type = 'button';
+    group.appendChild(close);
+    close.setAttribute('aria-label', 'Close');
+    const glyph = el('span', 'bl-icon');
+    glyph.setAttribute('aria-hidden', 'true');
+    glyph.appendChild(svg(24, 24, CLOSE_PATH));
+    close.appendChild(glyph);
+    close.addEventListener('click', dismiss);
+    bar.append(small, group);
+    const large = el('div', 'bl-dialog-title-block');
+    const heading = el('h1', 'bl-dialog-title');
+    heading.setAttribute('role', 'heading');
+    heading.setAttribute('aria-level', '1');
+    small.setAttribute('role', 'heading');
+    small.setAttribute('aria-level', '2');
+    large.appendChild(heading);
+    body.insertBefore(large, inner);
+    panel.insertBefore(bar, body);
+    panel.classList.add('bl-dialog-headed');
+    bind(config, (c) => {
+      const title = c?.title ?? '';
+      small.textContent = title;
+      heading.textContent = title;
+      large.hidden = !title || c?.largeTitle === false;
+      if (title) panel.setAttribute('aria-labelledby', small.id);
+      else panel.removeAttribute('aria-labelledby');
+      titled = title;
+      named();
+    });
+    // The collapse (`DialogHeader`): the bar's title fades in from 35% to 55% of the large one's
+    // height scrolled, the bar's own paint with it.
+    body.addEventListener(
+      'scroll',
+      () => {
+        const h = heading.offsetHeight || 44;
+        const t = Math.min(1, Math.max(0, (body.scrollTop - h * 0.35) / (h * 0.2)));
+        bar?.style.setProperty('--bl-dialog-collapse', String(t));
+      },
+      { passive: true },
+    );
+  };
+
+  return own(anchor, {
+    presented: (b: readonly [Value<boolean>, (value: boolean) => unknown]) => {
+      binding = b;
+      bind(b[0], (v) => {
+        if (!!v === open) return;
+        open = !!v;
+        if (open) show();
+        else hide(false);
+      });
+    },
+    header,
+    label: (v: Value<string | null | undefined>) =>
+      bind(v, (l) => {
+        label = l ?? null;
+        if (l == null) panel.removeAttribute('aria-label');
+        else panel.setAttribute('aria-label', l);
+        named();
+      }),
+    frame: (v: Value<{ readonly width?: string | number; readonly maxWidth?: string | number }>) =>
+      bind(v, (f) => {
+        const len = (x: string | number | undefined) =>
+          x === undefined ? '' : typeof x === 'number' || /^\d+(\.\d+)?$/.test(x) ? `${x}px` : x;
+        const width = len(f?.width);
+        if (width) panel.style.setProperty('--bl-dialog-width', width);
+        else panel.style.removeProperty('--bl-dialog-width');
+        panel.style.setProperty('--bl-dialog-max-width', len(f?.maxWidth) || '480px');
+      }),
+    padding: (v: Value<string | number>) =>
+      bind(v, (p) => {
+        const px = typeof p === 'number' ? p : Number(space[p] ?? p);
+        panel.style.setProperty('--bl-dialog-padding', `${px}px`);
+      }),
+    dismissOnBackdrop: (v: Value<boolean> = true) =>
+      bind(v, (d) => {
+        dismissOnBackdrop = d !== false;
+        (backdrop as HTMLButtonElement).disabled = !dismissOnBackdrop;
+      }),
+    onDismissed: (fn: () => unknown) => {
+      onDismissed = fn;
+    },
+    title: () => {
+      throw new Error(
+        'Bloom DOM: Dialog .title() is not drawn on the DOM yet (ADR 0004); use .header({ title })',
+      );
+    },
+  });
 }

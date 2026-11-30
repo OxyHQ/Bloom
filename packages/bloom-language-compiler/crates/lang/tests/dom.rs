@@ -282,3 +282,56 @@ fn mention_batch_ones_controls_draw() {
         assert!(out.code.contains(node), "{node}: {}", out.code);
     }
 }
+
+/// Mention batch 1's DeckAddPanel: a Dialog presented by a binding, with its header, label and
+/// frame, over a select and a button. Its own modifiers are the node's (`m$presented`, …).
+#[test]
+fn deck_add_panels_dialog_draws() {
+    let root = package(
+        "dialog",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/AddPanel.bloom",
+                r#"private let SOURCES = ["explore", "following"]
+
+public struct AddPanel: View {
+  @State private var open = false
+  @State private var source = "explore"
+
+  var body: some View {
+    Group {
+      Button(Icon(.insertColumnRight))
+        .shape(.circle)
+        .style(.outline)
+        .tint(.neutral)
+        .label("Add panel")
+        .onPress { open = true }
+      Dialog(
+        VStack {
+          SettingsSelect("Source", $source, SOURCES.map { value in ({ value: value, label: value }) })
+          Button(Text("Add")).onPress { open = false }
+        }
+          .padding(.all, .xl)
+          .spacing(.xl),
+      )
+      .label("Add panel")
+      .header({ title: "Add panel" })
+      .frame(maxWidth: "480")
+      .dismissOnBackdrop(true)
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$header(m$label(Dialog("), "{js}");
+    assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
+    assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
