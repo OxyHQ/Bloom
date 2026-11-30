@@ -14,3 +14,7 @@ section: Added
 - Kotlin: `LinearGradient` draws `Brush.linearGradient` between its points' offsets. Its colours
   are the runtime's `Colors`, each stop is a `GradientStop(color, location)`, and the points are
   `Anchor`s.
+- Kotlin: a `ZStack` lays out its gradient children after its other children, at most their size,
+  so an unframed gradient covers what the others size rather than filling the stack's room. This
+  matches the TS renderer's absolute inset. A stack of only gradients gives each one what it is
+  given.
