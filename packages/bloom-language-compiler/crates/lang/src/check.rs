@@ -376,6 +376,9 @@ pub struct CheckResult {
     /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
     /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
     pub glyphs: HashMap<ExprId, String>,
+    /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
+    /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
+    pub gradient_stops: HashSet<ExprId>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,

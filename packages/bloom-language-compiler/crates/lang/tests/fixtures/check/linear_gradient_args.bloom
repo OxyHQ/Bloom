@@ -1,0 +1,19 @@
+// `LinearGradient` takes SwiftUI's labels in order, its colours and stops written in the list,
+// each colour and unit point a token, and each stop a `Gradient.Stop(color:location:)`.
+import Bloom
+
+public struct Shades: View {
+  let fade: [String]
+
+  var body: some View {
+    VStack {
+      LinearGradient(gradient: [.clear], startPoint: .top, endPoint: .bottom)
+      LinearGradient(colors: fade, startPoint: .top, endPoint: .bottom)
+      LinearGradient(colors: [.clear, .blak], startPoint: .top, endPoint: .bottom)
+      LinearGradient(stops: [.clear], startPoint: .top, endPoint: .bottom)
+      LinearGradient(stops: [Gradient.Stop(color: .black, location: "half")], startPoint: .top, endPoint: .bottom)
+      LinearGradient(colors: [.black], startPoint: .up, endPoint: 1)
+      LinearGradient(colors: [.clear, .surfaceFill], startPoint: .top, endPoint: .bottom)
+    }
+  }
+}
