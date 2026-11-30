@@ -36,6 +36,8 @@ const NATIVEWIND: Record<string, string> = {
   Pressable: 'react-native-css/components/Pressable',
   Text: 'react-native-css/components/Text',
   Image: 'react-native-css/components/Image',
+  // NativeWind's ScrollView: its `contentContainerClassName` is the content container's style.
+  ScrollView: 'react-native-css/components/ScrollView',
 };
 
 /** A module path relative to the corpus written to `dir`. */
