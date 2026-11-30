@@ -71,9 +71,28 @@ button {
   -webkit-overflow-scrolling: touch;
 }
 /* Text: the language's default run (Bloom `Text`, body); a text in a row is its caption step. */
+.bl-text,
+.bl-raw,
+.bl-item-title,
+.bl-item-description,
+.bl-section-title,
+.bl-ss-title,
+.bl-ss-description,
+.bl-adm-text,
+.bl-cb-label,
+.bl-cb-description,
+.bl-select-value {
+  /* React Native's text on the web: its spaces kept, a long word broken. */
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
 .bl-text {
   font-size: 15px;
   line-height: 20px;
+}
+/* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
+.bl-raw {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 .bl-h > .bl-text,
 .bl-h > .bl-surface > .bl-text {
@@ -171,6 +190,10 @@ button {
   font-size: 13px;
   line-height: 18px;
   color: var(--muted-foreground);
+  display: flow-root;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: clip;
 }
 .bl-item-trailing {
   flex: none;
@@ -302,4 +325,201 @@ button {
   .bl-switch-thumb {
     transition: none;
   }
+}
+/* SettingsSection (`settings-modal`): its head inset 12px, the title's caption over what it holds. */
+.bl-settings-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bl-ss-head {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-end;
+  padding: 0 12px;
+}
+.bl-ss-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+}
+.bl-ss-title {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.bl-ss-description {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted-foreground);
+}
+/* Admonition (`admonition/Admonition.tsx`, md): radius 16, padding 16, the edge at 30%. */
+.bl-admonition {
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  border-radius: 16px;
+  --bloom-surface-corner-y: 16px;
+}
+.bl-adm-edge {
+  position: absolute;
+  inset: 0;
+  border-radius: 16px;
+  border: 1px solid var(--bl-adm-bd);
+  opacity: 0.3;
+  pointer-events: none;
+}
+.bl-adm-row {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+}
+.bl-adm-icon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+.bl-adm-icon > svg {
+  display: block;
+}
+.bl-adm-content {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+  min-height: 20px;
+}
+.bl-adm-text {
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--foreground);
+}
+.bl-adm-text > .bl-text {
+  font: inherit;
+}
+/* Checkbox (`checkbox/shared.tsx`, md): a 16px box beside its label, centred on its first line. */
+.bl-checkbox {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 8px;
+  cursor: pointer;
+  outline: none;
+}
+.bl-cb-ring {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border-radius: 4px;
+}
+.bl-checkbox:focus-visible .bl-cb-ring {
+  box-shadow:
+    0 0 0 2px var(--bl-surface),
+    0 0 0 4px var(--bl-cb-ring);
+}
+.bl-cb-box {
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--bl-cb-border);
+  box-shadow: var(--bl-cb-shadow);
+  --bl-fill: var(--bl-cb-surface);
+  --bloom-surface-corner-y: 4px;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+.bl-checkbox[aria-checked="true"] .bl-cb-box,
+.bl-checkbox[aria-checked="mixed"] .bl-cb-box {
+  border-width: 0;
+  background-image: var(--bl-cb-marked);
+  box-shadow: var(--bl-cb-marked-shadow);
+}
+.bl-checkbox[aria-checked="true"] .bl-cb-box::before,
+.bl-checkbox[aria-checked="true"] .bl-cb-box::after,
+.bl-checkbox[aria-checked="mixed"] .bl-cb-box::before,
+.bl-checkbox[aria-checked="mixed"] .bl-cb-box::after {
+  display: none;
+}
+.bl-checkbox:hover[aria-checked="true"] .bl-cb-box {
+  background-image: var(--bl-cb-marked-hover);
+}
+.bl-cb-text {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.bl-cb-label {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--bl-cb-text);
+}
+.bl-cb-description {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--bl-cb-description);
+  margin-top: 2px;
+}
+/* A select's trigger (`select/Select.web.tsx`, md): a pill on the material, its value and chevron;
+   the platform's `<select>` over it is the control. */
+.bl-select {
+  position: relative;
+  display: flex;
+  flex: none;
+}
+.bl-select-field {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border: 1px solid var(--bl-select-border);
+  border-radius: 9999px;
+  --bloom-surface-corner-y: 50%;
+  box-shadow: var(--bl-select-shadow);
+  --bl-fill: var(--bl-select-bg);
+  transition: border-color 0.2s ease;
+}
+.bl-select:hover .bl-select-field {
+  --bl-fill: var(--bl-select-bg-hover);
+  border-color: var(--bl-select-border-hover);
+}
+.bl-select-value {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--bl-select-text);
+  white-space: nowrap;
+}
+.bl-select-field > svg {
+  flex-shrink: 0;
+}
+.bl-select-native {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  font: inherit;
+}
+.bl-select-native:focus-visible + .bl-select-field,
+.bl-select:has(.bl-select-native:focus-visible) .bl-select-field {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }

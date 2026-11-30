@@ -43,6 +43,10 @@ pub(crate) const NODES: &[&str] = &[
     "Loading",
     "GroupedSection",
     "GroupedSectionItem",
+    "SettingsSection",
+    "SettingsSelect",
+    "Admonition",
+    "Checkbox",
 ];
 
 /// The modifiers the DOM runtime applies (`runtime/dom/modifiers.ts`), universal and own.
@@ -94,6 +98,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tint",
     "shape",
     "loading",
+    "readOnly",
+    "indeterminate",
 ];
 
 /// A view being emitted for the DOM.

@@ -257,3 +257,15 @@ public struct Counter: View {
     // A TS component through the host, its props read again, its children a DOM slot.
     assert!(js.contains("$react(Badge, () => ({ title: open() ? \"open\" : \"closed\", children: $slot(() => Text(\"inside\")) }))"), "{js}");
 }
+
+#[test]
+fn mention_batch_ones_controls_draw() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/DeckSettings.bloom");
+    let root =
+        package("deck", &[("Package.bloom", MANIFEST), ("Sources/Settings/DeckSettings.bloom", source)]);
+    let out = build(&root, "Sources/Settings/DeckSettings.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for node in ["SettingsSection(", "SettingsSelect(", "Admonition(", "Checkbox(", "m$liveRegion("] {
+        assert!(out.code.contains(node), "{node}: {}", out.code);
+    }
+}

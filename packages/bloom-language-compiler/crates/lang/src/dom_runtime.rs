@@ -13,6 +13,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("nodes.ts", include_str!("../../../runtime/dom/nodes.ts")),
     ("modifiers.ts", include_str!("../../../runtime/dom/modifiers.ts")),
     ("tokens.generated.ts", include_str!("../../../runtime/dom/tokens.generated.ts")),
+    ("icons.generated.ts", include_str!("../../../runtime/dom/icons.generated.ts")),
     ("host.ts", include_str!("../../../runtime/dom/host.ts")),
 ];
 

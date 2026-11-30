@@ -5,6 +5,7 @@
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
+import { GLYPHS } from './icons.generated';
 import { $v, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
@@ -253,3 +254,229 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
 }
 
 export { $v };
+
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+/** An SVG of one path: a glyph (`fill`) or a stroke. */
+function svg(
+  size: number,
+  viewBox: number,
+  path: string,
+  stroke?: { color: string; width: number },
+): SVGSVGElement {
+  const s = doc().createElementNS(SVG_NS, 'svg');
+  s.setAttribute('width', String(size));
+  s.setAttribute('height', String(size));
+  s.setAttribute('viewBox', `0 0 ${viewBox} ${viewBox}`);
+  s.setAttribute('fill', 'none');
+  s.setAttribute('aria-hidden', 'true');
+  const p = doc().createElementNS(SVG_NS, 'path');
+  p.setAttribute('d', path);
+  if (stroke) {
+    p.setAttribute('stroke', stroke.color);
+    p.setAttribute('stroke-width', String(stroke.width));
+    p.setAttribute('stroke-linecap', 'round');
+    p.setAttribute('stroke-linejoin', 'round');
+  } else {
+    p.setAttribute('fill', 'currentColor');
+    p.setAttribute('fill-rule', 'evenodd');
+    p.setAttribute('clip-rule', 'evenodd');
+  }
+  s.appendChild(p);
+  return s;
+}
+
+/**
+ * A settings page's section (`settings-modal`'s `SettingsSection`): its title (and description)
+ * above what it holds.
+ */
+export function SettingsSection(
+  title: Value<string | null | undefined>,
+  ...children: Child[]
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-settings-section');
+  const head = el('div', 'bl-ss-head');
+  const text = el('div', 'bl-ss-text');
+  const t = el('div', 'bl-ss-title');
+  bind(title, (v) => {
+    t.textContent = v ?? '';
+    head.hidden = v == null || v === '';
+  });
+  text.appendChild(t);
+  head.appendChild(text);
+  e.appendChild(head);
+  insert(e, children);
+  return own(e, {
+    description: (description: Value<string | null | undefined>) => {
+      const d = el('div', 'bl-ss-description');
+      bind(description, (v) => {
+        d.textContent = v ?? '';
+        d.hidden = v == null || v === '';
+        if (v) head.hidden = false;
+      });
+      text.appendChild(d);
+    },
+    trailing: (node: Node) => {
+      const at = el('div', 'bl-ss-trailing');
+      insert(at, node);
+      head.appendChild(at);
+    },
+  });
+}
+
+/** An admonition (`admonition/Admonition.tsx`): its type's glyph, tint and edge, then its text. */
+export function Admonition(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-admonition bl-material');
+  e.appendChild(el('div', 'bl-adm-edge'));
+  const row = el('div', 'bl-adm-row');
+  const icon = el('div', 'bl-adm-icon');
+  const content = el('div', 'bl-adm-content');
+  const text = el('div', 'bl-adm-text');
+  insert(text, children);
+  content.appendChild(text);
+  row.append(icon, content);
+  e.appendChild(row);
+  let type = '';
+  const setType = (v: string) => {
+    if (type) e.classList.remove(`bl-admonition-${type}`);
+    type = v;
+    e.classList.add(`bl-admonition-${v}`);
+    icon.replaceChildren(svg(20, 24, GLYPHS[v] ?? GLYPHS.info ?? ''));
+  };
+  setType('info');
+  return own(e, {
+    style: (v: Value<string>) => bind(v, setType),
+    size: (v: Value<string>) => bindClass(e, 'bl-adm-', v),
+  });
+}
+
+const CHECK_PATH =
+  'M4 7.7002L6.64645 10.3466C6.84171 10.5419 7.15829 10.5419 7.35355 10.3466L12 5.7002';
+const DASH_PATH = 'M4.5 8H8H11.5';
+
+/** A checkbox (`checkbox/Checkbox.tsx`, md) over a binding, with its label beside the box. */
+export function Checkbox(
+  binding: readonly [Value<boolean>, (on: boolean) => unknown],
+  label?: Value<string | null | undefined>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-checkbox');
+  e.setAttribute('role', 'checkbox');
+  e.tabIndex = 0;
+  const ring = el('div', 'bl-cb-ring');
+  const box = el('div', 'bl-cb-box bl-material');
+  ring.appendChild(box);
+  e.appendChild(ring);
+  const text = el('div', 'bl-cb-text');
+  if (label !== undefined) {
+    const l = el('div', 'bl-cb-label');
+    bind(label, (v) => {
+      l.textContent = v ?? '';
+      if (v) e.setAttribute('aria-label', v);
+    });
+    text.appendChild(l);
+  }
+  e.appendChild(text);
+  let on = false;
+  let indeterminate = false;
+  const draw = () => {
+    e.setAttribute('aria-checked', indeterminate ? 'mixed' : on ? 'true' : 'false');
+    box.replaceChildren(
+      ...(indeterminate
+        ? [svg(16, 16, DASH_PATH, { color: 'var(--bl-cb-mark)', width: 2 })]
+        : on
+          ? [svg(16, 16, CHECK_PATH, { color: 'var(--bl-cb-mark)', width: 2 })]
+          : []),
+    );
+  };
+  bind(binding[0], (v) => {
+    on = !!v;
+    draw();
+  });
+  let readOnly = false;
+  const toggle = () => {
+    if (readOnly || e.getAttribute('aria-disabled') === 'true') return;
+    void binding[1](!on);
+  };
+  e.addEventListener('click', toggle);
+  e.addEventListener('keydown', (event) => {
+    if (event.key === ' ') {
+      event.preventDefault();
+      toggle();
+    }
+  });
+  return own(e, {
+    description: (description: Value<string | null | undefined>) => {
+      const d = el('div', 'bl-cb-description');
+      bind(description, (v) => {
+        d.textContent = v ?? '';
+        d.hidden = v == null || v === '';
+      });
+      text.appendChild(d);
+    },
+    size: (v: Value<string>) => bindClass(e, 'bl-cb-', v),
+    tint: (v: Value<string>) => bindClass(e, 'bl-tone-', v),
+    readOnly: (v: Value<boolean> = true) =>
+      bind(v, (r) => {
+        readOnly = !!r;
+        e.toggleAttribute('aria-readonly', readOnly);
+        e.tabIndex = readOnly ? -1 : 0;
+      }),
+    indeterminate: (v: Value<boolean> = true) =>
+      bind(v, (i) => {
+        indeterminate = !!i;
+        draw();
+      }),
+  });
+}
+
+const CHEVRON_PATH = 'M4 7L7.29289 10.2929C7.68342 10.6834 8.31658 10.6834 8.70711 10.2929L12 7';
+
+/**
+ * A settings row's select (`select/Select.web.tsx`'s trigger): a pill with the chosen value and
+ * a chevron. Its list is the platform's own (a `<select>` over the pill, the control assistive
+ * technology and the keyboard reach) until Bloom's menu is drawn on the DOM.
+ */
+export function SettingsSelect(
+  label: Value<string>,
+  binding: readonly [Value<string>, (value: string) => unknown],
+  options: Value<readonly { readonly value: string; readonly label: string }[]>,
+): BloomElement {
+  const e: BloomElement = el('div', 'bl-select');
+  const field = el('div', 'bl-select-field bl-material');
+  const value = el('div', 'bl-select-value');
+  field.append(value, svg(18, 16, CHEVRON_PATH, { color: 'var(--bl-select-chevron)', width: 2 }));
+  const select = el('select', 'bl-select-native');
+  e.append(field, select);
+  bind(label, (l) => select.setAttribute('aria-label', l));
+  let current = '';
+  let list: readonly { readonly value: string; readonly label: string }[] = [];
+  const show = () => {
+    value.textContent = list.find((o) => o.value === current)?.label ?? '';
+    select.value = current;
+  };
+  bind(options, (o) => {
+    list = o;
+    select.replaceChildren(
+      ...o.map((option) => {
+        const opt = el('option');
+        opt.value = option.value;
+        opt.textContent = option.label;
+        return opt;
+      }),
+    );
+    show();
+  });
+  bind(binding[0], (v) => {
+    current = v;
+    show();
+  });
+  select.addEventListener('change', () => void binding[1](select.value));
+  return own(e, {
+    disabled: (v: Value<boolean> = true) =>
+      bind(v, (d) => {
+        select.disabled = !!d;
+        e.classList.toggle('bl-disabled', !!d);
+      }),
+    size: (v: Value<string>) => bindClass(e, 'bl-select-', v),
+  });
+}
