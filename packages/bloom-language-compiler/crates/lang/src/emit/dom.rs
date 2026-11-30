@@ -49,6 +49,10 @@ pub(crate) const NODES: &[&str] = &[
     "Checkbox",
     "Icon",
     "Dialog",
+    // A menu (`menu.ts`): its trigger and rows.
+    "Menu",
+    "Item",
+    "Section",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -107,6 +111,16 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "header",
     "dismissOnBackdrop",
     "onDismissed",
+    // A menu's own (`Menu`, `Item`, `Section`).
+    "icon",
+    "iconSize",
+    "iconForeground",
+    "destructive",
+    "checked",
+    "keepOpen",
+    "tag",
+    "selection",
+    "menuStyle",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -1552,5 +1566,35 @@ mod tests {
         kinds.sort_unstable();
         keepers.sort_unstable();
         assert_eq!(kinds, keepers);
+    }
+
+    /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
+    /// `modifiers.ts` (but the ones lowered to the environment around their chain): a name in the
+    /// tables with nothing behind it would be a bundle that fails to link, not B0960.
+    #[test]
+    fn every_node_and_modifier_the_emitter_lowers_is_the_runtimes() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom");
+        let index = std::fs::read_to_string(format!("{dir}/index.ts")).expect("the runtime's index");
+        let words: std::collections::HashSet<&str> = index
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == '_'))
+            .collect();
+        for node in super::NODES {
+            assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
+        }
+        let modifiers = std::fs::read_to_string(format!("{dir}/modifiers.ts")).expect("modifiers.ts");
+        for name in super::MODIFIERS {
+            if matches!(*name, "environment" | "buttonStyle") {
+                continue;
+            }
+            let exported = [
+                format!("export function m${name}("),
+                format!("export function m${name}<"),
+                format!("export const m${name} ="),
+            ];
+            assert!(
+                exported.iter().any(|e| modifiers.contains(e.as_str())),
+                "`.{name}` has no `m${name}` in src/dom/modifiers.ts"
+            );
+        }
     }
 }

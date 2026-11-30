@@ -21,6 +21,16 @@ import {
   environmentValues,
   GroupedSectionItem,
   HStack,
+  Item,
+  Menu,
+  Section,
+  Divider,
+  m$checked,
+  m$destructive,
+  m$keepOpen,
+  m$selection,
+  m$tag,
+  m$title,
   Loading,
   m$background,
   m$border,
@@ -934,9 +944,175 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     trigger.click();
-    (document.querySelector('.bl-listbox-backdrop') as HTMLElement).click();
+    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(pressed).toBe(0);
     behind.remove();
+  });
+});
+
+describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
+  // The open menu (a closing one leaves after its exit).
+  const menu = () => document.querySelector('[role=menu]:not(.bl-floating-out)');
+  const key = (target: Element, k: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const named = (name: string) =>
+    [...(menu()?.querySelectorAll('.bl-menu-item') ?? [])].find(
+      (r) => r.textContent === name,
+    ) as HTMLElement;
+
+  function build() {
+    const [last, setLast] = $signal('none');
+    const [pinned, setPinned] = $signal(false);
+    const [sort, setSort] = $signal('best');
+    const root = host();
+    const dispose = mount(
+      () =>
+        Menu(
+          m$label(Button(Text('More')), 'More'),
+          m$onPress(Item('Copy link'), () => setLast('copy')),
+          m$onPress(
+            m$checked(
+              Item('Pinned'),
+              $r(() => pinned()),
+            ),
+            () => setPinned(!pinned()),
+          ),
+          m$onPress(m$disabled(Item('Archived')), () => setLast('archived')),
+          Divider(),
+          m$selection(
+            m$title(
+              Section(m$tag(Item('Best'), 'best'), m$tag(Item('Newest'), 'newest')),
+              'Sort by',
+            ),
+            [sort, setSort] as const,
+          ),
+          Section(
+            m$onPress(m$keepOpen(Item('Keep open')), () => setLast('kept')),
+            m$onPress(m$destructive(Item('Delete')), () => setLast('delete')),
+          ),
+        ),
+      root,
+    );
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    return { last, pinned, sort, trigger, dispose };
+  }
+
+  test('the trigger toggles a menu of rows with their roles and states', async () => {
+    const { trigger, dispose } = build();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(menu()).toBeNull();
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(menu()?.getAttribute('aria-label')).toBe('Menu');
+    const rows = [...(menu()?.querySelectorAll('.bl-menu-item') ?? [])].map(
+      (r) => `${r.textContent}:${r.getAttribute('role')}:${r.getAttribute('aria-checked') ?? ''}`,
+    );
+    expect(rows).toEqual([
+      'Copy link:menuitem:',
+      'Pinned:menuitemcheckbox:false',
+      'Archived:menuitem:',
+      'Best:menuitemradio:true',
+      'Newest:menuitemradio:false',
+      'Keep open:menuitem:',
+      'Delete:menuitem:',
+    ]);
+    expect(named('Archived').getAttribute('aria-disabled')).toBe('true');
+    expect(menu()?.querySelector('.bl-menu-label')?.textContent).toBe('Sort by');
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    dispose();
+  });
+
+  test('choosing runs the row and closes, unless it keeps the menu open; a disabled row does nothing', async () => {
+    const { last, pinned, sort, trigger, dispose } = build();
+    trigger.click();
+    named('Copy link').click();
+    await flush();
+    expect(last()).toBe('copy');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    named('Pinned').click();
+    await flush();
+    expect(pinned()).toBe(true);
+    trigger.click();
+    expect(named('Pinned').getAttribute('aria-checked')).toBe('true');
+    named('Newest').click();
+    await flush();
+    expect(sort()).toBe('newest');
+    trigger.click();
+    expect(named('Newest').getAttribute('aria-checked')).toBe('true');
+    expect(named('Best').getAttribute('aria-checked')).toBe('false');
+    named('Archived').click();
+    expect(last()).toBe('copy');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    named('Keep open').click();
+    expect(last()).toBe('kept');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    dispose();
+    expect(menu()).toBeNull();
+  });
+
+  test('keys: arrows open it into the first or last row, move past a disabled row and wrap', () => {
+    const { last, trigger, dispose } = build();
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Copy link');
+    key(document.activeElement as Element, 'ArrowDown');
+    key(document.activeElement as Element, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Best');
+    key(document.activeElement as Element, 'End');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Copy link');
+    key(document.activeElement as Element, 'ArrowUp');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'Enter');
+    expect(last()).toBe('delete');
+    expect(document.activeElement).toBe(trigger);
+    key(trigger, 'ArrowUp');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'Escape');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    dispose();
+  });
+
+  test('a press opens it with focus left on the trigger; Tab and a press outside close it', () => {
+    const { trigger, dispose } = build();
+    let pressed = 0;
+    const behind = document.createElement('button');
+    behind.addEventListener('click', () => (pressed += 1));
+    document.body.appendChild(behind);
+    trigger.focus();
+    trigger.click();
+    expect(document.activeElement).toBe(trigger);
+    key(trigger, 'Tab');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(pressed).toBe(0);
+    behind.remove();
+    dispose();
+  });
+
+  test('.presented binds whether it is open', async () => {
+    const [open, setOpen] = $signal(false);
+    const root = host();
+    const dispose = mount(
+      () => m$presented(Menu(Button(Text('More')), Item('One')), [open, setOpen] as const),
+      root,
+    );
+    expect(menu()).toBeNull();
+    setOpen(true);
+    await flush();
+    expect(menu()).not.toBeNull();
+    (root.querySelector('button') as HTMLButtonElement).click();
+    expect(open()).toBe(false);
+    await flush();
+    expect(menu()).toBeNull();
+    dispose();
   });
 });

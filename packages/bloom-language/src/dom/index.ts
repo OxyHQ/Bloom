@@ -24,6 +24,7 @@ export {
   type EnvironmentKey,
   environmentValues,
 } from './environment';
+export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {
   Admonition,
