@@ -45,6 +45,111 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// The value imports of a module's code: `import { a } from "x"`, `import * as m from "x"`,
+/// `import "x"` (a type-only `import type` is erased).
+fn value_imports(code: &str) -> Vec<String> {
+    code.lines()
+        .filter(|l| l.starts_with("import ") && !l.starts_with("import type "))
+        .filter_map(|l| {
+            let quote = if l.contains('"') { '"' } else { '\'' };
+            let end = l.rfind(quote)?;
+            let start = l[..end].rfind(quote)?;
+            Some(l[start + 1..end].to_string())
+        })
+        .collect()
+}
+
+/// A library that draws no view reaches no React, React Native or Expo module: the standard
+/// library's modules a server uses (strings, collections, time, URL, JSON, HTTP, concurrency,
+/// regular expressions, logging, localized strings) and the TS files they import, followed
+/// to the end. `@oxy.so/core` runs on Node with none installed (ADR 0004).
+#[test]
+fn the_standard_librarys_view_free_modules_reach_no_react_or_expo() {
+    let root = package("pure", &[]);
+    let files = stdlib::ensure(&root);
+    let dir = files[0].parent().unwrap().to_path_buf();
+    let emitted = |name: &str| -> String {
+        let path = dir.join(name);
+        let source = std::fs::read_to_string(&path).unwrap();
+        if name.ends_with(".bloom") {
+            let out = compile(&source, &path.to_string_lossy(), &Options::default());
+            assert!(out.diagnostics.is_empty(), "{name}: {}", rendered(&out));
+            out.code
+        } else {
+            source
+        }
+    };
+    let pure = [
+        "Core.bloom",
+        "Math.bloom",
+        "Time.bloom",
+        "URL.bloom",
+        "JSON.bloom",
+        "HTTP.bloom",
+        "Concurrency.bloom",
+        "Regex.bloom",
+        "Logger.bloom",
+        "Localization.bloom",
+    ];
+    let mut queue: Vec<(String, String)> = pure.iter().map(|n| (n.to_string(), n.to_string())).collect();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut offenders = Vec::new();
+    while let Some((name, path)) = queue.pop() {
+        if !seen.insert(name.clone()) {
+            continue;
+        }
+        for specifier in value_imports(&emitted(&name)) {
+            // The language's strings (`/text`): its own entry, which loads no UI (checked below).
+            if specifier == "@oxy.so/bloom-language/text" {
+                continue;
+            }
+            let Some(local) = specifier.strip_prefix("./") else {
+                // A package: none may be React's, React Native's, Expo's or the UI language's.
+                let ui = ["react", "react-native", "@oxy.so/bloom-language", "@oxy.so/bloom"]
+                    .iter()
+                    .any(|p| specifier == *p || specifier.starts_with(&format!("{p}/")))
+                    || specifier.starts_with("expo");
+                if ui {
+                    offenders.push(format!("{path} imports {specifier}"));
+                }
+                continue;
+            };
+            let file = if local.ends_with(".bloom") || local.ends_with(".ts") {
+                local.to_string()
+            } else {
+                format!("{local}.ts")
+            };
+            queue.push((file.clone(), format!("{path} → {file}")));
+        }
+    }
+    assert!(seen.contains("runtime.ts"), "{seen:?}");
+    // `@oxy.so/bloom-language/text` imports nothing but its own break table.
+    let language = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bloom-language/src");
+    for file in ["entries/text.ts", "text.ts"] {
+        let text = std::fs::read_to_string(language.join(file)).unwrap();
+        for line in text.lines().filter(|l| l.starts_with("import ") || l.starts_with("} from ")) {
+            let relative = line.contains("from '.") || line.contains("from \".");
+            assert!(relative, "{file} imports a package: {line}");
+        }
+    }
+    assert!(offenders.is_empty(), "a view-free module reaches the UI:\n{}", offenders.join("\n"));
+}
+
+/// A type's own member named as a standard library function (`exp`, `log`) is `self.exp` in its
+/// methods: the file imports no `Math.bloom` for it, whose functions it never calls (G6).
+#[test]
+fn a_member_named_as_a_std_function_imports_nothing() {
+    let source = "public struct TokenClaims: Codable, Equatable {\n  public let exp: Double\n  public var log: [String] = []\n  public func expired(at now: Double) -> Bool { exp < now }\n  public mutating func note(_ line: String) { log.append(line) }\n}\n";
+    let root = package("member-names", &[("Sources/Model/TokenClaims.bloom", source)]);
+    let path = root.join("Sources/Model/TokenClaims.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let dts = out.dts.unwrap_or_default();
+    for text in [&out.code, &dts] {
+        assert!(!text.contains("Math.bloom"), "{text}");
+    }
+}
+
 #[test]
 fn a_package_file_uses_the_standard_library_without_importing_it() {
     let root = package(
@@ -1194,8 +1299,11 @@ fn the_native_store_modules_are_a_platform_file_of_their_own() {
     let native = std::fs::read_to_string(dir.join("native-storage.ts")).unwrap();
     let web = std::fs::read_to_string(dir.join("native-storage.web.ts")).unwrap();
     let runtime = std::fs::read_to_string(dir.join("runtime.ts")).unwrap();
+    let storage = std::fs::read_to_string(dir.join("stores.ts")).unwrap();
     assert!(native.contains("require('expo-sqlite')"), "{native}");
     assert!(!web.contains("require("), "{web}");
-    assert!(runtime.contains("from './native-storage'"), "{runtime}");
+    // The stores' file reaches them, and the pure runtime does not (no store, no native module).
+    assert!(storage.contains("from './native-storage'"), "{storage}");
+    assert!(!runtime.contains("native-storage"), "{runtime}");
     assert!(!runtime.contains("require('expo-"), "{runtime}");
 }

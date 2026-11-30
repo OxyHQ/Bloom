@@ -1,5 +1,35 @@
 # Changelog
 
+## 23.13.1
+
+`@oxy.so/bloom-language` 2.7.0, `@oxy.so/bloom-language-codemod` 0.9.0, `@oxy.so/bloom-language-compiler` 1.14.0 and `@oxy.so/bloom-lens` 1.3.0 ship beside it.
+
+### Changed
+
+- Surface's native edge (the rim's 1px lines and the sheen's inset glows) is computed in
+  `src/surface/native-edge.ts`, free of React Native, so Bloom's native runtime (Compose, ADR 0003)
+  is generated from the same numbers (`MaterialEdges` in `BloomTheme.generated.kt`). The
+  `boxShadow`s Surface writes are unchanged.
+
+### Performance
+
+- **The avatar catalog is 60 % smaller: 6.3 MiB less in every native bundle.** Pack format 4 stores
+  each column of a vector payload as the steps between its numbers and compresses them with a
+  byte-level LZ77 that decodes with a copy loop: the 855 payloads went from 10.46 to 4.14 MiB
+  (brotli 4.55 to 2.78 MiB). Metro inlines every `import()` on native, so every app that draws an
+  avatar shipped the whole catalog: the Metro bundle of `Avatar` went from 13.86 to 7.55 MiB, the
+  default web export from 12.76 to 6.46 MiB of JavaScript (gzip 5.91 to 3.59 MiB). In Mention's
+  Android release the catalog was 10.9 MB of the 37.7 MB Hermes bundle. The data reads back
+  identical (every asset strictly equal to format 3, every compared path vertex for vertex), and the
+  first draw costs the same: Alia's on an Android emulator, 213 ms against 219 ms (medians of 15).
+- **The phone-input flag table is half the size in native bundles.** Metro inlines every module
+  on native, so every app that links `@oxy.so/bloom/phone-input` (Services' language and phone
+  screens do) carried 145 KB of flag path text in its Hermes bundle. Native bundles now carry it
+  packed with a text LZ77 that stays ASCII (`flags.native.ts`), unpacked once on the first flag
+  drawn: 146 KB → 77 KB of Hermes bytecode, about 3 ms to unpack on a desktop Hermes. The web keeps
+  the plain table, which HTTP compression already shrinks further. The flags are the same: the
+  packed table unpacks to exactly the plain one, flag for flag.
+
 ## 23.13.0
 
 `@oxy.so/bloom-language` 2.6.0, `@oxy.so/bloom-language-codemod` 0.8.1 and `@oxy.so/bloom-language-compiler` 1.13.0 ship beside it.
