@@ -44,9 +44,35 @@ pub fn check(source: &str, filename: &str, options: &bloom_lang::Options) -> blo
     checked
 }
 
-/// [`bloom_lang::compile`], its messages spelled `Float`.
+/// [`bloom_lang::compile`], its messages spelled `Float`. A file that tests `#if os(…)` with no
+/// platform given is compiled for each platform (the web's output kept) and has every
+/// platform's diagnostics, as a check of it would: a build names its platform (B0112).
 pub fn compile(source: &str, filename: &str, options: &bloom_lang::Options) -> bloom_lang::Output {
-    let mut output = bloom_lang::compile(source, filename, options);
+    let mut output = if options.platform.is_none() && source.contains("#if os(") {
+        use bloom_lang::Platform;
+        let at = |platform| {
+            bloom_lang::compile(
+                source,
+                filename,
+                &bloom_lang::Options { platform: Some(platform), ..options.clone() },
+            )
+        };
+        let mut web = at(Platform::Web);
+        for other in [at(Platform::Ios), at(Platform::Android)] {
+            for d in other.diagnostics {
+                if !web
+                    .diagnostics
+                    .iter()
+                    .any(|w| w.code == d.code && w.span == d.span && w.message == d.message)
+                {
+                    web.diagnostics.push(d);
+                }
+            }
+        }
+        web
+    } else {
+        bloom_lang::compile(source, filename, options)
+    };
     read(&mut output.diagnostics);
     read(&mut output.warnings);
     output

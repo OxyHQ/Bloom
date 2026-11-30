@@ -667,6 +667,24 @@ impl Tr<'_> {
     }
 
     fn static_member(&mut self, object: &Expression, property: &str, optional: bool, span: Span) -> String {
+        // `new URL(s).pathname` / `.hostname`: the stdlib's `URL(string:)`, `""` where JS's `new URL`
+        // throws on text that is no absolute URL (core19's spelling, #1155).
+        if let Expression::NewExpression(n) = object.without_parentheses()
+            && let Expression::Identifier(id) = &n.callee
+            && id.name == "URL"
+            && !self.imported.contains("URL")
+            && !self.bound.contains("URL")
+            && let [arg] = n.arguments.as_slice()
+            && let Some(arg) = arg.as_expression()
+            && let Some(field) = match property {
+                "pathname" => Some("path"),
+                "hostname" => Some("host"),
+                _ => None,
+            }
+        {
+            let text = self.expr(arg);
+            return format!("(URL(string: {text})?.{field} ?? \"\")");
+        }
         // `l.title` inside `if let title = l["title"]?.string { … }` (`json_ternary`).
         if !self.scope.narrowed_members.is_empty()
             && let Some(name) = self
@@ -765,6 +783,37 @@ impl Tr<'_> {
         }
     }
 
+    fn platform_test(&mut self, b: &oxc_ast::ast::BinaryExpression) -> Option<String> {
+        let negated = match b.operator {
+            BinaryOperator::StrictEquality | BinaryOperator::Equality => false,
+            BinaryOperator::StrictInequality | BinaryOperator::Inequality => true,
+            _ => return None,
+        };
+        let is_os = |e: &Expression| {
+            matches!(e.without_parentheses(), Expression::StaticMemberExpression(m)
+                if m.property.name == "OS"
+                    && matches!(&m.object, Expression::Identifier(p)
+                        if self.import_sources.get(p.name.as_str()).is_some_and(|s| s == "react-native")))
+        };
+        let os = match (b.left.without_parentheses(), b.right.without_parentheses()) {
+            (l, Expression::StringLiteral(s)) if is_os(l) => s.value.as_str().unwrap_or_default().to_string(),
+            (Expression::StringLiteral(s), r) if is_os(r) => s.value.as_str().unwrap_or_default().to_string(),
+            _ => return None,
+        };
+        let os: &'static str = match os.as_str() {
+            "web" => "web",
+            "ios" => "ios",
+            "android" => "android",
+            _ => return None,
+        };
+        let (name, _) = crate::module::platform_constant(os);
+        if self.bound.contains(name) {
+            return None;
+        }
+        self.platforms.insert(os);
+        Some(if negated { format!("!{name}") } else { name.to_string() })
+    }
+
     fn binary(&mut self, b: &oxc_ast::ast::BinaryExpression) -> String {
         // `typeof x === "string"` of a JSON value, `r.k === "video"` (`crate::json`).
         if let Some(text) = self.json_binary(b) {
@@ -792,6 +841,11 @@ impl Tr<'_> {
                 "`\"{key}\" in …` is whether `.{key}` is there (JS also counts a key set to `undefined`)"
             ));
             return format!("{value}.{key} != none");
+        }
+        // `Platform.OS === 'web'` (React Native's): the platform the module is compiled for, a
+        // module constant `#if os(web)` sets (`crate::module::platform_constant`).
+        if let Some(text) = self.platform_test(b) {
+            return text;
         }
         let op = match b.operator {
             BinaryOperator::StrictEquality | BinaryOperator::Equality => "==",

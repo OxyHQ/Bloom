@@ -212,3 +212,35 @@ fn a_promise_all_destructure_is_async_lets() {
     assert!(bloom.contains("let (live, scheduled) = try await (liveValue, scheduledValue)"), "{bloom}");
     assert!(!bloom.contains("Promise"), "{bloom}");
 }
+
+/// React Native's `Platform.OS === 'web'` is the platform the module is compiled for: a module
+/// constant Swift's `#if os(web)` sets, and no `react-native` import.
+#[test]
+fn platform_os_is_a_compile_time_condition() {
+    let bloom = module(
+        "plat",
+        "import { Platform } from 'react-native';\n\
+         const IS_WEB = Platform.OS === 'web';\n\
+         export function label(): string {\n\
+         \x20 if (IS_WEB) return 'web';\n\
+         \x20 return Platform.OS !== 'android' ? 'ios' : 'android';\n}\n",
+    );
+    assert!(
+        bloom.contains("#if os(web)\nprivate let isWeb = true\n#else\nprivate let isWeb = false\n#endif"),
+        "{bloom}"
+    );
+    assert!(bloom.contains("#if os(Android)"), "{bloom}");
+    assert!(bloom.contains("!isAndroid"), "{bloom}");
+    assert!(!bloom.contains("react-native"), "{bloom}");
+}
+
+/// `new URL(s).pathname` is the stdlib's `URL(string:)`, `""` where JS's `new URL` throws.
+#[test]
+fn a_url_pathname_is_url_string_path() {
+    let bloom = crate_module_src(
+        "path",
+        "export function pathOf(href: string): string {\n\
+         \x20 return new URL(href).pathname;\n}\n",
+    );
+    assert!(bloom.contains("(URL(string: href)?.path ?? \"\")"), "{bloom}");
+}

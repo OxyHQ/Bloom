@@ -140,6 +140,9 @@ pub struct Tr<'s> {
     /// Every name the file binds itself, anywhere (`const { location } = form`, `(location) => …`):
     /// one named like a JS global is the file's own, never the global.
     pub bound: HashSet<String>,
+    /// The platforms React Native's `Platform.OS` is compared with (`web`, `ios`, `android`): each a
+    /// module constant set by Swift's `#if os(…)`.
+    pub platforms: std::collections::BTreeSet<&'static str>,
     /// The file on disk (`filename` under the root): where its relative imports are read from.
     pub path: String,
     /// Each imported local name's module specifier.
@@ -459,6 +462,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         js: Default::default(),
         imported: HashSet::new(),
         bound: HashSet::new(),
+        platforms: Default::default(),
         path: filename.to_string(),
         import_sources: HashMap::new(),
         extra_imports: Vec::new(),
@@ -672,6 +676,11 @@ pub fn translate(source: &str, filename: &str, path: &str) -> Translated {
             .join("\n");
     }
     let mut sections = vec![header, imports];
+    // `Platform.OS === 'web'` as the platform the module is compiled for: Swift's `#if os(web)`.
+    for os in &tr.platforms {
+        let (name, condition) = platform_constant(os);
+        sections.push(format!("#if os({condition})\nlet {name} = true\n#else\nlet {name} = false\n#endif"));
+    }
     sections.extend(items);
     sections.push(trailing);
     let out = sections
@@ -1513,7 +1522,9 @@ impl<'s> Tr<'s> {
     fn scan_discriminant_aliases(&mut self, program: &oxc_ast::ast::Program) {
         use oxc_ast_visit::Visit;
         use oxc_syntax::operator::BinaryOperator;
-        struct Scan<'s>(&'s mut HashMap<String, (String, String, String, bool)>);
+        // React Native's `Platform.OS` is no discriminant: its test is the module's platform
+        // constant (`Tr::platform_test`, `#if os(…)`).
+        struct Scan<'s>(&'s mut HashMap<String, (String, String, String, bool)>, bool);
         impl<'a> Visit<'a> for Scan<'_> {
             fn visit_variable_declarator(&mut self, d: &oxc_ast::ast::VariableDeclarator<'a>) {
                 if let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &d.id
@@ -1523,6 +1534,7 @@ impl<'s> Tr<'s> {
                     && let Expression::StaticMemberExpression(m) = b.left.without_parentheses()
                     && let Expression::Identifier(object) = &m.object
                     && let Expression::StringLiteral(lit) = b.right.without_parentheses()
+                    && !(self.1 && object.name == "Platform" && m.property.name == "OS")
                 {
                     self.0.insert(
                         id.name.to_string(),
@@ -1537,7 +1549,8 @@ impl<'s> Tr<'s> {
                 oxc_ast_visit::walk::walk_variable_declarator(self, d);
             }
         }
-        Scan(&mut self.discriminant_aliases).visit_program(program);
+        let platform = self.import_sources.get("Platform").is_some_and(|s| s == "react-native");
+        Scan(&mut self.discriminant_aliases, platform).visit_program(program);
     }
 
     fn scan_async_fns(&mut self, program: &oxc_ast::ast::Program) {
@@ -3494,4 +3507,13 @@ fn bound_names(program: &oxc_ast::ast::Program) -> HashSet<String> {
     let mut bindings = Bindings(HashSet::new());
     oxc_ast_visit::Visit::visit_program(&mut bindings, program);
     bindings.0
+}
+
+/// A platform `Platform.OS` names, as its module constant and its `#if os(…)` condition.
+pub fn platform_constant(os: &str) -> (&'static str, &'static str) {
+    match os {
+        "web" => ("isWeb", "web"),
+        "ios" => ("isIOS", "iOS"),
+        _ => ("isAndroid", "Android"),
+    }
 }
