@@ -645,6 +645,53 @@ range and the length. A device that has the base fetches the delta; any other de
 whole module. zstd frames are standard (written in pure Rust by `ruzstd`), so a device decodes
 them with libzstd.
 
+## The update client on Android
+
+This is the contract between the Kotlin VM (`so.oxy.bloom.vm`) and the update client
+(bloom-updates-client-1), which downloads, verifies and keeps patches. The client never decodes
+IR: it hands the VM the `.blir` bytes and the manifest's `functions`. A patchable build generates
+`BloomVmBindings` (the `BloomHost`), whose `STORE_BUILD` is its ABI record's `id`.
+
+**Before the VM sees a patch**, the client runs [the package checks](#packages) in order: the
+signature, the manifest, `storeBuild == BloomVmBindings.STORE_BUILD`, `app`, `platform`, `ir` and
+`patch`, then each file's SHA-256, decompression, and each module's SHA-256 and size. Only a
+package that passes all of them is installed. The VM then verifies each module and checks it
+against the build (`VmPatch.load`), which is the device's own second check.
+
+**At a cold start** (`Application.onCreate` or the first activity's `onCreate`, before
+`setContent` and before any patchable code runs), with the installed patch:
+
+| Manifest `apply` | Call | Main thread pays |
+|---|---|---|
+| `cold-start` | `BloomPatch.bootInBackground(BloomVmBindings, symbols, modules, done)`, where `symbols` is the manifest's `functions[].symbol` and `modules` is a function that returns the modules' `.blir` bytes, in the manifest's order. | The slot table: 0.67 ms on the Pixel 8a (round 4), against 1.22 ms for `boot` with a lazy load and 1.57 ms for an eager one. |
+| `safe-point` | `BloomPatch.loadInBackground(BloomVmBindings, modules, done)`, then a `Choreographer` frame callback that calls `BloomPatch.safePoint()` each frame until it returns `true` (or until `done` reports a failure). | The bind at the safe point: 69–138 µs, 13–17 ms after launch. |
+
+- `modules` runs on the VM's thread, not the main thread: read the files there.
+- `bootInBackground` binds the listed functions as *pending* before it returns. A patched function
+  called before the load ends waits for it on the calling thread. Pass exactly the manifest's
+  `functions`: a symbol the build has no guard for is skipped, and a binding the list leaves out is
+  bound when the load ends.
+- `done(patch, error)` runs on the VM's thread. If `error` is non-null, the patch did not load
+  (`VmLoadError`: it does not verify, or names something the build lacks). The VM has already
+  unbound it, so every call runs the AOT code. The client must then mark that patch bad, never
+  boot it again, and report the error.
+- A cold-start patch never applies live. `BloomPatch.stage(patch, coldStart = true)` (the
+  manifest's `apply`) returns `COLD_START`, as it does for any patch that changes a layout, and
+  the client installs the patch for the next launch.
+
+**While the app runs**, a downloaded safe-point patch is loaded off the main thread
+(`VmPatch.load(BloomVmBindings, modules)`) and staged (`BloomPatch.stage`). It binds at the next
+`safePoint()` at which no VM frame runs and no async VM function is suspended. The screen
+redraws with its state kept.
+
+**Rollback and the kill switch.** `BloomPatch.unbind()` makes every guard run the AOT code at
+once. The client calls it when the kill switch is set for the patch. If the process crashes while
+a patch is bound, the client marks the patch bad, so the next cold start boots the previous good
+patch or none. A crash before the first frame counts the same.
+
+Neither path uses the network or blocks the main thread on I/O. The client owns downloads,
+storage and the signature key; the VM owns binding, safe points and the store-build check.
+
 ## What the native backends and VMs provide
 
 - **lang-kotlin-1 and the Swift backend:**
