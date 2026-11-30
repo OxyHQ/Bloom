@@ -2491,6 +2491,11 @@ impl<'a> Emitter<'a> {
             if let TypeMemberKind::Func(f) = &m.kind
                 && defaults.contains(&f.name.name)
             {
+                // The interface's default method: the VM calls it on the value.
+                if self.patchable {
+                    let vis = Self::visibility(m.visibility);
+                    self.vm_member_adapter(vis, &x.name.name, f);
+                }
                 continue;
             }
             out.push_str(&self.extension_member(&x.name.name, m));
@@ -7199,6 +7204,53 @@ impl Emitter<'_> {
         if p.inout { 'r' } else { crate::vm::kind_of_kotlin(&self.ty(&p.ty)) }
     }
 
+    /// An adapter for `owner`'s member `f` declared outside its type (an extension's, a protocol's
+    /// default): called on its receiver, with no guard. Only the app's own types and protocols, a
+    /// member that is not generic, overloaded, variadic or `inout`.
+    fn vm_member_adapter(&mut self, vis: &str, owner: &str, f: &FnDecl) {
+        let name = &f.name.name;
+        if !f.generics.is_empty()
+            || !f.constraints.is_empty()
+            || !self.owner_generics.is_empty()
+            || name.contains(bloom_lang::backend::OVERLOAD)
+            || f.params.iter().any(|p| p.rest || p.spread || p.inout)
+            || !self.witness_params_of(f).is_empty()
+            || self.module == "std"
+            || !owner.chars().all(|c| c.is_alphanumeric() || c == '_')
+            // The app's own type or protocol (a built-in type's Kotlin name is not its IR symbol's).
+            || !(self.decls.declared.contains(owner) || self.decls.protocols.contains_key(owner))
+        {
+            return;
+        }
+        let q = self.qualified(owner);
+        let mut kinds = String::from("r");
+        let mut param_types = vec![String::new()];
+        for p in &f.params {
+            kinds.push(self.vm_kind(p));
+            let ty = self.ty(&p.ty);
+            param_types.push(ty);
+        }
+        let ret = match &f.ret {
+            Some(t) => crate::vm::kind_of_kotlin(&self.ty(t)),
+            None => 'u',
+        };
+        self.vm_fns.push(crate::vm::FnRecord {
+            symbol: format!("{}.{}", self.module, bloom_lang::backend::mangle(&q, name, false)),
+            form: crate::vm::CallForm::Method {
+                owner: format!("{}.{q}", self.package),
+                name: decl_name(name),
+            },
+            kinds,
+            ret,
+            suspends: f.is_async,
+            guard: false,
+            callable: !vis.contains("private"),
+            type_args: 0,
+            bound_args: Vec::new(),
+            param_types,
+        });
+    }
+
     /// A function's guard, and its record; empty when the function is not covered.
     fn vm_function(
         &mut self,
@@ -7209,6 +7261,15 @@ impl Emitter<'_> {
         indent: usize,
     ) -> String {
         let name = &f.name.name;
+        // An extension member of another type (`extension Labeled { func loud() }`): an adapter that
+        // calls it on its receiver, no guard yet.
+        if let Some(owner) = receiver
+            && !composes
+            && indent <= 1
+        {
+            self.vm_member_adapter(vis, owner, f);
+            return String::new();
+        }
         if composes
             || receiver.is_some()
             || self.actor
@@ -7439,9 +7500,13 @@ impl Emitter<'_> {
             });
             return;
         }
-        if !self.decl_generics(name, &s.generics).is_empty() {
-            return;
-        }
+        // A generic struct's table works on its erasure: `Counted<Any?>` (its values are erased).
+        let generics = self.decl_generics(name, &s.generics);
+        let erasure = if generics.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", generics.iter().map(|_| "Any?").collect::<Vec<_>>().join(", "))
+        };
         let Some((def, layout)) = self.vm_def(name) else { return };
         let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { return };
         if def.class.is_some() || fields.len() != s.fields.len() {
@@ -7452,7 +7517,7 @@ impl Emitter<'_> {
         let q = self.qualified(name);
         self.vm_types.push(crate::vm::TypeRecord {
             symbol: format!("{}.{q}", self.module),
-            kotlin: format!("{}.{q}", self.package),
+            kotlin: format!("{}.{q}{erasure}", self.package),
             layout,
             shape: crate::vm::TypeShape::Struct(fields),
         });
