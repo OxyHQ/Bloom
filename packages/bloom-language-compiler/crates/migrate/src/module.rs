@@ -75,6 +75,9 @@ pub struct Scope {
     pub midnights: HashSet<String>,
     /// Member functions of the view being translated.
     pub member_fns: HashSet<String>,
+    /// Member functions that build UI (`const renderBan = useCallback((b) => toElement(Row(…)))`):
+    /// `bans.map(renderBan)` is a list of views.
+    pub row_fns: HashSet<String>,
     /// Object literals whose fields are then written (`params.q = v`, `counts[k] += 1`):
     /// a `var` each write reassigns; `true` for one written by key (a dictionary).
     pub grown: HashMap<String, bool>,
