@@ -22,7 +22,9 @@ import {
   type ListSource,
   type Persister,
   type InstalledClient,
+  KeyedQueryObserver,
   type KeyedQueryView,
+  PagedQueryObserver,
   type OptimisticRecord,
   type PagedQueryView,
   type QueryCache,
@@ -542,6 +544,158 @@ export function usePagedQueryState<T, P>(
     retry,
     refetchOnFocus,
   });
+  return pagedStateOf(view);
+}
+
+// ---- keyed queries with no React: the DOM renderer's readers -----------------------
+//
+// One per `use…QueryState` above, the same arguments and an `onChange`: the DOM renderer lowers a
+// view's query member to `$observe(() => args, (args, onChange) => …Observe(...args, onChange))`,
+// calls `update(...args)` when what they read changes, `dispose()` when the view leaves, and reads
+// `view()` when told. The observers are bloom-data's, the React hooks' own.
+
+/** A query read with no renderer: its state now, new arguments, and the end of the read. */
+export interface QueryObservation<S, A extends unknown[]> {
+  view(): S;
+  update(...args: A): void;
+  dispose(): void;
+}
+
+function observation<
+  S,
+  A extends unknown[],
+  O extends { subscribe(l: () => void): () => void; sync(): void; dispose(): void },
+>(
+  observer: O,
+  setArgs: (...args: A) => void,
+  view: () => S,
+  onChange: () => void,
+): QueryObservation<S, A> {
+  const stop = observer.subscribe(onChange);
+  observer.sync();
+  return {
+    view,
+    update: (...args: A) => {
+      setArgs(...args);
+      observer.sync();
+    },
+    dispose: () => {
+      stop();
+      observer.dispose();
+    },
+  };
+}
+
+type KeyedArgs<T> = Parameters<typeof useKeyedQueryState<T>>;
+
+function keyedOptions<T>(
+  ...[
+    key,
+    fetch,
+    enabled,
+    staleMs,
+    gcMs,
+    retry,
+    intervalMs,
+    refetchOnFocus,
+    keepsPrevious,
+    placeholder,
+  ]: KeyedArgs<T>
+) {
+  return {
+    key,
+    fetch,
+    enabled,
+    staleTime: staleMs,
+    gcTime: gcMs,
+    retry,
+    refetchInterval: intervalMs,
+    refetchOnFocus,
+    keepsPrevious,
+    placeholder,
+  };
+}
+
+export function keyedQueryObserve<T>(
+  ...args: [...KeyedArgs<T>, onChange: () => void]
+): QueryObservation<QueryStateValue<T>, KeyedArgs<T>> {
+  const onChange = args.pop() as () => void;
+  const observer = new KeyedQueryObserver<T>(keyedOptions(...(args as unknown as KeyedArgs<T>)));
+  return observation(
+    observer,
+    (...next: KeyedArgs<T>) => observer.setOptions(keyedOptions(...next)),
+    () => stateOf(observer.view()),
+    onChange,
+  );
+}
+
+type SelectedArgs<R, T> = Parameters<typeof useSelectedQueryState<R, T>>;
+
+function selectedOptions<R, T>(
+  ...[
+    key,
+    fetch,
+    select,
+    enabled,
+    staleMs,
+    gcMs,
+    retry,
+    intervalMs,
+    refetchOnFocus,
+    keepsPrevious,
+  ]: SelectedArgs<R, T>
+) {
+  return {
+    key,
+    fetch,
+    select,
+    enabled,
+    staleTime: staleMs,
+    gcTime: gcMs,
+    retry,
+    refetchInterval: intervalMs,
+    refetchOnFocus,
+    keepsPrevious,
+  };
+}
+
+export function selectedQueryObserve<R, T>(
+  ...args: [...SelectedArgs<R, T>, onChange: () => void]
+): QueryObservation<QueryStateValue<T>, SelectedArgs<R, T>> {
+  const onChange = args.pop() as () => void;
+  const observer = new KeyedQueryObserver<R, T>(
+    selectedOptions(...(args as unknown as SelectedArgs<R, T>)),
+  );
+  return observation(
+    observer,
+    (...next: SelectedArgs<R, T>) => observer.setOptions(selectedOptions(...next)),
+    () => stateOf(observer.view()),
+    onChange,
+  );
+}
+
+type PagedArgs<T, P> = Parameters<typeof usePagedQueryState<T, P>>;
+
+function pagedOptions<T, P>(
+  ...[key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retry, refetchOnFocus]: PagedArgs<
+    T,
+    P
+  >
+) {
+  return {
+    key,
+    fetch,
+    initialPage,
+    nextPage,
+    enabled,
+    staleTime: staleMs,
+    gcTime: gcMs,
+    retry,
+    refetchOnFocus,
+  };
+}
+
+function pagedStateOf<T, P>(view: PagedQueryView<T, P>): PagedQueryStateValue<T> {
   const { value: _value, ...state } = stateOf(view);
   return {
     ...state,
@@ -551,6 +705,21 @@ export function usePagedQueryState<T, P>(
     isLoadingMore: view.isLoadingMore,
     handle: view.handle,
   };
+}
+
+export function pagedQueryObserve<T, P>(
+  ...args: [...PagedArgs<T, P>, onChange: () => void]
+): QueryObservation<PagedQueryStateValue<T>, PagedArgs<T, P>> {
+  const onChange = args.pop() as () => void;
+  const observer = new PagedQueryObserver<T, P>(
+    pagedOptions(...(args as unknown as PagedArgs<T, P>)),
+  );
+  return observation(
+    observer,
+    (...next: PagedArgs<T, P>) => observer.setOptions(pagedOptions(...next)),
+    () => pagedStateOf(observer.view()),
+    onChange,
+  );
 }
 
 export async function queryRefetch(handle: unknown): Promise<void> {
