@@ -6,6 +6,7 @@
 package so.oxy.bloom.std
 
 import android.util.Log
+import kotlinx.coroutines.async
 
 /** `Identifiable`: a value with a stable `id` (a list's key). */
 interface Identifiable {
@@ -128,3 +129,7 @@ class BloomLazy<T>(private val initial: () -> T) {
 
 /** TS's `Partial<T>` (`T.patch(field: v)`): some of `T`'s fields, by name. */
 data class Partial<T>(val fields: Map<String, Any?> = emptyMap())
+
+/** `async let a = f()`: `f()` started now as a child of the block's scope; `await a` is its result. */
+fun <T> kotlinx.coroutines.CoroutineScope.bloomAsync(block: suspend kotlinx.coroutines.CoroutineScope.() -> T): kotlinx.coroutines.Deferred<T> =
+  async(block = block)

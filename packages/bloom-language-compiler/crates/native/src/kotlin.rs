@@ -211,6 +211,11 @@ struct Emitter<'a> {
     /// The covariant type parameters of the generic enum whose members are being emitted: a
     /// parameter's type names them `@UnsafeVariance`.
     unsafe_variance: Vec<String>,
+    /// The block being emitted is a function's body (an `async let` there scopes the rest of it,
+    /// its `return`s the function's).
+    fn_body: bool,
+    /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
+    async_scope: bool,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -426,6 +431,8 @@ impl<'a> Emitter<'a> {
             annotate_closure: None,
             ext_where: Vec::new(),
             unsafe_variance: Vec::new(),
+            fn_body: false,
+            async_scope: false,
         }
     }
 
@@ -1145,6 +1152,12 @@ impl<'a> Emitter<'a> {
         })
     }
 
+    /// Whether `e` names an `async let` (the checker's `async_lets`): its value is its child's.
+    fn is_async_let(&self, e: &Expr) -> bool {
+        matches!(e.kind, ExprKind::Name(_))
+            && self.local_of(e).is_some_and(|l| self.file.checked.async_lets.contains(&l))
+    }
+
     /// Whether the name `e` resolves to a module function (the checker's `ModuleFn` local).
     fn is_module_fn(&self, e: &Expr) -> bool {
         self.local_of(e)
@@ -1509,6 +1522,17 @@ impl<'a> Emitter<'a> {
             ItemKind::Extension(x) => self.extension(x),
             // `typealias PQ = P & Q` declares no type: a bound naming it is its protocols.
             ItemKind::Alias(a) if matches!(a.ty.kind, TypeKind::Composition(_)) => String::new(),
+            // Concurrency's platform types (`typealias TaskHandle<T> = Foreign<"any">`): the runtime's
+            // own classes, under the same names (`ConcurrencyExterns.kt`).
+            ItemKind::Alias(a)
+                if self.is_std()
+                    && matches!(
+                        a.name.name.as_str(),
+                        "TaskSignal" | "TaskHandle" | "Pending" | "Channel"
+                    ) =>
+            {
+                String::new()
+            }
             ItemKind::Alias(a) => {
                 let ty = self.ty(&a.ty);
                 format!("{vis}typealias {} = {ty}\n", a.name.name)
@@ -2709,7 +2733,9 @@ impl<'a> Emitter<'a> {
             f.params.iter().filter(|p| p.inout).map(|p| p.name.span).collect(),
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        self.fn_body = true;
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.fn_body = false;
         self.inout_params = saved_inouts;
         self.locals.pop();
         self.codecs = saved_codecs;
@@ -2975,6 +3001,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn let_stmt(&mut self, l: &LetStmt, indent: usize) -> String {
+        // `async let a = f()`: a child of the block's scope, started now (`block`).
+        if l.is_async
+            && let PatternKind::Bind(name) = &l.pattern.kind
+        {
+            let value = self.expr(&l.value);
+            return format!("{}val {} = bloomAsync {{ {value} }}\n", pad(indent), kw(&name.name));
+        }
         if l.ty.is_none() {
             self.annotate_closure = self.closure_param_types(&l.value);
         }
@@ -3013,9 +3046,38 @@ impl<'a> Emitter<'a> {
     }
 
     fn block(&mut self, stmts: &[Stmt], indent: usize, mode: Mode) -> String {
+        let fn_body = std::mem::take(&mut self.fn_body);
         let mut out = String::new();
         for (i, stmt) in stmts.iter().enumerate() {
             let last = i + 1 == stmts.len();
+            // `async let a = f()` (Swift's): the rest of the block runs in a structured scope
+            // (`coroutineScope`), each `async let` a child started now (`bloomAsync`) and awaited where
+            // it is read, so the calls overlap and none outlives the block.
+            if let StmtKind::Let(l) = &stmt.kind
+                && l.is_async
+                && !self.async_scope
+            {
+                self.fresh += 1;
+                let label = format!("scope{}", self.fresh);
+                let saved_label = self.return_label.replace(label.clone());
+                self.async_scope = true;
+                let inner_mode = if mode == Mode::Unit { Mode::Unit } else { Mode::Lambda };
+                let rest = self.block(&stmts[i..], indent + 1, inner_mode);
+                self.async_scope = false;
+                self.return_label = saved_label;
+                let p = pad(indent);
+                let returns = rest.contains(&format!("return@{label}"));
+                if returns && !fn_body {
+                    let _ = writeln!(
+                        out,
+                        "{p}{}",
+                        self.unsupported(stmt.span, "a `return` after an `async let` in a nested block")
+                    );
+                }
+                let head = if mode == Mode::Unit { "" } else { "return " };
+                let _ = write!(out, "{p}{head}kotlinx.coroutines.coroutineScope {label}@{{\n{rest}{p}}}\n");
+                return out;
+            }
             if let StmtKind::Defer(deferred) = &stmt.kind {
                 // `defer { … }`: the rest of the block runs in `try`, the deferred work in `finally`.
                 let rest = self.block(&stmts[i + 1..], indent + 1, mode);
@@ -3368,12 +3430,24 @@ impl<'a> Emitter<'a> {
                         .and_then(|def| self.enum_named(&def.name));
                     let (test, binds) = match (&c.pattern, &c.ty) {
                         (Some(pat), _) => self.pattern_test(pat, enum_ty.as_ref(), &thrown, indent + 3),
+                        // `catch let e as HTTPError` of a type that casts (`catch_casts`): its `cast`
+                        // tests the error (`HTTPError$$cast`), as the TypeScript backend's does.
+                        (None, Some(_))
+                            if let Some(cast) = self.file.checked.catch_casts.get(&c.span).cloned() =>
+                        {
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            let f = static_name(&cast);
+                            (
+                                format!("{f}({caught}) != null"),
+                                format!("{}val {name} = {f}({caught})!!\n", pad(indent + 3)),
+                            )
+                        }
                         (None, Some(t)) => {
                             let t = self.ty(t);
                             let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
                             (
                                 format!("{thrown} is {t}"),
-                                format!("{}val {name} = {thrown}\n", pad(indent + 3)),
+                                format!("{}val {name} = {thrown} as {t}\n", pad(indent + 3)),
                             )
                         }
                         (None, None) => {
@@ -5220,10 +5294,10 @@ impl<'a> Emitter<'a> {
             text = format!("{}.toList()", wrap_postfix(&text));
         }
         // `d.filter { … }`: the elements made back into the receiver's kind.
-        if let Some(own) = self.file.checked.collected.get(&e.id) {
-            if Coll::of(Some(own)) != Coll::List {
-                text = format!("{}.{}()", wrap_postfix(&text), copy_member(Some(own), false));
-            }
+        if let Some(own) = self.file.checked.collected.get(&e.id)
+            && Coll::of(Some(own)) != Coll::List
+        {
+            text = format!("{}.{}()", wrap_postfix(&text), copy_member(Some(own), false));
         }
         text
     }
@@ -5260,6 +5334,8 @@ impl<'a> Emitter<'a> {
                 format!("self.{}", kw(n))
             }
             ExprKind::Name(n) if n == "self" && !self.lowered_fn => "this".into(),
+            // An `async let`'s value, read under its `await` (Swift's: every read is awaited).
+            ExprKind::Name(n) if self.is_async_let(e) => format!("{}.await()", kw(n)),
             ExprKind::Name(n) if n == "$0" && self.shorthand_it => "it".into(),
             ExprKind::Name(n) if self.binding_props.contains(n) => format!("{}.value", kw(n)),
             // A lowered static (`String$$decode` in derived code): a function as a value is a
@@ -5465,6 +5541,41 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Ternary(c, a, b) => {
                 format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
+            }
+            // `await (a, b)` of `async let`s: all of them at once.
+            ExprKind::Await(inner)
+                if let ExprKind::Tuple(items, _) = &inner.kind
+                    && items.iter().all(|i| self.is_async_let(i)) =>
+            {
+                let names: Vec<String> = items
+                    .iter()
+                    .map(|i| match &i.kind {
+                        ExprKind::Name(n) => kw(n),
+                        _ => unreachable!("an async let"),
+                    })
+                    .collect();
+                let all = format!("kotlinx.coroutines.awaitAll({})", names.join(", "));
+                let parts: Vec<String> = (0..names.len()).map(|k| format!("all[{k}]")).collect();
+                let ctor = match names.len() {
+                    2 => "Pair".to_string(),
+                    3 => "Triple".to_string(),
+                    n => format!("Tuple{n}"),
+                };
+                // Each one's own type back (`awaitAll` gives their common supertype).
+                let types: Vec<String> = items
+                    .iter()
+                    .map(|i| self.ty_of(i).and_then(|t| self.kty(t)).unwrap_or_else(|| "Any?".into()))
+                    .collect();
+                let parts: Vec<String> =
+                    parts.iter().zip(&types).map(|(p, t)| format!("{p} as {t}")).collect();
+                format!("run {{ val all = {all}; {ctor}({}) }}", parts.join(", "))
+            }
+            // `await pending` of a platform promise (Concurrency's `Pending<T>`): the runtime's.
+            ExprKind::Await(inner)
+                if !matches!(inner.kind, ExprKind::Call(_))
+                    && matches!(self.ty_of(inner), Some(Ty::Foreign(text)) if text.contains("Promise")) =>
+            {
+                format!("{}.await()", wrap_postfix(&self.expr(inner)))
             }
             ExprKind::Await(inner) => self.expr(inner),
             ExprKind::Force(inner) => format!("{}!!", self.expr(inner)),

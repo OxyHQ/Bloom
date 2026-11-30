@@ -44,7 +44,7 @@ fun describe(s: String): String {
         return "not a number: ${text}"
       }
       thrown1 is ParseError -> {
-        val e = thrown1
+        val e = thrown1 as ParseError
         return (if (e == ParseError.Empty) "empty" else "other parse error")
       }
       thrown1 == Flag.stop -> {

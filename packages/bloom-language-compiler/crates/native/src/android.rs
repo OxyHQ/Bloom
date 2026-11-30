@@ -17,6 +17,10 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/std/KeyPaths.kt", include_str!("../runtime/android/so/oxy/bloom/std/KeyPaths.kt")),
     ("so/oxy/bloom/std/Tuples.kt", include_str!("../runtime/android/so/oxy/bloom/std/Tuples.kt")),
     (
+        "so/oxy/bloom/std/ConcurrencyExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/ConcurrencyExterns.kt"),
+    ),
+    (
         "so/oxy/bloom/std/LocalizationExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LocalizationExterns.kt"),
     ),
@@ -39,6 +43,14 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Material.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Material.kt")),
     ("so/oxy/bloom/color/Hct.kt", include_str!("../runtime/android/so/oxy/bloom/color/Hct.kt")),
 ];
+
+/// The runtime's externs of a standard library module that names that module's own types
+/// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
+const STD_RUNTIME: &[(&str, &str, &str)] = &[(
+    "HTTP",
+    "so/oxy/bloom/std/HttpExterns.kt",
+    include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
+)];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
 /// React Native): written beside the runtime, and replaced by the engine's own Gradle project
@@ -180,12 +192,22 @@ const COROUTINES: &str = "1.10.2";
 const MEDIA3: &str = "1.9.1";
 
 /// The Kotlin runtime's sources, as files under a source root (`so/oxy/bloom/ui/Views.kt`).
-pub fn runtime_sources() -> Vec<crate::Emitted> {
+pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
     RUNTIME
         .iter()
         .chain(ENGINE)
+        .copied()
+        .chain(std_runtime(program))
         .map(|(path, text)| crate::Emitted { path: path.into(), text: (*text).to_string() })
         .collect()
+}
+
+/// The standard library modules' externs `program` compiles (`STD_RUNTIME`).
+fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
+    STD_RUNTIME
+        .iter()
+        .filter(|(module, _, _)| program.modules.iter().any(|m| m.std && m.name == *module))
+        .map(|(_, path, text)| (*path, *text))
 }
 
 fn write(path: &Path, text: &str) -> Result<(), String> {
@@ -319,7 +341,7 @@ dependencies {{
             "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
-    for (path, text) in RUNTIME.iter().chain(ENGINE) {
+    for (path, text) in RUNTIME.iter().chain(ENGINE).copied().chain(std_runtime(program)) {
         write(&dir.join("app/src/main/kotlin").join(path), text)?;
     }
     Ok(())
