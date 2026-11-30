@@ -1,8 +1,9 @@
 import type { ProfileGridEntry } from "@/profile";
 import type { Child, ComposedView } from "@oxy.so/bloom-language";
+import type { ReactElement } from "react";
 export interface ProfileGridListProps<T extends ProfileGridEntry> {
   readonly data: readonly T[];
-  readonly renderCell: (p0: T, p1: number) => Child;
+  readonly renderCell: (p0: T, p1: number) => Child | ReactElement;
   readonly columns?: number;
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(ProfileGridList())`), or from TSX as `toElement(ProfileGridList())`. */

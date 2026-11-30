@@ -230,6 +230,10 @@ struct Emitter<'a> {
     /// Writing an alias's own body: a `Foreign` alias's text, never its name.
     alias_body: bool,
     uses_key_path: bool,
+    /// Writing a view's declared props (`.d.bloom.ts`): a view slot there also takes a React
+    /// element, which the runtime draws as an `Embed` of it (`embedded` in render.tsx), so a TS
+    /// importer may hand one (`renderRow={(i) => <Row />}`). Not in a callback's parameters.
+    slot_inputs: bool,
     /// A pattern's bindings: each name is the path it binds (`post`, `$t0.value`), never a copy.
     aliases: HashMap<LocalId, String>,
     /// An awaited TS promise matched as a `Result`: its error temp → its value temp (none for `Unit`).
@@ -352,6 +356,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_result: false,
         alias_body: false,
         uses_key_path: false,
+        slot_inputs: false,
         aliases: HashMap::default(),
         splits: HashMap::default(),
         eq_helpers: Vec::new(),
@@ -1199,6 +1204,8 @@ impl<'a> Emitter<'a> {
                 format!("$KeyPath<{}, {}>", self.ts_type(root), self.ts_type(value))
             }
             Ty::Fn(f) => {
+                // A callback's parameters are what Bloom hands it: nodes, never an element.
+                let slots = std::mem::replace(&mut self.slot_inputs, false);
                 let params: Vec<String> = f
                     .params
                     .iter()
@@ -1212,6 +1219,7 @@ impl<'a> Emitter<'a> {
                         format!("{name}{optional}: {}", self.ts_type(&p.ty))
                     })
                     .collect();
+                self.slot_inputs = slots;
                 let ret = self.ts_return(&f.ret, f.is_async);
                 format!("({}) => {ret}", params.join(", "))
             }
@@ -1232,6 +1240,11 @@ impl<'a> Emitter<'a> {
                     self.type_imports.entry(LANGUAGE.into()).or_default().insert("ScrollViewNode".into());
                 }
                 "ScrollViewNode".into()
+            }
+            Ty::View(_) if self.slot_inputs => {
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
+                self.type_imports.entry("react".into()).or_default().insert("ReactElement".into());
+                "Child | ReactElement".into()
             }
             Ty::View(_) => {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
@@ -9721,6 +9734,7 @@ impl<'a> Emitter<'a> {
         let generics = self.shaped_generics(&v.generics, v.span);
         let has_props = !fn_ty.params.is_empty() || !witness_props.is_empty();
         if has_props {
+            self.slot_inputs = true;
             let mut fields: Vec<String> = fn_ty
                 .params
                 .iter()
@@ -9733,6 +9747,7 @@ impl<'a> Emitter<'a> {
                     )
                 })
                 .collect();
+            self.slot_inputs = false;
             fields.extend(witness_props.iter().map(|w| format!("  readonly {w};")));
             out.push_str(&format!(
                 "{export}interface {props_name}{generics} {{\n{}\n}}\n",
