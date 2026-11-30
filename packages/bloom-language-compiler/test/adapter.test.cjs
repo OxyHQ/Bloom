@@ -395,6 +395,16 @@ test('the migration mode: withBloomLanguage passes it to the Metro worker, and i
   }
 });
 
+test('a wrapped worker with no getCacheKey of its own is keyed by its file (NativeWind)', () => {
+  const { getCacheKey } = require('../js/metro-transformer');
+  const worker = require.resolve('./support/transform-only-worker.cjs');
+  const { transformer } = withBloomLanguage({ transformerPath: worker });
+  const key = getCacheKey(transformer);
+  assert.equal(typeof key, 'string');
+  assert.match(key, /^[0-9a-f]{40}\$bloom-language\$/);
+  assert.equal(getCacheKey(transformer), key);
+});
+
 test('the migration mode: bloom-lang-dts --allow-ts-imports writes an app module that imports TS', () => {
   const app = migratingApp();
   const { main } = require('../js/dts');
