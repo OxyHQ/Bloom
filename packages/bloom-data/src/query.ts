@@ -424,6 +424,8 @@ export class QueryCache {
   /** Forgets every key and mutation (tests; an account switch). */
   clear(): void {
     for (const entry of this.entries.values()) {
+      // Forgotten, not changed: no reader is told.
+      entry.listeners.clear();
       this.abort(entry);
       if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
     }
