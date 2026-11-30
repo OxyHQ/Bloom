@@ -19,9 +19,138 @@ use oxc_span::{GetSpan, SourceType, Span};
 /// The source with every such hook inlined and closures put below what they read, or `None` when
 /// neither applies.
 pub fn private_hooks(source: &str, filename: &str) -> Option<String> {
+    let queries = query_hooks(source, filename);
+    let source = queries.as_deref().unwrap_or(source);
     let hooks = inline_hooks(source, filename);
     let text = hooks.as_deref().unwrap_or(source);
-    closure_order(text, filename).or(hooks)
+    let ordered = closure_order(text, filename);
+    ordered.or(hooks).or_else(|| queries.clone())
+}
+
+/// A private hook that only returns a TanStack query (`function useTopic(term) { return
+/// useQuery({ … }); }`), read once as a binding's value (`const { data } = useTopic(term)`): the
+/// binding reads the query itself, so it is the view's `@Query` (2.0 has no hook functions). Its
+/// parameters are the call's arguments, each an identifier the hook's body is renamed to.
+fn query_hooks(source: &str, filename: &str) -> Option<String> {
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(filename).unwrap_or_default();
+    let parsed = Parser::new(&allocator, source, source_type).parse();
+    if parsed.diagnostics.has_errors() {
+        return None;
+    }
+    let program = &parsed.program;
+    let mut edits: Vec<(Span, String)> = Vec::new();
+    let mut prev_end = 0u32;
+    for statement in &program.body {
+        let start_gap = prev_end;
+        prev_end = statement.span().end;
+        let Statement::FunctionDeclaration(f) = statement else { continue };
+        let Some(id) = &f.id else { continue };
+        let name = id.name.as_str();
+        if !is_hook(name) || f.r#async || f.generator || f.type_parameters.is_some() || f.params.rest.is_some() {
+            continue;
+        }
+        let Some(body) = &f.body else { continue };
+        let [Statement::ReturnStatement(ret)] = body.statements.as_slice() else { continue };
+        let Some(Expression::CallExpression(query)) = ret.argument.as_ref().map(|a| a.without_parentheses()) else {
+            continue;
+        };
+        if !matches!(&query.callee, Expression::Identifier(c) if matches!(c.name.as_str(), "useQuery" | "useInfiniteQuery"))
+        {
+            continue;
+        }
+        let params: Option<Vec<String>> = f
+            .params
+            .items
+            .iter()
+            .map(|p| match &p.pattern {
+                BindingPattern::BindingIdentifier(b) if p.initializer.is_none() && !p.optional => {
+                    Some(b.name.to_string())
+                }
+                _ => None,
+            })
+            .collect();
+        let Some(params) = params else { continue };
+        // Exactly one use: `const <pattern> = useX(a, b)` with identifier arguments.
+        let mut uses = ValueUses { name, refs: 0, calls: Vec::new() };
+        uses.visit_program(program);
+        let [(call_span, args)] = uses.calls.as_slice() else { continue };
+        if uses.refs != 2 || args.len() != params.len() || call_span.start >= f.span.start && call_span.end <= f.span.end {
+            continue;
+        }
+        let mut renames: HashMap<String, String> = HashMap::new();
+        for (param, arg) in params.iter().zip(args) {
+            if param != arg {
+                renames.insert(param.clone(), arg.clone());
+            }
+        }
+        // A renamed parameter must not meet a name the query already reads.
+        let query_text = &source[query.span.start as usize..query.span.end as usize];
+        let read = words(query_text);
+        if renames.values().any(|to| read.contains(to) && !renames.contains_key(to)) {
+            continue;
+        }
+        let mut local: Vec<(Span, String)> = Vec::new();
+        if !renames.is_empty() {
+            let mut r = Renamer { renames: &renames, edits: &mut local };
+            r.visit_call_expression(query);
+        }
+        edits.push((*call_span, splice(source, query.span, &mut local)));
+        // The hook's own comments go above the binding that now reads the query.
+        let lead = &source[start_gap as usize..f.span.start as usize];
+        let comments = lead.trim();
+        if comments.starts_with("/*") || comments.starts_with("//") {
+            let line = source[..call_span.start as usize].rfind('\n').map_or(0, |i| i + 1);
+            let indent: String = source[line..].chars().take_while(|c| *c == ' ' || *c == '\t').collect();
+            let text: Vec<String> = comments.lines().map(|l| format!("{indent}{}", l.trim_start())).collect();
+            let at = line as u32 + indent.len() as u32;
+            edits.push((Span::new(at, at), format!("{}\n{indent}", text.join("\n").trim_start())));
+            let from = start_gap + (lead.len() - lead.trim_start().len()) as u32;
+            edits.push((Span::new(from, f.span.end), String::new()));
+        } else {
+            edits.push((f.span, String::new()));
+        }
+    }
+    if edits.is_empty() {
+        return None;
+    }
+    Some(splice(source, Span::new(0, source.len() as u32), &mut edits))
+}
+
+struct ValueUses<'n> {
+    name: &'n str,
+    refs: usize,
+    /// A binding's value `useX(a, b)`: the call, and its identifier arguments.
+    calls: Vec<(Span, Vec<String>)>,
+}
+
+impl<'a> Visit<'a> for ValueUses<'_> {
+    fn visit_identifier_reference(&mut self, id: &IdentifierReference<'a>) {
+        if id.name == self.name {
+            self.refs += 1;
+        }
+    }
+    fn visit_binding_identifier(&mut self, id: &BindingIdentifier<'a>) {
+        if id.name == self.name {
+            self.refs += 1;
+        }
+    }
+    fn visit_variable_declarator(&mut self, d: &VariableDeclarator<'a>) {
+        if let Some(Expression::CallExpression(c)) = d.init.as_ref().map(|e| e.without_parentheses())
+            && matches!(&c.callee, Expression::Identifier(i) if i.name == self.name)
+            && let Some(args) = c
+                .arguments
+                .iter()
+                .map(|a| match a.as_expression() {
+                    Some(Expression::Identifier(i)) => Some(i.name.to_string()),
+                    _ => None,
+                })
+                .collect::<Option<Vec<String>>>()
+        {
+            self.calls.push((c.span, args));
+        }
+        oxc_ast_visit::walk::walk_variable_declarator(self, d);
+    }
 }
 
 fn inline_hooks(source: &str, filename: &str) -> Option<String> {

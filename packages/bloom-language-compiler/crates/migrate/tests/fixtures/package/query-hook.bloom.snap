@@ -1,0 +1,20 @@
+// A private hook that only returns a query, read once as a binding (TopicWidgets' `useTopic`):
+// the binding is the view's own `@Query`, the hook's parameter renamed to the call's argument.
+
+private func topic(_ term: String) async -> [String] { [term] }
+
+public struct Topic: View {
+  let name: String
+  // The topic, read by the view.
+  @Query(key: ["topic", name],
+    enabled: name.utf16.count > 0,
+    staleTime: .minutes(1)) private var dataQuery = {
+    signal in
+    try await topic(name)
+  }
+  let data = dataQuery.value
+
+  var body: some View {
+    VStack { Text(data != none ? data.joined(", ") : "loading") }
+  }
+}
