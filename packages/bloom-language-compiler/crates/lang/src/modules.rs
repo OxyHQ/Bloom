@@ -1230,6 +1230,16 @@ fn names_in(
         if matches!(previous, Some(Tok::Kw(kw)) if kw.word() == "import") {
             continue;
         }
+        // A name a declaration binds (`let href: String`, a field; `var log`), or an argument's
+        // label or a parameter's name (`(href: p, …)`, `, log: …`): no use of another module's
+        // `href` or `log`, which would import it (and what it imports) for nothing.
+        if matches!(previous, Some(Tok::Kw(kw)) if matches!(kw.word(), "let" | "var")) {
+            continue;
+        }
+        let next = tokens.get(i + 1).map(|t| &t.tok);
+        if matches!(previous, Some(Tok::P(P::LParen | P::Comma))) && matches!(next, Some(Tok::P(P::Colon))) {
+            continue;
+        }
         if seen.insert(name.clone()) {
             out.push((name.clone(), token.span));
         }
@@ -1380,5 +1390,15 @@ mod tests {
             .map(|(n, _)| n)
             .collect();
         assert_eq!(names, ["A", "Text", "post"]);
+    }
+
+    #[test]
+    fn free_names_skip_binders_and_labels() {
+        let names: Vec<String> =
+            free_names("struct P {\n  let href: String\n}\nfunc f(log: Int) -> P { P(href: g(log)) }")
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect();
+        assert_eq!(names, ["P", "String", "func", "f", "Int", "g", "log"]);
     }
 }

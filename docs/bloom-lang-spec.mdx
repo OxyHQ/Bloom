@@ -1824,6 +1824,15 @@ throws, naming the import, so no build drops an animation or a presentation in s
 
 ## 12. Standard library surface (draft)
 
+The standard library is pure and platform-agnostic where it draws nothing. Its strings,
+collections, math, time, URL, JSON, HTTP, concurrency, regular expressions, logging and
+localized strings reach no React, React Native or Expo module (their runtime is `runtime.ts`),
+so a library that draws no view runs on plain Node (a gate follows their imports to the end).
+The UI bindings live beside them, each reached only by the file that needs it:
+`LocalizationHook.bloom`'s `useLocalization()` (React's external store, `locale-hook.ts`),
+`Storage.bloom`'s stores (the native modules, `stores.ts`), and the views, navigation, images
+and video.
+
 | Type | Members (each compiles to the JS intrinsic, inline) |
 |---|---|
 | `Array` (Swift's API) | `xs.reduce(into: initial) { acc, x in … }` changes `acc`, a copy of `initial`, and gives it back; `xs.contains(where:)`; an array literal is a `Set` where a `Set<T>` is expected (`let s: Set<Int> = [1, 2]`); `Int.max`/`Int.min` are JS's safe-integer bounds |

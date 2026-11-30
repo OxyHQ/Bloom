@@ -39,7 +39,7 @@ extern native "BloomStorage" {
   @extern("sqlDelete") private func nativeSqlDelete(_ name: String)
 }
 
-extern module "./runtime" {
+extern module "./stores" {
   private func storageGet(_ kind: String, _ name: String, _ key: String) -> String?
   private func storageSet(_ kind: String, _ name: String, _ key: String, _ value: String?)
   private func storageKeys(_ kind: String, _ name: String) -> [String]
