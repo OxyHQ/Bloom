@@ -1633,6 +1633,50 @@ Named.options = {};
     );
     expect(result.unconverted).toEqual([]);
   });
+  it('reads a StyleSheet the file imports from an app module, its written-out styles only', () => {
+    const sheet = `import { StyleSheet } from 'react-native';
+import { SIDE } from './layout';
+export const composeStyles = StyleSheet.create({
+  row: { flexDirection: 'row', gap: 8, paddingHorizontal: 16 },
+  side: { width: SIDE },
+});
+`;
+    const result = transformSource(
+      `import { View } from 'react-native';
+import { composeStyles as styles } from './Compose.styles';
+export const A = () => <View style={styles.row}><View style={styles.side} /></View>;
+`,
+      {
+        table,
+        name: 'test.tsx',
+        readModule: (specifier) => (specifier === './Compose.styles' ? sheet : undefined),
+      },
+    );
+    expect(flat(result.code)).toContain(
+      "toElement(HStack(Embed(<View style={styles.side} />)).padding('horizontal', 'lg').spacing('sm'))",
+    );
+    // The style that reads a name of its own module is no style of this file's.
+    expect(result.unconverted.map((u) => u.reasons[0]?.why)).toEqual([
+      'a style the codemod cannot read',
+    ]);
+  });
+  it('writes a fill or a text colour that is white, black or transparent, at a whole percent, as that colour', () => {
+    const result = run(`import { View, Text } from 'react-native';
+export const A = () => (
+  <View style={{ backgroundColor: 'rgba(0, 0, 0, 0.4)' }}>
+    <View style={{ backgroundColor: '#FFFFFF' }} />
+    <View style={{ backgroundColor: 'transparent' }} />
+    <Text style={{ color: 'white' }}>a</Text>
+    <View style={{ backgroundColor: 'rgba(15, 20, 25, 0.5)' }} />
+  </View>
+);
+`);
+    expect(flat(result.code)).toContain(".background('white')");
+    expect(flat(result.code)).toContain(".background('transparent')");
+    expect(flat(result.code)).toContain(".foreground('white')");
+    expect(flat(result.code)).toContain(".background('black/40')");
+    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['backgroundColor']);
+  });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {
     const result = run(`import { View } from 'react-native';
 import { BloomColorScope, useTheme } from '@oxy.so/bloom/theme';

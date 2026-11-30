@@ -523,6 +523,75 @@ export interface TransformOptions {
   /** Write a fixture per region, for the parity proof. */
   readonly fixtures?: boolean;
   readonly name?: string;
+  /**
+   * The source of a module the file imports, by its specifier as written (`./X.styles`,
+   * `@/…`), or undefined: a StyleSheet the file imports from it is read as its own is.
+   */
+  readonly readModule?: (specifier: string) => string | undefined;
+}
+
+/**
+ * A module's exported `const X = StyleSheet.create({…})` sheets (StyleSheet imported from React
+ * Native), by export name: each style's object literal, every value written out (a literal, or
+ * an object or list of them), as a style that reads a name of its module would not be read here.
+ */
+function exportedStyleSheets(source: string): Map<string, Map<string, AnyNode>> {
+  const out = new Map<string, Map<string, AnyNode>>();
+  let ast: AnyNode;
+  try {
+    ast = recast.parse(source, { parser: babelTs });
+  } catch {
+    return out;
+  }
+  let styleSheet: string | undefined;
+  for (const statement of ast.program.body as AnyNode[])
+    if (n.ImportDeclaration.check(statement) && statement.source.value === 'react-native')
+      for (const specifier of statement.specifiers ?? [])
+        if (n.ImportSpecifier.check(specifier) && specifier.imported.name === 'StyleSheet')
+          styleSheet = specifier.local?.name as string;
+  if (!styleSheet) return out;
+  const literal = (value: AnyNode): boolean =>
+    n.StringLiteral.check(value) ||
+    n.NumericLiteral.check(value) ||
+    n.BooleanLiteral.check(value) ||
+    (n.UnaryExpression.check(value) &&
+      value.operator === '-' &&
+      n.NumericLiteral.check(value.argument)) ||
+    (n.ArrayExpression.check(value) && value.elements.every((e: AnyNode) => e && literal(e))) ||
+    (n.ObjectExpression.check(value) &&
+      value.properties.every(
+        (p: AnyNode) =>
+          (n.ObjectProperty.check(p) || n.Property.check(p)) && !p.computed && literal(p.value),
+      ));
+  for (const statement of ast.program.body as AnyNode[]) {
+    if (!n.ExportNamedDeclaration.check(statement)) continue;
+    const declaration = statement.declaration;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const init = declarator.init;
+      if (
+        !n.Identifier.check(declarator.id) ||
+        !n.CallExpression.check(init) ||
+        !n.MemberExpression.check(init.callee) ||
+        !n.Identifier.check(init.callee.object) ||
+        init.callee.object.name !== styleSheet ||
+        !n.Identifier.check(init.callee.property) ||
+        init.callee.property.name !== 'create' ||
+        !n.ObjectExpression.check(init.arguments[0])
+      )
+        continue;
+      const sheet = new Map<string, AnyNode>();
+      for (const property of init.arguments[0].properties)
+        if (
+          (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+          n.Identifier.check(property.key) &&
+          literal(property.value)
+        )
+          sheet.set(property.key.name, property.value);
+      out.set(declarator.id.name, sheet);
+    }
+  }
+  return out;
 }
 
 /** Bloom's floating action button. */
@@ -825,6 +894,21 @@ export function transformSource(source: string, options: TransformOptions): File
         )
           sheet.set(property.key.name, property.value);
       styleSheets.set(declarator.id.name, sheet);
+    }
+  }
+  // A StyleSheet imported from an app module (`import { composeStyles as styles } from
+  // './ComposeScreen.styles'`): its written-out styles, read as the file's own. The module keeps
+  // its declarations (another file may read them).
+  if (options.readModule) {
+    const byModule = new Map<string, Map<string, Map<string, AnyNode>>>();
+    for (const [local, source] of sources) {
+      if (!source.module.startsWith('.') && !source.module.startsWith('@/')) continue;
+      if (!byModule.has(source.module)) {
+        const text = options.readModule(source.module);
+        byModule.set(source.module, text === undefined ? new Map() : exportedStyleSheets(text));
+      }
+      const sheet = byModule.get(source.module)?.get(source.imported);
+      if (sheet && !styleSheets.has(local)) styleSheets.set(local, sheet);
     }
   }
   /**
