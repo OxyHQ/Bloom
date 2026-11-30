@@ -133,6 +133,9 @@ pub(crate) struct FnRecord {
     pub callable: bool,
     /// Its Kotlin type parameters: the bindings pass `Any?` for each (values are erased).
     pub type_args: usize,
+    /// A bounded generic function's type arguments, as the adapter writes them (`Comparable<Any?>`);
+    /// empty: `type_args` times `Any?`.
+    pub bound_args: Vec<String>,
     /// Each parameter's Kotlin type, as the emitted file names it (empty: inferred), so an
     /// argument is cast to it and an overload is picked as the AOT code picks it.
     pub param_types: Vec<String>,
@@ -336,6 +339,10 @@ fn callee_object(symbol: &str, kinds: &str, ret: char, expr: &str, suspends: boo
     s
 }
 
+fn record_type_args(f: &FnRecord) -> String {
+    if f.bound_args.is_empty() { type_args(f.type_args) } else { format!("<{}>", f.bound_args.join(", ")) }
+}
+
 fn type_args(n: usize) -> String {
     if n == 0 { String::new() } else { format!("<{}>", vec!["Any?"; n].join(", ")) }
 }
@@ -347,7 +354,7 @@ fn record_call(f: &FnRecord) -> String {
     match &f.form {
         CallForm::Free(path) => {
             let args: Vec<String> = kinds.iter().enumerate().map(|(k, c)| typed_arg(k, *c, ty(k))).collect();
-            format!("{path}{}({})", type_args(f.type_args), args.join(", "))
+            format!("{path}{}({})", record_type_args(f), args.join(", "))
         }
         CallForm::Method { owner, name } => {
             let args: Vec<String> =
@@ -829,7 +836,7 @@ fn value_object(symbol: &str, f: &FnRecord) -> String {
     let n = f.kinds.len();
     let params: Vec<String> = (0..n).map(|k| format!("a{k}: Any?")).collect();
     let args: Vec<String> = (0..n).map(|k| format!("cast(a{k})")).collect();
-    let path = format!("{path}{}", type_args(f.type_args));
+    let path = format!("{path}{}", record_type_args(f));
     format!(
         "object : Callee({}, \"\") {{\n      private val fn = {{ {} -> {path}({}) }}\n      override fun call(p: LongArray, r: Array<Any?>, at: Int): Any? = fn\n      override val value: Any? get() = fn\n    }}",
         kstr(symbol),

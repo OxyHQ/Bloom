@@ -3161,6 +3161,7 @@ impl<'a> Emitter<'a> {
                 guard: true,
                 callable: false,
                 type_args: 0,
+                bound_args: Vec::new(),
                 param_types: Vec::new(),
             });
             body.insert_str(guard_at, &crate::vm::view_guard(&symbol, &props, &cells));
@@ -7212,7 +7213,6 @@ impl Emitter<'_> {
             || receiver.is_some()
             || self.actor
             || !self.owner_generics.is_empty()
-            || !self.assoc_scope.is_empty()
             || name.contains(bloom_lang::backend::OVERLOAD)
             || name == "init"
             || f.params.iter().any(|p| p.rest || p.spread)
@@ -7266,22 +7266,76 @@ impl Emitter<'_> {
             symbol
         };
         let kinds: String = args.iter().map(|a| a.1).collect();
+        // A bounded type parameter (`<T : Comparable<T>>`, `<B : Basket<B_Item>, B_Item>`) is given
+        // its bound with every type parameter as `Any?` (`Comparable<Any?>`, `Basket<Any?>`): the
+        // values are erased, and the bound holds. Several bounds on one parameter: no adapter yet.
+        let bound_args = if f.constraints.is_empty() { Some(Vec::new()) } else { self.vm_bound_args(f) };
         self.vm_fns.push(crate::vm::FnRecord {
             symbol: symbol.clone(),
             form,
             kinds,
             ret,
             suspends: f.is_async,
-            guard: !std && self.module != crate::natives::MODULE,
-            // A bounded type parameter (`<T: Labeled>`) cannot take `Any?`: no adapter yet.
-            callable: !vis.contains("private") && f.constraints.is_empty(),
+            // An associated type's implicit type parameter (`B_Item`): an adapter, no guard yet.
+            guard: !std && self.module != crate::natives::MODULE && self.assoc_scope.is_empty(),
+            callable: !vis.contains("private") && bound_args.is_some(),
             type_args: f.generics.len(),
+            bound_args: bound_args.unwrap_or_default(),
             param_types,
         });
-        if std || self.module == crate::natives::MODULE {
+        if std || self.module == crate::natives::MODULE || !self.assoc_scope.is_empty() {
             return String::new();
         }
         crate::vm::guard(&symbol, &args, ret, &ret_ty, f.is_async, &pad(indent + 1))
+    }
+
+    /// The Kotlin type arguments an adapter calls a bounded generic function with: each type
+    /// parameter's bound, its type parameters `Any?`; `None` when one has several bounds.
+    fn vm_bound_args(&mut self, f: &FnDecl) -> Option<Vec<String>> {
+        let (heads, wheres) = self.type_params(f);
+        if !wheres.is_empty() {
+            return None;
+        }
+        let inner = heads.trim().strip_prefix('<')?.strip_suffix('>')?;
+        let mut parts = Vec::new();
+        let mut depth = 0i32;
+        let mut start = 0;
+        for (i, c) in inner.char_indices() {
+            match c {
+                '<' | '(' => depth += 1,
+                '>' | ')' => depth -= 1,
+                ',' if depth == 0 => {
+                    parts.push(inner[start..i].trim().to_string());
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        parts.push(inner[start..].trim().to_string());
+        let names: Vec<String> =
+            parts.iter().map(|p| p.split(" : ").next().unwrap_or(p).trim().to_string()).collect();
+        Some(
+            parts
+                .iter()
+                .map(|p| match p.split_once(" : ") {
+                    Some((_, bound)) => {
+                        let mut out = String::new();
+                        let mut word = String::new();
+                        for c in bound.chars().chain(std::iter::once(' ')) {
+                            if c.is_alphanumeric() || c == '_' {
+                                word.push(c);
+                                continue;
+                            }
+                            out.push_str(if names.contains(&word) { "Any?" } else { &word });
+                            word.clear();
+                            out.push(c);
+                        }
+                        out.trim_end().to_string()
+                    }
+                    None => "Any?".to_string(),
+                })
+                .collect(),
+        )
     }
 
     /// A struct's computed property: its getter's guard, and its record.
@@ -7301,6 +7355,7 @@ impl Emitter<'_> {
             guard: true,
             callable: true,
             type_args: 0,
+            bound_args: Vec::new(),
             param_types: Vec::new(),
         });
         crate::vm::guard(&symbol, &[("this".into(), 'r')], ret, rt, false, &pad(indent))
@@ -7332,6 +7387,7 @@ impl Emitter<'_> {
                 guard: false,
                 callable: f.constraints.is_empty(),
                 type_args: f.generics.len(),
+                bound_args: Vec::new(),
                 param_types: Vec::new(),
             });
         }
@@ -7378,6 +7434,7 @@ impl Emitter<'_> {
                 guard: false,
                 callable: true,
                 type_args: 0,
+                bound_args: Vec::new(),
                 param_types: Vec::new(),
             });
             return;
