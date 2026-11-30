@@ -300,7 +300,7 @@ impl Checker<'_> {
                         self.out.calls.insert(expr.id, CallRes::Parse { int });
                         return Ty::Option(Box::new(if int { Ty::Int } else { Ty::Float }));
                     }
-                    "Binding" => return self.binding_ctor(expr, call),
+                    "Binding" => return self.binding_ctor(expr, call, expected),
                     // The standard library's `Date`, by its `init`'s labels (Swift's
                     // `Date(timeIntervalSince1970:)`, `Date(_:strategy:)`, `Date()`), in place of
                     // JS's `Date` (which a TS import of it no longer shadows).
@@ -2738,8 +2738,17 @@ impl Checker<'_> {
         Ty::Result(Box::new(ok_ty), Box::new(err_ty))
     }
 
-    fn binding_ctor(&mut self, expr: &Expr, call: &Call) -> Ty {
-        let value = self.fresh();
+    fn binding_ctor(&mut self, expr: &Expr, call: &Call, expected: Option<&Ty>) -> Ty {
+        // Where a `Binding<T>` is expected (`Segmented(Binding(…))`), its `T`: the setter's
+        // parameter is typed by it, as Swift's is.
+        let value = match expected.map(|e| self.resolve(e)) {
+            Some(Ty::Binding(inner)) => *inner,
+            Some(Ty::Option(inner)) => match self.resolve(&inner) {
+                Ty::Binding(inner) => *inner,
+                _ => self.fresh(),
+            },
+            _ => self.fresh(),
+        };
         let setter = Ty::Fn(Rc::new(FnTy {
             params: vec![ParamTy {
                 labelled: false,
@@ -2773,12 +2782,27 @@ impl Checker<'_> {
             self.args_unchecked(call);
             return Ty::Unknown;
         }
-        // The setter first: it says what a chosen value is (`{ value in onChange([value]) }`, a
-        // `ReplyPermission`). The getter may be that or `none`, as SwiftUI's optional selection
-        // is (`.selection(Binding(get: c ? "anyone" : none, set: …))`: no row chosen).
-        self.expr(&call.args[1].value, Some(&setter));
+        // The setter first when the getter needs a type to read (`.anyone`, `none`): the setter
+        // says what a chosen value is (`{ value in onChange([value]) }`, a `ReplyPermission`).
+        // The getter may be that or `none`, as SwiftUI's optional selection is
+        // (`.selection(Binding(get: c ? "anyone" : none, set: …))`: no row chosen). A getter
+        // that types itself (`"\(days)"`, `draft.title`) goes first, so a setter's untyped
+        // parameter is the getter's type (`{ value in value.trimmed() }`).
         let optional = Ty::Option(Box::new(value.clone()));
-        self.expr(&call.args[0].value, Some(&optional));
+        if self_typed(&call.args[0].value) && matches!(self.resolve(&value), Ty::Var(_)) {
+            let got = self.expr(&call.args[0].value, Some(&optional));
+            let got = match self.resolve(&got) {
+                Ty::Option(inner) => *inner,
+                other => other,
+            };
+            if !matches!(got, Ty::Unknown | Ty::Var(_)) {
+                let _ = self.unify(&value, &got);
+            }
+            self.expr(&call.args[1].value, Some(&setter));
+        } else {
+            self.expr(&call.args[1].value, Some(&setter));
+            self.expr(&call.args[0].value, Some(&optional));
+        }
         self.out.calls.insert(expr.id, CallRes::Binding);
         Ty::Binding(Box::new(value))
     }
@@ -5043,5 +5067,24 @@ fn optionally_chained(callee: &Expr) -> bool {
         ExprKind::Field(object, _) | ExprKind::Index(object, _) => optionally_chained(object),
         ExprKind::Call(call) => call.optional || optionally_chained(&call.callee),
         _ => false,
+    }
+}
+
+/// Whether `expr` has a type of its own, without one expected: not an implicit member (`.anyone`),
+/// `none`, a literal (`"anyone"` may be a case of a literal union, `1` a `Double`) or an empty
+/// one. An interpolated string is a `String`. A conditional has one when its branches do, `none`
+/// aside (`c ? title : none` is a `String?`).
+fn self_typed(expr: &Expr) -> bool {
+    let none = |e: &Expr| matches!(e.kind, ExprKind::None);
+    match &expr.kind {
+        ExprKind::ImplicitMember(_) | ExprKind::None | ExprKind::Int(_) | ExprKind::Float(_) => false,
+        ExprKind::Str { parts, .. } => parts.iter().any(|p| matches!(p, StrPart::Interp(_))),
+        ExprKind::List(items) if items.is_empty() => false,
+        ExprKind::Map(entries) if entries.is_empty() => false,
+        ExprKind::Ternary(_, a, b) => {
+            (self_typed(a) || none(a)) && (self_typed(b) || none(b)) && !(none(a) && none(b))
+        }
+        ExprKind::Paren(inner) => self_typed(inner),
+        _ => true,
     }
 }
