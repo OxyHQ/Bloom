@@ -90,60 +90,6 @@ fn environment(test: &str) -> String {
 }
 
 #[test]
-fn environment_values_are_set_around_what_a_chain_holds() {
-    let js = environment("environment_values_are_set_around_what_a_chain_holds");
-    // An app's key is the DOM runtime's, not the React package's.
-    assert!(js.contains("export const density = (defineEnvironment(\"density\", \"regular\")"), "{js}");
-    assert!(!js.contains("from \"@oxy.so/bloom-language\""), "{js}");
-    // `@Environment` reads a getter: its key under another name where the member shadows it.
-    assert!(js.contains("const $env_density = density;"), "{js}");
-    assert!(js.contains("const density = $env($env_density);"), "{js}");
-    assert!(js.contains("const disabled = $env(environmentValues.disabled);"), "{js}");
-    assert!(js.contains("Density ${density()}"), "{js}");
-    // The entries, in chain order, a reactive one a getter.
-    assert!(js.contains("[[density, $r(() => compact() ? \"compact\" : \"comfortable\")]] as const"), "{js}");
-    assert!(js.contains("[[environmentValues.controlSize, \"sm\"]] as const"), "{js}");
-    assert!(js.contains("[[environmentValues.buttonStyle, \"subtle\"]] as const"), "{js}");
-    // What the stack holds is built under them; the stack is built outside, and keeps its own
-    // `.disabled`.
-    assert!(js.contains("VStack(...$provide($t0, () => [DensityLabel()] as const))"), "{js}");
-    assert!(js.contains("[[environmentValues.disabled, $r(() => locked())]] as const"), "{js}");
-    assert!(js.contains("\"sm\"), $r(() => locked()))"), "{js}");
-    // `.environment`, `.controlSize` and `.buttonStyle` leave nothing in place.
-    assert!(!js.contains("m$environment") && !js.contains("m$controlSize") && !js.contains("m$buttonStyle"));
-}
-
-#[test]
-fn a_control_keeps_its_own_disabled_from_what_it_holds() {
-    let source = r#"public struct Row: View {
-  @State private var off = true
-  var body: some View {
-    VStack {
-      Button { Text("In a control") }.disabled(off)
-      ZStack { Button("Over") {} }.disabled(off)
-      Row2().disabled(off)
-    }
-  }
-}
-
-struct Row2: View {
-  var body: some View {
-    Text("A view")
-  }
-}
-"#;
-    let root = package("keeps", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
-    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
-    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    let js = out.code;
-    // A button and a ZStack take `disabled` themselves and hand it to nothing inside.
-    assert!(js.contains("m$disabled(Button(Text(\"In a control\")), $r(() => off()))"), "{js}");
-    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
-    // A view hands it down: everything it draws is built under it.
-    assert!(js.contains("m$disabled($provide($t0, () => Row2()), $r(() => off()))"), "{js}");
-}
-
-#[test]
 fn effects_follow_the_body() {
     let js = settings("effects_follow_the_body");
     let body = js.find("const $view = ").expect("the body");
@@ -386,6 +332,59 @@ fn mention_batch_ones_controls_draw() {
     }
 }
 
+/// Mention batch 1's DeckAddPanel: a Dialog presented by a binding, with its header, label and
+/// frame, over a select and a button. Its own modifiers are the node's (`m$presented`, …).
+#[test]
+fn deck_add_panels_dialog_draws() {
+    let root = package(
+        "dialog",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/AddPanel.bloom",
+                r#"private let SOURCES = ["explore", "following"]
+
+public struct AddPanel: View {
+  @State private var open = false
+  @State private var source = "explore"
+
+  var body: some View {
+    Group {
+      Button(Icon(.insertColumnRight))
+        .shape(.circle)
+        .style(.outline)
+        .tint(.neutral)
+        .label("Add panel")
+        .onPress { open = true }
+      Dialog(
+        VStack {
+          SettingsSelect("Source", $source, SOURCES.map { value in ({ value: value, label: value }) })
+          Button(Text("Add")).onPress { open = false }
+        }
+          .padding(.all, .xl)
+          .spacing(.xl),
+      )
+      .label("Add panel")
+      .header({ title: "Add panel" })
+      .frame(maxWidth: "480")
+      .dismissOnBackdrop(true)
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$header(m$label(Dialog("), "{js}");
+    assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
+    assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
 /// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
 /// view is exported as a React component over its DOM function, so the module's TS importers do
 /// not change, and a view of another module is called through `$dom`.
@@ -452,6 +451,61 @@ public struct Page: View {
     // Without the option the module is the DOM build's, unchanged.
     let plain = build(&root, "Sources/Settings/Page.bloom", &dom()).code;
     assert!(plain.contains("export function Page(") && !plain.contains("$reactView"), "{plain}");
+}
+
+#[test]
+fn environment_values_are_set_around_what_a_chain_holds() {
+    let js = environment("environment_values_are_set_around_what_a_chain_holds");
+    // An app's key is the DOM runtime's, not the React package's.
+    assert!(js.contains("export const density = (defineEnvironment(\"density\", \"regular\")"), "{js}");
+    assert!(!js.contains("from \"@oxy.so/bloom-language\""), "{js}");
+    // `@Environment` reads a getter: its key under another name where the member shadows it.
+    assert!(js.contains("const $env_density = density;"), "{js}");
+    assert!(js.contains("const density = $env($env_density);"), "{js}");
+    assert!(js.contains("const disabled = $env(environmentValues.disabled);"), "{js}");
+    assert!(js.contains("Density ${density()}"), "{js}");
+    // The entries, in chain order, a reactive one a getter.
+    assert!(js.contains("[[density, $r(() => compact() ? \"compact\" : \"comfortable\")]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.controlSize, \"sm\"]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.buttonStyle, \"subtle\"]] as const"), "{js}");
+    // What the stack holds is built under them; the stack is built outside, and keeps its own
+    // `.disabled`.
+    assert!(js.contains("VStack(...$provide($t0, () => [DensityLabel()] as const))"), "{js}");
+    assert!(js.contains("[[environmentValues.disabled, $r(() => locked())]] as const"), "{js}");
+    assert!(js.contains("\"sm\"), $r(() => locked()))"), "{js}");
+    // `.environment`, `.controlSize` and `.buttonStyle` leave nothing in place.
+    assert!(!js.contains("m$environment") && !js.contains("m$controlSize") && !js.contains("m$buttonStyle"));
+}
+
+#[test]
+fn a_control_keeps_its_own_disabled_from_what_it_holds() {
+    let source = r#"public struct Row: View {
+  @State private var off = true
+  var body: some View {
+    VStack {
+      Button { Text("In a control") }.disabled(off)
+      ZStack { Button("Over") {} }.disabled(off)
+      Row2().disabled(off)
+    }
+  }
+}
+
+struct Row2: View {
+  var body: some View {
+    Text("A view")
+  }
+}
+"#;
+    let root = package("keeps", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A button and a ZStack take `disabled` themselves and hand it to nothing inside.
+    assert!(js.contains("m$disabled(Button(Text(\"In a control\")), $r(() => off()))"), "{js}");
+    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
+    // A view hands it down: everything it draws is built under it.
+    assert!(js.contains("m$disabled($provide($t0, () => Row2()), $r(() => off()))"), "{js}");
+}
 
 #[test]
 fn every_slot_of_a_chain_is_built_under_its_values() {

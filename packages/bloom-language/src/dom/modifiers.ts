@@ -92,6 +92,8 @@ function edged(
 
 export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknown>): BloomElement {
   let e = element(node);
+  // A node that pads its own content (a dialog's panel) takes it.
+  if (b === undefined && ownCall(e, 'padding', [a])) return e;
   // A padding after a paint is outside it: the painted element is wrapped.
   if (e.$painted) {
     const outer: BloomElement = el('div', 'bl-v');
@@ -173,6 +175,8 @@ export function m$frame(
   b?: Value<string | number>,
 ): BloomElement {
   const e = element(node);
+  // A node whose frame is its own panel's (a dialog's width and ceiling) takes it.
+  if (ownCall(e, 'frame', b === undefined ? [a] : [a, b])) return e;
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
       const css: Css = { width: length(f) };
@@ -485,3 +489,7 @@ export const m$shape = ownModifier('shape');
 export const m$loading = ownModifier('loading');
 export const m$readOnly = ownModifier('readOnly');
 export const m$indeterminate = ownModifier('indeterminate');
+export const m$presented = ownModifier('presented');
+export const m$header = ownModifier('header');
+export const m$dismissOnBackdrop = ownModifier('dismissOnBackdrop');
+export const m$onDismissed = ownModifier('onDismissed');

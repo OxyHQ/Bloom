@@ -243,17 +243,23 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         }
     }
     let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
-    let font = find_font(root);
-    let face = if font.is_some() {
-        "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n"
-    } else {
-        ""
-    };
-    write(&dist.join("bloom.css"), &format!("{face}{css}"))?;
-    if let Some(font) = font {
-        std::fs::copy(&font, dist.join("InterVariable.woff2"))
-            .map_err(|e| format!("{}: {e}", font.display()))?;
+    // Bloom's faces (`fonts/font-face-css.web.ts`), where the package's Bloom install ships them:
+    // each declared, and loaded by the browser only when a text uses it (the display face, a
+    // dialog's title).
+    let mut faces = String::new();
+    for face in FACES {
+        // The text face always; another only where the page's stylesheet names it.
+        if face.family != "Inter" && !css.contains(face.family) {
+            continue;
+        }
+        let Some(font) = find_font(root, face.file) else { continue };
+        faces.push_str(&format!(
+            "@font-face{{font-family:{};src:url({}) format('woff2');font-weight:{};font-display:swap}}\n",
+            face.family, face.file, face.weight
+        ));
+        std::fs::copy(&font, dist.join(face.file)).map_err(|e| format!("{}: {e}", font.display()))?;
     }
+    write(&dist.join("bloom.css"), &format!("{faces}{css}"))?;
     let title = package.manifest.name.replace('<', "&lt;");
     write(
         &dist.join("index.html"),
@@ -303,11 +309,25 @@ fn copy_sources(root: &Path, dir: &Path, out: &Path) -> Result<(), String> {
     Ok(())
 }
 
-/// Bloom's face (InterVariable), where the package's Bloom install ships it.
-fn find_font(root: &Path) -> Option<PathBuf> {
+/// One of Bloom's faces: its family, its file in `src/fonts/assets/` and its weights.
+struct Face {
+    family: &'static str,
+    file: &'static str,
+    weight: &'static str,
+}
+
+/// Bloom's faces on the web (`fonts/font-face-css.web.ts`): the text face and the display face.
+const FACES: &[Face] = &[
+    Face { family: "Inter", file: "InterVariable.woff2", weight: "100 900" },
+    Face { family: "BlomusModernus", file: "BlomusModernus-Regular.woff2", weight: "400" },
+    Face { family: "BlomusModernus", file: "BlomusModernus-Bold.woff2", weight: "700" },
+];
+
+/// A face of Bloom's (`file`), where the package's Bloom install ships it.
+fn find_font(root: &Path, file: &str) -> Option<PathBuf> {
     let candidates = [
-        "node_modules/@oxy.so/bloom/src/fonts/assets/InterVariable.woff2",
-        ".bloom/build/node_modules/@oxy.so/bloom/src/fonts/assets/InterVariable.woff2",
+        format!("node_modules/@oxy.so/bloom/src/fonts/assets/{file}"),
+        format!(".bloom/build/node_modules/@oxy.so/bloom/src/fonts/assets/{file}"),
     ];
     root.ancestors().flat_map(|dir| candidates.iter().map(move |c| dir.join(c))).find(|p| p.is_file())
 }

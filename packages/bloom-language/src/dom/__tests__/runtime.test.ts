@@ -8,34 +8,40 @@ import { act, createContext, createElement, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import {
-  $derive,
-  $dom,
-  $each,
-  $env,
-  $provide,
   Button,
   defineEnvironment,
+  $derive,
+  Dialog,
+  $dom,
+  $each,
+  $effect,
+  $env,
   environmentValues,
+  GroupedSectionItem,
   HStack,
   Loading,
+  m$background,
   m$border,
   m$disabled,
-  m$size,
-  $effect,
-  $onChange,
-  $r,
-  $react,
-  $slot,
-  $signal,
-  $switch,
-  $task,
-  GroupedSectionItem,
-  m$background,
+  m$dismissOnBackdrop,
+  m$header,
+  m$label,
+  m$onDismissed,
   m$onPress,
   m$padding,
+  m$presented,
+  m$size,
   m$trailing,
   m$wrapControl,
   mount,
+  $onChange,
+  $provide,
+  $r,
+  $react,
+  $signal,
+  $slot,
+  $switch,
+  $task,
   Text,
   Toggle,
   VStack,
@@ -534,5 +540,146 @@ describe('a view exported to React ($reactView)', () => {
     expect(sheets[0]?.textContent).toContain(':root.dark{color-scheme:dark}');
     expect(document.head.firstChild).toBe(sheets[0]);
     await act(async () => root.unmount());
+  });
+});
+
+describe('Dialog: presented by its binding, modal over the page', () => {
+  function page(options: { dismissOnBackdrop?: boolean } = {}) {
+    document.body.replaceChildren();
+    const [open, setOpen] = $signal(false);
+    const dismissed: number[] = [];
+    const app = host();
+    const opener = document.createElement('button');
+    opener.textContent = 'Open';
+    app.appendChild(opener);
+    const dispose = mount(() => {
+      let d = Dialog(
+        VStack(
+          Text('Body'),
+          m$onPress(Button(Text('Add')), () => setOpen(false)),
+        ),
+      );
+      d = m$label(d, 'Add panel');
+      d = m$header(d, { title: 'Add panel' });
+      if (options.dismissOnBackdrop === false) d = m$dismissOnBackdrop(d, false);
+      d = m$onDismissed(d, () => dismissed.push(1));
+      return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);
+    }, app);
+    const dialog = () => document.querySelector<HTMLElement>('[role=dialog]');
+    return { open, setOpen, opener, app, dispose, dialog, dismissed };
+  }
+  const key = (k: string, init: KeyboardEventInit = {}) => {
+    const event = new KeyboardEvent('keydown', {
+      key: k,
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    });
+    (document.activeElement ?? document.body).dispatchEvent(event);
+    return event;
+  };
+
+  test('in the flow it is nothing; presented, a layer at the end of the body with the page inert', async () => {
+    const { setOpen, app, dialog, opener, dispose } = page();
+    expect(dialog()).toBeNull();
+    expect(app.querySelector('.bl-dialog-anchor')).not.toBeNull();
+    opener.focus();
+    setOpen(true);
+    await flush();
+    const panel = dialog()!;
+    expect(panel.getAttribute('aria-modal')).toBe('true');
+    expect(panel.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(document.getElementById(panel.getAttribute('aria-labelledby')!)?.textContent).toBe(
+      'Add panel',
+    );
+    expect(panel.closest('.bl-dialog-root')?.parentElement).toBe(document.body);
+    expect(app.hasAttribute('inert')).toBe(true);
+    expect(app.getAttribute('aria-hidden')).toBe('true');
+    expect(document.body.style.overflow).toBe('hidden');
+    // Focus is in the panel: its first control in view (jsdom lays nothing out: the close button).
+    expect(panel.contains(document.activeElement)).toBe(true);
+    expect(document.querySelector('.bl-dialog-backdrop')?.getAttribute('aria-label')).toBe(
+      'Dismiss Add panel',
+    );
+    dispose();
+  });
+
+  test('Escape closes it, never during an IME composition; focus and the page come back', async () => {
+    jest.useFakeTimers();
+    try {
+      const { setOpen, open, app, dialog, opener, dismissed, dispose } = page();
+      opener.focus();
+      setOpen(true);
+      await Promise.resolve();
+      jest.runOnlyPendingTimers();
+      expect(dialog()).not.toBeNull();
+      key('Escape', { isComposing: true });
+      key('Escape', { keyCode: 229 } as KeyboardEventInit);
+      await Promise.resolve();
+      expect(open()).toBe(true);
+      const event = key('Escape');
+      expect(event.defaultPrevented).toBe(true);
+      expect(open()).toBe(false);
+      await Promise.resolve();
+      jest.runOnlyPendingTimers();
+      // Restored before the exit animation ends: the page is live and focus is back on the opener.
+      expect(app.hasAttribute('inert')).toBe(false);
+      expect(app.hasAttribute('aria-hidden')).toBe(false);
+      expect(document.body.style.overflow).toBe('');
+      expect(document.activeElement).toBe(opener);
+      jest.advanceTimersByTime(200);
+      expect(dialog()).toBeNull();
+      expect(dismissed).toEqual([1]);
+      dispose();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  test('a press on the backdrop closes it, unless dismissOnBackdrop(false); a control may close it', async () => {
+    const one = page();
+    one.setOpen(true);
+    await flush();
+    document.querySelector<HTMLElement>('.bl-dialog-backdrop')!.click();
+    expect(one.open()).toBe(false);
+    one.dispose();
+    const two = page({ dismissOnBackdrop: false });
+    two.setOpen(true);
+    await flush();
+    const backdrop = document.querySelector<HTMLButtonElement>('.bl-dialog-backdrop')!;
+    expect(backdrop.disabled).toBe(true);
+    backdrop.click();
+    expect(two.open()).toBe(true);
+    [...document.querySelectorAll<HTMLElement>('[role=dialog] button')]
+      .find((b) => b.textContent === 'Add')!
+      .click();
+    expect(two.open()).toBe(false);
+    two.dispose();
+  });
+
+  test('Tab stays inside the panel; the close button closes it', async () => {
+    const { setOpen, open, dialog, dispose } = page();
+    setOpen(true);
+    await flush();
+    const buttons = [...dialog()!.querySelectorAll<HTMLElement>('button')];
+    buttons[buttons.length - 1]!.focus();
+    expect(key('Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
+    expect(key('Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[buttons.length - 1]);
+    dialog()!.querySelector<HTMLElement>('[aria-label=Close]')!.click();
+    expect(open()).toBe(false);
+    dispose();
+  });
+
+  test('a view that goes away takes its open dialog with it, and gives the page back', async () => {
+    const { setOpen, app, dialog, dispose } = page();
+    setOpen(true);
+    await flush();
+    expect(dialog()).not.toBeNull();
+    dispose();
+    expect(dialog()).toBeNull();
+    expect(app.hasAttribute('inert')).toBe(false);
+    expect(document.body.style.overflow).toBe('');
   });
 });

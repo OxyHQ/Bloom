@@ -27,6 +27,7 @@ export {
   Admonition,
   Button,
   Checkbox,
+  Dialog,
   Divider,
   Group,
   GroupedSection,

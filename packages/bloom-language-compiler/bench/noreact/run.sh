@@ -35,4 +35,6 @@ node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --v
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
 node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
+# A screen with a dialog: its dismissal, focus, IME and scroll in Chrome.
+if [ "$view" = "Settings/AddPanel" ]; then node "$here/verify-dialog.mjs" --dom "$out/dom" | tail -1; fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

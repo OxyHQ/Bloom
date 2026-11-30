@@ -200,6 +200,15 @@ The build checks the package, compiles the view `--view Module/View` names (by d
 target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
 
+**A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
+holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel
+in Bloom's floating material with its header (the close button, a large title that collapses into
+the bar as the body scrolls). The page under it is inert and does not scroll, and its scroll
+offset is where it was after the dialog closes. Escape (never an IME composition's), the close
+button and a press on the backdrop write the binding false. Focus moves into the panel, Tab stays
+in it, and focus goes back to the opener on close. `.header`, `.label`, `.frame`, `.padding`,
+`.dismissOnBackdrop` and `.onDismissed` are drawn; its other modifiers are B0960 for now.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

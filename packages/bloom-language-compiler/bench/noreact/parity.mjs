@@ -95,12 +95,15 @@ function seen() {
     const text = n.data.trim();
     if (!text) continue;
     const el = n.parentElement;
-    if (!el || el.closest('[aria-hidden=true]')) continue;
+    // Hidden from assistive technology on purpose (a decorative copy), unless it is the page
+    // behind a modal: inert, still on screen under the backdrop.
+    if (!el || el.closest('[aria-hidden=true]:not([inert])')) continue;
     const range = document.createRange();
     range.selectNodeContents(n);
     const r = range.getBoundingClientRect();
     if (r.width === 0) continue;
     const s = getComputedStyle(el);
+    if (s.visibility === 'hidden') continue;
     texts.push({
       key: text,
       box: { x: round(r.x), y: round(r.y + scrollY), w: round(r.width), h: round(r.height) },
@@ -119,6 +122,9 @@ function seen() {
     const role = el.getAttribute('role') ?? el.tagName.toLowerCase();
     const name = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
     const s = getComputedStyle(el);
+    // Not on screen: a hidden variant (a morph's other state), or one with no box.
+    const r = el.getBoundingClientRect();
+    if (s.visibility === 'hidden' || r.width === 0 || r.height === 0) continue;
     controls.push({
       key: `${role === 'button' ? 'button' : role} ${name}`,
       box: box(el),

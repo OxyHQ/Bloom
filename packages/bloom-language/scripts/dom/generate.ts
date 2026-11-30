@@ -43,6 +43,7 @@ const { resolveSwitchOffPaint } = await src('switch/paint.ts');
 const { filterColor, parseLook } = await src('surface/filter-color.ts');
 const { resolveAccentColors } = await src('theme/accent-colors.ts');
 const { resolveMenuPalette } = await src('floating/menu-palette.ts');
+const { fontFamilies } = await src('fonts/tokens.ts');
 const { parseRgba } = await src('theme/color-utils.ts');
 
 const scale = (name: string) =>
@@ -419,6 +420,26 @@ for (const [type, tone] of Object.entries(ADMONITION_TONES)) {
       `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
   );
 }
+// Dialog (`dialog/Dialog.web.tsx`): its rules (`dialog.css`), and Bloom's display face
+// (`fonts/tokens.ts`) for its titles, only on a page that draws one.
+needs(
+  ['bl-dialog'],
+  [
+    `:root{--bl-font-display:${fontFamilies.display}}`,
+    moded(atDepth(0), (mode) => {
+      const page = ladder[mode][0]!;
+      return {
+        // The panel: the floating material over the page's own fill.
+        '--bl-dialog-fill': translucentTint(page.surface),
+        // Its header's actions (`HeaderActions`' group): a surface a level up from the page.
+        '--bl-dialog-action-fill': translucentTint(
+          resolveSurfaceLayer(page.theme, page.surface, 1).fill,
+        ),
+      };
+    }),
+    minify(readFileSync(join(out, 'dialog.css'), 'utf8')),
+  ].join('\n'),
+);
 // Checkbox (`checkbox/shared.tsx`): the empty box on the material, the marked one the accent's
 // gradient with its inset highlight, the tick in the mark colour.
 needs(
