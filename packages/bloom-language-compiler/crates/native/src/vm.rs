@@ -951,6 +951,18 @@ fn builtin(symbol: &str) -> Option<String> {
         "std.Dictionary.removeAll$mutating()" => {
             call("r", 'r', &format!("{map}.also {{ v -> v.bloomRemoveAll() }}"))
         }
+        // `d[k] = v` on a value: its copy with the key set, removed when `v` is none.
+        // `xs.reduce(into: acc) { a, x in … }`: the closure's `inout` accumulator is a cell (`InOut`).
+        "std.Array.reduceInto(into:_:)" => call(
+            "rrr",
+            'r',
+            "InOut<Any?>(r[at + 1]).also { acc -> val f = cast<(Any?, Any?) -> Any?>(r[at + 2]); for (x in cast<Iterable<Any?>>(r[at])) f(acc, x) }.value",
+        ),
+        "std.Dictionary.replacing(_:forKey:)" => call(
+            "rrr",
+            'r',
+            "LinkedHashMap(cast<Map<Any?, Any?>>(r[at])).also { v -> val x = r[at + 1]; if (x == null) v.remove(r[at + 2]) else v[r[at + 2]] = x }",
+        ),
         "std.Dictionary.subscript(_:)" => call("rr", 'r', "cast<Map<Any?, Any?>>(r[at])[r[at + 1]]"),
         "std.Array.subscript(_:)" => call("ri", 'r', "cast<List<Any?>>(r[at])[p[at + 1]]"),
         // `xs[i] = v` on a value: its copy with the element changed (the IR's `[container, new, index]`).
