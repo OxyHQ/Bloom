@@ -15,5 +15,8 @@ let package = Package(
     // `extern native "BloomSplash"` in Bloom/Splash.bloom: the launch splash, held until the
     // first content (or the app's `Splash.hide()`).
     .native("BloomSplash", path: "Bloom/Native/BloomSplash"),
+    // `extern native "BloomDocuments"` in Bloom/Documents.bloom: the document picker, the
+    // Storage Access Framework on Android (Swift's UIDocumentPickerViewController in ios/).
+    .native("BloomDocuments", path: "Bloom/Native/BloomDocuments"),
   ]
 )
