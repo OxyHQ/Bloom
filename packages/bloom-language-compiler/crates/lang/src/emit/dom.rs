@@ -27,7 +27,7 @@
 
 use super::*;
 
-/// The BloomUI nodes the DOM runtime draws (`runtime/dom/nodes.ts`), by constructor.
+/// The BloomUI nodes the DOM runtime draws (the language's `src/dom/nodes.ts`), by constructor.
 pub(crate) const NODES: &[&str] = &[
     "VStack",
     "HStack",
@@ -50,7 +50,7 @@ pub(crate) const NODES: &[&str] = &[
     "Icon",
 ];
 
-/// The modifiers the DOM runtime applies (`runtime/dom/modifiers.ts`), universal and own.
+/// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     // Layout.
     "padding",

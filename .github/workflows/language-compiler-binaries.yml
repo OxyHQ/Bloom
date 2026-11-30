@@ -25,6 +25,8 @@ on:
   pull_request:
     paths:
       - packages/bloom-language-compiler/**
+      # The DOM runtime the compiler embeds (`include_str!`), published by the language.
+      - packages/bloom-language/src/dom/**
       - .github/workflows/language-compiler-binaries.yml
   workflow_dispatch:
   workflow_call:

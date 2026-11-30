@@ -1554,6 +1554,48 @@
         "default": "./lib/commonjs/entries/zoomable-media-gallery.js"
       }
     },
+    "./dom": {
+      "react-native": {
+        "types": "./lib/typescript/module/dom/index.d.ts",
+        "default": "./src/dom/index.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/dom/index.d.ts",
+        "default": "./lib/module/dom/index.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/dom/index.d.ts",
+        "default": "./lib/commonjs/dom/index.js"
+      }
+    },
+    "./dom/glyphs": {
+      "react-native": {
+        "types": "./lib/typescript/module/dom/glyphs.generated.d.ts",
+        "default": "./src/dom/glyphs.generated.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/dom/glyphs.generated.d.ts",
+        "default": "./lib/module/dom/glyphs.generated.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/dom/glyphs.generated.d.ts",
+        "default": "./lib/commonjs/dom/glyphs.generated.js"
+      }
+    },
+    "./dom/react": {
+      "react-native": {
+        "types": "./lib/typescript/module/dom/react.d.ts",
+        "default": "./src/dom/react.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/dom/react.d.ts",
+        "default": "./lib/module/dom/react.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/dom/react.d.ts",
+        "default": "./lib/commonjs/dom/react.js"
+      }
+    },
     "./package.json": "./package.json"
   },
   "files": [
@@ -1574,6 +1616,7 @@
     "test:parity": "jest -c parity/jest.config.js",
     "test:unit": "jest",
     "generate:reference": "node scripts/generate-reference.mjs",
+    "generate:dom": "bun --preload ./scripts/dom/react-native-web.ts scripts/dom/generate.ts",
     "check:docs": "node scripts/check-doc-examples.mjs",
     "verify:bundle": "node scripts/verify-bundle.mjs"
   },
@@ -1585,6 +1628,7 @@
     "expo-glass-effect": ">=58.0.0",
     "expo-router": ">=58.0.0",
     "react": ">=19.0.0",
+    "react-dom": ">=19.0.0",
     "react-native": ">=0.81.0",
     "react-native-reanimated": ">=4.6.0",
     "react-native-safe-area-context": ">=5.0.0"
@@ -1603,6 +1647,12 @@
       "optional": true
     },
     "expo-router": {
+      "optional": true
+    },
+    "react": {
+      "optional": true
+    },
+    "react-dom": {
       "optional": true
     }
   },
