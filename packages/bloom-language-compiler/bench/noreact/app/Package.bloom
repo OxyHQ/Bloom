@@ -1,0 +1,14 @@
+// ADR 0004's bench: the same screens built for the web two ways. `build-react.mjs` draws them
+// through today's path (bloomc's TypeScript, the language runtime, Bloom, react-native-web,
+// React DOM); `bloom build web --renderer dom` draws them with the DOM renderer, no React.
+let package = Package(
+  name: "NoReactBench",
+  platforms: [.web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  app: App(id: "so.bloom.noreactbench", version: "0.1.0", build: 1, displayName: "No React Bench"),
+  targets: [
+    .module("Settings"),
+  ]
+)

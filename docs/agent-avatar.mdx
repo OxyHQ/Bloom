@@ -143,21 +143,23 @@ must ship all vector assets; no consumer can depend on the extractor's filesyste
 ends by packing the assets (shared payloads in `vector-assets/blobs/`, one `catalog/<kind>-<id>.ts`
 module per asset); do not edit those files by hand.
 
-A payload (pack format 3) is a JSON module whose header fields are plain values and whose numbers
-are integers in one base64 `data` string, losslessly. The extracted numbers are decimals of at most
-six places, so an array keeps its `decimals` and each number is an integer N with
-`N / 10 ** decimals` exactly the double `JSON.parse` gave. Each column of an array (x, y, z of a
-point or a face; each element of a channel's sample) keeps its smallest N and how many
-little-endian bytes, 0 to 4, hold the rest: points, faces and blink deltas are
-`{ rows, decimals, columns }`, a channel's samples `{ samples, decimals, columns }`; a channel's
-short `value` stays JSON. Bundlers turn a JSON module into an object literal, so loading one parses
-no JSON string: `decodeBlob` in `vector-pack.ts` decodes the base64 with a table and rebuilds the
+A payload (pack format 4) is a JSON module whose header fields are plain values and whose numbers
+are integers in one compressed base64 `data` string, losslessly. The extracted numbers are decimals
+of at most six places, so an array keeps its `decimals` and each number is an integer N with
+`N / 10 ** decimals` exactly the double `JSON.parse` gave. The integers go column by column (x, y,
+z of a point or a face; each element of a channel's sample), each as the step from the one before
+it in its column, zigzagged and written as LEB128 varints; points, faces and blink deltas are
+`{ rows, decimals }`, a channel's samples `{ samples, width, decimals }`; a channel's short `value`
+stays JSON. Those `size` bytes are then compressed with a byte-level LZ77 (literal runs and
+back-references, no entropy coding: `compressBytes` in `pack-assets.mjs`). Bundlers turn a JSON
+module into an object literal, so loading one parses no JSON string: `decodeBlob` in
+`vector-pack.ts` undoes the LZ77 with a copy loop over `atob`'s string and rebuilds the
 `number[][]` rows and `number[]` samples the renderer reads. The packer fails on a number it cannot
-give back exactly (more than 4 bytes of range, `-0`, not finite) and checks every payload decodes
+give back exactly (not finite, `-0`, a step beyond a safe integer) and checks every payload decodes
 to its data; packing the packed data again rewrites every file byte for byte
 (`scripts/test-avatar-vector-pack.mjs`), and `vector-pack.test.ts` reads every shipped number
-against its bytes. Format 2 kept each payload as a JSON string parsed on load; `readVectorAsset`
-still reads it, to repack.
+against its bytes a second way. `readVectorAsset` still reads format 3 (fixed-width columns, each
+`[min, bytes]`) and format 2 (a JSON string parsed on load), to repack.
 
 `renderer`, including its historical `'webgl'` value, is a deprecated compatibility
 prop and no longer selects another renderer. `AgentAvatarProvider.runtimeUrl`,
@@ -169,7 +171,7 @@ only a bounded capability map, not an offscreen rendering queue.
 ## Choosing which assets an app ships
 
 Bloom ships 70 vector assets (shapes, eyes, eyewear, accessories and authored templates), about
-11 MB before compression (pack format 3; 30 MB as JSON before it). Each is a lazy module, so none is
+4.1 MB (pack format 4; 10.5 MB in format 3, 30 MB as JSON before it). Each is a lazy module, so none is
 in an app's first paint, but a bundler that sees an `import()` emits the file, and Metro and
 `expo export` link every one of them. The default build therefore ships all of them, whether the
 app draws one character or all.
@@ -196,6 +198,20 @@ These keep that bounded:
   JIT off (`--jitless`), which is closer to Hermes: measure on a device before relying on it.
   A 16-bit quantized format (13.2 MB) was tried first and rejected: 201 outlines changed their
   vertex count, and some frames changed visibly.
+- **Steps, not values, and repeats only once.** Pack format 4 (see
+  [Assets and packaging](#assets-and-packaging)) stores each column as the steps between its
+  numbers and compresses the bytes with LZ77: an idle clip repeats itself, so most of a track is a
+  back-reference. The 855 payloads went from 10.46 MiB raw to 4.14 MiB (5.21 to 2.89 MiB gzip,
+  4.55 to 2.78 MiB brotli). Through `verify-avatar-bundle-size.mjs`, the default web export went
+  from 12.76 to 6.46 MiB of JavaScript (5.91 to 3.59 MiB gzip) and the Metro bundle from 13.86 to
+  7.55 MiB; the opt-out (three assets) from 2.65 to 2.14 MiB (0.83 to 0.66 MiB gzip) and from 3.85
+  to 3.34 MiB. In Mention's Android release the catalog was 10.9 MB of the 37.7 MB Hermes bundle.
+  Every asset reads back strictly equal to format 3, and the 1,333 paths of
+  `vector-pack-frames.test.ts` are the same, vertex for vertex. Decoding costs about what format 3
+  did: Alia's 20 rest payloads take 15.4 ms against 13.0 ms on an Android emulator's Hermes, and
+  her first draw (load, decode, compose and the first frame) 213 ms against 219 ms (medians of 15
+  runs, 2026-11-30): within noise. Deflate would have been 0.5 MiB smaller and twice as slow to
+  decode on Hermes, with a library to ship.
 - **Only the clips that are drawn are fetched.** An asset (pack format 2 on) keeps each part's tracks
   per clip, `tracks[i] = { idle, reaction, work }`, each its own payload. An avatar first loads its
   character at rest (`VECTOR_REST_CLIPS`, `['idle']`): the idle tracks and the geometry they draw.
@@ -258,8 +274,8 @@ template still renders, retargeted from its parts, without its authored animatio
 
 Without any of this nothing changes: the default is the full catalog, loaded lazily on first use,
 and apps that do nothing keep working. `scripts/verify-avatar-bundle-size.mjs` bundles the built
-package both ways and fails CI past its budgets (since pack format 3: 13.8 / 6.3 MiB web default,
-3.15 / 0.95 MiB web opt-out, 16.0 and 5.5 MiB native).
+package both ways and fails CI past its budgets (since pack format 4: 6.8 / 3.8 MiB web default,
+2.25 / 0.7 MiB web opt-out, 7.95 and 3.5 MiB native).
 
 ### Measured (19.3.1 against this change)
 

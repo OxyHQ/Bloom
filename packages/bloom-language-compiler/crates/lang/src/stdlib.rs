@@ -27,6 +27,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Image.bloom", include_str!("../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../stdlib/Bloom/Video.bloom")),
     ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
+    ("Island.bloom", include_str!("../../../stdlib/Bloom/Island.bloom")),
     ("Concurrency.bloom", include_str!("../../../stdlib/Bloom/Concurrency.bloom")),
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
@@ -228,6 +229,17 @@ pub fn text_module(path: &Path) -> Option<String> {
     let from = path.parent()?;
     let specifier = crate::modules::relative_specifier(from, &dir(&root).join("text"));
     Some(specifier)
+}
+
+/// Where the file at `path` imports the DOM renderer's runtime from (ADR 0004): bloomc's copy in
+/// its package (`.bloom/dom/index.ts`, written by [`crate::dom_runtime::ensure`]), else the
+/// language's public entry.
+pub fn dom_module(path: &Path) -> String {
+    let path = crate::modules::absolute(path);
+    let (Some(root), Some(from)) = (crate::modules::find_root(&path), path.parent()) else {
+        return "@oxy.so/bloom-language/dom".into();
+    };
+    crate::modules::relative_specifier(from, &crate::dom_runtime::dir(&root).join("index"))
 }
 
 /// `path` is one of the standard library's files.

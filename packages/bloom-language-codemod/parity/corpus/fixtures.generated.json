@@ -292,7 +292,49 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:140",
+  "name": "components/Components.tsx:141",
+  "before": "<ScreenScrollView\n      contentView\n      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 64, paddingTop: 8 }}\n      keyboardShouldPersistTaps=\"handled\"\n    >\n      <Muted>{'⟨0⟩'}</Muted>\n      <Button onPress={() => {}}>{'⟨1⟩'}</Button>\n    </ScreenScrollView>",
+  "after": "toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LButton(LText('⟨1⟩')).onPress(() => {})).contentView((v) => v.padding('horizontal', 'lg').padding('bottom', '64').padding('top', 'sm')).keyboardTaps('handled'))",
+  "bindings": {
+   "ScreenScrollView": {
+    "module": "@oxy.so/bloom/screen",
+    "imported": "ScreenScrollView"
+   },
+   "Muted": {
+    "module": "@oxy.so/bloom/typography",
+    "imported": "Muted"
+   },
+   "Button": {
+    "module": "@oxy.so/bloom/button",
+    "imported": "Button"
+   }
+  },
+  "language": [
+   "Toggle",
+   "GroupedSectionItem: LGroupedSectionItem",
+   "SpinnerIcon: LSpinnerIcon",
+   "GroupedSection: LGroupedSection",
+   "SettingsSection: LSettingsSection",
+   "toElement",
+   "SettingsValue",
+   "Card: LCard",
+   "VStack",
+   "TextField: LTextField",
+   "ScrollView",
+   "Text: LText",
+   "Button: LButton"
+  ],
+  "classes": [],
+  "within": [
+   "@oxy.so/bloom/screen#Screen"
+  ],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/Components.tsx:154",
   "before": "<ScreenScrollView contentContainerClassName=\"flex-1 items-center justify-center gap-3 px-8\">\n      <Muted>{'⟨0⟩'}</Muted>\n      <Muted>{'⟨1⟩'}</Muted>\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LText('⟨1⟩').textStyle('muted')).contentView((v) => v.padding('horizontal', '3xl').flex('1').align('center').justify('center').spacing('md')))",
   "bindings": {
@@ -336,7 +378,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:149",
+  "name": "components/Components.tsx:163",
   "before": "<ScreenScrollView\n      contentContainerClassName=\"p-4 gap-4 max-w-2xl w-full self-center\"\n      contentContainerStyle={{ paddingBottom: 40 }}\n    >\n      <Muted>{'⟨0⟩'}</Muted>\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(LText('⟨0⟩').textStyle('muted')).contentView((v) => v.padding('all', 'lg').frame({ maxWidth: '672', width: 'full' }).spacing('lg').alignSelf('center')).contentMargins('bottom', '4xl'))",
   "bindings": {
@@ -380,7 +422,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:160",
+  "name": "components/Components.tsx:174",
   "before": "<ScreenScrollView contentContainerClassName=\"flex-row gap-2 px-1 py-1\">\n      <Muted>{'⟨0⟩'}</Muted>\n      <Muted>{'⟨1⟩'}</Muted>\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LText('⟨1⟩').textStyle('muted')).contentView((v) => v.axis('horizontal').padding('horizontal', 'xs').padding('vertical', 'xs').spacing('sm')))",
   "bindings": {
@@ -423,7 +465,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:169",
+  "name": "components/Components.tsx:183",
   "before": "<ScreenScrollView contentContainerClassName=\"grow pb-6\">\n      <Muted>{'⟨0⟩'}</Muted>\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(LText('⟨0⟩').textStyle('muted')).contentView((v) => v.padding('bottom', '2xl').flex('grow')))",
   "bindings": {
@@ -464,7 +506,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:177",
+  "name": "components/Components.tsx:191",
   "before": "<ChatEmptyState\n      title={'⟨0⟩'}\n      description={'⟨1⟩'}\n      action={<Button onPress={() => {}}>{'⟨2⟩'}</Button>}\n    />",
   "after": "toElement(LChatEmptyState({ title: '⟨0⟩', description: '⟨1⟩', action: LButton(LText('⟨2⟩')).onPress(() => {}) }))",
   "bindings": {
@@ -501,7 +543,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:199",
+  "name": "components/Components.tsx:213",
   "before": "<ScreenScrollView onEndReached={() => {}} onEndReachedThreshold={0.5}>\n      <Search\n        label={'⟨2⟩'}\n        value={'⟨0⟩'}\n        onChangeText={() => {}}\n        autoCorrect={false}\n      />\n      <Muted numberOfLines={2}>{'⟨3⟩'}</Muted>\n      <Divider spacing={12} />\n      {<Hole n=\"4\" />}\n      <Loading size=\"sm\" variant=\"inline\" />\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(LSearch(['⟨0⟩', () => {}]).label('⟨2⟩').autocorrect(false), LText('⟨3⟩').textStyle('muted').lines(2), LDivider().spacing('md'), Embed(<Hole n=\"4\" />), LLoading().size('sm').style('inline')).onEndReached(() => {}, 0.5))",
   "bindings": {
@@ -556,7 +598,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:209",
+  "name": "components/Components.tsx:223",
   "before": "<Item\n          \n          title={'⟨0⟩'}\n          subtitle={'⟨1⟩'}\n          leading={<Avatar source={'⟨2⟩'} variant={'⟨3⟩'} size={36} />}\n          trailing={<Badge content={'⟨4⟩'} variant=\"subtle\" size=\"sm\" />}\n          onPress={() => {}}\n        />",
   "after": "toElement(Row('⟨0⟩').subtitle('⟨1⟩').leadingView(LAvatar('⟨2⟩', { variant: '⟨3⟩' }).size('lg')).trailing(LBadge('⟨4⟩').style('subtle').size('sm')).onPress(() => {}))",
   "bindings": {
@@ -604,7 +646,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:235",
+  "name": "components/Components.tsx:249",
   "before": "<ResponsiveGrid maxColumns={2} gap={16} testID=\"about\">\n      <Field label={'⟨0⟩'} description={'⟨4⟩'}>\n        <Checkbox checked={true} onCheckedChange={() => {}} label={'⟨3⟩'} />\n      </Field>\n      <Textarea\n        value={'⟨5⟩'}\n        onChangeText={() => {}}\n        placeholder={'⟨7⟩'}\n        rows={4}\n        autoResize\n        maxRows={8}\n        showCount\n        maxLength={500}\n      />\n      <IconCircle icon={RiStarLine} size=\"lg\" />\n    </ResponsiveGrid>",
   "after": "toElement(Grid(LField('⟨0⟩', LCheckbox([true, () => {}], '⟨3⟩')).description('⟨4⟩'), TextEditor(['⟨5⟩', () => {}]).placeholder('⟨7⟩').rows(4).autoResize(8).showCount().maxLength(500), LIconCircle(RiStarLine).size('lg')).columns(2).spacing('lg').testID('about'))",
   "bindings": {
@@ -669,7 +711,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:270",
+  "name": "components/Components.tsx:284",
   "before": "<View className=\"flex-row items-center gap-2\">\n      <Chip size=\"xl\" appearance=\"subtle\" selected={true} onPress={() => {}}>\n        {'⟨0⟩'}\n      </Chip>\n      <Chip leadingIcon={RiHeart3Line} trailingIcon={RiCloseLine} disabled>\n        Liked\n      </Chip>\n      <EngagementAction\n        icon={RiHeart3Line}\n        activeIcon={RiHeart3Fill}\n        accessibilityLabel={'⟨3⟩'}\n        onPress={() => {}}\n        active={true}\n        count={2}\n        tone=\"error\"\n        popOnActivate\n      />\n    </View>",
   "after": "toElement(HStack(LChip(LText('⟨0⟩')).size('xl').style('subtle').selected(true).onPress(() => {}), LChip(Icon(RiHeart3Line), LText('Liked'), Icon(RiCloseLine)).disabled(), Action(RiHeart3Line, '⟨3⟩', { activeIcon: RiHeart3Fill, pop: true }).onPress(() => {}).active(true).count(2).tint('error')).align('center').spacing('sm'))",
   "bindings": {
@@ -744,7 +786,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:293",
+  "name": "components/Components.tsx:307",
   "before": "<TextField size=\"lg\" disabled>\n      <TextFieldIcon icon={RiMailLine} />\n      <TextFieldInput\n        label={'⟨2⟩'}\n        value={'⟨0⟩'}\n        onChangeText={() => {}}\n        keyboardType=\"email-address\"\n      />\n    </TextField>",
   "after": "toElement(LTextField(['⟨0⟩', () => {}], '⟨2⟩').keyboard('email-address').size('lg').disabled().icon(RiMailLine))",
   "bindings": {
@@ -805,7 +847,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:309",
+  "name": "components/Components.tsx:323",
   "before": "<View className=\"flex-row gap-2\" accessibilityRole=\"header\">\n      <RiHeart3Line width={20} height={20} fill={parityTheme.colors.textSecondary} />\n      <RiMailLine width={16} height={16} fill={parityTheme.colors.primary} />\n      <RiStarLine fill={parityTheme.colors.error} />\n      <RiStarLine fill={parityTheme.colors.textTertiary} />\n      <RiStarLine size=\"sm\" fill={'#F5A623'} />\n      <RiHeart3Fill fill=\"#fff\" />\n      <RiHeart3Fill fill=\"white\" />\n      <RiStarLine fill={'rgba(255,255,255,0.72)'} />\n    </View>",
   "after": "toElement(HStack(Icon(RiHeart3Line).size('md').foreground('muted'), Icon(RiMailLine).size('sm').foreground('primary'), Icon(RiStarLine).foreground('error'), Icon(RiStarLine).foreground('textTertiary'), Icon(RiStarLine).size('sm').foreground(appColors.color.STAR), Icon(RiHeart3Fill).foreground(appColors.color.hexfff), Icon(RiHeart3Fill).foreground(appColors.color.white), Icon(RiStarLine).foreground(appColors.color.VEIL)).spacing('sm').role('header'))",
   "bindings": {
@@ -882,7 +924,7 @@
   }
  },
  {
-  "name": "components/Components.tsx:327",
+  "name": "components/Components.tsx:341",
   "before": "<View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }}>\n      <View style={{ flexGrow: 1, gap: 12 }}>{<Hole n=\"0\" />}</View>\n      <View style={[{ width: 24, height: 24 }, { marginLeft: 8 }]} />\n    </View>",
   "after": "toElement(HStack(VStack(Embed(<Hole n=\"0\" />)).flex('grow').spacing('md'), VStack().frame({ width: '2xl', height: '2xl' }).margin('left', 'sm')).padding('horizontal', 'lg').align('center'))",
   "bindings": {
@@ -932,7 +974,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:349",
+  "name": "components/Components.tsx:363",
   "before": "<Slider\n      value={2}\n      onValueChange={() => {}}\n      label={'⟨2⟩'}\n      min={0.5}\n      max={2}\n      step={0.25}\n      formatValue={() => {}}\n      onSlidingComplete={() => {}}\n    />",
   "after": "toElement(LSlider([2, () => {}], '⟨2⟩').bounds(0.5, 2).step(0.25).valueFormat(() => {}).onCommit(() => {}))",
   "bindings": {
@@ -983,7 +1025,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:363",
+  "name": "components/Components.tsx:377",
   "before": "<Admonition type=\"info\">{'⟨0⟩'}</Admonition>",
   "after": "toElement(LAdmonition(LText('⟨0⟩')).style('info'))",
   "bindings": {
@@ -1035,7 +1077,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:368",
+  "name": "components/Components.tsx:382",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      backLabel={'⟨1⟩'}\n      onBack={() => {}}\n      titleAlign=\"center\"\n      safeArea={false}\n      actions={<Button onPress={() => {}}>{'⟨3⟩'}</Button>}\n    />",
   "after": "toElement(LHeader('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())",
   "bindings": {
@@ -1092,7 +1134,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:380",
+  "name": "components/Components.tsx:394",
   "before": "<PageHeader title={'⟨0⟩'} onBack={null} presentation=\"floating\" />",
   "after": "toElement(LHeader('⟨0⟩').onBack(null).presentation('floating').inPage())",
   "bindings": {
@@ -1145,7 +1187,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:386",
+  "name": "components/Components.tsx:400",
   "before": "<PageHeader\n      title={'⟨0⟩'}\n      onBack={() => {}}\n      presentation=\"floating\"\n    />",
   "after": "toElement(LHeader('⟨0⟩').onBack(() => {}).presentation('floating').inPage())",
   "bindings": {
@@ -1198,7 +1240,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:405",
+  "name": "components/Components.tsx:419",
   "before": "<ScreenScrollView\n      refreshControl={\n        <RefreshControl\n          refreshing={true}\n          onRefresh={() => {}}\n          tintColor={parityTheme.colors.primary}\n          colors={[parityTheme.colors.primary]}\n        />\n      }\n      showsVerticalScrollIndicator={false}\n      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40, gap: 12 }}\n    >\n      {<Hole n=\"0\" />}\n    </ScreenScrollView>",
   "after": "toElement(ScrollView(Embed(<Hole n=\"0\" />)).refreshable({ refreshing: true, onRefresh: () => {} }, 'primary').scrollIndicators('hidden', 'vertical').contentMargins('horizontal', 'lg').contentMargins('bottom', '4xl').spacing('md'))",
   "bindings": {
@@ -1257,7 +1299,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:432",
+  "name": "components/Components.tsx:446",
   "before": "<Tabs value={'⟨0⟩'} onValueChange={() => {}} variant=\"underline\">\n      {ITEMS.map((item: { id: string; label: string; count?: number }) => (\n        <TabsTrigger key={'k6'} value={'⟨3⟩'} label={'⟨4⟩'} count={2} />\n      ))}\n    </Tabs>",
   "after": "toElement(LTabs(['⟨0⟩', () => {}], ITEMS.map((item: { id: string; label: string; count?: number }) => TabItem('⟨3⟩', '⟨4⟩').count(2))).style('underline'))",
   "bindings": {
@@ -1316,7 +1358,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:442",
+  "name": "components/Components.tsx:456",
   "before": "<Tabs value={'⟨0⟩'} onValueChange={() => {}} fullWidth label={'⟨4⟩'}>\n      <TabsTrigger value=\"posts\" label={'⟨2⟩'} leadingIcon={RiStarLine} />\n      {/* Likes are private. */}\n      <TabsTrigger value=\"likes\" label={'⟨3⟩'} leadingIcon={RiHeart3Line} iconOnly />\n    </Tabs>",
   "after": "toElement(LTabs(['⟨0⟩', () => {}], TabItem('posts', '⟨2⟩').icon(RiStarLine), /* Likes are private. */ TabItem('likes', '⟨3⟩').icon(RiHeart3Line).iconOnly()).fullWidth().label('⟨4⟩'))",
   "bindings": {
@@ -1383,7 +1425,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:460",
+  "name": "components/Components.tsx:474",
   "before": "<View className=\"gap-2\">\n      <SegmentedControl\n        label={'⟨5⟩'}\n        type=\"radio\"\n        size=\"sm\"\n        value={'⟨0⟩'}\n        onChange={() => {}}\n      >\n        <SegmentedControlItem value=\"24h\">\n          <SegmentedControlItemText>{'⟨2⟩'}</SegmentedControlItemText>\n        </SegmentedControlItem>\n        <SegmentedControlItem value=\"7d\" disabled={true}>\n          <SegmentedControlItemText>{'⟨3⟩'}</SegmentedControlItemText>\n        </SegmentedControlItem>\n      </SegmentedControl>\n      <SegmentedControl type=\"tabs\" variant=\"plain\" value={'⟨6⟩'} onValueChange={() => {}}>\n        {ITEMS.map((item) => (\n          <SegmentedControlItem key={'k11'} value={'⟨9⟩'}>\n            <SegmentedControlItemText>{'⟨10⟩'}</SegmentedControlItemText>\n          </SegmentedControlItem>\n        ))}\n      </SegmentedControl>\n    </View>",
   "after": "toElement(VStack(Segmented(['⟨0⟩', () => {}], Option('24h', '⟨2⟩'), Option('7d', '⟨3⟩').disabled(true)).label('⟨5⟩').size('sm'), Segmented(['⟨6⟩', () => {}], ITEMS.map((item) => Option('⟨9⟩', '⟨10⟩'))).tabs().style('plain')).spacing('sm'))",
   "bindings": {
@@ -1454,7 +1496,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:494",
+  "name": "components/Components.tsx:508",
   "before": "<Field label={'⟨0⟩'}>\n      <SegmentedControl type=\"radio\" value={'⟨1⟩'} onValueChange={() => {}}>\n        <SegmentedControlItem value=\"month\">\n          <SegmentedControlItemText>{'⟨3⟩'}</SegmentedControlItemText>\n        </SegmentedControlItem>\n        <SegmentedControlItem value=\"year\">\n          <SegmentedControlItemText>{'⟨4⟩'}</SegmentedControlItemText>\n        </SegmentedControlItem>\n      </SegmentedControl>\n    </Field>",
   "after": "toElement(LField('⟨0⟩', Segmented(['⟨1⟩', () => {}], Option('month', '⟨3⟩'), Option('year', '⟨4⟩'))))",
   "bindings": {
@@ -1523,7 +1565,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:509",
+  "name": "components/Components.tsx:523",
   "before": "<SettingsSelect\n      label={'⟨0⟩'}\n      value={'⟨1⟩'}\n      onChange={() => {}}\n      items={ITEMS}\n    />",
   "after": "toElement(LSettingsSelect('⟨0⟩', ['⟨1⟩', () => {}], ITEMS))",
   "bindings": {
@@ -1581,7 +1623,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:523",
+  "name": "components/Components.tsx:537",
   "before": "<AvatarGroup\n      items={ITEMS}\n      layout=\"conversation\"\n      size={32}\n      max={3}\n      total={2}\n      showInitials\n    />",
   "after": "toElement(LAvatarGroup(ITEMS).layout('conversation').size('md').max(3).total(2).initials())",
   "bindings": {
@@ -1640,7 +1682,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:536",
+  "name": "components/Components.tsx:550",
   "before": "<View className=\"gap-2\">\n      <List\n        items={ITEMS}\n        separator=\"line\"\n        header={<Muted>{'⟨1⟩'}</Muted>}\n        empty={<Muted>{'⟨2⟩'}</Muted>}\n        testID=\"people\"\n      />\n      <List items={ITEMS} loading={true} loadingCount={2} />\n    </View>",
   "after": "toElement(VStack(LList(ITEMS).separator('line').headerContent(LText('⟨1⟩').textStyle('muted')).emptyState(LText('⟨2⟩').textStyle('muted')).testID('people'), LList(ITEMS).loading(true).loadingRows(2)).spacing('sm'))",
   "bindings": {
@@ -1710,7 +1752,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:559",
+  "name": "components/Components.tsx:573",
   "before": "<VirtualList\n      data={ITEMS}\n      keyExtractor={() => {}}\n      renderItem={({ item, index }) => (\n        <Pressable onPress={() => {}} className=\"px-4 py-3\">\n          <Muted numberOfLines={2}>{'⟨1⟩'}</Muted>\n        </Pressable>\n      )}\n      estimatedItemSize={56}\n      onEndReached={() => {}}\n      onEndReachedThreshold={0.5}\n      ListEmptyComponent={<Muted>{'⟨6⟩'}</Muted>}\n    />",
   "after": "toElement(LVirtualList(ITEMS, ({ item, index }) => VStack(LText('⟨1⟩').textStyle('muted').lines(2)).padding('horizontal', 'lg').padding('vertical', 'md').onPress(() => {})).itemKey(() => {}).estimatedItemSize(56).onEndReached(() => {}, 0.5).emptyState(LText('⟨6⟩').textStyle('muted')))",
   "bindings": {
@@ -1782,7 +1824,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:585",
+  "name": "components/Components.tsx:599",
   "before": "<VirtualList\n      data={ITEMS}\n      renderItem={((info) => <Hole n={'1-' + info.index} />)}\n      screen={{}}\n      scrollbar=\"never\"\n      keyboardShouldPersistTaps=\"handled\"\n      keyboardDismissMode=\"on-drag\"\n      overscan={2}\n      removeClippedSubviews\n      maxToRenderPerBatch={10}\n      windowSize={10}\n      initialNumToRender={10}\n      recycleItems\n      maintainVisibleContentPosition={false}\n      drawDistance={400}\n      maxItemsInRecyclePool={24}\n    />",
   "after": "toElement(LVirtualList(ITEMS, ((info) => <Hole n={'1-' + info.index} />)).tuning({ overscan: 2, removeClippedSubviews: true, maxToRenderPerBatch: 10, windowSize: 10, initialNumToRender: 10, recycleItems: true, maintainVisibleContentPosition: false, drawDistance: 400, maxItemsInRecyclePool: 24 }).screen().scrollbar('never').keyboardTaps('handled').scrollDismissesKeyboard('immediately'))",
   "bindings": {
@@ -1845,7 +1887,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:618",
+  "name": "components/Components.tsx:632",
   "before": "<VirtualList\n      data={ITEMS}\n      keyExtractor={() => {}}\n      renderItem={((info) => <Hole n={'1-' + info.index} />)}\n      numColumns={3}\n      overrideItemLayout={() => {}}\n      ListHeaderComponent={<Muted>Media</Muted>}\n      ListHeaderComponentStyle={{ flexGrow: 0, flexShrink: 0, alignSelf: 'stretch' }}\n    />",
   "after": "toElement(LVirtualList(ITEMS, ((info) => <Hole n={'1-' + info.index} />)).itemKey(() => {}).columns(3).itemLayout(() => {}).headerContent(LText('Media').textStyle('muted')).headerFitsContent())",
   "bindings": {
@@ -1910,7 +1952,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:637",
+  "name": "components/Components.tsx:651",
   "before": "<VirtualList data={ITEMS} renderItem={({ item }) => <Hole n=\"1\" />} />",
   "after": "toElement(LVirtualList(ITEMS, ({ item }) => Embed(<Hole n=\"1\" />)))",
   "bindings": {
@@ -1971,7 +2013,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:642",
+  "name": "components/Components.tsx:656",
   "before": "<PressableScale\n      onPress={() => {}}\n      accessibilityLabel={'⟨2⟩'}\n      className=\"flex-row items-center gap-3 rounded-xl border border-border bg-surface p-4\"\n    >\n      <Muted>{'⟨0⟩'}</Muted>\n    </PressableScale>",
   "after": "toElement(HStack(LText('⟨0⟩').textStyle('muted')).padding('all', 'lg').background('surface').border('border', 'thin').corner('md').align('center').spacing('md').onPress(() => {}).label('⟨2⟩').pressScale())",
   "bindings": {
@@ -2045,7 +2087,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:660",
+  "name": "components/Components.tsx:674",
   "before": "<ChatSearchField\n      value={'⟨0⟩'}\n      onChangeText={() => {}}\n      onClear={() => {}}\n      placeholder={'⟨2⟩'}\n      accessibilityLabel={'⟨5⟩'}\n      clearLabel={'⟨3⟩'}\n    />",
   "after": "toElement(LChatSearchField(['⟨0⟩', () => {}], { placeholder: '⟨2⟩', clearLabel: '⟨3⟩', onClear: () => {} }).label('⟨5⟩'))",
   "bindings": {
@@ -2107,7 +2149,7 @@
   "appColors": null
  },
  {
-  "name": "components/Components.tsx:674",
+  "name": "components/Components.tsx:688",
   "before": "<View\n      className=\"flex-row p-2\"\n      style={{ flex: 1, backgroundColor: parityTheme.colors.backgroundSecondary }}\n    >\n      <Text style={{ color: parityTheme.colors.textSecondary }}>a</Text>\n      <Text className=\"text-sm\" style={{ flex: 1, color: parityTheme.colors.primary }}>\n        b\n      </Text>\n    </View>",
   "after": "toElement(HStack(LText('a').foreground('muted'), LText('b').font('14').leading('20px').grow().foreground('primary')).padding('all', 'sm').background('surface').grow())",
   "bindings": {
@@ -3772,6 +3814,181 @@
   "classes": [],
   "within": [],
   "themed": true,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:13",
+  "before": "<Text variant=\"title-1-semibold\" style={{ textAlign: 'center' }}>\n      Welcome\n    </Text>",
+  "after": "toElement(LText('Welcome').textAlign('center').font('title-1').weight('semibold'))",
+  "bindings": {
+   "Text": {
+    "module": "@oxy.so/bloom/typography",
+    "imported": "Text"
+   }
+  },
+  "language": [
+   "Text: LText"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:21",
+  "before": "<Text variant=\"body-regular\" selectable>\n      falcon\n    </Text>",
+  "after": "toElement(LText('falcon').font('body').selectable())",
+  "bindings": {
+   "Text": {
+    "module": "@oxy.so/bloom/typography",
+    "imported": "Text"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:29",
+  "before": "<Button icon={RiAddLine} onPress={() => {}} tone=\"accent\" appearance=\"plain\">\n      Add option\n    </Button>",
+  "after": "toElement(LButton(Icon(RiAddLine), LText('Add option')).onPress(() => {}).tint('accent').style('plain'))",
+  "bindings": {
+   "Button": {
+    "module": "@oxy.so/bloom/button",
+    "imported": "Button"
+   },
+   "RiAddLine": {
+    "module": "@oxy.so/bloom/icons/RiAddLine",
+    "imported": "RiAddLine"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement",
+   "Icon",
+   "Button: LButton"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:36",
+  "before": "<Button icon={RiMore2Line} onPress={() => {}} accessibilityLabel=\"More\" />",
+  "after": "toElement(LButton(Icon(RiMore2Line)).shape('circle').onPress(() => {}).label('More'))",
+  "bindings": {
+   "Button": {
+    "module": "@oxy.so/bloom/button",
+    "imported": "Button"
+   },
+   "RiMore2Line": {
+    "module": "@oxy.so/bloom/icons/RiMore2Line",
+    "imported": "RiMore2Line"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement",
+   "Icon",
+   "Button: LButton"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:40",
+  "before": "<RiArrowRightSLine />",
+  "after": "toElement(Icon(RiArrowRightSLine).foreground('primary'))",
+  "bindings": {
+   "RiArrowRightSLine": {
+    "module": "@oxy.so/bloom/icons/RiArrowRightSLine",
+    "imported": "RiArrowRightSLine"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement",
+   "Icon",
+   "Button: LButton"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:46",
+  "before": "<View style={{ flexDirection: 'row' }}>\n      <RiGroupFill width={20} />\n      <RiArrowRightSLine width={20} height={24} />\n    </View>",
+  "after": "toElement(HStack(Icon(RiGroupFill).size('md').foreground('primary'), Icon(RiArrowRightSLine).size('md').foreground('primary')))",
+  "bindings": {
+   "View": {
+    "module": "react-native",
+    "imported": "View"
+   },
+   "RiGroupFill": {
+    "module": "@oxy.so/bloom/icons/RiGroupFill",
+    "imported": "RiGroupFill"
+   },
+   "RiArrowRightSLine": {
+    "module": "@oxy.so/bloom/icons/RiArrowRightSLine",
+    "imported": "RiArrowRightSLine"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement",
+   "Icon",
+   "Button: LButton",
+   "HStack"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
+  "insets": false,
+  "screen": false,
+  "appColors": null
+ },
+ {
+  "name": "components/TextAndGlyphs.tsx:55",
+  "before": "<Loading variant=\"inline\" size=\"sm\" style={{ flex: undefined }} />",
+  "after": "toElement(LLoading().style('inline').size('sm'))",
+  "bindings": {
+   "Loading": {
+    "module": "@oxy.so/bloom/loading",
+    "imported": "Loading"
+   }
+  },
+  "language": [
+   "Text: LText",
+   "toElement",
+   "Icon",
+   "Button: LButton",
+   "HStack",
+   "Loading: LLoading"
+  ],
+  "classes": [],
+  "within": [],
+  "themed": false,
   "insets": false,
   "screen": false,
   "appColors": null

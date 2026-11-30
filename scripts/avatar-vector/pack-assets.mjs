@@ -25,7 +25,18 @@
  *   channel.samples                 { samples, decimals, columns: [[min, bytes] x width] }
  *
  * Everything else (a channel's short `value`) stays plain JSON beside them, in order, and the
- * column bytes follow each other in that order. Packing fails on a number that is not exact.
+ * column bytes follow each other in that order.
+ *
+ * Format 4 keeps the integers and the column order but stores each column as the steps between
+ * its numbers (the first from 0), zigzagged and written as LEB128 varints, and compresses those
+ * `size` bytes with `compressBytes`, a byte-level LZ77 that `vector-pack.ts` undoes with a copy
+ * loop. A track's frames repeat, so most of it becomes back-references: 10.5 MB became 4.1 MB.
+ *
+ *   points, faces, delta0, delta1   { rows, decimals }
+ *   channel.samples                 { samples, width, decimals }
+ *   the blob                        { ...fields, size, data }
+ *
+ * Packing fails on a number that is not exact. `decodeBlob` reads format 3 too, to repack.
  *
  * `unpackVectorAsset` is the exact inverse of the packing and `decodeBlob` reads what `encodeBlob`
  * writes; `src/agent-avatar/vector-pack.ts` mirrors both. Run by `build-avatar-vector-assets.mjs`; also
@@ -45,7 +56,7 @@ const GEOMETRY = ['points', 'faces', 'delta0', 'delta1'];
 const hashOf = (text) => createHash('sha256').update(text).digest('hex').slice(0, 16);
 const wrap = (value) => JSON.stringify({ encoding: 'json', data: JSON.stringify(value) });
 
-export const PACK_FORMAT = 3;
+export const PACK_FORMAT = 4;
 export const isPacked = (data) => Array.isArray(data.tracks);
 const ROW = 3;
 /** The numbers in one sample of each channel: one column each. */
@@ -65,7 +76,105 @@ function decimalsOf(n) {
   return Math.max(0, (mantissa.split('.')[1]?.length ?? 0) - Number(exponent));
 }
 
-/** Encodes one payload (a part's geometry or one clip's track) in format 3. */
+/** Zigzag: a signed integer as an unsigned one, small either way (0, -1, 1, -2 -> 0, 1, 2, 3). */
+const zigzag = (n) => (n >= 0 ? 2 * n : -2 * n - 1);
+const unzigzag = (z) => (z % 2 ? -(z + 1) / 2 : z / 2);
+/** Appends `n` (a safe unsigned integer) as LEB128: seven bits a byte, low first. */
+function writeVarint(bytes, n) {
+  while (n >= 128) {
+    bytes.push((n % 128) + 128);
+    n = Math.floor(n / 128);
+  }
+  bytes.push(n);
+}
+
+/** The shortest match `compressBytes` refers back to; shorter runs stay literal. */
+export const MIN_MATCH = 4;
+const MATCH_TRIES = 256;
+
+/**
+ * Byte-level LZ77 (no entropy coding, so `vector-pack.ts` undoes it with a copy loop): a stream of
+ * `literals` (varint), that many bytes, then, unless the input ended, a match `length - MIN_MATCH`
+ * and `distance` (varints) copying `length` bytes from `distance` back, possibly overlapping.
+ * Deterministic: hash chains of four-byte keys, longest match of the last `MATCH_TRIES`, one step
+ * of lazy matching.
+ */
+export function compressBytes(input) {
+  const out = [];
+  const head = new Map();
+  const previous = new Int32Array(input.length).fill(-1);
+  const key = (p) => input[p] + input[p + 1] * 256 + input[p + 2] * 65536 + input[p + 3] * 16777216;
+  const insert = (p) => {
+    if (p + MIN_MATCH > input.length) return;
+    const k = key(p);
+    previous[p] = head.get(k) ?? -1;
+    head.set(k, p);
+  };
+  const longest = (p) => {
+    let best = 0;
+    let distance = 0;
+    if (p + MIN_MATCH > input.length) return { best, distance };
+    let candidate = head.get(key(p)) ?? -1;
+    for (let tries = MATCH_TRIES; candidate >= 0 && tries > 0; tries--) {
+      let length = 0;
+      while (p + length < input.length && input[candidate + length] === input[p + length]) length++;
+      if (length > best) {
+        best = length;
+        distance = p - candidate;
+      }
+      candidate = previous[candidate];
+    }
+    return { best, distance };
+  };
+  let literalStart = 0;
+  let p = 0;
+  while (p < input.length) {
+    const here = longest(p);
+    if (here.best >= MIN_MATCH && longest(p + 1).best <= here.best) {
+      writeVarint(out, p - literalStart);
+      for (let i = literalStart; i < p; i++) out.push(input[i]);
+      writeVarint(out, here.best - MIN_MATCH);
+      writeVarint(out, here.distance);
+      for (let i = 0; i < here.best; i++) insert(p + i);
+      p += here.best;
+      literalStart = p;
+    } else {
+      insert(p);
+      p++;
+    }
+  }
+  if (literalStart < input.length) {
+    writeVarint(out, input.length - literalStart);
+    for (let i = literalStart; i < input.length; i++) out.push(input[i]);
+  }
+  return Buffer.from(out);
+}
+
+/** The bytes `compressBytes` was given; `size` is their count. */
+export function decompressBytes(input, size) {
+  const out = Buffer.alloc(size);
+  let i = 0;
+  let o = 0;
+  const read = () => {
+    let n = 0;
+    for (let scale = 1; ; scale *= 128) {
+      const byte = input[i++];
+      n += (byte % 128) * scale;
+      if (byte < 128) return n;
+    }
+  };
+  while (i < input.length) {
+    for (let n = read(); n > 0; n--) out[o++] = input[i++];
+    if (i >= input.length) break;
+    const length = read() + MIN_MATCH;
+    let from = o - read();
+    for (let n = length; n > 0; n--) out[o++] = out[from++];
+  }
+  if (o !== size) throw new Error('Vector payload: wrong size');
+  return out;
+}
+
+/** Encodes one payload (a part's geometry or one clip's track) in format 4. */
 export function encodeBlob(value) {
   const bytes = [];
   const encode = (numbers, width, where) => {
@@ -84,21 +193,20 @@ export function encodeBlob(value) {
         throw new Error(`${where}: ${n} is not exact at ${decimals} decimals`);
       return integer;
     });
-    const columns = [];
     for (let c = 0; c < width; c++) {
-      const column = integers.filter((_, i) => i % width === c);
-      const min = column.reduce((a, b) => Math.min(a, b), column[0] ?? 0);
-      const range = column.reduce((a, b) => Math.max(a, b), min) - min;
-      const size = [1, 2 ** 8, 2 ** 16, 2 ** 24, 2 ** 32].findIndex((limit) => range < limit);
-      if (size < 0) throw new Error(`${where}: a range of ${range} does not fit 4 bytes`);
-      for (const integer of column)
-        for (let b = 0; b < size; b++) bytes.push(Math.floor((integer - min) / 256 ** b) % 256);
-      columns.push([min, size]);
+      let previous = 0;
+      for (let i = c; i < integers.length; i += width) {
+        const z = zigzag(integers[i] - previous);
+        if (!Number.isSafeInteger(z)) throw new Error(`${where}: a step of ${z} is not safe`);
+        writeVarint(bytes, z);
+        previous = integers[i];
+      }
     }
-    return { decimals, columns };
+    return { decimals };
   };
   const blob = {};
   for (const [key, field] of Object.entries(value)) {
+    if (key === 'size' || key === 'data') throw new Error(`${key}: a payload field the blob uses`);
     if (Array.isArray(field)) {
       for (const row of field)
         if (row.length !== ROW) throw new Error(`${key}: a row of ${row.length}, not ${ROW}`);
@@ -107,22 +215,49 @@ export function encodeBlob(value) {
       const width = CHANNEL_WIDTHS[key];
       if (!width) throw new Error(`${key}: a channel of unknown width`);
       if (Object.keys(field).length !== 1) throw new Error(`${key}: samples beside other fields`);
-      blob[key] = { samples: field.samples.length, ...encode(field.samples, width, key) };
+      blob[key] = { samples: field.samples.length, width, ...encode(field.samples, width, key) };
     } else blob[key] = field;
   }
-  return { ...blob, data: Buffer.from(bytes).toString('base64') };
+  return {
+    ...blob,
+    size: bytes.length,
+    data: compressBytes(Buffer.from(bytes)).toString('base64'),
+  };
 }
 
-/** The payload a format 3 blob holds; `vector-pack.ts` decodes it the same way at runtime. */
-export function decodeBlob({ data, ...fields }) {
-  const bytes = Buffer.from(data, 'base64');
+/**
+ * The payload a blob holds; `vector-pack.ts` decodes format 4 the same way at runtime. Format 3
+ * (each column `[min, bytes]`, the bytes uncompressed) is read too, to repack.
+ */
+export function decodeBlob({ data, size, ...fields }) {
+  const format3 = size === undefined;
+  const bytes = format3
+    ? Buffer.from(data, 'base64')
+    : decompressBytes(Buffer.from(data, 'base64'), size);
   let at = 0;
-  const decode = (count, { decimals, columns }) => {
+  const readVarint = () => {
+    let n = 0;
+    for (let scale = 1; ; scale *= 128) {
+      const byte = bytes[at++];
+      n += (byte % 128) * scale;
+      if (byte < 128) return n;
+    }
+  };
+  const decode = (count, { decimals, columns, width = ROW }) => {
     const values = new Array(count);
-    columns.forEach(([min, size], c) => {
-      for (let i = c; i < count; i += columns.length, at += size)
-        values[i] = (min + (size ? bytes.readUIntLE(at, size) : 0)) / 10 ** decimals;
-    });
+    if (format3)
+      columns.forEach(([min, size], c) => {
+        for (let i = c; i < count; i += columns.length, at += size)
+          values[i] = (min + (size ? bytes.readUIntLE(at, size) : 0)) / 10 ** decimals;
+      });
+    else
+      for (let c = 0; c < width; c++) {
+        let integer = 0;
+        for (let i = c; i < count; i += width) {
+          integer += unzigzag(readVarint());
+          values[i] = integer / 10 ** decimals;
+        }
+      }
     return values;
   };
   const payload = {};
@@ -225,7 +360,7 @@ export const blobHashes = (packed) => [
   ]),
 ];
 
-/** Reads an asset file from `directory` in its full form, packed (format 1 to 3) or not. */
+/** Reads an asset file from `directory` in its full form, packed (format 1 to 4) or not. */
 export function readVectorAsset(directory, file) {
   const data = JSON.parse(JSON.parse(fs.readFileSync(path.join(directory, file), 'utf8')).data);
   if (!isPacked(data)) return data;

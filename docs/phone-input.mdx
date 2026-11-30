@@ -26,6 +26,13 @@ import { RiQuestionLine } from '@oxy.so/bloom/icons';
 
 `PhoneInput`, `CountryCodeSelect`, `CountryFlag` and `COUNTRIES` are published at `@oxy.so/bloom/phone-input` and are **not** on the root barrel. The family carries the flag artwork for 252 phone-country entries plus Catalunya (`flags.ts`, ~145 KB of source) and Metro does not tree-shake: on the root barrel, every app importing `Button` would bundle every flag.
 
+Native bundles carry that table packed (`flags.native.ts`, written from `flags.ts` by
+`scripts/country-flags/pack-flags.mjs`): a text LZ77 that stays printable ASCII, so Hermes stores it a
+byte a character, unpacked once on the first flag drawn (`flag-pack.ts`). In Hermes bytecode it is
+77 KB instead of 146 KB; unpacking takes about 3 ms on a desktop Hermes. The web keeps the plain
+table, which HTTP compression already shrinks further (44 KB gzip, against 51 KB packed). The packed
+table unpacks to exactly the plain one, flag for flag (`phone-input-flag-pack.test.ts`).
+
 ## Value and country
 
 `value` is the number as typed; the dial code belongs to the selected country. Both are controlled or uncontrolled:
