@@ -11,6 +11,7 @@ import { MapClusterMarker, MapPriceMarker, MapSearchAreaButton } from '@oxy.so/b
 import { FollowButton } from '@oxy.so/bloom/media-header';
 import { Shelf, ShelfSkeleton } from '@oxy.so/bloom/media-shelf';
 import { SubscriptionPlans, SubscriptionPrice } from '@oxy.so/bloom/subscription-plans';
+import { TrustBadge } from '@oxy.so/bloom/trust-badge';
 import { Text } from '@oxy.so/bloom/typography';
 import { UserHoverCard } from '@oxy.so/bloom/user-hover-card';
 
@@ -173,6 +174,25 @@ const media: ParityCase[] = [
     language: () => toElement(L.FollowButton([false, set]).material(material)),
     bloom: () => <FollowButton following={false} onFollowChange={set} material={material} />,
   })),
+  ...[0, 1, 2, 3, 4].flatMap((level) =>
+    ENUMS.controlSize.map((size) => ({
+      name: `TrustBadge level ${level}, ${size}`,
+      language: () => toElement(L.TrustBadge(level).size(size)),
+      bloom: () => <TrustBadge level={level} size={size} />,
+      // Level 0 has no mark: an empty tree on the web (native keeps the provider's root view).
+      ...(level === 0 ? { drawsNothing: ['web'] as const } : {}),
+    })),
+  ),
+  {
+    name: 'TrustBadge at the default size, a level rounded',
+    language: () => toElement(L.TrustBadge(2.6)),
+    bloom: () => <TrustBadge level={2.6} />,
+  },
+  {
+    name: 'TrustBadge pressable, labelled',
+    language: () => toElement(L.TrustBadge(4).size('xs').onPress(press).label('Verified')),
+    bloom: () => <TrustBadge level={4} size="xs" onPress={press} accessibilityLabel="Verified" />,
+  },
   ...[false, true].map((following) => ({
     name: `FollowButton icon only, ${following ? 'following' : 'not following'}`,
     language: () => toElement(L.FollowButton([following, set]).iconOnly()),

@@ -35,7 +35,10 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A secure field's reveal button; an admonition's glyph by its style.
          "eye", "eyeOff", "information", "lightbulb", "alert", "forbid", "emotionUnhappy",
          # A date picker's month steps.
-         "arrowLeftS"]
+         "arrowLeftS",
+         # An author's trust badge (TrustBadge's levels 1 and 2); a sensitive media's cover and
+         # its content-warning row use eyeOff and alert above.
+         "verifiedBadgeLine"]
 
 def component(name):
     name = ALIASES.get(name, name)
