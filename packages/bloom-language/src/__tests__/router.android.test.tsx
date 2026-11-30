@@ -71,6 +71,7 @@ beforeEach(() => {
   ];
   pager.activePage = 'index';
   pager.selectDestination.mockReset();
+  pager.prepareDestination = undefined;
   router.push.mockReset();
 });
 
@@ -120,6 +121,24 @@ describe('AppLayout on Android', () => {
     expect(fab.props.material).toBeUndefined();
     expect(fab.props.tone).toBeUndefined();
     expect(fab.props.appearance).toBeUndefined();
+  });
+
+  it('a press-in on a tab prepares its destination only when a page prepares', () => {
+    const prepareDestination = jest.fn();
+    pager.prepareDestination = prepareDestination;
+    // No page prepares: the bar arms nothing, as before.
+    expect(only(mount(createElement(app())), 'BottomBar').props.onValuePressIn).toBeUndefined();
+    pager.pages = pager.pages.map((page) =>
+      page.name === 'notifications' ? { ...page, prepare: jest.fn() } : page,
+    );
+    const bar = only(mount(createElement(app())), 'BottomBar');
+    expect(bar.props.onValuePressIn).toBe(prepareDestination);
+    act(() => bar.props.onValuePressIn('notifications'));
+    expect(prepareDestination).toHaveBeenCalledWith('notifications');
+    expect(pager.selectDestination).not.toHaveBeenCalled();
+    // A Bloom without `prepareDestination`: still nothing armed.
+    pager.prepareDestination = undefined;
+    expect(only(mount(createElement(app())), 'BottomBar').props.onValuePressIn).toBeUndefined();
   });
 
   it('a route without the bar gives the shell none', () => {

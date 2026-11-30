@@ -61,7 +61,7 @@ const DESTINATIONS: AppDestination[] = [
 ];
 const PAGES = DESTINATIONS.filter((destination) => destination.name !== 'explore');
 
-function mount() {
+function mount(destinations: AppDestination[] = DESTINATIONS) {
   type Seen = TabPagerState & { register: (committer: TabCommitter) => void };
   const seen = { current: undefined as unknown as Seen };
   function Probe() {
@@ -71,7 +71,7 @@ function mount() {
   }
   const onReselect = jest.fn();
   const tree = () => (
-    <TabPagerProvider destinations={DESTINATIONS} onReselect={onReselect}>
+    <TabPagerProvider destinations={destinations} onReselect={onReselect}>
       <Probe />
     </TabPagerProvider>
   );
@@ -124,6 +124,43 @@ it('binds the bar to the pages: items, selection, presence and reselect', () => 
   expect(tabs.onReselect).toHaveBeenCalledWith('index');
   tabs.landOn('/camera');
   expect(tabs.bar().value).toBe('');
+});
+
+it('arms no press-in on the bar when no destination prepares', () => {
+  const tabs = mount();
+  expect(tabs.bar().onValuePressIn).toBeUndefined();
+  // The provider still answers it, as a no-op.
+  act(() => tabs.pager.prepareDestination?.('you'));
+  expect(mockRouter.navigate).not.toHaveBeenCalled();
+});
+
+it('runs a destination’s prepare on press-in, but not the one in front, and never navigates', () => {
+  const prepareYou = jest.fn();
+  const prepareHome = jest.fn();
+  const tabs = mount(
+    DESTINATIONS.map((destination) =>
+      destination.name === 'you'
+        ? { ...destination, prepare: prepareYou }
+        : destination.name === 'index'
+          ? { ...destination, prepare: prepareHome }
+          : destination,
+    ),
+  );
+  const navigator = tabs.navigator();
+  const bar = tabs.bar();
+  expect(bar.onValuePressIn).toBe(tabs.pager.prepareDestination);
+  act(() => bar.onValuePressIn?.('you'));
+  expect(prepareYou).toHaveBeenCalledTimes(1);
+  // Home is in front: pressing it is a reselect, with nothing to get ready.
+  act(() => bar.onValuePressIn?.('index'));
+  expect(prepareHome).not.toHaveBeenCalled();
+  // A press-in is a hint: nothing is selected or navigated until the press lands.
+  expect(navigator.commit).not.toHaveBeenCalled();
+  expect(mockRouter.navigate).not.toHaveBeenCalled();
+  expect(tabs.bar().value).toBe('index');
+  act(() => tabs.bar().onValueChange('you'));
+  expect(navigator.commit).toHaveBeenCalledWith('you');
+  expect(prepareYou).toHaveBeenCalledTimes(1);
 });
 
 it('presses a destination the same way from anywhere: a page, a place, an action', () => {

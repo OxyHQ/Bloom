@@ -7,9 +7,10 @@
  * leaves its pages.
  */
 import type { ReactNode } from 'react';
-import { useTabPager } from '@oxy.so/bloom/tab-pager';
+import { useTabPager, useTabPagerActions } from '@oxy.so/bloom/tab-pager';
 
 import { identity } from '../glass';
+import { BottomBarPressInContext } from '../platform/bottom-bar-host';
 import { BottomBar, FAB, Icon, Tab } from '../primitives';
 import { toElement } from '../render';
 import { view } from '../view';
@@ -43,7 +44,23 @@ const DestinationBar = view(function DestinationBar(props: { primary: PrimaryDes
     );
 });
 
+/**
+ * A press-in on a tab runs that destination's `prepare` (the pager's
+ * `prepareDestination`), and only when one of the pages prepares: a bar whose
+ * pages don't keeps its gestures as they were. A Bloom older than the one that
+ * added it has no `prepareDestination`, and the bar arms nothing.
+ */
+function DestinationBarHost({ primary }: { primary: PrimaryDestination | null }) {
+  const { pages, prepareDestination } = useTabPagerActions();
+  const pressIn = pages.some((page) => page.prepare) ? prepareDestination : undefined;
+  return (
+    <BottomBarPressInContext.Provider value={pressIn}>
+      {toElement(DestinationBar({ primary }))}
+    </BottomBarPressInContext.Provider>
+  );
+}
+
 /** The shell's `bottomBar`: the bar when it shows on this route, else none. */
 export function destinationBar(shown: boolean, primary: PrimaryDestination | null): ReactNode {
-  return shown ? toElement(DestinationBar({ primary })) : null;
+  return shown ? <DestinationBarHost primary={primary} /> : null;
 }
