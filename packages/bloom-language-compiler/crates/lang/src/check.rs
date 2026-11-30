@@ -8881,7 +8881,15 @@ impl<'o> Checker<'o> {
                         let right = self.expr(rhs, Some(&rhs_expected));
                         let _ = right;
                         // `x ?? y` is optional only when `y` is.
-                        let right_ty = self.out.types.get(&rhs.id).cloned().unwrap_or(Ty::Unknown);
+                        // Its own type, through parentheses (`a ?? (s == "GET")` is a `Bool`):
+                        // a parenthesised value is recorded as what it was asked to be.
+                        let right_ty = self
+                            .out
+                            .types
+                            .get(&inner_rhs.id)
+                            .or_else(|| self.out.types.get(&rhs.id))
+                            .cloned()
+                            .unwrap_or(Ty::Unknown);
                         match self.resolve(&right_ty) {
                             Ty::Option(_) => Ty::Option(inner),
                             // `x ?? foreign` (`user.color ?? cached?.color`): TS's, checked where it lands.

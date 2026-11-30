@@ -1,0 +1,14 @@
+// `a ?? (s == "GET")`, a parenthesised boolean on the right of `??`: a `Bool` (Swift's `T? ?? T`),
+// not a `Bool?` (oxy-core-bloom-1's G8).
+public func f(_ a: Bool?, _ s: String) -> Bool {
+  a ?? (s == "GET")
+}
+
+public func g(_ a: Bool?, _ s: String) -> Bool {
+  let fallback = s == "GET"
+  return a ?? fallback
+}
+
+public func h(_ a: Bool?, _ b: Bool, _ c: Bool) -> Bool {
+  a ?? (b && c)
+}
