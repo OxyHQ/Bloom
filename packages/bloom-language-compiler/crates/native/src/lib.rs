@@ -633,6 +633,11 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
         .collect();
     let foreign = natives::foreign_aliases(&std_sources);
     let mut w = natives::wrappers(&natives, &app_types, &foreign, &fixes, vm::bound_by_hand);
+    // Each native's wrappers at the first attempt: one per call-site signature.
+    let mut attempted: BTreeMap<String, usize> = BTreeMap::new();
+    for (native, _) in w.lines.iter().flatten() {
+        *attempted.entry(native.clone()).or_default() += 1;
+    }
     for _ in 0..12 {
         if w.lines.iter().all(Option::is_none) {
             break;
@@ -679,6 +684,9 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
             None => by_native.push((native, vec![sym])),
         }
     }
+    // A native whose call sites lost a wrapper stays unbound: the survivors' Kotlin would take the
+    // other call sites' values (`[Priority].sorted()` through `[SemVersion]`'s comparator).
+    by_native.retain(|(native, v)| attempted.get(native).copied().unwrap_or(0) == v.len());
     program.vm_natives = by_native;
     Ok(program)
 }

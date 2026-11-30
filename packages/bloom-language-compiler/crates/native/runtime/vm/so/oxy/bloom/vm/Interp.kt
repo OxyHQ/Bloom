@@ -413,6 +413,7 @@ object Interp {
     var r = st.r
     var pc = pc0
     when (code[pc]) {
+        Q.IS -> { p[b + code[pc + 1]] = bit((pool[code[pc + 3]] as TypeTable).isInstance(r[b + code[pc + 2]])); pc += 4 }
         Q.GET_FF -> { p[b + code[pc + 1]] = (pool[code[pc + 3]] as FieldRead).f(r[b + code[pc + 2]] ?: trap("a field of none")).toRawBits(); pc += 4 }
         Q.BOX_F -> { r[b + code[pc + 1]] = Double.fromBits(p[b + code[pc + 2]]); pc += 3 }
         Q.BOX_B -> { r[b + code[pc + 1]] = p[b + code[pc + 2]] != 0L; pc += 3 }

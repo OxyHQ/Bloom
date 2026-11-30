@@ -55,6 +55,9 @@ abstract class TypeTable(
 
   open fun getB(o: Any, i: Int): Boolean = get(o, i) as Boolean
 
+  /** Whether `o` is a value of this type (`IS`: a typed `catch`'s test). */
+  open fun isInstance(o: Any?): Boolean = unsupported("isInstance")
+
   /** Field `i`'s own reader, which a quickened `GET` calls with no index or kind to dispatch on. */
   open fun reader(i: Int): FieldRead? = null
 

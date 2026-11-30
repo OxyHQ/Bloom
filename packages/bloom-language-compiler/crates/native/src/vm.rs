@@ -593,6 +593,9 @@ fn type_table(t: &TypeRecord) -> String {
             let _ = writeln!(s, "        else -> field(c)\n      }}");
         }
     }
+    // `IS`: a typed `catch`'s test (a generic type's by its erasure).
+    let is = crate::natives::erased(k).unwrap_or_else(|| k.clone());
+    let _ = writeln!(s, "      override fun isInstance(o: Any?): Boolean = o is {is}");
     s.push_str("    }");
     s
 }
@@ -835,32 +838,75 @@ fn wrapped(symbol: &str, wrappers: &[(String, Vec<String>)], fns: &[FnRecord]) -
     if records.iter().any(|f| f.kinds != first.kinds || f.ret != first.ret || f.suspends != first.suspends) {
         return None;
     }
-    // Wrappers by their parameters' erased types: one per distinct erasure.
-    let mut distinct: Vec<(Vec<Option<String>>, &FnRecord)> = Vec::new();
+    // One wrapper per distinct parameter types; each told from the others by its arguments: an
+    // `is` test of a parameter whose erasure differs (a `Range` or an `Array` receiver), or of a
+    // collection's first element where only the element type does (`[Int].max()` is Kotlin's
+    // `Long` overload, `[SemVersion].max()` the `Comparable` one). A wrapper over type parameters
+    // only is the fallback, last.
+    let mut distinct: Vec<&FnRecord> = Vec::new();
     for f in &records {
-        let erasure: Vec<Option<String>> = (0..f.kinds.len())
-            .map(|k| crate::natives::erased(f.param_types.get(k).map_or("", String::as_str)))
-            .collect();
-        if !distinct.iter().any(|(e, _)| *e == erasure) {
-            distinct.push((erasure, f));
+        if !distinct.iter().any(|d| d.param_types == f.param_types) {
+            distinct.push(f);
         }
     }
     let kinds: Vec<char> = first.kinds.chars().collect();
-    let mut expr = record_call(distinct.last()?.1);
-    for (erasure, f) in distinct.iter().rev().skip(1) {
-        // Test the reference parameters whose erasure tells this wrapper from the others.
-        let mut tests = Vec::new();
-        for (k, e) in erasure.iter().enumerate() {
-            if kinds[k] != 'r' || distinct.iter().all(|(o, _)| o[k] == *e) {
-                continue;
-            }
-            let ty = e.as_ref()?;
-            let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
-            tests.push(format!("r[{at}] is {ty}"));
-        }
-        if tests.is_empty() {
+    let generic = |t: &str| {
+        let t = t.trim().trim_end_matches('?');
+        t.len() > 1 && t.starts_with('T') && t[1..].chars().all(|c| c.is_ascii_digit())
+    };
+    let element = |t: &str| -> Option<String> {
+        let t = t.trim();
+        let (head, rest) = t.split_once('<')?;
+        if !matches!(head, "List" | "Set" | "Collection" | "Iterable" | "MutableList") {
             return None;
         }
+        Some(rest.strip_suffix('>')?.trim().to_string())
+    };
+    let mut tested: Vec<(Vec<String>, &FnRecord)> = Vec::new();
+    for f in &distinct {
+        let mut tests = Vec::new();
+        for k in 0..kinds.len() {
+            if kinds[k] != 'r' {
+                continue;
+            }
+            let mine = f.param_types.get(k).map_or("", String::as_str);
+            if distinct.iter().all(|o| o.param_types.get(k).map_or("", String::as_str) == mine) {
+                continue;
+            }
+            let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
+            let erasure = crate::natives::erased(mine);
+            let same_erasure = distinct
+                .iter()
+                .all(|o| crate::natives::erased(o.param_types.get(k).map_or("", String::as_str)) == erasure);
+            if !same_erasure {
+                tests.push(format!("r[{at}] is {}", erasure?));
+            } else if let Some(x) = element(mine)
+                && !generic(&x)
+                && let Some(e) = crate::natives::erased(&x)
+            {
+                tests.push(format!(
+                    "(cast<Iterable<*>>(r[{at}]).firstOrNull().let {{ it == null || it is {e} }})"
+                ));
+            }
+        }
+        tested.push((tests, f));
+    }
+    // Concrete wrappers first; at most one with no test, the fallback.
+    tested.sort_by_key(|(t, _)| t.is_empty());
+    if tested.iter().filter(|(t, _)| t.is_empty()).count() > 1 {
+        return None;
+    }
+    let (last_tests, last) = tested.pop()?;
+    let mut expr = record_call(last);
+    if !last_tests.is_empty() {
+        // No fallback: the last wrapper is tested too, and an argument of none of them traps.
+        expr = format!(
+            "if ({}) {expr} else throw VmTrap(\"{}: no wrapper for these arguments\")",
+            last_tests.join(" && "),
+            symbol.replace('$', "\\$")
+        );
+    }
+    for (tests, f) in tested.iter().rev() {
         expr = format!("if ({}) {} else {expr}", tests.join(" && "), record_call(f));
     }
     Some(callee_object(symbol, &first.kinds, first.ret, &expr, first.suspends))

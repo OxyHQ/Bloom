@@ -143,6 +143,8 @@ class VmCase(@JvmField val table: DefinedTable, @JvmField val case: Int, @JvmFie
 /** The table of a layout the module defines: its values are `VmStruct`s and `VmCase`s, fields boxed. */
 class DefinedTable(symbol: String, layout: Long, @JvmField val def: IrTypeDef, private val m: IrModule) :
   TypeTable(symbol, layout, def.shape, String(CharArray(def.fieldKinds.size) { Kinds.letter(def.fieldKinds[it]) })) {
+  override fun isInstance(o: Any?): Boolean = (o is VmStruct && o.table === this) || (o is VmCase && o.table === this)
+
   private val units = arrayOfNulls<VmCase>(def.cases.size).also { u ->
     for (c in def.cases.indices) if (def.cases[c].fieldNames.isEmpty()) u[c] = VmCase(this, c, emptyArray())
   }

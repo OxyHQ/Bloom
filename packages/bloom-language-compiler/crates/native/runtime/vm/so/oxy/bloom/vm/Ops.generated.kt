@@ -97,6 +97,7 @@ object Op {
   const val INDEX = 0x7B
   const val LEN = 0x7C
   const val TOKEN = 0x7D
+  const val IS = 0x7E
   const val CELL = 0x80
   const val CELL_GET = 0x81
   const val CELL_SET = 0x82
@@ -251,6 +252,7 @@ internal object OpTable {
     it[0x7B] = "INDEX"
     it[0x7C] = "LEN"
     it[0x7D] = "TOKEN"
+    it[0x7E] = "IS"
     it[0x80] = "CELL"
     it[0x81] = "CELL_GET"
     it[0x82] = "CELL_SET"
@@ -363,6 +365,7 @@ internal object OpTable {
     it[0x7B] = intArrayOf(1, 67, 19)
     it[0x7C] = intArrayOf(17, 67)
     it[0x7D] = intArrayOf(65, 6)
+    it[0x7E] = intArrayOf(49, 67, 8)
     it[0x80] = intArrayOf(65, 3)
     it[0x81] = intArrayOf(1, 67)
     it[0x82] = intArrayOf(67, 3)

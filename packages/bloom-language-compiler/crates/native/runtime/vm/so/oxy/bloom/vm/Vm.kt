@@ -658,6 +658,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.CLOSURE -> 5
         Op.SPAWN -> 3
         Op.SPAWN_LET -> 2
+        Op.IS -> 4
         Op.AWAIT -> 2
         Op.NEW -> 5
         Op.GET -> if (reader(a[2], a[3]) != null) 4 else 6
@@ -786,6 +787,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.SPAWN -> o.add(Q.SPAWN, a[0], a[1])
         // `async let`: the suspend driver starts it as a child of the running task (its order).
         Op.SPAWN_LET -> o.add(Q.YIELD, i)
+        Op.IS -> o.add(Q.IS, a[0], a[1], poolOf(table(a[2])))
         Op.AWAIT -> o.add(Q.YIELD, i)
         Op.NEW -> o.add(Q.NEW, a[0], poolOf(table(a[1])), a[2], a[3])
         Op.GET -> {
@@ -989,6 +991,9 @@ object Q {
   // `Kinds` order: `d o reader`.
   const val GET_FI = 60
   const val GET_FF = 117
+
+  /** `IS`: whether `a` is a value of the pooled table's type. `d a table`. */
+  const val IS = 118
   const val GET_FB = 61
   const val GET_FR = 62
 }
