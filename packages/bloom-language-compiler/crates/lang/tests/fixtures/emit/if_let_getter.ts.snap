@@ -1,0 +1,33 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+
+export interface Box {
+  readonly raw: string;
+}
+
+export function Box$known(self: Box): string | undefined {
+return (self.raw.length === 0) ? undefined : self.raw;
+}
+
+export function shout(b: Box): string {
+const $t0 = Box$known(b);
+if ($t0 != null) {
+return $t0.toUpperCase();
+}
+return "";
+}
+
+export function length(b: Box): number {
+const $t1 = Box$known(b);
+if (!($t1 != null)) {
+return 0;
+}
+return $characterCount($t1);
+}
+
+export function rawLength(b: Box | undefined): number {
+if (b != null) {
+return $characterCount(b.raw);
+}
+return 0;
+}
+
