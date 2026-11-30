@@ -247,7 +247,8 @@ export interface VirtualListView<T = unknown> extends ViewModifiers<VirtualListV
   scrollbar(value: ScrollbarVisibility): VirtualListView<T>;
   /**
    * How a scroll comes to rest: `paging`, one page (the list's height) at a time, each row a page,
-   * as SwiftUI's `.scrollTargetBehavior(.paging)` (Bloom's `ScreenPager`: Mention's reels).
+   * as SwiftUI's `.scrollTargetBehavior(.paging)` (Bloom's `ScreenPager`: Mention's reels). On the
+   * web it pages its screen's scroller, so it is drawn inside a screen there.
    */
   scrollTargetBehavior(value: ScrollTargetBehavior): VirtualListView<T>;
   /**
