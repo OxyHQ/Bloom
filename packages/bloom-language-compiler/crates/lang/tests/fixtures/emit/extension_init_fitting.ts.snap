@@ -1,0 +1,21 @@
+
+export interface Spec {
+  readonly a: number;
+  readonly enabled: boolean;
+  readonly f: () => number;
+}
+
+export function Spec$$init$a$enabled$_(a: number, enabled: boolean = true, f: () => number): Spec {
+let self = {} as Spec;
+self = { a: a, enabled: enabled, f: f };
+return self;
+}
+
+export function trailing(): Spec {
+return Spec$$init$a$enabled$_(1, undefined, () => 2);
+}
+
+export function memberwise(): Spec {
+return { a: 1, enabled: false, f: () => 3 };
+}
+

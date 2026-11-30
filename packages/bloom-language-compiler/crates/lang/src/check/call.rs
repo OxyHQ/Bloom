@@ -463,8 +463,15 @@ impl Checker<'_> {
                             name,
                             call.args.iter().map(|a| Some(a.label.as_ref().map_or("_", |l| l.name.as_str()))),
                         );
+                        // An extension's `init` a call fits with its defaults left out or a
+                        // trailing closure (`QuerySpec(key: k) { signal in … }`): the memberwise
+                        // one takes neither a positional argument nor a trailing closure.
+                        let fitting = || {
+                            let positional = call.trailing.is_some() || call.args.iter().any(|a| a.label.is_none());
+                            positional.then(|| self.fitting_init(name, call)).flatten()
+                        };
                         if !call.args.iter().any(|a| a.spread)
-                            && let Some(local) = self.lookup(&init)
+                            && let Some(local) = self.lookup(&init).or_else(fitting)
                         {
                             self.out.names.insert(call.callee.id, NameRes::Local(local));
                             let ty = self.out.locals[local].ty.clone();
@@ -1411,6 +1418,17 @@ impl Checker<'_> {
             Ty::Fn(f) => {
                 self.throwing_call(expr.span, &f);
                 self.witnesses_of(expr, call.callee.span, &f);
+                // A generic result met with what is expected first (`Mutation<String, String>`
+                // for `Mutation(…) { name in … }`), so the closures are checked in that context,
+                // as Swift checks them, and a later coercion (`String` to `String?`) does not fix
+                // a type argument.
+                if let Some(expected) = self.call_expected.remove(&expr.id)
+                    && contains_var(&self.zonk(&f.ret))
+                    && matches!(self.resolve(&expected), Ty::Adt(..))
+                    && matches!(self.resolve(&f.ret), Ty::Adt(..))
+                {
+                    let _ = self.unify(&f.ret, &expected);
+                }
                 let (order, rest) = self.bloom_args(call, &f, false);
                 self.task_signal(expr, &f.params, &order);
                 self.out.calls.insert(expr.id, CallRes::Bloom { order, rest });
@@ -1541,6 +1559,31 @@ impl Checker<'_> {
             .collect();
         shown.sort();
         shown
+    }
+
+    /// The extension `init` of the struct `name` whose labels `call` fits (its defaults left out,
+    /// a trailing closure taking its last function parameter), the one leaving out fewest.
+    fn fitting_init(&self, name: &str, call: &Call) -> Option<LocalId> {
+        let base = crate::extensions::mangle(name, "init", true);
+        let prefix = format!("{base}$");
+        let mut names: Vec<&String> =
+            self.scopes.iter().flat_map(|s| s.keys()).filter(|k| **k == base || k.starts_with(&prefix)).collect();
+        names.sort();
+        names.dedup();
+        let mut fitting: Vec<(usize, LocalId)> = names
+            .into_iter()
+            .filter_map(|n| self.lookup(n))
+            .filter_map(|local| {
+                let Ty::Fn(f) = self.resolve(&self.out.locals[local].ty) else { return None };
+                self.fits_labels(call, &f.params).map(|defaulted| (defaulted, local))
+            })
+            .collect();
+        fitting.sort_by_key(|(defaulted, _)| *defaulted);
+        match fitting.as_slice() {
+            [(_, local)] => Some(*local),
+            [(a, local), (b, _), ..] if a < b => Some(*local),
+            _ => None,
+        }
     }
 
     pub(super) fn overload_locals(&self, base: &str) -> Vec<LocalId> {
