@@ -9542,7 +9542,27 @@ impl<'a> Emitter<'a> {
                 }
             }
         });
-        reads || stmts_assign(&f.body.stmts)
+        reads || stmts_assign(&f.body.stmts) || self.writes_view(f)
+    }
+
+    /// Whether `f` writes a state, binding or other local of its view anywhere in its body,
+    /// a closure's included (`Task { status = "done" }`): its setter is the view's, so `f`
+    /// stays in the view.
+    fn writes_view(&self, f: &FnDecl) -> bool {
+        self.ck.assigns.iter().any(|(span, res)| {
+            let local = match res {
+                AssignRes::State { local, .. }
+                | AssignRes::Var { local, .. }
+                | AssignRes::Place { local, .. }
+                | AssignRes::Bound { local } => *local,
+                _ => return false,
+            };
+            let info = &self.ck.locals[local];
+            span.start >= f.span.start
+                && span.end <= f.span.end
+                && info.view.is_some()
+                && !(info.span.start >= f.span.start && info.span.end <= f.span.end)
+        })
     }
 
     /// The `.task` and `.onChange` calls of the body's root chain, in the order
