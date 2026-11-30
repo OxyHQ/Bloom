@@ -4943,6 +4943,22 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
+            // `.scrollTargetBehavior(.paging)`: the list pages ([PagingList]); `.scrollPosition(id:
+            // $current)`: the page in front, both ways, a `Binding`.
+            if node == "VirtualList" && *name == "scrollTargetBehavior" {
+                args.push("paging = true".to_string());
+                continue;
+            }
+            if node == "VirtualList" && *name == "scrollPosition" {
+                let id = m.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"));
+                match id {
+                    Some(a) => args.push(format!("position = {}", self.expr(&a.value))),
+                    None => {
+                        self.unsupported(m.callee.span, "`.scrollPosition` without `id:`");
+                    }
+                }
+                continue;
+            }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
                 // `.onError { error, info in … }`: called with what was thrown.
