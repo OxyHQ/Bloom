@@ -1,0 +1,7 @@
+export interface Box {
+  readonly raw: string;
+}
+export declare function Box$known(self: Box): string | undefined;
+export declare function shout(b: Box): string;
+export declare function length(b: Box): number;
+export declare function rawLength(b: Box | undefined | null): number;

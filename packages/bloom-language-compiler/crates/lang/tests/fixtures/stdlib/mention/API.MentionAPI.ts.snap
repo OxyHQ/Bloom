@@ -59,7 +59,8 @@ export function normalized(error: Error): APIFailure {
 if (isCancelled(error)) {
 return { status: undefined, code: "CANCELLED", message: "The request was cancelled" };
 }
-if (!(Error$httpStatus(error) != null)) {
+const $t0 = Error$httpStatus(error);
+if (!($t0 != null)) {
 Logger$warning(log, `network failure: ${Error$localizedDescription(error)}`);
 return { status: undefined, code: "NETWORK", message: Error$localizedDescription(error) };
 }
@@ -70,7 +71,7 @@ return JSON$$decode(ErrorBody$$self, Error$httpBody(error) ?? "{}");
 return undefined;
 }
 })();
-const message = body?.message ?? (body?.error ?? `Request failed with status ${Error$httpStatus(error)}`);
-return { status: Error$httpStatus(error), code: body?.code ?? `HTTP_${Error$httpStatus(error)}`, message: message };
+const message = body?.message ?? (body?.error ?? `Request failed with status ${$t0}`);
+return { status: $t0, code: body?.code ?? `HTTP_${$t0}`, message: message };
 }
 
