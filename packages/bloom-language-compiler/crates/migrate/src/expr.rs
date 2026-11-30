@@ -11,6 +11,98 @@ use oxc_syntax::operator::{BinaryOperator, LogicalOperator, UnaryOperator};
 
 use crate::module::Tr;
 
+thread_local! {
+    /// Whether the standard library's Swift forms of JS's are written: `Object.entries(d)` as a
+    /// Bloom dictionary's `d.entries`, a caught `new URL(s)` as `guard let u = URL(string: s)`
+    /// (`crate::migrate` retries a file without them when it does not check: its dictionary a TS
+    /// value, or a package without the standard library).
+    static SWIFT_FORMS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Whether this migration wrote one.
+    static WROTE_FORMS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_swift_forms(on: bool) {
+    SWIFT_FORMS.with(|v| v.set(on));
+}
+
+pub fn reset_swift_forms() {
+    WROTE_FORMS.with(|v| v.set(false));
+}
+
+pub fn wrote_swift_forms() -> bool {
+    WROTE_FORMS.with(|v| v.get())
+}
+
+/// Whether the Swift forms are on; a caller that writes one marks it written.
+pub fn swift_forms() -> bool {
+    SWIFT_FORMS.with(|v| v.get())
+}
+
+pub fn wrote_swift_form() {
+    WROTE_FORMS.with(|v| v.set(true));
+}
+
+/// `Object.entries(d)`'s argument, when entries are written in Swift's form.
+fn object_entries<'b, 'a>(e: &'b Expression<'a>, tr: &Tr) -> Option<&'b Expression<'a>> {
+    let Expression::CallExpression(call) = e.without_parentheses() else { return None };
+    let Expression::StaticMemberExpression(m) = &call.callee else { return None };
+    let Expression::Identifier(o) = &m.object else { return None };
+    let [arg] = call.arguments.as_slice() else { return None };
+    (o.name == "Object"
+        && m.property.name == "entries"
+        && !tr.imported.contains("Object")
+        && !tr.bound.contains("Object")
+        && SWIFT_FORMS.with(|v| v.get()))
+    .then(|| arg.as_expression())
+    .flatten()
+    .filter(|a| crate::expr::is_member_chain(a))
+}
+
+/// A comparator's two parameters, and the pair fields its destructured names read.
+type SortParams = (String, String, Vec<(String, String)>);
+
+/// Whether `e` is `Object.entries(d)` in Swift's form, or `filter`/`map`/`slice` of it.
+fn object_entries_root(e: &Expression, tr: &Tr) -> bool {
+    match e.without_parentheses() {
+        e if object_entries(e, tr).is_some() => true,
+        Expression::CallExpression(c) => matches!(&c.callee, Expression::StaticMemberExpression(m)
+            if matches!(m.property.name.as_str(), "filter" | "map" | "slice") && !m.optional
+                && object_entries_root(&m.object, tr)),
+        _ => false,
+    }
+}
+
+impl Tr<'_> {
+    /// Whether `name` holds a dictionary's entries in Swift's form (`const pairs =
+    /// Object.entries(d)…`).
+    fn entries_name(&self, name: &str) -> bool {
+        SWIFT_FORMS.with(|v| v.get())
+            && !self.imported.contains("Object")
+            && self.src.contains(&format!("const {name} = Object.entries("))
+    }
+
+    /// `pairs[0]`'s list, when `pairs` holds a dictionary's entries.
+    fn entries_list(&mut self, e: &Expression) -> Option<String> {
+        let Expression::ComputedMemberExpression(m) = e.without_parentheses() else { return None };
+        let Expression::Identifier(list) = &m.object else { return None };
+        let Expression::NumericLiteral(i) = &m.expression else { return None };
+        (i.value == 0.0 && !m.optional && self.entries_name(&list.name)).then(|| self.expr(&m.object))
+    }
+}
+
+/// Whether `e` is a list no one else holds: an array literal, or `filter`/`map`/`slice` of
+/// one, or a dictionary's entries (`Object.entries(d)` in Swift's form).
+fn fresh_list(e: &Expression, tr: &Tr) -> bool {
+    match e.without_parentheses() {
+        Expression::ArrayExpression(_) => true,
+        e if object_entries(e, tr).is_some() => true,
+        Expression::CallExpression(c) => matches!(&c.callee, Expression::StaticMemberExpression(m)
+            if matches!(m.property.name.as_str(), "filter" | "map" | "slice") && !m.optional
+                && fresh_list(&m.object, tr)),
+        _ => false,
+    }
+}
+
 /// JS globals: their `.bloom` forms are methods (`a.max(b)`) or do not exist.
 const GLOBALS: &[&str] = &[
     "Math",
@@ -242,6 +334,14 @@ impl Tr<'_> {
                     self.static_member(&m.object, &m.property.name, m.optional, m.span)
                 }
                 ChainElement::ComputedMemberExpression(m) => {
+                    // `pairs[0]?.[0]` of a dictionary's entries: `pairs.first?.0`.
+                    if m.optional
+                        && let Some(list) = self.entries_list(&m.object)
+                        && let Expression::NumericLiteral(field) = &m.expression
+                        && (field.value == 0.0 || field.value == 1.0)
+                    {
+                        return format!("{list}.first?.{}", field.value as u8);
+                    }
                     // `a?.[i]` is `a?[i]`.
                     if m.optional {
                         let object = self.expr(&m.object);
@@ -266,6 +366,17 @@ impl Tr<'_> {
                     let object = self.expr(&m.object);
                     let key = self.ident(&key.name, key.span);
                     return format!("{object}[keyPath: {key}]");
+                }
+                // `pairs[i][1]` of a dictionary's entries: the pair's field, `pairs[i].1`.
+                if let Expression::ComputedMemberExpression(inner) = m.object.without_parentheses()
+                    && !inner.optional
+                    && let Expression::Identifier(list) = &inner.object
+                    && self.entries_name(&list.name)
+                    && let Expression::NumericLiteral(field) = &m.expression
+                    && (field.value == 0.0 || field.value == 1.0)
+                {
+                    let object = self.expr(&m.object);
+                    return format!("{object}.{}", field.value as u8);
                 }
                 if let Expression::StringLiteral(key) = &m.expression
                     && crate::module::is_identifier(key.value.as_str().unwrap_or_default())
@@ -1986,6 +2097,22 @@ impl Tr<'_> {
                 _ => unreachable!(),
             };
         }
+        // `Object.entries(d)` of a dictionary: Swift's `d.entries`, its `(key, value)` pairs.
+        if let Some(callee) = Some(&call.callee)
+            && let Expression::StaticMemberExpression(m) = callee
+            && m.property.name == "entries"
+            && matches!(&m.object, Expression::Identifier(o) if o.name == "Object")
+            && let [arg] = call.arguments.as_slice()
+            && let Some(arg) = arg.as_expression()
+            && !self.imported.contains("Object")
+            && !self.bound.contains("Object")
+            && SWIFT_FORMS.with(|v| v.get())
+            && is_member_chain(arg)
+        {
+            WROTE_FORMS.with(|v| v.set(true));
+            let object = self.expr(arg);
+            return format!("{object}.entries");
+        }
         // JS's `[...xs].sort((a, b) => a.n - b.n)` of a fresh Bloom list (a copy):
         // Swift's `sorted { a, b in a.n < b.n }`, the comparator's "a first" as Swift's Bool
         // (`cmp(a, b) < 0`). A named array keeps its in-place `sort` (JS mutates it), and a TS value
@@ -1993,27 +2120,60 @@ impl Tr<'_> {
         if let Expression::StaticMemberExpression(m) = &call.callee
             && m.property.name == "sort"
             && !m.optional
-            && matches!(m.object.without_parentheses(), Expression::ArrayExpression(_))
+            && fresh_list(&m.object, self)
             && let [Argument::ArrowFunctionExpression(arrow)] = call.arguments.as_slice()
             && arrow.params.items.len() == 2
             && arrow.params.rest.is_none()
         {
             let object = self.expr(&m.object);
-            let simple: Option<(String, String)> = match arrow.params.items.as_slice() {
+            // `([, a], [, b]) => b - a` of entries: each element a field of the pair,
+            // `{ lhs, rhs in rhs.1 < lhs.1 }`.
+            let pair = |p: &BindingPattern| -> Option<Vec<(String, usize)>> {
+                let BindingPattern::ArrayPattern(p) = p else { return None };
+                if p.rest.is_some() || p.elements.len() > 2 {
+                    return None;
+                }
+                let mut out = Vec::new();
+                for (i, e) in p.elements.iter().enumerate() {
+                    match e {
+                        None => {}
+                        Some(BindingPattern::BindingIdentifier(id)) => out.push((id.name.to_string(), i)),
+                        Some(_) => return None,
+                    }
+                }
+                Some(out)
+            };
+            let simple: Option<SortParams> = match arrow.params.items.as_slice() {
                 [a, b] => match (&a.pattern, &b.pattern) {
                     (BindingPattern::BindingIdentifier(a), BindingPattern::BindingIdentifier(b)) => {
-                        Some((a.name.to_string(), b.name.to_string()))
+                        Some((a.name.to_string(), b.name.to_string(), Vec::new()))
                     }
+                    (pa, pb) if object_entries_root(&m.object, self) => match (pair(pa), pair(pb)) {
+                        (Some(fa), Some(fb)) => {
+                            let mut fields = Vec::new();
+                            for (name, i) in fa {
+                                fields.push((name, format!("lhs.{i}")));
+                            }
+                            for (name, i) in fb {
+                                fields.push((name, format!("rhs.{i}")));
+                            }
+                            Some(("lhs".to_string(), "rhs".to_string(), fields))
+                        }
+                        _ => None,
+                    },
                     _ => None,
                 },
                 _ => None,
             };
-            if let Some((a, b)) = simple
+            if let Some((a, b, fields)) = simple
                 && let Some(body) = arrow.get_expression()
             {
                 let saved = self.scope.clone();
                 let a = self.bind_param(&a, arrow.span);
                 let b = self.bind_param(&b, arrow.span);
+                for (name, field) in fields {
+                    self.scope.renames.insert(name, field);
+                }
                 let order = match body.without_parentheses() {
                     Expression::BinaryExpression(bin)
                         if bin.operator == oxc_ast::ast::BinaryOperator::Subtraction =>

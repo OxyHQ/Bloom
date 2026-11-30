@@ -41,6 +41,15 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 Some((start, end + 2, format!("formatted({digits})")))
             }
             ("B0205", "size") if collection => Some((start, end, "count".to_string())),
+            // A JS URL's `hostname`, `pathname` and `href` on the stdlib's `URL` (`URL(string:)`).
+            ("B0205", "hostname" | "pathname" | "href") if receiver == Some("URL") => {
+                let field = match text {
+                    "hostname" => "host",
+                    "pathname" => "path",
+                    _ => "absoluteString",
+                };
+                Some((start, end, field.to_string()))
+            }
             // A JS regex's `re.test(s)` / `re.exec(s)` on the stdlib's `Regex`.
             ("B0209" | "B0205", "test") if receiver == Some("Regex") => {
                 Some((start, end, "isMatch".to_string()))
@@ -2699,6 +2708,9 @@ pub fn js_builtins(
         };
         let parse = |s: &str| format!("({s}.trimmed().isEmpty ? 0.0 : (Float({s}) ?? Double.nan))");
         let text = match *ty {
+            // A regex match's group that is digits whenever the match is (`m.group(1)` of
+            // `^(\d\d):(\d\d)$`): an `Int`, its defaults never taken.
+            "String?" if regex_digits_group(source, arg) => format!("(Int({arg} ?? \"\") ?? 0)"),
             "String" => parse(&wrapped),
             "String?" => format!("({wrapped} != none ? {} : Double.nan)", parse(&format!("{wrapped}!"))),
             "Int" => format!("{wrapped}.toFloat()"),
@@ -2717,6 +2729,118 @@ pub fn js_builtins(
     edits
 }
 
+/// Whether `read` is `m.group(n)` of a `let m = R.firstMatch(in: …)` whose regex (`let R = try!
+/// Regex("…")` in `source`) makes group `n` digits whenever it matches: the group is at the
+/// pattern's top level, unquantified, outside any alternation, and each of its alternatives is
+/// digit atoms (`\d`, `[0-5]`, `7`), one at least never optional.
+fn regex_digits_group(source: &str, read: &str) -> bool {
+    let Some((m, rest)) = read.split_once(".group(") else { return false };
+    let Some(Ok(n)) = rest.strip_suffix(')').map(str::parse::<usize>) else { return false };
+    if n == 0 || !m.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return false;
+    }
+    let Some(regex) = source.split_once(&format!("let {m} = ")).and_then(|(_, r)| {
+        let r = r.split_once(".firstMatch(in:")?.0;
+        r.chars().all(|c| c.is_alphanumeric() || c == '_').then_some(r)
+    }) else {
+        return false;
+    };
+    let Some(pattern) = source
+        .split_once(&format!("let {regex} = try! Regex(\""))
+        .and_then(|(_, r)| r.split_once("\")\n").map(|(p, _)| p))
+    else {
+        return false;
+    };
+    let pattern = pattern.replace("\\\\", "\\").replace("\\$", "$");
+    digits_group(&pattern, n)
+}
+
+fn digits_group(pattern: &str, n: usize) -> bool {
+    let chars: Vec<char> = pattern.chars().collect();
+    // An alternation at the top level may leave out any group.
+    let (mut depth, mut class, mut escaped) = (0usize, false, false);
+    for &c in &chars {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => escaped = true,
+            '[' => class = true,
+            ']' => class = false,
+            '(' if !class => depth += 1,
+            ')' if !class => depth = depth.saturating_sub(1),
+            '|' if !class && depth == 0 => return false,
+            _ => {}
+        }
+    }
+    let (mut i, mut depth, mut seen, mut class) = (0, 0usize, 0, false);
+    let mut group = None;
+    while i < chars.len() {
+        match chars[i] {
+            '\\' => i += 1,
+            '[' => class = true,
+            ']' => class = false,
+            '(' if !class => {
+                depth += 1;
+                if chars.get(i + 1) != Some(&'?') {
+                    seen += 1;
+                    if seen == n {
+                        if depth != 1 {
+                            return false;
+                        }
+                        group = Some(i + 1);
+                    }
+                }
+            }
+            ')' if !class => {
+                depth = depth.saturating_sub(1);
+                if let Some(start) = group
+                    && depth == 0
+                {
+                    if matches!(chars.get(i + 1), Some('?' | '*' | '{')) {
+                        return false;
+                    }
+                    let body: String = chars[start..i].iter().collect();
+                    return body.split('|').all(digit_atoms);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    false
+}
+
+/// Whether `alt` is digit atoms only, one at least neither `?` nor `*`.
+fn digit_atoms(alt: &str) -> bool {
+    let chars: Vec<char> = alt.chars().collect();
+    let (mut i, mut required) = (0, false);
+    while i < chars.len() {
+        let atom = match chars[i] {
+            '\\' if chars.get(i + 1) == Some(&'d') => 2,
+            '[' => match chars[i..].iter().position(|&c| c == ']') {
+                Some(end)
+                    if end > 1 && chars[i + 1..i + end].iter().all(|c| c.is_ascii_digit() || *c == '-') =>
+                {
+                    end + 1
+                }
+                _ => return false,
+            },
+            c if c.is_ascii_digit() => 1,
+            _ => return false,
+        };
+        i += atom;
+        match chars.get(i) {
+            Some('?' | '*') => i += 1,
+            Some('+') => {
+                i += 1;
+                required = true;
+            }
+            Some('{') => return false,
+            _ => required = true,
+        }
+    }
+    required
+}
+
 #[cfg(test)]
 mod tests {
     use bloom_lang::{Diagnostic, Span};
@@ -2727,6 +2851,21 @@ mod tests {
         super::fix(source, &[Diagnostic::error(code, span, message)], "")
     }
 
+    // A regex group that is digits whenever its match is: `Number(m.group(1))` is an `Int`.
+    #[test]
+    fn a_digits_group_of_a_match_is_an_int() {
+        let source = "private let TIME = try! Regex(\"^([01]?\\\\d|2[0-3]):([0-5]\\\\d)\\$\")\n\
+                      func f(_ s: String) {\n  let m = TIME.firstMatch(in: s)\n}\n";
+        assert!(super::regex_digits_group(source, "m.group(1)"));
+        assert!(super::regex_digits_group(source, "m.group(2)"));
+        assert!(!super::regex_digits_group(source, "m.group(3)"));
+        assert!(!super::digits_group("^(\\d+)?:(a)$", 1));
+        assert!(!super::digits_group("^(\\d)|(\\d)$", 1));
+        assert!(!super::digits_group("^(\\d?)$", 1));
+        assert!(!super::digits_group("^x(\\d{2}|[0-9]+)$", 1));
+        assert!(super::digits_group("^x(\\d\\d|[0-9]+)$", 1));
+    }
+
     // The standard library's (`Core.bloom`), which a package's files see: a golden is not in one.
     #[test]
     fn trim_end_and_start_are_the_standard_librarys() {
@@ -2735,6 +2874,17 @@ mod tests {
         assert_eq!(end.as_deref(), Some("let a = name.trimmingEnd()\nlet b = name.trimStart()\n"));
         let start = fixed(source, "B0209", "trimStart", "`String` has no method `trimStart`");
         assert_eq!(start.as_deref(), Some("let a = name.trimEnd()\nlet b = name.trimmingStart()\n"));
+    }
+
+    // A JS URL's members on the stdlib's `URL` (a `new URL(s)` the codemod wrote `URL(string:)`).
+    #[test]
+    fn a_js_url_member_is_the_stdlib_urls() {
+        let source = "if target.hostname != home { return none }\nreturn target.pathname\n";
+        let host = fixed(source, "B0205", "hostname", "`URL` has no member `hostname`");
+        assert_eq!(host.as_deref(), Some("if target.host != home { return none }\nreturn target.pathname\n"));
+        let path = fixed(source, "B0205", "pathname", "`URL` has no member `pathname`");
+        assert_eq!(path.as_deref(), Some("if target.hostname != home { return none }\nreturn target.path\n"));
+        assert_eq!(fixed(source, "B0205", "pathname", "`Post` has no member `pathname`"), None);
     }
 
     // `.catch { error: Foreign<"unknown"> in … }` (a TS `unknown` error) is a task's `catch let`.

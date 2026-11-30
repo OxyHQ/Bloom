@@ -3610,6 +3610,11 @@ impl Tr<'_> {
                 return self.refuse("try:pattern", "a destructured `catch` parameter", other.span());
             }
         };
+        if finalizer.is_none()
+            && let Some(text) = self.url_guard(t, handler)
+        {
+            return text;
+        }
         let propagate = std::mem::replace(&mut self.propagate, false);
         let returning = std::mem::replace(&mut self.try_return, false);
         let in_do = std::mem::replace(&mut self.in_do, true);
@@ -3635,6 +3640,86 @@ impl Tr<'_> {
         self.try_return = returning;
         let defer = finalizer.map(|f| format!("{f}\n")).unwrap_or_default();
         format!("{defer}do {{\n{block}\n}} {catch} {{\n{err}\n}}")
+    }
+
+    /// `try { const u = new URL(s); … } catch { return x }`, where only the `new URL`s at the
+    /// block's head can throw: Swift's `guard let u = URL(string: s) else { return x }`. The
+    /// stdlib's failable `URL(string:)` is `none` exactly where JS's `new URL(s)` throws (text
+    /// that is no absolute URL), and the catch, which leaves the function, is the guard's else.
+    /// Anything else in the block that may throw (a `try`, a `throw`) keeps the `do`/`catch`.
+    fn url_guard(
+        &mut self,
+        t: &oxc_ast::ast::TryStatement,
+        handler: &oxc_ast::ast::CatchClause,
+    ) -> Option<String> {
+        if self.imported.contains("URL") || self.bound.contains("URL") || !crate::expr::swift_forms() {
+            return None;
+        }
+        // The caught error must go unread: the guard has none.
+        if let Some(p) = &handler.param {
+            let BindingPattern::BindingIdentifier(id) = &p.pattern else { return None };
+            let body = self.src.get(handler.body.span.start as usize..handler.body.span.end as usize)?;
+            if body.match_indices(id.name.as_str()).any(|(i, _)| {
+                let before = body[..i].chars().next_back();
+                let after = body[i + id.name.len()..].chars().next();
+                !before.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.')
+                    && !after.is_some_and(|c| c.is_alphanumeric() || c == '_')
+            }) {
+                return None;
+            }
+        }
+        // The catch leaves the function, as a guard's else must.
+        if !matches!(handler.body.body.last(), Some(Statement::ReturnStatement(_))) {
+            return None;
+        }
+        let mut urls: Vec<(&oxc_ast::ast::BindingIdentifier, &Expression)> = Vec::new();
+        for statement in &t.block.body {
+            let Statement::VariableDeclaration(v) = statement else { break };
+            let [d] = v.declarations.as_slice() else { break };
+            let (BindingPattern::BindingIdentifier(id), Some(Expression::NewExpression(n))) =
+                (&d.id, d.init.as_ref().map(|i| i.without_parentheses()))
+            else {
+                break;
+            };
+            let (Expression::Identifier(c), [arg]) = (&n.callee, n.arguments.as_slice()) else { break };
+            let Some(arg) = arg.as_expression() else { break };
+            if c.name != "URL" || v.kind != VariableDeclarationKind::Const {
+                break;
+            }
+            urls.push((id, arg));
+        }
+        if urls.is_empty() {
+            return None;
+        }
+        let rest = &t.block.body[urls.len()..];
+        let rest_src = rest
+            .first()
+            .and_then(|f| self.src.get(f.span().start as usize..t.block.span.end as usize))
+            .unwrap_or("");
+        // Another `new URL`, an `await` or a `throw` after the head is a throw the guard would not catch.
+        if rest_src.contains("new URL") || rest_src.contains("await") || rest_src.contains("throw") {
+            return None;
+        }
+        crate::expr::wrote_swift_form();
+        let clauses: Vec<String> = urls
+            .iter()
+            .map(|(id, arg)| {
+                let text = self.expr(arg);
+                let name = self.bind(&id.name, id.span);
+                format!("let {name} = URL(string: {text})")
+            })
+            .collect();
+        let err = self.block_stmts(&handler.body.body, handler.body.span.end, false);
+        let block = self.block_stmts(rest, t.block.span.end, false);
+        let clauses = clauses.join(", ");
+        // What the block calls may still throw (a TS call the codemod marks `try`): the `do` stays,
+        // and a text that is no URL throws into its catch as JS's `new URL` did.
+        if block.contains("try ") || block.contains("throw ") || block.contains("fail(") {
+            return Some(format!(
+                "do {{\nguard {clauses} else {{ throw RuntimeError(message: \"Invalid URL\") }}\n{block}\n}} catch {{\n{err}\n}}"
+            ));
+        }
+        Some(format!("guard {clauses} else {{\n{err}\n}}\n{block}"))
     }
 }
 

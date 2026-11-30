@@ -118,11 +118,26 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
             return again;
         }
     }
+    // The standard library's Swift forms of JS's (`Object.entries(d)` as `d.entries`, a caught
+    // `new URL(s)` as `guard let`): when the file does not check with them, it is migrated again
+    // with JS's.
+    if first.status == Status::Refused && expr::wrote_swift_forms() {
+        if std::env::var_os("BLOOM_MIGRATE_TRACE_PASSES").is_some() {
+            eprintln!("{filename}: retried with JS's forms: {:?}", first.reasons);
+        }
+        expr::set_swift_forms(false);
+        let again = migrate_once(source, filename, options);
+        expr::set_swift_forms(true);
+        if again.status != Status::Refused {
+            return again;
+        }
+    }
     first
 }
 
 fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> Migration {
     jsx::reset_virtual_lists();
+    expr::reset_swift_forms();
     if !is_language_module(source) {
         return Migration {
             status: Status::Skipped,
@@ -378,7 +393,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 16] = [
+    let passes: [Pass; 17] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -410,6 +425,9 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         &|text| open_url_environment(text),
         // `__DEV__ ? require(p).default : null`, a development-only module: `#if DEBUG` (#1152).
         &|text| debug_requires(text),
+        // A press handler's `event.stopPropagation()`: Bloom's `.onPress` is the deepest press
+        // target, which takes the press from any one around it on every platform.
+        &|text| press_propagation_dropped(text),
     ];
     for (index, pass) in passes.into_iter().enumerate() {
         let Some(next) = pass(&bloom) else { continue };
@@ -817,6 +835,94 @@ fn drop_import_name(out: &str, name: &str) -> String {
         + "\n"
 }
 
+/// `func open(_ event: GestureResponderEvent) { event.stopPropagation?.(); … }` handed only to
+/// `.onPress(open)`: `func open() { … }`. Bloom draws `.onPress` as React Native's `Pressable`, the
+/// deepest press target, so no press target around it sees the press: React Native's responder
+/// grants the deepest one that asks, and react-native-web's press responder stops the click before
+/// its `onPress` (lang-mention-27's nested-press tests). The call stopped nothing, and the handler
+/// takes no event.
+fn press_propagation_dropped(text: &str) -> Option<String> {
+    const TYPE: &str = ": GestureResponderEvent) {";
+    let mut out = text.to_string();
+    let mut changed = false;
+    let mut from = 0;
+    while let Some(found) = out[from..].find(TYPE) {
+        let at = from + found;
+        from = at + TYPE.len();
+        let line_start = out[..at].rfind('\n').map_or(0, |i| i + 1);
+        let head = &out[line_start..at];
+        let Some(open) = head.find("func ") else { continue };
+        let Some(paren) = head[open..].find("(_ ") else { continue };
+        let name = &head[open + "func ".len()..open + paren];
+        let param = &head[open + paren + "(_ ".len()..];
+        let word = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if !word(name) || !word(param) {
+            continue;
+        }
+        // The body, to its closing brace.
+        let body_start = from;
+        let mut depth = 1;
+        let mut body_end = None;
+        for (i, c) in out[body_start..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        body_end = Some(body_start + i);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(body_end) = body_end else { continue };
+        let body = &out[body_start..body_end];
+        let stops = [format!("{param}.stopPropagation?.()"), format!("{param}.stopPropagation()")];
+        let kept: Vec<&str> =
+            body.split('\n').filter(|l| !stops.iter().any(|s| l.trim() == s.as_str())).collect();
+        let kept = kept.join("\n");
+        if kept.len() == body.len() {
+            continue;
+        }
+        let reads = |s: &str, n: &str| {
+            s.match_indices(n).any(|(i, _)| {
+                !s[..i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
+                    && !s[i + n.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+            })
+        };
+        if reads(&kept, param) {
+            continue;
+        }
+        // Every other use of the handler is a press modifier's.
+        let others = out.match_indices(name).filter(|(i, _)| {
+            !out[..*i].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.')
+                && !out[i + name.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                && !(out[..*i].ends_with("func ") && out[i + name.len()..].starts_with('('))
+                && !(out[..*i].ends_with(".onPress(") && out[i + name.len()..].starts_with(')'))
+        });
+        if others.count() > 0 {
+            continue;
+        }
+        let header = format!("{}func {name}() {{", &out[line_start..line_start + open]);
+        out = format!("{}{header}{kept}{}", &out[..line_start], &out[body_end..]);
+        from = line_start + header.len();
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    if !out.contains("GestureResponderEvent)") && !out.contains("GestureResponderEvent>") {
+        let uses = out.matches("GestureResponderEvent").count();
+        let imported =
+            out.lines().filter(|l| l.starts_with("import") && l.contains("GestureResponderEvent")).count();
+        if uses == imported {
+            out = drop_import_name(&out, "GestureResponderEvent");
+        }
+    }
+    Some(out)
+}
+
 fn open_url_environment(text: &str) -> Option<String> {
     const OPEN: &str = "task { try await Linking.openURL(";
     if !text.contains(OPEN) || text.contains("openURL(url)") || text.contains("var openURL") {
@@ -1179,5 +1285,36 @@ mod runtime_error_tests {
         assert!(out.contains("fail(RuntimeError(message: \"No track\"))"), "{out}");
         assert!(out.contains("JSError.cast(x)"), "{out}");
         assert!(!out.contains("from \"js\""), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod press_propagation_tests {
+    use super::press_propagation_dropped;
+
+    #[test]
+    fn a_press_handlers_stop_propagation_goes_with_its_event() {
+        let source = "import { type GestureResponderEvent } from \"react-native\"\n\n\
+                      struct Notice: View {\n  func open(_ event: GestureResponderEvent) {\n    \
+                      event.stopPropagation?.()\n    push(\"/x\")\n  }\n\n  \
+                      var body: some View { Text(\"x\").onPress(open) }\n}\n";
+        assert_eq!(
+            press_propagation_dropped(source).as_deref(),
+            Some(
+                "\nstruct Notice: View {\n  func open() {\n    push(\"/x\")\n  }\n\n  \
+                 var body: some View { Text(\"x\").onPress(open) }\n}\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_handler_read_elsewhere_or_reading_its_event_stays() {
+        let read = "struct N: View {\n  func open(_ event: GestureResponderEvent) {\n    \
+                    event.stopPropagation()\n    log(event.nativeEvent)\n  }\n  \
+                    var body: some View { Text(\"x\").onPress(open) }\n}\n";
+        assert_eq!(press_propagation_dropped(read), None);
+        let handed = "struct N: View {\n  func open(_ event: GestureResponderEvent) {\n    \
+                      event.stopPropagation()\n  }\n  var body: some View { Row(onPress: open) }\n}\n";
+        assert_eq!(press_propagation_dropped(handed), None);
     }
 }

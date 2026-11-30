@@ -154,6 +154,24 @@ fn a_bound_name_like_a_js_global_is_the_files_own() {
     assert!(bloom.contains("location.trimmed()"), "{bloom}");
 }
 
+/// `Object.entries(d).filter(…).sort(([, a], [, b]) => b - a)` and `pairs[0]?.[0]`: a Bloom
+/// dictionary's `entries`, Swift's `sorted` on the pairs' fields, and `pairs.first?.0`.
+#[test]
+fn object_entries_are_a_dictionarys_pairs() {
+    let bloom = crate_module_src(
+        "formats",
+        "export function leading(counts: Record<string, number>): string | undefined {\n\
+         \x20 const pairs = Object.entries(counts)\n\
+         \x20   .filter(([, count]) => count > 0)\n\
+         \x20   .sort(([, a], [, b]) => b - a);\n\
+         \x20 return pairs[0]?.[0];\n}\n",
+    );
+    assert!(bloom.contains("let pairs = counts.entries"), "{bloom}");
+    assert!(bloom.contains(".sorted { lhs, rhs in rhs.1 < lhs.1 }"), "{bloom}");
+    assert!(bloom.contains("pairs.first?.0"), "{bloom}");
+    assert!(!bloom.contains("from \"js\""), "{bloom}");
+}
+
 /// `xs.filter(Boolean)` of strings drops the empty ones; `Number(s)` of a string is JS's reading
 /// (a blank string 0, text that is no number `NaN`). (The first pass's text: `Float(s)` is the
 /// app's standard library.)
