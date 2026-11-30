@@ -250,7 +250,9 @@ internal fun <T : Identifiable> PagedList(
 
         @Composable
         override fun Item(index: Int, key: Any) {
-          val warm = abs(index - state.currentPage) <= 1
+          // Warm about the page it rests on, not the one nearest mid-swipe: the window's videos
+          // change their decoders after a settle, never in a frame of the swipe.
+          val warm = abs(index - state.settledPage) <= 1
           CompositionLocalProvider(LocalVideoWarm provides warm) {
             draw(VirtualListRow(list[index], index.toLong()))
           }
