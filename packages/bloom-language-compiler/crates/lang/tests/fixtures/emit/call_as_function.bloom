@@ -1,0 +1,24 @@
+// Swift's `callAsFunction`: a value whose type declares it is called as a function,
+// `add(2)` being `Adder$callAsFunction(add, 2)`; overloads by labels, `async` and `throws` too.
+
+public struct Adder {
+  public let base: Int
+  public func callAsFunction(_ x: Int) -> Int { base + x }
+  public func callAsFunction(times x: Int) -> Int { base * x }
+}
+
+public final class Counter {
+  public var count = 0
+  public init() {}
+  public func callAsFunction(by step: Int = 1) async throws -> Int {
+    count += step
+    return count
+  }
+}
+
+public func use(_ add: Adder, _ c: Counter) async throws -> Int {
+  let a = add(2) + add(times: 3)
+  let b = try await c()
+  let d = try await c(by: 5)
+  return a + b + d
+}

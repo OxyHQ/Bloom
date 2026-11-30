@@ -12,8 +12,9 @@ self.lazy$total = newValue;
 }
 
 function Report$total(self: Report): number {
-if (self.lazy$total != null) {
-return self.lazy$total;
+const $t0 = self.lazy$total;
+if ($t0 != null) {
+return $t0;
 }
 const lazy$value: number = (() => {
 self.computed = self.computed + (1);
@@ -28,8 +29,9 @@ self.lazy$label = newValue;
 }
 
 function Report$label(self: Report): string {
-if (self.lazy$label != null) {
-return self.lazy$label;
+const $t1 = self.lazy$label;
+if ($t1 != null) {
+return $t1;
 }
 const lazy$value: string = `rows: ${self.rows.length}`;
 self.lazy$label = lazy$value;
@@ -59,8 +61,9 @@ self.lazy$summary = newValue;
 }
 
 function Feed$summary(self: Feed): string {
-if (self.lazy$summary != null) {
-return self.lazy$summary;
+const $t2 = self.lazy$summary;
+if ($t2 != null) {
+return $t2;
 }
 const lazy$value: string = `${self.items.length} items`;
 self.lazy$summary = lazy$value;

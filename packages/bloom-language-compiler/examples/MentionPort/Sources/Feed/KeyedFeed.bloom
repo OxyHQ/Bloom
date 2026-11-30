@@ -1,0 +1,42 @@
+// Mention's home feed on keyed queries (hooks/useFeed.ts and the like mutation on react-query):
+// pages read by cursor, a like that edits the cached pages at once and is rolled back when the
+// server refuses it, and a pull that reads the feed again.
+
+import API
+import Posts
+
+extension FeedPage: PageOfItems {
+  /// The page with `items` in place of its own: what `Paged`'s `mapItems` edits.
+  public func replacingItems(_ items: [Post]) -> FeedPage { self.with(items: items) }
+}
+
+/// The posts of the home feed's pages, in order.
+public func feedPosts(_ pages: [FeedPage]) -> [Post] { pages.flatMap { $0.items } }
+
+public struct KeyedHomeFeed: View {
+  let api: MentionAPI
+  @PagedQuery(
+    key: ["feed", "home"],
+    initialPage: none,
+    nextPage: { last, pages in last.hasMore ? last.nextCursor : none },
+    staleTime: .seconds(30),
+  )
+  private var feed: FeedPage = { cursor, signal in
+    try await api.get("feeds/home", as: FeedPage.self, query: ["cursor": cursor ?? ""], cancellation: signal)
+  }
+  @State private var like = Mutation(key: ["post-like"], optimistic: { cache, id in
+    cache.update(["feed", "home"]) { (feed: Paged<FeedPage>?) in
+      feed?.mapItems { $0.id == id ? $0.liked(!$0.isLiked) : $0 }
+    }
+  }) { (id: String) in try await api.post("posts/\(id)/like") }
+
+  var body: some View {
+    List(feedPosts(feed.pages)) { post in
+      HStack(spacing: .sm) {
+        Text(post.text)
+        Button("\(post.stats.likes)") { like.start(post.id) }
+      }
+    }
+    .refreshable { await QueryCache.shared.refetch(["feed", "home"]) }
+  }
+}

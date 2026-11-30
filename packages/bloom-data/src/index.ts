@@ -73,3 +73,32 @@ export {
 export { type PutOptions, Store, type StoreOptions } from './store';
 export type { PersistBatch, Persister, StoredList, StoredRecord } from './persist';
 export type { DeepPartial } from './share';
+export {
+  hashKey,
+  type InstalledClient,
+  isAbort,
+  type KeyFilter,
+  keyStartsWith,
+  OptimisticRecord,
+  QueryCache,
+  type QueryEntryState,
+  type QueryFetch,
+  type QueryKey,
+  type QueryRetry,
+  type QuerySpecValue,
+  queryCache,
+  type RefetchScope,
+  replaceEqualDeep,
+} from './query';
+export { KeyedQueryObserver, PagedQueryObserver } from './query-observer';
+export {
+  type KeyedQueryOptions,
+  type KeyedQueryView,
+  type PagedQueryHandle,
+  type PagedQueryOptions,
+  type PagedQueryView,
+  type PagedValue,
+  type QueryHandle,
+  useKeyedQuery,
+  usePagedQuery,
+} from './query-hooks';

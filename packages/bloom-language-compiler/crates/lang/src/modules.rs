@@ -256,12 +256,22 @@ fn summarize(file: &File) -> Summary {
         items: file
             .items
             .iter()
+            .filter(|item| !matches!(item.kind, crate::ast::ItemKind::Extension(_)))
             .map(|item| {
                 let name = item.kind.name();
                 (name.name.clone(), Access::of(item.visibility), name.span)
             })
             .collect(),
     }
+}
+
+/// The names a file declares. An `extension T: P` kept for its conformance (`extensions::lower`)
+/// declares nothing: `T` is another file's, or another module's, and is imported as any name is.
+fn declared(file: &File) -> impl Iterator<Item = &crate::ast::Ident> {
+    file.items
+        .iter()
+        .filter(|item| !matches!(item.kind, crate::ast::ItemKind::Extension(_)))
+        .map(|item| item.kind.name())
 }
 
 /// What resolving a file's modules found: errors, and what explains a name
@@ -311,7 +321,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     if crate::stdlib::contains(&path) {
         // The standard library's files see one another's names, as one module's files do.
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let own: BTreeSet<String> = file.items.iter().map(|i| i.kind.name().name.clone()).collect();
+        let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
         let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
         for (name, _) in crate::stdlib::SOURCES.iter().filter(|(n, _)| n.ends_with(".bloom")) {
             let sibling = dir.join(name);
@@ -450,7 +460,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
 
     // Every name the file's module and imports offer: (name → where).
-    let own: BTreeSet<String> = file.items.iter().map(|i| i.kind.name().name.clone()).collect();
+    let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
     let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
     let mut hidden = HashMap::new();
     for sibling in graph.files(index) {
@@ -561,7 +571,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     // as TS's file scope is: it shadows a sibling's internal or public name inside this file
     // (the sibling's is never imported here), and the sibling never sees it.
     for item in &file.items {
-        if item.visibility == Visibility::Private {
+        if item.visibility == Visibility::Private || matches!(item.kind, crate::ast::ItemKind::Extension(_)) {
             continue;
         }
         let name = &item.kind.name().name;
@@ -818,6 +828,15 @@ fn import_uses(
             && let Some(span) = called.get(base)
         {
             uses.push((name.clone(), *span));
+            continue;
+        }
+        // `like(id)` of a value whose type has a `callAsFunction`: no `.callAsFunction` is
+        // written, so any file with a call may use it (the checker keeps the ones it resolved).
+        if let Some((_, crate::check::CALL_AS_FUNCTION, false)) = crate::extensions::demangle(name)
+            && let Some(at) = source.find('(')
+        {
+            // A written span (the first call's), so an import no call resolves is dropped.
+            uses.push((name.clone(), Span::new(at as u32, at as u32 + 1)));
             continue;
         }
         if let Some((_, member, _)) = crate::extensions::demangle(name)

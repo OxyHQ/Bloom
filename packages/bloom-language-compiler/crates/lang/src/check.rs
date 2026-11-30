@@ -379,6 +379,10 @@ pub struct CheckResult {
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
     /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
     pub gradient_stops: HashSet<ExprId>,
+    /// `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` (its
+    /// `CallRes::Extension` is that member's), which the emitter writes as the member's call
+    /// (`callable_call`) before anything reads its receiver or its places.
+    pub callable_calls: HashSet<ExprId>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
@@ -1468,11 +1472,22 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether `expr` is a name whose type nothing has fixed yet (an inference variable).
+    fn untyped_name(&self, expr: &Expr) -> bool {
+        let ExprKind::Name(name) = &expr.kind else { return false };
+        self.lookup(name).is_some_and(|local| matches!(self.resolve(&self.out.locals[local].ty), Ty::Var(_)))
+    }
+
     fn coerce(&mut self, actual: &Ty, expected: &Ty) -> bool {
         let a = self.resolve(actual);
         let e = self.resolve(expected);
         match (&a, &e) {
             (Ty::Never | Ty::Unknown, _) | (_, Ty::Unknown) => true,
+            // A value not yet typed (a closure's parameter) passed where TS takes anything
+            // (`unknown`, a `[JSONValue]` key's element): it fits, and the place does not fix its
+            // type, which what else reads it does (`{ cache, id in cache.update(["post", id]) … }`
+            // beside `{ (id: String) in … }`).
+            (Ty::Var(_), Ty::Foreign(text)) if matches!(&**text, "unknown" | "any") => true,
             (Ty::Var(_), _) | (_, Ty::Var(_)) => self.unify(&a, &e),
             (_, Ty::Foreign(_)) => true,
             // A value of `T: ProfileGridEntry` is a `ProfileGridEntry` (and fits what one fits).
@@ -9144,7 +9159,17 @@ impl<'o> Checker<'o> {
                     }
                     _ => hint,
                 };
-                self.expr(rhs, Some(&hint));
+                // A name not yet typed (a closure's parameter, `p.id == id`) is what it is compared
+                // with, not its optional: the hint would fix it as `String?`.
+                let untyped =
+                    !matches!(self.resolve(&left), Ty::Option(_) | Ty::Unknown | Ty::Var(_) | Ty::Never)
+                        && self.untyped_name(rhs);
+                if untyped {
+                    let right = self.expr(rhs, None);
+                    let _ = self.unify(&right, &left);
+                } else {
+                    self.expr(rhs, Some(&hint));
+                }
                 // The right side's own type (`expr` gives back the expected one).
                 let right = self.out.types.get(&rhs.id).cloned().unwrap_or(Ty::Unknown);
                 let optional =
@@ -11895,6 +11920,24 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
 /// Bloom's icon set fills.
 pub(crate) fn is_glyph_type(text: &str) -> bool {
     text.ends_with("IconComponent")
+}
+
+/// The member a value is called by (Swift's): `f(x)` of a value `f` whose type declares it.
+pub(crate) const CALL_AS_FUNCTION: &str = "callAsFunction";
+
+/// The id of `callable_call`'s callee: a call already written as its `callAsFunction`'s.
+pub(crate) const CALLABLE_CALLEE: ExprId = ExprId(u32::MAX - 3);
+
+/// `f(a, b)` of a value whose type has a `callAsFunction`, as the call of that member it is
+/// (`T$callAsFunction(f, a, b)`): the same arguments and trailing closure.
+pub(crate) fn callable_call(call: &Call) -> Call {
+    let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
+    let callee = Expr {
+        id: CALLABLE_CALLEE,
+        kind: ExprKind::Field(call.callee.clone(), member),
+        span: call.callee.span,
+    };
+    Call { callee: Box::new(callee), ..call.clone() }
 }
 
 /// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are

@@ -1288,6 +1288,99 @@ impl<'s, 'i> Parser<'s, 'i> {
         ))
     }
 
+    /// A keyed query's hook call (`stdlib/Bloom/Data.bloom`): `@Query(key: k, …) var x: T = fetch`
+    /// is `useKeyedQuery(fetch, key: k, …)` (`useSelectedQuery` with `select:`), `@Query var x: T =
+    /// spec` is `useQuerySpec(spec)`, and `@PagedQuery(…) var x: T = fetch` is `usePagedQuery(fetch,
+    /// …)`. A fetch closure that leaves out its trailing parameters (the cancellation signal, a
+    /// page's) takes them unnamed, as `{ _ in … }` would.
+    fn keyed_query(&mut self, attr: &Attr, prop: &Ident, value: Option<Expr>, paged: bool) -> Option<Expr> {
+        let wrapper = if paged { "PagedQuery" } else { "Query" };
+        let Some(mut value) = value else {
+            self.error(
+                Diagnostic::error(
+                    "B0101",
+                    prop.span,
+                    format!("`@{wrapper} var {}` needs its fetch", prop.name),
+                )
+                .label("expected `= { signal in … }`")
+                .help(format!(
+                    "write `@{wrapper}(key: [\"{}\"]) private var {}: T = {{ signal in try await … }}`",
+                    prop.name, prop.name
+                ))
+                .spec("12-standard-library-surface-draft"),
+            );
+            return None;
+        };
+        let keyed = attr.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "key"));
+        if !keyed && (paged || !attr.args.is_empty()) {
+            self.error(
+                Diagnostic::error(
+                    "B0101",
+                    attr.span,
+                    format!("`@{wrapper}(…)` with a fetch names its `key:`"),
+                )
+                .label("expected `key: […]`")
+                .help(format!(
+                    "write `@{wrapper}(key: [\"{}\"], …)`, or `@Query var x: T = spec` for a `QuerySpec`",
+                    prop.name
+                ))
+                .spec("12-standard-library-surface-draft"),
+            );
+            return None;
+        }
+        let span = attr.span;
+        let (callee, args) = if !keyed {
+            ("useQuerySpec", vec![Arg { label: None, spread: false, span: value.span, value }])
+        } else {
+            // The fetch's parameters past those it names: `{ signal in … }` of a page's fetch is
+            // `{ page, signal in … }` only when it names both.
+            let wanted = if paged { 2 } else { 1 };
+            if let ExprKind::Closure(closure) = &mut value.kind
+                && closure.params.len() < wanted
+                && !closure.tuple
+            {
+                while closure.params.len() < wanted {
+                    let name = Ident { name: "_".into(), span: closure.span };
+                    closure.params.push(ClosureParam { name, ty: None });
+                }
+            }
+            let selected = attr.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "select"));
+            let callee = match (paged, selected) {
+                (true, _) => "usePagedQuery",
+                (false, true) => "useSelectedQuery",
+                (false, false) => "useKeyedQuery",
+            };
+            // A closure is the call's trailing closure (the last function parameter, `_ fetch`),
+            // checked after the options, so `initialPage: none` and the declared type give its
+            // parameters theirs; another value is the first argument.
+            if let ExprKind::Closure(closure) = value.kind {
+                let callee = self.expr_node(ExprKind::Name(callee.into()), attr.name.span);
+                let call = Call {
+                    callee: Box::new(callee),
+                    args: attr.args.clone(),
+                    parens: true,
+                    trailing: Some(Box::new(closure)),
+                    optional: false,
+                };
+                return Some(self.expr_node(ExprKind::Call(call), span));
+            }
+            let mut args = vec![Arg { label: None, spread: false, span: value.span, value }];
+            args.extend(attr.args.iter().cloned());
+            (callee, args)
+        };
+        let callee = self.expr_node(ExprKind::Name(callee.into()), attr.name.span);
+        Some(self.expr_node(
+            ExprKind::Call(Call {
+                callee: Box::new(callee),
+                args,
+                parens: true,
+                trailing: None,
+                optional: false,
+            }),
+            span,
+        ))
+    }
+
     /// `struct X: View { … }` as the view it compiles to: stored `let`s (and `var`s with a
     /// default) are props, `@State` states, `@Environment(\.k)` environment reads, `@Binding`
     /// a prop holding a `Binding<T>`, `func`s members, `static func ==` the memo comparator,
@@ -1392,6 +1485,41 @@ impl<'s, 'i> Parser<'s, 'i> {
                             span: member.span,
                         });
                     }
+                    // `@Query(key: …) var x: T = { signal in … }`, `@Query var x: T = spec` and
+                    // `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }`:
+                    // keyed queries, a hook call in the view.
+                    (Some(name @ ("Query" | "PagedQuery")), value)
+                        if name == "PagedQuery"
+                            || value.is_some()
+                            || attr.is_some_and(|a| {
+                                a.args.iter().any(|x| x.label.as_ref().is_some_and(|l| l.name == "key"))
+                            }) =>
+                    {
+                        let attr = attr.expect("an attribute").clone();
+                        let paged = name == "PagedQuery";
+                        let Some(value) = self.keyed_query(&attr, prop, value.clone(), paged) else {
+                            continue;
+                        };
+                        let ty = ty.clone().map(|inner| {
+                            let span = inner.span;
+                            let state = if paged { "PagedQueryState" } else { "QueryState" };
+                            TypeExpr {
+                                kind: TypeKind::Named {
+                                    name: Ident { name: state.into(), span },
+                                    args: vec![inner],
+                                    split: Vec::new(),
+                                },
+                                span,
+                            }
+                        });
+                        members.push(Member::Let(LetStmt {
+                            pattern: Pattern { kind: PatternKind::Bind(prop.clone()), span: prop.span },
+                            ty,
+                            value,
+                            span: member.span,
+                            is_async: false,
+                        }));
+                    }
                     (Some("Query"), None) => {
                         let attr = attr.expect("an attribute").clone();
                         let Some(value) = self.query(&attr, prop) else { continue };
@@ -1414,7 +1542,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                                 format!("`@{other}` wraps no view's property yet"),
                             )
                             .label(
-                                "a view's properties take `@State`, `@Binding`, `@Environment` or `@Query`",
+                                "a view's properties take `@State`, `@Binding`, `@Environment`, `@Query` or `@PagedQuery`",
                             )
                             .help("keep the value in a `@State var`, or in a model the view reads")
                             .spec("73-reactivity-compile-time"),

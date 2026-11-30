@@ -106,6 +106,17 @@ pub fn derive(item: &Item, names: &mut BTreeSet<String>, diagnostics: &mut Vec<D
     }]
 }
 
+/// The hooks `@Query` and `@PagedQuery` members lower onto (`parser::query`, `keyed_query`).
+const QUERY_HOOKS: &[&str] = &[
+    "useQuery",
+    "useRecordQuery",
+    "useSource",
+    "useKeyedQuery",
+    "useSelectedQuery",
+    "useQuerySpec",
+    "usePagedQuery",
+];
+
 /// What `@Query` members lowered onto (in the parser), to import as written names are:
 /// the source never spells them.
 pub fn query_names(file: &File) -> BTreeSet<String> {
@@ -116,9 +127,15 @@ pub fn query_names(file: &File) -> BTreeSet<String> {
             if let Member::Let(l) = member
                 && let ExprKind::Call(call) = &l.value.kind
                 && let ExprKind::Name(name) = &call.callee.kind
-                && matches!(name.as_str(), "useQuery" | "useRecordQuery" | "useSource")
+                && QUERY_HOOKS.contains(&name.as_str())
             {
                 names.insert(name.clone());
+                // A keyed query's declared type, wrapped (`QueryState<Feed>`).
+                if let Some(TypeExpr { kind: TypeKind::Named { name: ty, .. }, .. }) = &l.ty
+                    && matches!(ty.name.as_str(), "QueryState" | "PagedQueryState")
+                {
+                    names.insert(ty.name.clone());
+                }
             }
         }
     }

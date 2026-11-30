@@ -5,7 +5,8 @@
 use std::rc::Rc;
 
 use super::{
-    AssignRes, CallRes, Checker, ClosureInfo, FieldRes, LocalId, LocalKind, NameRes, Recv, TypeName,
+    AssignRes, CALL_AS_FUNCTION, CallRes, Checker, ClosureInfo, FieldRes, LocalId, LocalKind, NameRes, Recv,
+    TypeName, callable_call,
 };
 use crate::ast::*;
 use crate::diagnostic::{Diagnostic, closest};
@@ -464,8 +465,16 @@ impl Checker<'_> {
                             name,
                             call.args.iter().map(|a| Some(a.label.as_ref().map_or("_", |l| l.name.as_str()))),
                         );
+                        // An extension's `init` a call fits with its defaults left out or a
+                        // trailing closure (`QuerySpec(key: k) { signal in … }`): the memberwise
+                        // one takes neither a positional argument nor a trailing closure.
+                        let fitting = || {
+                            let positional =
+                                call.trailing.is_some() || call.args.iter().any(|a| a.label.is_none());
+                            positional.then(|| self.fitting_init(name, call)).flatten()
+                        };
                         if !call.args.iter().any(|a| a.spread)
-                            && let Some(local) = self.lookup(&init)
+                            && let Some(local) = self.lookup(&init).or_else(fitting)
                         {
                             self.out.names.insert(call.callee.id, NameRes::Local(local));
                             let ty = self.out.locals[local].ty.clone();
@@ -1431,6 +1440,17 @@ impl Checker<'_> {
             Ty::Fn(f) => {
                 self.throwing_call(expr.span, &f);
                 self.witnesses_of(expr, call.callee.span, &f);
+                // A generic result met with what is expected first (`Mutation<String, String>`
+                // for `Mutation(…) { name in … }`), so the closures are checked in that context,
+                // as Swift checks them, and a later coercion (`String` to `String?`) does not fix
+                // a type argument.
+                if let Some(expected) = self.call_expected.remove(&expr.id)
+                    && contains_var(&self.zonk(&f.ret))
+                    && matches!(self.resolve(&expected), Ty::Adt(..))
+                    && matches!(self.resolve(&f.ret), Ty::Adt(..))
+                {
+                    let _ = self.unify(&f.ret, &expected);
+                }
                 let (order, rest) = self.bloom_args(call, &f, false);
                 self.task_signal(expr, &f.params, &order);
                 self.out.calls.insert(expr.id, CallRes::Bloom { order, rest });
@@ -1503,6 +1523,18 @@ impl Checker<'_> {
                 self.args_unchecked(call);
                 Ty::Unknown
             }
+            // `like(id)` of a value whose type has a `callAsFunction` (Swift's): that member,
+            // `Mutation$callAsFunction(like, id)`, an overload by the call's labels included.
+            other @ Ty::Adt(..) if self.callable_as_function(&other) => {
+                let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
+                let as_member = callable_call(call);
+                self.out.callable_calls.insert(expr.id);
+                let ret = self.extension_call(expr, &as_member, &other, &member).unwrap_or(Ty::Unknown);
+                if let Some(CallRes::Extension { func, .. }) = self.out.calls.get(&expr.id).cloned() {
+                    self.observe(&call.callee, super::Read::Member(func.to_string()));
+                }
+                ret
+            }
             other => {
                 self.report(
                     Diagnostic::error(
@@ -1552,6 +1584,35 @@ impl Checker<'_> {
         shown
     }
 
+    /// The extension `init` of the struct `name` whose labels `call` fits (its defaults left out,
+    /// a trailing closure taking its last function parameter), the one leaving out fewest.
+    fn fitting_init(&self, name: &str, call: &Call) -> Option<LocalId> {
+        let base = crate::extensions::mangle(name, "init", true);
+        let prefix = format!("{base}$");
+        let mut names: Vec<&String> = self
+            .scopes
+            .iter()
+            .flat_map(|s| s.keys())
+            .filter(|k| **k == base || k.starts_with(&prefix))
+            .collect();
+        names.sort();
+        names.dedup();
+        let mut fitting: Vec<(usize, LocalId)> = names
+            .into_iter()
+            .filter_map(|n| self.lookup(n))
+            .filter_map(|local| {
+                let Ty::Fn(f) = self.resolve(&self.out.locals[local].ty) else { return None };
+                self.fits_labels(call, &f.params).map(|defaulted| (defaulted, local))
+            })
+            .collect();
+        fitting.sort_by_key(|(defaulted, _)| *defaulted);
+        match fitting.as_slice() {
+            [(_, local)] => Some(*local),
+            [(a, local), (b, _), ..] if a < b => Some(*local),
+            _ => None,
+        }
+    }
+
     pub(super) fn overload_locals(&self, base: &str) -> Vec<LocalId> {
         let mut names: Vec<&String> = self
             .scopes
@@ -1567,6 +1628,17 @@ impl Checker<'_> {
     /// Swift's overloading by labels: the overload of `base` a call's labels name (`skip_self`:
     /// a member's, whose first parameter is its receiver). `None` when `base` is not
     /// overloaded; `Some(None)` when no overload, or more than one, fits (reported).
+    /// Whether values of `ty` are called as functions: its type has a `callAsFunction` member
+    /// (or overloads of one).
+    fn callable_as_function(&self, ty: &Ty) -> bool {
+        if self.extension_fn(ty, CALL_AS_FUNCTION, false).is_some() {
+            return true;
+        }
+        self.extension_owner(ty).is_some_and(|owner| {
+            self.overloaded.contains(&crate::extensions::mangle(&owner, CALL_AS_FUNCTION, false))
+        })
+    }
+
     pub(super) fn overload(&mut self, base: &str, call: &Call, skip_self: bool) -> Option<Option<LocalId>> {
         if !self.overloaded.contains(base) {
             return None;
