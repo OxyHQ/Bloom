@@ -96,7 +96,7 @@ export function useKeyedQuery<R, T = R>(options: KeyedQueryOptions<R, T>): Keyed
     const entry = cache.state(key);
     if (!entry.fetching && cache.isStale(key, staleTime)) void run(false).catch(() => {});
     else cache.entry(key).fetch = fetch as QueryFetch<unknown>;
-  }, [cache, hash, enabled, staleTime, state.invalidated]);
+  }, [cache, hash, enabled, staleTime]);
 
   const interval = options.refetchInterval ?? 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: the key's hash is its identity, and the options are read through `latest`
