@@ -2168,6 +2168,14 @@ impl<'o> Checker<'o> {
                     let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
                     substitute(&ty, &args)
                 }
+                // A generic TS type given its arguments (`Ref<MentionTextInputHandle>`, React's
+                // `Ref<T>`): TS's type with them, where it was the bare name (`Ref`), which a
+                // view's declarations then gave its callers (lang-mention-31).
+                TypeName::Ty(Ty::Foreign(text)) if !args.is_empty() && !text.is_empty() => {
+                    let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    Ty::Foreign(format!("{text}<{}>", args.join(", ")).into())
+                }
                 TypeName::Ty(ty) => ty,
             };
         }
@@ -2206,6 +2214,47 @@ impl<'o> Checker<'o> {
         }
         self.report(diagnostic);
         Ty::Unknown
+    }
+
+    /// A type argument of a TS type (`Ref<T>`'s `T`), as TS writes it: the declarations import
+    /// what it names (a TS or Bloom type imported by name). A type TS has no name for here is
+    /// `unknown`.
+    fn foreign_argument(&self, ty: &Ty) -> String {
+        match self.resolve(ty) {
+            Ty::Int | Ty::Float => "number".into(),
+            Ty::Bool => "boolean".into(),
+            Ty::Str => "string".into(),
+            Ty::Unit => "undefined".into(),
+            Ty::Never => "never".into(),
+            Ty::Date => "Date".into(),
+            Ty::JsError => "Error".into(),
+            Ty::Foreign(text) if !text.is_empty() => text.to_string(),
+            Ty::Strings(set) => {
+                set.values.iter().map(|v| crate::emit::string_literal(v)).collect::<Vec<_>>().join(" | ")
+            }
+            Ty::Option(inner) => format!("{} | undefined", self.foreign_argument(&inner)),
+            Ty::List(inner) => {
+                let item = self.foreign_argument(&inner);
+                if item.contains(' ') { format!("readonly ({item})[]") } else { format!("readonly {item}[]") }
+            }
+            Ty::Any(def) => crate::emit::js_name(&self.out.defs[def].name),
+            Ty::Adt(def, args) => {
+                let d = &self.out.defs[def];
+                let name = match &d.origin {
+                    Origin::Record => return "unknown".into(),
+                    Origin::Ts { path } if !self.out.type_imports.contains(&d.name) => return path.clone(),
+                    Origin::Ts { .. } => return d.name.clone(),
+                    Origin::Local | Origin::Bloom { .. } => crate::emit::js_name(&d.name),
+                };
+                if args.is_empty() {
+                    name
+                } else {
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    format!("{name}<{}>", args.join(", "))
+                }
+            }
+            _ => "unknown".into(),
+        }
     }
 
     /// Whether a value of `ty` is a dictionary's key or a set's element (Swift's `Hashable`):
