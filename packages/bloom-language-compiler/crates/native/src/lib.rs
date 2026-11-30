@@ -24,6 +24,7 @@ use bloom_lang::ast::*;
 
 pub mod android;
 pub mod dom;
+pub mod ir;
 pub mod kotlin;
 pub mod swift;
 
@@ -34,6 +35,8 @@ pub enum Target {
     SwiftUI,
     /// The web without React (ADR 0004, prototype): direct DOM, signals, Bloom's CSS.
     Dom,
+    /// Bloom IR for the Bloom VM (ADR 0004, Bloom Updates, prototype): bytes, see [`ir::compile`].
+    Ir,
 }
 
 impl Target {
@@ -42,6 +45,7 @@ impl Target {
             "kotlin-compose" | "kotlin" | "compose" => Some(Target::KotlinCompose),
             "swiftui" | "swift" => Some(Target::SwiftUI),
             "dom" | "web-dom" => Some(Target::Dom),
+            "ir" | "bloom-ir" => Some(Target::Ir),
             _ => None,
         }
     }
@@ -690,6 +694,8 @@ pub fn emit(program: &Program, target: Target) -> Result<Vec<Emitted>, Vec<Probl
         Target::KotlinCompose => kotlin::emit(program),
         Target::SwiftUI => swift::emit(program),
         Target::Dom => dom::emit(program),
+        // Bytes, not text: `ir::compile`.
+        Target::Ir => Ok(Vec::new()),
     }
 }
 
