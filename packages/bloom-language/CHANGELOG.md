@@ -1,5 +1,74 @@
 # Changelog
 
+## 2.7.0
+
+### Added
+
+- What plays and what a view presents are feature families, drawn only once loaded:
+  - `@oxy.so/bloom-language/motion` (new) holds the motion values, transitions, keyframes and
+    namespaces, and the motion layer the renderer draws a moving node and a text's roll with.
+  - `/overlays` and `/confirmation-dialog` (existing) register what `.alert()`, `.dialog()`,
+    `.popover()`, `.fullScreenCover()` and `.confirmationDialog()` draw.
+  - `spec/language.json`'s `modifierFamilies` names each family's modifiers. bloomc imports the
+    family into every module that chains one (`MODIFIER_FAMILIES`), and the root loads every
+    family, so hand-written imports from the root draw what they always drew.
+  - A view drawn without its family throws in every environment, production included, naming
+    the import. A production build never drops an animation or a presentation in silence:
+    `package.json#sideEffects` declares the registering modules, and `verify-bundle.mjs` fails
+    when a tree-shaken bundle of a family's bare import loses its registration. Its negative
+    control, `sideEffects: false`, fails it.
+  - `/core` no longer carries any of them: unshaken, 1381 → 1240 KiB (467 → 416 KiB gzip).
+- New entries, which slice the root without changing it:
+  - `@oxy.so/bloom-language/core`: the language without its chrome (views, modifiers, values and
+    renderer).
+  - One entry per chrome family: `/command`, `/settings-modal`, `/sidebar`, `/rail`,
+    `/page-footer` and `/layout` (`Toolbar`, `AutoHideBar`, `ResizeHandle`, `StickySection`).
+  - `/text`: Bloom's strings, counted in characters, and the keys of its hashable collections.
+    It loads no UI, and the standard library's string helpers become this entry, so an app
+    carries one graphemes table.
+  - The root re-exports every one of them (`export *`), so it names exactly what it did, and
+    hand-written imports, the codemod and the reference keep importing from it. The compiler
+    imports each name from its own entry (`module_of`). A compiled view therefore carries only
+    the chrome it draws, on native too, where nothing is tree-shaken. Without tree shaking, the
+    core is 1381 KiB against the root's 2090; the settings and the sidebar alone cost 663 and
+    263 KiB.
+  - `verify-bundle.mjs` fails in four cases: the core reaches a chrome module, a Bloom family
+    only the chrome draws, or the strings; it exceeds its budget; or `/text` reaches anything but
+    the strings.
+
+### Changed
+
+- On the web an icon's fill from a colour role is the role's CSS variable (`var(--primary)`), as a Bloom glyph paints its default, so `Icon(X).foreground('primary')` draws what a bare `<X />` draws; natively it is the theme's colour, as before.
+- The className table maps NativeWind's safe-area classes (`pt-safe`, `pt-safe-offset-6`) to `.safeAreaPadding()`.
+- The web parity harness compares an SVG paint attribute (`fill`, `stroke`) as the colour it draws, its variable resolved.
+
+### Performance
+
+- The chrome is no longer part of the core renderer. This covers the command palette, the
+  settings, the sidebar, the rail, the page footer, and the layout family's toolbar, auto-hide
+  bar, resize handle and sticky section. Each family's module (`chrome/<family>.ts`) makes its
+  nodes and registers its host as a control, beside its constructors. A view that makes no
+  chrome node loads neither these hosts nor the Bloom components they draw (`settings-modal`,
+  `command`, `sidebar`, `rail`, `page-footer`) once the web build tree-shakes. The root exports
+  the same names, and every node draws as before. A test walks the core renderer's imports on
+  every platform and fails if one of these hosts or families is reachable from it.
+- `spec.generated.ts` no longer writes `MODIFIERS` (each modifier's parameter types) or
+  `CONSTRUCTORS` (each constructor's node kind). Nothing in the runtime, its tests or the tools
+  read them. A web build dropped them already, but Android and iOS, which do not tree-shake,
+  bundled their 37 KB with every `.bloom` view. The compiler keeps its own tables
+  (`spec.generated.rs`).
+- `ENUMS`, the table of every enum's values, is no longer a runtime value of `spec.generated.ts`.
+  The runtime reads four of its 244 enums as values, and those are `RUNTIME_ENUMS`. The whole
+  table moves to `spec-enums.generated.ts`, which the runtime imports only as a type
+  (`import type { ENUMS }`, so a value read is a type error) and the tests and parity cases read
+  whole. It was one object, which no bundler can prune: about 21 KB on native, 15 KB on web.
+- The web stylesheet is generated compactly, as one template per property plus the values that
+  fill it. `web-classes.ts` expands it once, on the first view styled on the web, into the same
+  sheet and class table as before, character for character (`generate.mjs` checks this, and so
+  does a digest test). The table drops from 274 KB to 31 KB (67 KB to 5 KB gzip).
+- Android and iOS no longer bundle the web stylesheet at all (`web-classes.native.ts`): every
+  reader of it is web-only.
+
 ## 2.6.0
 
 ### Added

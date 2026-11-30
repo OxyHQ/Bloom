@@ -1,5 +1,209 @@
 # Changelog
 
+## 1.14.0
+
+### Added
+
+- Keyed islands, fed off React's commit (ADR 0003, M1): a `BloomIsland` with an `islandKey`
+  draws that key's one shared composition, and the `BloomIslands` TurboModule sets its data
+  (`setProps(key, json)`) and theme (`setTheme(key, preset, scheme, colors)`) directly, whether
+  or not a host is mounted yet. `colors` is the host's resolved theme as JSON (`useColorTokens()`,
+  with the avatar tints and `backing`, the surface the island sits on), drawn over the preset's
+  own colours; an unkeyed host takes it as `themeColors`. The composition lives in the host
+  attached last and goes back to the one before when it leaves, so an island mounted early out
+  of sight (at the root, before the data) is drawn at once by the screen that shows it, with its
+  rows and scroll position kept. A keyed island's intents are the device event
+  `BloomIslandEvent` (`{ key, name, payload }`). An island without a key is unchanged.
+- The islands' material draws through bloom-lens's lens engine. When the app links
+  `@oxy.so/bloom-lens`, `:bloom-islands` depends on its engine project
+  (`:oxy.so-bloom-lens-engine`) instead of the engine's sources the native backend writes, so the
+  engine is in the app once. A bloom-lens older than its engine project is an error that says to
+  update it.
+- A keyed island no host shows (its screen popped, or under the one pushed over it) is parked;
+  past four parked, the longest parked gives up its composition and keeps its props, so a host
+  attached later composes it again. A screen's island per key (`post:<id>`) no longer keeps every
+  composition it drew.
+- `BloomIslands.prepare(key, island)` composes a keyed island ahead of its host (a screen about
+  to be pushed), in an invisible layer of the activity's window, so the host that attaches next
+  draws it at once, laid out. At most two are prepared (the oldest is released), and one no host
+  adopts within five seconds is released; its props stay. iOS has it as a no-op for now.
+- A keyed island whose last host React Native destroys (its screen popped) releases its
+  composition at once and keeps its props, as React Native frees a popped screen's views; a host
+  only hidden (a screen under the one pushed over it) parks it as before.
+- The Kotlin backend covers the language's last four constructs, as Swift runs them:
+  - a struct's `mutating func`, computed `set` and observed `var` (`willSet`/`didSet`) run as the checker's lowered functions (`Counter$bump(inout self, …)`, `Gauge$set$level`), the receiver's copy written back to its place; a class's observed field has a store of its own, so its `init` and its observers' own writes bypass the observers;
+  - subscripts (`grid[r, c]`, `+=` through one, several told apart by their labels): a struct's on a copy written back, a class's in place;
+  - `fallthrough`: the next arm's body runs after the arm's, its pattern untested;
+  - associated types: `associatedtype Item` is the interface's type parameter, a conformer gives it (`Container<Long>`), and `C.Item` of a `C: Container` is the function's own type parameter.
+- Property wrappers on Kotlin: the parser's tree is lowered as the checker lowers it (`backend::lower_wrappers`), so `_level` and the computed `level` are emitted.
+- Kotlin collections: `[Int]()`/`Set<T>()`, a list literal where a `Set` goes, `Set`'s mutating members in place (`MutableSet`), a dictionary's and a set's sequence methods (`d.filter { $0.value > 1 }` gives a dictionary back), `{ k, v in }` over a dictionary's elements, `reduce(into:)`, `contains(where:)`/`allSatisfy`, and a `[K: V]` element write.
+- `crates/native/scripts/jvm-programs.sh` runs the TypeScript tests' own programs (`test/packages/format-app/Sources/App/{Observers,PropertyWrappers,Mutating,Setters,Subscripts,AssociatedTypes,Collections,Dictionaries}.bloom`) on the JVM against those tests' values, plus a `fallthrough` program.
+- The Kotlin backend leaves no golden with a kotlinc error (139 goldens, `compile-goldens.sh`) and reports no construct uncovered in them but the screen's chrome off the island target. On the island target the screen's chrome (`.title`, `.header`, `.toolbar`) is the host's, so it is ignored; elsewhere it is reported until the fully native host (ADR 0004). `ErrorBoundary` draws its content but cannot catch (Compose has none); docs/native-runtime-api.mdx has both.
+- Kotlin keys a `[Double: V]` as Swift's `Double` does (`-0.0` is `0.0`, each `NaN` its own key), the runtime's `DoubleKeyMap`, as the TypeScript backend's `KeyedMap`; a `Double` in a string reads as the TypeScript backend writes it (`20`, not `20.0`).
+- CI compiles every Kotlin golden with kotlinc and runs the JVM programs on the `android` job's default variant, with its Gradle, SDK and dependency cache (`.github/actions/android-native-check`); any kotlinc error fails it.
+- Kotlin's `async let` is concurrent and structured: the rest of the block runs in a `coroutineScope`, each `async let` a child started at once and awaited where it is read; `await (a, b)` awaits them together.
+- The standard library's Concurrency and HTTP on Kotlin: `ConcurrencyExterns.kt` (`TaskSignal`, `TaskHandle<T>`, `Pending<T>`, `Channel<T>`, `spawn`, `awaitAll`, an actor's serial dispatcher, reentrant at a suspension as Swift's) and `HttpExterns.kt` (over `HttpURLConnection`, from #1153), written into a project that compiles HTTP. `catch let e as HTTPError` tests the error with the type's `cast`.
+- The Kotlin backend follows the compiler's latest language:
+  - `#if os(…)` and `#if DEBUG` are read for Android (the build's `Options.platform`), the parser's tree the backend emits included, so `#if os(Android)` keeps its branch;
+  - Swift's spellings of the built-ins (`components(separatedBy:)`, `replacingOccurrences(of:with:)`, `hasPrefix`, `first(where:)`, `firstIndex(of:)`, `element(at:)`) are the runtime's members;
+  - `Double.nan`, `Double.infinity`, `isNaN`, `isFinite`, `isInfinite`, `Int(exactly:)` and `await Task.yield()`;
+  - `rounded()`, `floor()`, `ceil()` and `truncated()` give a `Double`, and a string's slices (`s[a..<b]`, `s[a...]`, `s[..<b]`) are in characters, as on TypeScript;
+  - `@Environment(\.locale)`, the app's preferred locale as the standard library's `Locale`;
+  - generic views (`struct TitledList<T: Titled>: View`), a view's own view function drawn with a modifier, `VirtualList(people, renderRow)`, and `extension ClosedRange`/`extension Range`.
+- The JVM programs run core19's `ActorReentrancy.bloom` with the standard library's Concurrency: actors are serialised and re-entrant at `await` on Kotlin, with the TypeScript test's traces.
+- The Kotlin backend, `bloom-native emit --target kotlin-compose` (crate `crates/native`, not in
+  the npm package; ADR 0003): a checked `.bloom` package as Kotlin and Jetpack Compose, with no
+  JavaScript, and the Gradle project around it. It reads the same checked program the
+  TypeScript emitter does (`bloom_lang::backend`: the tree and the checker's tables by
+  expression id). Structs are data classes with value-semantic writes
+  (`posts[i].likes += 1` rebuilds the list), enums are enum classes or sealed interfaces,
+  protocols are interfaces with their implementations as `override` members, extensions'
+  members live in their type's class, generic functions keep their bounds, `@Observable`
+  classes hold snapshot state per field, and actors run on a serial dispatcher. Golden tests per
+  construct, over the TypeScript emitter's own 2.0 fixtures, record what is not covered yet;
+  `crates/native/scripts/compile-goldens.sh` compiles every golden with kotlinc.
+- `VirtualList`'s slots on Kotlin: `.headerContent(v)` and `.footerContent(v)` are the lazy
+  list's first and last items, `.emptyState(v)` stands in for no rows, and
+  `.onEndReached(action, threshold)` runs within `threshold` viewports of the end, once per
+  length of the list (FlashList's `ListHeaderComponent`, `ListFooterComponent`,
+  `ListEmptyComponent` and `onEndReached`). An island's screen header (a post, a profile) is the
+  list's header slot.
+- `.alignSelf(…)` on Kotlin: a child's own cross alignment in its stack; in a row `.stretch` makes
+  it as tall as its siblings make the row (React Native's `alignSelf: 'stretch'`), so a thread's
+  line runs down the avatar's column to the row's bottom. The runtime has the thread glyphs
+  `cornerDownRight`, `global` and `lock`.
+- A view's call that skips a defaulted prop passes the props after it by name on Kotlin
+  (`FeedRow(post:, onIntent:)` past `thread`), where it passed them by position.
+- `VirtualList(people) { person in … }` and `VirtualList(people.enumerated()) { i, person in … }`
+  on Kotlin: Swift's trailing row is handed the runtime's row, its item (and index) bound to the
+  closure's names.
+- The Kotlin runtime's images decode to cover their view and no larger (`inSampleSize`, then the
+  decoder's own scaling), into a memory cache of at most 24 MB (it was up to 96 MB, beside React
+  Native's own caches) that gives way on `onTrimMemory`.
+- The Kotlin runtime's video buffers ten seconds ahead and plays from one, as an app's React
+  Native players are set to (Media3's default is fifty seconds, held in the Java heap).
+- Main's core17 to core18e on Kotlin: Swift's condition lists and `if case`/`guard case`/`while
+  case` (one nested `if` per clause, each clause's bindings in scope for the next), `repeat …
+  while`, `for case let` and `for … where`, nested functions, a class's `willSet`/`didSet` and
+  computed `set`, operator functions (`T__add`, `T__neg`, `+=` through an `inout`), `Comparable`
+  (a type's `<`, a tuple's lexicographic order, `sorted()`/`min()`/`max()` through it), free
+  functions overloaded by their labels, statics read and written from a static member and
+  through `Self`, `case let k where …`, range patterns, and a guarded catch-all. A struct's
+  observers and computed `set`, subscripts, `fallthrough` and `associatedtype` are reported as
+  uncovered.
+- The standard library on Kotlin: `Character`'s properties (`isOne`) and `localize`'s
+  `defaultValue`.
+- The Kotlin runtime's images are cut at their box: a `cover` image drew past it (a Profile
+  banner over the summary under it).
+- `.surfaceFill` on Kotlin: the fill of the surface a view sits on, which an island's host hands
+  it, else the page's background (generated with the theme).
+- The native runtime's material draws real glass (ADR 0003, M3b-2). `.glass()` is bloom-lens's
+  lens where the device has the engine (Android 13+): in the page it is drawn in its place against
+  the surface it sits on, one shared still per look at rest and the live lens under the jelly
+  while pressed, exactly as Bloom's React Native lens base draws a control in a scroll; in a
+  `FloatingRegion`, and for `.blur()`, the window draws it over its backdrop (`GlassBackdrop`)
+  with the view's content drawn after it, so the page it samples never holds the glass. Below
+  Android 13, and dimmed, it stays the tint rendition.
+- An island draws in its host's resolved theme: the generated `BloomPalette.with(colors)` and
+  `BloomThemeProvider(colors:)` take React Native's `useColorTokens()` over the preset's colours,
+  with the avatar tints and `backing` (the surface the island sits on) beside them.
+- `Avatar(url, { name:, initials: })` draws Bloom's initials disc when there is no picture
+  (`getInitial`, `avatarTintForName`, `avatarInitialsType`).
+- A `VStack` in an `HStack` with a full-width child is as wide as its content (React Native's
+  column in a row), and `dict[key] = value` on a local dictionary writes a map, not a list.
+- The native runtime lays out on React Native's pixel grid: each Bloom stack, padding and frame
+  carries what Yoga keeps unrounded and rounds every edge where Yoga rounds it (half up, from the
+  unrounded absolute position), so a view lands on the same pixels as on React Native (Mention's
+  composer capsule: 32..1048 × 341..487 on both). `VStack` is its own flex column for it.
+- Bloom's `Tabs` and `TabItem` (the underline style: the 1 dp baseline in the hairline of the
+  surface, the chosen tab's 2 dp underline sliding in 200 ms, the labels in `primary-text` and
+  the text colour).
+- `.onPress` records the pressed view's window bounds (`PressAnchor`), which an island hands its
+  host with the intent.
+- `Video` on media3 (the version expo-video ships, with HLS): `VideoPlayer(url:)` (`isMuted`,
+  `loops`, `play()`/`pause()`), `Video(player:)` with its poster until the first frame, and
+  `Video(url:, poster:)` with `.muted()`, `.loops()` and `.autoplay()` (plays while half of it
+  is on screen). Decoders come from a pool of three, lent only while a view plays.
+- Swift's compile-time conditionals: `#if DEBUG`, `#if os(web)`, `#if os(iOS)`, `#if os(Android)`,
+  `#elseif`, `#else` and `#endif`, with `!`, `&&`, `||` and parentheses (spec section 2).
+  - They go around imports, items, members, statements, a builder's children and a chain's
+    modifiers.
+  - A build keeps the branch its conditions select. An import in a dropped branch is never
+    read, and a branch makes no scope.
+  - The platform is Metro's bundle platform, Jest's `haste.defaultPlatform` or
+    `bloomc build --platform`. `DEBUG` is Metro's `dev`, or true in a Jest run unless the
+    transformer says `debug: false`. Both are in each adapter's cache key.
+  - `bloom check` and the editor check a file once per platform it tests, and both ways for
+    `DEBUG`, reporting each finding once.
+  - B0111 reports a malformed conditional; `os(ios)` warns, with `os(iOS)` as the fix-it. B0112
+    reports an `os(…)` test in a compile that names no platform.
+  - The formatter keeps every branch, and imports inside a conditional keep their order.
+  - The TextMate, tree-sitter, highlight.js and Prism grammars highlight each directive.
+- The DOM renderer (ADR 0004, the web without React): `bloom build web --renderer dom [--view Module/View]`
+  and `Options.renderer` (`renderer: "dom"` in the addon's options). A view compiles to a function
+  called once over signals, its state reads bound where the body places them, `if`/`switch` as
+  keyed branches and `for` as a keyed list; everything else is the TypeScript backend's output. The
+  runtime (signals, branches, lists, the first BloomUI nodes and modifiers, the theme's stylesheet
+  and `BloomDomHost`, the React interop host) is the compiler's, written to `.bloom/dom/`. What it
+  does not draw yet is B0960; what needs React is B0961. On ADR 0004's bench screen (CPU ×4), the
+  page's JS is 10.9 KiB against the React path's 2,829 KiB, ready in 73 ms against 1,062, INP 32 ms
+  against 152.
+- A module that chains a feature family's modifier imports that family for its effect:
+  `.animation`, `.transition`, `.scale`, `.offset` and the other motion modifiers bring
+  `import "@oxy.so/bloom-language/motion";`, `.alert`, `.dialog`, `.popover` and
+  `.fullScreenCover` bring `/overlays`, and `.confirmationDialog` brings `/confirmation-dialog`
+  (`MODIFIER_FAMILIES`, from `spec/language.json`'s `modifierFamilies`). A module with none of
+  them imports none. A gate checks every emitted fixture: each table modifier it chains has its
+  family's import.
+- The motion values (`opacity`, `scale`, `move`, `animate`, `useMotionValue`, …) come from
+  `@oxy.so/bloom-language/motion`.
+- The Kotlin backend's runtime has the standard library's `Math` externs (`sqrt`, `pow`, `cbrt`,
+  `exp`, `log`, the trigonometry, `PI`, …) under their Bloom names, with `StrictMath` (fdlibm), so a
+  package importing `Bloom.Math` compiles through `--std Math` and computes JavaScript's doubles;
+  the number formatters go through ICU. `Map()` / `Map(entries)` and Swift's `ClosedRange`
+  `lowerBound` / `upperBound` are in the runtime, and `rounded()` is exact where `floor(x + 0.5)`
+  was not. Bloom's colour engine written in Bloom (`packages/bloom-theme-engine`, private) is
+  their first user: it compiles to TypeScript and to Kotlin and is held to the TypeScript engine's
+  goldens on both.
+- The native runtime ships the colour engine (its Kotlin as this backend emits it from
+  `packages/bloom-theme-engine`, with the standard library's `Math` and `Core` it calls;
+  `scripts/emit-runtime.sh` writes it, and `tests/theme_engine.rs` fails while it is stale):
+  `BloomThemeProvider(seed:, secondarySeed:, tertiarySeed:)` resolves a seed's palette on the
+  device with the code the TypeScript goldens hold (`seedPaletteColors`). The runtime's own
+  `replacing` and `sorted(by:)`, which collided with `Core`'s, are gone.
+
+### Changed
+
+- A `.bloom` module imports each language value from the entry that exports it (`toElement`,
+  `view`, `VStack` from `@oxy.so/bloom-language/core`, `Command` from `/command`), never the root,
+  which re-exports every family: on native, where nothing is tree-shaken, a view no longer
+  carries the chrome families it never draws. A written `import { … } from
+  "@oxy.so/bloom-language"` is emitted the same way; its types stay the root's (erased).
+- The TS reader resolves a package's `exports` subpath by its conditions in order, the first whose
+  file is there (a repository package's `types` may be unbuilt, its source is there).
+- The string helpers (`characterCount`, `KeyedMap`, …) come from `@oxy.so/bloom-language/text` in
+  every file, and the standard library's `text.ts` re-exports it: an app carries one copy of the
+  break table, where a package carried the standard library's beside the language's.
+
+### Fixed
+
+- An island (`BloomIsland`) composes once it is attached: Fabric may create and measure it
+  off-window (a screen mounted early), where Compose has no window recomposer and threw
+  `Cannot locate windowRecomposer` (found with Mention's feed island on the Pixel 8a).
+- An island draws in the app's theme: `themePreset` (an `AppColorName`) and `themeScheme`
+  (`light`, `dark`, or the system's), Bloom's default preset when none is given.
+- A value typed by a TS alias of a component type (`type NameComponent =
+  React.ComponentType<NameProps>`, a prop `let NameComponent: NameComponent`) is drawn where it is
+  called (`$jsx(NameComponent, …)`), as a value typed `ComponentType` itself is, where it was called
+  as a function: a `memo(…)` or `forwardRef(…)` component is not callable ("is not a function"), and
+  a function component's hooks ran in its caller.
+- A parenthesized view where TS takes an element (`control: (Text("…"))`, what `bloom migrate`
+  writes for TS's `control: (<Switch …/>)`) crosses as an element (`toElement`) as an unparenthesized
+  one does, where React got a raw node ("Objects are not valid as a React child"). (Its code already shipped in 1.13.0, whose notes left it out.)
+- An `@State` whose first value is a record literal (`@State private var draft = { title: "" }`)
+  emits its lazy initializer as `() => ({ … })`, where `() => { … }` was a block and the module did
+  not parse.
+
 ## 1.13.0
 
 ### Breaking
