@@ -286,6 +286,16 @@ fn a_struct_given_for_a_record_shape_is_made_into_the_record() {
 }
 
 #[test]
+fn a_generic_functions_natives_are_typed_at_its_calls() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let sorted: Vec<&str> = lowered.typed["std.Array.sorted()"].iter().map(String::as_str).collect();
+    // `greatest`'s `[T]` at its calls, `greatestOfBoth`'s `U` through it; no `[T]` left.
+    assert_eq!(sorted, ["([Int]) -> [Int]", "([String]) -> [String]"]);
+    let last: Vec<&str> = lowered.typed["std.Array.last"].iter().map(String::as_str).collect();
+    assert_eq!(last, ["([Int]) -> Int?", "([String]) -> String?"]);
+}
+
+#[test]
 fn a_writable_key_path_has_its_setter() {
     let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
     let m = lowered.unit("Shop.pricePath").unwrap().ir.as_ref().unwrap();

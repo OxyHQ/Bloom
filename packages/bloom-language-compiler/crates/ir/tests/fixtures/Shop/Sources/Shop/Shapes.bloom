@@ -1,5 +1,5 @@
-// A struct given for a record shape, and a writable key path: lowered as the AOT call site
-// converts and makes them (crates/ir/tests/ir.rs).
+// A struct given for a record shape, a writable key path, and a generic function's natives:
+// lowered as the AOT call site converts and makes them (crates/ir/tests/ir.rs).
 public struct Labelled {
   public let x: Int
   public let y: Int
@@ -16,4 +16,12 @@ public func uses() -> Int {
 
 public func pricePath() -> WritableKeyPath<Item, Int> {
   \.price
+}
+
+func greatest<T: Comparable>(_ xs: [T]) -> T? { xs.sorted().last }
+
+func greatestOfBoth<U: Comparable>(_ a: [U], _ b: [U]) -> U? { greatest(a + b) }
+
+public func tops() -> (Int?, String?, Int?) {
+  (greatest([3, 1, 2]), greatest(["b", "a"]), greatestOfBoth([1], [2]))
 }
