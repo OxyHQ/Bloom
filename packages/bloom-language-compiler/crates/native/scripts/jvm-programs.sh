@@ -37,7 +37,9 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
 # library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
 # serialised and re-entrant at `await`, as Swift's is.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance; do
+# main-actor: format-app's MainActorLane.bloom (copied in, so both backends run one source), with
+# Concurrency and the main actor's runtime (MainActor.kt); its harness is the main thread's dispatcher.
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -51,6 +53,11 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = logger ]; then
     rm -rf "$OUT/logger-pkg" && cp -r "$src" "$OUT/logger-pkg" && src="$OUT/logger-pkg"
     std=(--std Logger); extra=("$STD/LoggerExterns.kt")
+  fi
+  if [ "$dir" = main-actor ]; then
+    rm -rf "$OUT/main-actor-pkg" && cp -r "$src" "$OUT/main-actor-pkg" && src="$OUT/main-actor-pkg"
+    mkdir -p "$src/Sources/MainActor" && cp "$C/test/packages/format-app/Sources/App/MainActorLane.bloom" "$src/Sources/MainActor/"
+    std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt" "$STD/MainActor.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \

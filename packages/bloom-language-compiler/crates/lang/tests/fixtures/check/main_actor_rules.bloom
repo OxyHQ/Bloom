@@ -1,0 +1,64 @@
+// `@MainActor` isolates a class or a function to the main thread. Code isolated there calls its
+// members as they are; anywhere else they take `await`, and a synchronous function off the main
+// actor cannot reach them. A `let` never changes, so it is read anywhere.
+@MainActor
+public final class Lane {
+  public let name: String = "lane"
+  var token: String? = none
+
+  public init() {}
+
+  public func install(_ token: String) {
+    self.token = token
+  }
+
+  public func current() -> String? {
+    self.token
+  }
+}
+
+@MainActor
+func onMain(_ lane: Lane) -> String? {
+  lane.install("a")
+  return lane.current()
+}
+
+func awaited(_ lane: Lane) async -> String? {
+  await lane.install("b")
+  let name = lane.name
+  return await lane.current()
+}
+
+func unawaited(_ lane: Lane) async -> String? {
+  lane.current()
+}
+
+func synchronous(_ lane: Lane) -> String? {
+  lane.current()
+}
+
+func readsVar(_ lane: Lane) async -> String? {
+  lane.token
+}
+
+func callsMainFunction(_ lane: Lane) -> String? {
+  onMain(lane)
+}
+
+func awaitsMainFunction(_ lane: Lane) async -> String? {
+  await onMain(lane)
+}
+
+func inClosure(_ lane: Lane) -> () async -> String? {
+  { await lane.current() }
+}
+
+@MainActor
+actor Ledger {
+  var count: Int = 0
+}
+
+@MainActor
+struct Claims {
+  let subject: String
+}

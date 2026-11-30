@@ -165,6 +165,8 @@ struct Emitter<'a> {
     scopes: Vec<&'static str>,
     /// Emitting an actor's members: its methods run isolated.
     actor: bool,
+    /// Emitting a `@MainActor` class's members: its async methods run on the main actor.
+    main_actor: bool,
     /// Locals declared with no value (`let label: String`): their first write has no name entry in
     /// the checker's tables, and a top-level function of the same name must not take it.
     deferred: HashSet<String>,
@@ -450,6 +452,7 @@ impl<'a> Emitter<'a> {
             fresh: 0,
             scopes: Vec::new(),
             actor: false,
+            main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
             modifier_content: None,
@@ -1628,7 +1631,12 @@ impl<'a> Emitter<'a> {
         match &item.kind {
             ItemKind::Struct(s) => self.struct_decl(vis, s),
             ItemKind::Enum(e) => self.enum_decl(vis, e),
-            ItemKind::Class(c) => self.class_decl(vis, c),
+            ItemKind::Class(c) => {
+                self.main_actor = is_main_actor(item);
+                let text = self.class_decl(vis, c);
+                self.main_actor = false;
+                text
+            }
             ItemKind::Protocol(p) => self.protocol_decl(vis, p),
             // An overload by labels is declared under its overload's name (`stride_0_from_through_by`).
             ItemKind::Fn(f) if self.decls.overloaded.contains(&f.name.name) => {
@@ -1639,6 +1647,10 @@ impl<'a> Emitter<'a> {
             // Logger.bloom's `print(_:)`: the runtime's own (`Std.kt`), which every program has,
             // and which goes to the same sink.
             ItemKind::Fn(f) if self.is_std() && f.name.name == "print" => String::new(),
+            // `@MainActor async func`: its work runs on the main actor, wherever it is called from.
+            ItemKind::Fn(f) if is_main_actor(item) && f.is_async && f.generics.is_empty() => {
+                self.isolated_method(vis, f, 0, "mainIsolated")
+            }
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
             // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
@@ -2679,7 +2691,14 @@ impl<'a> Emitter<'a> {
             // `static func ==`: a data class's `==` is structural already.
             TypeMemberKind::Func(f) if f.name.name == "==" => String::new(),
             TypeMemberKind::Func(f) if self.actor && !m.modifiers.is_static => {
-                self.actor_method(&vis, f, indent)
+                self.isolated_method(&vis, f, indent, "isolated")
+            }
+            // A `@MainActor` class's async method: on the main actor, wherever it is called from.
+            // Its synchronous ones are called in place, from code isolated there already.
+            TypeMemberKind::Func(f)
+                if self.main_actor && !m.modifiers.is_static && f.is_async && f.generics.is_empty() =>
+            {
+                self.isolated_method(&vis, f, indent, "mainIsolated")
             }
             // A struct's `mutating func`: its lowered function (`class_body`).
             TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
@@ -2763,9 +2782,10 @@ impl<'a> Emitter<'a> {
         }
     }
 
-    /// An actor's method: its body runs isolated, on the actor's own serial dispatcher
-    /// (`BloomActor.isolated`), so it is `suspend` to its callers, as Swift's are `async`.
-    fn actor_method(&mut self, vis: &str, f: &FnDecl, indent: usize) -> String {
+    /// A method whose body runs isolated through `runner`: an actor's, on the actor's own serial
+    /// dispatcher (`BloomActor.isolated`), so it is `suspend` to its callers, as Swift's are
+    /// `async`; a `@MainActor` async one's, on the main actor (`mainIsolated`).
+    fn isolated_method(&mut self, vis: &str, f: &FnDecl, indent: usize, runner: &str) -> String {
         let p = pad(indent);
         let params = self.params(&f.params, f.func);
         let ret = match &f.ret {
@@ -2773,13 +2793,16 @@ impl<'a> Emitter<'a> {
             None => String::new(),
         };
         self.locals.push(HashMap::new());
-        let saved = self.return_label.replace("isolated".into());
+        let saved = self.return_label.replace(runner.into());
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
         let mode = if f.ret.is_some() { Mode::Lambda } else { Mode::Unit };
+        // The lambda is the method's whole body: a `return` after an `async let` returns from it.
+        self.fn_body = true;
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.fn_body = false;
         self.return_label = saved;
         self.locals.pop();
-        format!("{p}{vis}suspend fun {}({params}){ret} = isolated {{\n{body}{p}}}\n", kw(&f.name.name))
+        format!("{p}{vis}suspend fun {}({params}){ret} = {runner} {{\n{body}{p}}}\n", kw(&f.name.name))
     }
 
     fn params(&mut self, params: &[Param], func: bool) -> String {
@@ -3366,7 +3389,12 @@ impl<'a> Emitter<'a> {
                         self.unsupported(stmt.span, "a `return` after an `async let` in a nested block")
                     );
                 }
-                let head = if mode == Mode::Unit { "" } else { "return " };
+                // In an isolated method's lambda (its whole body), the scope's value is the lambda's.
+                let head = match (mode, &self.return_label) {
+                    (Mode::Unit, _) => String::new(),
+                    (Mode::Lambda, Some(outer)) => format!("return@{outer} "),
+                    _ => "return ".to_string(),
+                };
                 let _ = write!(out, "{p}{head}kotlinx.coroutines.coroutineScope {label}@{{\n{rest}{p}}}\n");
                 return out;
             }
@@ -6290,6 +6318,10 @@ impl<'a> Emitter<'a> {
             {
                 format!("{}.await()", wrap_postfix(&self.expr(inner)))
             }
+            // `await` of main-actor work from off the main actor: run there.
+            ExprKind::Await(inner) if self.file.checked.main_awaits.contains(&e.id) => {
+                format!("mainIsolated {{ {} }}", self.expr(inner))
+            }
             ExprKind::Await(inner) => self.expr(inner),
             ExprKind::Force(inner) => format!("{}!!", self.expr(inner)),
             ExprKind::Throwing(kind, inner) => {
@@ -6363,6 +6395,17 @@ impl<'a> Emitter<'a> {
             ExprKind::OptIndex(base, index) => format!("{}?.get({})", self.expr(base), self.expr(index)),
             ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
                 self.inout_call(e, call)
+            }
+            // `Task.run { … }` on the main actor: its work runs there too.
+            ExprKind::Call(call) if self.file.checked.main_tasks.contains(&call.callee.id) => {
+                let text = self.call(e, call);
+                match text.strip_prefix("Task__run(") {
+                    Some(args) => format!("Task(spawnMain({args})"),
+                    None => {
+                        self.unsupported(e.span, "a `Task.run` started on the main actor in this form");
+                        text
+                    }
+                }
             }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::InOut(_) if let Some(b) = self.inout_boxes.get(&e.id) => b.clone(),
@@ -7643,4 +7686,9 @@ fn pad(indent: usize) -> String {
 #[allow(dead_code)]
 fn names(set: &BTreeSet<String>) -> String {
     set.iter().cloned().collect::<Vec<_>>().join(", ")
+}
+
+/// Whether an item is declared `@MainActor`.
+fn is_main_actor(item: &Item) -> bool {
+    item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor")
 }

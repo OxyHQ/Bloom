@@ -270,6 +270,9 @@ pub struct ClassDef {
     pub constants: Vec<String>,
     /// `actor`: its `var`s are isolated, read from outside with `await` (Swift's).
     pub actor: bool,
+    /// `@MainActor` (Swift's global actor): its members run on the main thread, read and called
+    /// as they are from code isolated there, and with `await` from anywhere else.
+    pub main_actor: bool,
     /// `@jsClass` (a JS interop attribute, as `@jsOptions`): emitted as a JS class whose
     /// prototype has the public members and whose constructor runs `init`.
     pub js_class: bool,
