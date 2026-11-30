@@ -594,6 +594,53 @@ function exportedStyleSheets(source: string): Map<string, Map<string, AnyNode>> 
   return out;
 }
 
+/** Parsed app modules by specifier, for one transform (`readModule`). */
+const MODULE_CACHE = new WeakMap<
+  (specifier: string) => string | undefined,
+  Map<string, AnyNode | null>
+>();
+
+function moduleAst(
+  specifier: string,
+  readModule: (specifier: string) => string | undefined,
+): AnyNode | null {
+  let cache = MODULE_CACHE.get(readModule);
+  if (!cache) MODULE_CACHE.set(readModule, (cache = new Map()));
+  if (!cache.has(specifier)) {
+    const text = readModule(specifier);
+    let ast: AnyNode | null = null;
+    if (text !== undefined)
+      try {
+        ast = recast.parse(text, { parser: babelTs });
+      } catch {
+        ast = null;
+      }
+    cache.set(specifier, ast);
+  }
+  return cache.get(specifier) ?? null;
+}
+
+/** A module's exported `const NAME = 12` constants, by name. */
+function exportedNumbers(
+  specifier: string,
+  readModule: (specifier: string) => string | undefined,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const ast = moduleAst(specifier, readModule);
+  if (!ast) return out;
+  for (const statement of ast.program.body as AnyNode[]) {
+    if (!n.ExportNamedDeclaration.check(statement)) continue;
+    const declaration = statement.declaration;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const value = declarator.init ? staticNumber(declarator.init) : undefined;
+      if (n.Identifier.check(declarator.id) && value !== undefined)
+        out.set(declarator.id.name, value);
+    }
+  }
+  return out;
+}
+
 /** Bloom's floating action button. */
 const FAB_MODULE = '@oxy.so/bloom/fab';
 /** Bloom's dropdown menu and its parts. */
@@ -1526,6 +1573,44 @@ export function transformSource(source: string, options: TransformOptions): File
         colorConstants.set(declarator.id.name, { value, statement });
     }
   }
+  /** Module-level `const NAME = 12`: each number constant, by name. */
+  const numberConstants = new Map<string, number>();
+  for (const statement of ast.program.body as AnyNode[]) {
+    const declaration = n.ExportNamedDeclaration.check(statement)
+      ? statement.declaration
+      : statement;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const value = declarator.init ? staticNumber(declarator.init) : undefined;
+      if (n.Identifier.check(declarator.id) && value !== undefined)
+        numberConstants.set(declarator.id.name, value);
+    }
+  }
+  // A number constant the file imports from an app module (`POST_CONTEXT_ROW_HEIGHT`).
+  if (options.readModule)
+    for (const [local, source] of sources) {
+      if (numberConstants.has(local)) continue;
+      if (!source.module.startsWith('.') && !source.module.startsWith('@/')) continue;
+      const value = exportedNumbers(source.module, options.readModule).get(source.imported);
+      if (value !== undefined) numberConstants.set(local, value);
+    }
+  /** Each name that reads a number constant of the module's (not a name that shadows it), with its value. */
+  const numberConstantReads = new Map<AnyNode, number>();
+  if (numberConstants.size > 0)
+    recast.visit(ast, {
+      visitIdentifier(path) {
+        const value = numberConstants.get(path.node.name);
+        if (value !== undefined && scopeOf(path, path.node.name)?.isGlobal)
+          numberConstantReads.set(path.node, value);
+        this.traverse(path);
+      },
+    });
+  /** A number written out, or a module number constant read by its name (`CAROUSEL_ICON_SIZE`). */
+  const knownNumber = (value: AnyNode | undefined): number | undefined => {
+    if (value === undefined) return undefined;
+    const expression = n.JSXExpressionContainer.check(value) ? value.expression : value;
+    return staticNumber(expression) ?? numberConstantReads.get(expression);
+  };
   /** Each name that reads a string constant of the module's (not a name that shadows it). */
   const colorConstantReads = new Set<AnyNode>();
   if (colorConstants.size > 0)
@@ -1773,7 +1858,11 @@ export function transformSource(source: string, options: TransformOptions): File
         ? styleUtilities(object, {
             read,
             spreadOf,
-            numberOf: bloomTokenNumber,
+            // An inline object's module number constant is its number (written so on the before
+            // side); a StyleSheet's style is printed whole there, so its names stay unread.
+            numberOf: referenced
+              ? bloomTokenNumber
+              : (value) => bloomTokenNumber(value) ?? numberConstantReads.get(value),
             computed: computedAtRender,
             compiled: referenced,
           })
@@ -2633,7 +2722,7 @@ export function transformSource(source: string, options: TransformOptions): File
       const width = iconProps.get('width');
       const height = iconProps.get('height');
       if (width !== undefined || height !== undefined) {
-        const side = staticNumber(width);
+        const side = knownNumber(width);
         if (size !== undefined || side === undefined)
           fail('width', 'icon-size', 'an icon height with no static width, or beside a size');
         else size = width;
@@ -2641,7 +2730,7 @@ export function transformSource(source: string, options: TransformOptions): File
       if (size !== undefined) {
         // A rung by name, or a number of points that is a rung's (Bloom draws a number as its side).
         const named = staticString(size);
-        const number = staticNumber(size);
+        const number = knownNumber(size);
         const rung = ICON_SIZES.find(([k, v]) => k === named || v === number);
         if (!rung)
           fail('size', 'icon-size', 'an icon size that is no icon rung, or set at runtime');
@@ -5378,6 +5467,15 @@ export function transformSource(source: string, options: TransformOptions): File
     for (const color of colors)
       if (color.read)
         spans.push({ start: color.read.start, end: color.read.end, text: quote(color.value) });
+    // A module number constant (an icon's `width={SIZE}`) is its number on the before side.
+    for (const [read, value] of numberConstantReads)
+      if (
+        read.start >= node.start &&
+        read.end <= node.end &&
+        !carried.some((c) => c.node.start <= read.start && read.end <= c.node.end) &&
+        !spans.some((span) => span.start <= read.start && read.end <= span.end)
+      )
+        spans.push({ start: read.start, end: read.end, text: String(value) });
     spans.sort((a, b) => a.start - b.start);
     for (const span of spans) {
       if (span.start < at) continue;
