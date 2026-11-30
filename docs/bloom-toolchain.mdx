@@ -204,6 +204,26 @@ and turns each new prop into a signal write.
 `bench/noreact/run.sh` holds each screen to the React path in Chrome (`measure.mjs --gate`: no worse
 on any row).
 
+**Inside a React app** (the migration, one file at a time), Metro's adapter draws the files it is
+given on the DOM in the web bundle:
+
+```js
+withBloomLanguage(config, { dom: ['components/settings/pages/privacy/online-status.bloom'] });
+```
+
+- Each listed `.bloom` file compiles with the DOM renderer for `web` only; Android and iOS draw it
+  through React as before.
+- It still exports each view as a React component (`$reactView`, from
+  `@oxy.so/bloom-language/dom/react`), which mounts the view through `BloomDomHost`, so its TS
+  importers and its `.d.bloom.ts` do not change. The view's DOM function is exported beside it as
+  `View$dom`.
+- A view it calls from another `.bloom` module is that module's DOM function (`$dom(View)`), so
+  that module must be listed too: a view of a module built for React is an error naming it.
+- The host injects the runtime's stylesheet once. Bloom's provider keeps the theme: its variables
+  win over the stylesheet's defaults, and its mode (the root's `dark` class) picks the paints.
+- The app must resolve the `@oxy.so/bloom-language` release the compiler emits for (its pin, the
+  one `bloom new` writes); another release fails the transform.
+
 ### Android without Expo
 
 `bloom build android` writes `.bloom/build/android/`, a Gradle project over React

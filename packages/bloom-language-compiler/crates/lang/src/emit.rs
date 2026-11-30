@@ -877,6 +877,17 @@ impl<'a> Emitter<'a> {
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
                 self.dom_imports.iter().partition(|n| *n == "Node");
+            // The React interop host's names (`$reactView`) are `/dom/react`'s.
+            let (react, values): (Vec<&String>, Vec<&String>) =
+                values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
+            if !react.is_empty() {
+                let names: Vec<&str> = react.iter().map(|n| n.as_str()).collect();
+                out.s(&format!(
+                    "import {{ {} }} from {};\n",
+                    names.join(", "),
+                    string_literal(crate::dom_runtime::REACT)
+                ));
+            }
             if !values.is_empty() {
                 let names: Vec<&str> = values.iter().map(|n| n.as_str()).collect();
                 out.s(&format!(

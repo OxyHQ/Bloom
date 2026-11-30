@@ -3,7 +3,7 @@ const path = require('node:path');
 const { compileBloomModule, compileModule, hostFilename, isBloomFile } = require('./compile');
 const { manifest } = require('./dependencies');
 const { DEPENDENCIES } = require('./metro-cache');
-const { digest } = require('./native');
+const { digest, languageVersion } = require('./native');
 const { remapMetroMap } = require('./remap');
 const { withHostFile } = require('./host-files');
 
@@ -38,12 +38,15 @@ function compiled(config, projectRoot, filename, data, options) {
     // The bundle's platform and configuration, what `#if os(…)` and `#if DEBUG` test. Metro
     // keys its cache on both: a module is transformed once per platform and mode.
     const conditions = { platform: options?.platform ?? undefined, debug: Boolean(options?.dev) };
+    const renderer = drawsOnTheDom(config, projectRoot, filename, options)
+      ? { renderer: 'dom', reactExports: true }
+      : {};
     const { code, map, dependencies } = compileBloomModule(
       data.toString('utf8'),
       path.resolve(projectRoot, filename),
       config.bloomLanguage.allowTsImports
-        ? { root: projectRoot, allowTsImports: true, ...conditions }
-        : { root: projectRoot, ...conditions },
+        ? { root: projectRoot, allowTsImports: true, ...conditions, ...renderer }
+        : { root: projectRoot, ...conditions, ...renderer },
     );
     return { filename: hostFilename(filename), code, map, dependencies };
   }
@@ -52,6 +55,51 @@ function compiled(config, projectRoot, filename, data, options) {
     ? compileModule(data.toString('utf8'), filename)
     : null;
   return output && { filename, code: output.code, map: output.map };
+}
+
+/**
+ * The `.bloom` module draws on the DOM (`withBloomLanguage`'s `dom`, ADR 0004): in the web bundle
+ * only. Its output imports `@oxy.so/bloom-language/dom` and `/dom/react`, so the app must resolve
+ * the language release this compiler emits for: another one fails the transform, never a page
+ * that breaks at run time.
+ */
+function drawsOnTheDom(config, projectRoot, filename, options) {
+  const dom = config.bloomLanguage.dom;
+  if (!dom || options?.platform !== 'web') return false;
+  const relative = path
+    .relative(projectRoot, path.resolve(projectRoot, filename))
+    .split(path.sep)
+    .join('/');
+  if (!dom.includes(relative)) return false;
+  checkLanguageVersion(projectRoot);
+  return true;
+}
+
+const checkedRoots = new Set();
+
+/** The app's `@oxy.so/bloom-language` is the release this compiler emits for (once per root). */
+function checkLanguageVersion(projectRoot) {
+  if (checkedRoots.has(projectRoot)) return;
+  if (typeof languageVersion !== 'function') {
+    throw new Error(
+      'withBloomLanguage `dom`: this build of the Bloom language compiler predates the DOM renderer in Metro; rebuild it (bun run build:addon).',
+    );
+  }
+  const wanted = languageVersion();
+  let found;
+  try {
+    found = require(
+      require.resolve('@oxy.so/bloom-language/package.json', { paths: [projectRoot] }),
+    ).version;
+  } catch {
+    found = undefined;
+  }
+  if (found !== wanted) {
+    throw new Error(
+      `withBloomLanguage \`dom\`: the DOM renderer's output imports @oxy.so/bloom-language/dom from @oxy.so/bloom-language ${wanted}, the release this compiler emits for, but ${projectRoot} resolves ${found ?? 'none'}. Pin @oxy.so/bloom-language to ${wanted}.`,
+    );
+  }
+  checkedRoots.add(projectRoot);
 }
 
 async function transform(config, projectRoot, filename, data, options) {
@@ -88,7 +136,11 @@ function getCacheKey(config) {
   // The migration mode changes what a `.bloom` module compiles to (B0806 or a module), so a
   // transform cached in one mode is never read in the other.
   const mode = config.bloomLanguage.allowTsImports ? 'allow-ts-imports' : '';
-  return [upstream(config).getCacheKey(config), 'bloom-language', digest, mode].join('$');
+  const key = [upstream(config).getCacheKey(config), 'bloom-language', digest, mode];
+  // The DOM files (`dom`, ADR 0004) change what each of them compiles to on the web. Without
+  // any, the key is what it was.
+  if (config.bloomLanguage.dom?.length) key.push(`dom:${config.bloomLanguage.dom.join(',')}`);
+  return key.join('$');
 }
 
-module.exports = { transform, getCacheKey };
+module.exports = { transform, getCacheKey, drawsOnTheDom };

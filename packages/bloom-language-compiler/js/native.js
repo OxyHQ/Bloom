@@ -65,6 +65,8 @@ module.exports = {
   checkBloom: addon.checkBloom,
   formatBloom: addon.formatBloom,
   docLinks: addon.docLinks,
+  // An addon built before the DOM renderer's per-module renderer has none.
+  languageVersion: addon.languageVersion,
   digest,
   binary,
 };

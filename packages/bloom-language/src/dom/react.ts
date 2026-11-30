@@ -12,6 +12,10 @@
 // - Its TS components (`$react`) are drawn by this component through portals into the view's
 //   elements, so the app's providers (theme, auth, router) reach them; a Bloom view given to one
 //   (a prop, its children) is a `DomSlot`, its nodes mounted into a React element.
+// - `$reactView(View)` is the React component a module compiled inside a React app exports
+//   (the Metro adapter's per-module renderer): `<View … />` mounts it here, so the module's TS
+//   importers do not change.
+// - The runtime's stylesheet goes into the document once, when the first view mounts.
 import {
   createElement,
   Fragment,
@@ -24,11 +28,29 @@ import {
 import { createPortal } from 'react-dom';
 import { mount, type Node } from './core';
 import { $signal, type Context, type Getter, type ReactHost } from './reactive';
+import { STYLESHEET } from './styles.generated';
 
 type Props = Record<string, unknown>;
 type HookedView<P> = ((props: P) => Node) & { $hooks?: (props: P) => unknown };
 
 const useIsomorphicLayoutEffect = typeof document === 'undefined' ? useEffect : useLayoutEffect;
+
+/** The element that holds the runtime's stylesheet in a React app's document. */
+const STYLE_ID = 'bloom-dom-styles';
+
+/**
+ * The runtime's stylesheet, once per document, before the app's own sheets so a rule of the app's
+ * still wins. In a React app Bloom's provider owns the theme: its variables are inline on the root
+ * element, so they win over the stylesheet's defaults, and its mode (the root's `dark` class) is
+ * the page's `color-scheme`, which picks each baked paint's `light-dark()`.
+ */
+function injectStylesheet(document: Document): void {
+  if (document.getElementById(STYLE_ID)) return;
+  const style = document.createElement('style');
+  style.id = STYLE_ID;
+  style.textContent = `${STYLESHEET}:root:not(.dark){color-scheme:light}:root.dark{color-scheme:dark}\n`;
+  document.head.insertBefore(style, document.head.firstChild);
+}
 
 interface Portal {
   readonly target: Element;
@@ -69,12 +91,14 @@ export function BloomDomHost<P extends Props>(host: {
   const portals = useRef(new Map<number, Portal>());
   const [, redraw] = useReducer((n: number) => n + 1, 0);
 
-  // Each render's props and hooks, into their signals (after the first mount, which reads them).
+  // Each render's props and hooks, into their signals (after the first mount, which reads them):
+  // every prop the view has read, so one given later or no longer given is a write too.
   useIsomorphicLayoutEffect(() => {
     const map = signals.current;
     if (!map) return;
-    for (const [key, value] of Object.entries(latest.current.props)) map.get(key)?.[1](value);
-    map.get('$hooks')?.[1](latest.current.hooked);
+    for (const [key, signal] of map) {
+      signal[1](key === '$hooks' ? latest.current.hooked : latest.current.props[key]);
+    }
   });
 
   useIsomorphicLayoutEffect(() => {
@@ -103,18 +127,31 @@ export function BloomDomHost<P extends Props>(host: {
         return createElement(DomSlot, { make: make as never });
       },
     };
+    injectStylesheet(parent.ownerDocument);
     const map = new Map<string, readonly [Getter<unknown>, (v: unknown) => void]>();
-    const live = {} as P;
-    for (const [key, value] of Object.entries(latest.current.props)) {
-      const s = $signal<unknown>(value);
-      map.set(key, s);
-      Object.defineProperty(live, key, { enumerable: true, get: s[0] });
-    }
-    if (host.view.$hooks) {
-      const s = $signal<unknown>(latest.current.hooked);
-      map.set('$hooks', s);
-      Object.defineProperty(live, '$hooks', { value: s[0] });
-    }
+    // A prop's signal is made when the view first reads it, from the latest props, so a prop
+    // React gives only later (an optional one) is as live as one given from the start.
+    const signal = (key: string) => {
+      let s = map.get(key);
+      if (!s) {
+        s = $signal<unknown>(key === '$hooks' ? latest.current.hooked : latest.current.props[key]);
+        map.set(key, s);
+      }
+      return s;
+    };
+    const live = new Proxy({} as P, {
+      get(_, key) {
+        if (typeof key !== 'string') return undefined;
+        if (key === '$hooks') return host.view.$hooks ? signal(key)[0] : undefined;
+        return signal(key)[0]();
+      },
+      has: (_, key) => typeof key === 'string' && key in latest.current.props,
+      ownKeys: () => Reflect.ownKeys(latest.current.props),
+      getOwnPropertyDescriptor: (_, key) =>
+        typeof key === 'string' && key in latest.current.props
+          ? { enumerable: true, configurable: true, value: signal(key)[0]() }
+          : undefined,
+    });
     signals.current = map;
     const dispose = mount(host.view, parent, live, { react });
     return () => {
@@ -142,4 +179,24 @@ export function BloomDomHost<P extends Props>(host: {
       ),
     ),
   );
+}
+
+/** The React component `$reactView` makes, with the view's DOM function beside it. */
+export type ReactView<P> = ((props: P) => ReactElement) & {
+  readonly $dom: HookedView<P>;
+  displayName?: string;
+};
+
+/**
+ * A DOM view as the React component a module compiled inside a React app exports in its place
+ * (ADR 0004's migration, the Metro adapter's per-module renderer): `<View title="…" />` mounts it
+ * through `BloomDomHost`, each new prop a signal write. `View.$dom` is the view itself, what
+ * another DOM module's view calls (`$dom(View)`). Temporary, as the host is.
+ */
+export function $reactView<P extends object>(view: HookedView<P>): ReactView<P> {
+  const host = BloomDomHost as (host: { view: HookedView<P>; props?: P }) => ReactElement;
+  const component = ((props: P) => createElement(host, { view, props })) as ReactView<P>;
+  Object.defineProperty(component, '$dom', { value: view });
+  component.displayName = view.name;
+  return component;
 }

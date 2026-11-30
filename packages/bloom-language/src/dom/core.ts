@@ -320,3 +320,23 @@ export function $slot(build: () => Node): unknown {
 }
 
 export { $v };
+
+/** A view another module exports, as a module compiled inside a React app exports it. */
+type ExportedView<P> = ((props: P) => unknown) & {
+  readonly $dom?: (props: P) => Node;
+  readonly displayName?: string;
+};
+
+/**
+ * Another module's view, called by a view (ADR 0004's migration, `react_exports`): inside a React
+ * app a module exports each view as a React component that mounts it, its DOM function beside it
+ * (`$reactView`'s `$dom`). A view of a module built for React has none: drawing it from a DOM view
+ * is an error naming it, never a silent fallback.
+ */
+export function $dom<P>(view: ExportedView<P>): (props: P) => Node {
+  if (typeof view.$dom === 'function') return view.$dom;
+  const name = view.displayName ?? view.name ?? 'a view';
+  throw new Error(
+    `${name} is built for React, so a view built for the DOM cannot draw it: build its module for the DOM too (withBloomLanguage's \`dom\`).`,
+  );
+}

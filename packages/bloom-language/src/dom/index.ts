@@ -4,7 +4,17 @@
 // `bloom build web --renderer dom` bundles the copy embedded in the compiler that emitted the
 // page, so the two are always the same release.
 
-export { $each, $react, $slot, $switch, type Child, insert, mount, type Node } from './core';
+export {
+  $dom,
+  $each,
+  $react,
+  $slot,
+  $switch,
+  type Child,
+  insert,
+  mount,
+  type Node,
+} from './core';
 export * from './modifiers';
 export {
   Admonition,
