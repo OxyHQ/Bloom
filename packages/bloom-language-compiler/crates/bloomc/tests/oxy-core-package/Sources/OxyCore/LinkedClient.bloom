@@ -1,0 +1,21 @@
+// An app's own backend client bound to the Oxy session (`createLinkedClient`): it mirrors the
+// parent's bearer and refreshes through the parent, so the session and its refresh stay in one
+// place.
+
+/// What a linked client does when its parent's bearer changes.
+public enum LinkedSync: Equatable {
+  /// Plant the parent's bearer.
+  case install(String)
+  /// The parent has none: drop the held one.
+  case clear
+  /// Nothing changed.
+  case keep
+}
+
+/// How a linked client holding `held` follows its parent's `parent` bearer.
+public func linkedSync(parent: String?, held: String?) -> LinkedSync {
+  if let token = nonEmpty(parent) {
+    return held == token ? .keep : .install(token)
+  }
+  return nonEmpty(held) != none ? .clear : .keep
+}

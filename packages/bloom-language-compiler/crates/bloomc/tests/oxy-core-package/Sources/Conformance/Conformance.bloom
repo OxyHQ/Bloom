@@ -1,0 +1,272 @@
+// The credential lane's conformance program: every backend runs it and must print the same lines
+// (`bloom/conformance/run.sh`). Time is a fake clock and a token is a list of claims written out
+// (`user=a|session=s1|exp=1030`), so each line is the same on every machine.
+
+import OxyCore
+
+/// The time the lane reads.
+public final class FakeClock {
+  public var ms: Double = 1000000.0
+
+  public init() {}
+}
+
+func claim(_ fields: [String: String], _ key: String) -> Claim {
+  guard let value = fields[key] else {
+    return .absent
+  }
+  if key == "exp" {
+    if let n = Double(value) {
+      return .number(n)
+    }
+  }
+  return .text(value)
+}
+
+/// A test token's claims: `k=v` pairs joined by `|`; `opaque` has none.
+public func testClaims(_ token: String) -> TokenClaims? {
+  if token == "opaque" {
+    return none
+  }
+  var fields: [String: String] = [:]
+  for part in token.components(separatedBy: "|") {
+    let pair = part.components(separatedBy: "=")
+    if pair.count == 2 {
+      fields[pair[0]] = pair[1]
+    }
+  }
+  return TokenClaims(
+    exp: claim(fields, "exp"),
+    type: claim(fields, "type"),
+    userId: claim(fields, "user"),
+    id: .absent,
+    sub: .absent,
+    sessionId: claim(fields, "session"),
+    operatorId: .absent,
+    clientId: .absent,
+    appId: claim(fields, "app"),
+    authMethodId: .absent,
+    deviceId: claim(fields, "device"),
+    actorSub: claim(fields, "actor"),
+    deviceContextId: claim(fields, "context"),
+    deviceSessionId: claim(fields, "deviceSession"),
+    credentialId: claim(fields, "credential"),
+    ownerAccountId: claim(fields, "owner"),
+    environment: claim(fields, "env"),
+    aud: claim(fields, "aud"),
+    iss: claim(fields, "iss"),
+    authority: .absent,
+    scopesJSON: fields["scopes"],
+  )
+}
+
+func describe(_ p: Preflight) -> String {
+  switch p {
+  case .anonymous:
+    return "anonymous"
+  case .unusable:
+    return "unusable"
+  case .send(let t):
+    return "send \(t)"
+  case .refresh(let fallback):
+    return "refresh, else \(fallback ?? "nothing")"
+  }
+}
+
+func sessionLines() -> [String] {
+  let pairs: [(String, String)] = [
+    ("user=a|session=s1|exp=1", "user=a|session=s1|exp=2"),
+    ("user=a|session=s1", "user=a|session=s2"),
+    ("user=a|session=s1|device=d1", "user=a|session=s1"),
+    ("user=a|session=s1|device=d1", "user=a|session=s1|device=d2"),
+    ("user=a|actor=x", "user=a|actor=y"),
+    ("user=a", "opaque"),
+    ("session=s1", "session=s1|exp=5"),
+    ("type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=[\"r\"]", "type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=[\"r\"]"),
+    ("type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=[\"r\"]", "type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=[\"w\"]"),
+    ("type=service|app=p", "user=a|app=p"),
+  ]
+  var lines: [String] = []
+  for (a, b) in pairs {
+    lines.append("same \(a) ~ \(b): \(sameTokenSession(a, b, testClaims))")
+  }
+  return lines
+}
+
+func laneLines() -> [String] {
+  var lane = emptyTokenLane()
+  var lines: [String] = []
+  lane.install("user=a|session=s1|device=d1|exp=1", testClaims)
+  lines.append("install a: epoch \(lane.epoch), device \(lane.binding.device ?? "none")")
+  lane.install("user=a|session=s1|exp=2", testClaims)
+  lines.append("rotate a without device: epoch \(lane.epoch), device \(lane.binding.device ?? "none")")
+  lane.install("user=a|session=s1|device=d2|exp=3", testClaims)
+  lines.append("rotate a on another device: epoch \(lane.epoch), device \(lane.binding.device ?? "none")")
+  lane.install("user=b|session=s9", testClaims)
+  lines.append("switch to b: epoch \(lane.epoch)")
+  lane.clear()
+  lines.append("clear: epoch \(lane.epoch), token \(lane.accessToken ?? "none")")
+  lane.endSession()
+  lines.append("end with no token: epoch \(lane.epoch), ended \(lane.sessionEnded)")
+  lane.install("user=c", testClaims)
+  lines.append("install c: epoch \(lane.epoch), ended \(lane.sessionEnded)")
+  return lines
+}
+
+func preflightLines() -> [String] {
+  // 1,000,000 ms is 1000 s.
+  let now = 1000000.0
+  return [
+    "preflight none: \(describe(preflight(none, noFresherThan: none, nowMs: now, testClaims)))",
+    "preflight opaque: \(describe(preflight("opaque", noFresherThan: none, nowMs: now, testClaims)))",
+    "preflight no exp: \(describe(preflight("user=a", noFresherThan: none, nowMs: now, testClaims)))",
+    "preflight far: \(describe(preflight("user=a|exp=2000", noFresherThan: none, nowMs: now, testClaims)))",
+    "preflight due: \(describe(preflight("user=a|exp=1030", noFresherThan: none, nowMs: now, testClaims)))",
+    "preflight due, nothing fresher: \(describe(preflight("user=a|exp=1030", noFresherThan: "user=a|exp=1030", nowMs: now, testClaims)))",
+    "preflight expired: \(describe(preflight("user=a|exp=900", noFresherThan: "user=a|exp=900", nowMs: now, testClaims)))",
+  ]
+}
+
+func credentials(_ clock: FakeClock) -> OxyCredentials {
+  OxyCredentials(claims: testClaims, clock: { clock.ms })
+}
+
+/// Waits a moment, so concurrent callers overlap the refresh.
+func pause() async {
+  try? await sleep(for: .milliseconds(5))
+}
+
+func refreshLines() async -> [String] {
+  var lines: [String] = []
+  let clock = FakeClock()
+
+  // Three callers at once share one refresh; the handler reports a 429 from inside it.
+  let shared = credentials(clock)
+  await shared.setTokens("user=a|session=s1|exp=1030")
+  await shared.setAuthRefreshHandler({ reason in
+    await shared.noteRefreshRateLimited()
+    await pause()
+    return "user=a|session=s1|exp=5000"
+  })
+  async let one = shared.refreshAccessToken("preflight")
+  async let two = shared.refreshAccessToken("preflight")
+  async let three = shared.refreshAccessToken("response-401")
+  let tokens = [await one, await two, await three]
+  lines.append("concurrent: \(tokens.map { $0 ?? "none" }.joined(separator: ", ")), handler \(await shared.refreshesStarted())")
+  lines.append("after: token \(await shared.accessToken() ?? "none"), epoch \(await shared.epoch())")
+
+  // A failure holds the next refresh off: 15 s for a valid token, 1 s once it expired.
+  let failing = credentials(clock)
+  await failing.setTokens("user=a|session=s1|exp=1030")
+  await failing.setAuthRefreshHandler({ _ in none })
+  let first = await failing.refreshAccessToken("preflight")
+  let cooled = await failing.refreshAccessToken("preflight")
+  lines.append("failed: \(first ?? "none"), at once \(cooled ?? "none"), handler \(await failing.refreshesStarted())")
+  clock.ms += 1000.0
+  let _ = await failing.refreshAccessToken("preflight")
+  lines.append("valid token after 1 s: handler \(await failing.refreshesStarted())")
+  clock.ms += 14000.0
+  let _ = await failing.refreshAccessToken("preflight")
+  lines.append("valid token after 15 s: handler \(await failing.refreshesStarted())")
+  clock.ms += 30000.0
+  let _ = await failing.refreshAccessToken("preflight")
+  clock.ms += 1000.0
+  let _ = await failing.refreshAccessToken("preflight")
+  lines.append("expired token, 1 s apart: handler \(await failing.refreshesStarted())")
+
+  // A 429 waits a minute, whatever the token.
+  let limited = credentials(clock)
+  await limited.setTokens("user=a|session=s1|exp=1")
+  await limited.setAuthRefreshHandler({ _ in
+    await limited.noteRefreshRateLimited()
+    return none
+  })
+  let _ = await limited.refreshAccessToken("preflight")
+  clock.ms += 59000.0
+  let _ = await limited.refreshAccessToken("preflight")
+  lines.append("429, after 59 s: handler \(await limited.refreshesStarted())")
+  clock.ms += 1000.0
+  let _ = await limited.refreshAccessToken("preflight")
+  lines.append("429, after 60 s: handler \(await limited.refreshesStarted())")
+
+  // A sign-out during the refresh: it plants nothing.
+  let ending = credentials(clock)
+  await ending.setTokens("user=a|session=s1|exp=1")
+  await ending.setAuthRefreshHandler({ _ in
+    await ending.endSession()
+    return "user=a|session=s1|exp=99999"
+  })
+  let late = await ending.refreshAccessToken("response-401")
+  lines.append("sign-out during refresh: \(late ?? "none"), token \(await ending.accessToken() ?? "none")")
+
+  // The server answers with the same token inside the lead window: nothing fresher until exp.
+  let same = credentials(clock)
+  let due = "user=a|session=s1|exp=\(Int(clock.ms / 1000.0) + 30)"
+  await same.setTokens(due)
+  await same.setAuthRefreshHandler({ _ in due })
+  let echoed = await same.refreshAccessToken("preflight")
+  let header = await same.authorization()
+  lines.append("echoed: \(echoed == due), awaiting expiry \(await same.isAwaitingCurrentTokenExpiry()), header \(header == "Bearer \(due)"), handler \(await same.refreshesStarted())")
+  return lines
+}
+
+func describePlan(_ d: RequestDecision) -> String {
+  switch d {
+  case .refuse(_):
+    return "refused"
+  case .send(let p):
+    return "auth \(p.sessionAuth) proof \(p.carriesRequesterProof) cache \(p.cache) dedupe \(p.deduplicate) retry \(p.retry)"
+  }
+}
+
+func ask(_ method: String, _ headers: [String], skipAuth: Bool = false, cache: Bool? = none, pins: Bool = false) -> RequestAsk {
+  RequestAsk(method: method, headerNames: headers, skipAuth: skipAuth, cache: cache, deduplicate: none, retry: none, pinsGeneration: pins)
+}
+
+func requestLines() -> [String] {
+  var lines: [String] = [
+    "plan GET: \(describePlan(plan(ask("GET", []), cacheDisabled: false, retryEnabled: true)))",
+    "plan GET, cache off: \(describePlan(plan(ask("GET", []), cacheDisabled: true, retryEnabled: true)))",
+    "plan POST: \(describePlan(plan(ask("POST", ["Content-Type"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan PUT, retry off: \(describePlan(plan(ask("PUT", []), cacheDisabled: false, retryEnabled: false)))",
+    "plan GET with Authorization: \(describePlan(plan(ask("GET", ["authorization"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan GET with a requester proof: \(describePlan(plan(ask("GET", ["X-Oxy-Task-Id"]), cacheDisabled: false, retryEnabled: true)))",
+    "plan pinned POST: \(describePlan(plan(ask("POST", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
+    "plan pinned GET: \(describePlan(plan(ask("GET", [], pins: true), cacheDisabled: false, retryEnabled: true)))",
+    "plan skipAuth GET, cache asked off: \(describePlan(plan(ask("GET", [], skipAuth: true, cache: false), cacheDisabled: false, retryEnabled: true)))",
+  ]
+  let anonymous = Unauthorized(hadSessionToken: false, sessionAuth: true, pinsGeneration: false, isAuthRetry: false, sentBearer: true)
+  let session = Unauthorized(hadSessionToken: true, sessionAuth: true, pinsGeneration: false, isAuthRetry: false, sentBearer: true)
+  let retried = Unauthorized(hadSessionToken: true, sessionAuth: true, pinsGeneration: false, isAuthRetry: true, sentBearer: true)
+  lines.append("401 anonymous: next bearer \(mayRetryWithNextAnonymousBearer(anonymous)), refresh \(mayRefreshAfter401(anonymous, isOriginalSession: true))")
+  lines.append("401 session: next bearer \(mayRetryWithNextAnonymousBearer(session)), refresh \(mayRefreshAfter401(session, isOriginalSession: true)), switched \(mayRefreshAfter401(session, isOriginalSession: false))")
+  lines.append("401 on the retry: refresh \(mayRefreshAfter401(retried, isOriginalSession: true))")
+  lines.append("cors GET accept: \(requiresCorsPreflight("GET", [("Accept", "application/json")]))")
+  lines.append("cors POST text/plain: \(requiresCorsPreflight("post", [("Content-Type", " text/plain ; charset=UTF-8")]))")
+  lines.append("cors GET json: \(requiresCorsPreflight("GET", [("content-type", "application/json")]))")
+  lines.append("cors GET authorization: \(requiresCorsPreflight("GET", [("Authorization", "Bearer t")]))")
+  lines.append("cors DELETE: \(requiresCorsPreflight("DELETE", []))")
+  lines.append("linked: \(describeSync(linkedSync(parent: "a", held: none))), \(describeSync(linkedSync(parent: "a", held: "a"))), \(describeSync(linkedSync(parent: none, held: "a"))), \(describeSync(linkedSync(parent: "", held: none)))")
+  return lines
+}
+
+func describeSync(_ s: LinkedSync) -> String {
+  switch s {
+  case .install(let t):
+    return "install \(t)"
+  case .clear:
+    return "clear"
+  case .keep:
+    return "keep"
+  }
+}
+
+/// Every line, in order.
+public func conformance() async -> [String] {
+  var lines = sessionLines()
+  lines.append(contentsOf: laneLines())
+  lines.append(contentsOf: preflightLines())
+  lines.append(contentsOf: requestLines())
+  lines.append(contentsOf: await refreshLines())
+  return lines
+}

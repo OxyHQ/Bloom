@@ -1,0 +1,162 @@
+// How HttpService sends one request: whether it authenticates with the session, may be served
+// from or written to the response cache, is shared with identical requests in flight, and is
+// re-sent after a transient failure; when a 401 is answered with a refresh; and whether a browser
+// preflights it. The transport itself (fetch, XHR, the body's encoding) is the platform's.
+
+/// Methods safe to re-send after a transient failure (RFC 9110 §9.2.2).
+public let IDEMPOTENT_METHODS: Set<String> = ["GET", "PUT", "DELETE"]
+
+/// Methods shared with an identical request in flight by default. Only reads: a write's body can
+/// be opaque (`FormData`, `URLSearchParams` key as empty objects), so two different uploads used
+/// to collapse into one call and the second caller got the first file's result.
+public let SAFE_METHODS: Set<String> = ["GET"]
+
+/// The methods a credential generation may pin: writes only.
+public let GENERATION_METHODS: Set<String> = ["POST", "PUT", "PATCH", "DELETE"]
+
+/// Secret proofs that must remain within the configured API origin.
+public let REQUESTER_PROOF_HEADERS: Set<String> = [
+  "x-oxy-requester-token",
+  "x-oxy-task-id",
+  "x-oxy-capability-ticket",
+  "x-oxy-mcp-media-token",
+  "x-oxy-requester-context",
+  "x-oxy-presented-requester-context",
+  "x-oxy-presented-service-token",
+]
+
+/// Whether `name` is a requester proof header.
+public func isRequesterProofHeader(_ name: String) -> Bool {
+  REQUESTER_PROOF_HEADERS.contains(name.lowercased())
+}
+
+/// What a request asked for, as `RequestOptions` carries it (none: the default).
+public struct RequestAsk: Equatable {
+  public let method: String
+  /// The names of the headers the caller set.
+  public let headerNames: [String]
+  public let skipAuth: Bool
+  public let cache: Bool?
+  public let deduplicate: Bool?
+  public let retry: Bool?
+  /// Whether the request pins a credential generation (`expectedCredentialGeneration`).
+  public let pinsGeneration: Bool
+}
+
+/// How a request is sent.
+public struct RequestPlan: Equatable {
+  /// It carries the session's bearer: the access-token provider is read first.
+  public let sessionAuth: Bool
+  /// It carries a requester proof, which must target the API's own origin.
+  public let carriesRequesterProof: Bool
+  /// Read from and written to the response cache.
+  public let cache: Bool
+  /// Shared with an identical request in flight.
+  public let deduplicate: Bool
+  /// Re-sent after a transient failure.
+  public let retry: Bool
+}
+
+/// Why a request is refused before it is sent.
+public enum RequestRefusal: Equatable {
+  /// A credential generation pins only an implicitly authenticated write.
+  case generationNeedsImplicitWrite
+}
+
+/// What `plan` decides.
+public enum RequestDecision: Equatable {
+  case send(RequestPlan)
+  case refuse(RequestRefusal)
+}
+
+/// How `ask` is sent by a client whose response cache is `cacheDisabled` and whose retry is
+/// `retryEnabled` (`OxyConfig.enableRetry`).
+public func plan(_ ask: RequestAsk, cacheDisabled: Bool, retryEnabled: Bool) -> RequestDecision {
+  let explicitAuthorization = ask.headerNames.contains(where: { $0.lowercased() == "authorization" })
+  if ask.pinsGeneration {
+    // Limited to writes: it does not define leases for cached or deduplicated reads.
+    if !GENERATION_METHODS.contains(ask.method) || ask.skipAuth || explicitAuthorization {
+      return .refuse(.generationNeedsImplicitWrite)
+    }
+  }
+  let carriesRequesterProof = ask.headerNames.contains(where: { isRequesterProofHeader($0) })
+  // Per-call authority is not in the instance's session cache key: a response authenticated by
+  // explicit headers is never shared or kept.
+  let perCallAuthority = carriesRequesterProof
+    || ask.headerNames.contains(where: { name in
+      let lower = name.lowercased()
+      return lower == "authorization" || lower == "x-oxy-user-id"
+    })
+  let pinned = ask.pinsGeneration
+  // The defaults are bound first: `b ?? (x == y)` is typed `Bool?` by bloomc yet (G8).
+  let cacheByDefault = ask.method == "GET"
+  let retryByDefault = retryEnabled && IDEMPOTENT_METHODS.contains(ask.method)
+  let cacheAsked = pinned || perCallAuthority ? false : (ask.cache ?? cacheByDefault)
+  let deduplicateAsked = pinned || perCallAuthority ? false : (ask.deduplicate ?? SAFE_METHODS.contains(ask.method))
+  let retry = pinned ? false : (ask.retry ?? retryByDefault)
+  return .send(RequestPlan(
+    sessionAuth: !ask.skipAuth && !explicitAuthorization,
+    carriesRequesterProof: carriesRequesterProof,
+    cache: cacheAsked && !cacheDisabled,
+    deduplicate: deduplicateAsked,
+    retry: retry,
+  ))
+}
+
+/// What a 401 to a request leads to.
+public struct Unauthorized: Equatable {
+  /// The request carried the session's bearer (none was held: `false`).
+  public let hadSessionToken: Bool
+  public let sessionAuth: Bool
+  public let pinsGeneration: Bool
+  /// This is already the one retry after a 401.
+  public let isAuthRetry: Bool
+  /// It went out with a `Bearer` header.
+  public let sentBearer: Bool
+}
+
+/// Whether to tell the anonymous provider its bearer was refused and, when it drops it, send the
+/// request once more with its next one: a backend's own service token heals itself. A 401 means
+/// the request never ran, so this is safe for any method.
+public func mayRetryWithNextAnonymousBearer(_ u: Unauthorized) -> Bool {
+  !u.hadSessionToken && u.sessionAuth && !u.pinsGeneration && !u.isAuthRetry && u.sentBearer
+}
+
+/// Whether a 401 is answered by the refresh handler and one retry (the session must still be the
+/// one the request was sent for).
+public func mayRefreshAfter401(_ u: Unauthorized, isOriginalSession: Bool) -> Bool {
+  !u.pinsGeneration && !u.isAuthRetry && u.sessionAuth && isOriginalSession
+}
+
+/// The methods a browser sends without a CORS preflight.
+public let CORS_SAFELISTED_METHODS: Set<String> = ["GET", "HEAD", "POST"]
+/// The request headers a browser sends without a CORS preflight.
+public let CORS_SAFELISTED_HEADERS: Set<String> = ["accept", "accept-language", "content-language", "content-type"]
+/// The content types a browser sends without a CORS preflight.
+public let CORS_SAFELISTED_CONTENT_TYPES: Set<String> = [
+  "application/x-www-form-urlencoded",
+  "multipart/form-data",
+  "text/plain",
+]
+
+/// Whether a browser preflights a request of `method` with `headers` (name and value): a method
+/// beyond GET/HEAD/POST, a header beyond the safelist, or a content type beyond the form ones.
+public func requiresCorsPreflight(_ method: String, _ headers: [(String, String)]) -> Bool {
+  if !CORS_SAFELISTED_METHODS.contains(method.uppercased()) {
+    return true
+  }
+  for (rawName, value) in headers {
+    let name = rawName.lowercased()
+    if !CORS_SAFELISTED_HEADERS.contains(name) {
+      return true
+    }
+    if name == "content-type" {
+      let parts = value.components(separatedBy: ";")
+      let essence = (parts.first ?? "").trimmed().lowercased()
+      if !CORS_SAFELISTED_CONTENT_TYPES.contains(essence) {
+        return true
+      }
+    }
+  }
+  return false
+}

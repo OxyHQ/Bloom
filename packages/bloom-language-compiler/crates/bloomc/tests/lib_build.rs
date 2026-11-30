@@ -10,7 +10,13 @@ use std::process::Command;
 
 /// `tests/lib-package` copied under the target's temporary directory as `name`.
 fn copy_package(name: &str) -> std::path::PathBuf {
-    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lib-package");
+    copy_fixture("lib-package", name)
+}
+
+/// A copy of the package `tests/<fixture>` under the target's temp dir, named `name` (its
+/// standard library cache left out: the build writes one beside the sources).
+fn copy_fixture(fixture: &str, name: &str) -> std::path::PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join(fixture);
     let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&to);
     let mut dirs = vec![from.clone()];
@@ -324,4 +330,28 @@ fn an_out_whose_manifest_is_commonjs_is_refused() {
         .expect("bloomc runs");
     assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
     assert!(out.join("Sources/Lib/Gate.js").is_file());
+}
+
+/// oxy-core-bloom-1's acceptance package (@oxy.so/core's client lane in Bloom, OxyHQ/oxy #2411 and
+/// #2413): `bloomc build --lib` of it, run by Node as core's published package runs it, prints the
+/// 52 conformance lines every backend must print (`expected.txt`).
+#[test]
+fn oxy_cores_client_lane_builds_as_a_library_and_prints_its_conformance() {
+    if !has("node") {
+        eprintln!("skipped: no node");
+        return;
+    }
+    let package = copy_fixture("oxy-core-package", "oxy-core-package");
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("oxy-core-out");
+    let _ = std::fs::remove_dir_all(&out);
+    let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+        .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+        .output()
+        .expect("bloomc runs");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    std::fs::copy(package.join("run.mjs"), out.join("run.mjs")).unwrap();
+    let node = Command::new("node").arg("run.mjs").current_dir(&out).output().expect("node runs");
+    assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
+    let expected = std::fs::read_to_string(package.join("expected.txt")).unwrap();
+    assert_eq!(String::from_utf8_lossy(&node.stdout).trim_end(), expected.trim_end());
 }

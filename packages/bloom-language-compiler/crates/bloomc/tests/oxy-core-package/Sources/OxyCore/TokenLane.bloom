@@ -1,0 +1,340 @@
+// HttpService's credential lane: the bearer it holds, the session epoch that fences async work
+// against account switches and sign-outs, and the refresh's cooldowns.
+//
+// A value with mutating transitions, so the owner gives it its isolation: on TypeScript,
+// `HttpService` (one thread); natively, the `OxyCredentials` actor. Every transition takes the
+// time and the claims decoder from its caller, so it is the same on every backend.
+
+/// Cooldown (ms) applied after a failed access-token refresh before another
+/// refresh is attempted while the CURRENT token is still valid (a proactive,
+/// near-expiry refresh). Prevents a refresh storm (and server hammering) when
+/// the auth refresh handler is failing — every in-flight request that
+/// hits a 401 would otherwise trigger its own refresh. A still-valid token can
+/// afford to wait this out; the request keeps carrying it in the meantime.
+public let TOKEN_REFRESH_COOLDOWN_MS: Double = 15000.0
+
+/// Cooldown (ms) applied after a failed refresh when the CURRENT access token is
+/// already past its `exp`. Much shorter than `TOKEN_REFRESH_COOLDOWN_MS`:
+/// an expired token is UNUSABLE, so the client must re-mint as soon as the mint
+/// endpoint is reachable again (e.g. a few seconds after an ECS rolling-deploy
+/// blip drains/restarts a task) instead of waiting out the full proactive
+/// cooldown while every request forwards or omits a stale bearer → server 401.
+///
+/// Still NON-ZERO on purpose: it bounds the request-driven retry rate to at most
+/// one attempt per this interval so a PROLONGED outage cannot become a tight
+/// network storm. Combined with the process-wide single-flight below (concurrent
+/// requests coalesce to one in-flight mint) and the refresh handler's own
+/// terminal-state handling (a genuinely revoked session clears its device
+/// credential and stops issuing network mints), this recovers a transient blip
+/// ~15× faster without weakening the storm guard.
+public let EXPIRED_TOKEN_REFRESH_COOLDOWN_MS: Double = 1000.0
+
+/// Cooldown (ms) applied after the refresh endpoint answered 429 Too Many
+/// Requests. Overrides BOTH cooldowns above, because neither of them is about
+/// this failure.
+///
+/// The other two ask "is the current token still usable?" and answer a server
+/// that is unreachable or erroring. A 429 is the opposite situation: the server
+/// is perfectly reachable and is telling this client, specifically, that it is
+/// asking too often. `EXPIRED_TOKEN_REFRESH_COOLDOWN_MS` then becomes actively
+/// harmful — an expired token drives the request-time preflight and the 401
+/// retry lanes at one mint per second (60/min) against a mint budget of 30/min,
+/// so the client's own retries hold the limiter tripped and it can never fall
+/// back under the ceiling. The limit stops being self-clearing and becomes
+/// self-sustaining for as long as the app keeps issuing requests.
+///
+/// Sized to the mint limiter's own window (60s, `packages/api/src/routes/sessionDevice.ts`)
+/// so ONE attempt lands per window: enough to discover the moment the budget has
+/// drained, never enough to consume it. The per-device lockout answers 429 for
+/// far longer (15 min), and that is fine — one probe a minute against it is
+/// negligible traffic and the session recovers the instant the lockout lifts.
+///
+/// NOT routed through the scheduler's exponential backoff: that backoff is
+/// effect-local to `startTokenRefreshScheduler` and governs only the scheduled
+/// lane, while the lanes that actually produce the storm here (preflight, 401
+/// retry) are request-driven and are throttled solely by this cooldown.
+public let RATE_LIMITED_REFRESH_COOLDOWN_MS: Double = 60000.0
+
+/// The credential lane's state.
+public struct TokenLane: Equatable {
+  /// The bearer.
+  public var accessToken: String?
+  /// Bumped by every `endSession`, every change of account, session or known device, and
+  /// removing the bearer; a rotation in the same context keeps it. A re-mint captures it
+  /// before its first await and plants nothing if it moved: a refresh that was already in flight
+  /// when the user signed out would otherwise complete a moment later and put a
+  /// bearer — and through the token listeners, the account — back.
+  public var epoch: Int
+  /// Set by `endSession`, cleared by the next `setTokens`. Read by the
+  /// native Commons-identity re-mint arm: after a sign-out a 401 is the expected
+  /// answer, not a cue to sign back in with the identity key. The device-secret
+  /// arm is NOT gated on it — minting from a credential the store still holds is
+  /// how a signed-out tab joins a sign-in made in another tab.
+  public var sessionEnded: Bool
+  /// The known device, actor, device context and device session of the bearer's tokens, kept
+  /// across legacy rotations that omit a claim.
+  public var binding: SessionBinding
+  /// Epoch ms of the last FAILED refresh (0 = none since the last success). The
+  /// post-failure cooldown is measured from here; its length depends on whether
+  /// the current token is still valid (`TOKEN_REFRESH_COOLDOWN_MS`) or
+  /// already expired (`EXPIRED_TOKEN_REFRESH_COOLDOWN_MS`), so an expired
+  /// token recovers promptly the instant it crosses `exp` — without storing a
+  /// fixed deadline that could not shrink once the token expired mid-cooldown.
+  public var lastFailureAt: Double
+  /// Whether the last refresh failure was the server answering 429. Selects
+  /// `RATE_LIMITED_REFRESH_COOLDOWN_MS` over the two token-state cooldowns
+  /// for the NEXT attempt, and is cleared by any success or any other failure.
+  ///
+  /// A boolean beside `lastFailureAt` rather than a stored deadline,
+  /// for the same reason that field gives: the cooldown stays a function of the
+  /// current state, so it can still shorten if the situation changes underneath
+  /// it, and there is exactly one timestamp to reason about.
+  public var rateLimited: Bool
+  /// The access token the last SUCCESSFUL refresh handed back while it was still
+  /// inside the refresh lead window, or none.
+  ///
+  /// The device mint (`POST /session/device/token`) answers with the session's
+  /// STORED access token for as long as that token has not expired — it only
+  /// mints a new one once the old one is past `exp`. A client that re-mints
+  /// `TOKEN_REFRESH_LEAD_SECONDS` before `exp` therefore gets the SAME
+  /// token back, and because that counts as a success (no cooldown), every
+  /// following request re-ran the preflight and minted again: one mint per
+  /// request for the last minute of every token, which exhausted the server's
+  /// 30/min mint budget. The 429 that followed imposed a 60s cooldown that
+  /// straddled the token's real expiry, so the next request went out with no
+  /// bearer, drew a 401, found the refresh cooling down, and signed the user out.
+  ///
+  /// Remembering the answer ends that: while the current token IS this value and
+  /// has not yet expired, the server has already said it has nothing fresher, so
+  /// the preflight sends the still-valid token instead of asking again. Once the
+  /// token crosses `exp` the preflight asks once more and the server rotates.
+  public var noFresherThan: String?
+}
+
+/// What `preflight` says to send.
+public enum Preflight: Equatable {
+  /// No bearer: the request goes anonymous (or with the anonymous provider's).
+  case anonymous
+  /// An opaque token: nothing is sent.
+  case unusable
+  /// This bearer, as it is.
+  case send(String)
+  /// A refresh first; when it gives nothing, `fallback` (none: nothing is sent).
+  case refresh(String?)
+}
+
+/// What a finished refresh comes to.
+public enum RefreshOutcome: Equatable {
+  /// The refreshed token, installed; `true` when this completion wrote it.
+  case refreshed(String, Bool)
+  /// The epoch moved, but this exact token is the one installed.
+  case acknowledged(String)
+  /// It outlived its session: nothing is planted.
+  case discarded
+  /// Another operation installed a token meanwhile: that one when it is the same session.
+  case superseded(String?)
+  /// No token: the cooldown starts.
+  case failed
+}
+
+/// A lane with nothing in it.
+public func emptyTokenLane() -> TokenLane {
+  TokenLane(
+    accessToken: none,
+    epoch: 0,
+    sessionEnded: false,
+    binding: unknownBinding(),
+    lastFailureAt: 0.0,
+    rateLimited: false,
+    noFresherThan: none,
+  )
+}
+
+func newerOr(_ next: String?, _ held: String?) -> String? {
+  if let value = next {
+    return value
+  }
+  return held
+}
+
+func nonEmpty(_ value: String?) -> String? {
+  if let s = value {
+    return s.isEmpty ? none : s
+  }
+  return none
+}
+
+extension TokenLane {
+  /// Whether the lane holds a bearer (an empty one holds nothing).
+  public var hasToken: Bool {
+    nonEmpty(self.accessToken) != none
+  }
+
+  /// Plants `token` (`setTokens`): a different session, account or known context bumps the
+  /// epoch and takes the token's binding; a rotation keeps what the token omits.
+  public mutating func install(_ token: String, _ claims: ClaimsDecoder) {
+    let next = bindingOf(claims(token))
+    var changed = false
+    if let current = self.accessToken {
+      changed = !sameTokenSession(current, token, claims)
+        || conflicts(self.binding.device, next.device)
+        || conflicts(self.binding.actor, next.actor)
+        || conflicts(self.binding.context, next.context)
+        || conflicts(self.binding.deviceSession, next.deviceSession)
+    }
+    if changed {
+      self.epoch += 1
+    }
+    if !self.hasToken || changed {
+      self.binding = next
+    } else {
+      self.binding = SessionBinding(
+        device: newerOr(next.device, self.binding.device),
+        actor: newerOr(next.actor, self.binding.actor),
+        context: newerOr(next.context, self.binding.context),
+        deviceSession: newerOr(next.deviceSession, self.binding.deviceSession),
+      )
+    }
+    self.sessionEnded = false
+    self.accessToken = token
+  }
+
+  /// Removes the bearer (`clearTokens`).
+  public mutating func clear() {
+    if self.hasToken {
+      self.epoch += 1
+    }
+    self.accessToken = none
+    self.binding = unknownBinding()
+  }
+
+  /// Ends the session (`endSession`): every re-mint in flight is fenced out, a bearer or not.
+  public mutating func endSession() {
+    if !self.hasToken {
+      self.epoch += 1
+    }
+    self.sessionEnded = true
+    self.clear()
+  }
+
+  /// Whether the CURRENT stored access token is already past its `exp`. Drives
+  /// the shorter post-failure refresh cooldown (`EXPIRED_TOKEN_REFRESH_COOLDOWN_MS`):
+  /// a still-valid (near-expiry) token can wait out the full cooldown, but an
+  /// expired one must re-mint promptly. Returns `false` for an absent or
+  /// opaque/no-`exp` token — no proof it is expired, so keep the conservative
+  /// (longer) cooldown and avoid an unnecessary retry loop.
+  public func isAccessTokenExpired(nowMs: Double, _ claims: ClaimsDecoder) -> Bool {
+    guard let token = nonEmpty(self.accessToken) else {
+      return false
+    }
+    return isTokenExpired(claims(token), nowMs: nowMs)
+  }
+
+  /// How long after a failure the next refresh waits: a 429 names its own window; otherwise an
+  /// expired token re-mints soon and a valid one waits longer.
+  public func refreshCooldownMs(nowMs: Double, _ claims: ClaimsDecoder) -> Double {
+    if self.rateLimited {
+      return RATE_LIMITED_REFRESH_COOLDOWN_MS
+    }
+    return self.isAccessTokenExpired(nowMs: nowMs, claims) ? EXPIRED_TOKEN_REFRESH_COOLDOWN_MS : TOKEN_REFRESH_COOLDOWN_MS
+  }
+
+  /// Whether a refresh may run (or be joined) now.
+  public func mayRefresh(nowMs: Double, _ claims: ClaimsDecoder) -> Bool {
+    nowMs - self.lastFailureAt >= self.refreshCooldownMs(nowMs: nowMs, claims)
+  }
+
+  /// A refresh starts: the 429 flag is cleared before the attempt, never after it, since the
+  /// handler reports a 429 from inside the attempt.
+  public mutating func beginRefresh() {
+    self.rateLimited = false
+  }
+
+  /// The handler reported a 429.
+  public mutating func noteRateLimited() {
+    self.rateLimited = true
+  }
+
+  /// The handler threw.
+  public mutating func failRefresh(nowMs: Double) {
+    self.lastFailureAt = nowMs
+  }
+
+  /// A refresh that started at `epochAtStart` holding `tokenAtStart` answered `newToken`.
+  public mutating func completeRefresh(
+    _ newToken: String?,
+    epochAtStart: Int,
+    tokenAtStart: String?,
+    nowMs: Double,
+    _ claims: ClaimsDecoder,
+  ) -> RefreshOutcome {
+    if epochAtStart != self.epoch {
+      // A guarded handler can itself adopt a new context: acknowledge only an installed, exact
+      // result; never plant a stale one over a concurrent switch or sign-out.
+      if let token = nonEmpty(newToken) {
+        if !self.sessionEnded && self.accessToken == token {
+          return .acknowledged(token)
+        }
+      }
+      return .discarded
+    }
+    let installed = self.accessToken
+    if installed != tokenAtStart && installed != newToken {
+      // Never overwrite a token another operation installed meanwhile with this older result.
+      if let current = nonEmpty(installed) {
+        return .superseded(sameTokenSession(tokenAtStart, current, claims) ? current : none)
+      }
+      return .superseded(none)
+    }
+    guard let token = nonEmpty(newToken) else {
+      self.lastFailureAt = nowMs
+      return .failed
+    }
+    self.sessionEnded = false
+    var wrote = false
+    if self.accessToken != token {
+      self.install(token, claims)
+      wrote = true
+    }
+    self.noFresherThan = isInsideRefreshLeadWindow(claims(token), nowMs: nowMs) ? token : none
+    self.lastFailureAt = 0.0
+    self.rateLimited = false
+    return .refreshed(token, wrote)
+  }
+
+  /// Whether the server already answered a refresh of the held token with that same token, so
+  /// it has nothing fresher until `exp` (the scheduler waits for expiry).
+  public func isAwaitingCurrentTokenExpiry(nowMs: Double, _ claims: ClaimsDecoder) -> Bool {
+    guard let token = self.accessToken else {
+      return false
+    }
+    guard let held = self.noFresherThan else {
+      return false
+    }
+    return token == held && isInsideRefreshLeadWindow(claims(token), nowMs: nowMs)
+  }
+}
+
+/// What a request carries for `token` (`getAuthHeader`): a token inside the lead window is
+/// refreshed first, unless the server already said it has nothing fresher.
+public func preflight(_ token: String?, noFresherThan: String?, nowMs: Double, _ claims: ClaimsDecoder) -> Preflight {
+  guard let bearer = nonEmpty(token) else {
+    return .anonymous
+  }
+  guard let decoded = claims(bearer) else {
+    return .unusable
+  }
+  // Bound first: `guard let` of a computed property re-reads it on TS (bloomc G5).
+  let seconds = decoded.expSeconds
+  guard let exp = seconds else {
+    return .send(bearer)
+  }
+  let now = epochSeconds(nowMs)
+  if exp == 0.0 || exp - now >= TOKEN_REFRESH_LEAD_SECONDS {
+    return .send(bearer)
+  }
+  if exp > now && noFresherThan == bearer {
+    return .send(bearer)
+  }
+  return .refresh(exp > now ? bearer : none)
+}
