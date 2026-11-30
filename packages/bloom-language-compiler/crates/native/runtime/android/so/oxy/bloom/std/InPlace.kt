@@ -130,3 +130,57 @@ fun <K, V> MutableMap<K, V>.bloomUpdateValue(value: V, forKey: K): V? = put(forK
 
 /** `xs[1..<3]`, `xs[r]` (Swift's slice, a new list here): the elements at the range's indices. */
 fun <T> List<T>.bloomSlice(range: LongRange): List<T> = subList(range.first.toInt(), (range.last + 1).toInt()).toList()
+
+/**
+ * A `[Double: V]` (Swift's `Double` key, as the TypeScript backend's `KeyedMap`): `-0.0` is the key
+ * `0.0`, and each `NaN` written is a key of its own that no lookup finds, where Kotlin's `Map`
+ * compares `Double`s by `equals` (`-0.0 != 0.0`, `NaN == NaN`). Insertion-ordered, as Swift's
+ * dictionaries are not but every Bloom backend's are.
+ */
+class DoubleKeyMap<V>() : AbstractMutableMap<Double, V>() {
+  private class NaNKey
+
+  private val store = LinkedHashMap<Any, MutableMap.MutableEntry<Double, V>>()
+
+  constructor(from: Map<Double, V>) : this() {
+    for ((k, v) in from) put(k, v)
+  }
+
+  private fun slot(key: Double): Any = if (key.isNaN()) NaNKey() else if (key == 0.0) 0.0 else key
+
+  private class Entry<V>(override val key: Double, override var value: V) : MutableMap.MutableEntry<Double, V> {
+    override fun setValue(newValue: V): V = value.also { value = newValue }
+  }
+
+  override fun put(key: Double, value: V): V? {
+    val at = slot(key)
+    val old = store[at]
+    if (old != null) return old.setValue(value)
+    store[at] = Entry(key, value)
+    return null
+  }
+
+  override fun get(key: Double): V? = if (key.isNaN()) null else store[slot(key)]?.value
+
+  override fun containsKey(key: Double): Boolean = !key.isNaN() && store.containsKey(slot(key))
+
+  override fun remove(key: Double): V? = if (key.isNaN()) null else store.remove(slot(key))?.value
+
+  override val entries: MutableSet<MutableMap.MutableEntry<Double, V>>
+    get() = object : AbstractMutableSet<MutableMap.MutableEntry<Double, V>>() {
+      override val size: Int get() = store.size
+
+      override fun add(element: MutableMap.MutableEntry<Double, V>): Boolean {
+        put(element.key, element.value)
+        return true
+      }
+
+      override fun iterator(): MutableIterator<MutableMap.MutableEntry<Double, V>> = store.values.iterator()
+    }
+}
+
+/** A `[Double: V]` literal. */
+fun <V> doubleKeyMapOf(vararg pairs: Pair<Double, V>): DoubleKeyMap<V> = DoubleKeyMap<V>().also { m -> pairs.forEach { m[it.first] = it.second } }
+
+/** A `[Double: V]` copied (a value): a `DoubleKeyMap` of its own. */
+fun <V> Map<Double, V>.toDoubleKeyMap(): DoubleKeyMap<V> = DoubleKeyMap(this)

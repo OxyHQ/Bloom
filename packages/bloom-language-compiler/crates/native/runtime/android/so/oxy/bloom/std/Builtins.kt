@@ -76,7 +76,11 @@ fun <T> List<T>.removing(at: Long): List<T> =
 
 // ---- Dictionaries and sets ---------------------------------------------------------------
 
-fun <K, V> Map<K, V>.setting(key: K, value: V): Map<K, V> = LinkedHashMap(this).also { it[key] = value }
+fun <K, V> Map<K, V>.setting(key: K, value: V): Map<K, V> {
+  @Suppress("UNCHECKED_CAST")
+  if (this is DoubleKeyMap<*>) return (DoubleKeyMap(this as Map<Double, V>).also { it[key as Double] = value }) as Map<K, V>
+  return LinkedHashMap(this).also { it[key] = value }
+}
 
 fun <K, V> Map<K, V>.removing(key: K): Map<K, V> = LinkedHashMap(this).also { it.remove(key) }
 
