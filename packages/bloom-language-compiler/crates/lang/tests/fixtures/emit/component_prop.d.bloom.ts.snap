@@ -6,3 +6,5 @@ export interface RoomProps {
 }
 /** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Room())`), or from TSX as `toElement(Room())`. */
 export declare const Room: (props: RoomProps) => ComposedView;
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(EmptyParen())`), or from TSX as `toElement(EmptyParen())`. */
+export declare const EmptyParen: () => ComposedView;
