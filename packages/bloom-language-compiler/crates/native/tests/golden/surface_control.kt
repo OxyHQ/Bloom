@@ -52,11 +52,11 @@ fun first(names: List<String>): String {
 fun total(counts: List<Long>): Long {
   var sum = 0L
   for (count in counts) {
-    sum = sum + count
+    sum = Math.addExact(sum, count)
   }
   var left = 3L
   while (left > 0L) {
-    left = left - 1L
+    left = Math.subtractExact(left, 1L)
   }
   return sum
 }
@@ -73,11 +73,12 @@ fun status(code: Long): String {
     val ok = check(code)
     return "ok ${ok}"
   } catch (error: Throwable) {
+    bloomUncatchable(error)
     return "failed"
   }
 }
 
 fun maybe(code: Long): Long? {
-  return runCatching { check(code) }.getOrNull()
+  return bloomTry { check(code) }
 }
 

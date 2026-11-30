@@ -18,6 +18,8 @@ import type { Child } from '../node';
 import { getMotionValue, type MotionValue } from './support/bloom-motion';
 import { useMappedValue, useMotionValue } from '../motion/values';
 import { transitionStyle } from '@oxy.so/bloom/motion';
+// The motion layer, as `@oxy.so/bloom-language/motion` loads it (the suite draws through render.tsx).
+import '../motion/feature';
 
 // Each transition style a render asks for, in order: a theme switch's render and the next one.
 jest.mock('@oxy.so/bloom/motion', () => {

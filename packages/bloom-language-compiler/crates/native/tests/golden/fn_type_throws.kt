@@ -22,7 +22,7 @@ fun parsed(s: String): Long {
 }
 
 fun doubled(s: String): Long {
-  return ((s).trim().toLongOrNull() ?: 0L) * 2L
+  return Math.multiplyExact(((s).trim().toLongOrNull() ?: 0L), 2L)
 }
 
 fun runThrowing(f: (String) -> Long, s: String): Long {
@@ -39,7 +39,7 @@ fun all(): List<Long> {
   val later = { parsed("5") }
   val a = runThrowing(::parsed, "1")
   val b = runThrowing(::doubled, "2")
-  val c = runThrowing({ s -> parsed(s) + 1L }, "3")
+  val c = runThrowing({ s -> Math.addExact(parsed(s), 1L) }, "3")
   val mapped = listOf("4", "6").map(::parsed)
   return listOf(a, b, c, strict("7"), lenient("8"), later(), mapped[0L], mapped[1L])
 }
@@ -48,6 +48,7 @@ fun caught(s: String): Long {
   try {
     return runThrowing(::parsed, s)
   } catch (error: Throwable) {
+    bloomUncatchable(error)
     return -1L
   }
 }

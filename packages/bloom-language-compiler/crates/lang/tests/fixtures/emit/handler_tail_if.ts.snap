@@ -1,4 +1,4 @@
-import { Button, Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Button, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 
 function note(s: string): void {
 }

@@ -543,8 +543,12 @@ build's artifacts. It holds:
   list):
   - every native the build's code calls, by its arity. A standard library native also lists
     its `typed` signatures: each one the checker gave the build's call sites (one per
-    instantiation of a generic member). These are informational, for generating or checking a
-    VM's adapters; compatibility is the symbol and its arity;
+    instantiation of a generic member). A call site inside a generic function of the app is
+    typed at that function's own calls (`greatest<T>`'s `([T]) -> [T]` is `([Int]) -> [Int]`
+    and `([SemVersion]) -> [SemVersion]`, through generic callers too), as IR values carry no
+    type arguments; a generic function the build never calls adds none. These are
+    informational, for generating or checking a VM's adapters; compatibility is the symbol and
+    its arity;
   - every `extern native` function, by its declared signature;
   - BloomUI's whole catalog of nodes and modifiers, plus the runtime's UI entries;
 - `capabilities`: `appId`, `permissions` as the platform names them, `schemes`, `nativeModules`,

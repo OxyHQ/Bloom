@@ -16,14 +16,14 @@ data class Grid(
 )
 
 fun Grid_subscript_0____(self: Grid, row: Long, col: Long): Long {
-  return self.cells[row * self.width + col]
+  return self.cells[Math.addExact(Math.multiplyExact(row, self.width), col)]
 }
 fun Grid_subscript_0__(self: Grid, i: Long): Long {
   return self.cells[i]
 }
 fun Grid_set_subscript(pself: Grid, row: Long, col: Long, newValue: Long): Grid {
   var self = pself
-  self = self.copy(cells = self.cells.replacing(row * self.width + col, newValue))
+  self = self.copy(cells = self.cells.replacing(Math.addExact(Math.multiplyExact(row, self.width), col), newValue))
   return self
 }
 
@@ -44,7 +44,7 @@ class Board() {
 fun play(): Triple<Long, Long, String> {
   var grid = Grid(listOf(0L, 0L, 0L, 0L), 2L)
   grid = Grid_set_subscript(grid, 1L, 0L, 5L)
-  grid = Grid_set_subscript(grid, 1L, 0L, Grid_subscript_0____(grid, 1L, 0L) + 2L)
+  grid = Grid_set_subscript(grid, 1L, 0L, Math.addExact(Grid_subscript_0____(grid, 1L, 0L), 2L))
   val board = Board()
   board.Board_set_subscript("a", "x")
   return Triple(Grid_subscript_0____(grid, 1L, 0L), Grid_subscript_0__(grid, 2L), board.Board_subscript("a"))

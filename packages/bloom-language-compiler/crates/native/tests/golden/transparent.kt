@@ -58,7 +58,7 @@ fun boxed(n: Long): Box<Long> {
 }
 
 fun unboxed(b: Box<Long>): Long {
-  return b.value + 1L
+  return Math.addExact(b.value, 1L)
 }
 
 fun renamed(a: Account): Account {

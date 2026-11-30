@@ -26,7 +26,7 @@ class Palette(seen: List<String>) {
         return known
       }
     }
-    val value = key.count * 7L
+    val value = Math.multiplyExact(key.count, 7L)
     cache = cache + (key to value)
     run { val inPlace1 = order.toMutableList(); inPlace1.bloomAppend(key); order = inPlace1 }
     if (order.count > 4L) {
@@ -47,9 +47,9 @@ class Palette(seen: List<String>) {
   fun total(): Long {
     var sum = 0L
     for (key in order) {
-      sum = sum + tone(key)
+      sum = Math.addExact(sum, tone(key))
     }
-    return sum + ((if (seen.contains("a")) 1L else 0L)) + ((if (cache == mapOf<String, Long>()) 0L else 1L))
+    return Math.addExact(Math.addExact(sum, ((if (seen.contains("a")) 1L else 0L))), ((if (cache == mapOf<String, Long>()) 0L else 1L)))
   }
 }
 

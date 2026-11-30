@@ -186,10 +186,10 @@ struct Emitter<'a> {
     temps: usize,
     imports: BTreeMap<&'static str, BTreeSet<String>>,
     type_imports: BTreeMap<String, BTreeSet<String>>,
-    /// Where a package's file reads the string helpers (`crate::stdlib::text_module`), and the
-    /// ones it reads.
-    text_module: Option<String>,
-    text_imports: BTreeSet<String>,
+    /// The feature families the module's modifiers draw with (`.animation` → `motion`, `.alert` →
+    /// `overlays`): each imported for its effect, `import "@oxy.so/bloom-language/motion";`, which
+    /// registers the family's drawing. A view without it throws, naming the import.
+    families: BTreeSet<&'static str>,
     helpers: BTreeSet<&'static str>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
@@ -327,8 +327,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         temps: 0,
         imports: BTreeMap::new(),
         type_imports: BTreeMap::new(),
-        text_module: crate::stdlib::text_module(std::path::Path::new(filename)),
-        text_imports: BTreeSet::new(),
+        families: BTreeSet::new(),
         helpers: BTreeSet::new(),
         hoisted: Vec::new(),
         view_generics: String::new(),
@@ -834,20 +833,31 @@ fn helper_text(name: &str) -> &'static str {
 }
 
 impl<'a> Emitter<'a> {
+    /// `@Environment(\.openURL)`: the built-in action, not an app's key of that name.
+    fn open_url(&self, state: &StateDecl) -> bool {
+        state.attr == StateAttr::Env
+            && self.ck.env_keys.get(&state.span) == Some(&None)
+            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                if path.first().is_some_and(|p| p.name == "openURL"))
+    }
+
     fn import_name(&mut self, module: &'static str, name: &str) {
+        // A language value from the entry that exports it (`toElement` from `/core`, `Command`
+        // from `/command`), never the root, which re-exports every one: a module carries the
+        // families it draws, on native too, where nothing is tree-shaken.
+        let module = if module == LANGUAGE {
+            let base = name.split(" as ").next().unwrap_or(name).trim();
+            bloom_language_compiler::entries::module_of(base)
+        } else {
+            module
+        };
         self.imports.entry(module).or_default().insert(name.to_string());
     }
 
-    /// A string helper (`characterCount`, `characterSlice`): in a package, from the standard
-    /// library's own copy of the language's `text.ts` (`.bloom/std/Bloom/text.ts`), which loads
-    /// nothing else; elsewhere from the language, whose index loads the whole UI runtime.
+    /// A string helper (`characterCount`, `characterSlice`): from the language's `/text`, which
+    /// loads nothing but the strings and their break table, in every file (one copy per app).
     fn import_text(&mut self, name: &str) {
-        match self.text_module.clone() {
-            Some(_) => {
-                self.text_imports.insert(name.to_string());
-            }
-            None => self.import_name(LANGUAGE, name),
-        }
+        self.import_name(LANGUAGE, name);
     }
 
     fn header(&mut self) -> Frag {
@@ -870,12 +880,6 @@ impl<'a> Emitter<'a> {
             }
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
-        if let Some(module) = &self.text_module
-            && !self.text_imports.is_empty()
-        {
-            let names: Vec<&str> = self.text_imports.iter().map(String::as_str).collect();
-            out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
-        }
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
                 self.dom_imports.iter().partition(|n| *n == "Node");
@@ -895,7 +899,18 @@ impl<'a> Emitter<'a> {
             let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
+        for family in &self.families {
+            out.s(&format!("import {};\n", string_literal(&format!("{LANGUAGE}/{family}"))));
+        }
         out
+    }
+
+    /// The family a language modifier draws with, imported for its effect (`families`).
+    fn modifier_family(&mut self, name: &str) {
+        let table = bloom_language_compiler::spec::MODIFIER_FAMILIES;
+        if let Ok(at) = table.binary_search_by(|(kind, _)| (*kind).cmp(name)) {
+            self.families.insert(table[at].1);
+        }
     }
 
     fn import(&mut self, import: &Import) -> Frag {
@@ -910,6 +925,25 @@ impl<'a> Emitter<'a> {
             "js" => return Frag::default(),
             other => other,
         };
+        // The language's root, written (`import { opacity } from "@oxy.so/bloom-language"`): each
+        // value from the entry that exports it, as the compiler's own imports are, so the file
+        // never loads the root's every family (`import_name`). Its types are erased: the root's.
+        if specifier == LANGUAGE
+            && let ImportKind::Named(specs) = &import.kind
+        {
+            for spec in specs {
+                let name = match &spec.alias {
+                    Some(alias) => format!("{} as {}", spec.name.name, alias.name),
+                    None => spec.name.name.clone(),
+                };
+                if spec.type_only {
+                    self.type_imports.entry(LANGUAGE.into()).or_default().insert(name);
+                } else {
+                    self.import_name(LANGUAGE, &name);
+                }
+            }
+            return Frag::default();
+        }
         let mut out = Frag::at(import.span, "import ");
         match &import.kind {
             ImportKind::Module(_) => {}
@@ -6164,6 +6198,7 @@ impl<'a> Emitter<'a> {
             }
             CallRes::Modifier { object } => {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { unreachable!() };
+                self.modifier_family(&name.name);
                 let receiver = self.operand(receiver);
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.node_arg(&a.value)).collect();
@@ -9298,6 +9333,12 @@ impl<'a> Emitter<'a> {
                         line.s(");");
                         line
                     }
+                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
+                    // function, the same in every render: no hook, no dependency.
+                    StateAttr::Env if self.open_url(state) => {
+                        self.import_name(LANGUAGE, "openURLAction");
+                        Frag::at(state.span, format!("const {name} = openURLAction;"))
+                    }
                     StateAttr::Env => {
                         let locale = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
@@ -9339,7 +9380,7 @@ impl<'a> Emitter<'a> {
                     }
                 };
                 self.push_stmt(line);
-                if state.attr != StateAttr::Ref {
+                if state.attr != StateAttr::Ref && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
             }

@@ -43,12 +43,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),
-    // The language's string helpers, as they are (one source): `runtime.ts` and a package's
-    // emitted files read them here, so counting a string never loads the UI runtime.
-    ("text.ts", include_str!("../../../../bloom-language/src/text.ts")),
+    // The language's string helpers, from its `/text` (the strings and their break table, nothing
+    // of the UI): one copy per app, which `runtime.ts` reads as `./text`.
     (
-        "generated/graphemes.generated.ts",
-        include_str!("../../../../bloom-language/src/generated/graphemes.generated.ts"),
+        "text.ts",
+        "// The language's string helpers (`@oxy.so/bloom-language/text`): one copy per app.\nexport * from '@oxy.so/bloom-language/text';\n",
     ),
 ];
 

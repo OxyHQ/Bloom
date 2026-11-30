@@ -23,7 +23,7 @@ fun describe(load: Load, all: List<Load>): Long {
     if (s2 is Load.Ready) {
       val n = s2._0
       if (n > 1L) {
-        total = total + n
+        total = Math.addExact(total, n)
       }
     }
   }
@@ -31,19 +31,19 @@ fun describe(load: Load, all: List<Load>): Long {
     val s4 = load
     if (s4 is Load.Failed) {
       val message = s4.message
-      total = total + message.count
+      total = Math.addExact(total, message.count)
     }
   }
   for (e5 in all) {
     if (!(e5 is Load.Ready)) continue
     val n = e5._0
-    total = total + n
+    total = Math.addExact(total, n)
   }
   for (e6 in all) {
     if (!(e6 is Load.Failed)) continue
     val message = e6.message
     if (!(message.isEmpty() == false)) continue
-    total = total + 1L
+    total = Math.addExact(total, 1L)
   }
   val s7 = load
   if (!(s7 == Load.Loading)) run {

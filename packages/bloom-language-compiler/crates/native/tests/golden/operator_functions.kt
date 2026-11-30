@@ -10,7 +10,7 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun total(xs: List<Long>): Long {
-  return xs.fold(0L, { p0, p1 -> p0 + p1 })
+  return xs.fold(0L, { p0, p1 -> Math.addExact(p0, p1) })
 }
 
 fun product(xs: List<Double>): Double {
@@ -34,14 +34,14 @@ fun apply(f: (Long, Long) -> Long, a: Long, b: Long): Long {
 }
 
 fun seven(): Long {
-  return apply({ p0, p1 -> p0 + p1 }, 3L, 4L)
+  return apply({ p0, p1 -> Math.addExact(p0, p1) }, 3L, 4L)
 }
 
 fun remainder(): Long {
   return apply({ p0, p1 -> p0 % p1 }, 7L, 4L)
 }
 
-val add: (Long, Long) -> Long = ({ p0, p1 -> p0 + p1 })
+val add: (Long, Long) -> Long = ({ p0, p1 -> Math.addExact(p0, p1) })
 
 fun same(f: (String, String) -> Boolean = ({ p0, p1 -> p0 == p1 })): Boolean {
   return f("a", "a")

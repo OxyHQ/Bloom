@@ -18,9 +18,9 @@ inline fun Island(name: String, props: String, modifier: Modifier = Modifier) {
 fun Counted(props: Long, modifier: Modifier = Modifier) {
   var taps by remember { mutableStateOf(0L) }
   Button({
-    Text("${props + taps}")
+    Text("${Math.addExact(props, taps)}")
   }, onPress = { 
-    taps = taps + 1L
+    taps = Math.addExact(taps, 1L)
 }, modifier = modifier)
 }
 

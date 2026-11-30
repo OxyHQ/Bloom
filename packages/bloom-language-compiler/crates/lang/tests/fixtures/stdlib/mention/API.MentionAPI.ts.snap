@@ -5,7 +5,7 @@ import { type Codec, type JSONValue, Optional$$decode, Optional$$encode, String$
 import { type Locale, Locale$$get$current } from "../../.bloom/std/Bloom/Localization.bloom";
 import { type Logger, Logger$warning } from "../../.bloom/std/Bloom/Logger.bloom";
 import { type Duration, Duration$$seconds } from "../../.bloom/std/Bloom/Time.bloom";
-import { type URL } from "../../.bloom/std/Bloom/URL.bloom";
+import { type URL, URL$$init$string } from "../../.bloom/std/Bloom/URL.bloom";
 
 export const log = { subsystem: "mention", category: "api" };
 

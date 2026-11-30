@@ -197,9 +197,10 @@ fn bloom_ui_types_and_recipes_need_no_import() {
     let out = compile(RECIPES, &path.to_string_lossy(), &options);
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(
-        out.code.contains(
-            "import { defineModifier, type IconComponent, type ViewModifier } from \"@oxy.so/bloom-language\";"
-        ),
+        // From the entry that exports each (`/core`), never the root's every family.
+        out.code
+            .contains("import { defineModifier, type ViewModifier } from \"@oxy.so/bloom-language/core\";")
+            && out.code.contains("IconComponent"),
         "{}",
         out.code
     );
@@ -317,6 +318,26 @@ fn a_plural_count_is_a_double() {
     let out = compile(source, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("String$$localized(\"feed.count\", undefined, n)"), "{}", out.code);
+}
+
+/// A localized string inside an interpolation (`"\(String(localized: "k")) \(name)"`, what migrate
+/// writes for i18next's `` `${t('k')} ${name}` ``) lowers and is checked as one outside it.
+#[test]
+fn a_localized_string_in_an_interpolation() {
+    let source = "public func label(_ name: String) -> String {\n  \"\\(String(localized: \"common.remove\")) \\(name)\"\n}\n\npublic func missing() -> String {\n  \"\\(String(localized: \"common.nope\"))\"\n}\n";
+    let en = r#"{ "common.remove": "Remove" }"#;
+    let root = package(
+        "i18n-interp",
+        &[("Resources/Localizable/en.json", en), ("Sources/Model/Label.bloom", source)],
+    );
+    let path = root.join("Sources/Model/Label.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0840"], "{}", rendered(&out));
+    let fixed = source.replace("common.nope", "common.remove");
+    let out = compile(&fixed, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("String$$localized(\"common.remove\")"), "{}", out.code);
 }
 
 /// Swift's `String(localized:defaultValue:)` (i18next's `defaultValue`): a key no catalog has
@@ -1044,6 +1065,24 @@ fn lists_and_strings_slice_as_swift_does() {
     let out = compile(SLICES, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/slices.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
+
+/// Swift's `URL(string:)` and `@Environment(\.openURL)`. The runtime test is `test/links.test.ts`.
+const LINKS: &str = include_str!("../../../test/packages/format-app/Sources/App/Links.bloom");
+
+#[test]
+fn a_url_is_read_and_opened_as_swift_does() {
+    let root = package("links", &[("Sources/Model/Links.bloom", LINKS)]);
+    let path = root.join("Sources/Model/Links.bloom");
+    let out = compile(LINKS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    // The system's action, not a hook: the same function in every render.
+    assert!(out.code.contains("const openURL = openURLAction;"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/links.ts.snap");
     if std::env::var_os("BLOOM_BLESS").is_some() {
         std::fs::write(&golden, &out.code).unwrap();
     }

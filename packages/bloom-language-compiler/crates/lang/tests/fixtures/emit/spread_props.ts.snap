@@ -1,4 +1,4 @@
-import { Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 import { type PostCardProps } from "@/types/post";
 
 interface Badge {

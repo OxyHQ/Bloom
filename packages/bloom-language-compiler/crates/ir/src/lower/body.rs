@@ -109,6 +109,10 @@ pub(crate) struct Lower<'a, 'p> {
     self_ty: Option<&'p Ty>,
     /// Each standard library native's signatures as the checker typed its call sites here.
     pub typed: BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Calls of the package's generic functions: the callee's symbol and, for each argument, the
+    /// parameter's type as written (`[T]`) and the argument's as the checker typed it
+    /// (`[SemVersion]`): what a native's signature in the callee is at each call site.
+    pub instances: Vec<(String, Vec<(String, String)>)>,
     /// Closures whose first parameter is `inout` (`reduce(into:)`'s accumulator): a cell, as a
     /// function's `inout` parameter is.
     inout_first: HashSet<Span>,
@@ -186,6 +190,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             item_line: file.line(item.span.start),
             self_ty: None,
             typed: BTreeMap::new(),
+            instances: Vec::new(),
             inout_first: HashSet::new(),
         }
     }
@@ -3640,6 +3645,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.typed.entry(sym).or_default().insert(sig);
     }
 
+    /// A call of a generic function of the package (`greatest([3, 1])`): each parameter's type as
+    /// written beside its argument's as typed, for [`super::instantiate`].
+    fn note_instance(&mut self, name: &str, f: &FnDecl, call: &Call, order: &[Option<usize>]) {
+        let (sym, native) = self.function_symbol(name);
+        if native {
+            return;
+        }
+        let all = self.all_args(call);
+        let mut pairs = Vec::new();
+        for (pi, slot) in order.iter().enumerate() {
+            let (Some(p), Some(i)) = (f.params.get(pi), slot) else { continue };
+            let Some(a) = all.get(*i) else { continue };
+            let Some(t) = self.ty(a) else { continue };
+            pairs.push((super::type_text(&p.ty), bloom_lang::backend::display(t, &self.file.checked)));
+        }
+        self.instances.push((sym, pairs));
+    }
+
     fn call_inner(&mut self, fx: &mut Fx, e: &Expr, call: &Call) -> u32 {
         let res = self.file.checked.calls.get(&e.id).cloned();
         let k = self.kind_of(e);
@@ -4033,6 +4056,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         };
         let decl = self.function_decl(&name);
+        if let Some((f, _)) = decl
+            && !f.generics.is_empty()
+        {
+            self.note_instance(&name, f, call, order);
+        }
         let mut writebacks = Vec::new();
         let mut labels = Vec::new();
         let args =

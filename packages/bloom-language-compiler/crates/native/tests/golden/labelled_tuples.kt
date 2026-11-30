@@ -25,7 +25,7 @@ fun bounds(xs: List<Long>): Pair<Long, Long> {
 
 fun spread(xs: List<Long>): Long {
   val b = bounds(xs)
-  return b.second - b.first + b.first
+  return Math.addExact(Math.subtractExact(b.second, b.first), b.first)
 }
 
 fun plain(): Pair<Long, Long> {
@@ -45,6 +45,6 @@ fun keys(d: Map<String, Long>): List<String> {
 }
 
 fun offsets(xs: List<String>): List<Long> {
-  return xs.enumerated().map({ it.first + it.second.count })
+  return xs.enumerated().map({ Math.addExact(it.first, it.second.count) })
 }
 

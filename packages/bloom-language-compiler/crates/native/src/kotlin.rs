@@ -3272,6 +3272,15 @@ impl<'a> Emitter<'a> {
         f.params.iter().map(|p| self.kty(&p.ty)).collect()
     }
 
+    /// `x op= v` of an `Int` (its `+=`, `-=`, `*=` trap on overflow): the target's type, or the
+    /// value's where the target has none recorded (a local).
+    fn int_assign(&self, a: &bloom_lang::ast::AssignStmt) -> bool {
+        match self.ty_of(&a.target) {
+            Some(t) => matches!(t, Ty::Int),
+            None => matches!(self.ty_of(&a.value), Some(Ty::Int)),
+        }
+    }
+
     /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
     fn view_closure_type(&self, e: &Expr) -> Option<String> {
         let ExprKind::Closure(_) = &e.kind else { return None };
@@ -3461,8 +3470,9 @@ impl<'a> Emitter<'a> {
                             Some(index) => self.subscript_call(&getter, base, index, None),
                             None => self.expr(&a.target),
                         };
+                        let int = self.int_assign(a);
                         match op.binary() {
-                            Some(bin) => binary(bin, read, value, literal_int(&a.value)),
+                            Some(bin) => binary(bin, read, value, literal_int(&a.value), int),
                             None => format!("{read} {} {value}", op.text().trim_end_matches('=')),
                         }
                     }
@@ -3513,7 +3523,9 @@ impl<'a> Emitter<'a> {
                 let value = match a.op {
                     AssignOp::Set => value,
                     op => match op.binary() {
-                        Some(bin) => binary(bin, store.clone(), value, literal_int(&a.value)),
+                        Some(bin) => {
+                            binary(bin, store.clone(), value, literal_int(&a.value), self.int_assign(a))
+                        }
                         None => format!("{store} {} {value}", op.text().trim_end_matches('=')),
                     },
                 };
@@ -3535,8 +3547,9 @@ impl<'a> Emitter<'a> {
                     AssignOp::Set => value,
                     op => {
                         let target = self.expr(&a.target);
+                        let int = self.int_assign(a);
                         match op.binary() {
-                            Some(bin) => binary(bin, target, value, literal_int(&a.value)),
+                            Some(bin) => binary(bin, target, value, literal_int(&a.value), int),
                             None => format!("{target} {} {value}", op.text().trim_end_matches('=')),
                         }
                     }
@@ -3705,6 +3718,8 @@ impl<'a> Emitter<'a> {
                 let (caught, thrown) = (format!("caught{}", self.fresh), format!("thrown{}", self.fresh));
                 let q = pad(indent + 1);
                 let mut out = format!("{p}try {{\n{body}{p}}} catch ({caught}: Throwable) {{\n");
+                // A trap or a cancellation is no Bloom error: thrown on (`bloomUncatchable`).
+                let _ = writeln!(out, "{q}bloomUncatchable({caught})");
                 let _ = writeln!(out, "{q}val {thrown} = bloomThrown({caught})");
                 let _ = writeln!(out, "{q}when {{");
                 let mut all = false;
@@ -3764,7 +3779,12 @@ impl<'a> Emitter<'a> {
                 for c in &d.catches {
                     let name = c.name.as_ref().map(|n| n.name.clone()).unwrap_or("error".into());
                     let inner = self.block(&c.body.stmts, indent + 1, Mode::Unit);
-                    let _ = write!(out, " catch ({}: Throwable) {{\n{inner}{p}}}", kw(&name));
+                    let _ = write!(
+                        out,
+                        " catch ({n}: Throwable) {{\n{}bloomUncatchable({n})\n{inner}{p}}}",
+                        pad(indent + 1),
+                        n = kw(&name)
+                    );
                 }
                 out.push('\n');
                 out
@@ -5866,9 +5886,12 @@ impl<'a> Emitter<'a> {
                 format!("run {{ val {l} = {a}; val {r} = {b}; {test} }}")
             }
             ExprKind::Unary(op, inner) => {
+                // `-x` of an `Int` traps on `Int.min`, as Swift's does (a literal cannot).
+                let int = matches!(self.ty_of(e), Some(Ty::Int)) && literal_int(inner).is_none();
                 let inner = self.expr(inner);
                 match op {
                     UnaryOp::Not => format!("!{inner}"),
+                    UnaryOp::Neg if int => format!("Math.negateExact({inner})"),
                     UnaryOp::Neg => format!("-{inner}"),
                     // `~x`: Long's own inversion.
                     UnaryOp::BitNot => format!("({inner}).inv()"),
@@ -5892,8 +5915,9 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Binary(op, a, b) => {
                 let count = literal_int(b);
+                let int = matches!(self.ty_of(e), Some(Ty::Int));
                 let (a, b) = (self.expr(a), self.expr(b));
-                binary(*op, a, b, count)
+                binary(*op, a, b, count, int)
             }
             ExprKind::Ternary(c, a, b) => {
                 format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
@@ -5938,7 +5962,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Throwing(kind, inner) => {
                 let inner = self.expr(inner);
                 match kind {
-                    TryKind::Optional => format!("runCatching {{ {inner} }}.getOrNull()"),
+                    TryKind::Optional => format!("bloomTry {{ {inner} }}"),
                     TryKind::Plain | TryKind::Force => inner,
                 }
             }
@@ -6773,9 +6797,16 @@ impl<'a> Emitter<'a> {
 /// precedence). A shift by a literal count in 0..<64 is Kotlin's `shl`/`shr`; any other count goes
 /// through the runtime's smart shift (`bloomShl`/`bloomShr`, Swift's rule). The wrapping operators
 /// are Long's own, which wrap.
-fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>) -> String {
+///
+/// `int`: an `Int` operation, whose `+`, `-` and `*` trap on overflow as Swift's do (the spec's
+/// programming error, docs/bloom-ir.mdx): `Math.addExact` and its kin, JIT intrinsics that throw
+/// `ArithmeticException`, a trap no `catch` sees (`bloomUncatchable`). `&+`, `&-` and `&*` wrap.
+fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>, int: bool) -> String {
     let infix = |f: &str| format!("({a} {f} {b})");
     match op {
+        BinaryOp::Add if int => format!("Math.addExact({a}, {b})"),
+        BinaryOp::Sub if int => format!("Math.subtractExact({a}, {b})"),
+        BinaryOp::Mul if int => format!("Math.multiplyExact({a}, {b})"),
         BinaryOp::Default => format!("{a} ?: {b}"),
         // Swift's closed range `a...b` is Kotlin's `a..b` (`..<` is the same in both).
         BinaryOp::Closed => format!("{a}..{b}"),

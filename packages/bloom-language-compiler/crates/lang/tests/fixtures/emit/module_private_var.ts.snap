@@ -1,4 +1,4 @@
-import { Text, view } from "@oxy.so/bloom-language";
+import { Text, view } from "@oxy.so/bloom-language/core";
 import { useEffect, useState } from "react";
 
 let globalShowChannelInfo: (() => void) | undefined = undefined;

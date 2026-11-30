@@ -15,7 +15,7 @@ fun Tally(modifier: Modifier = Modifier) {
   Button({
     Text("Count")
   }, onPress = { 
-    counts = counts.setting("a", (counts["a"] ?: 0L) + 1L)
+    counts = counts.setting("a", Math.addExact((counts["a"] ?: 0L), 1L))
 }, modifier = modifier)
 }
 

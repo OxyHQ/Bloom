@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "@oxy.so/bloom-language";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 
 export function bounds(xs: readonly number[]): readonly [min: number, max: number] {
 let lo = xs[0]!;

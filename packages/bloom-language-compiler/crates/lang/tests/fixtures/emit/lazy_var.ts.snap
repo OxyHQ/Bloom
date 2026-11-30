@@ -1,4 +1,4 @@
-import { Observable } from "@oxy.so/bloom-language";
+import { Observable } from "@oxy.so/bloom-language/core";
 
 class Report {
   rows!: readonly number[];

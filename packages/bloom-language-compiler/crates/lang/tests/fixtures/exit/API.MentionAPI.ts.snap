@@ -1,7 +1,7 @@
 import { fatal } from "../../.bloom/std/Bloom/Core.bloom";
 import { type HTTPClient, HTTPClient$get, HTTPClient$perform } from "../../.bloom/std/Bloom/HTTP.bloom";
 import { type Codec, jsonField, jsonObject, Bool$$decode, Bool$$encode, type JSONValue, String$$decode, String$$encode, Array$$decoder, Array$$encoder, Optional$$decoder, Optional$$encoder } from "../../.bloom/std/Bloom/JSON.bloom";
-import { type URL, URL$$parse } from "../../.bloom/std/Bloom/URL.bloom";
+import { type URL, URL$$init$string, URL$$parse } from "../../.bloom/std/Bloom/URL.bloom";
 
 export interface User {
   readonly id: string;
