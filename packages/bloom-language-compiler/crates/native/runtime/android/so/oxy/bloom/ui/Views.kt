@@ -639,7 +639,7 @@ fun Button(
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, modifier = modifier)
 }
 
 /**
@@ -660,6 +660,8 @@ fun Button(
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
+  // `.foreground(c)`: the label's colour over the style's.
+  foreground: Color? = null,
   modifier: Modifier = Modifier,
 ) {
   // The neutral tone on a surface (every style but plain) is the card in the text colour
@@ -699,7 +701,7 @@ fun Button(
     modifier.height(h).then(material).clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress).padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {
-    CompositionLocalProvider(LocalForeground provides fg) { content() }
+    CompositionLocalProvider(LocalForeground provides (foreground ?: fg)) { content() }
   }
 }
 

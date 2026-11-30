@@ -163,6 +163,9 @@ pub struct Decls {
     /// The protocols whose requirements name `Self` (`func with(…) -> Self`): Kotlin's
     /// `interface P<Self : P<Self>>`, each conformer giving itself.
     pub self_protocols: BTreeSet<String>,
+    /// `public let Row = RowContent` (a module constant naming a view): the view it is, which a
+    /// call of `Row(…)` draws. Read from every `let` naming a name, kept where that is a view.
+    pub view_aliases: BTreeMap<String, String>,
     /// `typealias PQ = P & Q` (a protocol composition, which declares no type): its protocols.
     pub compositions: BTreeMap<String, Vec<TypeExpr>>,
     /// Protocols' direct parents, resolved into `protocols` once every file is read.
@@ -387,6 +390,12 @@ impl Decls {
                     let props = v.params.iter().flatten().map(|p| param_info(p, false)).collect();
                     self.views.insert(v.name.name.clone(), props);
                 }
+                ItemKind::Const(c)
+                    if !c.mutable
+                        && let ExprKind::Name(target) = &c.value.kind =>
+                {
+                    self.view_aliases.insert(c.name.name.clone(), target.clone());
+                }
                 ItemKind::Extension(x) => {
                     self.members(&x.name.name, &x.body);
                     self.conformances(&x.name.name, &x.body.conformances);
@@ -436,6 +445,14 @@ impl Decls {
 
     /// Folds each protocol's inherited requirements into it.
     fn resolve(&mut self) {
+        // A view alias is one whose constant names a view; its calls take the view's props.
+        let views = &self.views;
+        self.view_aliases.retain(|_, target| views.contains_key(target));
+        for (alias, target) in &self.view_aliases {
+            if let Some(props) = self.views.get(target).cloned() {
+                self.views.insert(alias.clone(), props);
+            }
+        }
         let names: Vec<String> = self.protocols.keys().cloned().collect();
         for name in names {
             let mut seen = BTreeSet::new();

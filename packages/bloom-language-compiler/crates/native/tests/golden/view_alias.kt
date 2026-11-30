@@ -14,14 +14,10 @@ inline fun RowContent(title: String, dense: Boolean? = null, modifier: Modifier 
   Text(title, modifier = modifier)
 }
 
-val Row = RowContent
-
 @Composable
 private fun CardContent(label: String, modifier: Modifier = Modifier) {
   Text(label, modifier = modifier)
 }
-
-val Card = CardContent
 
 
 /** `{ label: String }` */
