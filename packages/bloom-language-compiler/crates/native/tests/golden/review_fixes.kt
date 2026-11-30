@@ -39,11 +39,11 @@ fun contains(r: LongRange?, box: Box?): List<Boolean?> {
 }
 
 fun count(r: LongRange?, box: Box?): Long {
-  return (r?.let { c3 -> c3.count().toLong() } ?: 0L) + (box?.range?.let { c4 -> c4.count().toLong() } ?: 0L)
+  return Math.addExact((r?.let { c3 -> c3.count().toLong() } ?: 0L), (box?.range?.let { c4 -> c4.count().toLong() } ?: 0L))
 }
 
 fun doubled(box: Box?): List<Long>? {
-  return box?.half?.map({ it * 2L })
+  return box?.half?.map({ Math.multiplyExact(it, 2L) })
 }
 
 fun window(): LongRange {

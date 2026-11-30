@@ -36,7 +36,7 @@ data class Tagged<T>(
 fun use(): Long {
   val cache = Cache<String, Long>(mapOf("a" to 1L))
   val tagged = Tagged(3L)
-  return (cache.get("a") ?: 0L) + cache.count() + ((if (cache.has("b")) 1L else 0L)) + ((if (tagged.same(3L)) 1L else 0L))
+  return Math.addExact(Math.addExact(Math.addExact((cache.get("a") ?: 0L), cache.count()), ((if (cache.has("b")) 1L else 0L))), ((if (tagged.same(3L)) 1L else 0L)))
 }
 
 class Store<T>(value: T) {

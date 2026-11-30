@@ -33,7 +33,7 @@ fun Composer(isOn: Binding<Boolean>, modifier: Modifier = Modifier) {
   var sent by remember { mutableStateOf(0L) }
   val title = "Compose"
   fun send() {
-    sent = sent + 1L
+    sent = Math.addExact(sent, 1L)
     draft = ""
     isOn.set(false)
   }
@@ -57,7 +57,7 @@ data class Feed(
 )
 
 suspend fun refresh(feed: Feed): Feed {
-  return Feed(feed.count + 1L)
+  return Feed(Math.addExact(feed.count, 1L))
 }
 
 @Composable

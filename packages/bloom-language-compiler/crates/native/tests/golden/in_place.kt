@@ -10,10 +10,10 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun cube(n: Long): List<Long> {
-  var xs: MutableList<Long> = arrayRepeating(0L, n * n * n)
+  var xs: MutableList<Long> = arrayRepeating(0L, Math.multiplyExact(Math.multiplyExact(n, n), n))
   for (i in 0L ..< xs.count) {
-    xs[i] = i * 2L
-    xs[i] = xs[i] + 1L
+    xs[i] = Math.multiplyExact(i, 2L)
+    xs[i] = Math.addExact(xs[i], 1L)
   }
   return xs
 }
@@ -21,7 +21,7 @@ fun cube(n: Long): List<Long> {
 fun histogram(words: List<String>): Map<String, Long> {
   var table: MutableMap<String, Long> = mutableMapOf<String, Long>()
   for (w in words) {
-    table[w] = (table[w] ?: 0L) + 1L
+    table[w] = Math.addExact((table[w] ?: 0L), 1L)
   }
   return table
 }
@@ -32,7 +32,7 @@ fun aliasing(ys: List<Long>): Triple<List<Long>, List<Long>, List<Long>> {
   xs[0L] = 99L
   xs.bloomAppend(7L)
   val last = xs.bloomRemoveLast()
-  xs.bloomInsert(last + 1L, 0L)
+  xs.bloomInsert(Math.addExact(last, 1L), 0L)
   return Triple(ys, before, xs.toList())
 }
 
@@ -83,7 +83,7 @@ fun grid(): Pair<List<List<Long>>, List<Long>> {
 fun doubled(ys: List<Long>): List<Long> {
   var xs: MutableList<Long> = ys.toMutableList()
   for (x in xs.toList()) {
-    xs.bloomAppend(x * 10L)
+    xs.bloomAppend(Math.multiplyExact(x, 10L))
   }
   return xs
 }
@@ -128,7 +128,7 @@ fun Basket(modifier: Modifier = Modifier) {
 
 fun escapes(ys: List<Long>): List<List<Long>> {
   var xs: MutableList<Long> = ys.toMutableList()
-  xs[0L] = xs[0L] + 1L
+  xs[0L] = Math.addExact(xs[0L], 1L)
   var g: MutableList<List<Long>> = mutableListOf(xs.toList())
   g[0L] = g[0L].replacing(0L, 2L)
   val f = { xs.toList() }
@@ -136,7 +136,7 @@ fun escapes(ys: List<Long>): List<List<Long>> {
 }
 
 fun bump(n: InOut<Long>) {
-  n.value = n.value + 1L
+  n.value = Math.addExact(n.value, 1L)
 }
 
 fun fill(xs: InOut<MutableList<Long>>, with: Long) {
@@ -180,6 +180,6 @@ fun inouts(): Tuple6<List<Long>, Long, Long, Long, List<Long>, List<Long>> {
   var ys: MutableList<Long> = mutableListOf(4L)
   val echoed = run { val inOut17 = InOut(ys); val res18 = echo(inOut17); ys = inOut17.value; res18 }
   ys.bloomAppend(1L)
-  return Tuple6(xs.toList(), last, n, a * 10L + b, bag.items, echoed + ys)
+  return Tuple6(xs.toList(), last, n, Math.addExact(Math.multiplyExact(a, 10L), b), bag.items, echoed + ys)
 }
 

@@ -17,7 +17,7 @@ fun seed(): List<String> {
 class Store {
   var title by mutableStateOf("a".uppercase())
   var items by mutableStateOf(seed())
-  var count by mutableStateOf(seed().count + 1L)
+  var count by mutableStateOf(Math.addExact(seed().count, 1L))
 
   fun describe(): String {
     return "${title} ${items.count} ${count}"

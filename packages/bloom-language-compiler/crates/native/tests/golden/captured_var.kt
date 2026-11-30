@@ -28,7 +28,7 @@ fun tagged(tags: List<String>, run: (String) -> Unit): Tagged {
 fun total(tags: List<String>): Long {
   var count = 0L
   tags.map({ t -> 
-    count = count + t.count
+    count = Math.addExact(count, t.count)
 })
   return count
 }
@@ -38,7 +38,7 @@ fun Counter(tags: List<String>, onCount: (Long) -> Unit, modifier: Modifier = Mo
   fun tap() {
     var seen = 0L
     tags.map({ t -> 
-    seen = seen + 1L
+    seen = Math.addExact(seen, 1L)
 })
     onCount(seen)
   }

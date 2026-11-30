@@ -87,7 +87,7 @@ fun run(): Tuple5<Long, Long, Long, String, Long> {
   m.gain = 9L
   m.name = "out"
   var _local = Clamped__init_wrappedValue_hi(2L, 4L)
-  _local = Clamped_set_wrappedValue(_local, _local.wrappedValue + 10L)
+  _local = Clamped_set_wrappedValue(_local, Math.addExact(_local.wrappedValue, 10L))
   return Tuple5(v.level, v.limit(), m.gain, m.name, _local.wrappedValue)
 }
 
@@ -113,6 +113,6 @@ fun Both_set_x(pself: Both, newValue: Long): Both {
 fun both(): Long {
   var b = Both()
   b = Both_set_x(b, 100L)
-  return b.x + b.projected()
+  return Math.addExact(b.x, b.projected())
 }
 

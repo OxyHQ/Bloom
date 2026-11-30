@@ -13,7 +13,7 @@ fun digits(n: Long): Long {
   var count = 0L
   var rest = n
   do {
-    count = count + 1L
+    count = Math.addExact(count, 1L)
     rest = rest / 10L
   } while (rest > 0L)
   return count
@@ -22,11 +22,11 @@ fun digits(n: Long): Long {
 fun firstOver(xs: List<Long>, limit: Long): Long {
   var i = 0L
   outer@ do {
-    i = i + 1L
+    i = Math.addExact(i, 1L)
     if (i == 2L) {
       continue@outer
     }
-  } while (((if (i < xs.count) xs[i] else limit + 1L)) <= limit)
+  } while (((if (i < xs.count) xs[i] else Math.addExact(limit, 1L))) <= limit)
   return i
 }
 
@@ -34,7 +34,7 @@ fun halves(n: Long): Long {
   var turns = 0L
   var x = n
   do {
-    turns = turns + 1L
+    turns = Math.addExact(turns, 1L)
     x = x / 2L
   } while ((when (val s1 = x) {
     is Any? if (run { val k = s1; k > 1L }) -> {

@@ -37,7 +37,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
 # library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
 # serialised and re-entrant at `await`, as Swift's is.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"

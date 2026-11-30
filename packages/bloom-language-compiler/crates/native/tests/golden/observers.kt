@@ -13,7 +13,7 @@ fun List<Long>.evens(): List<Long> {
   return this.filter({ it % 2L == 0L })
 }
 fun List<Long>.total(): Long {
-  return this.fold(0L, { p0, p1 -> p0 + p1 }) + count
+  return Math.addExact(this.fold(0L, { p0, p1 -> Math.addExact(p0, p1) }), count)
 }
 
 class Counter() {
@@ -54,18 +54,18 @@ data class Gauge(
 fun Gauge_set_level(pself: Gauge, newValue: Long): Gauge {
   var self = pself
   self = self.copy(level = newValue)
-  self = self.copy(changes = self.changes + 1L)
+  self = self.copy(changes = Math.addExact(self.changes, 1L))
   return self
 }
 
 fun run(): Tuple4<Long, List<String>, Long, Long> {
   val c = Counter()
   c.count = 5L
-  c.count = c.count + 20L
+  c.count = Math.addExact(c.count, 20L)
   run { val inPlace4 = c.items.toMutableList(); inPlace4.bloomAppend(3L); c.items = inPlace4 }
   var g = Gauge()
   g = Gauge_set_level(g, 2L)
-  g = Gauge_set_level(g, g.level + 1L)
-  return Tuple4(c.count, c.log, g.changes, listOf(1L, 2L, 3L, 4L).evens().count + listOf(1L, 2L).total())
+  g = Gauge_set_level(g, Math.addExact(g.level, 1L))
+  return Tuple4(c.count, c.log, g.changes, Math.addExact(listOf(1L, 2L, 3L, 4L).evens().count, listOf(1L, 2L).total()))
 }
 

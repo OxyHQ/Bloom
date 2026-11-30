@@ -20,8 +20,8 @@ data class Counter(
 
 fun make(): Long {
   var c = Counter()
-  c = c.copy(count = c.count + 1L)
+  c = c.copy(count = Math.addExact(c.count, 1L))
   val d = Counter(5L, 1.0, "x", true, 0L)
-  return c.count + d.count + ((if (c == d) 1L else 0L))
+  return Math.addExact(Math.addExact(c.count, d.count), ((if (c == d) 1L else 0L)))
 }
 

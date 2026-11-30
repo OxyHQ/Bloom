@@ -21,7 +21,7 @@ fun ternary(n: Long): BloomResult<Long, String> {
 }
 
 fun annotated(n: Long): BloomResult<Long, String> {
-  val r: BloomResult<Long, String> = BloomResult.Ok(n * 2L)
+  val r: BloomResult<Long, String> = BloomResult.Ok(Math.multiplyExact(n, 2L))
   return r
 }
 

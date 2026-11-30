@@ -11,15 +11,15 @@ import so.oxy.bloom.std.*
 
 fun outer(n: Long, scale: Long): Long {
   fun doubled(k: Long): Long {
-    return k * 2L * scale
+    return Math.multiplyExact(Math.multiplyExact(k, 2L), scale)
   }
   fun fact(of: Long): Long {
     val k = of
     if (k <= 1L) {
       return 1L
     }
-    return k * fact(of = k - 1L)
+    return Math.multiplyExact(k, fact(of = Math.subtractExact(k, 1L)))
   }
-  return doubled(n) + fact(of = 4L)
+  return Math.addExact(doubled(n), fact(of = 4L))
 }
 

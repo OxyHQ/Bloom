@@ -187,7 +187,7 @@ fun vividHueNear(hue: Double): Double {
   val baseChroma = peakChroma(hue)
   var bestHue = hue
   var bestChroma = baseChroma
-  for (delta in (0L - VIVID_SNAP_WINDOW)..VIVID_SNAP_WINDOW) {
+  for (delta in (Math.subtractExact(0L, VIVID_SNAP_WINDOW))..VIVID_SNAP_WINDOW) {
     val candidate = ((hue + delta.toDouble()) % 360.0 + 360.0) % 360.0
     val chroma = peakChroma(candidate)
     if (chroma > bestChroma) {
@@ -375,8 +375,8 @@ fun buildPolicyTokens(seedHex: String, isDark: Boolean, roles: Map<String, Strin
   }
   val charts = createChartColors(seed.hue, isDark, monochrome)
   for (index in 0L ..< charts.count) {
-    tokens = tokens.setting("--chart-${index + 1L}", charts[index].color)
-    tokens = tokens.setting("--chart-${index + 1L}-active", charts[index].activeColor)
+    tokens = tokens.setting("--chart-${Math.addExact(index, 1L)}", charts[index].color)
+    tokens = tokens.setting("--chart-${Math.addExact(index, 1L)}-active", charts[index].activeColor)
   }
   for ((status, hex) in STATUS_SEEDS) {
     val statusHct = hctFromInt(argbFromHex(hex))

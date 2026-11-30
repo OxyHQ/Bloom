@@ -12,19 +12,19 @@ import so.oxy.bloom.std.*
 fun total(n: Long): Long {
   var sum = 0L
   for (i in 0L ..< n) {
-    sum = sum + i
+    sum = Math.addExact(sum, i)
   }
   for (i in 1L..n) {
-    sum = sum + i
+    sum = Math.addExact(sum, i)
   }
   for (unused1 in 0L ..< 3L) {
-    sum = sum + 1L
+    sum = Math.addExact(sum, 1L)
   }
   return sum
 }
 
 fun squares(n: Long): List<Long> {
-  return (0L ..< n).map({ i -> i * i })
+  return (0L ..< n).map({ i -> Math.multiplyExact(i, i) })
 }
 
 fun indices(n: Long): List<Long> {
@@ -40,8 +40,8 @@ fun countdown(n: Long): Long {
   var left = n
   var turns = 0L
   for (unused2 in 0L ..< left) {
-    left = left - 1L
-    turns = turns + 1L
+    left = Math.subtractExact(left, 1L)
+    turns = Math.addExact(turns, 1L)
   }
   return turns
 }

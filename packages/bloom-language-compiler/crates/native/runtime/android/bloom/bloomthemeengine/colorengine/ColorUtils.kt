@@ -18,11 +18,11 @@ val WHITE_POINT_D65 = Vec3(95.047, 100.0, 108.883)
 val HEX_DIGITS: List<String> = listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "a", "b", "c", "d", "e", "f")
 
 fun lowByte(x: Long): Long {
-  return (x % 256L + 256L) % 256L
+  return (Math.addExact(x % 256L, 256L)) % 256L
 }
 
 fun argbFromRgb(red: Long, green: Long, blue: Long): Long {
-  return 4278190080L + lowByte(red) * 65536L + lowByte(green) * 256L + lowByte(blue)
+  return Math.addExact(Math.addExact(Math.addExact(4278190080L, Math.multiplyExact(lowByte(red), 65536L)), Math.multiplyExact(lowByte(green), 256L)), lowByte(blue))
 }
 
 fun argbFromLinrgb(linrgb: Vec3): Long {
@@ -58,7 +58,7 @@ fun argbFromHex(hex: String): Long {
   val v = (if (h.count == 6L) "ff${h}" else h)
   var argb = 0L
   for (i in 0L ..< v.count) {
-    argb = argb * 16L + hexDigit(v.slice(i, i + 1L))
+    argb = Math.addExact(Math.multiplyExact(argb, 16L), hexDigit(v.slice(i, Math.addExact(i, 1L))))
   }
   return argb
 }

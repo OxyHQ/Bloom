@@ -25,6 +25,6 @@ fun pageSize(compact: Boolean = false): Long {
 fun uses(): Boolean {
   val a = shouldFeedOwnProfileScroll("posts", false)
   val b = greeting("Ada", true)
-  return a && b.count > pageSize() + pageSize(true)
+  return a && b.count > Math.addExact(pageSize(), pageSize(true))
 }
 

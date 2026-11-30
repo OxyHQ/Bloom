@@ -22,11 +22,11 @@ fun ok(a: Long): Boolean {
 }
 
 fun sum(a: Long, b: Long): Long {
-  return g(a) + h(b)
+  return Math.addExact(g(a), h(b))
 }
 
 fun chain(a: Long): Long {
-  return g(a) + h(a) * g(a) - h(1L)
+  return Math.subtractExact(Math.addExact(g(a), Math.multiplyExact(h(a), g(a))), h(1L))
 }
 
 fun pick(a: Long): Long {
@@ -38,11 +38,11 @@ fun same(a: Long): Boolean {
 }
 
 fun opt(a: Long): Long {
-  return (runCatching { g(a) }.getOrNull()) ?: 0L
+  return (bloomTry { g(a) }) ?: 0L
 }
 
 fun whole(a: Long): Long? {
-  return runCatching { g(a) + h(1L) }.getOrNull()
+  return bloomTry { Math.addExact(g(a), h(1L)) }
 }
 
 fun maybe(a: Long): Long? {
@@ -50,6 +50,6 @@ fun maybe(a: Long): Long? {
 }
 
 fun coalesced(a: Long): Long? {
-  return runCatching { maybe(a) ?: h(1L) }.getOrNull()
+  return bloomTry { maybe(a) ?: h(1L) }
 }
 

@@ -13,11 +13,11 @@ fun ft(n: Long): Long {
   var r = 0L
   when (val s1 = n) {
     0L -> {
-      r = r + 1L
-      r = r + 2L
+      r = Math.addExact(r, 1L)
+      r = Math.addExact(r, 2L)
     }
     1L -> {
-      r = r + 2L
+      r = Math.addExact(r, 2L)
     }
     else -> {
       r = 9L

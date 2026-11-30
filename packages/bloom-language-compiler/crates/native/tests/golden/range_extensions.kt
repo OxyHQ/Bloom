@@ -22,6 +22,6 @@ fun <Bound : Comparable<Bound>> OpenEndRange<Bound>.start(): Bound {
 }
 
 fun ends(n: Long): Long {
-  return (1L..n).lowest() + (1L..n).highest + (0L ..< n).start()
+  return Math.addExact(Math.addExact((1L..n).lowest(), (1L..n).highest), (0L ..< n).start())
 }
 

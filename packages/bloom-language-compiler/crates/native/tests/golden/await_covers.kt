@@ -18,9 +18,9 @@ suspend fun two(): Long {
 }
 
 suspend fun sum(): Long {
-  val a = one() + two() * 3L
+  val a = Math.addExact(one(), Math.multiplyExact(two(), 3L))
   val b = one()
-  val c = 1L + (two())
-  return a + b + c
+  val c = Math.addExact(1L, (two()))
+  return Math.addExact(Math.addExact(a, b), c)
 }
 

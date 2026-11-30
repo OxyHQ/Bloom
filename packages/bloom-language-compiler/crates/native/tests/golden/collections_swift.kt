@@ -12,13 +12,13 @@ import so.oxy.bloom.std.*
 fun sums(xs: List<Long>): Pair<Long, Map<String, Long>> {
   val total = xs.fold(0L) { accIn, x ->
     var acc = accIn
-    acc = acc + x
+    acc = Math.addExact(acc, x)
     acc
   }
   val empty: Map<String, Long> = mapOf<String, Long>()
   val counts = listOf("a", "b", "a").fold(empty) { countsIn, word ->
     var counts = countsIn.toMutableMap()
-    counts[word] = (counts[word] ?: 0L) + 1L
+    counts[word] = Math.addExact((counts[word] ?: 0L), 1L)
     counts
   }
   return Pair(total, counts)

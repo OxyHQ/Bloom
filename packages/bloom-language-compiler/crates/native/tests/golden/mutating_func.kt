@@ -16,7 +16,7 @@ data class Counter(
 
 fun Counter_bump(self: InOut<Counter>, by: Long) {
   val k = by
-  self.value = self.value.copy(n = self.value.n + k)
+  self.value = self.value.copy(n = Math.addExact(self.value.n, k))
 }
 fun Counter_take(self: InOut<Counter>): Long {
   val was = self.value.n
@@ -37,6 +37,6 @@ fun m(): Long {
   val taken = run { val self3 = InOut(c); val res3 = Counter_take(self3); c = self3.value; res3 }
   var p = Pair(Counter(), Counter())
   run { val self4 = InOut(p.left); Counter_bump(self4, 7L); p = p.copy(left = self4.value) }
-  return taken * 100L + c.n * 10L + p.left.n
+  return Math.addExact(Math.addExact(Math.multiplyExact(taken, 100L), Math.multiplyExact(c.n, 10L)), p.left.n)
 }
 
