@@ -9388,10 +9388,10 @@ impl<'a> Emitter<'a> {
                         Frag::at(state.span, format!("const {name} = openURLAction;"))
                     }
                     StateAttr::Env => {
-                        let locale = self.ck.env_keys.get(&state.span) == Some(&None)
+                        let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| p.name == "locale"));
-                        if !locale {
+                                if path.first().is_some_and(|p| p.name == "locale" || p.name == "safeAreaInsets"));
+                        if !own_hook {
                             self.import_name(LANGUAGE, "useEnvironment");
                         }
                         let mut line = Frag::at(state.span, format!("const {name} = useEnvironment("));
@@ -9413,6 +9413,13 @@ impl<'a> Emitter<'a> {
                             {
                                 self.import_name(LANGUAGE, "useLocale");
                                 line = Frag::at(state.span, format!("const {name} = useLocale("));
+                            }
+                            // `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "safeAreaInsets") =>
+                            {
+                                self.import_name(LANGUAGE, "useSafeAreaEdgeInsets");
+                                line = Frag::at(state.span, format!("const {name} = useSafeAreaEdgeInsets("));
                             }
                             (Some(None), ExprKind::KeyPath { path, .. }) => {
                                 self.import_name(LANGUAGE, "environmentValues");

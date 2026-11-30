@@ -1368,7 +1368,9 @@ binding), and its write is B0403, with the help to call a `static func` of the t
 a module holds no shared mutable state (shared state lives in bloom-data stores), and the
 file-local form is a subset Swift's can later lift without breaking any code. A `@Binding var isOn: Bool` is read as a
 `Bool` (`isOn`, compiled `isOn[0]`), assigned as one (`isOn = false`, compiled `isOn[1](false)`),
-and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`, and
+and passed on as the binding with `$isOn`. `@Environment(\.k)` reads the built-in value `k` (`disabled`, `controlSize`, `buttonStyle`,
+`safeAreaInsets`, the device's safe-area insets as the standard library's `EdgeInsets`, `top`,
+`leading`, `bottom` and `trailing` in points, drawn again when they change, and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
 drawn again when it changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
 a link with the system, React Native's `Linking` on TS, the same function in every render) or the
