@@ -6,6 +6,7 @@
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
 import { GLYPHS } from './icons.generated';
+import { iconSize } from './tokens.generated';
 import { $v, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
@@ -479,4 +480,19 @@ export function SettingsSelect(
       }),
     size: (v: Value<string>) => bindClass(e, 'bl-select-', v),
   });
+}
+
+/**
+ * A glyph of Bloom's set (`Icon(.edit)` is `Icon(RiEditLine)`, its path from `glyphs`), in the
+ * current foreground, at an icon size (md, 20).
+ */
+export function Icon(glyph: Value<string>): BloomElement {
+  const e: BloomElement = el('span', 'bl-icon');
+  e.setAttribute('aria-hidden', 'true');
+  bind(glyph, (path) => e.replaceChildren(svg(24, 24, path)));
+  const sized = (size: string | number) => {
+    const px = typeof size === 'number' ? size : (iconSize[size] ?? Number(size));
+    e.style.setProperty('--bl-icon', `${px}px`);
+  };
+  return own(e, { size: (v: Value<string | number>) => bind(v, sized) });
 }
