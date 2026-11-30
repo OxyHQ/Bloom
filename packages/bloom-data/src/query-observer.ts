@@ -5,6 +5,7 @@ import {
   type QueryEntryState,
   type QueryFetch,
   type QueryKey,
+  type QueryReader,
   type QueryRetry,
   queryCache,
 } from './query';
@@ -83,8 +84,10 @@ interface Applied {
 export class KeyedQueryObserver<R, T = R> {
   private options: KeyedQueryOptions<R, T>;
   private readonly listeners = new Set<() => void>();
-  /** The key the reader holds (`cache.observe`), while it has a listener. */
-  private observed: { cache: QueryCache; hash: string; stop: () => void } | undefined;
+  /** The key the reader holds (`cache.observe`), while it has a listener, and its fetch there. */
+  private observed:
+    | { cache: QueryCache; hash: string; reader: QueryReader; stop: () => void }
+    | undefined;
   private applied: Applied | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   private focus: { cache: QueryCache; listener: () => void } | undefined;
@@ -104,6 +107,10 @@ export class KeyedQueryObserver<R, T = R> {
   /** The latest draw's options. */
   setOptions(options: KeyedQueryOptions<R, T>): void {
     this.options = options;
+    // The key held keeps a fetch bound to it: a new key's fetch reaches the cache at `sync()`.
+    const observed = this.observed;
+    if (observed && !this.observeChanged())
+      observed.reader.fetch = options.fetch as QueryFetch<unknown>;
   }
 
   get cache(): QueryCache {
@@ -222,12 +229,9 @@ export class KeyedQueryObserver<R, T = R> {
     };
   }
 
-  /** The key's fetch, reading the latest options' closure. */
-  private readonly fetch: QueryFetch<R> = (signal) => this.options.fetch(signal);
-
   private run(force: boolean): Promise<unknown> {
-    const { key, retry, gcTime } = this.options;
-    return this.cache.run(key, this.fetch, { retry, gcTime, force });
+    const { key, fetch, retry, gcTime } = this.options;
+    return this.cache.run(key, fetch, { retry, gcTime, force });
   }
 
   private readIfDue(now: Applied): void {
@@ -236,7 +240,6 @@ export class KeyedQueryObserver<R, T = R> {
     const entry = this.cache.state(key);
     if (!entry.fetching && this.cache.isStale(key, now.staleTime))
       void this.run(false).catch(() => {});
-    else this.cache.entry(key).fetch = this.fetch as QueryFetch<unknown>;
   }
 
   private restartInterval(now: Applied): void {
@@ -267,7 +270,9 @@ export class KeyedQueryObserver<R, T = R> {
     if (this.observed && !this.observeChanged()) return;
     this.unobserve();
     const cache = this.cache;
-    this.observed = { cache, hash: this.hash, stop: cache.observe(this.options.key, this.tell) };
+    const reader: QueryReader = { fetch: this.options.fetch as QueryFetch<unknown> };
+    const stop = cache.observe(this.options.key, this.tell, reader);
+    this.observed = { cache, hash: this.hash, reader, stop };
   }
 
   private unobserve(): void {
@@ -380,14 +385,20 @@ export class PagedQueryObserver<T, P> {
   }
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = this.options;
-    return { key, fetch: this.fetchAll, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
+    const options = this.options;
+    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = options;
+    // Bound to these options' key: a refetch of this key never reads another's pages.
+    const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
+    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
   }
 
   /** Every page held, read again in order (one page the first time). */
-  private readonly fetchAll: QueryFetch<PagedValue<T, P>> = async (signal) => {
-    const { fetch, initialPage, nextPage, key } = this.options;
-    const held = this.cache.get<PagedValue<T, P>>(key);
+  private async fetchAll(
+    options: PagedQueryOptions<T, P>,
+    signal: AbortSignal,
+  ): Promise<PagedValue<T, P>> {
+    const { fetch, initialPage, nextPage, key } = options;
+    const held = (options.cache ?? queryCache).get<PagedValue<T, P>>(key);
     const count = Math.max(1, held?.pages.length ?? 0);
     const pages: T[] = [];
     const pageParams: P[] = [];
@@ -399,7 +410,7 @@ export class PagedQueryObserver<T, P> {
       param = nextPage(page, pages);
     }
     return { pages, pageParams };
-  };
+  }
 
   private loadMore(): Promise<unknown> {
     const cache = this.cache;

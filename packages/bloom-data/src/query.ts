@@ -117,13 +117,25 @@ export function replaceEqualDeep<T>(previous: unknown, next: T): T {
   return (same ? previous : out) as T;
 }
 
+/**
+ * @internal A reader holding a key (`observe`): the fetch it reads that key
+ * with, bound to that key. The reader keeps it current while it reads the
+ * same key, and `observe`'s stop drops it when the reader leaves or moves to
+ * another key.
+ */
+export interface QueryReader {
+  fetch: QueryFetch<unknown>;
+}
+
 class Entry {
   state: QueryEntryState = EMPTY;
   readonly listeners = new Set<() => void>();
   observers = 0;
+  /** The readers holding the key: `invalidate` and `refetch` read it again with one's fetch. */
+  readonly readers = new Set<QueryReader>();
   controller: AbortController | undefined;
   inFlight: Promise<unknown> | undefined;
-  /** The fetch and options the latest reader gave: what `invalidate` reads again with. */
+  /** The fetch and options the latest read was given: what an unobserved key is read again with. */
   fetch: QueryFetch<unknown> | undefined;
   retry: QueryRetry = DEFAULT_RETRY;
   gcTime = DEFAULT_GC;
@@ -229,11 +241,15 @@ export class QueryCache {
     if (entry) for (const listener of [...entry.listeners]) listener();
   }
 
-  /** @internal A reader that keeps the key in memory and is told its changes. */
-  observe(key: QueryKey, listener: () => void): () => void {
+  /**
+   * @internal A reader that keeps the key in memory and is told its changes;
+   * the cache reads the key again with `reader`'s fetch until the stop.
+   */
+  observe(key: QueryKey, listener: () => void, reader: QueryReader): () => void {
     const entry = this.entry(key);
     entry.observers++;
     entry.listeners.add(listener);
+    entry.readers.add(reader);
     if (entry.gcTimer !== undefined) {
       clearTimeout(entry.gcTimer);
       entry.gcTimer = undefined;
@@ -241,6 +257,7 @@ export class QueryCache {
     this.connectFocus();
     return () => {
       entry.listeners.delete(listener);
+      entry.readers.delete(reader);
       entry.observers--;
       if (entry.observers === 0) {
         // The last reader left: its fetch has no one to answer.
@@ -344,9 +361,8 @@ export class QueryCache {
   async refetch(filter: KeyFilter): Promise<void> {
     const flights: Promise<unknown>[] = [];
     for (const entry of this.matching(filter)) {
-      if (entry.observers > 0 && entry.fetch) {
-        flights.push(this.run(entry.key, entry.fetch, { force: true }).catch(() => {}));
-      }
+      const fetch = this.readerFetch(entry);
+      if (fetch) flights.push(this.run(entry.key, fetch, { force: true }).catch(() => {}));
     }
     await Promise.all(flights);
   }
@@ -378,9 +394,12 @@ export class QueryCache {
   invalidate(filter: KeyFilter, refetch: RefetchScope = 'active'): void {
     for (const entry of this.matching(filter)) {
       this.write(entry, { ...entry.state, invalidated: true });
-      const due = refetch === 'all' || (refetch === 'active' && entry.observers > 0);
-      if (due && entry.fetch)
-        void this.run(entry.key, entry.fetch, { force: true }).catch(() => {});
+      const fetch =
+        refetch === 'none'
+          ? undefined
+          : (this.readerFetch(entry) ??
+            (refetch === 'all' && entry.observers === 0 ? entry.fetch : undefined));
+      if (fetch) void this.run(entry.key, fetch, { force: true }).catch(() => {});
     }
     if (this.client && filter.key && !this.writingClient) {
       this.intoClient(() =>
@@ -409,7 +428,8 @@ export class QueryCache {
       this.abort(entry);
       if (entry.observers > 0) {
         this.write(entry, EMPTY);
-        if (entry.fetch) void this.run(entry.key, entry.fetch).catch(() => {});
+        const fetch = this.readerFetch(entry);
+        if (fetch) void this.run(entry.key, fetch).catch(() => {});
       } else {
         this.entries.delete(entry.hash);
       }
@@ -523,9 +543,8 @@ export class QueryCache {
         });
       } else if (action === 'invalidate') {
         this.write(entry, { ...entry.state, invalidated: true });
-        if (entry.observers > 0 && entry.fetch) {
-          void this.run(entry.key, entry.fetch, { force: true }).catch(() => {});
-        }
+        const fetch = this.readerFetch(entry);
+        if (fetch) void this.run(entry.key, fetch, { force: true }).catch(() => {});
       }
     });
     this.stopClient = () => {
@@ -553,6 +572,13 @@ export class QueryCache {
       out.push(entry);
     }
     return out;
+  }
+
+  /** The fetch of the key's latest reader, bound to the key; none while unobserved. */
+  private readerFetch(entry: Entry): QueryFetch<unknown> | undefined {
+    let fetch: QueryFetch<unknown> | undefined;
+    for (const reader of entry.readers) fetch = reader.fetch;
+    return fetch;
   }
 
   private remember(entry: Entry): void {

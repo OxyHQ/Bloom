@@ -132,6 +132,31 @@ function server<R>() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+it('refetches a key with the fetch of a reader still on it, not one that moved away', async () => {
+  const { calls, fetch } = server<string>();
+  const options = (id: string) => ({ key: ['feed', id], fetch: fetch(id), cache });
+  const first = new KeyedQueryObserver(options('a'));
+  const second = new KeyedQueryObserver(options('a'));
+  const stops = [first.subscribe(() => {}), second.subscribe(() => {})];
+  first.sync();
+  second.sync();
+  calls[0]?.resolve('A');
+  await flush();
+  second.setOptions(options('b'));
+  second.sync();
+  calls[1]?.resolve('B');
+  await flush();
+  const refetched = cache.refetch({ key: ['feed', 'a'] });
+  expect(calls.map((c) => c.key)).toEqual(['a', 'b', 'a']);
+  calls[2]?.resolve('A2');
+  await refetched;
+  expect(cache.get(['feed', 'a'])).toBe('A2');
+  expect(cache.get(['feed', 'b'])).toBe('B');
+  for (const stop of stops) stop();
+  first.dispose();
+  second.dispose();
+});
+
 it('projects again when only the selector changes', () => {
   cache.set(
     ['items'],
