@@ -3117,7 +3117,7 @@ impl<'a> Emitter<'a> {
     fn lazy_clause(&mut self, clause: &Cond) -> Frag {
         match clause {
             Cond::Let(pattern, value) | Cond::Case(pattern, value)
-                if !(is_path(value)
+                if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
                     && !self.var_rooted(value)) =>
             {
@@ -3218,7 +3218,7 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if is_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
+        if self.stable_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
             return self.expr(value).text;
         }
         let name = self.temp();
@@ -3966,7 +3966,7 @@ impl<'a> Emitter<'a> {
                 let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
                 // A path read twice as it is; any other value once, through a parameter (a
                 // module-level cast has no statements before it to hold a temp).
-                if is_path(subject) && !matches!(subject.kind, ExprKind::Call(_)) {
+                if self.stable_path(subject) && !matches!(subject.kind, ExprKind::Call(_)) {
                     let value = self.operand(subject).text;
                     return Frag::of(format!(
                         "({value}?.w === {witness} ? {value}.self as {ts} : undefined)"
@@ -5055,6 +5055,28 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::of("({ [");
         out.f(key).s("]: ").f(self.expr(value)).s(&format!(" }} as {ts})"));
         Some(out)
+    }
+
+    /// Whether `expr` is a path read twice as written (`post.author.name`): one with a computed
+    /// property among its links (`b.known`, an extension's getter, `Box$known(b)`) runs it on
+    /// each read, and TS narrows no call's result, so its value is bound once instead (G5).
+    fn stable_path(&self, expr: &Expr) -> bool {
+        is_path(expr) && !self.reads_getter(expr)
+    }
+
+    /// Whether a path's links read a computed property: an extension's, a static one, or a
+    /// protocol requirement's through its witness.
+    fn reads_getter(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Field(inner, _) => {
+                matches!(
+                    self.ck.fields.get(&expr.id),
+                    Some(FieldRes::Extension(_) | FieldRes::StaticGet(_) | FieldRes::Witness { .. })
+                ) || self.reads_getter(inner)
+            }
+            ExprKind::Paren(inner) => self.reads_getter(inner),
+            _ => false,
+        }
     }
 
     /// Whether a path reads stored fields only (`model.prefs.key`), never a computed property
@@ -7336,7 +7358,7 @@ impl Emitter<'_> {
 
     /// `expr` as a path to read more than once: itself when it is one, else a temp.
     fn path_or_temp(&mut self, expr: &Expr) -> String {
-        if is_path(expr) && !matches!(expr.kind, ExprKind::Call(_)) {
+        if self.stable_path(expr) && !matches!(expr.kind, ExprKind::Call(_)) {
             return self.operand(expr).text;
         }
         let name = self.temp();
