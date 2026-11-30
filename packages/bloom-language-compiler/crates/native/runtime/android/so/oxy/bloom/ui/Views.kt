@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -81,6 +83,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -1262,4 +1268,107 @@ fun LinearGradient(
       drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
     },
   )
+}
+
+/**
+ * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
+ * tone's tint behind its accent text; a tone with no tint of its own takes the muted fill.
+ */
+@Composable
+@ReadOnlyComposable
+private fun subtlePair(tint: Tone): Pair<Color, Color> = when (tint) {
+  Tone.support, Tone.secondary -> BloomTheme.palette.secondarySubtle to BloomTheme.palette.secondaryText
+  Tone.accent, Tone.vivid, Tone.primary -> BloomTheme.palette.primarySubtle to BloomTheme.palette.primaryText
+  else -> Colors.mutedFill to Colors.foreground
+}
+
+/**
+ * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
+ * a toggle button whose label slides from [label] to [followingLabel], 8 points and a fade over
+ * 180 ms, as Bloom's does. It is `subtle` and `support` by default, at `sm`. While [following]
+ * it takes the button's selected paint (Bloom's `palette.selected`: the active state's fill, the
+ * rest fill 8% toward black). A press writes the binding's opposite; a disabled or loading one
+ * takes no press. Its width is the longer label's, so it does not jump as it toggles.
+ */
+@Composable
+fun FollowButton(
+  following: Binding<Boolean>,
+  label: String = "Follow",
+  followingLabel: String = "Following",
+  accessibilityLabel: String? = null,
+  accessibilityHint: String? = null,
+  disabled: Boolean = false,
+  style: ButtonStyle = ButtonStyle.subtle,
+  tint: Tone = Tone.support,
+  size: ControlSize = ControlSize.sm,
+  loading: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val on = following.get()
+  val (rest, fg) = when (style) {
+    // The tint composited onto the card, once (`resolveCanonicalButtonPalette`'s
+    // `resolveSurfaceFill(tint, c.card)`): an opaque body, as React Native's native button
+    // draws it, never the bare translucent tint over whatever is behind (a reel's frame).
+    ButtonStyle.subtle -> subtlePair(tint).let { (tintFill, text) -> tintFill.compositeOver(Colors.card) to text }
+    ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
+    else -> Colors.transparent to tint.color
+  }
+  // 8% toward black per channel, in sRGB (`mixColors`); Compose's `lerp` mixes in Oklab.
+  val selected = if (rest == Colors.transparent) rest else Color.Black.copy(alpha = 0.08f).compositeOver(rest)
+  val progress by androidx.compose.animation.core.animateFloatAsState(
+    if (on) 1f else 0f,
+    tween(180),
+    label = "follow",
+  )
+  val (h, padX) = when (size) {
+    ControlSize.xs -> 24.dp to 10.dp
+    ControlSize.sm -> 32.dp to 10.dp
+    ControlSize.md -> 36.dp to 12.dp
+    ControlSize.lg -> 44.dp to 16.dp
+  }
+  val shape = RoundedCornerShape(h / 2)
+  val (font, weight) = buttonType(size)
+  val text = font.copy(color = fg, fontWeight = weight)
+  val inert = disabled || loading
+  val describe = accessibilityLabel ?: label
+  Box(
+    modifier
+      .height(h)
+      .then(if (style == ButtonStyle.plain) Modifier else Modifier.bloomMaterial(shape, if (on && !loading) selected else rest))
+      .clip(shape)
+      .semantics(mergeDescendants = true) {
+        contentDescription = describe
+        role = Role.Switch
+        toggleableState = androidx.compose.ui.state.ToggleableState(on)
+        if (inert) disabled()
+        // Android's hint is the action's label ("double-tap to …").
+        if (!inert) onClick(label = accessibilityHint) { following.set(!on); true }
+      }
+      .clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) }
+      .padding(horizontal = padX)
+      .graphicsLayer { alpha = if (disabled) 0.5f else 1f },
+    contentAlignment = Alignment.Center,
+  ) {
+    // Both labels laid out: the box is the longer one's width; each slides and fades by progress.
+    Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+      BasicText(
+        label,
+        style = text,
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = 1f - progress
+          translationY = -8.dp.toPx() * progress
+        },
+      )
+      BasicText(
+        followingLabel,
+        style = text,
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = progress
+          translationY = 8.dp.toPx() * (1f - progress)
+        },
+      )
+    }
+  }
 }
