@@ -811,11 +811,13 @@ pub(crate) fn rewrite_importers(
 
 /// A test finding a migrated view `X` among what React drew (`root.findByType(X)`,
 /// `findAllByType(X)`): react-test-renderer takes an `ElementType`, and a view is a node factory
-/// (`(props) => ComposedView`). The test's mock draws each view as its own element type
+/// (`(props) => ComposedView`). The test's mock draws each view it mocks as its own element type
 /// (`mock_views`), so the search finds it as it did; only its type is not React's, `X as never`.
 fn found_by_type(source: &str, views: &[String]) -> Option<String> {
     let mut out = source.to_string();
-    for name in views {
+    // Only a view the test mocks is drawn as an element type of its own: an unmocked one is a
+    // node factory React never sees, and a search for it finds nothing either way.
+    for name in views.iter().filter(|v| source.contains(&format!("{v}: asView(mod.{v})"))) {
         for call in ["findByType", "findAllByType", "queryByType", "queryAllByType"] {
             let from = format!(".{call}({name})");
             if out.contains(&from) {
@@ -1500,18 +1502,22 @@ mod tests {
     #[test]
     fn a_test_finds_a_migrated_view_by_its_type() {
         let views = vec!["PostActions".to_string()];
-        let source = "const a = root.findByType(PostActions).props;\n\
+        let source = "return { ...mod, PostActions: asView(mod.PostActions) };\n\
+                      const a = root.findByType(PostActions).props;\n\
                       expect(root.findAllByType(PostActions)).toHaveLength(1);\n\
                       root.findByType(PostActionsBar);\nroot.findByType(Other);\n";
         assert_eq!(
             found_by_type(source, &views).as_deref(),
             Some(
-                "const a = root.findByType(PostActions as never).props;\n\
+                "return { ...mod, PostActions: asView(mod.PostActions) };\n\
+                 const a = root.findByType(PostActions as never).props;\n\
                  expect(root.findAllByType(PostActions as never)).toHaveLength(1);\n\
                  root.findByType(PostActionsBar);\nroot.findByType(Other);\n"
             )
         );
         assert_eq!(found_by_type("root.findByType(Other);\n", &views), None);
+        // A view the test does not mock is left as it is.
+        assert_eq!(found_by_type("root.findByType(PostActions);\n", &views), None);
     }
 
     #[test]
