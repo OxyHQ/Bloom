@@ -88,9 +88,10 @@ button {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
+/* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
-  font-size: 13px;
-  line-height: normal;
+  font-size: var(--bl-text-size, 13px);
+  line-height: var(--bl-text-leading, normal);
 }
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {

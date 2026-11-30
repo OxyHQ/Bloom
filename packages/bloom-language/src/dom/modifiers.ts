@@ -325,7 +325,11 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 
 // ---- type --------------------------------------------------------------------------
 
-/** `.font(.md)` (a size), `.font("14")`. */
+/**
+ * `.font(.md)` (a size), `.font("14")`. Its own size, and the size a text inside it takes
+ * (`--bl-text-size`, which `.bl-text` reads): a stack's size reaches its texts, as the React
+ * path's environment hands it down, and a text's own wins.
+ */
 export function m$font(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
@@ -333,7 +337,8 @@ export function m$font(node: Node, v: Value<string | number>): BloomElement {
       typeof f === 'number'
         ? f
         : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
-    return { 'font-size': t === undefined ? undefined : px(t) };
+    const size = t === undefined ? undefined : px(t);
+    return { 'font-size': size, '--bl-text-size': size };
   });
   return e;
 }
@@ -344,12 +349,13 @@ export function m$weight(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-/** `.leading(.snug)` (a ratio), `.leading("20px")`. */
+/** `.leading(.snug)` (a ratio), `.leading("20px")`: its own, and its texts' (`--bl-text-leading`). */
 export function m$leading(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (l) => ({
-    'line-height': String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l)),
-  }));
+  bindStyle(e, v, (l) => {
+    const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
+    return { 'line-height': leading, '--bl-text-leading': leading };
+  });
   return e;
 }
 
