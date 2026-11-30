@@ -3033,7 +3033,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         if is_async {
             flags |= flags::ASYNC;
         }
-        if info.as_ref().is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_))) || std::mem::take(&mut self.builder_next) {
+        if info.as_ref().is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_)))
+            || std::mem::take(&mut self.builder_next)
+        {
             flags |= flags::BUILDER;
         }
         // A builder's children are its `EMIT`s: it returns `()`, whatever its last line is (a

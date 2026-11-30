@@ -455,7 +455,15 @@ has the layout the module says, unless the module defines it.
 
 ## The lowering
 
-`bloom ir` lowers every function, view body and constant of the package, each one a **unit**: a
+`bloom ir` lowers every function, view body and constant of the package, each one a **unit**.
+It reads the tree the native backends compile (`backend::native_tree`): functions and members from
+its checker's tree, and **view bodies as written** (its `file`). That keeps `List`, `ForEach`,
+`Label`, `Toggle`, `Button`, `VStack(spacing:)`, `.lineLimit` and the icon members as the AOT body
+draws them. The checker types these BloomUI forms through their rewritten shapes, and records each
+written one by its id (`CheckResult::ui_forms`). The lowering draws a written node by its name
+(`ui.node.List`), a renamed modifier by the language's name (`.lineLimit` is `ui.mod.lines`), an
+icon member as its glyph (`ui.component.RiHeartLine`), and keeps a state that only the rewrite
+adds (`.refreshable`'s) out of the view's slots. A unit is a
 module of one binding plus the local functions its closures need. A unit's encoding is canonical,
 and its SHA-256 without the line tables is the unit's **body hash**. A patch's module is the merge
 of its units (`lower::merge`).
@@ -574,7 +582,6 @@ A comment or a reformat changes no IR, so it changes no body hash and makes no p
 | P032 | a changed constant, without `--cold-start` | it was set when the app started |
 | P040 | a changed unit the IR does not cover yet, with the reasons | |
 | P041 | a changed signature whose caller cannot be patched | |
-| P042 | a changed view body, **until the view lowering reads `backend::native_tree`** | the body lowered today comes from a tree that already has TypeScript's view rewrites (`List` as `ScrollView`/`VStack`/`for`), and a patched body has to draw what the AOT one draws |
 | P050 | anything else the merged module names that the store build lacks; the compiler's own check | |
 
 ## Packages
@@ -650,10 +657,6 @@ them with libzstd.
 
 ## Open items
 
-- **`backend::native_tree`** (core19, at lang-kotlin-1's request): the parser's tree with only the
-  language lowerings and its views as written, which both the Kotlin backend and this lowering
-  will read. Until it lands, view bodies lower from the checker's tree, and patches to them are
-  refused (P042).
 - **Witnesses** for generic code over protocols, and the constructs listed above as not covered
   yet.
 - **The standard library's keep policy.** A native backend that keeps the whole standard library

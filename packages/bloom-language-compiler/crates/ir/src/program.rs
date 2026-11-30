@@ -105,7 +105,13 @@ pub fn load(root: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<
             for d in &tree.diagnostics {
                 errors.push(LoadError { file: path.clone(), message: d.rendered.clone() });
             }
-            files.push(SourceFile { path, source, lowered: tree.lowered, native: tree.file, checked: tree.result });
+            files.push(SourceFile {
+                path,
+                source,
+                lowered: tree.lowered,
+                native: tree.file,
+                checked: tree.result,
+            });
         }
         modules.push(SourceModule { name: target.name.clone(), files, native });
     }

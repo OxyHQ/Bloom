@@ -173,13 +173,12 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// A written modifier form (`.lineLimit(n)`, `.refreshable { … }`): the language's name for
     /// it (`lines`), or the written one.
     fn written_modifier(&self, e: &Expr) -> Option<String> {
+        // Modifier forms are written with their dot (`.lineLimit`, `.refreshable`).
         let form = self.file.checked.ui_forms.get(&e.id)?;
-        if !form.written.starts_with(|c: char| c.is_ascii_lowercase()) || form.written == "icon" {
-            return None;
-        }
+        let written = form.written.strip_prefix('.')?;
         Some(match &form.detail {
             Some(d) if !d.starts_with("__") => d.clone(),
-            _ => form.written.clone(),
+            _ => written.to_string(),
         })
     }
 
@@ -191,7 +190,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         loop {
             let written = self.written_modifier(root);
             match (&root.kind, self.file.checked.calls.get(&root.id)) {
-                (ExprKind::Call(call), _) if written.is_some() && matches!(call.callee.kind, ExprKind::Field(..)) => {
+                (ExprKind::Call(call), _)
+                    if written.is_some() && matches!(call.callee.kind, ExprKind::Field(..)) =>
+                {
                     let ExprKind::Field(inner, _) = &call.callee.kind else { break };
                     mods.push((root, call, written.expect("checked")));
                     root = inner;
@@ -206,7 +207,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 // A modifier a written form's rewrite folded into it (`Toggle(…).description(d)`):
                 // unresolved on its own, applied by its written name.
-                (ExprKind::Call(call), None) if matches!(&call.callee.kind, ExprKind::Field(inner, _) if self.over_written(inner)) => {
+                (ExprKind::Call(call), None) if matches!(&call.callee.kind, ExprKind::Field(inner, _) if self.over_written(inner)) =>
+                {
                     let ExprKind::Field(inner, name) = &call.callee.kind else { break };
                     mods.push((root, call, name.name.clone()));
                     root = inner;
@@ -323,7 +325,8 @@ impl<'a, 'p> Lower<'a, 'p> {
                 ExprKind::Closure(c) => {
                     let by_role = written.is_some()
                         && a.label.as_ref().is_some_and(|l| l.name == "label" || l.name == "content");
-                    let builder = self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) || by_role;
+                    let builder =
+                        self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) || by_role;
                     self.builder_next = by_role;
                     self.closure(fx, &a.value, c, if builder { content } else { action })
                 }

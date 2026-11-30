@@ -346,7 +346,8 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
 }
 
 /// BloomUI's SwiftUI forms (`List`, `ForEach`, …), drawn as written by the native runtimes.
-pub const UI_FORMS: &[&str] = &["List", "ForEach", "Label", "Toggle", "Button", "VStack", "HStack", "Text", "ProgressView"];
+pub const UI_FORMS: &[&str] =
+    &["List", "ForEach", "Label", "Toggle", "Button", "VStack", "HStack", "Text", "ProgressView"];
 
 /// The runtime's own UI entries a body reaches besides nodes and modifiers (each of
 /// `ui.component.*`, its icons, and `ui.env.*`, its environment values, are the runtime's too).
