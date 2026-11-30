@@ -182,6 +182,10 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         Ok(formatted) => formatted,
         Err(diagnostics) => {
             // The codemod wrote something that does not parse: its own bug, reported as such.
+            if let Some(dir) = std::env::var_os("BLOOM_MIGRATE_DUMP_PASSES") {
+                let name = format!("{}.unparsable.bloom", target.replace('/', "_"));
+                let _ = std::fs::write(std::path::Path::new(&dir).join(name), &translated.text);
+            }
             let reasons = diagnostics
                 .iter()
                 .map(|d| Reason { code: "codemod:unparsable".into(), detail: d.message.clone(), line: 0 })
@@ -196,6 +200,14 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
             };
         }
     };
+    if let Some(dir) = std::env::var_os("BLOOM_MIGRATE_DUMP_PASSES") {
+        let name = format!(
+            "{}.draft{}.bloom",
+            target.replace('/', "_"),
+            if crate::expr::swift_forms() { "" } else { "-js" }
+        );
+        let _ = std::fs::write(std::path::Path::new(&dir).join(name), &formatted);
+    }
     let mut compiled = crate::spelling::compile(&formatted, &target, options);
     // A TS file-private name a sibling `.bloom` file of the module also declares (B0807; a
     // sibling written in this batch, as `--write`'s second pass sees it: `AVATAR_SIZE`) is
@@ -308,6 +320,10 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         }
     };
     let _ = notes;
+    let bloom = match keyed_query_members(&bloom) {
+        Some(text) => bloom_fmt::format(&text, &target).unwrap_or(text),
+        None => bloom,
+    };
     let mut bloom = bloom;
     let mut compiled = crate::spelling::compile(&bloom, &target, options);
     // A string's JS length and offsets are its UTF-16 units: `s.utf16.count`, `s.utf16.slice(…)`.
@@ -1046,6 +1062,77 @@ fn awaited_open_url(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// The draft's `let q: QueryState<T> = useKeyedQuery({ signal in … }, key: k, …)` in a view, the
+/// call a `@Query` lowers onto, as the 2.0 property it stands for: `@Query(key: k, …) private var
+/// q: T = { signal in … }` (the 0.x draft has no `@Query`).
+fn keyed_query_members(text: &str) -> Option<String> {
+    let marker = format!(" = {}(", view::KEYED_QUERY);
+    if !text.contains(&marker) {
+        return None;
+    }
+    /// The index just past the bracket closing the one at `open` (strings skipped).
+    fn close(text: &str, open: usize, pair: (char, char)) -> Option<usize> {
+        let mut depth = 0;
+        let mut in_str = false;
+        let mut escaped = false;
+        for (i, c) in text[open..].char_indices() {
+            if in_str {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' => escaped = true,
+                    '"' => in_str = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match c {
+                '"' => in_str = true,
+                c if c == pair.0 => depth += 1,
+                c if c == pair.1 => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some(open + i + c.len_utf8());
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    }
+    let mut out = text.to_string();
+    while let Some(at) = out.find(&marker) {
+        let line_start = out[..at].rfind('\n').map_or(0, |i| i + 1);
+        let decl = out[line_start..at].trim_start();
+        let indent = out[line_start..at].len() - decl.len();
+        let decl = decl.strip_prefix("private ").unwrap_or(decl);
+        let name_ty = decl.strip_prefix("let ")?;
+        let name_ty = match name_ty.split_once(": QueryState<") {
+            Some((name, ty)) => format!("{name}: {}", ty.strip_suffix('>')?),
+            None => name_ty.to_string(),
+        };
+        let paren = at + marker.len() - 1;
+        let call_end = close(&out, paren, ('(', ')'))?;
+        let brace = paren + 1 + out[paren + 1..].find('{')?;
+        if !out[paren + 1..brace].trim().is_empty() {
+            return None;
+        }
+        let closure_end = close(&out, brace, ('{', '}'))?;
+        let closure = out[brace..closure_end].to_string();
+        let args = out[closure_end..call_end - 1]
+            .trim()
+            .trim_start_matches(',')
+            .trim()
+            .trim_end_matches(',')
+            .to_string();
+        let replacement = format!(
+            "{}@Query({args}) private var {name_ty} = {closure}",
+            &out[line_start..line_start + indent]
+        );
+        out.replace_range(line_start..call_end, &replacement);
+    }
+    Some(out)
+}
+
 fn open_url_environment(text: &str) -> Option<String> {
     const OPEN: &str = "task { try await Linking.openURL(";
     if !text.contains(OPEN) || text.contains("openURL(url)") || text.contains("var openURL") {
@@ -1684,7 +1771,10 @@ mod awaited_open_url_tests {
         assert!(out.contains("  @Environment(\\.openURL) private var openURL\n"), "{out}");
         assert!(out.contains("guard let link = URL(string: url) else { throw RuntimeError("), "{out}");
         assert!(out.contains("openURL(link) { accepted in"), "{out}");
-        assert!(out.contains("let failure = RuntimeError(message: \"Unable to open URL: \\(url)\")"), "{out}");
+        assert!(
+            out.contains("let failure = RuntimeError(message: \"Unable to open URL: \\(url)\")"),
+            "{out}"
+        );
         assert!(out.contains("error = describe(failure)\n            }\n          }"), "{out}");
         assert!(!out.contains("Linking"), "{out}");
     }

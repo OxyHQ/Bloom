@@ -591,6 +591,18 @@ impl Tr<'_> {
                 ),
             },
             Expression::AwaitExpression(a) => {
+                // `await q.refetch()` of a TanStack query, which never rejects: the `@Query`'s
+                // `refetch()` throws, so its error is dropped as TanStack's was.
+                if let Expression::CallExpression(c) = a.argument.without_parentheses()
+                    && c.arguments.is_empty()
+                    && let Expression::StaticMemberExpression(m) = &c.callee
+                    && m.property.name == "refetch"
+                    && let Expression::Identifier(q) = &m.object
+                    && self.scope.queries.contains(q.name.as_str())
+                {
+                    let name = self.ident(&q.name, q.span);
+                    return format!("try? await {name}.refetch()");
+                }
                 let value = self.expr(&a.argument);
                 // A local function made `async throws` ([`crate::module::Tr::throwing`]).
                 // (A local function made `async throws` is awaited with `try` anywhere.)
@@ -778,6 +790,14 @@ impl Tr<'_> {
     }
 
     fn static_member(&mut self, object: &Expression, property: &str, optional: bool, span: Span) -> String {
+        // A TanStack query's result read from the `@Query` it is now (`q.data` is `q.value`).
+        if let Expression::Identifier(q) = object.without_parentheses()
+            && self.scope.queries.contains(q.name.as_str())
+            && let Some(read) = crate::view::query_field(property)
+        {
+            let name = self.ident(&q.name, q.span);
+            return read.replace("$q", &name);
+        }
         // `new URL(s).pathname` / `.hostname`: the stdlib's `URL(string:)`, `""` where JS's `new URL`
         // throws on text that is no absolute URL (core19's spelling, #1155).
         if let Expression::NewExpression(n) = object.without_parentheses()

@@ -1176,6 +1176,160 @@ impl Tr<'_> {
         }
     }
 
+    /// TanStack's `useQuery({ queryKey, queryFn, … })` in a view: Bloom's keyed query (#1195),
+    ///
+    /// ```text
+    /// @Query(key: k, enabled: e, staleTime: .minutes(5), retry: .count(1))
+    /// private var query = { signal in try await f(x) }
+    /// ```
+    ///
+    /// its `QueryState` read as TanStack's result was (`data` is `value`, `isPending` is
+    /// `isLoading`, v5's `isLoading` is `isLoading && isFetching`). A destructured result
+    /// (`const { data: xs = [], isPending } = useQuery<T>(…)`) is a `@Query` named for it and one
+    /// `let` per field. Only the options and fields `Tr::scan_tanstack` vetted, in a view.
+    fn keyed_query(&mut self, d: &VariableDeclarator, init: &Expression) -> Option<String> {
+        let Expression::CallExpression(call) = init.without_parentheses() else { return None };
+        if self.hook_fn
+            || self.closures > 0
+            || !crate::expr::swift_forms()
+            || !self.tanstack.contains(&call.span.start)
+            || !matches!(&call.callee, Expression::Identifier(id) if id.name == "useQuery")
+        {
+            return None;
+        }
+        let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return None };
+        let ty = call.type_arguments.as_ref().and_then(|a| a.params.first()).map(|t| self.ty(t));
+        // The query's name, and the `let`s of a destructured result.
+        enum Bound<'b, 'a> {
+            Name(&'b oxc_ast::ast::BindingIdentifier<'a>),
+            Fields(&'b oxc_ast::ast::ObjectPattern<'a>),
+        }
+        let bound = match &d.id {
+            BindingPattern::BindingIdentifier(id) => Bound::Name(id),
+            BindingPattern::ObjectPattern(p) if p.rest.is_none() => Bound::Fields(p),
+            _ => return None,
+        };
+        let mut args = Vec::new();
+        let mut fetch = None;
+        for property in &o.properties {
+            let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
+            let key = key_name(&p.key)?;
+            match key.as_str() {
+                "queryKey" => args.insert(0, format!("key: {}", self.expr(&p.value))),
+                "queryFn" => {
+                    let Expression::ArrowFunctionExpression(arrow) = &p.value else { return None };
+                    if !arrow.params.items.is_empty() {
+                        return None;
+                    }
+                    let propagate = std::mem::replace(&mut self.propagate, false);
+                    let saved = self.scope.clone();
+                    self.closures += 1;
+                    let body = match arrow.get_expression() {
+                        Some(e) => {
+                            let e = match e.without_parentheses() {
+                                Expression::AwaitExpression(a) => &a.argument,
+                                other => other,
+                            };
+                            format!("try await {}", self.expr(e))
+                        }
+                        None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), true),
+                    };
+                    self.closures -= 1;
+                    self.scope = saved;
+                    self.propagate = propagate;
+                    fetch = Some(body);
+                }
+                "enabled" => {
+                    let test = self.test(&p.value, false);
+                    args.push(format!("enabled: {}", crate::expr::strip_parens(&test)));
+                }
+                "staleTime" | "gcTime" | "refetchInterval" => {
+                    let value = duration(&p.value)
+                        .unwrap_or_else(|| format!(".milliseconds({})", self.expr(&p.value)));
+                    args.push(format!("{key}: {value}"));
+                }
+                "retry" => args.push(format!(
+                    "retry: {}",
+                    match p.value.without_parentheses() {
+                        Expression::BooleanLiteral(b) if b.value => ".always".to_string(),
+                        Expression::BooleanLiteral(_) => ".never".to_string(),
+                        Expression::NumericLiteral(n) if n.value == 0.0 => ".never".to_string(),
+                        Expression::NumericLiteral(n) if n.value.fract() == 0.0 =>
+                            format!(".count({})", n.value as i64),
+                        _ => return None,
+                    }
+                )),
+                _ => return None,
+            }
+        }
+        let fetch = fetch?;
+        if !args.first().is_some_and(|a| a.starts_with("key: ")) {
+            return None;
+        }
+        // `q.refetch()` is TanStack's promise that never rejects; `QueryState.refetch()` throws.
+        // Only `await q.refetch()` (as a statement), which never rejects: `try? await q.refetch()`.
+        if let Bound::Name(id) = &bound {
+            let refetch = format!("{}.refetch", id.name);
+            if self.src.match_indices(&refetch).any(|(i, _)| {
+                !self.src[..i].ends_with("await ") || !self.src[i + refetch.len()..].starts_with("();")
+            }) {
+                return None;
+            }
+        }
+        crate::expr::wrote_swift_form();
+        self.keyed.insert(call.span.start);
+        let closure = if fetch.contains('\n') {
+            format!("{{ signal in\n{fetch}\n}}")
+        } else {
+            format!("{{ signal in {fetch} }}")
+        };
+        let annotation = ty.map(|t| format!(": {t}")).unwrap_or_default();
+        // The 0.x draft has no `@Query`: the call it lowers onto, which the 2.0 text turns into the
+        // property (`crate::keyed_query_members`).
+        let annotation = annotation.replacen(": ", ": QueryState<", 1);
+        let annotation = if annotation.is_empty() { annotation } else { format!("{annotation}>") };
+        let head =
+            |name: &str| format!("let {name}{annotation} = {KEYED_QUERY}({closure}, {})", args.join(", "));
+        match bound {
+            Bound::Name(id) => {
+                let name = self.bind(&id.name, id.span);
+                self.scope.queries.insert(name.clone());
+                Some(head(&name))
+            }
+            Bound::Fields(p) => {
+                let mut lets = Vec::new();
+                let mut first: Option<String> = None;
+                for f in &p.properties {
+                    let field = key_name(&f.key)?;
+                    let (local, default) = match &f.value {
+                        BindingPattern::BindingIdentifier(id) => (id, None),
+                        BindingPattern::AssignmentPattern(a) => match &a.left {
+                            BindingPattern::BindingIdentifier(id) => (id, Some(&a.right)),
+                            _ => return None,
+                        },
+                        _ => return None,
+                    };
+                    let local_name = self.bind(&local.name, local.span);
+                    first.get_or_insert_with(|| local_name.clone());
+                    let read = query_field(&field)?;
+                    let default = default.map(|e| self.expr(e));
+                    lets.push((local_name, read, default));
+                }
+                let base = first?;
+                let name = self.name(&format!("{base}Query"), p.span);
+                let mut out = vec![head(&name)];
+                for (local, read, default) in lets {
+                    let read = read.replace("$q", &name);
+                    out.push(match default {
+                        Some(d) => format!("let {local} = {read} ?? {d}"),
+                        None => format!("let {local} = {read}"),
+                    });
+                }
+                Some(out.join("\n"))
+            }
+        }
+    }
+
     /// `const [v, setV] = useState({})` in a hook function, an object TS holds for its identity
     /// (a per-instance token, compared with `===`): React's hook called as TS, `let (v, setV): (T, Foreign) = useState(init)`; the
     /// setter is TS's (`Dispatch<SetStateAction<T>>`, tsc checks its calls).
@@ -1433,6 +1587,9 @@ impl Tr<'_> {
 
     /// `const pattern = value` as `let`: a name, or a record pattern.
     fn let_decl(&mut self, d: &VariableDeclarator, init: &Expression, immutable: bool) -> String {
+        if let Some(text) = self.keyed_query(d, init) {
+            return text;
+        }
         if self.hook_fn
             && let Expression::CallExpression(call) = init.without_parentheses()
             && let Expression::Identifier(callee) = &call.callee
@@ -5138,6 +5295,48 @@ fn referenced_names(statement: &Statement) -> HashSet<String> {
     let mut names = Names(HashSet::new());
     names.visit_statement(statement);
     names.0
+}
+
+/// What a `@Query` property lowers onto, the draft's spelling of one (`crate::keyed_query_members`).
+pub const KEYED_QUERY: &str = "useKeyedQuery";
+
+/// TanStack's result field `f` as a `QueryState` read (`$q` the query).
+pub fn query_field(field: &str) -> Option<&'static str> {
+    Some(match field {
+        "data" => "$q.value",
+        "isPending" => "$q.isLoading",
+        "isLoading" => "($q.isLoading && $q.isFetching)",
+        "isFetching" => "$q.isFetching",
+        "isError" => "($q.error != none)",
+        "error" => "$q.error",
+        _ => return None,
+    })
+}
+
+/// A constant number of milliseconds (`5 * 60 * 1000`, `60_000`) as the `Duration` that reads it
+/// best: whole minutes, whole seconds, or milliseconds.
+fn duration(e: &Expression) -> Option<String> {
+    fn value(e: &Expression) -> Option<f64> {
+        match e.without_parentheses() {
+            Expression::NumericLiteral(n) => Some(n.value),
+            Expression::BinaryExpression(b) if b.operator == oxc_ast::ast::BinaryOperator::Multiplication => {
+                Some(value(&b.left)? * value(&b.right)?)
+            }
+            _ => None,
+        }
+    }
+    let ms = value(e)?;
+    if ms.fract() != 0.0 || ms < 0.0 {
+        return None;
+    }
+    let ms = ms as i64;
+    Some(if ms != 0 && ms % 60_000 == 0 {
+        format!(".minutes({})", ms / 60_000)
+    } else if ms != 0 && ms % 1000 == 0 {
+        format!(".seconds({})", ms / 1000)
+    } else {
+        format!(".milliseconds({ms})")
+    })
 }
 
 #[cfg(test)]

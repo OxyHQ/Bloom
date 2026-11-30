@@ -67,6 +67,9 @@ pub struct Scope {
     pub decl: HashMap<String, String>,
     /// `useRef` names: `r.current` is the `@ref r`.
     pub refs: HashSet<String>,
+    /// A TanStack `useQuery` result bound by name, now a `@Query`'s `QueryState` (`q.data` is
+    /// `q.value`).
+    pub queries: HashSet<String>,
     /// Names bound to a `new Map`/`new Set`: their in-place changes reassign them.
     pub collections: HashMap<String, String>,
     /// Locals bound to a date (`const d = new Date(s)`), by what they may hold (`crate::dates`).
@@ -183,6 +186,8 @@ pub struct Tr<'s> {
     /// binding module (their span starts): every one of the file, each with options and result reads the
     /// binding declares (`Tr::scan_tanstack`).
     pub tanstack: HashSet<u32>,
+    /// The `useQuery` calls of [`Tr::tanstack`] written as Bloom's `@Query` (no binding import).
+    pub keyed: HashSet<u32>,
     /// Views whose written-out props took TS destructure defaults (`Scope::field_defaults`): a
     /// view that hands its props to one on whole takes the same defaults, so the forward fits.
     pub view_defaults: HashMap<String, Vec<(String, String)>>,
@@ -480,6 +485,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         rest_views: HashMap::new(),
         rest_bases: HashMap::new(),
         tanstack: HashSet::new(),
+        keyed: HashSet::new(),
         view_defaults: HashMap::new(),
         literal_defaults: HashMap::new(),
         view_aliases: HashMap::new(),
@@ -1011,7 +1017,7 @@ impl<'s> Tr<'s> {
     /// The `import` lines for the names the output uses.
     fn imports_text(&self, imports: &Imports) -> String {
         let mut out = String::new();
-        if !self.tanstack.is_empty() {
+        if self.tanstack.iter().any(|at| !self.keyed.contains(at)) {
             out.push_str("import TanStackQuery\n");
         }
         if !self.lang_values.is_empty() {
@@ -1771,7 +1777,8 @@ impl<'s> Tr<'s> {
         use oxc_ast_visit::Visit;
         const OPTIONS: &[&str] =
             &["queryKey", "queryFn", "enabled", "staleTime", "gcTime", "refetchInterval"];
-        const RESULT: &[&str] = &["data", "isLoading", "isPending", "isFetching", "isError", "refetch"];
+        const RESULT: &[&str] =
+            &["data", "isLoading", "isPending", "isFetching", "isError", "refetch", "error"];
         const INFINITE_OPTIONS: &[&str] =
             &["queryKey", "queryFn", "initialPageParam", "getNextPageParam", "enabled", "staleTime"];
         const INFINITE_RESULT: &[&str] = &[
@@ -1818,12 +1825,14 @@ impl<'s> Tr<'s> {
         fn options_ok(call: &oxc_ast::ast::CallExpression, infinite: bool) -> bool {
             let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return false };
             let allowed = if infinite { INFINITE_OPTIONS } else { OPTIONS };
+            // Bloom's `@Query` (`crate::expr::swift_forms`) also takes `retry` and a queryFn's body.
+            let keyed = !infinite && crate::expr::swift_forms();
             let mut has_fn = false;
             let mut has_cursor = !infinite;
             for p in &o.properties {
                 let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = p else { return false };
                 let Some(key) = crate::view::key_name(&p.key) else { return false };
-                if !allowed.contains(&key.as_str()) || p.computed {
+                if !(allowed.contains(&key.as_str()) || keyed && key == "retry") || p.computed {
                     return false;
                 }
                 match key.as_str() {
@@ -1831,7 +1840,7 @@ impl<'s> Tr<'s> {
                         // `() => call()`, or `({ pageParam }) => call(pageParam)` for a page: its
                         // promise is awaited in the binding's async closure.
                         let Expression::ArrowFunctionExpression(a) = &p.value else { return false };
-                        if a.get_expression().is_none() {
+                        if a.get_expression().is_none() && !keyed {
                             return false;
                         }
                         let params_ok = if infinite {
@@ -1894,9 +1903,14 @@ impl<'s> Tr<'s> {
                         BindingPattern::ObjectPattern(p) => {
                             let fields = p.rest.is_none()
                                 && p.properties.iter().all(|f| {
-                                    crate::view::key_name(&f.key)
-                                        .is_some_and(|k| result.contains(&k.as_str()))
-                                        && matches!(f.value, BindingPattern::BindingIdentifier(_))
+                                    let key = crate::view::key_name(&f.key);
+                                    key.as_deref().is_some_and(|k| result.contains(&k))
+                                        && (matches!(f.value, BindingPattern::BindingIdentifier(_))
+                                            // `data: xs = []`, `{ error }` for `@Query`.
+                                            || !infinite
+                                                && crate::expr::swift_forms()
+                                                && matches!(&f.value, BindingPattern::AssignmentPattern(a)
+                                                    if matches!(a.left, BindingPattern::BindingIdentifier(_))))
                                 });
                             self.bound.push((call.span.start, None, ok && fields));
                             oxc_ast_visit::walk::walk_variable_declarator(self, d);
@@ -1918,7 +1932,11 @@ impl<'s> Tr<'s> {
                 let before = text[..i].chars().next_back();
                 let after = &text[i + name.len()..];
                 let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
-                if word(before) || before == Some('.') || word(after.chars().next()) {
+                // A string's text (`t('commerce.shop')`) is no read.
+                if word(before)
+                    || matches!(before, Some('.' | '\'' | '"' | '`' | '-' | '/'))
+                    || word(after.chars().next())
+                {
                     return true;
                 }
                 // An element of a dependency list (`[t, query]`): the result as a value.
