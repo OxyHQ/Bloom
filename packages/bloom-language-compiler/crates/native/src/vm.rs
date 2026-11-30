@@ -281,6 +281,19 @@ fn kstr(s: &str) -> String {
 fn callee_object(symbol: &str, kinds: &str, ret: char, expr: &str, suspends: bool) -> String {
     let mut s = format!("object : Callee({}, {}) {{\n", kstr(symbol), kstr(kinds));
     let sig = "(p: LongArray, r: Array<Any?>, at: Int)";
+    if suspends {
+        // A suspending call has no plain form, whatever its result's kind.
+        let _ = writeln!(
+            s,
+            "      override fun call{sig}: Any? = throw VmTrap({} + \" suspends\")",
+            kstr(symbol)
+        );
+        let _ = writeln!(s, "      override val suspends: Boolean get() = true");
+        let body = if ret == 'u' { format!("{{ {expr}; return Unit }}") } else { format!("= {expr}") };
+        let _ = writeln!(s, "      override suspend fun callSuspend{sig}: Any? {body}");
+        s.push_str("    }");
+        return s;
+    }
     match ret {
         'u' => {
             let _ = writeln!(
@@ -303,16 +316,6 @@ fn callee_object(symbol: &str, kinds: &str, ret: char, expr: &str, suspends: boo
         _ => {
             let _ = writeln!(s, "      override fun call{sig}: Any? = {expr}");
         }
-    }
-    if suspends {
-        let _ = writeln!(s, "      override val suspends: Boolean get() = true");
-        let body = if ret == 'u' { format!("{{ {expr}; return Unit }}") } else { format!("= {expr}") };
-        let _ = writeln!(s, "      override suspend fun callSuspend{sig}: Any? {body}");
-        // A suspending call has no plain form.
-        s = s.replace(
-            &format!("override fun call{sig}: Any? = {expr}"),
-            &format!("override fun call{sig}: Any? = throw VmTrap({} + \" suspends\")", kstr(symbol)),
-        );
     }
     s.push_str("    }");
     s
@@ -508,6 +511,8 @@ pub(crate) struct Records<'a> {
     /// The standard library's functions, externs and inits: natives.
     pub std_fns: &'a [FnRecord],
     pub globals: &'a [GlobalRecord],
+    /// The std natives bound through Bloom wrappers (`Program::vm_natives`).
+    pub wrappers: &'a [(String, Vec<String>)],
 }
 
 /// The bindings file of a patchable build, and the guards' slots filled in `files`.
@@ -518,7 +523,7 @@ pub(crate) fn finish(
     records: Records<'_>,
     packages: &[String],
 ) -> (crate::Emitted, Coverage) {
-    let Records { fns, types, std_fns, globals } = records;
+    let Records { fns, types, std_fns, globals, wrappers } = records;
     let mut cov = Coverage::default();
     let mut guarded: Vec<&str> = fns.iter().filter(|f| f.guard).map(|f| f.symbol.as_str()).collect();
     guarded.sort_unstable();
@@ -630,6 +635,9 @@ pub(crate) fn finish(
         } else if let Some(text) = builtin(sym) {
             cov.natives += 1;
             let _ = writeln!(s, "    put({}, {text})", kstr(sym));
+        } else if let Some(text) = wrapped(sym, wrappers, fns) {
+            cov.natives += 1;
+            let _ = writeln!(s, "    put({}, {text})", kstr(sym));
         } else {
             cov.unbound_natives.push(sym.to_string());
         }
@@ -676,6 +684,55 @@ pub(crate) fn finish(
     let path: std::path::PathBuf =
         package.split('.').collect::<std::path::PathBuf>().join("BloomVmBindings.kt");
     (crate::Emitted { path, text: s }, cov)
+}
+
+/// Whether a native has a hand-written adapter ([`builtin`]): it needs no Bloom wrapper.
+pub fn bound_by_hand(symbol: &str) -> bool {
+    builtin(symbol).is_some()
+}
+
+/// A std native's adapter over its Bloom wrappers (`crate::natives`), one per signature the build
+/// calls it with. Kotlin erases a wrapper's type arguments, so wrappers that differ only inside
+/// them are one; wrappers whose parameters differ at the top (a `Range` and an `Array` receiver)
+/// are told apart by an `is` test on the arguments. Wrappers of different register kinds cannot
+/// share a callee: the native stays unbound.
+fn wrapped(symbol: &str, wrappers: &[(String, Vec<String>)], fns: &[FnRecord]) -> Option<String> {
+    let (_, names) = wrappers.iter().find(|(n, _)| n == symbol)?;
+    let records: Vec<&FnRecord> =
+        names.iter().filter_map(|n| fns.iter().find(|f| f.symbol == *n && f.callable)).collect();
+    let first = records.first()?;
+    if records.iter().any(|f| f.kinds != first.kinds || f.ret != first.ret || f.suspends != first.suspends) {
+        return None;
+    }
+    // Wrappers by their parameters' erased types: one per distinct erasure.
+    let mut distinct: Vec<(Vec<Option<String>>, &FnRecord)> = Vec::new();
+    for f in &records {
+        let erasure: Vec<Option<String>> = (0..f.kinds.len())
+            .map(|k| crate::natives::erased(f.param_types.get(k).map_or("", String::as_str)))
+            .collect();
+        if !distinct.iter().any(|(e, _)| *e == erasure) {
+            distinct.push((erasure, f));
+        }
+    }
+    let kinds: Vec<char> = first.kinds.chars().collect();
+    let mut expr = record_call(distinct.last()?.1);
+    for (erasure, f) in distinct.iter().rev().skip(1) {
+        // Test the reference parameters whose erasure tells this wrapper from the others.
+        let mut tests = Vec::new();
+        for (k, e) in erasure.iter().enumerate() {
+            if kinds[k] != 'r' || distinct.iter().all(|(o, _)| o[k] == *e) {
+                continue;
+            }
+            let ty = e.as_ref()?;
+            let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
+            tests.push(format!("r[{at}] is {ty}"));
+        }
+        if tests.is_empty() {
+            return None;
+        }
+        expr = format!("if ({}) {} else {expr}", tests.join(" && "), record_call(f));
+    }
+    Some(callee_object(symbol, &first.kinds, first.ret, &expr, first.suspends))
 }
 
 /// A standard library function as a value: the AOT function itself, called with boxed arguments.

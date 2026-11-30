@@ -124,6 +124,20 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             e.patchable = program.patchable;
             e.module = if module.std { "std".to_string() } else { module.name.clone() };
             let mut text = e.file(&package, &packages);
+            if module.name == crate::natives::MODULE && !module.std {
+                // A native wrapper the backend does not cover is dropped (its native stays
+                // unbound); the app's build does not fail for it.
+                let names: Vec<String> = std::mem::take(&mut e.problems)
+                    .iter()
+                    .filter_map(|p| {
+                        let upto = &file.source[..(p.span.start as usize).min(file.source.len())];
+                        let text = file.source.lines().nth(upto.matches('\n').count())?;
+                        let at = text.find("func ")? + 5;
+                        Some(text[at..].split('(').next()?.to_string())
+                    })
+                    .collect();
+                e.vm_fns.retain(|f| !names.iter().any(|n| f.symbol.ends_with(&format!(".{n}"))));
+            }
             if module.std {
                 vm_std.append(&mut e.vm_fns);
             } else {
@@ -153,7 +167,13 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             &program.name,
             abi.as_ref(),
             &mut out,
-            crate::vm::Records { fns: &vm_fns, types: &vm_types, std_fns: &vm_std, globals: &vm_globals },
+            crate::vm::Records {
+                fns: &vm_fns,
+                types: &vm_types,
+                std_fns: &vm_std,
+                globals: &vm_globals,
+                wrappers: &program.vm_natives,
+            },
             &packages,
         );
         eprintln!(
@@ -7249,13 +7269,13 @@ impl Emitter<'_> {
             kinds,
             ret,
             suspends: f.is_async,
-            guard: !std,
+            guard: !std && self.module != crate::natives::MODULE,
             // A bounded type parameter (`<T: Labeled>`) cannot take `Any?`: no adapter yet.
             callable: !vis.contains("private") && f.constraints.is_empty(),
             type_args: f.generics.len(),
             param_types,
         });
-        if std {
+        if std || self.module == crate::natives::MODULE {
             return String::new();
         }
         crate::vm::guard(&symbol, &args, ret, &ret_ty, f.is_async, &pad(indent + 1))

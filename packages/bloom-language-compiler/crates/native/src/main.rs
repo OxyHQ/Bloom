@@ -75,7 +75,12 @@ fn main() -> ExitCode {
     let (Some(target), Some(package)) = (target, package) else { return usage() };
     let started = std::time::Instant::now();
     let std: Vec<&str> = std_modules.iter().map(String::as_str).collect();
-    let mut program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
+    let loaded = if patchable {
+        bloom_native::load_patchable(&package, &std, only.as_deref())
+    } else {
+        bloom_native::load_modules(&package, &std, only.as_deref())
+    };
+    let mut program = match loaded {
         Ok(p) => p,
         Err(problems) => {
             for p in problems {

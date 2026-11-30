@@ -24,6 +24,7 @@ use bloom_lang::ast::*;
 
 pub mod android;
 pub mod kotlin;
+pub mod natives;
 pub mod swift;
 pub mod vm;
 
@@ -83,6 +84,9 @@ pub struct Program {
     /// A patchable store build (Bloom Updates, ADR 0004 D4): each patchable function gets its
     /// entry guard, and the build its VM bindings (`vm.rs`).
     pub patchable: bool,
+    /// A patchable build's std natives bound through Bloom wrappers ([`natives`]): each native's
+    /// symbol and its wrappers' symbols in the module [`natives::MODULE`], in signature order.
+    pub vm_natives: Vec<(String, Vec<String>)>,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -568,6 +572,120 @@ fn module_closure(sets: &[(String, Vec<PathBuf>, bool)], only: &[String]) -> BTr
 /// (`--module FeedIsland`): the others are neither checked nor emitted, so an island compiles
 /// while the rest of the app is TypeScript the native backend cannot read.
 pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result<Program, Vec<Problem>> {
+    load_inner(dir, std, only, None)
+}
+
+/// [`load_modules`] for a patchable store build: the program, plus the module [`natives::MODULE`]
+/// of Bloom wrappers over the std natives its ABI record lists (each wrapper the checker refuses is
+/// dropped, and its native stays unbound).
+pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result<Program, Vec<Problem>> {
+    let abs = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let Ok(ir) = bloom_ir::program::load(&abs, bloom_lang::Platform::Android) else {
+        return load_modules(dir, std, only).map(|mut p| {
+            p.patchable = true;
+            p
+        });
+    };
+    let lowered = bloom_ir::lower::lower(&ir);
+    let abi = bloom_ir::abi::record(&ir, &lowered);
+    let natives: std::collections::BTreeMap<String, Vec<String>> = abi
+        .natives
+        .iter()
+        .filter(|(k, n)| n.kind == "std" && !k.is_empty() && !n.typed.is_empty())
+        .map(|(k, n)| (k.clone(), n.typed.iter().cloned().collect()))
+        .collect();
+    let mut modules: Vec<String> = std::fs::read_dir(abs.join("Sources"))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter(|p| p.is_dir())
+        .filter_map(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .collect();
+    modules.sort();
+    // Checked as a file of the app's target (else the first module's): the checker reads the
+    // standard library through a file's target.
+    let manifest = std::fs::read_to_string(abs.join("Package.bloom")).unwrap_or_default();
+    let Some(target) =
+        modules.iter().find(|m| manifest.contains(&format!(".app(\"{m}\""))).or_else(|| modules.first())
+    else {
+        return load_modules(dir, std, only);
+    };
+    let path = abs.join("Sources").join(target).join(format!("{}.bloom", natives::MODULE));
+    // Other modules' types, which the wrappers' file may not name (internal), are type parameters.
+    let app_types: BTreeSet<String> = abi
+        .types
+        .keys()
+        .filter_map(|t| t.split_once('.'))
+        .filter(|(m, _)| m != target)
+        .map(|(_, n)| n.to_string())
+        .collect();
+    let options = bloom_lang::Options {
+        root: Some(abs.clone()),
+        platform: Some(bloom_lang::Platform::Android),
+        ..Default::default()
+    };
+    // Until the file checks: a wrapper that throws gets `try`, one that does not check is left out.
+    let mut fixes: std::collections::BTreeMap<String, natives::Fix> = std::collections::BTreeMap::new();
+    let mut w = natives::wrappers(&natives, &app_types, &fixes, vm::bound_by_hand);
+    for _ in 0..8 {
+        if w.lines.iter().all(Option::is_none) {
+            break;
+        }
+        let checked = bloom_lang::backend::checked(&w.source, &path.to_string_lossy(), &options);
+        if checked.diagnostics.is_empty() {
+            break;
+        }
+        let debug = std::env::var_os("BLOOM_NATIVE_WRAPPERS").is_some();
+        let earlier = fixes.clone();
+        for d in &checked.diagnostics {
+            let line = line_col(&w.source, d.span.start).0 - 1;
+            if debug {
+                eprintln!("{}\n  {}", w.source.lines().nth(line).unwrap_or(""), d.rendered);
+            }
+            match w.lines.get(line) {
+                Some(Some((_, name))) => {
+                    // Judged against the attempt before this one; a refusal wins over a `try`.
+                    let fix = natives::fix_for(d.code, earlier.get(name).copied());
+                    if fixes.get(name) != Some(&natives::Fix::Drop) {
+                        fixes.insert(name.clone(), fix);
+                    }
+                }
+                // A diagnostic outside a wrapper (its import): no wrappers.
+                _ => {
+                    for (_, name) in w.lines.iter().flatten() {
+                        fixes.insert(name.clone(), natives::Fix::Drop);
+                    }
+                }
+            }
+        }
+        w = natives::wrappers(&natives, &app_types, &fixes, vm::bound_by_hand);
+    }
+    if w.lines.iter().all(Option::is_none) {
+        return load_modules(dir, std, only).map(|mut p| {
+            p.patchable = true;
+            p
+        });
+    }
+    let mut program = load_inner(dir, std, only, Some((path, w.source.clone())))?;
+    program.patchable = true;
+    let mut by_native: Vec<(String, Vec<String>)> = Vec::new();
+    for (native, name) in w.lines.into_iter().flatten() {
+        let sym = format!("{}.{name}", natives::MODULE);
+        match by_native.iter_mut().find(|(n, _)| *n == native) {
+            Some((_, v)) => v.push(sym),
+            None => by_native.push((native, vec![sym])),
+        }
+    }
+    program.vm_natives = by_native;
+    Ok(program)
+}
+
+fn load_inner(
+    dir: &Path,
+    std: &[&str],
+    only: Option<&[String]>,
+    extra: Option<(PathBuf, String)>,
+) -> Result<Program, Vec<Problem>> {
     // Absolute: the checker resolves the standard library's own imports (`./URL.bloom`) from
     // each file's path, which a relative package path breaks.
     let dir = &std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
@@ -605,6 +723,9 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         paths.sort();
         sets.push((module_name, paths, false));
     }
+    if let Some((path, _)) = &extra {
+        sets.push((natives::MODULE.to_string(), vec![path.clone()], false));
+    }
     if !std.is_empty() {
         let std = std_closure(std);
         let std: Vec<&str> = std.iter().map(String::as_str).collect();
@@ -633,7 +754,8 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     for (module_name, paths, is_std) in sets {
         let mut files = Vec::new();
         for path in paths {
-            let source = match std::fs::read_to_string(&path) {
+            let virtual_source = extra.as_ref().filter(|(p, _)| *p == path).map(|(_, s)| Ok(s.clone()));
+            let source = match virtual_source.unwrap_or_else(|| std::fs::read_to_string(&path)) {
                 Ok(s) => s,
                 Err(e) => {
                     problems.push(Problem { file: path, span: Span::default(), message: e.to_string() });
@@ -677,7 +799,15 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     decls.resolve();
     let islands = only.map(<[String]>::to_vec).unwrap_or_default();
     if problems.is_empty() {
-        Ok(Program { name, modules, decls, islands, root: dir.to_path_buf(), patchable: false })
+        Ok(Program {
+            name,
+            modules,
+            decls,
+            islands,
+            root: dir.to_path_buf(),
+            patchable: false,
+            vm_natives: Vec::new(),
+        })
     } else {
         Err(problems)
     }
