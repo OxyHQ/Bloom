@@ -290,6 +290,9 @@ pub struct Def {
     /// Declared `Hashable` (its own body, or an extension): a dictionary's key or a set's
     /// element, hashed structurally as its `==` compares.
     pub hashable: bool,
+    /// Declared `Error` (`struct AppError: Error`, Swift's): a value of it is an `Error`, what
+    /// `fail(_:)` and a parameter of type `Error` take.
+    pub error: bool,
     /// A Bloom enum with payloads, in TS a discriminated union: the tag field (`@jsTag("type")`;
     /// `None` is `kind`). Natively it is a plain enum and this is unused.
     pub js_tag: Option<std::rc::Rc<str>>,

@@ -193,6 +193,8 @@ struct Emitter<'a> {
     helpers: BTreeSet<&'static str>,
     /// The actor read being emitted inside its queued read (`actor_reads`).
     actor_read: Option<ExprId>,
+    /// The `Error` value being emitted inside its cast (`error_values`).
+    error_cast: Option<ExprId>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
     /// A generic view's type parameters as TS writes them (`<T extends ProfileGridEntry>`):
@@ -334,6 +336,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         families: BTreeSet::new(),
         helpers: BTreeSet::new(),
         actor_read: None,
+        error_cast: None,
         hoisted: Vec::new(),
         view_generics: String::new(),
         arrow_generics: None,
@@ -789,6 +792,12 @@ fn helper_text(name: &str) -> &'static str {
         }
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
+        }
+        "errorField" => {
+            "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
+        }
+        "errorFieldOpt" => {
+            "function $errorFieldOpt(error: unknown, name: \"message\" | \"name\"): string | undefined {\n  return error == null ? undefined : $errorField(error, name);\n}"
         }
         "rawCase" => {
             "function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {\n  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;\n}"
@@ -3755,6 +3764,13 @@ impl<'a> Emitter<'a> {
             self.actor_read = outer;
             return value.wrap("Promise.resolve().then(() => ", ")");
         }
+        // A value of a type declared `Error` where an `Error` is taken: TS's `Error` there.
+        if self.ck.error_values.contains(&expr.id) && self.error_cast != Some(expr.id) {
+            let outer = self.error_cast.replace(expr.id);
+            let value = self.expr(expr);
+            self.error_cast = outer;
+            return value.wrap("(", " as unknown as Error)");
+        }
         let mut out = Frag::default();
         out.mark(expr.span);
         // `.xxl` where a token goes: the token string.
@@ -5008,6 +5024,17 @@ impl<'a> Emitter<'a> {
             Some(FieldRes::EnumCase(def, index)) => {
                 let name = self.ck.defs[def].variants()[index].name.clone();
                 Frag::of(self.plain_case(def, &name))
+            }
+            // `error.message`, `error.name` of an `Error`: total, as Bloom types them. A value of a
+            // type declared `Error` passed as one is itself (a typed `catch` still matches it), and
+            // one with no such field (a fieldless enum's case) reads its case.
+            Some(FieldRes::ErrorField) => {
+                let helper = if dot == "." { "errorField" } else { "errorFieldOpt" };
+                self.helpers.insert("errorField");
+                self.helpers.insert(helper);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(object).s(&format!(", {:?})", name.name));
+                out
             }
             // `tab.rawValue`: a raw-value enum's case is its raw value.
             Some(FieldRes::RawValue) => object,

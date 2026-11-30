@@ -382,6 +382,12 @@ data class RuntimeError(
   val message: String,
 )
 
+fun RuntimeError__init_message(message: String): RuntimeError {
+  var self: RuntimeError
+  self = runtimeError(message)
+  return self
+}
+
 @Immutable
 data class JSError(
   val name: String,
@@ -399,6 +405,6 @@ val Throwable.localizedDescription: String
   }
 
 fun fatal(message: String = "unreachable"): Nothing {
-  throw BloomError(RuntimeError(message))
+  throw BloomError(RuntimeError__init_message(message))
 }
 

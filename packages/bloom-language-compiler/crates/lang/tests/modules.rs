@@ -236,6 +236,26 @@ fn the_interface_names_an_enums_comparable() {
     assert_ne!(with, without);
 }
 
+/// The interface says a type is declared `Error`, so dropping the conformance rechecks the files
+/// that pass it where an `Error` is taken (Devin on #1159).
+#[test]
+fn the_interface_names_an_error_conformance() {
+    let path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("AppError.bloom");
+    let with = bloom_lang::interface(
+        "public struct AppError: Error {\n  public let message: String\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    let without = bloom_lang::interface(
+        "public struct AppError {\n  public let message: String\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    assert_ne!(with, without);
+    assert!(with.contains(": Error"), "{with}");
+}
+
 /// Two files of a module naming each other's types (an import cycle: `Pair`'s fields are a
 /// `ColorRole`, and `ColorRole`'s file builds a `Pair`), the enum named as the language's token
 /// set is (`ColorRole`): a third file sees one `ColorRole` whatever order they are read in.
