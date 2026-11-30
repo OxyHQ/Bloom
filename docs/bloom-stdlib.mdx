@@ -909,6 +909,12 @@ React Native without Bloom's native layer hands its own clipboard to
 
 The system's pasteboard, written and read as text.
 
+## PasteboardNative
+
+Bloom (I/O): the native side of `Pasteboard` (Pasteboard.bloom), its own file so that no module
+imports it: the native sidecar (`system-clipboard.ts`) calls the generated bridge itself, and a
+web build (whose sidecar is `system-clipboard.web.ts`) carries no TurboModule.
+
 ## Image
 
 Bloom (UI): the native image view behind `Image`, and its cache.

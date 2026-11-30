@@ -10,10 +10,6 @@ type Installed = {
 let memory: string | undefined;
 let installed: Installed | undefined;
 
-export function pasteboardNative(): boolean {
-  return false;
-}
-
 /** An app's own clipboard (`Pasteboard.install`), which wins over the browser's. */
 export function pasteboardInstall(clipboard: unknown): void {
   installed = clipboard as Installed;
