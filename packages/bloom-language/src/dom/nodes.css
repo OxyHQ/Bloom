@@ -475,17 +475,30 @@ button {
   color: var(--bl-cb-description);
   margin-top: 2px;
 }
-/* A select's trigger (`select/Select.web.tsx`, md): a pill on the material, its value and chevron;
-   the platform's `<select>` over it is the control. */
+/* A select's trigger (`select/Select.web.tsx`'s `SelectTrigger`, md): a button that toggles its
+   list (`listbox.ts`), and in it the field, a pill on the material with its value and chevron. */
 .bl-select {
   position: relative;
   display: flex;
   flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.bl-select:focus-visible {
+  outline: none;
 }
 .bl-select-field {
   display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   flex-direction: row;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
   padding: 7px 12px;
   border: 1px solid var(--bl-select-border);
@@ -493,11 +506,23 @@ button {
   --bloom-surface-corner-y: 50%;
   box-shadow: var(--bl-select-shadow);
   --bl-fill: var(--bl-select-bg);
-  transition: border-color 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
 }
-.bl-select:hover .bl-select-field {
+.bl-select:hover:not(:disabled) .bl-select-field {
   --bl-fill: var(--bl-select-bg-hover);
   border-color: var(--bl-select-border-hover);
+}
+/* `focus-visible:ring-2 ring-offset-2`: the ring on the field, the button's own outline off. */
+.bl-select:focus-visible .bl-select-field {
+  box-shadow:
+    0 0 0 2px var(--bl-select-ring-offset),
+    0 0 0 4px var(--bl-select-ring),
+    var(--bl-select-shadow);
+}
+.bl-select:disabled {
+  cursor: not-allowed;
 }
 .bl-select-value {
   font-size: 14px;
@@ -506,22 +531,19 @@ button {
   color: var(--bl-select-text);
   white-space: nowrap;
 }
+/* The chevron turns over while the list is open (`SelectIcon`: 200ms ease). */
 .bl-select-field > svg {
   flex-shrink: 0;
+  transition: transform 200ms ease;
 }
-.bl-select-native {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-  font: inherit;
+.bl-select[aria-expanded="true"] .bl-select-field > svg {
+  transform: rotate(180deg);
 }
-.bl-select-native:focus-visible + .bl-select-field,
-.bl-select:has(.bl-select-native:focus-visible) .bl-select-field {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+@media (prefers-reduced-motion: reduce) {
+  .bl-select-field,
+  .bl-select-field > svg {
+    transition: none;
+  }
 }
 /* Icon (`icons/glyph.tsx`): a glyph at its size, in the current foreground. */
 .bl-icon {

@@ -37,4 +37,9 @@ echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
 node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
 # A screen with a dialog: its dismissal, focus, IME and scroll in Chrome.
 if [ "$view" = "Settings/AddPanel" ]; then node "$here/verify-dialog.mjs" --dom "$out/dom" | tail -1; fi
+# A screen with a select: its list open, against the React path, and its keys and dismissal.
+case "$view" in
+  Settings/AddPanel) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger Source | tail -1 ;;
+  Settings/DeckSettings) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger "Sort replies" | tail -1 ;;
+esac
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

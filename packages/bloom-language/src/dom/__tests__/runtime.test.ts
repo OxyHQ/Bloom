@@ -20,6 +20,7 @@ import {
   $task,
   Button,
   Dialog,
+  SettingsSelect,
   GroupedSectionItem,
   m$background,
   m$dismissOnBackdrop,
@@ -499,5 +500,79 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     expect(dialog()).toBeNull();
     expect(app.hasAttribute('inert')).toBe(false);
     expect(document.body.style.overflow).toBe('');
+  });
+});
+
+describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
+  const OPTIONS = [
+    { value: 'best', label: 'Best' },
+    { value: 'new', label: 'Newest' },
+    { value: 'old', label: 'Oldest' },
+  ];
+  const listbox = () => document.querySelector('[role=listbox]');
+  const key = (target: Element, k: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+
+  test('the trigger is a button that toggles a listbox of options, the chosen one marked', async () => {
+    const [value, setValue] = $signal('best');
+    const root = host();
+    const dispose = mount(() => SettingsSelect('Sort replies', [value, setValue], OPTIONS), root);
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    expect(trigger.getAttribute('aria-label')).toBe('Sort replies');
+    expect(trigger.getAttribute('aria-haspopup')).toBe('listbox');
+    expect(trigger.textContent).toBe('Best');
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    const options = [...(listbox()?.querySelectorAll('[role=option]') ?? [])];
+    expect(options.map((o) => o.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
+    (options[2] as HTMLElement).click();
+    await flush();
+    expect(value()).toBe('old');
+    expect(trigger.textContent).toBe('Oldest');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    dispose();
+  });
+
+  test('keys: ArrowDown opens on the chosen option; arrows step; Enter chooses; focus goes back', async () => {
+    const [value, setValue] = $signal('new');
+    const root = host();
+    mount(() => SettingsSelect('Sort', [value, setValue], OPTIONS), root);
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Newest');
+    key(document.activeElement as Element, 'ArrowDown');
+    key(document.activeElement as Element, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Oldest');
+    key(document.activeElement as Element, 'Home');
+    expect(document.activeElement?.textContent).toBe('Best');
+    key(document.activeElement as Element, 'Enter');
+    await flush();
+    expect(value()).toBe('best');
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  test('Escape, Tab and a press outside close it; the press outside goes no further', () => {
+    const [value, setValue] = $signal('best');
+    const root = host();
+    let pressed = 0;
+    const behind = document.createElement('button');
+    behind.addEventListener('click', () => (pressed += 1));
+    document.body.appendChild(behind);
+    mount(() => SettingsSelect('Sort', [value, setValue], OPTIONS), root);
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    trigger.click();
+    key(document.activeElement ?? document.body, 'Escape');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    key(document.activeElement as Element, 'Tab');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    (document.querySelector('.bl-listbox-backdrop') as HTMLElement).click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(pressed).toBe(0);
+    behind.remove();
   });
 });
