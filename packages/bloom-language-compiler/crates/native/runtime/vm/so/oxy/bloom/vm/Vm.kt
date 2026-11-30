@@ -715,9 +715,9 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       imm[i]?.let { k ->
         val op = ops[i]
         if (op in Op.EQ_I..Op.GE_I) {
-          o.add(Q.EQ_IK_JF + (op - Op.EQ_I), a[0], a[1], k, pcs[args[i + 1][1]])
+          o.add(Q_CMPK_JF[op - Op.EQ_I], a[0], a[1], k, pcs[args[i + 1][1]])
         } else {
-          o.add(Q.ADD_IK + (op - Op.ADD_I), a[0], a[1], k)
+          o.add(Q_IK[op - Op.ADD_I], a[0], a[1], k)
         }
         return
       }
@@ -745,7 +745,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         }
         in Op.EQ_I..Op.GE_I -> {
           if (fusesWithJf(i)) {
-            o.add(Q.EQ_I_JF + (op - Op.EQ_I), a[0], a[1], a[2], pcs[args[i + 1][1]])
+            o.add(Q_CMP_JF[op - Op.EQ_I], a[0], a[1], a[2], pcs[args[i + 1][1]])
           } else {
             o.add(qOf(op), a[0], a[1], a[2])
           }
@@ -790,7 +790,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.NEW -> o.add(Q.NEW, a[0], poolOf(table(a[1])), a[2], a[3])
         Op.GET -> {
           val rd = reader(a[2], a[3])
-          if (rd != null) o.add(Q.GET_FI + kind(a[0]), a[0], a[1], poolOf(rd))
+          if (rd != null) o.add(Q_GETF[kind(a[0])], a[0], a[1], poolOf(rd))
           else o.add(Q.GET, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3])
         }
         Op.SET -> o.add(Q.SET, a[0], poolOf(table(a[1])), a[2], a[3])
@@ -848,151 +848,165 @@ const val DK_VOID = 4
 
 /** The interpreter's quickened opcodes (dense, so its `when` is a table switch). */
 object Q {
+  // Numbered so the opcodes `Interp.exec` runs come first (0 until HOT) and the ones it hands to
+  // `slow` after: exec's `when` is then one dense switch (D8/R8 turned the scattered one into a
+  // chain of compares ahead of five switches). Code that computes an opcode reads the tables below.
+  const val HOT = 63
+
   const val NOP = 0
   const val MOV_P = 1
   const val MOV_R = 2
   const val LDP = 3
   const val LDR = 4
   const val BOX_I = 5
-  const val BOX_F = 6
-  const val BOX_B = 7
-  const val UNBOX_I = 8
-  const val UNBOX_F = 9
-  const val UNBOX_B = 10
-  const val ADD_I = 11
-  const val SUB_I = 12
-  const val MUL_I = 13
-  const val DIV_I = 14
-  const val REM_I = 15
-  const val NEG_I = 16
-  const val WADD_I = 17
-  const val WSUB_I = 18
-  const val WMUL_I = 19
-  const val AND_I = 20
-  const val OR_I = 21
-  const val XOR_I = 22
-  const val SHL_I = 23
-  const val SHR_I = 24
-  const val BNOT_I = 25
-  const val ADD_F = 26
-  const val SUB_F = 27
-  const val MUL_F = 28
-  const val DIV_F = 29
-  const val REM_F = 30
-  const val NEG_F = 31
-  const val I2F = 32
-  const val F2I = 33
-  const val EQ_I = 34
-  const val NE_I = 35
-  const val LT_I = 36
-  const val LE_I = 37
-  const val GT_I = 38
-  const val GE_I = 39
-  const val EQ_F = 40
-  const val NE_F = 41
-  const val LT_F = 42
-  const val LE_F = 43
-  const val GT_F = 44
-  const val GE_F = 45
-  const val EQ_B = 46
-  const val EQ_R = 47
-  const val NE_R = 48
-  const val ID_R = 49
-  const val NOT = 50
-  const val STR_I = 51
-  const val STR_F = 52
-  const val STR_B = 53
-  const val CONCAT = 54
-  const val JMP = 55
-  const val JT = 56
-  const val JF = 57
-  const val JNONE = 58
-  const val JSOME = 59
-  const val SWITCH = 60
-  const val RET_P = 61
-  const val RET_R = 62
-  const val RET_UNIT = 63
-  const val TRAP = 64
-  const val THROW = 65
-  const val CALL_VM = 66
-  const val CALL_VM_CONV = 67
-  const val CALL_C = 68
-  const val CALL_C_CONV = 69
-  const val CALL_VALUE = 70
-  const val CLOSURE = 71
-  const val SPAWN = 72
-  const val NEW = 73
-  const val GET = 74
-  const val SET = 75
-  const val WITH = 76
-  const val ENUM = 77
-  const val CASE = 78
-  const val PAYLOAD = 79
-  const val TUPLE = 80
-  const val ELEM = 81
-  const val LIST = 82
-  const val DICT = 83
-  const val INDEX = 84
-  const val LEN = 85
-  const val CELL = 86
-  const val CELL_GET = 87
-  const val CELL_SET = 88
-  const val GLOBAL = 89
-  const val GLOBAL_SET = 90
+  const val BOX_F = 63
+  const val BOX_B = 64
+  const val UNBOX_I = 6
+  const val UNBOX_F = 65
+  const val UNBOX_B = 66
+  const val ADD_I = 7
+  const val SUB_I = 8
+  const val MUL_I = 67
+  const val DIV_I = 68
+  const val REM_I = 69
+  const val NEG_I = 70
+  const val WADD_I = 71
+  const val WSUB_I = 72
+  const val WMUL_I = 73
+  const val AND_I = 74
+  const val OR_I = 75
+  const val XOR_I = 76
+  const val SHL_I = 77
+  const val SHR_I = 78
+  const val BNOT_I = 79
+  const val ADD_F = 80
+  const val SUB_F = 81
+  const val MUL_F = 82
+  const val DIV_F = 83
+  const val REM_F = 84
+  const val NEG_F = 85
+  const val I2F = 86
+  const val F2I = 87
+  const val EQ_I = 9
+  const val NE_I = 10
+  const val LT_I = 11
+  const val LE_I = 12
+  const val GT_I = 13
+  const val GE_I = 14
+  const val EQ_F = 88
+  const val NE_F = 89
+  const val LT_F = 90
+  const val LE_F = 91
+  const val GT_F = 92
+  const val GE_F = 93
+  const val EQ_B = 15
+  const val EQ_R = 16
+  const val NE_R = 17
+  const val ID_R = 18
+  const val NOT = 19
+  const val STR_I = 94
+  const val STR_F = 95
+  const val STR_B = 96
+  const val CONCAT = 97
+  const val JMP = 20
+  const val JT = 21
+  const val JF = 22
+  const val JNONE = 23
+  const val JSOME = 24
+  const val SWITCH = 25
+  const val RET_P = 26
+  const val RET_R = 27
+  const val RET_UNIT = 28
+  const val TRAP = 29
+  const val THROW = 30
+  const val CALL_VM = 31
+  const val CALL_VM_CONV = 32
+  const val CALL_C = 33
+  const val CALL_C_CONV = 98
+  const val CALL_VALUE = 34
+  const val CLOSURE = 99
+  const val SPAWN = 100
+  const val NEW = 35
+  const val GET = 36
+  const val SET = 101
+  const val WITH = 102
+  const val ENUM = 103
+  const val CASE = 104
+  const val PAYLOAD = 105
+  const val TUPLE = 106
+  const val ELEM = 107
+  const val LIST = 108
+  const val DICT = 109
+  const val INDEX = 37
+  const val LEN = 38
+  const val CELL = 110
+  const val CELL_GET = 111
+  const val CELL_SET = 112
+  const val GLOBAL = 113
+  const val GLOBAL_SET = 114
 
   /** Back to the driver at this instruction (a UI op, a suspension): operand, its IR index. */
-  const val YIELD = 91
+  const val YIELD = 39
 
   // A compare fused with the `JF` on its result: `d a b label`, in `EQ_I`..`GE_I`'s order; the
   // `JF` stays after it for jumps to it, and the compare falls through past it.
-  const val EQ_I_JF = 92
-  const val NE_I_JF = 93
-  const val LT_I_JF = 94
-  const val LE_I_JF = 95
-  const val GT_I_JF = 96
-  const val GE_I_JF = 97
+  const val EQ_I_JF = 40
+  const val NE_I_JF = 41
+  const val LT_I_JF = 42
+  const val LE_I_JF = 43
+  const val GT_I_JF = 44
+  const val GE_I_JF = 45
 
   /** A run of moves: `n`, then `n` (destination, source) pairs. */
-  const val MOVN = 98
+  const val MOVN = 46
 
   // `ADD_I`..`REM_I` with an immediate second operand: `d a k`.
-  const val ADD_IK = 99
-  const val SUB_IK = 100
-  const val MUL_IK = 101
-  const val DIV_IK = 102
-  const val REM_IK = 103
+  const val ADD_IK = 47
+  const val SUB_IK = 48
+  const val MUL_IK = 115
+  const val DIV_IK = 116
+  const val REM_IK = 49
 
   // A compare with an immediate, fused with its `JF`: `d a k label`.
-  const val EQ_IK_JF = 104
-  const val NE_IK_JF = 105
-  const val LT_IK_JF = 106
-  const val LE_IK_JF = 107
-  const val GT_IK_JF = 108
-  const val GE_IK_JF = 109
+  const val EQ_IK_JF = 50
+  const val NE_IK_JF = 51
+  const val LT_IK_JF = 52
+  const val LE_IK_JF = 53
+  const val GT_IK_JF = 54
+  const val GE_IK_JF = 55
 
   /** `CASE` of an `enum class` value: its `ordinal`. `d a _`. */
-  const val CASE_ENUM = 110
+  const val CASE_ENUM = 56
 
   /** `a !== b`: `NE_R` against an `enum class` case. */
-  const val NID_R = 111
+  const val NID_R = 57
 
   // `EQ_R`/`NE_R` against an enum class's case (pooled), fused with its `JF`: `d a k label`.
-  const val IDK_JF = 112
-  const val NIDK_JF = 113
+  const val IDK_JF = 58
+  const val NIDK_JF = 59
 
   // `GET` through the field's own reader (`TypeTable.reader`), by the destination's kind, in
   // `Kinds` order: `d o reader`.
-  const val GET_FI = 114
-  const val GET_FF = 115
-  const val GET_FB = 116
-  const val GET_FR = 117
+  const val GET_FI = 60
+  const val GET_FF = 117
+  const val GET_FB = 61
+  const val GET_FR = 62
 }
+
+// Quickened opcodes by their IR opcode's offset in its group (`Q`'s numbering is exec's order).
+private val Q_INT = intArrayOf(Q.ADD_I, Q.SUB_I, Q.MUL_I, Q.DIV_I, Q.REM_I, Q.NEG_I, Q.WADD_I, Q.WSUB_I, Q.WMUL_I, Q.AND_I, Q.OR_I, Q.XOR_I, Q.SHL_I, Q.SHR_I, Q.BNOT_I)
+private val Q_FLOAT = intArrayOf(Q.ADD_F, Q.SUB_F, Q.MUL_F, Q.DIV_F, Q.REM_F, Q.NEG_F, Q.I2F, Q.F2I)
+private val Q_CMP = intArrayOf(Q.EQ_I, Q.NE_I, Q.LT_I, Q.LE_I, Q.GT_I, Q.GE_I, Q.EQ_F, Q.NE_F, Q.LT_F, Q.LE_F, Q.GT_F, Q.GE_F, Q.EQ_B, Q.EQ_R, Q.NE_R, Q.ID_R, Q.NOT)
+private val Q_IK = intArrayOf(Q.ADD_IK, Q.SUB_IK, Q.MUL_IK, Q.DIV_IK, Q.REM_IK)
+private val Q_CMP_JF = intArrayOf(Q.EQ_I_JF, Q.NE_I_JF, Q.LT_I_JF, Q.LE_I_JF, Q.GT_I_JF, Q.GE_I_JF)
+private val Q_CMPK_JF = intArrayOf(Q.EQ_IK_JF, Q.NE_IK_JF, Q.LT_IK_JF, Q.LE_IK_JF, Q.GT_IK_JF, Q.GE_IK_JF)
+private val Q_GETF = intArrayOf(Q.GET_FI, Q.GET_FF, Q.GET_FB, Q.GET_FR)
 
 /** The quickened opcode of an IR one that keeps its operands. */
 private fun qOf(op: Int): Int = when (op) {
-  in Op.ADD_I..Op.BNOT_I -> Q.ADD_I + (op - Op.ADD_I)
-  in Op.ADD_F..Op.F2I -> Q.ADD_F + (op - Op.ADD_F)
-  in Op.EQ_I..Op.NOT -> Q.EQ_I + (op - Op.EQ_I)
+  in Op.ADD_I..Op.BNOT_I -> Q_INT[op - Op.ADD_I]
+  in Op.ADD_F..Op.F2I -> Q_FLOAT[op - Op.ADD_F]
+  in Op.EQ_I..Op.NOT -> Q_CMP[op - Op.EQ_I]
   Op.STR_I -> Q.STR_I
   Op.STR_F -> Q.STR_F
   Op.STR_B -> Q.STR_B
