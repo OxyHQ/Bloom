@@ -115,6 +115,10 @@ pub struct Unit {
     pub heat: Heat,
     /// The functions and views it calls from a row's or a frame's closure, with that heat.
     pub hot_calls: Vec<(String, Heat)>,
+    /// The signatures its code calls each standard library native at, concrete: a generic
+    /// function's at the types the program calls it with ([`instantiate`]). A patch is checked
+    /// against the store build's (`crate::patch`, P012).
+    pub typed: BTreeMap<String, BTreeSet<String>>,
     pub file: PathBuf,
     pub line: u32,
 }
@@ -447,13 +451,15 @@ pub fn lower(program: &Program) -> Lowered {
                 for (callee, pairs) in std::mem::take(&mut lw.instances) {
                     instances.push((sym.clone(), callee, pairs));
                 }
-                if generics.is_empty() {
-                    for (k, v) in unit_typed {
-                        typed.entry(k).or_default().extend(v);
+                let own_typed = if generics.is_empty() {
+                    for (k, v) in &unit_typed {
+                        typed.entry(k.clone()).or_default().extend(v.iter().cloned());
                     }
+                    unit_typed
                 } else {
                     generic_typed.push((sym.clone(), generics, unit_typed));
-                }
+                    BTreeMap::new()
+                };
                 let body = match &ir {
                     Ok(module) => body_hash(module),
                     Err(_) => source_hash(file, item),
@@ -467,14 +473,20 @@ pub fn lower(program: &Program) -> Lowered {
                     body,
                     heat: if kind == UnitKind::View { Heat::Render } else { Heat::Cold },
                     hot_calls,
+                    typed: own_typed,
                     file: file.path.clone(),
                     line: file.line(item.span.start),
                 });
             }
         }
     }
-    for (k, v) in instantiate(&generic_typed, &instances) {
-        typed.entry(k).or_default().extend(v);
+    for (sym, natives) in instantiate(&generic_typed, &instances) {
+        for (k, v) in natives {
+            typed.entry(k.clone()).or_default().extend(v.iter().cloned());
+            if let Some(u) = units.iter_mut().find(|u| u.symbol == sym) {
+                u.typed.entry(k).or_default().extend(v);
+            }
+        }
     }
     Lowered { units, natives, typed }
 }
@@ -492,8 +504,11 @@ type Instance = (String, String, Vec<(String, String)>);
 /// [SemVersion]`, `([Int]) -> [Int]`), through generic callers too. The IR's values carry no
 /// type arguments, so a native is bound per concrete signature and told apart by its arguments
 /// at run time; a signature over parameters no call binds (a generic function the build never
-/// calls) is left out.
-fn instantiate(generic_typed: &[GenericTyped], instances: &[Instance]) -> BTreeMap<String, BTreeSet<String>> {
+/// calls) is left out. By generic function, then by native.
+fn instantiate(
+    generic_typed: &[GenericTyped],
+    instances: &[Instance],
+) -> BTreeMap<String, BTreeMap<String, BTreeSet<String>>> {
     let generics: BTreeMap<&str, &[String]> =
         generic_typed.iter().map(|(s, g, _)| (s.as_str(), g.as_slice())).collect();
     // Each generic function's bindings: type parameter to a type, which may still name the
@@ -524,18 +539,19 @@ fn instantiate(generic_typed: &[GenericTyped], instances: &[Instance]) -> BTreeM
             break;
         }
     }
-    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut out: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
     for (sym, params, typed) in generic_typed {
+        let mine = out.entry(sym.clone()).or_default();
         for (native, sigs) in typed {
             for sig in sigs {
                 if !names_any(sig, params) {
-                    out.entry(native.clone()).or_default().insert(sig.clone());
+                    mine.entry(native.clone()).or_default().insert(sig.clone());
                     continue;
                 }
                 for b in bindings.get(sym.as_str()).into_iter().flatten() {
                     let s = substitute(sig, b);
                     if !names_any(&s, params) {
-                        out.entry(native.clone()).or_default().insert(s);
+                        mine.entry(native.clone()).or_default().insert(s);
                     }
                 }
             }

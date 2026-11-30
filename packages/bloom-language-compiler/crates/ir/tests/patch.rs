@@ -171,6 +171,115 @@ fn a_standard_library_member_the_store_build_never_called_is_refused() {
     assert!(p.report().contains("`Shop.label` calls the native `std.String.uppercased()`"), "{}", p.report());
 }
 
+/// Appends `text` to the package's file `rel`.
+fn append(dir: &Path, rel: &str, text: &str) {
+    let path = dir.join(rel);
+    let mut s = std::fs::read_to_string(&path).unwrap();
+    s.push_str(text);
+    std::fs::write(&path, s).unwrap();
+}
+
+#[test]
+fn a_std_native_at_a_signature_the_store_build_never_called_is_refused() {
+    // The store build calls `sorted()` and `last` on `[Int]` and `[String]` (through
+    // `greatest<T>`): its VM binds them through one Bloom wrapper per signature, and on `[Double]`
+    // it would find none.
+    let (store, dir) = store_and_copy();
+    assert_eq!(
+        store.natives["std.Array.sorted()"].typed.iter().collect::<Vec<_>>(),
+        ["([Int]) -> [Int]", "([String]) -> [String]"]
+    );
+    append(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "\npublic func topPrice() -> Double? { [2.5, 1.0].sorted().last }\n",
+    );
+    let p = compile(&store, &dir, false);
+    assert_eq!(codes(&p), ["P012", "P012"], "{}", p.report());
+    assert!(
+        p.report().contains(
+            "P012: `Shop.topPrice` calls the native `std.Array.sorted()` as `([Double]) -> [Double]`, and the store build only calls it as `([Int]) -> [Int]`, `([String]) -> [String]`"
+        ),
+        "{}",
+        p.report()
+    );
+    assert!(p.report().contains("`std.Array.last` as `([Double]) -> Double?`"), "{}", p.report());
+    // At a signature the store build calls, it patches.
+    let (store, dir) = store_and_copy();
+    append(&dir, "Sources/Shop/Shapes.bloom", "\npublic func topCount() -> Int? { [3, 4].sorted().last }\n");
+    let p = compile(&store, &dir, false);
+    assert!(p.ok(), "{}", p.report());
+    assert_eq!(p.functions["Shop.topCount"].0, Change::New);
+}
+
+#[test]
+fn a_generic_function_s_natives_are_checked_at_the_types_the_patch_calls_it_with() {
+    // An unchanged generic function stays AOT: a patched caller may call it with a new type.
+    let (store, dir) = store_and_copy();
+    append(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "\npublic func topPrice() -> Double? { greatest([2.5, 1.0]) }\n",
+    );
+    let p = compile(&store, &dir, false);
+    assert!(p.ok(), "{}", p.report());
+    assert_eq!(p.functions.keys().collect::<Vec<_>>(), ["Shop.topPrice"]);
+    // A patched generic function runs on the VM, at its callers' types: the store build's are fine…
+    let (store, dir) = store_and_copy();
+    common::edit(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "{ xs.sorted().last }",
+        "{ xs.sorted().last ?? xs.last }",
+    );
+    let p = compile(&store, &dir, false);
+    assert!(p.ok(), "{}", p.report());
+    assert_eq!(p.functions["Shop.greatest"].0, Change::Body);
+    // …and a new one is refused.
+    let (store, dir) = store_and_copy();
+    common::edit(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "{ xs.sorted().last }",
+        "{ xs.sorted().last ?? xs.last }",
+    );
+    append(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "\npublic func topPrice() -> Double? { greatest([2.5, 1.0]) }\n",
+    );
+    let p = compile(&store, &dir, false);
+    assert!(p.refusals.iter().all(|r| r.code() == "P012"), "{}", p.report());
+    assert!(
+        p.report()
+            .contains("`Shop.greatest` calls the native `std.Array.sorted()` as `([Double]) -> [Double]`"),
+        "{}",
+        p.report()
+    );
+    assert!(!p.report().contains("`Shop.topPrice` calls"), "{}", p.report());
+}
+
+#[test]
+fn a_std_native_its_vm_binds_by_hand_takes_any_signature() {
+    // `WritableKeyPath.init` is one of the Kotlin VM's hand-written adapters, over erased values.
+    let (store, dir) = store_and_copy();
+    let native = "std.WritableKeyPath.init(path:get:set:)";
+    assert!(abi::vm_any_signature("android", native));
+    assert!(!abi::vm_any_signature("ios", native));
+    assert!(!abi::vm_any_signature("android", "std.Array.sorted()"));
+    append(
+        &dir,
+        "Sources/Shop/Shapes.bloom",
+        "\npublic struct Note {\n  public var text: String\n}\n\npublic func notePath() -> WritableKeyPath<Note, String> {\n  \\.text\n}\n",
+    );
+    let program = common::load(&dir);
+    let lowered = lower::lower(&program);
+    let sigs = &lowered.unit("Shop.notePath").unwrap().typed[native];
+    assert!(sigs.iter().all(|s| !store.natives[native].typed.contains(s)), "{sigs:?}");
+    let p = compile(&store, &dir, false);
+    assert!(p.ok(), "{}", p.report());
+}
+
 #[test]
 fn a_model_s_stored_fields_change_only_at_a_cold_start() {
     let (store, dir) = store_and_copy();

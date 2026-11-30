@@ -3,8 +3,8 @@
 //! It compiles the package's source against a store build's ABI record: what changed (a
 //! function's body, a new function, a signature and the callers it takes along, a layout at a
 //! cold start) becomes IR, merged by module; everything else stays the AOT code on the device.
-//! It refuses what a store build cannot take over the air ([`Refusal`]): a new native or a
-//! native's changed signature, a new permission, URL scheme, native module or linked package, a
+//! It refuses what a store build cannot take over the air ([`Refusal`]): a new native, a
+//! native's changed signature or a std native at a signature its VM does not bind, a new permission, URL scheme, native module or linked package, a
 //! model's or a view's new layout outside a cold start, code the IR does not cover yet, and a
 //! build from another app, platform, compiler or IR version. It flags each patched function that
 //! runs per render, per row or per frame ([`Heat`]): the patch gates measure those before rollout.
@@ -71,6 +71,9 @@ pub enum Refusal {
     NewNative { native: String, by: String },
     /// P011: a native whose signature changed.
     NativeSignature { native: String, store: String, now: String },
+    /// P012: a standard library native called at a signature the store build's code never called
+    /// it with: the store build's VM binds it per signature (`abi::vm_any_signature`).
+    NativeAt { native: String, by: String, sig: String, store: Vec<String> },
     /// P020: a permission, URL scheme, native module or linked package the store build lacks.
     Capability { what: &'static str, name: String },
     /// P030: a model's stored fields (a struct's, an enum's cases, a class's) changed.
@@ -95,6 +98,7 @@ impl Refusal {
             Refusal::Build(_) => "P001",
             Refusal::NewNative { .. } => "P010",
             Refusal::NativeSignature { .. } => "P011",
+            Refusal::NativeAt { .. } => "P012",
             Refusal::Capability { .. } => "P020",
             Refusal::Layout { .. } => "P030",
             Refusal::ViewStates { .. } => "P031",
@@ -119,6 +123,11 @@ impl std::fmt::Display for Refusal {
             Refusal::NativeSignature { native, store, now } => write!(
                 f,
                 "{code}: the native `{native}` changed its signature (store build: `{store}`; now: `{now}`); natives change in a store release"
+            ),
+            Refusal::NativeAt { native, by, sig, store } => write!(
+                f,
+                "{code}: `{by}` calls the native `{native}` as `{sig}`, and the store build only calls it as `{}`; its VM binds that native per signature, so a new one ships in a store release",
+                store.join("`, `")
             ),
             Refusal::Capability { what, name } => write!(
                 f,
@@ -416,6 +425,23 @@ pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, opt
             };
             if !ok {
                 refusals.push(Refusal::NewNative { native: n.clone(), by: sym.clone() });
+            }
+        }
+        // A std native the store build's VM binds per signature, at a signature it lacks.
+        if let Some(u) = lowered.unit(sym) {
+            for (n, sigs) in &u.typed {
+                let Some(entry) = store.natives.get(n) else { continue };
+                if entry.typed.is_empty() || crate::abi::vm_any_signature(&store.platform, n) {
+                    continue;
+                }
+                for sig in sigs.difference(&entry.typed) {
+                    refusals.push(Refusal::NativeAt {
+                        native: n.clone(),
+                        by: sym.clone(),
+                        sig: sig.clone(),
+                        store: entry.typed.iter().cloned().collect(),
+                    });
+                }
             }
         }
         for callee in &f.calls {
