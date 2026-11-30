@@ -1357,6 +1357,9 @@ impl Tr<'_> {
         }
         // `useInfiniteQuery`: Bloom's `@PagedQuery(key:, initialPage:, nextPage:)`.
         let paged = matches!(&call.callee, Expression::Identifier(id) if id.name == "useInfiniteQuery");
+        if paged && !paged_queries() {
+            return None;
+        }
         let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return None };
         let ty = call.type_arguments.as_ref().and_then(|a| a.params.first()).map(|t| self.ty(t));
         // The query's name, and the `let`s of a destructured result.
@@ -1574,6 +1577,9 @@ impl Tr<'_> {
             return None;
         }
         crate::expr::wrote_swift_form();
+        if paged {
+            WROTE_PAGED_QUERY.with(|v| v.set(true));
+        }
         self.keyed.insert(call.span.start);
         let params = fetch_params.join(", ");
         let closure = if fetch.contains('\n') {
@@ -5702,6 +5708,30 @@ pub const KEYED_QUERY: &str = "useKeyedQuery";
 
 /// What a `@PagedQuery` property lowers onto (`crate::keyed_query_members`).
 pub const PAGED_QUERY: &str = "usePagedQuery";
+
+thread_local! {
+    /// Whether `useInfiniteQuery` is written as `@PagedQuery` (`crate::migrate` retries a file
+    /// without, keeping the other Swift forms: TanStack's binding then reads it, as before).
+    static PAGED_QUERIES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Whether this migration wrote one.
+    static WROTE_PAGED_QUERY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_paged_queries(on: bool) {
+    PAGED_QUERIES.with(|v| v.set(on));
+}
+
+pub fn paged_queries() -> bool {
+    PAGED_QUERIES.with(|v| v.get())
+}
+
+pub fn reset_paged_queries() {
+    WROTE_PAGED_QUERY.with(|v| v.set(false));
+}
+
+pub fn wrote_paged_queries() -> bool {
+    WROTE_PAGED_QUERY.with(|v| v.get())
+}
 
 /// TanStack's `useInfiniteQuery` result field `f` as a `PagedQueryState` read (`$q` the query);
 /// `data`, `fetchNextPage` and `refetch` are read where they are used.

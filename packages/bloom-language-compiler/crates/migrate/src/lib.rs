@@ -118,6 +118,36 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
             return again;
         }
     }
+    // TanStack's `useInfiniteQuery` as Bloom's `@PagedQuery`: when that file does not check, it is
+    // migrated again with TanStack's binding reading it, the other Swift forms kept.
+    if first.status == Status::Refused && view::wrote_paged_queries() {
+        if std::env::var_os("BLOOM_MIGRATE_TRACE_PASSES").is_some() {
+            eprintln!("{filename}: retried with TanStack's useInfiniteQuery: {:?}", first.reasons);
+        }
+        view::set_paged_queries(false);
+        let again = migrate_once(source, filename, options);
+        if again.status != Status::Refused {
+            view::set_paged_queries(true);
+            return again;
+        }
+        // Neither: the Swift forms' retry below keeps TanStack's useInfiniteQuery too.
+        if std::env::var_os("BLOOM_MIGRATE_TRACE_PASSES").is_some() {
+            eprintln!("{filename}: still refused: {:?}", again.reasons);
+        }
+        let swift = expr::wrote_swift_forms();
+        if !swift {
+            view::set_paged_queries(true);
+            return first;
+        }
+        expr::set_swift_forms(false);
+        let js = migrate_once(source, filename, options);
+        expr::set_swift_forms(true);
+        view::set_paged_queries(true);
+        if js.status != Status::Refused {
+            return js;
+        }
+        return first;
+    }
     // The standard library's Swift forms of JS's (`Object.entries(d)` as `d.entries`, a caught
     // `new URL(s)` as `guard let`): when the file does not check with them, it is migrated again
     // with JS's.
@@ -137,6 +167,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
 
 fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> Migration {
     jsx::reset_virtual_lists();
+    view::reset_paged_queries();
     expr::reset_swift_forms();
     if !is_language_module(source) {
         return Migration {

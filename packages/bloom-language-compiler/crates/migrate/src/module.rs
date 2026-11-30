@@ -1838,7 +1838,7 @@ impl<'s> Tr<'s> {
             // Bloom's `@Query`/`@PagedQuery` (`crate::expr::swift_forms`) also take `retry`,
             // `gcTime`, a queryFn's body and its `signal`, any first page, and a `getNextPageParam`
             // of the last page and the pages.
-            let keyed = crate::expr::swift_forms();
+            let keyed = crate::expr::swift_forms() && (!infinite || crate::view::paged_queries());
             let mut has_fn = false;
             let mut has_cursor = !infinite;
             for p in &o.properties {
@@ -1921,7 +1921,13 @@ impl<'s> Tr<'s> {
                     && let Some(name) = hook(&self.hooks, call)
                 {
                     let infinite = name == "useInfiniteQuery";
-                    let result = if infinite { INFINITE_RESULT } else { RESULT };
+                    // `error` is read from Bloom's `@PagedQuery` only (TanStack's binding has none).
+                    let paged = crate::expr::swift_forms() && crate::view::paged_queries();
+                    let result: &[&str] = match (infinite, paged) {
+                        (true, true) => INFINITE_RESULT,
+                        (true, false) => &INFINITE_RESULT[..INFINITE_RESULT.len() - 1],
+                        (false, _) => RESULT,
+                    };
                     let ok = options_ok(call, infinite);
                     let reads = match &d.id {
                         BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
@@ -1933,6 +1939,7 @@ impl<'s> Tr<'s> {
                                         && (matches!(f.value, BindingPattern::BindingIdentifier(_))
                                             // `data: xs = []`, `{ error }` for `@Query`.
                                             || crate::expr::swift_forms()
+                                                && (!infinite || crate::view::paged_queries())
                                                 && matches!(&f.value, BindingPattern::AssignmentPattern(a)
                                                     if matches!(a.left, BindingPattern::BindingIdentifier(_))))
                                 });
