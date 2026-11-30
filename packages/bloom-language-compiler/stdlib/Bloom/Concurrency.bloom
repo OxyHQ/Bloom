@@ -122,8 +122,8 @@ extension AsyncStream {
   }
 }
 
-/// What an `actor`'s method lowers onto: `work` runs once the actor's earlier calls have
-/// ended, one at a time (a per-instance queue).
+/// What an `actor`'s method lowers onto: its calls start one at a time, in call order (a
+/// per-instance queue), and re-enter at `await`, as Swift's actors do.
 ///
 ///     actor Counter {
 ///       var count = 0
@@ -139,7 +139,8 @@ public func actorIsolatedThrowing<A, T>(_ actor: A, _ work: () throws -> T) asyn
   try await actorQueueSync(actor, work)
 }
 
-/// `actorIsolated` for an `async` method: the next call waits for its end, awaits included.
+/// `actorIsolated` for an `async` method: the actor is not held across its `await`s
+/// (re-entrant, Swift's), so the next call runs while it waits.
 public func actorIsolatedAsync<A, T>(_ actor: A, _ work: () async -> T) async -> T {
   try! await actorQueue(actor, work)
 }
