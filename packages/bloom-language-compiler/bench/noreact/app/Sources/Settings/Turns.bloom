@@ -1,0 +1,19 @@
+// Turns (`.rotationEffect`, `.rotation`): a box turned by a token and by degrees computed as the
+// view renders, about its centre and about an anchor, as Mention's repost bubble's tail (a square
+// turned 45°). Both paths must place each turned text's box the same (`parity.mjs` reads it with
+// the rotation).
+
+public struct Turns: View {
+  @State private var angle = 30.0
+
+  var body: some View {
+    VStack(spacing: .xl) {
+      Text("A tail turned a token's 45°").background(.surface).rotationEffect(.degrees(45))
+      Text("Turned a quarter").rotation(.quarter)
+      Text("Turned 30° computed").rotationEffect(.degrees(angle))
+      Text("Turned about its top leading").rotationEffect(.degrees(angle), anchor: .topLeading)
+      Text("Not turned")
+    }
+    .padding(.all, .xl)
+  }
+}

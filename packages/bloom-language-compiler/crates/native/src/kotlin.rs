@@ -5463,7 +5463,7 @@ impl<'a> Emitter<'a> {
         let mut border_style: Option<String> = None;
         // `.rotation(…).anchor(.top)` (`.rotationEffect(_:anchor:)`): the turn is about the anchor.
         let rotates = chain.mods.iter().any(|(name, _)| *name == "rotation");
-        self.rotation_anchor = chain
+        let anchor = chain
             .mods
             .iter()
             .rev()
@@ -5481,6 +5481,9 @@ impl<'a> Emitter<'a> {
                 })
             })
             .map(|t| format!("Anchor.{}", token_name(&t)));
+        // This chain's own, restored after it (a view drawn inside it sets its own, and a path
+        // that reaches `layout_modifier` with no chain of its own reads none).
+        let outer_anchor = std::mem::replace(&mut self.rotation_anchor, anchor);
         for (name, call) in &chain.mods {
             match *name {
                 "borderStyle"
@@ -5625,6 +5628,7 @@ impl<'a> Emitter<'a> {
                 m.push_str(&format!(", style = BorderStyle.{style})"));
             }
         }
+        self.rotation_anchor = outer_anchor;
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
         // corners it rounds (`.corner(.sm, .bottomLeading)`).
         if let Some(corner) = layout.iter().find_map(|m| {
