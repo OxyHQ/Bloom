@@ -123,6 +123,11 @@ export class KeyedQueryObserver<R, T = R> {
     return hashKey(this.options.key);
   }
 
+  /** The reader's own `staleTime`, or the cache's default (0). */
+  private get staleTime(): number {
+    return this.options.staleTime ?? this.cache.defaults.staleTime ?? 0;
+  }
+
   /** Hears the key's changes, and holds the key, until the returned stop. */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -152,9 +157,9 @@ export class KeyedQueryObserver<R, T = R> {
       cache: this.cache,
       hash: this.hash,
       enabled: this.options.enabled ?? true,
-      staleTime: this.options.staleTime ?? 0,
+      staleTime: this.staleTime,
       interval: this.options.refetchInterval ?? 0,
-      onFocus: this.options.refetchOnFocus ?? true,
+      onFocus: this.options.refetchOnFocus ?? this.cache.defaults.refetchOnFocus ?? true,
     };
     const was = this.applied;
     this.applied = now;
@@ -191,7 +196,7 @@ export class KeyedQueryObserver<R, T = R> {
     const options = this.options;
     const state = this.state();
     const hash = this.hash;
-    const staleTime = options.staleTime ?? 0;
+    const staleTime = this.staleTime;
     let value: T | undefined;
     if (state.hasData) {
       const select = options.select;

@@ -437,4 +437,69 @@ describe('install', () => {
     uninstall();
     expect(listener).toBeUndefined();
   });
+
+  it("takes the client's query defaults while installed, under the app's own", async () => {
+    const client: InstalledClient = {
+      getQueryData: () => undefined,
+      setQueryData: () => undefined,
+      invalidateQueries: () => undefined,
+      cancelQueries: () => undefined,
+      getDefaultOptions: () => ({
+        queries: { retry: false, staleTime: 60_000, gcTime: 1_000, refetchOnWindowFocus: false },
+      }),
+    };
+    const uninstall = cache.install(client);
+    expect(cache.defaults).toEqual({
+      retry: 0,
+      staleTime: 60_000,
+      gcTime: 1_000,
+      refetchOnFocus: false,
+    });
+    // `retry: false`: the first failure is the answer.
+    let tries = 0;
+    await expect(
+      cache.run(['x'], async () => {
+        tries++;
+        throw new Error('down');
+      }),
+    ).rejects.toThrow('down');
+    expect(tries).toBe(1);
+    cache.configure({ staleTime: 5_000 });
+    expect(cache.defaults.staleTime).toBe(5_000);
+    uninstall();
+    expect(cache.defaults).toEqual({ staleTime: 5_000 });
+  });
+
+  it("asks a client's retry function, with the failures so far and the error", async () => {
+    const asked: [number, string][] = [];
+    jest.useFakeTimers();
+    try {
+      cache.install({
+        getQueryData: () => undefined,
+        setQueryData: () => undefined,
+        invalidateQueries: () => undefined,
+        cancelQueries: () => undefined,
+        getDefaultOptions: () => ({
+          queries: {
+            retry: (failures: number, error: unknown) => {
+              asked.push([failures, (error as Error).message]);
+              return failures < 1;
+            },
+          },
+        }),
+      });
+      const read = cache.run(['y'], async () => {
+        throw new Error('down');
+      });
+      const failed = expect(read).rejects.toThrow('down');
+      await jest.advanceTimersByTimeAsync(1000);
+      await failed;
+      expect(asked).toEqual([
+        [0, 'down'],
+        [1, 'down'],
+      ]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
