@@ -14,9 +14,8 @@ extension LinkedClient {
     let token = try await self.session.token(now: Date.now.timeIntervalSince1970 * 1000.0)
     do {
       return try await self.signed(token).get(path, as: codec, query: query)
-    } catch {
-      // `catch let e as HTTPError` reads the same; the Kotlin backend loses the cast there yet.
-      if error.httpStatus != 401 {
+    } catch let error as HTTPError {
+      if error.status != 401 {
         throw error
       }
       let fresh = try await self.session.refresh(stale: token)
