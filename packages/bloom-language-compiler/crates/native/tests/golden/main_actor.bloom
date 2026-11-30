@@ -41,5 +41,7 @@ public func offMain(_ ledger: Ledger) async -> String {
   await ledger.bump()
   let total = await ledger.value()
   let settled = await ledger.settle({ 3 })
-  return "\(ledger.name) \(total) \(settled)"
+  async let later = ledger.settle({ 4 })
+  let last = await later
+  return "\(ledger.name) \(total) \(settled) \(last)"
 }

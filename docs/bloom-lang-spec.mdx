@@ -1704,7 +1704,8 @@ in those closures throws the same way (4.5).
   members, a `@MainActor` function, a view's body, members and handlers, and any synchronous
   closure, nested function, `task { }` or `Task.run` started in one (a task inherits the actor,
   as Swift's `Task { }` does). Anywhere else, a member call or `var` read is `await`ed, which hops
-  onto the main actor; in a synchronous function off it, it is an error (B0404). A `let` is read
+  onto the main actor (an `async let`'s value counts: its child task awaits it); in a
+  synchronous function off it, it is an error (B0404). A `let` is read
   anywhere. An async closure written on the main actor is not isolated (it may be run
   elsewhere: an actor awaits it on its own thread), so it reaches the class with `await`;
   `Task.run`'s work and `task { }` keep the actor. A module function is not isolated unless
