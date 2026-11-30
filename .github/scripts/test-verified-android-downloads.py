@@ -9,6 +9,7 @@ import io
 import json
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 import tarfile
 import time
@@ -446,6 +447,47 @@ class VerifiedDownloads(unittest.TestCase):
         module_dir = self.root / 'repo/maven/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.2.10'
         self.assertEqual((module_dir / 'kotlin-compiler-embeddable-2.2.10.jar').read_bytes(), b'2.2.10-jar')
         self.assertEqual((module_dir / 'kotlin-compiler-embeddable-2.2.10.pom').read_bytes(), b'2.2.10-pom')
+
+    def test_the_kotlin_repository_sits_next_to_the_builds_own(self):
+        # Bloom #1259: #1244 added it to every project, so a project relying on
+        # settings-level google()/mavenCentral() was left with it alone.
+        pins = self.kotlin_pins()
+        cache, home = self.root / 'cache', self.root / 'home'
+        cache.mkdir()
+        for name in ('kotlin-compiler-embeddable-2.2.10', 'kotlin-pom-2.2.10'):
+            (cache / pins[name]['filename']).write_bytes(b'2.2.10-' + pins[name]['filename'].rsplit('.', 1)[1].encode())
+        with patch.dict(module.MANIFEST, pins):
+            module.prepare_kotlin(self.root / 'repo', home, lambda *_: self.fail('downloaded'),
+                                  probe=lambda _: self.fail('probed'), version='2.2.10', cache=cache)
+        init = (home / 'init.d/bloom-verified-kotlin-2.2.10.init.gradle').read_text()
+        self.assertIn('beforeSettings { settings -> bloomverifiedkotlin2210(settings.dependencyResolutionManagement.repositories) }', init)
+        self.assertIn('if (!project.repositories.isEmpty()', init)
+        self.assertNotIn('allprojects', init)
+
+    def test_the_kotlin_init_check_runs_both_shapes_and_fails_on_a_lost_repository(self):
+        home, work = self.root / 'home', self.root / 'check'
+        self.assertEqual(module.check_kotlin_init(home, work, run=lambda *_a, **_k: self.fail('ran Gradle')), [])
+        (home / 'init.d').mkdir(parents=True)
+        (home / 'init.d/bloom-verified-kotlin-2.2.10.init.gradle').write_text('// generated')
+        calls = []
+        def gradle(command, env, **_):
+            calls.append(command[command.index('--project-dir') + 1])
+            self.assertEqual(env['GRADLE_USER_HOME'], str(home))
+            out = 'RESOLVED probe-1.0.jar\nRESOLVED kotlin-compiler-embeddable-2.2.10.jar\n'
+            return subprocess.CompletedProcess(command, 0, out, '')
+        self.assertEqual(module.check_kotlin_init(home, work, run=gradle), ['2.2.10'])
+        self.assertEqual([Path(c).name for c in calls], ['settings-repositories', 'project-repositories'])
+        self.assertIn('dependencyResolutionManagement', (work / 'settings-repositories/settings.gradle').read_text())
+        self.assertTrue((work / 'project-repositories/build.gradle').read_text().startswith('repositories {'))
+        self.assertIn("kotlin2210 'org.jetbrains.kotlin:kotlin-compiler-embeddable:2.2.10'", (work / 'settings-repositories/build.gradle').read_text())
+        lost = lambda command, **_: subprocess.CompletedProcess(command, 1, '', 'Could not find org.bloom.check:probe:1.0.')
+        with self.assertRaises(SystemExit) as raised, redirect_stdout(io.StringIO()):
+            module.check_kotlin_init(home, work, run=lost)
+        self.assertIn('settings repositories lost its own repositories', str(raised.exception))
+        partial = lambda command, **_: subprocess.CompletedProcess(command, 0, 'RESOLVED probe-1.0.jar\n', '')
+        with self.assertRaises(SystemExit) as raised, redirect_stdout(io.StringIO()):
+            module.check_kotlin_init(home, work, run=partial)
+        self.assertIn('missing: kotlin-compiler-embeddable-2.2.10.jar', str(raised.exception))
 
     def test_a_corrupt_cached_kotlin_copy_fails_and_never_downloads(self):
         pins = self.kotlin_pins()

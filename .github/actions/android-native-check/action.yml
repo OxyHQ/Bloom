@@ -107,6 +107,16 @@ runs:
       env:
         GITHUB_TOKEN: ${{ github.token }}
       run: python3 .github/scripts/verified-android-downloads.py kotlin --version 2.2.10 --directory "$RUNNER_TEMP/bloom-verified-kotlin" --cache ~/.cache/bloom-verified-kotlin
+    # Gradle itself, offline, against the init scripts the steps above wrote: a
+    # build declaring repositories in settings (crates/native) and one declaring
+    # them per project (scripts/native-check) must each keep their own and get
+    # the exact Kotlin GAVs from the verified one. #1244's init script dropped the
+    # settings repositories and every run failed 'Could not find kotlin-stdlib'
+    # (Bloom #1259); this step fails first, and says why.
+    - name: The verified Kotlin init scripts keep the build's own repositories
+      if: inputs.variant != 'legacy'
+      shell: bash
+      run: python3 .github/scripts/verified-android-downloads.py kotlin-init-check --directory "$RUNNER_TEMP/bloom-kotlin-init-check"
 
     - shell: bash
       run: bun install --frozen-lockfile --ignore-scripts
