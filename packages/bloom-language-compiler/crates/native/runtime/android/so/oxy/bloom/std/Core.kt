@@ -361,6 +361,14 @@ fun <Success, Failure> BloomResult<Success, Failure>.get(): Success {
 
 typealias Glyph = Any?
 
+@Immutable
+data class EdgeInsets(
+  val top: Double,
+  val leading: Double,
+  val bottom: Double,
+  val trailing: Double,
+)
+
 class Ref<T>(value: T) {
   var value: T
 
