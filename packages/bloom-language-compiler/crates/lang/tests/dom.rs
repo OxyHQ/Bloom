@@ -685,3 +685,67 @@ public struct Panel: View {
     assert!(js.contains("Plain()"), "{js}");
     assert!(!js.contains("$hooked(Plain"), "{js}");
 }
+
+/// `@Observable` on the DOM (the `surface_models` fixture): the model extends the DOM runtime's
+/// `Observable` (the one class the React path re-exports), and a view reads it through
+/// `$observed` with the fields it reads, a state's model and a prop's alike.
+#[test]
+fn observable_models_are_observed_for_the_fields_a_view_reads() {
+    let source = include_str!("fixtures/emit/surface_models.bloom");
+    let root = package("observable", &[("Package.bloom", MANIFEST), ("Sources/Settings/Feed.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Feed.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("export class FeedModel extends Observable {"), "{js}");
+    assert!(
+        js.contains("Observable, Text, VStack, m$onPress } from \"@oxy.so/bloom-language/dom\";"),
+        "{js}"
+    );
+    assert!(!js.contains("useObserved"), "{js}");
+    // A state's model: observed through its getter, every read through the observation.
+    assert!(
+        js.contains(
+            "const model$observed = $observed(() => model(), [\"isLoading\", \"posts\", \"source\"]);"
+        ),
+        "{js}"
+    );
+    assert!(js.contains("Text($r(() => `${model$observed().posts.length} posts`))"), "{js}");
+    // A prop's model, and a write through `$set`.
+    assert!(
+        js.contains("const model$observed = $observed(() => props.model, [\"filter\", \"posts\"]);"),
+        "{js}"
+    );
+    assert!(js.contains("model$observed().$set(\"filter\", \"\");"), "{js}");
+}
+
+/// A platform API the web runs without its native module (`DocumentPicker.pick`): compiled for the
+/// DOM, the standard library's module reaches no TurboModule bridge (the DOM bundle has no React
+/// Native, and rejects one), while a React Native build keeps it; an app view calling the picker
+/// compiles for the DOM.
+#[test]
+fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
+    let root = package(
+        "document-picker",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Attach.bloom",
+                "public func attach() async throws -> Int {\n  let picked = try await DocumentPicker.pick([.pdf])\n  for file in picked { file.release() }\n  return picked.count\n}\n",
+            ),
+        ],
+    );
+    bloom_lang::stdlib::ensure(&root);
+    let std = "./.bloom/std/Bloom/Documents.bloom";
+    let web = build(&root, std, &dom());
+    assert!(web.diagnostics.is_empty(), "{:?}", web.diagnostics);
+    assert!(!web.code.contains("NativeBloomDocumentsBridge"), "{}", web.code);
+    // The native sidecar (React Native's build) reaches it; the web's, which the DOM build takes,
+    // does not.
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("document-picker.ts")).unwrap();
+    assert!(native.contains("./NativeBloomDocumentsBridge"), "{native}");
+    let web_sidecar = std::fs::read_to_string(dir.join("document-picker.web.ts")).unwrap();
+    assert!(!web_sidecar.contains("NativeBloom"), "{web_sidecar}");
+    let app = build(&root, "Sources/Settings/Attach.bloom", &dom());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+}

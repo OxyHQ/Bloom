@@ -109,6 +109,8 @@ pub(crate) struct Lower<'a, 'p> {
     self_ty: Option<&'p Ty>,
     /// Each standard library native's signatures as the checker typed its call sites here.
     pub typed: BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// The next closure is a builder by its role (a written BloomUI form's content).
+    pub builder_next: bool,
     /// Calls of the package's generic functions: the callee's symbol and, for each argument, the
     /// parameter's type as written (`[T]`) and the argument's as the checker typed it
     /// (`[SemVersion]`): what a native's signature in the callee is at each call site.
@@ -190,6 +192,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             item_line: file.line(item.span.start),
             self_ty: None,
             typed: BTreeMap::new(),
+            builder_next: false,
             instances: Vec::new(),
             inout_first: HashSet::new(),
         }
@@ -704,9 +707,28 @@ impl<'a, 'p> Lower<'a, 'p> {
             ExprKind::Match(m) => self.switch(fx, m, None),
             _ => {
                 let r = self.expr(fx, e);
-                if fx.flags & flags::BUILDER != 0 && matches!(self.ty(e), Some(Ty::View(_))) {
+                let view = matches!(self.ty(e), Some(Ty::View(_))) || self.written_root(e);
+                if fx.flags & flags::BUILDER != 0 && view {
                     fx.fb.emit(op::EMIT, &[r]);
                 }
+            }
+        }
+    }
+
+    /// A node written as SwiftUI writes it, or a modifier chain over one.
+    fn written_root(&self, e: &Expr) -> bool {
+        let mut at = e;
+        loop {
+            if self.written_node(at).is_some() {
+                return true;
+            }
+            match &at.kind {
+                ExprKind::Call(c) => match &c.callee.kind {
+                    ExprKind::Field(inner, _) => at = inner,
+                    _ => return false,
+                },
+                ExprKind::Paren(x) => at = x,
+                _ => return false,
             }
         }
     }
@@ -1971,6 +1993,13 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn implicit_member(&mut self, fx: &mut Fx, e: &Expr, name: &str) -> u32 {
+        // An icon member written as SwiftUI writes it (`.heart`): its glyph.
+        if let Some(form) = self.file.checked.ui_forms.get(&e.id)
+            && form.written == "icon"
+            && let Some(glyph) = form.detail.clone()
+        {
+            return self.call_native(fx, &format!("ui.component.{glyph}"), &[], Some(Kind::R));
+        }
         if let Some(token) = self.file.checked.swift_tokens.get(&e.id).cloned() {
             let r = fx.fb.reg(Kind::R);
             let s = self.b.string(&token);
@@ -3064,7 +3093,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         if is_async {
             flags |= flags::ASYNC;
         }
-        if info.as_ref().is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_))) {
+        if info.as_ref().is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_)))
+            || std::mem::take(&mut self.builder_next)
+        {
             flags |= flags::BUILDER;
         }
         // A builder's children are its `EMIT`s: it returns `()`, whatever its last line is (a
@@ -3952,6 +3983,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.no(e.span, format!("this call ({})", call_res_name(&other)));
                 self.dummy(fx, e)
             }
+            None if self.written_root(e) => self.ui(fx, e),
             None => {
                 // A call of a function value: a closure in a local, a field holding one.
                 let callee = self.expr(fx, &call.callee);
@@ -4175,7 +4207,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut state = 0u32;
         for members in &info.members {
             for m in members {
-                let is_state = self.local(*m).is_some_and(|x| x.kind == LocalKind::State);
+                // A state the lowering added (`.refreshable`'s `__refreshing0`) is no slot of the
+                // view's AOT entry: it draws the form as written.
+                let is_state =
+                    self.local(*m).is_some_and(|x| x.kind == LocalKind::State && !x.name.starts_with("__"));
                 if *m == l && is_state {
                     return Some((true, state));
                 }

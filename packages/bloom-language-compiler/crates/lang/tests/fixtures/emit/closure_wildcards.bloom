@@ -1,0 +1,8 @@
+// `{ _, _ in … }`: two wildcard parameters are two TS parameters (`_`, `_1`), never one name twice.
+public func pair(_ f: (String, Int) -> Unit) { f("a", 1) }
+
+public func run() -> Int {
+  var calls = 0
+  pair { _, _ in calls += 1 }
+  return calls
+}

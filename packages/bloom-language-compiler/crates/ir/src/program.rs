@@ -18,6 +18,9 @@ pub struct SourceFile {
     pub source: String,
     /// The tree the checker checked (2.0's members lowered to functions, derived code added).
     pub lowered: Ast,
+    /// The tree the native backends compile (`backend::native_tree`'s `file`): members in place,
+    /// a view's nodes as written (`List` is a `List`), its ids the checker's.
+    pub native: Ast,
     pub checked: CheckResult,
 }
 
@@ -96,11 +99,19 @@ pub fn load(root: &Path, platform: bloom_lang::Platform) -> Result<Program, Vec<
                     continue;
                 }
             };
-            let checked = bloom_lang::backend::checked(&source, &path.to_string_lossy(), &options);
-            for d in &checked.diagnostics {
+            // The tree the native backends compile (`backend::native_tree`): the language's
+            // lowerings only, a view's nodes as written (`List` stays a `List`).
+            let tree = bloom_lang::backend::native_tree(&source, &path.to_string_lossy(), &options);
+            for d in &tree.diagnostics {
                 errors.push(LoadError { file: path.clone(), message: d.rendered.clone() });
             }
-            files.push(SourceFile { path, source, lowered: checked.lowered, checked: checked.result });
+            files.push(SourceFile {
+                path,
+                source,
+                lowered: tree.lowered,
+                native: tree.file,
+                checked: tree.result,
+            });
         }
         modules.push(SourceModule { name: target.name.clone(), files, native });
     }

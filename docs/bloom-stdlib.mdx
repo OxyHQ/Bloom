@@ -158,15 +158,25 @@ Pairs of the elements of `a` and `b`, as long as the shorter.
 
 A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled with the icon's name (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes) and drawn with `Icon(tip.icon)`. Each name compiles to its glyph's own import, so an app carries only the glyphs it names. A TS icon component fits one too.
 
+### `struct EdgeInsets: Equatable`
+
+Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)` reads, the device's safe area as the view is drawn.
+
+- `let top: Double`
+- `let leading: Double`
+- `let bottom: Double`
+- `let trailing: Double`
+
 ### `final class Ref<T>`
 
 A value a view keeps across renders without drawing again (React's `useRef`), held as `@State private var timer = Ref(0)`: the object is made once, and writing `timer.value` changes it in place, so it costs one hook and no render. A host view's instance is `ViewRef<T>()` instead (`.ref(field)`).
 
-### `struct RuntimeError: Equatable`
+### `struct RuntimeError: Error, Equatable`
 
-An error with a message: what `throw` takes when no domain error type fits.
+An error with a message: what `throw` takes when no domain error type fits. On TS it is a JS `Error` named `RuntimeError` (`instanceof Error`, its `message` and stack), so TS code that catches what Bloom throws (a react-query `onError`) reads it as one.
 
 - `let message: String`
+- `init(message: String)`
 
 ### `struct JSError: Equatable`
 
@@ -1307,7 +1317,8 @@ The address of `route` (`"/post/42"`): what a deep link or a web URL to it reads
 ## Data
 
 Bloom (data): `@Model` types held by key, read by `@Query`, filled by a `Source`,
-changed optimistically by a `Mutation`, and fed by `Realtime` events.
+changed optimistically by a `Mutation`, and fed by `Realtime` events; and keyed queries
+(`@Query(key:)`, `@PagedQuery`, `QueryCache`), server values held by key.
 
 ```swift
 @Model public struct Post: Codable {
@@ -1406,16 +1417,135 @@ A server list of a `@Model` type's records, read a page at a time and kept on th
 
 What `@Query(source)` lowers onto: the source's records, in its order.
 
-### `struct Mutation<Input, Output>`
+### `typealias QueryKey`
 
-A change shown at once (`optimistic`, on `@Model` stores) and settled by `perform`: when it throws, the optimistic change is rolled back. (Named as Services' `run`; BloomUI's `Action` is the action bar's node.)  let like = Mutation.make("like", optimistic: { (post: Post) in _ = Post.store.update(post.id) { $0.liked(!post.isLiked) } }) { post in try await api.post("posts/\(post.id)/like") } await like.run(post)
+A query's key: strings, numbers and Booleans, compared by value (`["feed", feedId]`).
 
-- `let name: String`
+### `typealias QueryHandle`
 
-### `extension Mutation`
+The runtime's handle of a query's reads.
 
-- `static func make(_ name: String, optimistic: ((Input) -> Unit)? = none, _ perform: (Input) async throws -> Output) -> Mutation<Input, Output>`
-- `func run(_ input: Input) async -> Output?`: Runs the mutation: its result, or `none` when it failed (and was rolled back).
+### `typealias QueryCacheHandle`
+
+The runtime's cache.
+
+### `typealias QueryRecord`
+
+What an optimistic change replaced, for a failed mutation to put back.
+
+### `enum QueryRetry`
+
+How often a failed fetch is tried again (default three times, with backoff).
+
+- `case never`
+- `case count(Int)`
+- `case always`
+
+### `enum QueryRefetch`
+
+Which matching keys `invalidate` reads again now: those a view reads (the default), all, or none (each is read when next read).
+
+- `case active`
+- `case all`
+- `case never`
+
+### `struct QueryState<T>`
+
+A `@Query`'s value: the data, and the state of its reads.
+
+- `let value: T?`: The data, or `none` before the first answer.
+- `let isLoading: Bool`: No data yet (and no placeholder): the first read is due or in flight.
+- `let isStale: Bool`: The data is older than `staleTime`, was invalidated, or is missing.
+- `let updatedAt: Date?`: When the data was read (`none` before the first answer).
+- `let isFetching: Bool`: A read is in flight.
+- `let isRefetching: Bool`: A read is in flight while data is shown.
+- `let error: Error?`: The last read's error, after its retries (`none` once a read succeeds).
+- `let isPlaceholder: Bool`: `value` is the placeholder (`keepsPrevious:`, `placeholder:`), not this key's data.
+
+### `extension QueryState`
+
+- `func refetch() async throws`: Reads the key again now, superseding a read in flight.
+
+### `struct QuerySpec<T>`
+
+A key and its fetch, shared by every reader (react-query's `queryOptions`):  public func pinnedPost(_ id: String) -> QuerySpec<Post> { QuerySpec(key: ["pinned", id], staleTime: .minutes(5)) { signal in try await api.pinned(id, cancellation: signal) } }
+
+- `let key: QueryKey`
+- `let enabled: Bool`
+- `let staleTime: Duration?`
+- `let gcTime: Duration?`
+- `let retry: QueryRetry?`
+
+### `extension QuerySpec`
+
+- `init(key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, _ fetch: (TaskSignal) async throws -> T)`
+
+### `struct Paged<T>`
+
+Pages read one after another, as `@PagedQuery` keeps them: TanStack Query's `InfiniteData`.
+
+- `let pages: [T]`
+- `let pageParams: [JSONValue]`: The page parameter each page was read with.
+
+### `extension Paged`
+
+- `func mapPages(_ change: (T) -> T) -> Paged<T>`: The same pages, each changed by `change` (an optimistic edit of a paged key).
+
+### `protocol PageOfItems`
+
+A page that lists items (a feed's page of posts): what `Paged`'s item helpers edit.  extension FeedPage: PageOfItems { public func replacingItems(_ items: [Post]) -> FeedPage { self.with(items: items) } }
+
+### `extension Paged where T: PageOfItems`
+
+- `func mapItems(_ change: (T.Item) -> T.Item) -> Paged<T>`: Every item of every page, changed by `change`.
+- `func removingItems(where matches: (T.Item) -> Bool) -> Paged<T>`: The pages without the items `matches` takes.
+- `func insertingFirst(_ item: T.Item) -> Paged<T>`: `item` at the start of the first page (a post just written).
+- `var allItems: [T.Item]`: Every item of every page, in order.
+
+### `struct PagedQueryState<T>`
+
+A `@PagedQuery`'s value: its pages, and the state of its reads.
+
+- `let pages: [T]`
+- `let pageParams: [JSONValue]`
+- `let hasMore: Bool`: `nextPage` gave a page after the last one.
+- `let isLoadingMore: Bool`: `loadMore()` is reading the next page.
+- `let isLoading: Bool`
+- `let isStale: Bool`
+- `let updatedAt: Date?`
+- `let isFetching: Bool`
+- `let isRefetching: Bool`
+- `let error: Error?`
+- `let isPlaceholder: Bool`
+
+### `extension PagedQueryState`
+
+- `func loadMore() async throws`: Reads the next page and appends it (nothing when there is none).
+- `func refetch() async throws`: Reads every page held again, in order.
+
+### `func useKeyedQuery<T>(_ fetch: (TaskSignal) async throws -> T, key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, placeholder: ((T?, QueryKey?) -> T?)? = none) -> QueryState<T>`
+
+What `@Query(key:, …) var x: T = { signal in … }` lowers onto (the fetch first, as the lowering passes it).
+
+### `func useSelectedQuery<Raw, T>(_ fetch: (TaskSignal) async throws -> Raw, key: QueryKey, select: (Raw) -> T, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false) -> QueryState<T>`
+
+What `@Query(key:, select:, …) var x: T = { signal in … }` lowers onto: the fetch gives `Raw`, the cache keeps it, and the view reads `select` of it.
+
+### `func useQuerySpec<T>(_ spec: QuerySpec<T>) -> QueryState<T>`
+
+What `@Query private var x: T = spec` lowers onto: a shared `QuerySpec`'s key and fetch.
+
+### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true) -> PagedQueryState<T>`
+
+What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last (`none`: it was the last).
+
+### `final class QueryCache`
+
+The app's cache of keyed queries: what `@Query` reads, by key.  QueryCache.shared.invalidate(["feed"])           // every key starting with "feed" QueryCache.shared.update(["post", id]) { (post: Post?) in post?.with(liked: true) } let me: Account? = QueryCache.shared.get(["me"])
+
+### `final class Mutation<Input, Output>`
+
+A change sent to the server: `isPending` while it runs, `error` when it failed, and an optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.  @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) } optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }  try await like(id)     // its result, or what it threw like.start(id)         // started, not awaited  `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change edits the stores and is rolled back by them.
 
 ### `struct Realtime`
 
@@ -1426,3 +1556,68 @@ A socket's events written into `@Model` stores, applied together once per frame.
 
 - `static func listen(_ socket: EventSocket, _ handlers: [String: (JSONValue) -> Unit]) -> Realtime`: Calls each handler with its event's payload; `cancel()` stops listening.
 - `func cancel()`: Stops listening.
+
+## Documents
+
+Bloom (I/O): picking documents, as UIKit's `UIDocumentPickerViewController` does.
+
+```swift
+let picked = try await DocumentPicker.pick([.pdf, .image])
+if let file = picked.first { upload(file.url, name: file.name) }
+
+```
+
+It is Bloom's own on every platform, with no Expo module: Android opens the system picker of
+the Storage Access Framework (`ACTION_OPEN_DOCUMENT`) through Bloom's `BloomDocuments`
+module, iOS presents `UIDocumentPickerViewController`, and the web (the DOM renderer and the
+React path alike) a hidden `<input type="file">`. During a port to Bloom only, an app on React
+Native without Bloom's native layer hands its own picker to `DocumentPicker.install(picker)`
+from a TS module, and `pick` calls it there.
+
+### `struct UTType: Equatable`
+
+A kind of document, as Uniform Type Identifiers name them: what a picker offers.
+
+- `let preferredMIMEType: String`: The MIME type, or a family of them (`image/*`), every platform's picker takes.
+
+### `extension UTType`
+
+- `static let item: UTType`: Any document.
+- `static let data: UTType`: Any document's bytes (as `item`: a picker offers every file).
+- `static let image: UTType`
+- `static let movie: UTType`
+- `static let video: UTType`
+- `static let audio: UTType`
+- `static let text: UTType`
+- `static let plainText: UTType`
+- `static let pdf: UTType`
+- `static let json: UTType`
+- `static let commaSeparatedText: UTType`
+- `static let zip: UTType`
+- `init?(mimeType: String)`: The type of a MIME type (`"application/epub+zip"`); `none` when it is not one.
+
+### `struct PickedDocument: Equatable`
+
+A document the person picked.
+
+- `let url: URL`: Where it is read from: a `content:` URL on Android, a `file:` URL of the app's copy on iOS, a `blob:` URL on the web. An upload sends it as a file part.
+- `let name: String`: Its file name, as the person saw it.
+- `let size: Int?`: Its size in bytes, when the provider says.
+- `let mimeType: String?`: Its MIME type, when known.
+
+### `extension PickedDocument`
+
+- `func release()`: Lets go of what the platform holds for the document once the app is done with it (it was uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the page's memory until then. Call it only after every read of `url` (an upload, a preview) has ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears them.
+
+### `enum DocumentPicker`
+
+The system's document picker.
+
+- `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
+- `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+## DocumentPickerNative
+
+Bloom (I/O): the native side of `DocumentPicker` (Documents.bloom), its own file so that no
+module imports it: the native sidecar (`document-picker.ts`) calls the generated bridge itself,
+and a web build (whose sidecar is `document-picker.web.ts`) carries no TurboModule.

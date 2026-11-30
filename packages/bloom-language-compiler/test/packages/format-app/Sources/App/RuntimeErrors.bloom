@@ -1,0 +1,47 @@
+// What Bloom throws when no domain error fits, `RuntimeError(message:)` and `fatal(_:)`: a JS
+// `Error` on TS, read by TS code as one. The runtime test is `test/runtime-error.test.ts`.
+
+public func runtimeFailing() throws -> Int {
+  throw RuntimeError(message: "Cancelled directory request")
+}
+
+public func runtimeImpossible() -> Int {
+  fatal("unreachable here")
+}
+
+/// What a Bloom `catch` reads of it.
+public func runtimeDescribed() -> String {
+  do {
+    _ = try runtimeFailing()
+    return ""
+  } catch {
+    return error.localizedDescription
+  }
+}
+
+/// `RuntimeError` is still a value Bloom compares.
+public func runtimeErrorsEqual() -> Bool {
+  RuntimeError(message: "a") == RuntimeError(message: "a")
+}
+
+/// A `RuntimeError` is an `Error` (Swift's conformance): what `fail(_:)` and an `Error`
+/// parameter take.
+public func runtimeErrorAsError() -> String {
+  describe(RuntimeError(message: "as an Error"))
+}
+
+private func describe(_ error: Error) -> String {
+  error.localizedDescription
+}
+
+/// A fieldless enum declared `Error`, passed where an `Error` is taken: its `message` and `name`
+/// are its case (Devin on #1159), and a typed `catch` still sees the case itself.
+public enum LoadError: Error {
+  case offline
+}
+
+public func loadErrorMessageLength() -> Int {
+  messageLength(LoadError.offline)
+}
+
+private func messageLength(_ e: Error) -> Int { e.message.count + e.name.count }

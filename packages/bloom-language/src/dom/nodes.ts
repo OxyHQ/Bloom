@@ -196,10 +196,13 @@ export function Button(...content: Child[]): BloomElement {
 
 /** A switch over a binding `[get, set]` (`switch/Switch.tsx`): `get` is read where it is drawn. */
 export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unknown]): BloomElement {
-  const e: BloomElement = el('button', 'bl-switch bl-material');
+  // The pressable a column stretches (React Native's), the track at its start.
+  const e: BloomElement = el('button', 'bl-switch');
   (e as HTMLButtonElement).type = 'button';
   e.setAttribute('role', 'switch');
-  e.appendChild(el('span', 'bl-switch-thumb'));
+  const track = el('span', 'bl-switch-track bl-material');
+  track.appendChild(el('span', 'bl-switch-thumb'));
+  e.appendChild(track);
   let on = false;
   bind(binding[0], (v) => {
     on = !!v;

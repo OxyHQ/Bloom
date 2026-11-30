@@ -1,0 +1,13 @@
+export interface Adder {
+  readonly base: number;
+}
+export declare function Adder$callAsFunction(self: Adder, x: number): number;
+export interface Pair {
+  readonly inner: Adder;
+}
+export interface Filler {
+
+}
+export declare function Filler$callAsFunction(self: Filler, x: number | undefined | null): void;
+export declare function nested(outer: Pair): number;
+export declare function fill(filler: Filler): number | undefined;

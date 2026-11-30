@@ -131,6 +131,9 @@ pub(super) struct DomView {
     props: HashMap<LocalId, String>,
     /// What the view's TS hooks gave, read from the host that runs them (`props.$hooks().x`).
     hooks: HashMap<LocalId, String>,
+    /// Each `@Observable` model the view reads, through its observation (`model$observed()`):
+    /// a read of a field it subscribed to runs again when that field is `$set`.
+    observed: HashMap<LocalId, String>,
     /// The calls of a chain that sets the environment, and its node, by id: the environment's
     /// entries (a `$tN` constant) the views inside it are built under.
     provided: HashMap<ExprId, String>,
@@ -195,7 +198,9 @@ impl Emitter<'_> {
     /// The name a getter or prop local reads as (`x()`, `$props.title`), for [`Emitter::local_name`].
     pub(super) fn dom_local(&self, local: LocalId) -> Option<String> {
         let dom = self.dom.as_ref()?;
-        if let Some(read) = dom.props.get(&local).or_else(|| dom.hooks.get(&local)) {
+        if let Some(read) =
+            dom.observed.get(&local).or_else(|| dom.props.get(&local)).or_else(|| dom.hooks.get(&local))
+        {
             return Some(read.clone());
         }
         if dom.getters.contains(&local) {
@@ -240,6 +245,7 @@ impl Emitter<'_> {
                 if dom.getters.contains(&local)
                     || dom.props.contains_key(&local)
                     || dom.hooks.contains_key(&local)
+                    || dom.observed.contains_key(&local)
                     || self.ck.whole_props.contains(&local)
                     || matches!(info.kind, LocalKind::Bound | LocalKind::Handler)
                 {
@@ -354,10 +360,6 @@ impl Emitter<'_> {
         let export = if !item.visibility.exported(self.options.modules) { "" } else { "export " };
         let props_name = format!("{name}Props");
         let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
-        if let Some((local, _)) = observed.first() {
-            let span = self.ck.locals[*local].span;
-            self.dom_react_only(span, "an `@Observable` model read in a view (`useObserved`)");
-        }
         // The view's TS hooks (`let user = useAuth()`) run in React, in the host that mounts the
         // view (`BloomDomHost`, the migration's temporary bridge): the view reads what they gave.
         let hook_members: Vec<(&LetStmt, &Vec<LocalId>)> = v
@@ -387,6 +389,26 @@ impl Emitter<'_> {
         }
         for (member, locals) in v.members.iter().zip(&info.members) {
             self.dom_member(member, locals);
+        }
+        // Each `@Observable` model it reads (a state, a prop, a member): observed for the fields it
+        // reads (`$observed`), every read of it through the observation, so a `$set` of one runs
+        // again what read it, and a new model is subscribed in its place.
+        for (local, fields) in &observed {
+            let member = info.props.contains(local) || info.members.iter().any(|m| m.contains(local));
+            if !member {
+                let span = self.ck.locals[*local].span;
+                self.dom_unsupported(span, "an `@Observable` model bound in the body (hold it in a member)");
+                continue;
+            }
+            let read = self.dom_local(*local).unwrap_or_else(|| self.bound_local_name(*local));
+            let observation = format!("{}$observed", self.bound_local_name(*local));
+            let function = self.dom_import("$observed");
+            let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
+            self.push_stmt(Frag::of(format!(
+                "const {observation} = {function}(() => {read}, [{}]);",
+                fields.join(", ")
+            )));
+            self.dom.as_mut().expect("the view").observed.insert(*local, format!("{observation}()"));
         }
         // The body: its `let`s (computations), then its one view.
         let root = v

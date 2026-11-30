@@ -2429,7 +2429,7 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
 };
 
 const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
-  level: (level, max) => `Nivel de confianza ${level} de ${max}`,
+  score: (score, max) => `Nivel de confianza ${score} de ${max}`,
 };
 
 const translations: Translations = {

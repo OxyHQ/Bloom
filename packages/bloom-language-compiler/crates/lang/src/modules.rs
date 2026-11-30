@@ -27,7 +27,7 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use crate::Options;
-use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, Span, Visibility};
+use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, ItemKind, Span, Visibility};
 use crate::diagnostic::{Diagnostic, closest};
 use crate::lexer::{self, P, Tok};
 use crate::package::{self, KnownPackage, Manifest, TargetKind, known_package};
@@ -256,12 +256,22 @@ fn summarize(file: &File) -> Summary {
         items: file
             .items
             .iter()
+            .filter(|item| !matches!(item.kind, crate::ast::ItemKind::Extension(_)))
             .map(|item| {
                 let name = item.kind.name();
                 (name.name.clone(), Access::of(item.visibility), name.span)
             })
             .collect(),
     }
+}
+
+/// The names a file declares. An `extension T: P` kept for its conformance (`extensions::lower`)
+/// declares nothing: `T` is another file's, or another module's, and is imported as any name is.
+fn declared(file: &File) -> impl Iterator<Item = &crate::ast::Ident> {
+    file.items
+        .iter()
+        .filter(|item| !matches!(item.kind, crate::ast::ItemKind::Extension(_)))
+        .map(|item| item.kind.name())
 }
 
 /// What resolving a file's modules found: errors, and what explains a name
@@ -311,7 +321,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     if crate::stdlib::contains(&path) {
         // The standard library's files see one another's names, as one module's files do.
         let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
-        let own: BTreeSet<String> = file.items.iter().map(|i| i.kind.name().name.clone()).collect();
+        let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
         let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
         for (name, _) in crate::stdlib::SOURCES.iter().filter(|(n, _)| n.ends_with(".bloom")) {
             let sibling = dir.join(name);
@@ -450,7 +460,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     }
 
     // Every name the file's module and imports offer: (name → where).
-    let own: BTreeSet<String> = file.items.iter().map(|i| i.kind.name().name.clone()).collect();
+    let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
     let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
     let mut hidden = HashMap::new();
     for sibling in graph.files(index) {
@@ -561,7 +571,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     // as TS's file scope is: it shadows a sibling's internal or public name inside this file
     // (the sibling's is never imported here), and the sibling never sees it.
     for item in &file.items {
-        if item.visibility == Visibility::Private {
+        if item.visibility == Visibility::Private || matches!(item.kind, crate::ast::ItemKind::Extension(_)) {
             continue;
         }
         let name = &item.kind.name().name;
@@ -746,8 +756,35 @@ fn import_uses(
     let mut uses = free_names(source);
     // The instance members of the file's own types (`exp` of a `TokenClaims`, `log` of an actor):
     // `exp` in its methods is `self.exp`, never the standard library's `exp(_:)`.
+    let owners = crate::extensions::member_names(file);
     let local_members: BTreeSet<String> =
-        crate::extensions::member_names(file).into_iter().flat_map(|(_, names)| names).collect();
+        owners.iter().flat_map(|(_, names)| names.iter().cloned()).collect();
+    // Where each member is `self`'s: the bodies of the types (and extensions) that declare it. A
+    // use of the name anywhere else (`exp(x)` in a free function beside `Claims.exp`) is the
+    // standard library's.
+    let mut member_scopes: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+    for item in &file.items {
+        let owner = match &item.kind {
+            ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::Protocol(_) => {
+                item.kind.name().name.as_str()
+            }
+            ItemKind::Extension(x) => x.name.name.as_str(),
+            _ => continue,
+        };
+        for (_, names) in owners.iter().filter(|(o, _)| o == owner || crate::extensions::key(owner) == o) {
+            for name in names {
+                member_scopes.entry(name.as_str()).or_default().push(item.span);
+            }
+        }
+    }
+    let all_uses = all_free_names(source);
+    let only_a_member = |name: &str| -> bool {
+        let scopes = member_scopes.get(name).map(Vec::as_slice).unwrap_or(&[]);
+        all_uses
+            .iter()
+            .filter(|(n, _)| n == name)
+            .all(|(_, at)| scopes.iter().any(|s| s.start <= at.start && at.end <= s.end))
+    };
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -791,6 +828,15 @@ fn import_uses(
             && let Some(span) = called.get(base)
         {
             uses.push((name.clone(), *span));
+            continue;
+        }
+        // `like(id)` of a value whose type has a `callAsFunction`: no `.callAsFunction` is
+        // written, so any file with a call may use it (the checker keeps the ones it resolved).
+        if let Some((_, crate::check::CALL_AS_FUNCTION, false)) = crate::extensions::demangle(name)
+            && let Some(at) = source.find('(')
+        {
+            // A written span (the first call's), so an import no call resolves is dropped.
+            uses.push((name.clone(), Span::new(at as u32, at as u32 + 1)));
             continue;
         }
         if let Some((_, member, _)) = crate::extensions::demangle(name)
@@ -880,7 +926,7 @@ fn import_uses(
         if chosen.iter().any(|o| !o.is_std()) {
             chosen.retain(|o| !o.is_std());
         }
-        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) {
+        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) && only_a_member(&name) {
             continue;
         }
         if chosen.len() > 1 {
@@ -1207,8 +1253,16 @@ fn cast_targets(source: &str) -> BTreeMap<String, Span> {
 pub fn free_names(source: &str) -> Vec<(String, Span)> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    names_in(source, 0, source.len(), &mut seen, &mut out);
+    names_in(source, 0, source.len(), &mut seen, &mut out, false);
     out.sort_by_key(|(_, span)| span.start);
+    out
+}
+
+/// Every use of each free name ([`free_names`] keeps the first).
+fn all_free_names(source: &str) -> Vec<(String, Span)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    names_in(source, 0, source.len(), &mut seen, &mut out, true);
     out
 }
 
@@ -1218,6 +1272,7 @@ fn names_in(
     end: usize,
     seen: &mut BTreeSet<String>,
     out: &mut Vec<(String, Span)>,
+    every: bool,
 ) {
     let tokens = lexer::lex(source, start, end).tokens;
     for (i, token) in tokens.iter().enumerate() {
@@ -1227,7 +1282,7 @@ fn names_in(
                 // `"\(name)"`: the names inside an interpolation.
                 for part in parts {
                     if let lexer::RawPart::Interp(span) = part {
-                        names_in(source, span.start as usize, span.end as usize, seen, out);
+                        names_in(source, span.start as usize, span.end as usize, seen, out, every);
                     }
                 }
                 continue;
@@ -1251,7 +1306,7 @@ fn names_in(
         if matches!(previous, Some(Tok::P(P::LParen | P::Comma))) && matches!(next, Some(Tok::P(P::Colon))) {
             continue;
         }
-        if seen.insert(name.clone()) {
+        if seen.insert(name.clone()) || every {
             out.push((name.clone(), token.span));
         }
     }

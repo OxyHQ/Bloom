@@ -2360,7 +2360,7 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
 };
 
 const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
-  level: (level, max) => `信頼レベル ${level} / ${max}`,
+  score: (score, max) => `信頼レベル ${score} / ${max}`,
 };
 
 const translations: Translations = {

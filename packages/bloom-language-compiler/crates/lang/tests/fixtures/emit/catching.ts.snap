@@ -4,6 +4,14 @@ import { Text, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { fetchCount, onRefresh, useQueryOf } from "@/api";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+function $errorField(error: unknown, name: "message" | "name"): string {
+  if (typeof error !== "object" || error === null) return String(error);
+  const value = (error as Record<string, unknown>)[name];
+  if (typeof value === "string") return value;
+  const kind = (error as { kind?: unknown }).kind;
+  if (typeof kind === "string") return kind;
+  return name === "name" ? (error.constructor?.name ?? "Error") : String(error);
+}
 
 export function host(link: string): string {
 let $t0: $Result<InstanceType<typeof globalThis.URL>, Error>;
@@ -40,7 +48,7 @@ const read = $t2;
 if (read.ok) {
 return read.value;
 } else {
-return $characterCount(read.error.message);
+return $characterCount($errorField(read.error, "message"));
 }
 }
 

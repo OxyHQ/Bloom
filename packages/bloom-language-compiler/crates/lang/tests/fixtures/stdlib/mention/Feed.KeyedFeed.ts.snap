@@ -1,0 +1,45 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Button, HStack, ScrollView, Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { useState } from "react";
+import { refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
+import { type PageOfItems, type Mutation, type Paged, type QueryCache, type PagedQueryState, usePagedQuery, Mutation$$init, Mutation$start, Paged$mapItems, QueryCache$$shared, QueryCache$refetch, QueryCache$update } from "../../.bloom/std/Bloom/Data.bloom";
+import { Duration$$seconds } from "../../.bloom/std/Bloom/Time.bloom";
+import { type MentionAPI, MentionAPI$get, MentionAPI$post } from "../API/MentionAPI.bloom";
+import { type FeedPage, type Post, FeedPage$$self, Post$liked } from "../Posts/Post.bloom";
+
+const FeedPage$$PageOfItems: import("../../.bloom/std/Bloom/Data.bloom").PageOfItems$Witness<FeedPage, Post> = { items: (self: FeedPage) => self.items, replacingItems: FeedPage$replacingItems };
+export function FeedPage$replacingItems(self: FeedPage, items: readonly Post[]): FeedPage {
+return { ...self, items: items };
+}
+
+export function feedPosts(pages: readonly FeedPage[]): readonly Post[] {
+return pages.flatMap(($0: FeedPage) => $0.items);
+}
+
+const $fn0 = (last: FeedPage, pages: readonly FeedPage[]) => last.hasMore ? last.nextCursor : undefined;
+const $fn2 = (cache: QueryCache, id: string) => QueryCache$update(cache, ["feed", "home"], (feed: Paged<FeedPage> | undefined) => (feed == null ? undefined : Paged$mapItems(feed, ($0: Post) => ($0.id === id) ? Post$liked($0, !$0.isLiked) : $0, FeedPage$$PageOfItems)));
+const $fn4 = async () => await (QueryCache$refetch(QueryCache$$shared, ["feed", "home"]));
+export interface KeyedHomeFeedProps {
+  readonly api: MentionAPI;
+}
+export const KeyedHomeFeed = view(function KeyedHomeFeed(props: KeyedHomeFeedProps) {
+"use no memo";
+const $ = $c(4);
+const { api } = props;
+const feed: PagedQueryState<FeedPage> = usePagedQuery(async (cursor: string | undefined, signal: AbortSignal) => await (MentionAPI$get(api, "feeds/home", FeedPage$$self, { "cursor": cursor ?? "" }, (((signal) ?? undefined) satisfies AbortSignal | undefined))), ["feed", "home"], undefined, $fn0, undefined, (Duration$$seconds)(30));
+const [like, setLike] = useState<Mutation<string, undefined>>(() => Mutation$$init(["post-like"], $fn2, undefined, undefined, undefined, async (id: string) => await (MentionAPI$post(api, `posts/${id}/like`))));
+const [__refreshing0, set__refreshing0] = useState<boolean>(false);
+let $t0;
+if ($[0] !== feed.pages || $[1] !== like || $[2] !== __refreshing0) {
+$t0 = ScrollView(VStack(...feedPosts(feed.pages).map((post) => HStack(Text(post.text), Button(Text(`${post.stats.likes}`)).onPress(() => Mutation$start(like, post.id))).spacing("sm")))).refreshable(refreshAction([__refreshing0, set__refreshing0] as const, $fn4));
+$[0] = feed.pages;
+$[1] = like;
+$[2] = __refreshing0;
+$[3] = $t0;
+} else {
+$t0 = $[3];
+}
+return $t0;
+});
+

@@ -361,6 +361,14 @@ fun <Success, Failure> BloomResult<Success, Failure>.get(): Success {
 
 typealias Glyph = Any?
 
+@Immutable
+data class EdgeInsets(
+  val top: Double,
+  val leading: Double,
+  val bottom: Double,
+  val trailing: Double,
+)
+
 class Ref<T>(value: T) {
   var value: T
 
@@ -373,6 +381,12 @@ class Ref<T>(value: T) {
 data class RuntimeError(
   val message: String,
 )
+
+fun RuntimeError__init_message(message: String): RuntimeError {
+  var self: RuntimeError
+  self = runtimeError(message)
+  return self
+}
 
 @Immutable
 data class JSError(
@@ -391,6 +405,6 @@ val Throwable.localizedDescription: String
   }
 
 fun fatal(message: String = "unreachable"): Nothing {
-  throw BloomError(RuntimeError(message))
+  throw BloomError(RuntimeError__init_message(message))
 }
 

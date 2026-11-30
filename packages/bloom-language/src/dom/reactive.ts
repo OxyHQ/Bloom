@@ -323,3 +323,31 @@ export function $uniqueId(): { readonly string: string } {
   uniqueIds += 1;
   return { string: `b${uniqueIds.toString(36)}` };
 }
+
+/**
+ * An `@Observable` model a DOM view holds (`model`, a state, a prop or a constant), read through
+ * the getter this returns: it subscribes to `fields` (bloomc emits the fields the view reads), so
+ * a `$set` of one of them runs again what read it, and a new model (its state or prop changed) is
+ * subscribed in its place. The subscription goes with the view.
+ */
+export function $observed<M extends ObservedModel | null | undefined>(
+  model: () => M,
+  fields: readonly string[],
+): Getter<M> {
+  const [version, setVersion] = $signal(0);
+  let writes = 0;
+  effect(() => {
+    const current = model();
+    if (current == null) return;
+    onCleanup(untrack(() => current.$subscribe(fields, () => setVersion(++writes))));
+  });
+  return $r(() => {
+    version();
+    return model();
+  });
+}
+
+/** What `$observed` reads of a model: `Observable`'s subscription (`./observable`). */
+interface ObservedModel {
+  $subscribe(fields: readonly string[], listener: () => void): () => void;
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## 23.13.2
+
+`@oxy.so/bloom-language` 2.8.0, `@oxy.so/bloom-language-codemod` 0.10.0 and `@oxy.so/bloom-language-compiler` 1.15.0 ship beside it.
+
+### Fixed
+
+- `Select` on the web: Tab on the trigger of an open list closes it and keeps focus on the
+  trigger, as Tab from inside the list does. A press opens the list without moving focus, so Tab
+  used to move focus to the next control behind the still-open, modal list.
+
 ## 23.13.1
 
 `@oxy.so/bloom-language` 2.7.0, `@oxy.so/bloom-language-codemod` 0.9.0, `@oxy.so/bloom-language-compiler` 1.14.0 and `@oxy.so/bloom-lens` 1.3.0 ship beside it.

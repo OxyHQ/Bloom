@@ -1019,6 +1019,66 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The arguments of a call of the lowered function `func` (in the file's lowered tree) by the
+    /// checker's `order` (each parameter's argument, `None` for its default; the trailing closure is
+    /// the one past the written arguments): positional until a default is left out, named after.
+    fn ordered_args(&mut self, func: &str, order: &[Option<usize>], call: &Call) -> Vec<String> {
+        let params: Vec<ParamInfo> = self
+            .file
+            .lowered
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ItemKind::Fn(f) if f.name.name == func => Some(
+                    f.params
+                        .iter()
+                        .filter(|p| p.name.name != "self")
+                        .map(|p| crate::param_info(p, true))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let mut args = Vec::new();
+        let mut named = false;
+        for (j, at) in order.iter().enumerate() {
+            let Some(i) = *at else {
+                named = true;
+                continue;
+            };
+            let value = match call.args.get(i) {
+                Some(a) => self.expr(&a.value),
+                None => match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => continue,
+                },
+            };
+            match params.get(j) {
+                Some(p) if named => {
+                    let name = p.label.clone().unwrap_or(p.name.clone());
+                    args.push(format!("{} = {value}", kw(&name)));
+                }
+                _ => args.push(value),
+            }
+        }
+        args
+    }
+
+    /// A call of a type's lowered `callAsFunction` `func` on `recv`: its arguments by the checker's
+    /// `order` (a parameter left to its default makes every later one named), a struct's
+    /// function taking the value first, a class's a member.
+    fn call_as_function(&mut self, func: &str, order: &[Option<usize>], recv: &Expr, call: &Call) -> String {
+        let mut args = self.ordered_args(func, order, call);
+        let b = self.expr(recv);
+        let owner = bloom_lang::backend::demangle(func).map(|(o, _, _)| o.to_string()).unwrap_or_default();
+        if self.decls.classes.contains(&owner) {
+            format!("{}.{}({})", wrap_postfix(&b), static_name(func), args.join(", "))
+        } else {
+            args.insert(0, b);
+            format!("{}({})", static_name(func), args.join(", "))
+        }
+    }
+
     /// A call of a type's lowered subscript `func` (`Grid$subscript$0$_$_`, `Board$set$subscript`)
     /// on `base` with the indices of `index` (several are a tuple), then `value` for a setter: a
     /// struct's is a top-level function taking the value first, a class's a member.
@@ -1800,6 +1860,14 @@ impl<'a> Emitter<'a> {
                 TypeMemberKind::Stored { name, observers: Some(_), .. } if !class => {
                     lowered.push(bloom_lang::backend::mangle(&owner, &format!("set${}", name.name), false));
                 }
+                // `func callAsFunction(…)` (Swift's): its lowered functions, overloads by labels
+                // apart (`Adder$callAsFunction$0$times`), which a call of the value names.
+                TypeMemberKind::Func(f) if f.name.name == CALL_AS_FUNCTION => {
+                    let name = bloom_lang::backend::mangle(&owner, CALL_AS_FUNCTION, false);
+                    if !lowered.contains(&name) {
+                        lowered.push(name);
+                    }
+                }
                 TypeMemberKind::Subscript { .. } => {
                     for member in ["subscript", "set$subscript"] {
                         let name = bloom_lang::backend::mangle(&owner, member, false);
@@ -1842,7 +1910,7 @@ impl<'a> Emitter<'a> {
                 let generics = self.owner_generics.clone();
                 let text = self.static_member(ty, m, &generics);
                 self.hoisted.push_str(&text);
-            } else {
+            } else if !matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == CALL_AS_FUNCTION) {
                 body.push_str(&self.member(ty, m, indent));
             }
         }
@@ -3725,7 +3793,10 @@ impl<'a> Emitter<'a> {
                 }
             }
             // A thrown `Error` is a `Throwable` already; any other value is wrapped (`BloomError`).
-            StmtKind::Throw(e) if matches!(self.ty_of(e), Some(Ty::JsError)) => {
+            StmtKind::Throw(e)
+                if matches!(self.ty_of(e), Some(Ty::JsError))
+                    || self.file.checked.error_values.contains(&e.id) =>
+            {
                 format!("{p}throw {}\n", self.expr(e))
             }
             StmtKind::Throw(e) => format!("{p}throw BloomError({})\n", self.expr(e)),
@@ -5527,6 +5598,18 @@ impl<'a> Emitter<'a> {
                     let given: Vec<Option<String>> =
                         call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.clone())).collect();
                     let slot = params.iter().position(|p| p.label.is_some() && !given.contains(&p.label));
+                    // A default before a parameter still to fill (`init(a:enabled: = true, _ f:)` called
+                    // `S(a: 1) { … }`): the closure is that later one's, the default left out.
+                    let slot = slot.map(|i| {
+                        let later = (i + 1..params.len()).find(|&j| {
+                            !params[j].has_default
+                                && params[j].label.as_ref().is_none_or(|l| !given.contains(&Some(l.clone())))
+                        });
+                        match later {
+                            Some(j) if params[i].has_default => j,
+                            _ => i,
+                        }
+                    });
                     match slot {
                         Some(i) if named || i != out.len() => {
                             let name = params[i].label.clone().unwrap_or(params[i].name.clone());
@@ -5762,6 +5845,11 @@ impl<'a> Emitter<'a> {
             return bound.clone();
         }
         let mut text = self.expr_kind(e);
+        // A value of a type declared `Error` where an `Error` (a `Throwable`) is taken: in the
+        // `BloomError` a throw puts it in, which a `catch` and `as?` read it back from.
+        if self.file.checked.error_values.contains(&e.id) {
+            text = format!("BloomError({text})");
+        }
         // `d.map { … }`, `s.filter { … }`: a dictionary's or a set's elements, a list
         // (`elements_of`; a dictionary's are `Pair`s, Swift's `(key:, value:)`). A range is
         // Kotlin's `Iterable` already.
@@ -6467,6 +6555,20 @@ impl<'a> Emitter<'a> {
             {
                 return self.mutating(object, name, call);
             }
+            // `add(2)`, `c(by: 5)` of a value whose type has a `callAsFunction` (Swift's), or
+            // `add.callAsFunction(2)`: that member's lowered function (a class's a member of it).
+            Some(bloom_lang::backend::CallRes::Extension { func, order, .. })
+                if bloom_lang::backend::demangle(func)
+                    .is_some_and(|(_, m, s)| !s && m == CALL_AS_FUNCTION)
+                    && !self.file.checked.mutating_receivers.contains_key(&_e.id) =>
+            {
+                let (func, order) = (func.to_string(), order.clone());
+                let recv = match &call.callee.kind {
+                    ExprKind::Field(object, m) if m.name == CALL_AS_FUNCTION => object.as_ref(),
+                    _ => call.callee.as_ref(),
+                };
+                return self.call_as_function(&func, &order, recv, call);
+            }
             // `c.bump(by: 2)` of a struct's `mutating func` (`mutating_receivers`): its lowered
             // function on the receiver's place in an `InOut` box, written back after.
             Some(bloom_lang::backend::CallRes::Extension { func, .. })
@@ -6716,6 +6818,19 @@ impl<'a> Emitter<'a> {
                     }
                     _ => None,
                 };
+                // A default left out before a later argument (`Spec(a: 1) { 2 }` of
+                // `init(a:enabled: = true, _ f:)`): each argument by the checker's order, named
+                // past the default.
+                if let Some(lowered) = &resolved
+                    && let Some(bloom_lang::backend::CallRes::Bloom { order, rest }) =
+                        self.file.checked.calls.get(&_e.id)
+                    && rest.is_empty()
+                    && order.iter().skip_while(|o| o.is_some()).any(|o| o.is_some())
+                {
+                    let (lowered, order) = (lowered.clone(), order.clone());
+                    let args = self.ordered_args(&lowered, &order, call);
+                    return format!("{}({})", static_name(&lowered), args.join(", "));
+                }
                 if let Some(lowered) = resolved {
                     let args = self.args_by(
                         None,
@@ -7274,6 +7389,9 @@ fn builtin_receiver(ty: &str) -> (String, &'static [&'static str]) {
         other => (other.to_string(), &[]),
     }
 }
+
+/// The member a value is called by (Swift's `callAsFunction`).
+const CALL_AS_FUNCTION: &str = "callAsFunction";
 
 /// A checker witness name (`$w_T_Codable`) as a Kotlin identifier.
 fn witness_name(name: &str) -> String {

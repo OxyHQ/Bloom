@@ -1,0 +1,45 @@
+import Bloom
+
+// Keyed queries end to end (stdlib/Bloom/Data.bloom over @oxy.so/bloom-data's query.ts):
+// `@Query(key:)` in a view, a `QuerySpec`, `QueryCache.shared` and a callable `Mutation`.
+
+public struct KeyedFeed: View {
+  let feedId: String
+  let load: (String) async throws -> [String]
+  @Query(key: ["kfeed", feedId], staleTime: .seconds(60))
+  private var feed: [String] = { signal in try await load(feedId) }
+  @Query(key: ["kfeed", feedId], select: { (items: [String]) in items.count })
+  private var count: Int = { try await load(feedId) }
+
+  var body: some View {
+    if let items = feed.value {
+      Text("\(items.joined(separator: ", ")) (\(count.value ?? 0))")
+    } else {
+      Text(feed.isLoading ? "loading" : "idle")
+    }
+  }
+}
+
+public func keyedName() -> String? { QueryCache.shared.get(["kname"]) }
+
+public func setKeyedName(_ name: String) { QueryCache.shared.set(["kname"], name) }
+
+public func renaming(_ send: (String) async throws -> String) -> Mutation<String, String> {
+  Mutation(key: ["rename"], optimistic: { cache, name in
+    cache.update(["kname"]) { (old: String?) in name }
+  }) { name in try await send(name) }
+}
+
+public func rename(_ mutation: Mutation<String, String>, _ name: String) async throws -> String {
+  try await mutation(name)
+}
+
+public func renamePending(_ mutation: Mutation<String, String>) -> Bool { mutation.isPending }
+
+public func spec(_ id: String, _ load: (String) async throws -> [String]) -> QuerySpec<[String]> {
+  QuerySpec(key: ["kfeed", id], staleTime: .seconds(60)) { signal in try await load(id) }
+}
+
+public func fetchSpec(_ id: String, _ load: (String) async throws -> [String]) async throws -> [String] {
+  try await QueryCache.shared.fetch(spec(id, load))
+}

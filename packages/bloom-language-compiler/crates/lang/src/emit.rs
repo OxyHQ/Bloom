@@ -193,6 +193,8 @@ struct Emitter<'a> {
     helpers: BTreeSet<&'static str>,
     /// The actor read being emitted inside its queued read (`actor_reads`).
     actor_read: Option<ExprId>,
+    /// The `Error` value being emitted inside its cast (`error_values`).
+    error_cast: Option<ExprId>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
     /// A generic view's type parameters as TS writes them (`<T extends ProfileGridEntry>`):
@@ -334,6 +336,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         families: BTreeSet::new(),
         helpers: BTreeSet::new(),
         actor_read: None,
+        error_cast: None,
         hoisted: Vec::new(),
         view_generics: String::new(),
         arrow_generics: None,
@@ -789,6 +792,12 @@ fn helper_text(name: &str) -> &'static str {
         }
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
+        }
+        "errorField" => {
+            "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
+        }
+        "errorFieldOpt" => {
+            "function $errorFieldOpt(error: unknown, name: \"message\" | \"name\"): string | undefined {\n  return error == null ? undefined : $errorField(error, name);\n}"
         }
         "rawCase" => {
             "function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {\n  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;\n}"
@@ -1568,7 +1577,13 @@ impl<'a> Emitter<'a> {
             return out;
         }
         let extends = if observable {
-            self.import_name(LANGUAGE, "Observable");
+            // One class either way: the DOM runtime's, which the React path re-exports, imported
+            // from `/dom` on the DOM, where a page without React resolves nothing else.
+            if self.options.renderer == crate::Renderer::Dom {
+                self.dom_import("Observable");
+            } else {
+                self.import_name(LANGUAGE, "Observable");
+            }
             " extends Observable"
         } else {
             ""
@@ -3233,7 +3248,8 @@ impl<'a> Emitter<'a> {
             Cond::Let(pattern, value) | Cond::Case(pattern, value)
                 if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
-                    && !self.var_rooted(value)) =>
+                    && !self.var_rooted(value)
+                    && !self.through_class(value)) =>
             {
                 // `let x = v` unwraps; `case x = v` binds it whole.
                 let unwraps = matches!(clause, Cond::Let(..));
@@ -3307,6 +3323,23 @@ impl<'a> Emitter<'a> {
         matches!(self.ck.names.get(&root.id), Some(NameRes::Local(l)) if matches!(self.ck.locals[*l].kind, LocalKind::Var | LocalKind::Ref))
     }
 
+    /// Whether `path` reads a field of a class instance (`self.handler`): a reference another
+    /// task (or the binding's own closure, later) may change, so a binding of it is a copy, as
+    /// Swift's `if let` is, and TS narrows the copy inside a closure.
+    fn through_class(&self, path: &Expr) -> bool {
+        let mut at = path;
+        while let ExprKind::Field(inner, _) | ExprKind::Paren(inner) = &at.kind {
+            if matches!(at.kind, ExprKind::Field(..))
+                && let Ty::Adt(def, _) = self.expr_ty(inner)
+                && self.ck.defs.get(def).is_some_and(|d| d.class.is_some())
+            {
+                return true;
+            }
+            at = inner;
+        }
+        false
+    }
+
     /// `name` (a pattern's binding) reads `path`.
     fn alias(&mut self, name: &Ident, path: &str) {
         if let Some(local) = self.ck.pattern_locals.get(&name.span) {
@@ -3332,7 +3365,11 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if self.stable_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
+        if self.stable_path(value)
+            && !matches!(value.kind, ExprKind::Call(_))
+            && !self.var_rooted(value)
+            && !self.through_class(value)
+        {
             return self.expr(value).text;
         }
         let name = self.temp();
@@ -3726,6 +3763,13 @@ impl<'a> Emitter<'a> {
             let value = self.expr(expr);
             self.actor_read = outer;
             return value.wrap("Promise.resolve().then(() => ", ")");
+        }
+        // A value of a type declared `Error` where an `Error` is taken: TS's `Error` there.
+        if self.ck.error_values.contains(&expr.id) && self.error_cast != Some(expr.id) {
+            let outer = self.error_cast.replace(expr.id);
+            let value = self.expr(expr);
+            self.error_cast = outer;
+            return value.wrap("(", " as unknown as Error)");
         }
         let mut out = Frag::default();
         out.mark(expr.span);
@@ -4981,6 +5025,17 @@ impl<'a> Emitter<'a> {
                 let name = self.ck.defs[def].variants()[index].name.clone();
                 Frag::of(self.plain_case(def, &name))
             }
+            // `error.message`, `error.name` of an `Error`: total, as Bloom types them. A value of a
+            // type declared `Error` passed as one is itself (a typed `catch` still matches it), and
+            // one with no such field (a fieldless enum's case) reads its case.
+            Some(FieldRes::ErrorField) => {
+                let helper = if dot == "." { "errorField" } else { "errorFieldOpt" };
+                self.helpers.insert("errorField");
+                self.helpers.insert(helper);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(object).s(&format!(", {:?})", name.name));
+                out
+            }
             // `tab.rawValue`: a raw-value enum's case is its raw value.
             Some(FieldRes::RawValue) => object,
             Some(FieldRes::JsConstant(js)) => Frag::of(js.to_string()),
@@ -5302,26 +5357,37 @@ impl<'a> Emitter<'a> {
             let children = self.children(&c.body);
             return Frag::join(children, ", ").wrap(&format!("(): {child} => ["), "]");
         }
+        // `{ _, _ in … }`: each wildcard a parameter of its own (TS refuses a name twice).
+        let param_name = |i: usize, name: &str| {
+            if name == "_" && i > 0 { format!("_{i}") } else { js_name(name) }
+        };
         let params: Vec<String> = c
             .params
             .iter()
             .zip(&info.params)
-            .map(|(p, local)| {
+            .enumerate()
+            .map(|(i, (p, local))| {
                 let ty = self.ck.locals[*local].ty.clone();
+                let name = param_name(i, &p.name.name);
                 match ty {
-                    Ty::Foreign(ref path) if path.is_empty() => js_name(&p.name.name),
+                    Ty::Foreign(ref path) if path.is_empty() => name,
                     // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
-                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => js_name(&p.name.name),
+                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => name,
                     // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
                     _ if self.owned_local(p.name.span).is_some() => {
-                        format!("{}: {}", js_name(&p.name.name), self.ts_mutable(&ty))
+                        format!("{name}: {}", self.ts_mutable(&ty))
                     }
-                    _ => format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty)),
+                    _ => format!("{name}: {}", self.ts_type(&ty)),
                 }
             })
             .collect();
         // A parameter without a TS type takes its type from where the closure is passed.
-        let contextual = c.params.iter().zip(&params).any(|(p, text)| *text == js_name(&p.name.name));
+        let contextual = c
+            .params
+            .iter()
+            .zip(&params)
+            .enumerate()
+            .any(|(i, (p, text))| *text == param_name(i, &p.name.name));
         let row = self.ck.row_closures.get(&c.span).copied();
         let params: Vec<String> = if let Some(enumerated) = row {
             // A `VirtualList`'s trailing row: FlashList hands it `{ item, index }`.
@@ -5947,6 +6013,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn call(&mut self, expr: &Expr, call: &Call) -> Frag {
+        // `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` is the
+        // call of that member, its receiver the value (`outer.inner`, not `outer`), written so
+        // before its places are collected, so each is written back once.
+        if self.ck.callable_calls.contains(&expr.id) && call.callee.id != crate::check::CALLABLE_CALLEE {
+            let call = crate::check::callable_call(call);
+            return self.call(expr, &call);
+        }
         let inout_args: Vec<&Expr> = match self.ck.calls.get(&expr.id) {
             // In the parameters' order, which `inout_result` gives them back in.
             Some(CallRes::Bloom { order, .. } | CallRes::Extension { order, .. }) => order
@@ -6060,6 +6133,14 @@ impl<'a> Emitter<'a> {
                 let mut out = Frag::of(member_path(&witness, &name));
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 self.guarded_call(expr, guard, out)
+            }
+            // A value called through its `callAsFunction` the checker did not mark (`call`
+            // normalizes the ones it did): the call of that member.
+            CallRes::Extension { .. }
+                if !matches!(call.callee.kind, ExprKind::Field(..) | ExprKind::OptField(..)) =>
+            {
+                let call = crate::check::callable_call(call);
+                self.call_inner(expr, &call)
             }
             CallRes::Extension { func, order, rest } => {
                 let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &call.callee.kind else {
@@ -9462,10 +9543,10 @@ impl<'a> Emitter<'a> {
                         Frag::at(state.span, format!("const {name} = openURLAction;"))
                     }
                     StateAttr::Env => {
-                        let locale = self.ck.env_keys.get(&state.span) == Some(&None)
+                        let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| p.name == "locale"));
-                        if !locale {
+                                if path.first().is_some_and(|p| p.name == "locale" || p.name == "safeAreaInsets"));
+                        if !own_hook {
                             self.import_name(LANGUAGE, "useEnvironment");
                         }
                         let mut line = Frag::at(state.span, format!("const {name} = useEnvironment("));
@@ -9487,6 +9568,13 @@ impl<'a> Emitter<'a> {
                             {
                                 self.import_name(LANGUAGE, "useLocale");
                                 line = Frag::at(state.span, format!("const {name} = useLocale("));
+                            }
+                            // `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "safeAreaInsets") =>
+                            {
+                                self.import_name(LANGUAGE, "useSafeAreaEdgeInsets");
+                                line = Frag::at(state.span, format!("const {name} = useSafeAreaEdgeInsets("));
                             }
                             (Some(None), ExprKind::KeyPath { path, .. }) => {
                                 self.import_name(LANGUAGE, "environmentValues");
@@ -9611,7 +9699,27 @@ impl<'a> Emitter<'a> {
                 }
             }
         });
-        reads || stmts_assign(&f.body.stmts)
+        reads || stmts_assign(&f.body.stmts) || self.writes_view(f)
+    }
+
+    /// Whether `f` writes a state, binding or other local of its view anywhere in its body,
+    /// a closure's included (`Task { status = "done" }`): its setter is the view's, so `f`
+    /// stays in the view.
+    fn writes_view(&self, f: &FnDecl) -> bool {
+        self.ck.assigns.iter().any(|(span, res)| {
+            let local = match res {
+                AssignRes::State { local, .. }
+                | AssignRes::Var { local, .. }
+                | AssignRes::Place { local, .. }
+                | AssignRes::Bound { local } => *local,
+                _ => return false,
+            };
+            let info = &self.ck.locals[local];
+            span.start >= f.span.start
+                && span.end <= f.span.end
+                && info.view.is_some()
+                && !(info.span.start >= f.span.start && info.span.end <= f.span.end)
+        })
     }
 
     /// The `.task` and `.onChange` calls of the body's root chain, in the order

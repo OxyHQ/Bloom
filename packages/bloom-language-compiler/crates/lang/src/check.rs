@@ -379,6 +379,10 @@ pub struct CheckResult {
     /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
     /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
     pub gradient_stops: HashSet<ExprId>,
+    /// `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` (its
+    /// `CallRes::Extension` is that member's), which the emitter writes as the member's call
+    /// (`callable_call`) before anything reads its receiver or its places.
+    pub callable_calls: HashSet<ExprId>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
@@ -571,6 +575,9 @@ pub struct CheckResult {
     /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
     /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
     pub actor_reads: HashSet<ExprId>,
+    /// A value of a type declared `Error` passed where an `Error` is taken: TS's `Error` there
+    /// (`x as unknown as Error`), as Bloom reads it one.
+    pub error_values: HashSet<ExprId>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,
@@ -1345,6 +1352,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         let def = self.out.defs.len() - 1;
@@ -1366,6 +1374,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         let def = self.out.defs.len() - 1;
@@ -1468,11 +1477,22 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether `expr` is a name whose type nothing has fixed yet (an inference variable).
+    fn untyped_name(&self, expr: &Expr) -> bool {
+        let ExprKind::Name(name) = &expr.kind else { return false };
+        self.lookup(name).is_some_and(|local| matches!(self.resolve(&self.out.locals[local].ty), Ty::Var(_)))
+    }
+
     fn coerce(&mut self, actual: &Ty, expected: &Ty) -> bool {
         let a = self.resolve(actual);
         let e = self.resolve(expected);
         match (&a, &e) {
             (Ty::Never | Ty::Unknown, _) | (_, Ty::Unknown) => true,
+            // A value not yet typed (a closure's parameter) passed where TS takes anything
+            // (`unknown`, a `[JSONValue]` key's element): it fits, and the place does not fix its
+            // type, which what else reads it does (`{ cache, id in cache.update(["post", id]) … }`
+            // beside `{ (id: String) in … }`).
+            (Ty::Var(_), Ty::Foreign(text)) if matches!(&**text, "unknown" | "any") => true,
             (Ty::Var(_), _) | (_, Ty::Var(_)) => self.unify(&a, &e),
             (_, Ty::Foreign(_)) => true,
             // A value of `T: ProfileGridEntry` is a `ProfileGridEntry` (and fits what one fits).
@@ -1481,6 +1501,8 @@ impl<'o> Checker<'o> {
                 self.coerce(&shape, &e)
             }
             (Ty::Foreign(_), _) => false,
+            // A value of a type declared `Error` (`struct AppError: Error`) is an `Error`.
+            (Ty::Adt(def, _), Ty::JsError) if self.out.defs[*def].error => true,
             // A function where a callable TS object type is wanted (`{ (): S; getState(): S }`):
             // TS checks it has the members, as it checks any value passed to TS.
             (Ty::Fn(_), Ty::Adt(def, _))
@@ -2234,6 +2256,29 @@ impl<'o> Checker<'o> {
                 self.out.defs[def].hashable = true;
             }
         }
+        // `struct AppError: Error` (Swift's): a value of it is an `Error`.
+        for item in &file.items {
+            let conformances = match &item.kind {
+                ItemKind::Struct(s) => s.surface.as_ref().map(|b| &b.conformances),
+                ItemKind::Enum(e) => Some(&e.conformances),
+                ItemKind::Class(c) => Some(&c.body.conformances),
+                ItemKind::Extension(x) => Some(&x.body.conformances),
+                _ => None,
+            };
+            let name = match &item.kind {
+                ItemKind::Struct(s) => &s.name,
+                ItemKind::Enum(e) => &e.name,
+                ItemKind::Class(c) => &c.name,
+                ItemKind::Extension(x) => &x.name,
+                _ => continue,
+            };
+            let error = conformances.is_some_and(|cs| {
+                cs.iter().any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Error"))
+            });
+            if error && let Some(TypeName::Def(def)) = self.type_names.get(&name.name).cloned() {
+                self.out.defs[def].error = true;
+            }
+        }
         // `enum Size: Comparable` (Swift's synthesis for an enum of plain cases: case order).
         for item in &file.items {
             let (name, conformances) = match &item.kind {
@@ -2334,6 +2379,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                error: false,
                 js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
@@ -3165,7 +3211,8 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `locale`), or the environment key named `k` in scope (an app's own value).
+    /// `buttonStyle`, `locale`, `safeAreaInsets`), or the environment key named `k` in scope (an
+    /// app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
             "disabled" => Some(Ty::Bool),
@@ -3238,6 +3285,15 @@ impl<'o> Checker<'o> {
                     ret_null: false,
                 })))
             }
+            // The device's safe-area insets as the view is drawn (`top`, `leading`, `bottom`,
+            // `trailing`), the standard library's `EdgeInsets`: drawn again when they change.
+            "safeAreaInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
+                Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                _ => Ty::Foreign(
+                    "{ readonly top: number; readonly leading: number; readonly bottom: number; readonly trailing: number }"
+                        .into(),
+                ),
+            }),
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",
@@ -4454,6 +4510,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                error: false,
                 js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
@@ -7157,6 +7214,9 @@ impl<'o> Checker<'o> {
                     self.mismatch(expr.span, &ty, expected);
                     return Ty::Unknown;
                 }
+                if let (Ty::Adt(..), Ty::JsError) = (self.resolve(&ty), self.resolve(expected)) {
+                    self.out.error_values.insert(expr.id);
+                }
                 // A struct built here and passed as a record type with fewer fields: TS would
                 // refuse the extra ones on a fresh object literal, so the emitter names it first.
                 if let (Ty::Adt(built, _), Ty::Adt(record, _)) = (self.resolve(&ty), self.resolve(expected))
@@ -9134,7 +9194,17 @@ impl<'o> Checker<'o> {
                     }
                     _ => hint,
                 };
-                self.expr(rhs, Some(&hint));
+                // A name not yet typed (a closure's parameter, `p.id == id`) is what it is compared
+                // with, not its optional: the hint would fix it as `String?`.
+                let untyped =
+                    !matches!(self.resolve(&left), Ty::Option(_) | Ty::Unknown | Ty::Var(_) | Ty::Never)
+                        && self.untyped_name(rhs);
+                if untyped {
+                    let right = self.expr(rhs, None);
+                    let _ = self.unify(&right, &left);
+                } else {
+                    self.expr(rhs, Some(&hint));
+                }
                 // The right side's own type (`expr` gives back the expected one).
                 let right = self.out.types.get(&rhs.id).cloned().unwrap_or(Ty::Unknown);
                 let optional =
@@ -11294,6 +11364,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             tagged: None,
             own_init: own_init(item),
             hashable: false,
+            error: false,
             js_tag: None,
         });
     }
@@ -11400,6 +11471,11 @@ pub fn interface(file: &File, source: &str, path: &Path, options: &Options) -> S
             // An enum's synthesized `Comparable`: a sibling's `sorted()` of it checks by it.
             if sub.comparable.contains(def) {
                 line.push_str(": Comparable");
+            }
+            // Declared `Error`: what an `Error` parameter takes of it (`coerce`), so a caller is
+            // checked again when the conformance goes (Devin on #1159).
+            if defs[*def].error {
+                line.push_str(": Error");
             }
         }
         if let Some(id) = sub.scopes[0].get(name) {
@@ -11887,6 +11963,24 @@ pub(crate) fn is_glyph_type(text: &str) -> bool {
     text.ends_with("IconComponent")
 }
 
+/// The member a value is called by (Swift's): `f(x)` of a value `f` whose type declares it.
+pub(crate) const CALL_AS_FUNCTION: &str = "callAsFunction";
+
+/// The id of `callable_call`'s callee: a call already written as its `callAsFunction`'s.
+pub(crate) const CALLABLE_CALLEE: ExprId = ExprId(u32::MAX - 3);
+
+/// `f(a, b)` of a value whose type has a `callAsFunction`, as the call of that member it is
+/// (`T$callAsFunction(f, a, b)`): the same arguments and trailing closure.
+pub(crate) fn callable_call(call: &Call) -> Call {
+    let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
+    let callee = Expr {
+        id: CALLABLE_CALLEE,
+        kind: ExprKind::Field(call.callee.clone(), member),
+        span: call.callee.span,
+    };
+    Call { callee: Box::new(callee), ..call.clone() }
+}
+
 /// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are
 /// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
 pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
@@ -12178,6 +12272,12 @@ fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
     }
     for (index, d) in defs.iter().enumerate() {
         let id = map[index];
+        // A conformance the module declares (`struct RuntimeError: Error`) holds of the type read
+        // here before, through another import (lang-land4: format-app's `describe(RuntimeError(…))`
+        // was "expected `Error`" when the std's Core was read first without its own marking).
+        if d.error {
+            here_defs[id].error = true;
+        }
         if empty_kind(&here_defs[id].kind) && !empty_kind(&d.kind) {
             let whole = remap_def(d, &map);
             here_defs[id].kind = whole.kind;

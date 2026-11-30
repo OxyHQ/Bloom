@@ -1524,7 +1524,7 @@ mod tests {
         let natives = native_modules(&package).unwrap();
         assert_eq!(
             natives.iter().map(|n| n.module.name.as_str()).collect::<Vec<_>>(),
-            ["BloomStorage", "BloomImage", "BloomVideo", "BloomSplash"]
+            ["BloomStorage", "BloomImage", "BloomVideo", "BloomSplash", "BloomDocuments"]
         );
         assert!(
             natives[0].kotlin.join("so/oxy/bloom/storage/BloomStorageModule.kt").is_file(),

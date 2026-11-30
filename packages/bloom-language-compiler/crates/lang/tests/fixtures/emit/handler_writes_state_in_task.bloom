@@ -1,0 +1,30 @@
+// A member func that writes its view's state only inside a closure (`Task { status = … }`) reads
+// the view: it stays in it, where the setter is. It was hoisted to module scope as a handler
+// that reads nothing of its view, and the write threw there (no setter in scope).
+
+public struct Saver: View {
+  @State private var status = "ready"
+  @State private var count = 0
+
+  var body: some View {
+    VStack {
+      Text(status)
+      Button(Text("Save")).onPress { save() }
+      Button(Text("Bump")).onPress { bump() }
+      Button(Text("Log")).onPress { log() }
+    }
+  }
+
+  func save() {
+    Task {
+      status = "saved"
+    }
+  }
+
+  func bump() {
+    let apply = { count += 1 }
+    apply()
+  }
+
+  func log() -> Int { 1 + 1 }
+}
