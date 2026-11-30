@@ -2389,6 +2389,7 @@
         "background",
         "overlay",
         "border",
+        "borderColor",
         "borderStyle",
         "ring",
         "corner",

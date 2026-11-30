@@ -72,6 +72,19 @@ function defaultColorBorder(object: AnyNode, key: string, value: AnyNode): Mod |
       /^border(Top|Bottom|Left|Right|Start|End)Color$/.test(property.key.name),
   );
   if (colored) return undefined;
+  // `borderWidth` beside an edge's own width: React Native takes the edge's over the whole, where
+  // the language's two borders would each draw (one view each), so the edge would be lined twice.
+  const keys = object.properties
+    .filter(
+      (property: AnyNode) =>
+        (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+        n.Identifier.check(property.key),
+    )
+    .map((property: AnyNode) => property.key.name as string);
+  const edges = keys.filter(
+    (k: string) => BORDER_WIDTH_EDGE[k] !== undefined && k !== 'borderWidth',
+  );
+  if (keys.includes('borderWidth') && edges.length > 0) return undefined;
   const width = BORDER_WIDTH.get(value.value as number);
   if (width === undefined) return undefined;
   return { name: 'border', args: edge === 'all' ? [undefined, width] : [undefined, width, edge] };
