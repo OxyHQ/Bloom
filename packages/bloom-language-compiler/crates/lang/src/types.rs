@@ -268,6 +268,8 @@ pub struct ClassDef {
     pub sealed: Vec<String>,
     /// `let` fields: assigned in `init` only.
     pub constants: Vec<String>,
+    /// `actor`: its `var`s are isolated, read from outside with `await` (Swift's).
+    pub actor: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

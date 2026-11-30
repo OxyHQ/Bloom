@@ -45,6 +45,46 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the
+/// read is queued after the actor's calls made before it. A `let` is read in place.
+const ACTOR_READS: &str = r#"// An actor's stored `var` read from outside it is awaited (Swift's isolation): the read is
+// queued after the actor's calls made before it. A `let` is read in place.
+public actor Counter {
+  public var count = 0
+  public let name: String
+
+  public init(name: String) {
+    self.name = name
+  }
+
+  public func increment() -> Int {
+    count += 1
+    return count
+  }
+}
+
+public func report(_ counter: Counter) async -> String {
+  _ = await counter.increment()
+  let now = await counter.count
+  return "\(counter.name): \(now)"
+}
+"#;
+
+#[test]
+fn an_actors_var_is_read_from_outside_with_await() {
+    let root = package("actor-reads", &[("Sources/Model/Counter.bloom", ACTOR_READS)]);
+    let path = root.join("Sources/Model/Counter.bloom");
+    let out = compile(ACTOR_READS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("await (Promise.resolve().then(() => counter.count))"), "{}", out.code);
+    assert!(out.code.contains("${counter.name}"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/actor-reads.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
+
 #[test]
 fn a_package_file_uses_the_standard_library_without_importing_it() {
     let root = package(

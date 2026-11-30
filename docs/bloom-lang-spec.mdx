@@ -1691,6 +1691,10 @@ so a wrong path is a compile error.
 
 ## 10. Modules and interop
 
+- **An actor's state is isolated** (Swift's): outside the actor, a stored `var` is read with
+  `await` (`await counter.count`, queued after the actor's calls made before it), and written
+  only by the actor's own methods (B0404 otherwise). A `let` never changes, so it is read in
+  place (`counter.name`). Inside, its members read and write `self.count` directly.
 - **A file is a module**; items are private unless `pub`. Module-level `let` must be a constant
   expression (no calls with effects), so there is no global mutable state; shared state lives in
   bloom-data entities, lists and models, which are explicit stores.
