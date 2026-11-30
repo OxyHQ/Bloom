@@ -1328,6 +1328,8 @@ impl<'a> Emitter<'a> {
             }
             // A TS literal union (`"a" | "b"`): its values are strings.
             Ty::Strings(set) if !set.token => "String".into(),
+            // A colour (a role, `Color(hex:)`): Compose's `Color`, as the runtime's `Colors` are.
+            Ty::Strings(set) if set.name == "color" => "androidx.compose.ui.graphics.Color".into(),
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
             // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
@@ -1692,6 +1694,13 @@ impl<'a> Emitter<'a> {
                         if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Glyph") =>
                     {
                         return "IconData".into();
+                    }
+                    // The language's colour (a role, `Color(hex:)`), unless the file names its own:
+                    // Compose's `Color`, as the runtime's `Colors` are.
+                    "Color"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Color") =>
+                    {
+                        return "androidx.compose.ui.graphics.Color".into();
                     }
                     other => other.to_string(),
                 };
@@ -7423,6 +7432,16 @@ impl<'a> Emitter<'a> {
             // `await Task.yield()`: the coroutine gives way once (Kotlin's `yield()`), as Swift's
             // task does and the TypeScript backend's microtask.
             Some(bloom_lang::backend::CallRes::TaskYield) => return "kotlinx.coroutines.yield()".into(),
+            // `Color(hex:)` / `Color(red:green:blue:opacity:)`: Compose's `Color`, as the runtime's
+            // `Colors` are; a value written out is its constant (`0xAARRGGBB`).
+            Some(bloom_lang::backend::CallRes::Color { argb: Some(argb), .. }) => {
+                return format!("androidx.compose.ui.graphics.Color(0x{argb:08X}L)");
+            }
+            Some(bloom_lang::backend::CallRes::Color { hex, argb: None }) => {
+                let args: Vec<String> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let name = if *hex { "bloomHexColor" } else { "bloomColor" };
+                return format!("{name}({})", args.join(", "));
+            }
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
             Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {

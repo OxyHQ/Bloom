@@ -1,0 +1,9 @@
+import type { ComposedView, InkToken } from "@oxy.so/bloom-language";
+export interface RepostBubbleProps {
+  readonly label: string;
+  readonly tail: InkToken;
+  readonly accent: string;
+  readonly shade: number;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(RepostBubble())`), or from TSX as `toElement(RepostBubble())`. */
+export declare const RepostBubble: (props: RepostBubbleProps) => ComposedView;

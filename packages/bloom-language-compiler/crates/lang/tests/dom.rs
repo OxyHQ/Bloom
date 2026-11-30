@@ -1064,3 +1064,23 @@ fn a_structs_var_fields_are_mutable_properties() {
     assert!(js.contains("  readonly frozen: readonly string[];\n"), "{js}");
     assert!(js.contains("tags: (tags as string[])"), "{js}");
 }
+
+#[test]
+fn an_app_colour_is_the_css_string_the_dom_paints() {
+    let fixture = include_str!("fixtures/emit/color_init.bloom");
+    let root = package(
+        "an_app_colour_is_the_css_string_the_dom_paints",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Bubble.bloom", fixture)],
+    );
+    let out = build(&root, "Sources/Settings/Bubble.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // Written out, the hex itself; computed, the DOM runtime's (a string, never React's token).
+    assert!(js.contains("const VIOLET: string = \"#8b5cf6\";"), "{js}");
+    assert!(js.contains("\"#f5f5f5\"") && js.contains("\"#8b5cf680\"") && js.contains("\"#8c5cf5\""), "{js}");
+    assert!(js.contains("colorHex(") && js.contains("colorRGB("), "{js}");
+    assert!(!js.contains("@oxy.so/bloom-language\"") && !js.contains("/core\""), "{js}");
+    let imports: Vec<&str> =
+        js.lines().filter(|l| l.contains("from \"@oxy.so/bloom-language/dom\"")).collect();
+    assert!(imports.iter().any(|l| l.contains("colorHex") && l.contains("colorRGB")), "{js}");
+}

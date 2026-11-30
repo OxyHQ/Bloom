@@ -1512,6 +1512,17 @@ condition may choose between two tokens (`.tint(isLiked ? .danger : .neutral)`).
 set is B0502 with the closest name; an opacity not on the scale is B0502. The string tokens still compile. SwiftUI's modifier names (`.foregroundStyle`,
 `.background(_:)` as a style) are BloomUI's, phase B.
 
+**App colours.** Where a colour goes (`Color`: `.foreground`, `.background`, `.border`, a `Color`
+property), an app's own colour is `Color(hex: "#8b5cf6")` (Bloom's: `#rgb`, `#rgba`, `#rrggbb` or
+`#rrggbbaa`, the alpha last) or `Color(red: 0.55, green: 0.36, blue: 0.96, opacity: 0.5)` (SwiftUI's
+sRGB, each channel a `Double` from 0 to 1, `opacity:` optional). It is the same in both schemes,
+as `defineTokens({ color })`'s is; a role follows the theme, so a colour that should is a role. A
+hex or channels written out are checked and compiled to the colour itself (B0502 for a hex that is
+none or a channel outside 0 to 1, B0207 for other labels); computed, the runtime clamps the
+channels and draws a string that is no hex as transparent. TS: the language's `colorHex` /
+`colorRGB` (an `AppColorToken`; `Color` is `InkToken`); the DOM renderer: the CSS string; Kotlin:
+Compose's `Color` (`Color(0xFF8B5CF6L)`, the runtime's `bloomColor` / `bloomHexColor`).
+
 **Scroll-linked modifiers.** `.scrollLinked(over: 0...expandedHeight, scale: 0.45, x:, y: 16,
 opacity: "half", anchor: .center)` ties a view's transform and opacity to the nearest enclosing
 scroll's offset (Bloom's `useScrollOffset`: a list's, a scroll area's, the screen's): as the offset

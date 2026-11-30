@@ -1427,6 +1427,15 @@ impl<'a> Emitter<'a> {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Binding".into());
                 format!("Binding<{}>", self.ts_type(t))
             }
+            // A colour: a role, a role at an opacity, or an app colour (`Color(hex:)`), as the
+            // runtime paints each (React's `InkToken`; a CSS string on the DOM renderer).
+            Ty::Strings(set) if set.token && set.name == "color" => {
+                if self.options.renderer == crate::Renderer::Dom {
+                    return "string".into();
+                }
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("InkToken".into());
+                "InkToken".into()
+            }
             Ty::Strings(set) => set.values.iter().map(|v| string_literal(v)).collect::<Vec<_>>().join(" | "),
             // A `Foreign<"…">` alias the file declares or imports: its name (`foreign_aliases`).
             Ty::Foreign(path) if !self.alias_body && self.ck.foreign_aliases.contains_key(&**path) => {
@@ -7225,6 +7234,29 @@ impl<'a> Emitter<'a> {
             }
             // `Task.yield()`: a promise that settles on the next microtask.
             CallRes::TaskYield => Frag::of("Promise.resolve()"),
+            // `Color(hex:)` / `Color(red:green:blue:opacity:)`: the runtime's app colour (React's
+            // `AppColorToken`, the DOM renderer's CSS string), a known value as its hex.
+            CallRes::Color { hex, argb } => {
+                let dom = self.options.renderer == crate::Renderer::Dom;
+                if let Some(argb) = argb {
+                    let text = argb_hex(argb);
+                    if dom {
+                        return Frag::of(string_literal(&text));
+                    }
+                    self.import_name(LANGUAGE, "colorHex");
+                    return Frag::of(format!("colorHex({})", string_literal(&text)));
+                }
+                let name = if hex { "colorHex" } else { "colorRGB" };
+                if dom {
+                    self.dom_import(name);
+                } else {
+                    self.import_name(LANGUAGE, name);
+                }
+                let values: Vec<Frag> = call.args.iter().map(|a| self.expr(&a.value)).collect();
+                let mut out = Frag::at(call.callee.span, name);
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             // `Int(exactly: x)`: `(Number.isInteger(x) ? x : undefined)`, `x` read once.
             CallRes::Exactly => {
                 let Some(arg) = call.args.first() else { return Frag::of("undefined") };
@@ -11156,5 +11188,15 @@ fn route_param_kind(ty: &Ty, defaulted: bool) -> Option<&'static str> {
         (Ty::Float, true) => Some("number?"),
         (Ty::Bool, true) => Some("bool?"),
         _ => None,
+    }
+}
+
+/// `0xAARRGGBB` as CSS's hex: `#rrggbb`, or `#rrggbbaa` when it is not opaque.
+fn argb_hex(argb: u32) -> String {
+    let alpha = argb >> 24;
+    if alpha == 0xff {
+        format!("#{:06x}", argb & 0xff_ffff)
+    } else {
+        format!("#{:06x}{alpha:02x}", argb & 0xff_ffff)
     }
 }
