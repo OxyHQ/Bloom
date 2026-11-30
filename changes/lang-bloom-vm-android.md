@@ -16,3 +16,8 @@ section: Added
   and gives classes type tables (fields read and set in place). `bloom-native read-patch` reads a
   `bloom patch` package as a device does; `scripts/vm-gate-android.sh` and `vm-gate-device.sh` run
   a patched build through the store build's Pixel 8a gates.
+- A safe-point patch loads off the main thread at a cold start (`BloomPatch.loadInBackground`) and
+  binds at the first safe point; a cold-start patch still boots before `setContent`. The VM's
+  dispatch is one dense switch (its opcodes numbered first), adapters cover bounded generic
+  functions, extension members and protocol defaults, `async let` children start in order
+  (`SPAWN_LET`), and conformance's behaviour and actor-reentrancy programs run on the VM.
