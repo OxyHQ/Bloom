@@ -1,0 +1,15 @@
+// A generic `init`'s type arguments are what the call is expected to give, before its closures
+// are checked (Swift's): `Box<String?>`'s closure gives a `String`, coerced, and `T` is `String?`.
+
+public final class Box<T> {
+  public let value: T
+
+  public init(_ make: () -> T) { self.value = make() }
+}
+
+public func boxed(_ s: String) -> Box<String?> { Box { s } }
+
+public func plain(_ n: Int) -> Box<Int> {
+  let box = Box { n + 1 }
+  return box
+}

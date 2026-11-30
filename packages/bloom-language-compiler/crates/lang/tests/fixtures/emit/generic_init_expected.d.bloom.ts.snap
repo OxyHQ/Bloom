@@ -1,0 +1,7 @@
+export interface Box<T> {
+  value: T;
+}
+export declare const Box: new () => Box<T>;
+export declare function Box$$init<T>(make: () => T): Box<T>;
+export declare function boxed(s: string): Box<string | undefined>;
+export declare function plain(n: number): Box<number>;
