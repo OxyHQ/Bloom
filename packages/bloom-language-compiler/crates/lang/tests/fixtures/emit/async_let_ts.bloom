@@ -1,0 +1,19 @@
+// `async let` of a TS call's promise: started where it is declared, awaited together with
+// `try await (a, b)` (JS's `Promise.all`), in an async function and in a closure TS awaits.
+import { type Room, roomsService, runQuery } from "@/services/roomsService"
+
+public func load() async throws -> Int {
+  async let rooms = roomsService.getRooms()
+  async let pinned = roomsService.getPinned()
+  let (all, top) = try await (rooms, pinned)
+  return all.count + top.count
+}
+
+public func prefetch() {
+  runQuery({
+    async let rooms = roomsService.getRooms()
+    async let pinned = roomsService.getPinned()
+    let (all, top) = try await (rooms, pinned)
+    return all + top
+  })
+}

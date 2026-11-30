@@ -1,0 +1,8 @@
+error[B0223]: this `async let` can throw, and it is not awaited with `try`
+ --> check/async_let_ts_try.bloom:6:19
+  |
+6 |   let all = await rooms
+  |                   ^^^^^ its call throws
+  |
+help: write `try await`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#6-expressions-and-control-flow
