@@ -222,6 +222,18 @@ impl Tr<'_> {
                 }
             }
         }
+        // A TS component's children of text and values (`<Text>Host</Text>`, `<C>({count})</C>`):
+        // the `children` string React hands it.
+        let text_children = !self.views.contains(name.as_str())
+            && el.children.iter().any(|c| matches!(c, JSXChild::Text(t) if !t.value.trim().is_empty()));
+        if text_children && let Some(text) = self.text_value(&el.children) {
+            props.push(format!("children: {text}"));
+            let node = format!("{name}({})", props.join(", "));
+            return match node_id {
+                Some(key) => format!("{node}.id({key})"),
+                None => node,
+            };
+        }
         let lines = self.jsx_children(&el.children);
         // `<React.Fragment key={k}>…</React.Fragment>`: its children, one keyed `Group`.
         let fragment = match name.split_once('.') {
@@ -322,40 +334,61 @@ impl Tr<'_> {
         lines.join("\n")
     }
 
+    /// Children that are text and values only (`Participants ({n})`, `{t('a')} · @{handle}`): one
+    /// string, with JSX's whitespace (each line trimmed where it meets a line break, blank lines
+    /// dropped, the rest joined by a space). `None` when a child is an element, a view, nothing,
+    /// or a condition (`{a && 'x'}` draws nothing where a string would print `false`).
+    fn text_value(&mut self, children: &oxc_allocator::Vec<JSXChild>) -> Option<String> {
+        let drawn: Vec<&JSXChild> = children.iter().filter(|c| !is_blank(c)).collect();
+        let values_only = !drawn.is_empty()
+            && drawn.iter().all(|c| match c {
+                JSXChild::ExpressionContainer(e) => e.expression.as_expression().is_some_and(|e| {
+                    !self.is_view(e)
+                        && !crate::expr::is_nothing(e)
+                        && !matches!(
+                            e.without_parentheses(),
+                            Expression::LogicalExpression(_)
+                                | Expression::ConditionalExpression(_)
+                                | Expression::BooleanLiteral(_)
+                                | Expression::JSXElement(_)
+                                | Expression::JSXFragment(_)
+                        )
+                }),
+                JSXChild::Text(_) => true,
+                _ => false,
+            });
+        if !values_only {
+            return None;
+        }
+        let mut out = String::from("\"");
+        for child in children {
+            match child {
+                JSXChild::ExpressionContainer(e) => {
+                    let Some(value) = e.expression.as_expression() else { continue };
+                    // `{' · '}`: its text in the string.
+                    if let Expression::StringLiteral(s) = value.without_parentheses() {
+                        out.push_str(&crate::expr::escape(s.value.as_str().unwrap_or_default()));
+                        continue;
+                    }
+                    let value = self.expr(value);
+                    out.push_str(&format!("${{{value}}}"));
+                }
+                JSXChild::Text(t) => out.push_str(&crate::expr::escape(&jsx_text(t.value.as_str()))),
+                _ => {}
+            }
+        }
+        out.push('"');
+        Some(out)
+    }
+
     /// A fragment as one value: its only child, or a `Group` of them.
     pub fn fragment_value(&mut self, f: &JSXFragment) -> String {
         let count = f.children.iter().filter(|c| !is_blank(c)).count();
         // `<>{time}{count > 1 ? " · n" : ""}</>` (a prop): text of values, one string.
-        let text_only = count > 1
-            && f.children.iter().filter(|c| !is_blank(c)).all(|c| match c {
-                JSXChild::ExpressionContainer(e) => e
-                    .expression
-                    .as_expression()
-                    .is_some_and(|e| !self.is_view(e) && !crate::expr::is_nothing(e)),
-                JSXChild::Text(_) => true,
-                _ => false,
-            });
-        if text_only {
-            let mut out = String::from("\"");
-            for child in f.children.iter().filter(|c| !is_blank(c)) {
-                match child {
-                    JSXChild::ExpressionContainer(e) => {
-                        // `{' · '}`: its text in the string.
-                        if let Some(Expression::StringLiteral(s)) =
-                            e.expression.as_expression().map(|x| x.without_parentheses())
-                        {
-                            out.push_str(&crate::expr::escape(s.value.as_str().unwrap_or_default()));
-                            continue;
-                        }
-                        let value = self.expr(e.expression.to_expression());
-                        out.push_str(&format!("${{{value}}}"));
-                    }
-                    JSXChild::Text(t) => out.push_str(&crate::expr::escape(t.value.as_str())),
-                    _ => {}
-                }
-            }
-            out.push('"');
-            return out;
+        if count > 1
+            && let Some(text) = self.text_value(&f.children)
+        {
+            return text;
         }
         let lines = self.jsx_children(&f.children);
         match count {
@@ -373,6 +406,24 @@ impl Tr<'_> {
             other => self.expr(other),
         }
     }
+}
+
+/// A JSX text as React reads it: each line trimmed where it meets a line break, blank lines
+/// dropped, the others joined by a space (`<T>\n  Accounts in\n  this pack\n</T>` is
+/// "Accounts in this pack"; `<T> ({n})</T>` keeps its leading space).
+fn jsx_text(raw: &str) -> String {
+    let lines: Vec<&str> = raw.split('\n').collect();
+    let last = lines.len() - 1;
+    lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            let line = if i > 0 { line.trim_start_matches([' ', '\t', '\r']) } else { line };
+            if i < last { line.trim_end_matches([' ', '\t', '\r']) } else { line }
+        })
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 fn is_blank(child: &JSXChild) -> bool {
