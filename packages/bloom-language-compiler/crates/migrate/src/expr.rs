@@ -875,6 +875,23 @@ impl Tr<'_> {
     }
 
     fn static_member(&mut self, object: &Expression, property: &str, optional: bool, span: Span) -> String {
+        // `q.data.y` with no `?.`: TS had proven the data present (its flow narrowed `q.data`), so
+        // the `@Query`'s value is read unwrapped, `q.value!.y` (a page's `q.data.pages`: `q.pages`).
+        if !optional
+            && let Expression::StaticMemberExpression(inner) = object.without_parentheses()
+            && !inner.optional
+            && inner.property.name == "data"
+            && let Expression::Identifier(q) = &inner.object
+        {
+            if self.scope.queries.contains(q.name.as_str()) {
+                let name = self.ident(&q.name, q.span);
+                return format!("{name}.value!.{property}");
+            }
+            if self.scope.paged.contains(q.name.as_str()) && matches!(property, "pages" | "pageParams") {
+                let name = self.ident(&q.name, q.span);
+                return format!("{name}.{property}");
+            }
+        }
         // A TanStack query's result read from the `@Query` it is now (`q.data` is `q.value`).
         if let Expression::Identifier(q) = object.without_parentheses()
             && self.scope.queries.contains(q.name.as_str())

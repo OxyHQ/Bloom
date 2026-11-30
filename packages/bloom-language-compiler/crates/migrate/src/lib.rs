@@ -356,6 +356,14 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         None => bloom,
     };
     let mut bloom = bloom;
+    if let Some(dir) = std::env::var_os("BLOOM_MIGRATE_DUMP_PASSES") {
+        let name = format!(
+            "{}.2.0{}.bloom",
+            target.replace('/', "_"),
+            if crate::expr::swift_forms() { "" } else { "-js" }
+        );
+        let _ = std::fs::write(std::path::Path::new(&dir).join(name), &bloom);
+    }
     let mut compiled = crate::spelling::compile(&bloom, &target, options);
     // A string's JS length and offsets are its UTF-16 units: `s.utf16.count`, `s.utf16.slice(…)`.
     if let Some(units) = typed::utf16_units(&bloom, &target, options)
