@@ -107,7 +107,7 @@ const session = await import({session:?});
 const g = gate.Gate$$init();
 const lines = await session.twice(g);
 const claims = gate.claims('{{"subject":"u1","scopes":["read"]}}');
-console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a/b?c=1"), initials: gate.initials("ada lovelace"), handle: gate.isHandle("@ada"), bad: gate.isHandle("ada") }}));
+console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a/b?c=1"), initials: gate.initials("ada lovelace"), handle: gate.isHandle("@ada"), bad: gate.isHandle("ada"), total: gate.total(1, 2, 3), posts: [gate.posts(1), gate.posts(2)] }}));
 "#,
         gate = format!("file://{}", out.join("Sources/Lib/Gate.js").display()),
         session = format!("file://{}", out.join("Sources/Lib/Session.js").display()),
@@ -117,7 +117,7 @@ console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a
     assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
     assert_eq!(
         stdout.trim(),
-        r#"{"lines":["token","token","refreshes 2"],"claims":{"subject":"u1","scopes":["read"]},"path":"/a/b","initials":"AL","handle":true,"bad":false}"#
+        r#"{"lines":["token","token","refreshes 2"],"claims":{"subject":"u1","scopes":["read"]},"path":"/a/b","initials":"AL","handle":true,"bad":false,"total":6,"posts":["1 post","2 posts"]}"#
     );
 
     // tsc reads the declarations as a package's.
@@ -214,11 +214,124 @@ fn a_view_free_package_builds_as_typescript_a_packages_tsc_compiles() {
     let session = built.join("Sources/Lib/Session.js");
     let gate = built.join("Sources/Lib/Gate.js");
     let script = format!(
-        "const gate = await import('file://{}');\nconst session = await import('file://{}');\nconsole.log((await session.twice(gate.Gate$$init())).join(','));\n",
+        "const gate = await import('file://{}');\nconst session = await import('file://{}');\nconsole.log((await session.twice(gate.Gate$$init())).join(','), gate.posts(2));\n",
         gate.display(),
         session.display()
     );
     let node = Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
     assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
-    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "token,token,refreshes 2");
+    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "token,token,refreshes 2 2 posts");
+}
+
+/// Writes a package of `files` (path, source) under the target's temporary directory as `name`.
+fn write_package(name: &str, files: &[(&str, &str)]) -> std::path::PathBuf {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, source) in files {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, source).unwrap();
+    }
+    root
+}
+
+/// A module imported by its platform alternatives' base name (`./Transport`, as the compiler
+/// imports them for Metro) is the build's platform's file: Node resolves no platform suffix.
+#[test]
+fn a_platform_alternative_is_the_file_of_the_builds_platform() {
+    let package = write_package(
+        "lib-platforms",
+        &[
+            (
+                "Package.bloom",
+                "let package = Package(\n  name: \"Platforms\",\n  platforms: [.iOS(17), .android(26), .web],\n  targets: [.module(\"Lib\")]\n)\n",
+            ),
+            ("Sources/Lib/Client.bloom", "public func greet() -> String {\n  \"via \" + transport()\n}\n"),
+            ("Sources/Lib/Transport.web.bloom", "public func transport() -> String { \"web\" }\n"),
+            ("Sources/Lib/Transport.native.bloom", "public func transport() -> String { \"native\" }\n"),
+        ],
+    );
+    let build = |platform: &str, emit: &str| {
+        let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-platforms-{platform}-{emit}"));
+        let _ = std::fs::remove_dir_all(&out);
+        let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+            .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+            .args(["--platform", platform, "--emit", emit])
+            .output()
+            .expect("bloomc runs");
+        assert!(run.status.success(), "{platform} {emit}: {}", String::from_utf8_lossy(&run.stderr));
+        out
+    };
+    let ts = build("web", "ts");
+    let client = std::fs::read_to_string(ts.join("Sources/Lib/Client.ts")).unwrap();
+    assert!(client.contains("\"./Transport.web.js\""), "{client}");
+    assert!(ts.join("Sources/Lib/Transport.web.ts").is_file());
+    assert!(
+        !ts.join("Sources/Lib/Transport.native.ts").exists(),
+        "another platform's alternative is not the library's"
+    );
+    if !has("node") {
+        eprintln!("skipped the Node run: no node");
+        return;
+    }
+    for (platform, expected) in [("web", "via web"), ("ios", "via native"), ("android", "via native")] {
+        let out = build(platform, "js");
+        let client = format!("file://{}", out.join("Sources/Lib/Client.js").display());
+        let script = format!("const client = await import({client:?});\nconsole.log(client.greet());\n");
+        let node =
+            Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
+        assert!(node.status.success(), "{platform}: {}", String::from_utf8_lossy(&node.stderr));
+        assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), expected, "{platform}");
+    }
+}
+
+/// A package named through `..` (`bloomc build ../Lib --out ../dist` from a sibling directory)
+/// writes every module under `--out`, never beside its source.
+#[test]
+fn a_package_named_through_a_parent_directory_builds_under_its_out() {
+    let root = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-dotdot");
+    let _ = std::fs::remove_dir_all(&root);
+    let package = copy_package("lib-dotdot/Lib");
+    let sibling = root.join("sibling");
+    std::fs::create_dir_all(&sibling).unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+        .args(["build", "../Lib", "--out", "../dist", "--lib"])
+        .current_dir(&sibling)
+        .output()
+        .expect("bloomc runs");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert!(root.join("dist/Sources/Lib/Gate.js").is_file());
+    assert!(root.join("dist/std/Bloom/Concurrency.js").is_file());
+    assert!(!package.join("Sources/Lib/Gate.js").exists(), "a module written beside its source");
+    assert!(
+        !package.join(".bloom/std/Bloom/Concurrency.js").exists(),
+        "a standard library file written beside its source"
+    );
+}
+
+/// The output is ES modules: a manifest already in `--out` that reads `.js` as CommonJS is
+/// refused before anything is written, not left for Node to reject at import.
+#[test]
+fn an_out_whose_manifest_is_commonjs_is_refused() {
+    let package = copy_package("lib-commonjs");
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-commonjs-out");
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("package.json"), "{ \"name\": \"x\", \"type\": \"commonjs\" }\n").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+        .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+        .output()
+        .expect("bloomc runs");
+    let stderr = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "{stderr}");
+    assert!(stderr.contains("\"type\": \"module\""), "{stderr}");
+    assert!(!out.join("Sources").exists() && !out.join("std").exists(), "artifacts written: {stderr}");
+    // `"type": "module"` builds, the manifest kept as it is.
+    std::fs::write(out.join("package.json"), "{ \"name\": \"x\", \"type\": \"module\" }\n").unwrap();
+    let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+        .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+        .output()
+        .expect("bloomc runs");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert!(out.join("Sources/Lib/Gate.js").is_file());
 }

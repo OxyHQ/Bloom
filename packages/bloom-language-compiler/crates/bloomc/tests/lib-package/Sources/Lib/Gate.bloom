@@ -45,3 +45,15 @@ public func initials(_ name: String) -> String {
 public func isHandle(_ text: String) -> Bool {
   (try? Regex("^@[a-z0-9_]+$"))?.firstMatch(in: text) != none
 }
+
+/// Any number of counts, summed (a variadic parameter: `...xs` in the output).
+public func total(_ xs: Int...) -> Int {
+  var sum = 0
+  for x in xs { sum += x }
+  return sum
+}
+
+/// A string of the package's catalog (`Resources/Localizable/en.json`).
+public func posts(_ count: Int) -> String {
+  String(localized: "feed.count", count: count)
+}

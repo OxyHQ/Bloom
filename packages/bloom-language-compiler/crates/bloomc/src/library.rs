@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use crate::build::{BuildOptions, report};
-use crate::files::{bloom_files, normalize, relative};
+use crate::files::{bloom_files, normalize};
 
 /// Where the standard library's compiled files go in the output.
 const STD_OUT: &str = "std/Bloom";
@@ -34,8 +34,23 @@ pub enum Emit {
 
 pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Result<bool, String> {
     let started = Instant::now();
-    let dir = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
+    // Normalized as each source is (`../Lib` from a sibling directory): a module's output path
+    // is its path under the package's.
+    let dir = normalize(&std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?);
+    let out = normalize(&std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?);
+    // The output is ES modules: a manifest already there that reads `.js` as CommonJS is refused
+    // before anything is written.
+    let manifest = out.join("package.json");
+    if emit == Emit::Js && manifest.exists() {
+        let text = std::fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
+        let module = crate::json::parse(&text).is_ok_and(|m| m.get("type").as_str() == Some("module"));
+        if !module {
+            return Err(format!(
+                "{}: the library's `.js` files are ES modules, and this manifest reads them as CommonJS: set `\"type\": \"module\"` in it, or build with `--emit ts` for the package's own tsc",
+                manifest.display()
+            ));
+        }
+    }
     let std_dir = bloom_lang::stdlib::dir(&dir);
     let compile_options = bloom_lang::Options {
         root: Some(dir.clone()),
@@ -44,8 +59,12 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         ..bloom_lang::Options::default()
     };
     // The package's own modules, then each standard library file they reach.
-    let mut queue: Vec<PathBuf> =
-        bloom_files(std::slice::from_ref(&dir))?.into_iter().filter(|p| !p.starts_with(&std_dir)).collect();
+    // Another platform's alternative (`X.native.bloom` in a web build) is not the library's.
+    let mut queue: Vec<PathBuf> = bloom_files(std::slice::from_ref(&dir))?
+        .into_iter()
+        .filter(|p| !p.starts_with(&std_dir))
+        .filter(|p| platform_of(p).is_none_or(|platform| platforms(options.platform).contains(&platform)))
+        .collect();
     if queue.is_empty() {
         return Err(format!("{}: no .bloom files", dir.display()));
     }
@@ -86,7 +105,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         }
         let target = target_of(&file, &dir, &std_dir, &out)?;
         let source = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
-        let (code, dts) = if file.extension().is_some_and(|e| e == "bloom") {
+        let (mut code, dts) = if file.extension().is_some_and(|e| e == "bloom") {
             let output = bloom_lang::compile(&source, &file.to_string_lossy(), &compile_options);
             report(&output.warnings);
             report(&output.diagnostics);
@@ -102,12 +121,17 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
             // declarations where a module's names them (`declarations`).
             (source.clone(), None)
         };
+        if file == std_dir.join("runtime.ts") {
+            // The package's string catalogs, registered where `localize` reads them: what an app
+            // build's entry does, here at the end of the library's own runtime.
+            code.push_str(&catalogs(&dir)?);
+        }
         let mut reached = Vec::new();
         let mut missing = Vec::new();
         // TypeScript keeps its type imports: the language's types are the library's own there.
         let ts = emit == Emit::Ts;
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &std_dir, &out, &target, &mut reached, &mut missing, ts)
+            mapped(specifier, &file, &dir, &std_dir, &out, &target, options, &mut reached, &mut missing, ts)
         };
         if emit == Emit::Ts {
             // TypeScript as it is, its specifiers the output's (`./Session.js`): the package's
@@ -118,7 +142,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
                 &mut map,
             )?;
             if let Some(missing) = missing.first() {
-                return Err(format!("{}: cannot find the module {missing}", file.display()));
+                return Err(format!("{}: {missing}", file.display()));
             }
             write(&with_suffix(&target, ".ts"), &ts)?;
             written.insert(target, ());
@@ -133,7 +157,18 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         // What only the declarations name (a type's module) is compiled in too.
         let mut typed = Vec::new();
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &std_dir, &out, &target, &mut typed, &mut Vec::new(), true)
+            mapped(
+                specifier,
+                &file,
+                &dir,
+                &std_dir,
+                &out,
+                &target,
+                options,
+                &mut typed,
+                &mut Vec::new(),
+                true,
+            )
         };
         let dts = match dts {
             Some(dts) => bloom_language_compiler::strip::rewrite_declarations(
@@ -144,7 +179,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
             None => runtime_declarations(&source, &file.to_string_lossy(), &mut map),
         };
         if let Some(missing) = missing.first() {
-            return Err(format!("{}: cannot find the module {missing}", file.display()));
+            return Err(format!("{}: {missing}", file.display()));
         }
         write(&with_suffix(&target, ".js"), &js)?;
         write(&with_suffix(&target, ".d.ts"), &dts)?;
@@ -152,8 +187,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         queue.extend(reached);
         queue.extend(typed);
     }
-    // The output is ES modules: a package that has no `type` of its own reads them so.
-    let manifest = out.join("package.json");
+    // The output is ES modules: a package that has no manifest of its own reads them so.
     if !manifest.exists() {
         write(&manifest, "{\n  \"type\": \"module\",\n  \"sideEffects\": false\n}\n")?;
     }
@@ -166,11 +200,19 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
 }
 
 /// The output path of `file`, without its extension: the package's own under its relative
-/// path, the standard library's under `std/Bloom/`.
+/// path, the standard library's under `std/Bloom/`. A file outside the package has no place in
+/// its output: an error, never its own path (which `out.join` would write beside the source).
 fn target_of(file: &Path, dir: &Path, std_dir: &Path, out: &Path) -> Result<PathBuf, String> {
-    let (base, rel) = match file.strip_prefix(std_dir) {
-        Ok(rel) => (out.join(STD_OUT), rel.to_path_buf()),
-        Err(_) => (out.to_path_buf(), relative(file, dir)),
+    let (base, rel) = match (file.strip_prefix(std_dir), file.strip_prefix(dir)) {
+        (Ok(rel), _) => (out.join(STD_OUT), rel.to_path_buf()),
+        (Err(_), Ok(rel)) => (out.to_path_buf(), rel.to_path_buf()),
+        (Err(_), Err(_)) => {
+            return Err(format!(
+                "{} is outside the package {}: a library's modules are its own",
+                file.display(),
+                dir.display()
+            ));
+        }
     };
     let name = rel.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let stem = name.strip_suffix(".bloom").or_else(|| name.strip_suffix(".ts")).unwrap_or(&name).to_string();
@@ -189,6 +231,7 @@ fn mapped(
     std_dir: &Path,
     out: &Path,
     target: &Path,
+    options: &BuildOptions,
     reached: &mut Vec<PathBuf>,
     missing: &mut Vec<String>,
     declaration: bool,
@@ -206,11 +249,19 @@ fn mapped(
         return None;
     }
     let from = file.parent().unwrap_or(dir);
-    let Some(source) = resolve(&from.join(specifier)) else {
-        missing.push(specifier.to_string());
+    let Some(source) = resolve(&from.join(specifier), options.platform) else {
+        let hint =
+            if options.platform.is_none() { " (a platform's alternative needs `--platform`)" } else { "" };
+        missing.push(format!("cannot find the module {specifier}{hint}"));
         return None;
     };
-    let to = target_of(&source, dir, std_dir, out).ok()?;
+    let to = match target_of(&source, dir, std_dir, out) {
+        Ok(to) => to,
+        Err(error) => {
+            missing.push(error);
+            return None;
+        }
+    };
     reached.push(source);
     Some(format!("{}.js", specifier_from(target, &to, out)))
 }
@@ -239,18 +290,63 @@ fn js_extension(specifier: &str) -> Option<String> {
     (relative && !specifier.ends_with(".js")).then(|| format!("{specifier}.js"))
 }
 
-/// The source file a specifier names: as written (`X.bloom`, `X.ts`), or with `.ts` added
-/// (`./runtime`, `./generated/graphemes.generated`).
-fn resolve(path: &Path) -> Option<PathBuf> {
+/// The source file a specifier names: as written (`X.bloom`, `X.ts`), with `.ts` added
+/// (`./runtime`, `./generated/graphemes.generated`), or a module's platform alternatives by their
+/// base name (`./Transport`, as the compiler imports them for Metro): the build's platform's
+/// (`Transport.web.bloom`; `.android`, then `.native`, on Android), else the default
+/// (`Transport.bloom`). Node resolves no platform suffix, so the library picks the file.
+fn resolve(path: &Path, platform: Option<bloom_lang::Platform>) -> Option<PathBuf> {
     let path = normalize(path);
     if path.is_file() {
         return Some(path);
     }
-    let with_ts = PathBuf::from(format!("{}.ts", path.display()));
-    if with_ts.is_file() {
-        return Some(with_ts);
+    let candidates = [".ts"].into_iter().map(String::from).chain(
+        platforms(platform)
+            .iter()
+            .map(|p| format!(".{p}.bloom"))
+            .chain(std::iter::once(".bloom".to_string())),
+    );
+    candidates.map(|suffix| with_suffix(&path, &suffix)).find(|p| p.is_file())
+}
+
+/// The platform file suffixes a build for `platform` reads, most specific first (Metro's order).
+fn platforms(platform: Option<bloom_lang::Platform>) -> &'static [&'static str] {
+    match platform {
+        Some(bloom_lang::Platform::Web) => &["web"],
+        Some(bloom_lang::Platform::Android) => &["android", "native"],
+        Some(bloom_lang::Platform::Ios) => &["ios", "native"],
+        None => &[],
     }
-    None
+}
+
+/// The platform a module's file is written for (`native` of `X.native.bloom`), if any.
+fn platform_of(path: &Path) -> Option<&str> {
+    bloom_lang::modules::platform_base(path)?;
+    let stem = path.file_name()?.to_str()?.strip_suffix(".bloom")?;
+    stem.rsplit_once('.').map(|(_, platform)| platform)
+}
+
+/// The package's string catalogs (`Resources/Localizable/<locale>.json`) as runtime statements
+/// registering each (`registerCatalog("en", {…});`), or nothing when it has none.
+fn catalogs(dir: &Path) -> Result<String, String> {
+    let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join(bloom_lang::i18n::DIR))
+        .map(|entries| {
+            entries
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().is_some_and(|x| x == "json"))
+                .collect()
+        })
+        .unwrap_or_default();
+    files.sort();
+    let mut out = String::new();
+    for file in files {
+        let locale = file.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let catalog = crate::json::parse(&text).map_err(|e| format!("{}: {e}", file.display()))?;
+        // JSON is a JavaScript expression as it is.
+        out.push_str(&format!("\nregisterCatalog('{locale}', {});\n", crate::json::write(&catalog)));
+    }
+    Ok(out)
 }
 
 /// The declarations of a standard library runtime file: each export's signature, its body

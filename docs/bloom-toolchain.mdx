@@ -133,7 +133,12 @@ library, as `@oxy.so/core` is (ADR 0004):
   language's string helpers and the few types its declarations name. The library needs no
   `@oxy.so/bloom-language`, React, React Native or Expo installed.
 - Every relative specifier names a `.js` file.
-- A `package.json` with `"type": "module"` is written when the output has none.
+- A `package.json` with `"type": "module"` is written when the output has none. One already
+  there must declare `"type": "module"`, or the build stops before writing anything.
+- A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+- The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
+  library's own runtime, so `String(localized:)` finds them.
 
 Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
 (`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same

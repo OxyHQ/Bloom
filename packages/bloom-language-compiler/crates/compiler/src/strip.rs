@@ -268,6 +268,13 @@ impl<'a> VisitMut<'a> for Eraser<'a> {
         walk_mut::walk_formal_parameter(self, it);
     }
 
+    fn visit_formal_parameter_rest(&mut self, it: &mut FormalParameterRest<'a>) {
+        // A variadic parameter's annotation is held apart from the ordinary ones'
+        // (`...xs: readonly number[]`).
+        it.type_annotation = None;
+        walk_mut::walk_formal_parameter_rest(self, it);
+    }
+
     fn visit_catch_parameter(&mut self, it: &mut CatchParameter<'a>) {
         it.type_annotation = None;
         walk_mut::walk_catch_parameter(self, it);
@@ -373,6 +380,15 @@ mod tests {
         assert!(js.contains("import { b } from \"./b.bloom\""), "{js}");
         assert!(js.contains("export function f(x, y)"), "{js}");
         assert!(js.contains("x = 1"), "{js}");
+    }
+
+    #[test]
+    fn a_variadic_parameter_loses_its_annotation() {
+        // Bloom's variadics emit (`variadics.ts.snap`): a function's and an arrow's rest.
+        let ts = "export function sum(...xs: readonly number[]): number { return xs.length; }\nexport const all = (first: string, ...rest: string[]): string[] => [first, ...rest];\n";
+        let js = strip_types(ts, "x.ts").unwrap();
+        assert!(!js.contains("number[]") && !js.contains("string[]"), "{js}");
+        assert!(js.contains("sum(...xs)") && js.contains("(first, ...rest)"), "{js}");
     }
 
     #[test]
