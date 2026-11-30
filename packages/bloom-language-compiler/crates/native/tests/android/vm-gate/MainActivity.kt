@@ -8,7 +8,11 @@
 // - `boot` (`assets/patch/load.txt`, a cold-start patch): checked and bound before `setContent`,
 //   each function linked at its first call (`VmPatch.load(…, lazy = true)`);
 // - `boot-background`: its functions (`assets/patch/symbols.txt`, the manifest's) bound pending
-//   before `setContent`, and the patch loaded on another thread (`BloomPatch.bootInBackground`).
+//   before `setContent`, and the patch loaded on another thread (`BloomPatch.bootInBackground`);
+// - `after-first-frame` (a safe-point patch): as `background`, but bound only at a safe point
+//   after the first frame is drawn, so the first frame runs the store build's code;
+// - `load-after-first-frame`: the load itself starts after the first frame;
+// - `none`: no patch (the store build's behaviour in this APK, a control).
 // The store APK is the same build without those assets. `bench/native/bench.sh` and `toggle.sh`
 // then measure both the same way.
 //
@@ -82,6 +86,10 @@ class MainActivity : ComponentActivity() {
     val mode = intent?.getStringExtra("load")
       ?: runCatching { assets.open("patch/load.txt").use { it.readBytes().decodeToString().trim() } }.getOrDefault("background")
     val t0 = System.nanoTime()
+    if (mode == "none") {
+      Log.i("BENCH", "BENCH patch none (load none)")
+      return
+    }
     if (mode == "boot-background") {
       // Bound pending from the manifest's functions, loaded on another thread: the main thread
       // pays for the table only, and a patched call before the load ends waits for it.
@@ -104,14 +112,26 @@ class MainActivity : ComponentActivity() {
     }
     val started = SystemClock.uptimeMillis()
     loading = true
-    BloomPatch.loadInBackground(BloomVmBindings, modules) { staged, error ->
-      loading = false
-      if (error != null) Log.e("BENCH", "BENCH patch failed", error)
-      else Log.i("BENCH", "BENCH patch loaded off the main thread in ${(System.nanoTime() - t0) / 1000} us: $staged")
+    val load = {
+      BloomPatch.loadInBackground(BloomVmBindings, modules) { staged, error ->
+        loading = false
+        if (error != null) Log.e("BENCH", "BENCH patch failed", error)
+        else Log.i("BENCH", "BENCH patch loaded off the main thread in ${(System.nanoTime() - t0) / 1000} us: $staged")
+      }
     }
+    if (mode != "load-after-first-frame") load()
+    // Frame callbacks run before a frame's traversal: the second one is after the first frame.
+    val late = mode == "after-first-frame" || mode == "load-after-first-frame"
+    var frames = 0
     // The safe points: between frames, until the staged patch is bound.
     Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {
       override fun doFrame(frameTimeNanos: Long) {
+        frames++
+        if (late && frames < 2) {
+          Choreographer.getInstance().postFrameCallback(this)
+          return
+        }
+        if (mode == "load-after-first-frame" && frames == 2) load()
         val b0 = System.nanoTime()
         if (BloomPatch.safePoint()) {
           val p = BloomPatch.current

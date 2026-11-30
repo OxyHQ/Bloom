@@ -7,7 +7,8 @@
 # - `org.mention*` recorded before and after and left as it was; no setting changed;
 # - each arm starts below COOL tenths of a °C (default 360, agreed with the device lane), recorded
 #   in temps.txt; toggle.sh's /sdcard/ui.xml removed afterwards unless it was there before.
-#   scripts/vm-gate-device.sh <store apk> <patched apk> <out dir> [rounds] [bench runs] [toggle runs]
+#   [DEADLINE=<epoch s>] scripts/vm-gate-device.sh <store apk> <patched apk> <out dir> [rounds] [bench runs] [toggle runs]
+# Every row's interval: python3 scripts/vm-gate-stats.py <out dir>.
 # The 8a must already be leased (`hangar lock pixel-8a`). Results land in <out dir>/run/<arm>-r<n>/,
 # and the medians and p95 per arm, over every round, in <out dir>/gate.txt.
 set -euo pipefail
@@ -54,6 +55,8 @@ arm() { # <arm> <apk> <round>
   bash "$B/toggle.sh" "$1-r$3" "$ID" "$TOGGLES" "$TX" "$TY"
 }
 for r in $(seq 1 "$ROUNDS"); do
+  # DEADLINE (epoch seconds): no round starts that would end after it (ARM_SECS per arm, default 480).
+  if [ -n "${DEADLINE:-}" ] && [ $(( $(date -u +%s) + ${ARM_SECS:-480} * 2 )) -gt "$DEADLINE" ]; then echo "deadline: stopping before round $r"; break; fi
   # Alternate which arm goes first, so neither always runs on the cooler device.
   if [ $((r % 2)) = 1 ]; then arm store "$STORE" "$r"; arm patched "$PATCHED" "$r"
   else arm patched "$PATCHED" "$r"; arm store "$STORE" "$r"; fi
