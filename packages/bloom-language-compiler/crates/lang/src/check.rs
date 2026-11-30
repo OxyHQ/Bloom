@@ -372,6 +372,9 @@ pub struct CheckResult {
     /// `.xxl`, `.caption1`, `.primary.opacity(0.1)` where a token goes (2.0): the token string
     /// each compiles to (`"2xl"`, `"caption-1"`, `"primary/10"`).
     pub swift_tokens: HashMap<ExprId, String>,
+    /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
+    /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
+    pub gradient_stops: HashSet<ExprId>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,

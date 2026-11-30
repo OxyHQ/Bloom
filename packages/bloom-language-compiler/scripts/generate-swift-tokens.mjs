@@ -23,8 +23,11 @@ export function swiftName(token) {
 }
 
 /** SwiftUI's names for a set's tokens, where they differ: `HStack(alignment: .top)` aligns
- * the children's starts (cross-axis), as `.leading` does in a `VStack`. */
+ * the children's starts (cross-axis), as `.leading` does in a `VStack`; `.clear` is the
+ * transparent colour. */
 const ALIASES = {
+  // SwiftUI's `Color.clear`.
+  color: { clear: 'transparent' },
   alignment: {
     top: 'start',
     leading: 'start',

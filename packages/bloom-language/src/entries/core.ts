@@ -29,6 +29,7 @@ export {
   Group,
   FAB,
   Fill,
+  LinearGradient,
   Grid,
   Header,
   HStack,
@@ -53,6 +54,7 @@ export {
   ZStack,
 } from '../primitives';
 
+export type { GradientColors, GradientStop } from '../gradient';
 export { asComponent, lazyLoader } from '../lazy';
 export { type BloomLocale, useLocale } from '../locale';
 export { openURLAction } from '../open-url';
@@ -122,6 +124,7 @@ export type {
   EngagementTone,
   FabView,
   FillView,
+  LinearGradientView,
   FrameSpec,
   GridView,
   HeaderPresentation,

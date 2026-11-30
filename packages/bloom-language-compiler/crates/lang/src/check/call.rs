@@ -2895,6 +2895,12 @@ impl Checker<'_> {
         if ctor == "Video" && self.video_args(call) {
             return Ty::View(Some(kind));
         }
+        // `LinearGradient(colors: […], startPoint: .top, endPoint: .bottom)` and
+        // `LinearGradient(stops: [Gradient.Stop(color:location:), …], …)` (SwiftUI's).
+        if ctor == "LinearGradient" {
+            self.gradient_args(call, kind);
+            return Ty::View(Some(kind));
+        }
         for (index, arg) in call.args.iter().enumerate() {
             if let Some(label) = &arg.label {
                 self.report(
@@ -3869,7 +3875,8 @@ impl Checker<'_> {
 
     /// `.md`, `.caption1`, `.primary.opacity(0.1)` (2.0): a token by its Swift name, recorded
     /// for the emitter as the token string. False when `value` is not written so.
-    fn swift_token(&mut self, value: &Expr, set: &Rc<StrSet>, modifier: &str) -> bool {
+    /// `subject` names what takes it in a diagnostic (`` `.padding` ``).
+    fn swift_token(&mut self, value: &Expr, set: &Rc<StrSet>, subject: &str) -> bool {
         let (member, opacity) = match &value.kind {
             ExprKind::ImplicitMember(member) => (member, None),
             // `.primary.opacity(0.1)`: a colour role at an opacity (`"primary/10"`).
@@ -3896,7 +3903,7 @@ impl Checker<'_> {
                 Diagnostic::error(
                     "B0502",
                     member.span,
-                    format!("`.{modifier}` takes {} tokens, and `.{}` is not one", set.name, member.name),
+                    format!("{subject} takes {} tokens, and `.{}` is not one", set.name, member.name),
                 )
                 .label("not a token of this set")
                 .help(help)
@@ -3983,7 +3990,7 @@ impl Checker<'_> {
             return;
         }
         let expected = Ty::Strings(set.clone());
-        if self.swift_token(value, set, modifier) {
+        if self.swift_token(value, set, &format!("`.{modifier}`")) {
             self.out.types.insert(value.id, expected);
             return;
         }
@@ -4482,6 +4489,149 @@ impl Checker<'_> {
             }
         }
         true
+    }
+
+    /// `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:startPoint:endPoint:)`
+    /// (SwiftUI's): the colours as colour tokens (`.clear`, `.black.opacity(0.6)`), each stop a
+    /// `Gradient.Stop(color:location:)` (or `.init(color:location:)`), and the two ends unit
+    /// points (`.top`, `.bottomTrailing`). The colours and stops are written in the list, as
+    /// tokens are. Backends read the arguments in that order (`CallRes::Node("LinearGradient")`),
+    /// a stop from [`CheckResult::gradient_stops`].
+    fn gradient_args(&mut self, call: &Call, kind: &'static str) {
+        let labels: Vec<Option<&str>> =
+            call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+        let stops = match labels.as_slice() {
+            [Some("colors"), Some("startPoint"), Some("endPoint")] => false,
+            [Some("stops"), Some("startPoint"), Some("endPoint")] => true,
+            _ => {
+                let span = call.args.first().map_or(call.callee.span, |a| a.span);
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        span,
+                        "`LinearGradient` takes `colors:` or `stops:`, then `startPoint:` and `endPoint:`",
+                    )
+                    .label("SwiftUI's labels, in this order")
+                    .help("write `LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)`")
+                    .docs(ui::node_docs(kind)),
+                );
+                // Its arguments' tokens have no set to be read in until the labels are right.
+                return;
+            }
+        };
+        let color = ui::str_set("color");
+        let anchor = ui::str_set("anchor");
+        let [list, start, end] = call.args.as_slice() else { return };
+        for (point, label) in [(start, "startPoint"), (end, "endPoint")] {
+            self.gradient_token(&point.value, &anchor, label, "a unit point (`.top`, `.bottomTrailing`, …)");
+        }
+        let ExprKind::List(items) = &list.value.kind else {
+            self.report(
+                Diagnostic::error(
+                    "B0207",
+                    list.value.span,
+                    format!(
+                        "`LinearGradient`'s {} are written in the list",
+                        if stops { "stops" } else { "colors" }
+                    ),
+                )
+                .label("a list literal goes here")
+                .help(if stops {
+                    "write `[Gradient.Stop(color: .clear, location: 0), …]`: a stop's colour is a token"
+                } else {
+                    "write `[.clear, .black.opacity(0.6)]`: a colour is a token"
+                })
+                .docs(ui::node_docs(kind)),
+            );
+            self.boundary(&list.value, None);
+            return;
+        };
+        self.out.types.insert(list.value.id, Ty::Unknown);
+        for item in items {
+            if !stops {
+                self.gradient_token(item, &color, "colors", "a colour token");
+                continue;
+            }
+            // `Gradient.Stop(color: c, location: l)` or `.init(color: c, location: l)`.
+            let stop = match &item.kind {
+                ExprKind::Call(stop)
+                    if matches!(&stop.callee.kind,
+                        ExprKind::Field(ty, name) if name.name == "Stop"
+                            && matches!(&ty.kind, ExprKind::Name(n) if n == "Gradient"))
+                        || matches!(&stop.callee.kind, ExprKind::ImplicitMember(name) if name.name == "init") =>
+                {
+                    Some(stop)
+                }
+                _ => None,
+            };
+            let labelled = stop.is_some_and(|stop| {
+                stop.trailing.is_none()
+                    && stop.args.len() == 2
+                    && stop.args[0].label.as_ref().is_some_and(|l| l.name == "color")
+                    && stop.args[1].label.as_ref().is_some_and(|l| l.name == "location")
+            });
+            let Some(stop) = stop.filter(|_| labelled) else {
+                self.report(
+                    Diagnostic::error(
+                        "B0207",
+                        item.span,
+                        "a gradient's stop is `Gradient.Stop(color:location:)`",
+                    )
+                    .label("not a stop")
+                    .help("write `Gradient.Stop(color: .black.opacity(0.6), location: 0.4)`")
+                    .docs(ui::node_docs(kind)),
+                );
+                self.boundary(item, None);
+                continue;
+            };
+            self.gradient_token(&stop.args[0].value, &color, "color", "a colour token");
+            let at = &stop.args[1].value;
+            let found = self.expr(at, Some(&Ty::Float));
+            if !self.coerce(&found, &Ty::Float) {
+                self.mismatch(at.span, &found, &Ty::Float);
+            }
+            self.out.types.insert(item.id, Ty::Unknown);
+            self.out.gradient_stops.insert(item.id);
+        }
+    }
+
+    /// One of a gradient's tokens (a colour, a unit point), written as a token is (`.top`,
+    /// `.black.opacity(0.6)`).
+    fn gradient_token(&mut self, value: &Expr, set: &Rc<StrSet>, label: &str, what: &str) {
+        if self.swift_token(value, set, &format!("`LinearGradient`'s `{label}:`")) {
+            self.out.types.insert(value.id, Ty::Strings(set.clone()));
+            // The surface's own fill is painted by the surface's leaf: a gradient has none.
+            if set.name == "color"
+                && self
+                    .out
+                    .swift_tokens
+                    .get(&value.id)
+                    .is_some_and(|t| t.split('/').next() == Some("surfaceFill"))
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0502",
+                        value.span,
+                        "a gradient's colour is not the surface's own fill",
+                    )
+                    .label("`.surfaceFill` is the fill of the surface it is drawn on")
+                    .help("name the colour: `.background`, `.card`, or a colour token at an opacity")
+                    .docs(ui::token_docs(set)),
+                );
+            }
+            return;
+        }
+        self.report(
+            Diagnostic::error("B0502", value.span, format!("`LinearGradient`'s `{label}:` takes {what}"))
+                .label(format!("not one of the {} tokens", set.name))
+                .help(format!(
+                    "write one of the {} tokens by its Swift name (`.{}`)",
+                    set.name,
+                    ui::swift_names(&set.name).next().unwrap_or("top")
+                ))
+                .docs(ui::token_docs(set)),
+        );
+        self.boundary(value, None);
     }
 
     /// Swift's mutating members of an array (`append`, `insert(_:at:)`, `remove(at:)`, …) and

@@ -1,0 +1,14 @@
+import { LinearGradient, ZStack, inlineView } from "@oxy.so/bloom-language/core";
+
+const $view0 = LinearGradient(["transparent", "black/60"], "top", "bottom");
+const $view1 = LinearGradient([{ color: "transparent", location: 0 }, { color: "black/30", location: 0.4 }, { color: "black/80", location: 0.7 }, { color: "black", location: 1 }], "top", "bottom");
+const $view2 = LinearGradient(["primary", "accent"], "top-leading", "bottom-trailing").opacity("half");
+export interface ReelShadeProps {
+  readonly height: number;
+}
+export const ReelShade = inlineView(function ReelShade(props: ReelShadeProps) {
+"use no memo";
+const { height } = props;
+return ZStack($view0, $view1.frame({ height: height }), $view2).alignment("bottom");
+});
+
