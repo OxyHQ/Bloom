@@ -244,6 +244,11 @@ impl Lowering<'_> {
                     return None;
                 }
                 self.icons.insert(component.clone());
+                // Each icon member is a form of its own, a ternary's arms too.
+                if !self.forms.iter().any(|(id, _)| *id == value.id) {
+                    let form = UiForm { written: "icon".into(), detail: Some(component.clone()) };
+                    self.forms.push((value.id, form));
+                }
                 Some(expr(ExprKind::Name(component), value.span))
             }
             ExprKind::Ternary(cond, a, b) => {
@@ -295,11 +300,7 @@ impl Lowering<'_> {
             && let Some(first) = c.args.first_mut().filter(|a| a.label.is_none())
             && let Some(glyph) = self.glyph(&first.value)
         {
-            let detail = match &glyph.kind {
-                ExprKind::Name(name) => Some(name.clone()),
-                _ => None,
-            };
-            self.forms.push((first.value.id, UiForm { written: "icon".into(), detail }));
+            // (`glyph` recorded each icon member it read)
             first.value = glyph;
             return;
         }
@@ -524,6 +525,8 @@ impl Lowering<'_> {
             if let [Stmt { kind: StmtKind::Expr(only), .. }] = body.as_slice()
                 && let Some((text, icon)) = label_parts(only)
             {
+                // The written `Label` is taken apart here, before the walk would record it.
+                self.forms.push((only.id, UiForm { written: "Label".into(), detail: None }));
                 *body = icon_and_text(text, icon);
                 self.quiet.insert(id);
             }
@@ -549,6 +552,8 @@ impl Lowering<'_> {
         {
             return;
         }
+        // The written `.description(d)` call folds into the `Toggle`'s `description:`.
+        self.forms.push((e.id, UiForm { written: format!(".{DESCRIPTION}"), detail: None }));
         let mut detail = outer.args.remove(0);
         detail.label = Some(ident(DESCRIPTION, detail.span));
         toggle.args.push(detail);
