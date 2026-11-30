@@ -275,6 +275,8 @@ pub struct Resolution {
     pub reads: Vec<PathBuf>,
     /// The file is one of a package's modules: compile it as a directory module.
     pub in_module: bool,
+    /// The BloomUI forms its lowering rewrote, by their written ids (`bloomui::UiForm`).
+    pub ui_forms: Vec<(crate::ast::ExprId, crate::bloomui::UiForm)>,
 }
 
 #[derive(Debug, Clone)]
@@ -360,7 +362,9 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         return out;
     };
     out.in_module = true;
-    derived.extend(crate::bloomui::lower(file, &mut out.diagnostics));
+    let (names, forms) = crate::bloomui::lower(file, &mut out.diagnostics);
+    derived.extend(names);
+    out.ui_forms = forms;
     derived.extend(
         crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
     );

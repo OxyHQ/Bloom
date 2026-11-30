@@ -28,6 +28,21 @@ use crate::diagnostic::Diagnostic;
 
 static NEXT_ID: AtomicU32 = AtomicU32::new(3_900_000_000);
 
+/// A SwiftUI form as written, which the lowering rewrote onto the language's own (the table
+/// above): keyed by the written call's id in the parser's tree (`backend::native_tree`'s
+/// `file`), so a native backend draws the form itself. The arguments and closures it took are
+/// the checker's still (the rewrite keeps their ids), so each is typed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UiForm {
+    /// The written name: a node (`List`, `ForEach`, `Label`, `Toggle`, `Button`, `VStack`,
+    /// `Text`, `ProgressView`, `Toast`), a modifier (`.lineLimit`, `.foregroundStyle`,
+    /// `.refreshable`), or `icon` for an icon member (`.heart`).
+    pub written: String,
+    /// An icon's glyph component (`RiHeartLine`), a renamed modifier's name (`lines`), a
+    /// `.refreshable`'s added state (`__refreshing0`, a state no source declares).
+    pub detail: Option<String>,
+}
+
 fn fresh(span: Span) -> Span {
     crate::codable::synthetic(span)
 }
@@ -206,6 +221,8 @@ struct Lowering<'a> {
     diagnostics: Vec<Diagnostic>,
     /// The states the lowering added to the view being lowered (`.refreshable { … }`'s).
     states: Vec<StateDecl>,
+    /// The forms it rewrote, by their written ids.
+    forms: Vec<(ExprId, UiForm)>,
 }
 
 impl Lowering<'_> {
@@ -227,6 +244,11 @@ impl Lowering<'_> {
                     return None;
                 }
                 self.icons.insert(component.clone());
+                // Each icon member is a form of its own, a ternary's arms too.
+                if !self.forms.iter().any(|(id, _)| *id == value.id) {
+                    let form = UiForm { written: "icon".into(), detail: Some(component.clone()) };
+                    self.forms.push((value.id, form));
+                }
                 Some(expr(ExprKind::Name(component), value.span))
             }
             ExprKind::Ternary(cond, a, b) => {
@@ -238,7 +260,36 @@ impl Lowering<'_> {
         }
     }
 
+    /// The name a call is written with: its node's (`List`) or its modifier's (`.lineLimit`).
+    fn written_name(e: &Expr) -> Option<String> {
+        let ExprKind::Call(c) = &e.kind else { return None };
+        match &c.callee.kind {
+            ExprKind::Field(_, member) => Some(format!(".{}", member.name)),
+            _ => name_of(&c.callee).map(str::to_string),
+        }
+    }
+
+    /// Rewrites one form, recording it (`forms`) when it changed.
     fn rewrite(&mut self, e: &mut Expr) {
+        let id = e.id;
+        let written = Self::written_name(e);
+        let states = self.states.len();
+        self.rewrite_form(e);
+        let Some(written) = written else { return };
+        let now = Self::written_name(e);
+        if e.id != id || now.as_deref() != Some(written.as_str()) || self.states.len() > states {
+            let detail = match (self.states.get(states), &now) {
+                (Some(state), _) => Some(state.name.name.clone()),
+                (None, Some(now)) if now.starts_with('.') && *now != written => {
+                    Some(now.trim_start_matches('.').to_string())
+                }
+                _ => None,
+            };
+            self.forms.push((id, UiForm { written, detail }));
+        }
+    }
+
+    fn rewrite_form(&mut self, e: &mut Expr) {
         let span = e.span;
         let ExprKind::Call(c) = &mut e.kind else { return };
         // `Icon(.heart)`, `Action(.close, "Close")`: the icon set's glyph, in the nodes whose
@@ -249,6 +300,7 @@ impl Lowering<'_> {
             && let Some(first) = c.args.first_mut().filter(|a| a.label.is_none())
             && let Some(glyph) = self.glyph(&first.value)
         {
+            // (`glyph` recorded each icon member it read)
             first.value = glyph;
             return;
         }
@@ -473,6 +525,8 @@ impl Lowering<'_> {
             if let [Stmt { kind: StmtKind::Expr(only), .. }] = body.as_slice()
                 && let Some((text, icon)) = label_parts(only)
             {
+                // The written `Label` is taken apart here, before the walk would record it.
+                self.forms.push((only.id, UiForm { written: "Label".into(), detail: None }));
                 *body = icon_and_text(text, icon);
                 self.quiet.insert(id);
             }
@@ -498,6 +552,8 @@ impl Lowering<'_> {
         {
             return;
         }
+        // The written `.description(d)` call folds into the `Toggle`'s `description:`.
+        self.forms.push((e.id, UiForm { written: format!(".{DESCRIPTION}"), detail: None }));
         let mut detail = outer.args.remove(0);
         detail.label = Some(ident(DESCRIPTION, detail.span));
         toggle.args.push(detail);
@@ -581,6 +637,7 @@ impl Lowering<'_> {
                 && let Some(closure) = c.trailing.as_deref()
                 && let Some(items) = c.args.iter().find(|a| a.label.is_none())
             {
+                self.forms.push((e.id, UiForm { written: "ForEach".into(), detail: None }));
                 *s = for_each(items.value.clone(), closure.clone(), e.span);
             }
             match &mut s.kind {
@@ -626,9 +683,13 @@ fn for_each(items: Expr, closure: Closure, span: Span) -> Stmt {
     }
 }
 
-/// Lowers `file`'s BloomUI names in place; returns the standard library names it introduced.
-/// An icon not in Bloom's set is reported in `diagnostics`.
-pub fn lower(file: &mut File, diagnostics: &mut Vec<Diagnostic>) -> BTreeSet<String> {
+/// Lowers `file`'s BloomUI names in place; returns the standard library names it introduced,
+/// and the forms it rewrote by their written ids ([`UiForm`]). An icon not in Bloom's set is
+/// reported in `diagnostics`.
+pub fn lower(
+    file: &mut File,
+    diagnostics: &mut Vec<Diagnostic>,
+) -> (BTreeSet<String>, Vec<(ExprId, UiForm)>) {
     let own: BTreeSet<String> = file.items.iter().map(|i| i.kind.name().name.clone()).collect();
     let mut lowering = Lowering {
         own: &own,
@@ -637,6 +698,7 @@ pub fn lower(file: &mut File, diagnostics: &mut Vec<Diagnostic>) -> BTreeSet<Str
         icons: BTreeSet::new(),
         diagnostics: Vec::new(),
         states: Vec::new(),
+        forms: Vec::new(),
     };
     for item in &mut file.items {
         match &mut item.kind {
@@ -683,5 +745,5 @@ pub fn lower(file: &mut File, diagnostics: &mut Vec<Diagnostic>) -> BTreeSet<Str
         });
     }
     diagnostics.append(&mut lowering.diagnostics);
-    lowering.names
+    (lowering.names, lowering.forms)
 }
