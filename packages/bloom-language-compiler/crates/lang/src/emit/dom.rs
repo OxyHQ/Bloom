@@ -101,7 +101,20 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "loading",
     "readOnly",
     "indeterminate",
+    // The environment (`$provide`, around the chain).
+    "environment",
+    "buttonStyle",
 ];
+
+/// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
+/// they are in is built under `$provide`. `.disabled()` is also the view's own.
+const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize", "buttonStyle"];
+
+/// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
+/// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
+/// DOM runtime's generated `takers` to keep this the same.
+const DISABLED_KEEPERS: &[&str] =
+    &["zstack", "button", "groupedSectionItem", "toggle", "checkbox", "settingsSelect"];
 
 /// A view being emitted for the DOM.
 #[derive(Default)]
@@ -112,6 +125,11 @@ pub(super) struct DomView {
     props: HashMap<LocalId, String>,
     /// What the view's TS hooks gave, read from the host that runs them (`props.$hooks().x`).
     hooks: HashMap<LocalId, String>,
+    /// The calls of a chain that sets the environment, and its node, by id: the environment's
+    /// entries (a `$tN` constant) the views inside it are built under.
+    provided: HashMap<ExprId, String>,
+    /// A chain's base that is not a node (a view, a branch), built under its chain's entries.
+    provided_base: HashMap<ExprId, String>,
 }
 
 impl Emitter<'_> {
@@ -490,8 +508,39 @@ impl Emitter<'_> {
                             "`@list` and `@record` (Bloom Data on the DOM)",
                         );
                     }
+                    // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
+                    // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {
-                        self.dom_unsupported(state.attr_span, "`@Environment` (the environment on the DOM)");
+                        let key = match (self.ck.env_keys.get(&state.span).copied(), &state.value.kind) {
+                            (Some(Some(key)), _) => {
+                                let mut key = self.local_name(key);
+                                // `@Environment(\.session) var session`: the key under another name.
+                                if key == name {
+                                    let alias = format!("$env_{key}");
+                                    self.hoisted.push(Frag::of(format!("const {alias} = {key};")));
+                                    key = alias;
+                                }
+                                key
+                            }
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| {
+                                    matches!(p.name.as_str(), "disabled" | "controlSize" | "buttonStyle")
+                                }) =>
+                            {
+                                let values = self.dom_import("environmentValues");
+                                member_path(&values, &path[0].name)
+                            }
+                            _ => {
+                                self.dom_unsupported(
+                                    state.value.span,
+                                    "this `@Environment` value (`\\.locale`)",
+                                );
+                                return;
+                            }
+                        };
+                        let env = self.dom_import("$env");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {env}({key});")));
+                        self.dom.as_mut().expect("the view").getters.insert(local);
                     }
                 }
             }
@@ -940,6 +989,9 @@ impl Emitter<'_> {
     /// A call in a view's body under the DOM renderer, or `None` for [`Emitter::call_inner`]'s own.
     pub(super) fn dom_call(&mut self, expr: &Expr, call: &Call) -> Option<Frag> {
         let res = self.ck.calls.get(&expr.id)?.clone();
+        if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) {
+            self.dom_provide_chain(expr);
+        }
         Some(match res {
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
@@ -948,21 +1000,48 @@ impl Emitter<'_> {
                 let name = self.dom_import(ctor);
                 let signature = crate::ui::signature(ctor);
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
+                if let Some(trailing) = &call.trailing
+                    && self.ck.row_closures.contains_key(&trailing.span)
+                {
+                    return Some(
+                        self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
+                    );
+                }
+                // What the node holds (a view it is given, its children) is built under its chain's
+                // environment; the node itself, and its other arguments, take what is set above it,
+                // as on the React path.
+                let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
-                    let value = self.dom_placed(&arg.value);
+                    let view = matches!(self.ck.types.get(&arg.value.id), Some(Ty::View(_)));
+                    let value = match &provided {
+                        Some(entries) if view => {
+                            let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&arg.value));
+                            let provide = self.dom_import("$provide");
+                            let mut out = Frag::of(format!("{provide}({entries}, "));
+                            out.f(Self::dom_thunk(prelude, value)).s(")");
+                            out
+                        }
+                        _ => self.dom_placed(&arg.value),
+                    };
                     let spread = arg.label.is_none()
                         && rest_at.is_some_and(|at| index >= at)
                         && matches!(self.expr_ty(&arg.value), Ty::List(_));
                     values.push(if spread { value.wrap("...", "") } else { value });
                 }
                 if let Some(trailing) = &call.trailing {
-                    if self.ck.row_closures.contains_key(&trailing.span) {
-                        return Some(
-                            self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
-                        );
+                    match &provided {
+                        Some(entries) => {
+                            let (prelude, kids) = self
+                                .dom_with_prelude(|this| Frag::join(this.dom_children(&trailing.body), ", "));
+                            let provide = self.dom_import("$provide");
+                            let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                            let mut out = Frag::of(format!("...{provide}({entries}, "));
+                            out.f(build).s(")");
+                            values.push(out);
+                        }
+                        None => values.extend(self.dom_children(&trailing.body)),
                     }
-                    values.extend(self.dom_children(&trailing.body));
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -976,10 +1055,25 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
-                let receiver = self.dom_child(receiver);
+                let receiver = self.dom_receiver(receiver);
+                // A value for what is inside: its chain is built under `$provide`, which holds it.
+                if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
+                    return Some(receiver);
+                }
+                let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = vec![receiver];
                 for arg in call.args.iter().filter(|a| a.label.is_none()) {
-                    values.push(self.dom_placed(&arg.value));
+                    let view = matches!(self.ck.types.get(&arg.value.id), Some(Ty::View(_)));
+                    let value = self.dom_placed(&arg.value);
+                    values.push(match &provided {
+                        Some(entries) if view => {
+                            let provide = self.dom_import("$provide");
+                            let mut out = Frag::of(format!("{provide}({entries}, () => "));
+                            out.f(value).s(")");
+                            out
+                        }
+                        _ => value,
+                    });
                 }
                 if object {
                     let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
@@ -1005,7 +1099,19 @@ impl Emitter<'_> {
                 }
                 if let Some(trailing) = &call.trailing {
                     if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
-                        values.extend(self.dom_children(&trailing.body));
+                        match &provided {
+                            Some(entries) => {
+                                let (prelude, kids) = self.dom_with_prelude(|this| {
+                                    Frag::join(this.dom_children(&trailing.body), ", ")
+                                });
+                                let provide = self.dom_import("$provide");
+                                let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                                let mut out = Frag::of(format!("...{provide}({entries}, "));
+                                out.f(build).s(")");
+                                values.push(out);
+                            }
+                            None => values.extend(self.dom_children(&trailing.body)),
+                        }
                     } else {
                         values.push(self.closure(trailing));
                     }
@@ -1018,7 +1124,7 @@ impl Emitter<'_> {
             // The chain under a `.task` or an `.onChange`: they are the view's effects.
             CallRes::Task | CallRes::OnChange(_) => {
                 let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
-                self.dom_child(receiver)
+                self.dom_receiver(receiver)
             }
             CallRes::View { params, trailing, witnesses } => {
                 if !witnesses.is_empty() {
@@ -1126,6 +1232,117 @@ impl Emitter<'_> {
         given.into_iter().map(|(_, f)| f).collect()
     }
 
+    // ---- the environment -------------------------------------------------------------
+
+    /// A chain's receiver: a chain's base that is not a node is built under the chain's entries.
+    fn dom_receiver(&mut self, receiver: &Expr) -> Frag {
+        let Some(entries) = self.dom.as_ref().and_then(|d| d.provided_base.get(&receiver.id).cloned()) else {
+            return self.dom_child(receiver);
+        };
+        let (prelude, value) = self.dom_with_prelude(|this| this.dom_child(receiver));
+        let provide = self.dom_import("$provide");
+        let mut out = Frag::of(format!("{provide}({entries}, "));
+        out.f(Self::dom_thunk(prelude, value)).s(")");
+        out
+    }
+
+    /// At a chain's outermost call: when the chain sets an environment value (`.environment(k, v)`,
+    /// `.controlSize`, `.buttonStyle`, and `.disabled` on a view that hands it down), its entries
+    /// as one constant (`const $tN = [[key, value], …] as const`, in chain order, so a later one
+    /// wins), and every call of the chain marked to build what it holds under them (`$provide`).
+    /// The DOM builds a node's content before its modifiers run, so this cannot be a modifier.
+    fn dom_provide_chain(&mut self, outer: &Expr) {
+        let Some(dom) = &self.dom else { return };
+        if dom.provided.contains_key(&outer.id) {
+            return;
+        }
+        let mut calls = Vec::new();
+        let mut setters: Vec<(&str, &Call)> = Vec::new();
+        let mut at = outer;
+        while let ExprKind::Call(call) = &at.kind {
+            let ExprKind::Field(receiver, name) = &call.callee.kind else { break };
+            if !matches!(
+                self.ck.calls.get(&at.id),
+                Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))
+            ) {
+                break;
+            }
+            calls.push(at.id);
+            if ENVIRONMENT_SETTERS.contains(&name.name.as_str())
+                && !self.ck.view_modifiers.contains_key(&at.id)
+            {
+                setters.push((name.name.as_str(), call));
+            }
+            at = receiver;
+        }
+        if setters.is_empty() {
+            return;
+        }
+        let base = at;
+        // Nothing is built inside a node that holds no view (`Loading().controlSize(.sm)`).
+        let holds_view = |this: &Self, call: &Call| {
+            call.args.iter().any(|a| matches!(this.ck.types.get(&a.value.id), Some(Ty::View(_))))
+                || call
+                    .trailing
+                    .as_ref()
+                    .is_some_and(|t| this.ck.closures.get(&t.span).is_none_or(|c| c.builder))
+        };
+        let holds = match &base.kind {
+            ExprKind::Call(call) if matches!(self.ck.calls.get(&base.id), Some(CallRes::Node(_))) => {
+                holds_view(self, call) || chain_calls(outer).any(|c| holds_view(self, c))
+            }
+            _ => true,
+        };
+        if !holds {
+            return;
+        }
+        let node_kind = match (&base.kind, self.ck.calls.get(&base.id)) {
+            (ExprKind::Call(_), Some(CallRes::Node(ctor))) => {
+                crate::ui::node_by_constructor(ctor).map(|n| n.kind)
+            }
+            _ => None,
+        };
+        let hands_down = node_kind.is_none_or(|kind| !DISABLED_KEEPERS.contains(&kind));
+        let mut entries = Vec::new();
+        for (name, call) in setters.into_iter().rev() {
+            let positional: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none()).collect();
+            let (key, value) = match name {
+                "environment" => {
+                    let (Some(key), Some(value)) = (positional.first(), positional.get(1)) else { continue };
+                    (self.expr(&key.value), self.dom_placed(&value.value))
+                }
+                "disabled" if !hands_down => continue,
+                _ => {
+                    let values = self.dom_import("environmentValues");
+                    let value = match positional.first() {
+                        Some(arg) => self.dom_placed(&arg.value),
+                        None => Frag::of("true"),
+                    };
+                    (Frag::of(member_path(&values, name)), value)
+                }
+            };
+            let mut entry = Frag::of("[");
+            entry.f(key).s(", ").f(value).s("]");
+            entries.push(entry);
+        }
+        if entries.is_empty() {
+            return;
+        }
+        let name = self.temp();
+        let mut line = Frag::of(format!("const {name} = "));
+        line.f(Frag::join(entries, ", ").wrap("[", "] as const")).s(";");
+        self.push_stmt(line);
+        let dom = self.dom.as_mut().expect("the view");
+        for id in calls {
+            dom.provided.insert(id, name.clone());
+        }
+        if node_kind.is_some() {
+            dom.provided.insert(base.id, name);
+        } else {
+            dom.provided_base.insert(base.id, name);
+        }
+    }
+
     // ---- effects -----------------------------------------------------------------
 
     /// `.task { … }`, `.task(id: v) { … }`: started once the view is drawn, aborted when it goes
@@ -1219,5 +1436,36 @@ impl Emitter<'_> {
         }
         out.s(");");
         self.push_stmt(out);
+    }
+}
+
+/// The calls of a modifier chain, outermost first.
+fn chain_calls(outer: &Expr) -> impl Iterator<Item = &Call> {
+    let mut at = Some(outer);
+    std::iter::from_fn(move || {
+        let ExprKind::Call(call) = &at?.kind else { return None };
+        let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+        at = Some(receiver);
+        Some(call)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    /// `DISABLED_KEEPERS` are the DOM runtime's generated `disabled` takers but a stack.
+    #[test]
+    fn the_disabled_keepers_follow_the_runtimes_takers() {
+        let path =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom/tokens.generated.ts");
+        let source = std::fs::read_to_string(path).expect("the DOM runtime's tokens");
+        let line = source.lines().find(|l| l.starts_with("export const takers")).expect("its takers");
+        let disabled = line.split("\"disabled\":").nth(1).expect("disabled");
+        let kinds = disabled.split("\"kinds\":[").nth(1).and_then(|k| k.split(']').next()).expect("kinds");
+        let mut kinds: Vec<&str> =
+            kinds.split(',').map(|k| k.trim_matches('"')).filter(|k| *k != "stack").collect();
+        let mut keepers = super::DISABLED_KEEPERS.to_vec();
+        kinds.sort_unstable();
+        keepers.sort_unstable();
+        assert_eq!(kinds, keepers);
     }
 }

@@ -15,6 +15,13 @@ export {
   mount,
   type Node,
 } from './core';
+export {
+  $env,
+  $provide,
+  defineEnvironment,
+  type EnvironmentKey,
+  environmentValues,
+} from './environment';
 export * from './modifiers';
 export {
   Admonition,

@@ -7,6 +7,7 @@
 
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
+import { disable, ownCall, stopInherited } from './environment';
 import { $v, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
@@ -18,14 +19,6 @@ function element(node: Node): BloomElement {
   const e: BloomElement = el('div', 'bl-v');
   insert(e, node);
   return e;
-}
-
-/** Calls the node's own handler for `name`, if it has one. */
-function ownCall(e: BloomElement, name: string, args: unknown[]): boolean {
-  const handler = e.$own?.[name] as ((...a: unknown[]) => void) | undefined;
-  if (!handler) return false;
-  handler(...args);
-  return true;
 }
 
 function style(e: HTMLElement, css: Css): void {
@@ -406,12 +399,8 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 
 export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
-  if (ownCall(e, 'disabled', [v])) return e;
-  bind(v, (d) => {
-    if ('disabled' in e) (e as HTMLButtonElement).disabled = !!d;
-    e.setAttribute('aria-disabled', d ? 'true' : 'false');
-    e.classList.toggle('bl-disabled', !!d);
-  });
+  stopInherited(e, 'disabled');
+  disable(e, v);
   return e;
 }
 
@@ -465,6 +454,7 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
 function ownModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
+    stopInherited(e, name);
     if (!ownCall(e, name, args) && globalThis.console) {
       console.warn(`Bloom DOM: .${name}() does nothing on this node`);
     }
@@ -477,7 +467,14 @@ export const m$description = ownModifier('description');
 export const m$trailing = ownModifier('trailing');
 export const m$wrapControl = ownModifier('wrapControl');
 export const m$size = ownModifier('size');
-export const m$controlSize = ownModifier('controlSize');
+/**
+ * `.controlSize()` sets the size every control inside takes when it names none: the compiler
+ * lowers it to the environment around the chain (`$provide`), and the node itself does not take it,
+ * as on the React path (`.size()` is its own).
+ */
+export function m$controlSize(node: Node, _size?: unknown): BloomElement {
+  return element(node);
+}
 export const m$style = ownModifier('style');
 export const m$tint = ownModifier('tint');
 export const m$shape = ownModifier('shape');

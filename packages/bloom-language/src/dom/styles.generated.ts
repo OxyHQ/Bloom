@@ -380,7 +380,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-switch:disabled{cursor:default}
 .bl-switch-thumb{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:11px;background:var(--bl-switch-off-thumb);box-shadow:0 1px 2px 0 rgb(0 0 0 / 0.06),0 1px 3px 0 rgb(0 0 0 / 0.1);transition:transform 0.3s cubic-bezier(0.2,0.9,0.3,1.1),background-color 0.3s ease}
 .bl-switch[aria-checked="true"] .bl-switch-thumb{transform:translateX(18px);background:var(--bl-switch-on-thumb)}
-.bl-switch:disabled .bl-switch-thumb{opacity:0.5}
+.bl-switch:disabled::before,.bl-switch:disabled::after,.bl-switch:disabled .bl-switch-thumb{opacity:0.5}
 .bl-button{display:inline-flex;align-items:center;justify-content:center;flex:none;box-sizing:border-box;border-radius:9999px;--bloom-surface-corner-y:50%;border:var(--bl-btn-bw,0px) solid var(--bl-btn-bd,transparent);color:var(--bl-btn-fg);box-shadow:var(--bl-btn-sh,none);white-space:nowrap}
 .bl-button:not(.bl-surface){--bl-fill:var(--bl-btn-bg)}
 .bl-button:not(.bl-surface):hover:not(:disabled){--bl-fill:var(--bl-btn-h)}

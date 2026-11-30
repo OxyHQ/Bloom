@@ -5,6 +5,7 @@
 // modifier functions (`modifiers.ts`) call; a universal one applies to any element.
 
 import { bind, bindClass, type Child, doc, el, insert, type Node } from './core';
+import { taker } from './environment';
 import { GLYPHS } from './icons.generated';
 import { iconSize } from './tokens.generated';
 import { $v, type Value } from './reactive';
@@ -14,11 +15,20 @@ export interface BloomElement extends HTMLElement {
   $own?: Record<string, (...args: never[]) => void>;
   /** A paint (background, glass, border) is applied: a padding after it wraps the element. */
   $painted?: boolean;
+  /** The node's kind, when it takes a built-in environment value (`taker` in `modifiers.ts`). */
+  $kind?: string;
+  /** What it took from the environment, by own modifier: each stops when its chain names its own. */
+  $inherited?: Record<string, () => void>;
 }
 
-function own(e: BloomElement, handlers: Record<string, (...args: never[]) => void>): BloomElement {
+/** Gives `e` its own modifiers; a node of `kind` then takes the built-in values set above it. */
+function own(
+  e: BloomElement,
+  handlers: Record<string, (...args: never[]) => void>,
+  kind?: string,
+): BloomElement {
   e.$own = { ...e.$own, ...handlers };
-  return e;
+  return kind === undefined ? e : taker(e, kind);
 }
 
 /** `Text` runs: strings, numbers, nested texts (spans), each a value or a getter. */
@@ -39,7 +49,7 @@ function runs(e: HTMLElement, parts: readonly Child[]): void {
 function stack(axis: 'v' | 'h', children: readonly Child[]): BloomElement {
   const e: BloomElement = el('div', `bl-${axis}`);
   insert(e, children);
-  return e;
+  return taker(e, 'stack');
 }
 
 /** Children top to bottom. */
@@ -56,7 +66,7 @@ export function HStack(...children: Child[]): BloomElement {
 export function ZStack(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-z');
   insert(e, children);
-  return e;
+  return taker(e, 'zstack');
 }
 
 /** Takes the free space along its stack's axis. */
@@ -97,17 +107,14 @@ export function Loading(): BloomElement {
   const e: BloomElement = el('div', 'bl-progress');
   e.setAttribute('role', 'progressbar');
   e.setAttribute('aria-busy', 'true');
-  bindClass(e, 'bl-progress-', 'md');
-  return own(e, {
-    controlSize: (size: Value<string>) => {
-      e.classList.remove('bl-progress-md');
-      bindClass(e, 'bl-progress-', size);
-    },
-    size: (size: Value<string>) => {
-      e.classList.remove('bl-progress-md');
-      bindClass(e, 'bl-progress-', size);
-    },
-  });
+  let current = 'md';
+  e.classList.add('bl-progress-md');
+  const sized = (size: string) => {
+    e.classList.remove(`bl-progress-${current}`);
+    current = size;
+    e.classList.add(`bl-progress-${size}`);
+  };
+  return own(e, { size: (size: Value<string>) => bind(size, sized) }, 'loading');
 }
 
 /** A scrolling region; the page's own scroll restores where it was (`history`). */
@@ -156,21 +163,24 @@ export function Button(...content: Child[]): BloomElement {
   };
   setSize('md');
   setStyle('solid');
-  return own(e, {
-    size: (v: Value<string>) => bind(v, sized),
-    controlSize: (v: Value<string>) => bind(v, sized),
-    style: (v: Value<string>) => bind(v, setStyle),
-    tint: (v: Value<string>) => {
-      toned = true;
-      bind(v, setTone);
+  return own(
+    e,
+    {
+      size: (v: Value<string>) => bind(v, sized),
+      style: (v: Value<string>) => bind(v, setStyle),
+      tint: (v: Value<string>) => {
+        toned = true;
+        bind(v, setTone);
+      },
+      shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
+      loading: (v: Value<boolean>) =>
+        bind(v, (on) => {
+          e.toggleAttribute('aria-busy', !!on);
+          e.classList.toggle('bl-loading', !!on);
+        }),
     },
-    shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
-    loading: (v: Value<boolean>) =>
-      bind(v, (on) => {
-        e.toggleAttribute('aria-busy', !!on);
-        e.classList.toggle('bl-loading', !!on);
-      }),
-  });
+    'button',
+  );
 }
 
 /** A switch over a binding `[get, set]` (`switch/Switch.tsx`): `get` is read where it is drawn. */
@@ -194,7 +204,7 @@ export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unkno
     e.classList.add(`bl-tone-${v}`);
   };
   setTone('accent');
-  return own(e, { tint: (v: Value<string>) => bind(v, setTone) });
+  return own(e, { tint: (v: Value<string>) => bind(v, setTone) }, 'toggle');
 }
 
 /** A titled group of rows. */
@@ -227,31 +237,35 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
   text.appendChild(t);
   e.appendChild(text);
   let trailing: HTMLElement | null = null;
-  return own(e, {
-    description: (description: Value<string | null | undefined>) => {
-      const d = el('div', 'bl-item-description');
-      bind(description, (v) => {
-        d.textContent = v ?? '';
-        d.hidden = v == null || v === '';
-      });
-      text.appendChild(d);
+  return own(
+    e,
+    {
+      description: (description: Value<string | null | undefined>) => {
+        const d = el('div', 'bl-item-description');
+        bind(description, (v) => {
+          d.textContent = v ?? '';
+          d.hidden = v == null || v === '';
+        });
+        text.appendChild(d);
+      },
+      trailing: (control: Node) => {
+        trailing = el('div', 'bl-item-trailing');
+        insert(trailing, control);
+        e.appendChild(trailing);
+      },
+      // `.wrapControl()`: a press anywhere on the row presses its control.
+      wrapControl: () => {
+        e.classList.add('bl-item-wraps');
+        e.addEventListener('click', (event) => {
+          const control = trailing?.querySelector<HTMLElement>(
+            'button, [role=switch], input, select',
+          );
+          if (control && !control.contains(event.target as globalThis.Node)) control.click();
+        });
+      },
     },
-    trailing: (control: Node) => {
-      trailing = el('div', 'bl-item-trailing');
-      insert(trailing, control);
-      e.appendChild(trailing);
-    },
-    // `.wrapControl()`: a press anywhere on the row presses its control.
-    wrapControl: () => {
-      e.classList.add('bl-item-wraps');
-      e.addEventListener('click', (event) => {
-        const control = trailing?.querySelector<HTMLElement>(
-          'button, [role=switch], input, select',
-        );
-        if (control && !control.contains(event.target as globalThis.Node)) control.click();
-      });
-    },
-  });
+    'groupedSectionItem',
+  );
 }
 
 export { $v };
@@ -345,10 +359,14 @@ export function Admonition(...children: Child[]): BloomElement {
     icon.replaceChildren(svg(20, 24, GLYPHS[v] ?? GLYPHS.info ?? ''));
   };
   setType('info');
-  return own(e, {
-    style: (v: Value<string>) => bind(v, setType),
-    size: (v: Value<string>) => bindClass(e, 'bl-adm-', v),
-  });
+  return own(
+    e,
+    {
+      style: (v: Value<string>) => bind(v, setType),
+      size: (v: Value<string>) => bindClass(e, 'bl-adm-', v),
+    },
+    'admonition',
+  );
 }
 
 const CHECK_PATH =
@@ -405,29 +423,33 @@ export function Checkbox(
       toggle();
     }
   });
-  return own(e, {
-    description: (description: Value<string | null | undefined>) => {
-      const d = el('div', 'bl-cb-description');
-      bind(description, (v) => {
-        d.textContent = v ?? '';
-        d.hidden = v == null || v === '';
-      });
-      text.appendChild(d);
+  return own(
+    e,
+    {
+      description: (description: Value<string | null | undefined>) => {
+        const d = el('div', 'bl-cb-description');
+        bind(description, (v) => {
+          d.textContent = v ?? '';
+          d.hidden = v == null || v === '';
+        });
+        text.appendChild(d);
+      },
+      size: (v: Value<string>) => bindClass(e, 'bl-cb-', v),
+      tint: (v: Value<string>) => bindClass(e, 'bl-tone-', v),
+      readOnly: (v: Value<boolean> = true) =>
+        bind(v, (r) => {
+          readOnly = !!r;
+          e.toggleAttribute('aria-readonly', readOnly);
+          e.tabIndex = readOnly ? -1 : 0;
+        }),
+      indeterminate: (v: Value<boolean> = true) =>
+        bind(v, (i) => {
+          indeterminate = !!i;
+          draw();
+        }),
     },
-    size: (v: Value<string>) => bindClass(e, 'bl-cb-', v),
-    tint: (v: Value<string>) => bindClass(e, 'bl-tone-', v),
-    readOnly: (v: Value<boolean> = true) =>
-      bind(v, (r) => {
-        readOnly = !!r;
-        e.toggleAttribute('aria-readonly', readOnly);
-        e.tabIndex = readOnly ? -1 : 0;
-      }),
-    indeterminate: (v: Value<boolean> = true) =>
-      bind(v, (i) => {
-        indeterminate = !!i;
-        draw();
-      }),
-  });
+    'checkbox',
+  );
 }
 
 const CHEVRON_PATH = 'M4 7L7.29289 10.2929C7.68342 10.6834 8.31658 10.6834 8.70711 10.2929L12 7';
@@ -472,14 +494,18 @@ export function SettingsSelect(
     show();
   });
   select.addEventListener('change', () => void binding[1](select.value));
-  return own(e, {
-    disabled: (v: Value<boolean> = true) =>
-      bind(v, (d) => {
-        select.disabled = !!d;
-        e.classList.toggle('bl-disabled', !!d);
-      }),
-    size: (v: Value<string>) => bindClass(e, 'bl-select-', v),
-  });
+  return own(
+    e,
+    {
+      disabled: (v: Value<boolean> = true) =>
+        bind(v, (d) => {
+          select.disabled = !!d;
+          e.classList.toggle('bl-disabled', !!d);
+        }),
+      size: (v: Value<string>) => bindClass(e, 'bl-select-', v),
+    },
+    'settingsSelect',
+  );
 }
 
 /**

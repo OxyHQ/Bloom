@@ -232,6 +232,9 @@ button {
   transform: translateX(18px);
   background: var(--bl-switch-on-thumb);
 }
+/* Disabled (`switch/Switch.tsx`): the track's paint and the thumb at the one fade. */
+.bl-switch:disabled::before,
+.bl-switch:disabled::after,
 .bl-switch:disabled .bl-switch-thumb {
   opacity: 0.5;
 }
