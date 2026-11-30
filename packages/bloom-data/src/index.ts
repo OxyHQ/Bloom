@@ -90,6 +90,7 @@ export {
   type RefetchScope,
   replaceEqualDeep,
 } from './query';
+export { KeyedQueryObserver, PagedQueryObserver } from './query-observer';
 export {
   type KeyedQueryOptions,
   type KeyedQueryView,
