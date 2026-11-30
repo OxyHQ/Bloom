@@ -1,0 +1,7 @@
+import type { NameComponent } from "@/name-component";
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface HeaderProps {
+  readonly NameComponent: NameComponent;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Header())`), or from TSX as `toElement(Header())`. */
+export declare const Header: (props: HeaderProps) => ComposedView;
