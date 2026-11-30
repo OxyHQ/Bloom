@@ -10,3 +10,5 @@ section: Added
 - `@Environment(\.openURL) private var openURL` (SwiftUI's `OpenURLAction`) is a
   `(URL) -> Void` that opens a link with the system: `openURL(url)` in place of React Native's
   `Linking.openURL`. It needs no hook and is the same function in every render.
+  `openURL(url) { accepted in … }` (SwiftUI's `callAsFunction(_:completion:)`) is told whether
+  the system opened it: `false` when nothing could, an error path's cue.
