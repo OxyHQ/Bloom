@@ -3,6 +3,8 @@
 module.exports = {
   transform: async (_config, _projectRoot, filename, data) => ({
     filename,
-    output: [{ type: 'js/module', data: { code: data.toString('utf8'), map: [], functionMap: {} } }],
+    output: [
+      { type: 'js/module', data: { code: data.toString('utf8'), map: [], functionMap: {} } },
+    ],
   }),
 };
