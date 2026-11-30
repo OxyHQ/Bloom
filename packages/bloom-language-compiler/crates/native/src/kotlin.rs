@@ -1,0 +1,7016 @@
+//! `--target kotlin-compose`: a checked Bloom program as Kotlin and Jetpack Compose.
+//!
+//! | Bloom | Kotlin |
+//! |---|---|
+//! | `struct Post: Equatable { let id: String; var likes: Int = 0 }` | `data class Post(val id: String, val likes: Int = 0)`: value semantics, `==` derived |
+//! | `enum PrefKey { case likes … }` | `enum class PrefKey { likes, … }` |
+//! | `enum PostKind { case text; case image(url: String) }` | `sealed interface PostKind` with `data object Text` and `data class Image(val url: String)` |
+//! | `extension Post { func liked(_ on: Bool) -> Post; var age: String {…} }` | extension functions and properties |
+//! | `func f(of name: String) async throws -> T` | `suspend fun f(of: String): T`: labels are Kotlin parameter names |
+//! | `struct Row: View { let post: Post; @State var x = 0; func f() {…}; var body … }` | `@Composable fun Row(post: Post, modifier: Modifier = Modifier)`, `var x by remember { mutableStateOf(0) }`, a local `fun f()` |
+//! | `.task { … }`, `.onAppear { … }`, `.onChange(of: v) { old, new in … }` | `LaunchedEffect(Unit) { … }`, `OnChange(v) { old, new -> … }` |
+//! | `task { await f() }` | `scope.launch { f() }` over `rememberCoroutineScope()` |
+//! | `VStack(spacing: .lg) { … }.padding(.horizontal, .lg)` | `VStack(spacing = Space.lg, modifier = Modifier.bloomPadding(Edge.horizontal, Space.lg)) { … }` |
+//! | `switch x { case .a: …; case .b(let v): … }` | `when (val s = x) { X.a -> …; is X.B -> { val v = s.v; … } }` |
+//!
+//! The views (`VStack`, `Toggle`, `GroupedSection`, `Action`…) and the standard library
+//! (`range`, `sleep(for:)`, `ContinuousClock`, `print`) are the Kotlin runtime in
+//! `runtime/android/` (`so.oxy.bloom.ui`), drawn with Compose Foundation, not Material.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fmt::Write as _;
+use std::path::PathBuf;
+
+use bloom_lang::ast::*;
+use bloom_lang::backend::Ty;
+
+use crate::{
+    Decls, Emitted, EnumInfo, ParamInfo, Problem, Program, SourceFile, escape, is_synthetic, static_name,
+    upper_first,
+};
+
+const KEYWORDS: &[&str] = &[
+    "as",
+    "break",
+    "class",
+    "continue",
+    "do",
+    "else",
+    "false",
+    "for",
+    "fun",
+    "if",
+    "in",
+    "interface",
+    "is",
+    "null",
+    "object",
+    "package",
+    "return",
+    "super",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typealias",
+    "typeof",
+    "val",
+    "var",
+    "when",
+    "while",
+];
+
+fn kw(name: &str) -> String {
+    escape(name, KEYWORDS)
+}
+
+/// The Kotlin package of a Bloom module.
+pub fn package_of(app: &str, module: &str) -> String {
+    format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
+}
+
+pub fn emit(program: &Program) -> Result<Vec<Emitted>, Vec<Problem>> {
+    let (out, problems) = emit_all(program);
+    if problems.is_empty() { Ok(out) } else { Err(problems) }
+}
+
+/// Every file's Kotlin, and the constructs left uncovered in it (as `TODO()`).
+pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
+    let mut out = Vec::new();
+    let mut problems = Vec::new();
+    let package_for = |m: &crate::Module| {
+        if m.std { "so.oxy.bloom.std".to_string() } else { package_of(&program.name, &m.name) }
+    };
+    let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
+    // Each package's record shapes, once (the std's modules share one package).
+    let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+    for module in &program.modules {
+        let package = package_for(module);
+        let island = program.islands.contains(&module.name).then_some(module.name.as_str());
+        let done = records_done.entry(package.clone()).or_default();
+        let mut records = String::new();
+        for file in &module.files {
+            let e = Emitter::new(&program.decls, file);
+            records.push_str(&e.record_classes(done));
+        }
+        for (i, file) in module.files.iter().enumerate() {
+            let mut e = Emitter::new(&program.decls, file);
+            e.island = island;
+            e.island_target = !program.islands.is_empty();
+            let mut text = e.file(&package, &packages);
+            // The module's record shapes go in its first file.
+            if i == 0 && !records.is_empty() {
+                text.push('\n');
+                text.push_str(&records);
+            }
+            problems.extend(e.problems);
+            let stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let dir: PathBuf = package.split('.').collect();
+            out.push(Emitted { path: dir.join(format!("{stem}.kt")), text });
+        }
+    }
+    (out, problems)
+}
+
+/// What a block of statements is emitted as.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// A function's body whose last expression is its value (`return` is written).
+    Value,
+    /// Statements whose values are dropped.
+    Unit,
+    /// A lambda's body: its last expression is its value, without `return`.
+    Lambda,
+    /// A view builder: each expression is a view, drawn.
+    View,
+}
+
+struct Emitter<'a> {
+    decls: &'a Decls,
+    file: &'a SourceFile,
+    problems: Vec<Problem>,
+    /// The view being emitted uses `task { }`: it needs a coroutine scope.
+    needs_scope: bool,
+    /// Names bound in the current function to their Bloom types, where known (receivers).
+    locals: Vec<HashMap<String, String>>,
+    /// `$0` in the closure being emitted is Kotlin's `it`.
+    shorthand_it: bool,
+    /// The enum the statement being emitted switches over, for its patterns.
+    fresh: u32,
+    /// The layout scopes the view being emitted is drawn in, innermost last: `row` (an
+    /// `HStack`'s `RowScope`), `column` (a `VStack`'s), or `other` (a box, a list, a lambda).
+    scopes: Vec<&'static str>,
+    /// Emitting an actor's members: its methods run isolated.
+    actor: bool,
+    /// Locals declared with no value (`let label: String`): their first write has no name entry in
+    /// the checker's tables, and a top-level function of the same name must not take it.
+    deferred: HashSet<String>,
+    /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
+    return_label: Option<String>,
+    /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
+    modifier_content: Option<String>,
+    /// The type parameters of the type whose members are being emitted.
+    owner_generics: Vec<String>,
+    /// The Kotlin package of the file being emitted.
+    package: String,
+    /// The file's private items' names (a public inline view may not call them).
+    private_names: Vec<String>,
+    /// In a function with `Codable` witnesses: each type parameter's codec parameter.
+    codecs: HashMap<String, String>,
+    /// The view's `@Binding` props: a read is `.value`, a write `.set(…)`, `$x` the binding.
+    binding_props: std::collections::HashSet<String>,
+    /// Static members of the item being emitted: top-level declarations (`Post__decode`),
+    /// written after it. A static member has no companion object, so a call site, a derived
+    /// coder and a witness all name it one way, as the TypeScript backend's `Post$$decode`.
+    hoisted: String,
+    /// In a static member's body: its type's lowered name (`Counter`), whose statics a bare name
+    /// and `Self.x` read and write (`count += step` is `Counter__count += Counter__step`).
+    static_owner: Option<String>,
+    /// The module being emitted is a Compose island: its view of the same name gets the entry
+    /// the island host calls (`island_entry`).
+    island: Option<&'a str>,
+    /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
+    /// host's screen, which draws the screen's chrome.
+    island_target: bool,
+    /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
+    /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
+    cow: bloom_lang::backend::Cow,
+    /// The current function's `inout` parameters, by their names' spans: each an `InOut` box, read
+    /// and written as `.value`.
+    inout_params: std::collections::HashSet<Span>,
+    /// `&place` arguments of the call being emitted: the `InOut` box each one passes.
+    inout_boxes: HashMap<bloom_lang::backend::ExprId, String>,
+    /// The assignment being emitted writes through this `inout` parameter's box: its bare name as
+    /// the target (which the checker resolves by the assignment, not by `names`) is `name.value`.
+    boxed_target: Option<String>,
+    /// In a value type's `init` (a factory, `T__init_label…`): how it makes `self`.
+    init_mode: Option<InitMode>,
+    /// The types a nested type is declared in, outermost first, qualified (`Locale`).
+    nest: Vec<String>,
+    /// Objects of Swift's optional chain bound non-null while the member or method read through
+    /// them is emitted (`through_chain`): each expression's id to its binding's name.
+    chained: HashMap<bloom_lang::backend::ExprId, String>,
+    /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
+    /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
+    lowered_fn: bool,
+    /// `extension Array where Element == Int`: each type parameter the extension fixes, to its
+    /// Kotlin type (`Element` is `Long` in its members).
+    type_subst: HashMap<String, String>,
+    /// The function being emitted's implicit type parameters (`C.Item` of a `C: Container`,
+    /// `assoc_generics`), each Kotlin's own (`C_Item`).
+    assoc_scope: Vec<String>,
+    /// The observed fields of the class being emitted (`var count = 0 { didSet { … } }`), each to
+    /// its store: a write that bypasses the observers (the class's own `init`, the observers' own
+    /// writes; the checker's raw `Place`) writes the store.
+    observed_stores: HashMap<String, String>,
+    /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
+    /// parameters' Kotlin types, which Kotlin cannot infer there.
+    annotate_closure: Option<Vec<String>>,
+    /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
+    ext_where: Vec<String>,
+    /// The covariant type parameters of the generic enum whose members are being emitted: a
+    /// parameter's type names them `@UnsafeVariance`.
+    unsafe_variance: Vec<String>,
+    /// The block being emitted is a function's body (an `async let` there scopes the rest of it,
+    /// its `return`s the function's).
+    fn_body: bool,
+    /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
+    async_scope: bool,
+}
+
+/// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
+/// initialization): `self` set whole (`var self: T`), or one local per stored field, constructed
+/// at each `return`.
+#[derive(Clone)]
+struct InitMode {
+    owner: String,
+    whole: bool,
+    /// The stored fields, in the constructor's order.
+    fields: Vec<String>,
+    /// The fields a parameter shares a name with (`init(hi: Int) { self.hi = hi }`): their locals
+    /// are `hi_`, so the parameter stays readable.
+    clash: HashSet<String>,
+}
+
+impl InitMode {
+    /// The local that holds field `name` while the `init` builds the value.
+    fn local(&self, name: &str) -> String {
+        if self.clash.contains(name) { format!("{name}_") } else { kw(name) }
+    }
+}
+
+/// A view expression unwound: the node or view call at its base, and the modifiers on it
+/// in source order (innermost first).
+struct Chain<'e> {
+    name: &'e str,
+    call: &'e Call,
+    mods: Vec<(&'e str, &'e Call)>,
+}
+
+fn unwind(expr: &Expr) -> Option<Chain<'_>> {
+    let mut mods = Vec::new();
+    let mut at = expr;
+    loop {
+        let ExprKind::Call(call) = &at.kind else { return None };
+        match &call.callee.kind {
+            ExprKind::Field(inner, name) => {
+                mods.push((name.name.as_str(), call));
+                at = inner;
+            }
+            ExprKind::Name(name) => {
+                mods.reverse();
+                return Some(Chain { name, call, mods });
+            }
+            _ => return None,
+        }
+    }
+}
+
+/// Whether a statement of a stack's body draws a view that fills the stack's width
+/// (`.frame(width: .full)` on it).
+fn fills_width(stmt: &Stmt) -> bool {
+    let StmtKind::Expr(e) = &stmt.kind else { return false };
+    let mut at = e;
+    loop {
+        match &at.kind {
+            ExprKind::Call(call) => {
+                if let ExprKind::Field(inner, name) = &call.callee.kind {
+                    if name.name == "frame"
+                        && call.args.iter().any(|a| {
+                            a.label.as_ref().is_some_and(|l| l.name == "width")
+                                && matches!(&a.value.kind, ExprKind::ImplicitMember(m) if m.name == "full")
+                        })
+                    {
+                        return true;
+                    }
+                    at = inner;
+                } else {
+                    return false;
+                }
+            }
+            ExprKind::Paren(inner) => at = inner,
+            _ => return false,
+        }
+    }
+}
+
+/// The built-in nodes the runtime draws (BloomUI's names, as Bloom writes them).
+/// The built-in members a Swift spelling names (the checker's `swift_builtin`: `hasPrefix` is
+/// `startsWith`, `components(separatedBy:)` `split`, `element(at:)` `at`), which the runtime
+/// spells by these names.
+const SWIFT_SPELLED: &[&str] =
+    &["startsWith", "endsWith", "split", "replace", "find", "findIndex", "indexOf", "any", "all", "at"];
+
+const NODES: &[&str] = &[
+    "Text",
+    "Icon",
+    "Avatar",
+    "Image",
+    "Spacer",
+    "ProgressView",
+    "Toggle",
+    "TextField",
+    "Button",
+    "VStack",
+    "HStack",
+    "ZStack",
+    "ScrollView",
+    "ScrollArea",
+    "VirtualList",
+    "List",
+    "GroupedSection",
+    "GroupedSectionItem",
+    "ActionBar",
+    "Action",
+    "NavigationStack",
+    "Divider",
+    "Tabs",
+    "TabItem",
+    "Video",
+    "RawText",
+    "TextEditor",
+    "Menu",
+    "Section",
+    "Item",
+    "ErrorBoundary",
+];
+
+/// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
+/// of its node's own implementation.
+fn category(name: &str) -> &'static str {
+    bloom_language_compiler::spec::MODIFIER_CATEGORIES
+        .iter()
+        .find(|(m, _)| *m == name)
+        .map_or("node", |(_, c)| c)
+}
+
+/// A modifier drawn around any node: a layout or paint modifier (by the spec's category), a
+/// `Modifier` extension of the runtime (`Modifier.bloomPadding`). Text traits, environment
+/// values and a node's own options are its parameters.
+fn universal(name: &str) -> bool {
+    // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
+    // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
+    name == "onTapGesture"
+        || name == "disabled"
+        || matches!(category(name), "layout" | "paint")
+        || (category(name) == "motion" && name == "scrollLinked")
+}
+
+/// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
+/// (`GroupedSection(…).title("General")`), rather than the screen's.
+fn node_owns(node: &str, name: &str) -> bool {
+    matches!((node, name), ("GroupedSection" | "GroupedSectionItem", "title"))
+}
+
+/// The token class an implicit member is read from, by the modifier or argument it is in.
+fn token_class(node: &str, param: &str) -> &'static str {
+    match (node, param) {
+        (_, "spacing") => "Space",
+        ("HStack", "alignment" | "align") => "VAlign",
+        ("VStack", "alignment" | "align") => "HAlign",
+        ("ZStack", "alignment") => "Align",
+        (_, "font") => "Font",
+        (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
+        ("Avatar", "size") => "AvatarSize",
+        ("Icon", "size") => "IconSize",
+        (_, "size") | (_, "controlSize") => "ControlSize",
+        ("Button", "style" | "buttonStyle") => "ButtonStyle",
+        ("Tabs", "style") => "TabsStyle",
+        (_, "contentFit") => "ContentFit",
+        (_, "textAlign") => "TextAlignment",
+        ("Video", "videoGravity") => "VideoGravity",
+        ("Video", "controls") => "VideoControls",
+        (_, "corner") => "Corner",
+        // `ActionBar.tint`: the bar's surface (`engagementBarTone`), not an action's tone.
+        ("ActionBar", "tint") => "EngagementBarTone",
+        (_, "tint") => "Tone",
+        (_, "icon") => "Icons",
+        (_, "edge") => "Edge",
+        (_, "length") => "Length",
+        (_, "weight") => "Weight",
+        (_, "leading") => "Leading",
+        (_, "borderColor") => "Colors",
+        (_, "borderWidth") => "BorderWidth",
+        (_, "borderEdge") => "BorderEdge",
+        (_, "cornerSide") => "CornerSide",
+        (_, "axis") => "Axis",
+        (_, "alignSelf") => "SelfAlign",
+        _ => "Tokens",
+    }
+}
+
+impl<'a> Emitter<'a> {
+    fn new(decls: &'a Decls, file: &'a SourceFile) -> Self {
+        Emitter {
+            decls,
+            file,
+            problems: Vec::new(),
+            needs_scope: false,
+            locals: vec![HashMap::new()],
+            shorthand_it: false,
+            fresh: 0,
+            scopes: Vec::new(),
+            actor: false,
+            deferred: HashSet::new(),
+            return_label: None,
+            modifier_content: None,
+            owner_generics: Vec::new(),
+            binding_props: Default::default(),
+            package: String::new(),
+            private_names: Vec::new(),
+            codecs: HashMap::new(),
+            hoisted: String::new(),
+            static_owner: None,
+            island: None,
+            island_target: false,
+            cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
+            inout_params: Default::default(),
+            inout_boxes: HashMap::new(),
+            boxed_target: None,
+            init_mode: None,
+            nest: Vec::new(),
+            chained: HashMap::new(),
+            lowered_fn: false,
+            type_subst: HashMap::new(),
+            assoc_scope: Vec::new(),
+            observed_stores: HashMap::new(),
+            annotate_closure: None,
+            ext_where: Vec::new(),
+            unsafe_variance: Vec::new(),
+            fn_body: false,
+            async_scope: false,
+        }
+    }
+
+    /// A type's name as the checker names it: within a nested declaration, qualified by the
+    /// types around it (`HourCycle` in `Locale` is `Locale.HourCycle`).
+    fn qualified(&self, ty: &str) -> String {
+        match self.nest.last() {
+            Some(outer) => format!("{outer}.{ty}"),
+            None => ty.to_string(),
+        }
+    }
+
+    /// A `URL` (or `URL?`) as the text the runtime's media views load (`absoluteString`).
+    fn url_text(&mut self, e: &Expr) -> String {
+        let v = self.expr(e);
+        match self.ty_of(e) {
+            Some(Ty::Option(_)) => format!("{v}?.absoluteString"),
+            Some(Ty::Str | Ty::Strings(_)) => v,
+            _ => format!("{v}.absoluteString"),
+        }
+    }
+
+    /// `\.a.b` (Swift's key path, `Ty::KeyPath`): the runtime's `KeyPath`, its field's name and
+    /// its read, and, for a `WritableKeyPath` (a `var` field's), its write: the root's copy with
+    /// the field changed, nested along the path.
+    fn key_path(&mut self, e: &Expr, path: &[Ident], chained: &[bool]) -> String {
+        let names: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
+        // `\.editor?.handle`: each segment read through `?.` as written.
+        let dot = |i: usize| if chained.get(i).copied().unwrap_or(false) { "?." } else { "." };
+        let mut reads = String::from("it");
+        for (i, n) in names.iter().enumerate() {
+            reads.push_str(dot(i));
+            reads.push_str(n);
+        }
+        // `posts.map(\.title)` (`key_path_fns`): a function of the root.
+        if self.file.checked.key_path_fns.contains(&e.id) {
+            return format!("{{ {reads} }}");
+        }
+        let Some(Ty::KeyPath(root, value, writable)) = self.ty_of(e).cloned() else {
+            return self.unsupported(e.span, "a key path whose type the checker did not give");
+        };
+        let (Some(root), Some(value)) = (self.kty(&root), self.kty(&value)) else {
+            return self.unsupported(e.span, "a key path of this root or value type");
+        };
+        let name = path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
+        let read = format!("{{ {reads} }}");
+        if !writable {
+            return format!("KeyPath<{root}, {value}>(\"{name}\", {read})");
+        }
+        // `o.copy(a = o.a.copy(b = v))`, from the innermost field out.
+        let mut write = "v".to_string();
+        for depth in (0..names.len()).rev() {
+            let mut base = String::from("o");
+            for (i, n) in names[..depth].iter().enumerate() {
+                base.push_str(dot(i));
+                base.push_str(n);
+            }
+            write = format!("{base}{}copy({} = {write})", dot(depth), names[depth]);
+        }
+        format!("WritableKeyPath<{root}, {value}>(\"{name}\", {read}, {{ o, v -> {write} }})")
+    }
+
+    /// The Kotlin class of a record shape (`Origin::Record`'s def, named by its fields:
+    /// `{ x: Int, y: Int }`): its fields' names and a hash of the whole shape, so two shapes with
+    /// the same names and other types are two classes.
+    fn record_class(name: &str) -> String {
+        let mut hash: u32 = 0x811c_9dc5;
+        for b in name.bytes() {
+            hash = (hash ^ u32::from(b)).wrapping_mul(16_777_619);
+        }
+        let fields: String = name
+            .trim_matches(|c| c == '{' || c == '}' || c == ' ')
+            .split(", ")
+            .filter_map(|f| f.split(':').next())
+            .map(|f| {
+                f.trim_end_matches('?').chars().filter(|c| c.is_ascii_alphanumeric()).collect::<String>()
+            })
+            .filter(|f| !f.is_empty())
+            .take(4)
+            .collect::<Vec<_>>()
+            .join("_");
+        format!("Record_{fields}_{:06x}", hash & 0xff_ffff)
+    }
+
+    /// Whether `def` is a record shape (a record literal's or an inline record type's).
+    fn is_record(&self, def: bloom_lang::backend::DefId) -> bool {
+        self.file.checked.defs.get(def).is_some_and(|d| d.origin == bloom_lang::backend::Origin::Record)
+    }
+
+    /// This file's record shapes not yet in `done`, as data classes (a field that may be absent,
+    /// `FieldDefault::Undefined`, defaults to null).
+    fn record_classes(&self, done: &mut std::collections::HashSet<String>) -> String {
+        let mut out = String::new();
+        for def in &self.file.checked.defs {
+            if def.origin != bloom_lang::backend::Origin::Record || !def.generics.is_empty() {
+                continue;
+            }
+            let class = Self::record_class(&def.name);
+            if !done.insert(class.clone()) {
+                continue;
+            }
+            let fields: Vec<String> = def
+                .fields()
+                .iter()
+                .map(|f| {
+                    let mut ty = self.kty(&f.ty).unwrap_or_else(|| "Any?".into());
+                    let absent = f.default == bloom_lang::backend::FieldDefault::Undefined;
+                    if absent && !ty.ends_with('?') {
+                        ty = if ty.contains("->") { format!("({ty})?") } else { format!("{ty}?") };
+                    }
+                    let default = if absent { " = null" } else { "" };
+                    format!("  val {}: {ty}{default},\n", ident(&f.name))
+                })
+                .collect();
+            let _ = write!(
+                out,
+                "/** `{}` */\n@Immutable\ndata class {class}(\n{})\n\n",
+                def.name,
+                fields.concat()
+            );
+        }
+        out
+    }
+
+    /// The record shape an inline record type names (`{ title: String, subtitle: String? }`): the
+    /// checker's def with those fields, in order (by their Kotlin types too, when names repeat).
+    fn record_type(&mut self, fields: &[(Ident, TypeExpr)]) -> Option<String> {
+        let names: Vec<&str> = fields.iter().map(|(n, _)| n.name.as_str()).collect();
+        let candidates: Vec<(String, Vec<Ty>)> = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .filter(|d| d.origin == bloom_lang::backend::Origin::Record)
+            .filter(|d| d.fields().iter().map(|f| f.name.as_str()).eq(names.iter().copied()))
+            .map(|d| (d.name.clone(), d.fields().iter().map(|f| f.ty.clone()).collect()))
+            .collect();
+        if candidates.len() <= 1 {
+            return candidates.first().map(|(n, _)| Self::record_class(n));
+        }
+        let wanted: Vec<String> = fields.iter().map(|(_, t)| self.ty(t)).collect();
+        candidates
+            .iter()
+            .find(|(_, tys)| {
+                tys.iter().zip(&wanted).all(|(t, w)| {
+                    self.kty(t).is_some_and(|k| k.trim_end_matches('?') == w.trim_end_matches('?'))
+                })
+            })
+            .map(|(n, _)| Self::record_class(n))
+    }
+
+    /// A record literal (`{ a: 1, ..b }`), as the type the checker gave it: a declared struct's
+    /// constructor, or a record shape's class, with named arguments; spreading a value of the
+    /// same struct is its `copy`, of another its fields.
+    fn record_literal(&mut self, e: &Expr, entries: &[RecordEntry]) -> String {
+        let Some(Ty::Adt(def, _)) = self.ty_of(e).cloned() else {
+            return self.unsupported(e.span, "a record literal of this type");
+        };
+        let Some(d) = self.file.checked.defs.get(def).cloned() else {
+            return self.unsupported(e.span, "a record literal of this type");
+        };
+        let class = if d.origin == bloom_lang::backend::Origin::Record {
+            Self::record_class(&d.name)
+        } else {
+            d.name.clone()
+        };
+        let given: Vec<(String, String)> = entries
+            .iter()
+            .filter_map(|en| match en {
+                RecordEntry::Field { key, value } => Some((key.name.clone(), value)),
+                RecordEntry::Spread(_) => None,
+            })
+            .map(|(k, v)| (k, self.expr(v)))
+            .collect();
+        let spreads: Vec<&Expr> = entries
+            .iter()
+            .filter_map(|en| match en {
+                RecordEntry::Spread(v) => Some(v),
+                RecordEntry::Field { .. } => None,
+            })
+            .collect();
+        let named = |pairs: &[(String, String)]| -> String {
+            pairs.iter().map(|(k, v)| format!("{} = {v}", ident(k))).collect::<Vec<_>>().join(", ")
+        };
+        match spreads.as_slice() {
+            [] => format!("{class}({})", named(&given)),
+            [spread] => {
+                let same = matches!(self.ty_of(spread), Some(Ty::Adt(sd, _)) if *sd == def);
+                let s = self.expr(spread);
+                if same {
+                    return format!("{s}.copy({})", named(&given));
+                }
+                // Another type's fields, then the written ones over them.
+                let theirs: Vec<String> = match self.ty_of(spread) {
+                    Some(Ty::Adt(sd, _)) => self
+                        .file
+                        .checked
+                        .defs
+                        .get(*sd)
+                        .map(|x| x.fields().iter().map(|f| f.name.clone()).collect())
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                };
+                self.fresh += 1;
+                let tmp = format!("spread{}", self.fresh);
+                let mut pairs: Vec<(String, String)> = Vec::new();
+                for f in d.fields() {
+                    if let Some((_, v)) = given.iter().rev().find(|(k, _)| *k == f.name) {
+                        pairs.push((f.name.clone(), v.clone()));
+                    } else if theirs.contains(&f.name) {
+                        pairs.push((f.name.clone(), format!("{tmp}.{}", ident(&f.name))));
+                    }
+                }
+                format!("run {{ val {tmp} = {s}; {class}({}) }}", named(&pairs))
+            }
+            _ => self.unsupported(e.span, "a record literal with more than one spread"),
+        }
+    }
+
+    /// A struct passed where a record shape with fewer fields is wanted (the checker's `widened`):
+    /// the record of its fields.
+    fn widened(&mut self, value: String, target: &Ty) -> String {
+        let Ty::Adt(def, _) = target else { return value };
+        let Some(d) =
+            self.file.checked.defs.get(*def).filter(|d| d.origin == bloom_lang::backend::Origin::Record)
+        else {
+            return value;
+        };
+        let class = Self::record_class(&d.name);
+        self.fresh += 1;
+        let w = format!("wide{}", self.fresh);
+        let fields: Vec<String> =
+            d.fields().iter().map(|f| format!("{n} = {w}.{n}", n = ident(&f.name))).collect();
+        format!("run {{ val {w} = {value}; {class}({}) }}", fields.join(", "))
+    }
+
+    /// The value an `init` gives at a `return` (or its end).
+    fn init_result(&self) -> String {
+        let Some(mode) = &self.init_mode else { unreachable!("in an init") };
+        if mode.whole {
+            "self".into()
+        } else {
+            let args: Vec<String> =
+                mode.fields.iter().map(|f| format!("{} = {}", kw(f), mode.local(f))).collect();
+            format!("{}({})", mode.owner, args.join(", "))
+        }
+    }
+
+    /// An `init` of a struct, an enum or a built-in type (Swift's): a factory named as the checker
+    /// lowers it (`Temperature$$init$fahrenheit`, Kotlin's `Temperature__init_fahrenheit`), which
+    /// makes the value as Swift's definite initialization does. An `init?` gives `T?`.
+    fn init_func(&mut self, owner: &str, f: &FnDecl, vis: &str, indent: usize) -> String {
+        let labels: Vec<String> =
+            f.params.iter().map(|p| crate::param_info(p, true).label.unwrap_or_else(|| "_".into())).collect();
+        let name = static_name(&crate::init_name(owner, labels.iter().map(|l| Some(l.as_str()))));
+        let ret = if f.ret.is_some() { format!("{owner}?") } else { owner.to_string() };
+        let def = self.file.checked.defs.iter().find(|d| d.name == owner && d.class.is_none()).cloned();
+        let fields: Vec<bloom_lang::backend::FieldDef> = def.map(|d| d.fields().to_vec()).unwrap_or_default();
+        let mut whole = fields.is_empty();
+        for stmt in &f.body.stmts {
+            bloom_lang::analysis::walk_stmt(stmt, &mut |node| {
+                if let bloom_lang::analysis::Node::Stmt(Stmt { kind: StmtKind::Assign(a), .. }) = node
+                    && matches!(&a.target.kind, ExprKind::Name(n) if n == "self")
+                {
+                    whole = true;
+                }
+            });
+        }
+        // The owner's stored fields as its declaration writes them (their types and defaults).
+        let declared: Vec<(String, Option<TypeExpr>, Option<Expr>)> = self
+            .file
+            .ast
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ItemKind::Struct(st) if st.name.name == owner => Some(
+                    st.fields
+                        .iter()
+                        .map(|f| (f.name.name.clone(), Some(f.ty.clone()), f.default.clone()))
+                        .collect(),
+                ),
+                _ => None,
+            })
+            .unwrap_or_default();
+        let p = pad(indent + 1);
+        let mut head = String::new();
+        let clash: HashSet<String> = f
+            .params
+            .iter()
+            .flat_map(|q| [Some(q.name.name.clone()), q.label.as_ref().map(|l| l.name.clone())])
+            .flatten()
+            .filter(|n| fields.iter().any(|f| f.name == *n))
+            .collect();
+        if whole {
+            let _ = writeln!(head, "{p}var self: {owner}");
+        } else {
+            for field in &fields {
+                let written = declared.iter().find(|(n, _, _)| *n == field.name);
+                let ty = match written.and_then(|(_, t, _)| t.as_ref()) {
+                    Some(t) => self.ty(t),
+                    None => self.kty(&field.ty).unwrap_or_else(|| "Any?".into()),
+                };
+                let default = match (written.and_then(|(_, _, v)| v.as_ref()), &field.default) {
+                    (Some(v), _) => format!(" = {}", self.expr(v)),
+                    (None, bloom_lang::backend::FieldDefault::Literal(text)) => format!(" = {text}"),
+                    _ => String::new(),
+                };
+                let local =
+                    if clash.contains(&field.name) { format!("{}_", field.name) } else { kw(&field.name) };
+                let _ = writeln!(head, "{p}var {local}: {ty}{default}");
+            }
+        }
+        let params = self.params(&f.params, true);
+        let saved = self.init_mode.replace(InitMode {
+            owner: owner.to_string(),
+            whole,
+            fields: fields.iter().map(|f| f.name.clone()).collect(),
+            clash,
+        });
+        self.locals.push(HashMap::new());
+        let mut body = self.rebinds(&f.params, true, indent + 1);
+        body.push_str(&head);
+        body.push_str(&self.block(&f.body.stmts, indent + 1, Mode::Unit));
+        let _ = writeln!(body, "{p}return {}", self.init_result());
+        self.locals.pop();
+        self.init_mode = saved;
+        let q = pad(indent);
+        format!("{q}{vis}fun {name}({params}): {ret} {{\n{body}{q}}}\n")
+    }
+
+    /// Whether `local` is an `inout` parameter of the function being emitted.
+    fn local_is_inout(&self, local: bloom_lang::backend::LocalId) -> bool {
+        self.file.checked.locals.get(local).is_some_and(|l| self.inout_params.contains(&l.span))
+    }
+
+    /// The local a name resolves to, by the checker.
+    fn local_of(&self, e: &Expr) -> Option<bloom_lang::backend::LocalId> {
+        match (&e.kind, self.file.checked.names.get(&e.id)) {
+            (ExprKind::Name(_), Some(bloom_lang::backend::NameRes::Local(l))) => Some(*l),
+            _ => None,
+        }
+    }
+
+    /// Whether `e` names a `var` that owns its array or dictionary (a `MutableList`/`MutableMap`),
+    /// an `inout` one among them.
+    fn is_owned(&self, e: &Expr) -> bool {
+        self.local_of(e).is_some_and(|l| self.cow.owned.contains(&l))
+    }
+
+    /// Whether `e` names an `inout` parameter of the function being emitted (an `InOut` box).
+    fn is_inout_param(&self, e: &Expr) -> bool {
+        self.local_of(e)
+            .and_then(|l| self.file.checked.locals.get(l))
+            .is_some_and(|l| self.inout_params.contains(&l.span))
+    }
+
+    /// The owned `var` declared at `span`, if the declaration there is one.
+    fn owned_decl(&self, span: Span) -> Option<bloom_lang::backend::LocalId> {
+        self.file
+            .checked
+            .locals
+            .iter()
+            .enumerate()
+            .find(|(id, l)| l.span == span && self.cow.owned.contains(id))
+            .map(|(id, _)| id)
+    }
+
+    /// `value` as a fresh `MutableList`/`MutableMap` an owned `var` holds: a literal is built
+    /// mutable, `Array(repeating:count:)` already is, anything else is copied.
+    fn mutable_value(&mut self, value: &Expr) -> String {
+        // `Set<String>()`, `[Int]()`: empty storage of the type.
+        if let Some(ty) = self.file.checked.empty_inits.get(&value.id).cloned() {
+            return self.empty_of(&ty, true);
+        }
+        // `["a", "b"]` where a `Set<String>` goes: a set of the items.
+        if let ExprKind::List(items) = &value.kind
+            && self.file.checked.set_literals.contains(&value.id)
+        {
+            return self.set_literal(value, items, true);
+        }
+        match &value.kind {
+            ExprKind::List(items) if !items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) => {
+                if items.is_empty() {
+                    match self.ty_of(value).and_then(|t| self.kty(t)) {
+                        Some(t) if t.starts_with("List<") => {
+                            format!("mutableListOf<{}>()", &t[5..t.len() - 1])
+                        }
+                        _ => "mutableListOf()".into(),
+                    }
+                } else {
+                    let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                    format!("mutableListOf({})", items.join(", "))
+                }
+            }
+            // A `[Double: V]` is the runtime's `DoubleKeyMap` (Swift's `Double` key).
+            ExprKind::Map(entries) if double_keyed(self.ty_of(value)) => {
+                let items: Vec<String> =
+                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                if items.is_empty() {
+                    let ty = self.ty_of(value).cloned().unwrap_or(Ty::Unknown);
+                    self.empty_of(&ty, true)
+                } else {
+                    format!("doubleKeyMapOf({})", items.join(", "))
+                }
+            }
+            ExprKind::Map(entries) => {
+                if entries.is_empty() {
+                    match self.ty_of(value).and_then(|t| self.kty(t)) {
+                        Some(t) if t.starts_with("Map<") => format!("mutableMapOf<{}>()", &t[4..t.len() - 1]),
+                        _ => "mutableMapOf()".into(),
+                    }
+                } else {
+                    let items: Vec<String> = entries
+                        .iter()
+                        .map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v)))
+                        .collect();
+                    format!("mutableMapOf({})", items.join(", "))
+                }
+            }
+            ExprKind::Call(_)
+                if matches!(
+                    self.file.checked.calls.get(&value.id),
+                    Some(bloom_lang::backend::CallRes::ArrayRepeating)
+                ) =>
+            {
+                self.expr(value)
+            }
+            // `Set<Int>()`: empty storage of its own.
+            ExprKind::Call(call)
+                if call.args.is_empty()
+                    && let Some(bloom_lang::backend::CallRes::Collection(ty)) =
+                        self.file.checked.calls.get(&value.id) =>
+            {
+                let ty = ty.clone();
+                self.empty_of(&ty, true)
+            }
+            _ => {
+                // An owned name is copied once, here, not read as a copy and copied again.
+                let v = if self.is_owned(value) { self.place_read(value) } else { self.expr(value) };
+                format!("{v}.{}()", copy_member(self.ty_of(value), true))
+            }
+        }
+    }
+
+    /// An empty collection of `ty` (`[Int]()`, `Set<String>()`, `[:]`), mutable storage or a value.
+    fn empty_of(&self, ty: &Ty, mutable: bool) -> String {
+        if double_keyed(Some(ty))
+            && let Ty::Dict(_, v) | Ty::JsMap(_, v) = ty
+        {
+            return match self.kty(v) {
+                Some(v) => format!("DoubleKeyMap<{v}>()"),
+                None => "DoubleKeyMap()".into(),
+            };
+        }
+        let pre = if mutable { "mutable" } else { "" };
+        let (kind, args) = match ty {
+            Ty::List(t) => ("ListOf", self.kty(t).map(|t| vec![t])),
+            Ty::Set(t) => ("SetOf", self.kty(t).map(|t| vec![t])),
+            Ty::Map(v) => ("MapOf", self.kty(v).map(|v| vec!["String".to_string(), v])),
+            Ty::JsMap(k, v) | Ty::Dict(k, v) => {
+                ("MapOf", self.kty(k).zip(self.kty(v)).map(|(k, v)| vec![k, v]))
+            }
+            _ => ("ListOf", None),
+        };
+        let name = if mutable { kind.to_string() } else { lower_first(kind) };
+        match args {
+            Some(args) => format!("{pre}{name}<{}>()", args.join(", ")),
+            None => format!("{pre}{name}()"),
+        }
+    }
+
+    /// A call of a type's lowered subscript `func` (`Grid$subscript$0$_$_`, `Board$set$subscript`)
+    /// on `base` with the indices of `index` (several are a tuple), then `value` for a setter: a
+    /// struct's is a top-level function taking the value first, a class's a member.
+    fn subscript_call(&mut self, func: &str, base: &Expr, index: &Expr, value: Option<String>) -> String {
+        let items: Vec<&Expr> = match &index.kind {
+            ExprKind::Tuple(items, _) => items.iter().collect(),
+            _ => vec![index],
+        };
+        let mut args: Vec<String> = items.into_iter().map(|i| self.expr(i)).collect();
+        args.extend(value);
+        let b = self.expr(base);
+        let owner = bloom_lang::backend::demangle(func).map(|(o, _, _)| o.to_string()).unwrap_or_default();
+        if self.decls.classes.contains(&owner) {
+            format!("{}.{}({})", wrap_postfix(&b), static_name(func), args.join(", "))
+        } else {
+            args.insert(0, b);
+            format!("{}({})", static_name(func), args.join(", "))
+        }
+    }
+
+    /// `["a", "b"]` where a `Set<T>` is expected (`set_literals`): a set of the items.
+    fn set_literal(&mut self, e: &Expr, items: &[Expr], mutable: bool) -> String {
+        if items.is_empty() {
+            let ty = self.ty_of(e).cloned().unwrap_or(Ty::Set(Box::new(Ty::Unknown)));
+            return self.empty_of(&ty, mutable);
+        }
+        let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+        let f = if mutable { "mutableSetOf" } else { "setOf" };
+        format!("{f}({})", items.join(", "))
+    }
+
+    /// An owned or `inout` name read in place (its storage itself, never a copy).
+    fn place_read(&self, e: &Expr) -> String {
+        let ExprKind::Name(n) = &e.kind else { unreachable!("a name") };
+        let name = kw(&n.replace('$', "p"));
+        if self.is_inout_param(e) { format!("{name}.value") } else { name }
+    }
+
+    /// Swift's mutating members (`CallRes::Mutating`): on an owned `var` the runtime's in-place
+    /// member (`xs.bloomAppend(v)`); on any other place (a struct's field, a `@State`, a
+    /// non-owned `var`, an element) a copy is changed and written back.
+    fn mutating(&mut self, object: &Expr, name: &str, call: &Call) -> String {
+        let plain = Call {
+            args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+            ..call.clone()
+        };
+        let args = self.args_by(None, &plain).join(", ");
+        let member = format!("bloom{}", upper_first(name));
+        if self.is_owned(object) {
+            return format!("{}.{member}({args})", self.place_read(object));
+        }
+        self.fresh += 1;
+        let n = self.fresh;
+        let copy = copy_member(self.ty_of(object), true);
+        let current = self.expr(object);
+        let m = format!("inPlace{n}");
+        let write = self.write_back(object, m.clone());
+        let gives = matches!(
+            name,
+            "removeAt" | "removeFirst" | "removeLast" | "popLast" | "removeValue" | "updateValue" | "remove"
+        );
+        if gives {
+            format!("run {{ val {m} = {current}.{copy}(); val r{n} = {m}.{member}({args}); {write}; r{n} }}")
+        } else {
+            format!("run {{ val {m} = {current}.{copy}(); {m}.{member}({args}); {write} }}")
+        }
+    }
+
+    /// The statement that writes `value` to the place `target` (a binding prop's through `set`).
+    fn write_back(&mut self, target: &Expr, value: String) -> String {
+        let root = Self::place_root(target).map(String::from);
+        let (place, rebuilt) = self.place(target, value);
+        match root {
+            Some(n) if self.binding_props.contains(&n) => format!("{}.set({rebuilt})", kw(&n)),
+            _ => format!("{place} = {rebuilt}"),
+        }
+    }
+
+    /// A call with `&place` arguments: each place in an `InOut` box (an owned `var` its own
+    /// storage, an `inout` parameter its own box), the call, then each box written back.
+    fn inout_call(&mut self, e: &Expr, call: &Call) -> String {
+        let mut pre = Vec::new();
+        let mut post = Vec::new();
+        for a in &call.args {
+            let ExprKind::InOut(place) = &a.value.kind else { continue };
+            if self.is_inout_param(place) {
+                let ExprKind::Name(n) = &place.kind else { unreachable!("a name") };
+                self.inout_boxes.insert(a.value.id, kw(n));
+                continue;
+            }
+            self.fresh += 1;
+            let r = format!("inOut{}", self.fresh);
+            let init = if self.is_owned(place) {
+                self.place_read(place)
+            } else {
+                let v = self.expr(place);
+                match self.ty_of(place) {
+                    Some(Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_)) => {
+                        format!("{v}.{}()", copy_member(self.ty_of(place), true))
+                    }
+                    _ => v,
+                }
+            };
+            pre.push(format!("val {r} = InOut({init})"));
+            post.push(self.write_back(place, format!("{r}.value")));
+            self.inout_boxes.insert(a.value.id, r);
+        }
+        let text = self.call(e, call);
+        if pre.is_empty() && post.is_empty() {
+            return text;
+        }
+        let pre = pre.join("; ");
+        let post = post.join("; ");
+        if matches!(self.ty_of(e), None | Some(Ty::Unit)) {
+            format!("run {{ {pre}; {text}; {post} }}")
+        } else {
+            self.fresh += 1;
+            let res = format!("res{}", self.fresh);
+            format!("run {{ {pre}; val {res} = {text}; {post}; {res} }}")
+        }
+    }
+
+    fn unsupported(&mut self, span: Span, what: impl Into<String>) -> String {
+        self.problems.push(Problem {
+            file: self.file.path.clone(),
+            span,
+            message: format!("kotlin-compose: {} is not supported by this backend yet", what.into()),
+        });
+        "TODO()".into()
+    }
+
+    fn type_at(&self, span: Span) -> Option<&str> {
+        self.file.types.get(&span).map(|s| s.as_str())
+    }
+
+    /// A checker type as Kotlin writes it, where it has one (`[String: [Post]]` is
+    /// `Map<String, List<Post>>`): what an empty literal or a narrowed binding is annotated with.
+    fn kty(&self, ty: &Ty) -> Option<String> {
+        Some(match ty {
+            Ty::Int => "Long".into(),
+            Ty::Float => "Double".into(),
+            Ty::Bool => "Boolean".into(),
+            Ty::Str => "String".into(),
+            Ty::Unit => "Unit".into(),
+            Ty::Date => "Date".into(),
+            Ty::JsError => "Throwable".into(),
+            Ty::List(t) => format!("List<{}>", self.kty(t)?),
+            Ty::Map(v) => format!("Map<String, {}>", self.kty(v)?),
+            Ty::JsMap(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
+            // core17's `[K: V]` of a `Hashable` key: Kotlin's `Map` (a data class's `hashCode`).
+            Ty::Dict(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
+            Ty::Set(t) => format!("Set<{}>", self.kty(t)?),
+            Ty::Binding(t) => format!("Binding<{}>", self.kty(t)?),
+            // TS's `Partial<T>` (a patch of some of `T`'s fields): the runtime's, by field name.
+            Ty::Partial(t) => format!("Partial<{}>", self.kty(t)?),
+            // core19a's ranges: an `Int` range is Kotlin's `LongRange` (`a..b`, `a..<b`), any other
+            // bound's a `ClosedRange` (`ClosedFloatingPointRange` for `Double`) or an `OpenEndRange`.
+            Ty::Range(t, _) if matches!(t.as_ref(), Ty::Int) => "LongRange".into(),
+            Ty::Range(t, true) if matches!(t.as_ref(), Ty::Float) => {
+                "ClosedFloatingPointRange<Double>".into()
+            }
+            Ty::Range(t, true) => format!("ClosedRange<{}>", self.kty(t)?),
+            Ty::Range(t, false) => format!("OpenEndRange<{}>", self.kty(t)?),
+            Ty::Option(t) => {
+                let inner = self.kty(t)?;
+                if inner.ends_with('?') || inner.contains("->") {
+                    format!("({inner})?")
+                } else {
+                    format!("{inner}?")
+                }
+            }
+            Ty::Result(a, b) => format!("BloomResult<{}, {}>", self.kty(a)?, self.kty(b)?),
+            Ty::Tuple(items, _) if items.len() == 2 => {
+                format!("Pair<{}, {}>", self.kty(&items[0])?, self.kty(&items[1])?)
+            }
+            Ty::Tuple(items, _) if items.len() == 3 => {
+                format!(
+                    "Triple<{}, {}, {}>",
+                    self.kty(&items[0])?,
+                    self.kty(&items[1])?,
+                    self.kty(&items[2])?
+                )
+            }
+            // Kotlin's tuples stop at `Triple`: the runtime's `Tuple4` … `Tuple8` go on.
+            Ty::Tuple(items, _) if (4..=8).contains(&items.len()) => {
+                let items: Option<Vec<String>> = items.iter().map(|t| self.kty(t)).collect();
+                format!("Tuple{}<{}>", items.as_ref()?.len(), items?.join(", "))
+            }
+            // A TS literal union (`"a" | "b"`): its values are strings.
+            Ty::Strings(set) if !set.token => "String".into(),
+            // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
+            Ty::Param(_, name) => name.replace('.', "_"),
+            Ty::Foreign(_) => "Any?".into(),
+            Ty::Adt(id, _) if self.is_record(*id) => {
+                Self::record_class(&self.file.checked.defs.get(*id)?.name)
+            }
+            Ty::Adt(id, args) => {
+                let def = self.file.checked.defs.get(*id)?;
+                if args.is_empty() {
+                    def.name.clone()
+                } else {
+                    let args: Option<Vec<String>> = args.iter().map(|a| self.kty(a)).collect();
+                    format!("{}<{}>", def.name, args?.join(", "))
+                }
+            }
+            _ => return None,
+        })
+    }
+
+    /// The checker's type of the binding declared at `span` (a `let`, a `guard let`'s name).
+    fn binding_ty(&self, span: Span) -> Option<String> {
+        let local = self.file.checked.locals.iter().find(|l| l.span == span)?;
+        self.kty(&local.ty)
+    }
+
+    /// Whether the name `e` is a local binding (a parameter, a `let`), by the checker.
+    /// A static stored property named as a place or a value: `Counter.count`, `Self.next`, and
+    /// a bare `count` in one of `Counter`'s static members (Swift's implicit `Self.`): its
+    /// top-level Kotlin name (`Counter__count`).
+    fn static_name_of(&self, e: &Expr) -> Option<String> {
+        let (owner, member) = match &e.kind {
+            ExprKind::Name(n) if !self.is_local(e) => (self.static_owner.clone()?, n.as_str()),
+            ExprKind::Field(base, field) => match &base.kind {
+                ExprKind::Name(t) if t == "Self" => (self.static_owner.clone()?, field.name.as_str()),
+                ExprKind::Name(t) if !self.is_local(base) && self.decls.declared.contains(t.as_str()) => {
+                    (t.clone(), field.name.as_str())
+                }
+                _ => return None,
+            },
+            _ => return None,
+        };
+        let lowered = bloom_lang::backend::mangle(&owner, member, true);
+        self.decls.static_lets.contains(&lowered).then(|| static_name(&lowered))
+    }
+
+    /// Whether `e` reads a `@State` optional the checker types non-optional there (narrowed).
+    fn narrowed_state(&self, e: &Expr) -> bool {
+        // The checker binds a narrowed name to a local of its own (`narrowed`: it, and the one it
+        // narrows).
+        let Some(id) = self.local_of(e) else { return false };
+        self.file.checked.narrowed.values().any(|(narrow, of)| {
+            *narrow == id
+                && self.file.checked.locals.get(*of).is_some_and(|l| {
+                    matches!(l.kind, bloom_lang::backend::LocalKind::State) && matches!(l.ty, Ty::Option(_))
+                })
+        })
+    }
+
+    /// Whether `e` names an `async let` (the checker's `async_lets`): its value is its child's.
+    fn is_async_let(&self, e: &Expr) -> bool {
+        matches!(e.kind, ExprKind::Name(_))
+            && self.local_of(e).is_some_and(|l| self.file.checked.async_lets.contains(&l))
+    }
+
+    /// Whether the name `e` resolves to a module function (the checker's `ModuleFn` local).
+    fn is_module_fn(&self, e: &Expr) -> bool {
+        self.local_of(e)
+            .and_then(|l| self.file.checked.locals.get(l))
+            .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::ModuleFn))
+    }
+
+    fn is_local(&self, e: &Expr) -> bool {
+        self.file.checked.names.contains_key(&e.id)
+    }
+
+    /// The checker's type of `e` (the checked IR, by expression id).
+    fn ty_of(&self, e: &Expr) -> Option<&Ty> {
+        self.file.checked.types.get(&e.id)
+    }
+
+    /// `ty` as Bloom writes it, from the checker's definitions.
+    fn bloom_name(&self, ty: &Ty) -> String {
+        bloom_lang::backend::display(ty, &self.file.checked)
+    }
+
+    /// The definition an expression's type names (a struct, an enum, a class).
+    fn def_of(&self, e: &Expr) -> Option<&bloom_lang::backend::Def> {
+        match self.ty_of(e)? {
+            Ty::Adt(id, _) => self.file.checked.defs.get(*id),
+            Ty::Option(inner) => match inner.as_ref() {
+                Ty::Adt(id, _) => self.file.checked.defs.get(*id),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn file(&mut self, package: &str, packages: &[String]) -> String {
+        self.package = package.to_string();
+        self.private_names = self
+            .file
+            .ast
+            .items
+            .iter()
+            .filter(|i| i.visibility == Visibility::Private)
+            .filter_map(|i| match &i.kind {
+                ItemKind::View(v) => Some(v.name.name.clone()),
+                ItemKind::Fn(f) => Some(f.name.name.clone()),
+                ItemKind::Struct(s) => Some(s.name.name.clone()),
+                ItemKind::Const(c) => Some(c.name.name.clone()),
+                ItemKind::Enum(e) => Some(e.name.name.clone()),
+                ItemKind::Class(c) => Some(c.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut out = String::new();
+        let _ = writeln!(
+            out,
+            "// Generated by bloom-native --target kotlin-compose from {}. Do not edit.",
+            self.file_name()
+        );
+        out.push_str("@file:Suppress(\"UNUSED_VARIABLE\", \"UNUSED_PARAMETER\", \"NAME_SHADOWING\", \"unused\", \"RedundantSuppression\")\n\n");
+        let _ = writeln!(out, "package {package}\n");
+        if package == "so.oxy.bloom.std" {
+            // The standard library draws nothing: Compose's runtime (its stability annotations
+            // and state) only.
+            out.push_str("import androidx.compose.runtime.*\n");
+        } else {
+            out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");
+        }
+        // The standard library sees no app module.
+        for other in packages.iter().filter(|p| p.as_str() != package && package != "so.oxy.bloom.std") {
+            let _ = writeln!(out, "import {other}.*");
+        }
+        out.push('\n');
+        let items = self.file.ast.items.clone();
+        let derived = self.derived_items();
+        for item in &items {
+            let text = self.item(item);
+            if !text.is_empty() {
+                out.push_str(&text);
+                out.push('\n');
+            }
+            let hoisted = std::mem::take(&mut self.hoisted);
+            if !hoisted.is_empty() {
+                out.push_str(&hoisted);
+                out.push('\n');
+            }
+            // The island's entry, beside the view named after its module.
+            if let ItemKind::View(v) = &item.kind
+                && self.island == Some(v.name.name.as_str())
+            {
+                out.push_str(&self.island_entry(v));
+                out.push('\n');
+            }
+            // What the compiler derives for a type (`Codable`'s coders), beside it.
+            if let Some(name) = Self::item_type_name(item) {
+                for d in derived.iter().filter(|(owner, _)| owner == name) {
+                    let text = self.item(&d.1);
+                    out.push_str(&text);
+                    out.push('\n');
+                }
+            }
+        }
+        out
+    }
+
+    /// `<Island>__island(props, emit)`: what the island host (`bloom build`'s `IslandRegistry`,
+    /// #1074) draws. `props` is the React Native side's JSON object of the view's props: each
+    /// is decoded by its type's `Codable` decoder, remembered by its own JSON value, so a props
+    /// change re-decodes only what changed (and Compose skips what is equal). Each event prop
+    /// (`(T) -> Void`) emits its name and its value's JSON, which `onIslandEvent` carries out.
+    fn island_entry(&mut self, v: &ViewDecl) -> String {
+        let name = v.name.name.clone();
+        let mut body =
+            String::from("  val json = remember(props) { JSON__parse(props.ifEmpty { \"{}\" }) }\n");
+        let mut args = Vec::new();
+        for p in v.params.iter().flatten() {
+            let prop = p.name.name.clone();
+            let at = format!("{name}.{prop}");
+            let value = format!("jsonField(json, \"{prop}\", \"{name}\")");
+            match &p.ty.kind {
+                TypeKind::Fn { params, ret, .. } if is_void(ret) => {
+                    let emit = match params.as_slice() {
+                        [] => format!("{{ emit(\"{prop}\", \"null\") }}"),
+                        [one] => match coder(one, false) {
+                            Some(enc) => format!("{{ v -> emit(\"{prop}\", JSON__stringify(({enc})(v))) }}"),
+                            None => self.unsupported(one.span, "an island event of a type with no encoder"),
+                        },
+                        _ => self.unsupported(p.ty.span, "an island event with more than one value"),
+                    };
+                    args.push(format!("{} = {emit}", kw(&prop)));
+                }
+                _ => {
+                    let optional = matches!(p.ty.kind, TypeKind::Optional(_));
+                    let decode = match (&p.default, optional) {
+                        (Some(d), false) => {
+                            let wrapped = TypeExpr {
+                                kind: TypeKind::Optional(Box::new(p.ty.clone())),
+                                span: p.ty.span,
+                            };
+                            let d = self.expr(d);
+                            coder(&wrapped, true).map(|dec| format!("({dec})(member, \"{at}\") ?: {d}"))
+                        }
+                        _ => coder(&p.ty, true).map(|dec| format!("({dec})(member, \"{at}\")")),
+                    };
+                    let Some(decode) = decode else {
+                        self.unsupported(p.ty.span, "an island prop of a type with no decoder");
+                        continue;
+                    };
+                    let local = format!("p_{prop}");
+                    let _ = writeln!(body, "  val {local}Json = {value}");
+                    let _ = writeln!(
+                        body,
+                        "  val {local} = remember({local}Json) {{ val member = {local}Json; {decode} }}"
+                    );
+                    args.push(format!("{} = {local}", kw(&prop)));
+                }
+            }
+        }
+        format!(
+            "/** The island host's entry for `{name}` (`IslandRegistry`): its props decoded from `props`, its events to `emit`. */\n@Composable\nfun {name}__island(props: String, emit: (String, String) -> Unit) {{\n{body}  {name}({})\n}}\n",
+            args.join(", ")
+        )
+    }
+
+    fn item_type_name(item: &Item) -> Option<&str> {
+        match &item.kind {
+            ItemKind::Struct(s) => Some(&s.name.name),
+            ItemKind::Enum(e) => Some(&e.name.name),
+            _ => None,
+        }
+    }
+
+    /// The derived `Codable` members of the file's types, from the checked tree (`codable.rs`:
+    /// `T$$decode`, `T$$encode` and `T$$self`, typed by the checker), by their type.
+    fn derived_items(&self) -> Vec<(String, Item)> {
+        self.file
+            .lowered
+            .items
+            .iter()
+            .filter(|i| is_synthetic(i.span))
+            .filter_map(|i| {
+                let name = match &i.kind {
+                    ItemKind::Fn(f) => &f.name.name,
+                    ItemKind::Const(c) => &c.name.name,
+                    _ => return None,
+                };
+                let (owner, member, true) = bloom_lang::backend::demangle(name)? else { return None };
+                matches!(member, "decode" | "encode" | "self").then(|| (owner.to_string(), i.clone()))
+            })
+            .collect()
+    }
+
+    fn is_std(&self) -> bool {
+        self.package == "so.oxy.bloom.std"
+    }
+
+    fn file_name(&self) -> String {
+        self.file.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
+    fn visibility(v: Visibility) -> &'static str {
+        match v {
+            Visibility::Private => "private ",
+            _ => "",
+        }
+    }
+
+    // ---- types -------------------------------------------------------------------------
+
+    fn ty(&mut self, t: &TypeExpr) -> String {
+        match &t.kind {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty()
+                    && let Some(t) = self.type_subst.get(&name.name) =>
+            {
+                t.clone()
+            }
+            // `C.Item` of a `C: Container` (an associated type): the function's own `C_Item`.
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && self.assoc_scope.contains(&name.name) =>
+            {
+                name.name.replace('.', "_")
+            }
+            TypeKind::Named { name, args, .. } => {
+                let base = match name.name.as_str() {
+                    "Bool" => "Boolean".to_string(),
+                    // `Int` is 64-bit in the language (ADR 0003), as Swift's is.
+                    "Int" => "Long".to_string(),
+                    "Float" | "Double" => "Double".to_string(),
+                    "String" | "Character" => "String".to_string(),
+                    "Void" | "Unit" => "Unit".to_string(),
+                    // `fatal()`: it never returns.
+                    "Never" => "Nothing".to_string(),
+                    // A view value (a prop, a builder's result): something to draw.
+                    "View" => return "@Composable () -> Unit".into(),
+                    "Self" => return "Self".into(),
+                    // `Foreign<"unknown">` (`JSONValue`): a value of the platform's own.
+                    "Foreign" => return "Any?".into(),
+                    // Bloom's `Result` (`ok` / `err`), not Kotlin's.
+                    "Result" if args.len() == 2 => {
+                        return format!("BloomResult<{}, {}>", self.ty(&args[0]), self.ty(&args[1]));
+                    }
+                    // `any P`: a value of a type conforming to `P` is a `P` (an interface).
+                    "any" if args.len() == 1 => return self.ty(&args[0]),
+                    "Set" if args.len() == 1 => return format!("Set<{}>", self.ty(&args[0])),
+                    // A property wrapper's storage (`$wrapper$Clamped<Int>`, lowered before checking):
+                    // the wrapper, of the wrapped value's type when it is generic.
+                    w if let Some(wrapper) = w.strip_prefix("$wrapper$") => {
+                        let generic = self
+                            .file
+                            .checked
+                            .defs
+                            .iter()
+                            .any(|d| d.name == wrapper && !d.generics.is_empty());
+                        return match args.first() {
+                            Some(a) if generic => format!("{wrapper}<{}>", self.ty(a)),
+                            _ => wrapper.to_string(),
+                        };
+                    }
+                    // core19a's ranges, as `kty` maps `Ty::Range`.
+                    "Range" | "ClosedRange" if args.len() == 1 => {
+                        let bound = self.ty(&args[0]);
+                        return match (name.name.as_str(), bound.as_str()) {
+                            (_, "Long") => "LongRange".into(),
+                            ("ClosedRange", "Double") => "ClosedFloatingPointRange<Double>".into(),
+                            ("ClosedRange", b) => format!("ClosedRange<{b}>"),
+                            (_, b) => format!("OpenEndRange<{b}>"),
+                        };
+                    }
+                    // What `throw` throws and `catch` binds.
+                    "Error" if args.is_empty() => return "Throwable".into(),
+                    other => other.to_string(),
+                };
+                // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
+                if args.is_empty()
+                    && !base.contains('.')
+                    && let Some(def) = self.file.checked.defs.iter().find(|d| {
+                        d.name.ends_with(&format!(".{base}"))
+                            && !d.generics.is_empty()
+                            && self.owner_generics == d.generics
+                    })
+                {
+                    return format!("{base}<{}>", def.generics.join(", "));
+                }
+                if args.is_empty() {
+                    base
+                } else {
+                    let args: Vec<String> = args.iter().map(|a| self.ty(a)).collect();
+                    format!("{base}<{}>", args.join(", "))
+                }
+            }
+            TypeKind::List(inner) => format!("List<{}>", self.ty(inner)),
+            TypeKind::Map(k, v) => format!("Map<{}, {}>", self.ty(k), self.ty(v)),
+            TypeKind::Optional(inner) => {
+                let inner = self.ty(inner);
+                // `(() -> Unit)?`: a function type takes parentheses before its `?`.
+                if inner.contains("->") { format!("({inner})?") } else { format!("{inner}?") }
+            }
+            // `() -> View`: a builder, drawn where it is called.
+            TypeKind::Fn { params, ret, .. } if Self::is_view_type(ret) => {
+                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                format!("@Composable ({}) -> Unit", params.join(", "))
+            }
+            TypeKind::Fn { is_async, params, ret, .. } => {
+                let params: Vec<String> = params.iter().map(|p| self.ty(p)).collect();
+                let ret = self.ty(ret);
+                let suspend = if *is_async { "suspend " } else { "" };
+                format!("{suspend}({}) -> {ret}", params.join(", "))
+            }
+            TypeKind::Tuple(items, _) if items.is_empty() => "Unit".into(),
+            TypeKind::Tuple(items, _) if items.len() == 2 => {
+                format!("Pair<{}, {}>", self.ty(&items[0]), self.ty(&items[1]))
+            }
+            TypeKind::Tuple(items, _) if items.len() == 3 => {
+                format!("Triple<{}, {}, {}>", self.ty(&items[0]), self.ty(&items[1]), self.ty(&items[2]))
+            }
+            TypeKind::Tuple(items, _) if (4..=8).contains(&items.len()) => {
+                let items: Vec<String> = items.iter().map(|t| self.ty(t)).collect();
+                format!("Tuple{}<{}>", items.len(), items.join(", "))
+            }
+            // `"a" | "b"`: a string that is one of them (the checker holds which).
+            TypeKind::Strings(_) => "String".into(),
+            TypeKind::Record(fields) => match self.record_type(fields) {
+                Some(class) => class,
+                None => self.unsupported(t.span, "this record type"),
+            },
+            _ => self.unsupported(t.span, "this type"),
+        }
+    }
+
+    fn is_view_type(t: &TypeExpr) -> bool {
+        matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View")
+    }
+
+    // ---- items -------------------------------------------------------------------------
+
+    fn item(&mut self, item: &Item) -> String {
+        let vis = Self::visibility(item.visibility);
+        match &item.kind {
+            ItemKind::Struct(s) => self.struct_decl(vis, s),
+            ItemKind::Enum(e) => self.enum_decl(vis, e),
+            ItemKind::Class(c) => self.class_decl(vis, c),
+            ItemKind::Protocol(p) => self.protocol_decl(vis, p),
+            // An overload by labels is declared under its overload's name (`stride_0_from_through_by`).
+            ItemKind::Fn(f) if self.decls.overloaded.contains(&f.name.name) => {
+                let mut f = f.clone();
+                f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
+                self.func(vis, &f, None, 0)
+            }
+            ItemKind::Fn(f) => self.func(vis, f, None, 0),
+            ItemKind::View(v) => self.view(vis, v),
+            // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
+            ItemKind::Const(c) if self.decls.view_aliases.contains_key(&c.name.name) => String::new(),
+            ItemKind::Const(c) => {
+                let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let value = self.expr(&c.value);
+                let kind = if c.mutable { "var" } else { "val" };
+                format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
+            }
+            // A type the program declares takes its extensions' members inside its class.
+            ItemKind::Extension(x) if self.decls.declared_here(&x.name.name, &self.file.path) => {
+                String::new()
+            }
+            ItemKind::Extension(x) => self.extension(x),
+            // `typealias PQ = P & Q` declares no type: a bound naming it is its protocols.
+            ItemKind::Alias(a) if matches!(a.ty.kind, TypeKind::Composition(_)) => String::new(),
+            // Concurrency's platform types (`typealias TaskHandle<T> = Foreign<"any">`): the runtime's
+            // own classes, under the same names (`ConcurrencyExterns.kt`).
+            ItemKind::Alias(a)
+                if self.is_std()
+                    && matches!(
+                        a.name.name.as_str(),
+                        "TaskSignal" | "TaskHandle" | "Pending" | "Channel"
+                    ) =>
+            {
+                String::new()
+            }
+            ItemKind::Alias(a) => {
+                let ty = self.ty(&a.ty);
+                format!("{vis}typealias {} = {ty}\n", a.name.name)
+            }
+            // The standard library's externs are the runtime's, hand-written in Kotlin under their
+            // Bloom names (`so.oxy.bloom.std`'s `Externs.kt`).
+            ItemKind::Extern(_) if self.is_std() => String::new(),
+            ItemKind::Extern(x) => self.unsupported(x.package.span, "an extern module").replace("TODO()", ""),
+            ItemKind::Test(_) => String::new(),
+        }
+    }
+
+    /// A type's Kotlin supertypes: the program's protocols it conforms to, and the runtime's
+    /// `Identifiable`. Equatable, Hashable and CaseIterable are what a data class or an enum
+    /// class already is; Codable is the emitted coder's (`codable.rs`, to come).
+    fn supertypes(&self, ty: &str) -> Vec<String> {
+        self.decls
+            .conforms
+            .get(ty)
+            .into_iter()
+            .flatten()
+            .filter(|p| p.as_str() == "Identifiable" || self.decls.protocols.contains_key(p.as_str()))
+            .map(|p| {
+                // A protocol with associated types: as this type gives them (`Container<Long>`).
+                let conformance = self.file.checked.conformances.iter().find(|c| {
+                    self.file.checked.defs.get(c.def).is_some_and(|d| d.name == ty)
+                        && self.file.checked.defs.get(c.protocol).is_some_and(|d| d.name == *p)
+                });
+                let mut args: Vec<String> = Vec::new();
+                if self.decls.self_protocols.contains(p) {
+                    args.push(ty.to_string());
+                }
+                if let Some(c) = conformance {
+                    args.extend(c.assoc.iter().map(|t| self.kty(t).unwrap_or_else(|| "Any?".into())));
+                }
+                if args.is_empty() { p.clone() } else { format!("{p}<{}>", args.join(", ")) }
+            })
+            .collect()
+    }
+
+    /// A `Comparable` type with its own `static func <` (`T$$lt`): Kotlin's `Comparable<T>`, its
+    /// `compareTo` read through `<` as Swift reads `>` through it, so a generic `T: Comparable`
+    /// (Kotlin's `T : Comparable<T>`) and `sorted()` order it. The supertype and the member.
+    fn comparable_impl(&self, name: &str, generics: &[Ident]) -> Option<(String, String)> {
+        let conforms = self.decls.conforms.get(name).is_some_and(|c| c.iter().any(|p| p == "Comparable"));
+        let lt = bloom_lang::backend::mangle(&self.qualified(name), "lt", true);
+        if !conforms || !self.decls.static_fns.contains(&lt) {
+            return None;
+        }
+        let ty = format!("{name}{}", Self::generics(generics));
+        let f = static_name(&lt);
+        Some((
+            format!("Comparable<{ty}>"),
+            format!(
+                "  override fun compareTo(other: {ty}): Int = if ({f}(this, other)) -1 else if ({f}(other, this)) 1 else 0\n"
+            ),
+        ))
+    }
+
+    /// Protocol `p` as a bound of (or supertype for) the type `who`: `Scaled<Size>` of a protocol
+    /// naming `Self`, `Container<C_Item>` of one with associated types, else `P`.
+    fn protocol_of(&self, p: &str, who: &str) -> String {
+        let mut args = Vec::new();
+        if self.decls.self_protocols.contains(p) {
+            args.push(who.to_string());
+        }
+        args.extend(self.assoc_names(p).iter().map(|a| format!("{who}_{a}")));
+        if args.is_empty() { p.to_string() } else { format!("{p}<{}>", args.join(", ")) }
+    }
+
+    /// A protocol's associated types, in order (`Container`'s `Item`).
+    fn assoc_names(&self, protocol: &str) -> Vec<String> {
+        self.file
+            .checked
+            .defs
+            .iter()
+            .find(|d| d.name == protocol && matches!(d.kind, bloom_lang::backend::DefKind::Protocol(_)))
+            .map(|d| d.requirements().iter().filter(|r| r.assoc).map(|r| r.name.clone()).collect())
+            .unwrap_or_default()
+    }
+
+    /// A type's members: its own, then every extension's in the program, in file order.
+    fn members_of(&self, ty: &str, own: &[TypeMember]) -> Vec<TypeMember> {
+        let mut all = own.to_vec();
+        // A nested type's extensions are keyed by its qualified name (`extension Clock.Cycle`).
+        let ty = &self.qualified(ty);
+        for (_, body) in
+            self.decls.extensions.get(ty).into_iter().flatten().filter(|(p, _)| *p == self.file.path)
+        {
+            all.extend(body.members.iter().cloned());
+        }
+        all
+    }
+
+    fn generics(names: &[Ident]) -> String {
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", names.iter().map(|g| g.name.clone()).collect::<Vec<_>>().join(", "))
+        }
+    }
+
+    /// A class body's members at `indent`; the static ones are top-level (`hoisted`).
+    fn class_body(&mut self, ty: &str, members: &[TypeMember], indent: usize) -> String {
+        let saved_subst = self.type_subst.clone();
+        // `typealias Item = String` in a type (an associated type it gives): Kotlin has no nested
+        // alias, so the name is the type itself in the members.
+        for m in members {
+            if let TypeMemberKind::Type(item) = &m.kind
+                && let ItemKind::Alias(a) = &item.kind
+                && a.generics.is_empty()
+            {
+                let t = self.ty(&a.ty);
+                self.type_subst.insert(a.name.name.clone(), t);
+            }
+        }
+        let body = self.class_body_members(ty, members, indent);
+        self.type_subst = saved_subst;
+        body
+    }
+
+    fn class_body_members(&mut self, ty: &str, members: &[TypeMember], indent: usize) -> String {
+        let mut body = String::new();
+        let class = self.decls.classes.contains(ty);
+        // The members that change a value (a struct's `mutating func`, computed `set`, observed
+        // `var`) and every `subscript`: the checker's lowered functions, which take `self` (Swift's
+        // `inout self`, or a copy given back), emitted beside the type (a class's inside it).
+        let owner = self.qualified(ty);
+        let mut lowered: Vec<String> = Vec::new();
+        for m in members.iter().filter(|m| !m.modifiers.is_static) {
+            match &m.kind {
+                TypeMemberKind::Func(f) if !class && m.modifiers.is_mutating => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &f.name.name, false));
+                }
+                TypeMemberKind::Computed { name, setter: Some(_), .. } if !class => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &format!("set${}", name.name), false));
+                }
+                TypeMemberKind::Stored { name, observers: Some(_), .. } if !class => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &format!("set${}", name.name), false));
+                }
+                TypeMemberKind::Subscript { .. } => {
+                    for member in ["subscript", "set$subscript"] {
+                        let name = bloom_lang::backend::mangle(&owner, member, false);
+                        if !lowered.contains(&name) {
+                            lowered.push(name);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for name in &lowered {
+            for f in self.lowered_fns(name) {
+                if class {
+                    // A class's: a member, its `self` the instance (`this`), so it reads private fields.
+                    let mut f = f.clone();
+                    if f.params.first().is_some_and(|p| p.name.name == "self") {
+                        f.params.remove(0);
+                    }
+                    body.push_str(&self.func("", &f, None, indent));
+                } else {
+                    let saved = std::mem::replace(&mut self.lowered_fn, true);
+                    let text = self.func("", &f, None, 0);
+                    self.lowered_fn = saved;
+                    self.hoisted.push_str(&text);
+                }
+            }
+        }
+        for m in members {
+            if let TypeMemberKind::Func(f) = &m.kind
+                && f.name.name == "init"
+                && !self.decls.classes.contains(ty)
+            {
+                let vis = Self::visibility(m.visibility);
+                let generics = self.owner_generics.clone();
+                let owner = self.qualified(ty);
+                let text = with_type_params(self.init_func(&owner, f, vis, 0), &generics);
+                self.hoisted.push_str(&text);
+            } else if m.modifiers.is_static {
+                let generics = self.owner_generics.clone();
+                let text = self.static_member(ty, m, &generics);
+                self.hoisted.push_str(&text);
+            } else {
+                body.push_str(&self.member(ty, m, indent));
+            }
+        }
+        body
+    }
+
+    /// The checker's lowered functions of a member (`Grid$subscript`, and its overloads told
+    /// apart by their labels, `Grid$subscript$0$_$_`), in the file's lowered tree.
+    fn lowered_fns(&self, name: &str) -> Vec<FnDecl> {
+        let overloads = format!("{name}{}", bloom_lang::backend::OVERLOAD);
+        self.file
+            .lowered
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Fn(f) if f.name.name == name || f.name.name.starts_with(&overloads) => {
+                    Some(f.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A static member of `owner` as a top-level declaration named as the checker lowers it
+    /// (`Post.decode` is `Post$$decode`, Kotlin's `Post__decode`). A static function of a
+    /// generic type takes the type's parameters as its own (`Array__decode<Element>`).
+    fn static_member(&mut self, owner: &str, m: &TypeMember, generics: &[String]) -> String {
+        let vis = Self::visibility(m.visibility);
+        let owner = &self.qualified(owner);
+        let lowered = |member: &str| bloom_lang::backend::mangle(owner, member, true);
+        match &m.kind {
+            TypeMemberKind::Type(_) => String::new(),
+            TypeMemberKind::Subscript { span, .. } => {
+                self.unsupported(*span, "a static `subscript`");
+                String::new()
+            }
+            TypeMemberKind::Func(f) if f.name.name == "==" => String::new(),
+            TypeMemberKind::Func(f) => {
+                let mut f = f.clone();
+                // `static func +`, `static prefix func -`, `static func <`: `T$$add`, `T$$neg`,
+                // `T$$lt`, which `a + b`, `-a` and `a < b` call (`operator_calls`, `orderings`).
+                let member = bloom_lang::backend::operator_name(&f.name.name, m.modifiers.is_prefix)
+                    .map_or(f.name.name.clone(), String::from);
+                f.name.name = lowered(&member);
+                // Overloads told apart by their labels: the checker's name for this one
+                // (`Temp$$make$0$celsius`), which its calls name.
+                let overload = format!("{}{}", f.name.name, bloom_lang::backend::OVERLOAD);
+                if let Some(named) = self.file.lowered.items.iter().find_map(|i| match &i.kind {
+                    ItemKind::Fn(g) if g.span == f.span && g.name.name.starts_with(&overload) => {
+                        Some(g.name.name.clone())
+                    }
+                    _ => None,
+                }) {
+                    f.name.name = named;
+                }
+                let saved = self.static_owner.replace(owner.clone());
+                let text = self.func(vis, &f, None, 0);
+                self.static_owner = saved;
+                with_type_params(text, generics)
+            }
+            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } => {
+                if !generics.is_empty() {
+                    self.unsupported(
+                        name.span,
+                        format!("a static stored property of the generic type `{owner}`"),
+                    );
+                    return String::new();
+                }
+                let kind = if *mutable { "var" } else { "val" };
+                let t = t.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let v = self.expr(v);
+                format!("{vis}{kind} {}{t} = {v}\n", static_name(&lowered(&name.name)))
+            }
+            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
+                if let Some(st) = setter {
+                    self.unsupported(st.span, "a static computed property's `set`");
+                }
+                let rt = self.ty(rty);
+                self.locals.push(HashMap::new());
+                let body_text = self.block(&body.stmts, 2, Mode::Value);
+                self.locals.pop();
+                let head = format!("{vis}val {}: {rt}", static_name(&lowered(&name.name)));
+                if generics.is_empty() {
+                    format!("{head}\n  get() {{\n{body_text}  }}\n")
+                } else {
+                    self.unsupported(name.span, format!("a static property of the generic type `{owner}`"));
+                    String::new()
+                }
+            }
+            TypeMemberKind::Stored { name, .. } => {
+                self.unsupported(name.span, "a static stored property with no value");
+                String::new()
+            }
+            TypeMemberKind::Let(l) => {
+                self.unsupported(l.span, "a static `let` pattern");
+                String::new()
+            }
+        }
+    }
+
+    fn braces(body: String) -> String {
+        if body.is_empty() { "\n".into() } else { format!(" {{\n{body}}}\n") }
+    }
+
+    fn struct_decl(&mut self, vis: &str, s: &StructDecl) -> String {
+        let name = &s.name.name;
+        // Its fields name its type parameters (and a nested type's, `[Page]` is `List<Page<T>>`);
+        // the outer type's are back after it (a nested type is emitted among its members).
+        let own_generics = self.decl_generics(name, &s.generics);
+        let outer_generics = std::mem::replace(&mut self.owner_generics, own_generics);
+        let mut fields = Vec::new();
+        for f in &s.fields {
+            // A field written with a default and no type (`var count = 0`; core19c's parser
+            // writes `$inferred`): its type is the checker's, from the struct's def.
+            let ty = match &f.ty.kind {
+                TypeKind::Named { name: n, .. } if n.name.starts_with('$') => {
+                    self.struct_field_ty(name, &f.name.name).unwrap_or_else(|| {
+                        self.unsupported(f.ty.span, "a field whose type the checker did not give")
+                    })
+                }
+                _ => self.ty(&f.ty),
+            };
+            let default = match &f.default {
+                Some(d) => format!(" = {}", self.expr(d)),
+                None => String::new(),
+            };
+            let over = if self.decls.is_requirement(name, &f.name.name) { "override " } else { "" };
+            fields.push(format!("  {over}val {}: {ty}{default},", kw(&f.name.name)));
+        }
+        let mut supers = self.supertypes(name);
+        let compare = self.comparable_impl(name, &s.generics);
+        if let Some((sup, _)) = &compare {
+            supers.push(sup.clone());
+        }
+        let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
+        let own = s.surface.as_ref().map(|b| b.members.clone()).unwrap_or_default();
+        let members = self.members_of(name, &own);
+        let mut body = self.class_body(name, &members, 1);
+        if let Some((_, member)) = compare {
+            body.push_str(&member);
+        }
+        self.owner_generics = outer_generics.clone();
+        // A struct is a value: `data class` gives it structural `==`, `hashCode` and `copy`,
+        // and Compose treats a class of `val`s of stable types as stable (it skips on `==`).
+        let generic_names = self.decl_generics(name, &s.generics);
+        if fields.is_empty() && generic_names.is_empty() {
+            return format!("{vis}data object {name}{supers}{}", Self::braces(body));
+        }
+        // `@Transparent` (one field, the value is that field's): a `@JvmInline value class`,
+        // its field's value at runtime, `==` the field's.
+        let transparent = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .enumerate()
+            .any(|(id, d)| d.name == *name && self.file.checked.transparent.contains(&id));
+        if transparent && fields.len() == 1 && s.generics.is_empty() {
+            let field = fields[0].trim().trim_end_matches(',');
+            return format!("@JvmInline\n{vis}value class {name}({field}){supers}{}", Self::braces(body));
+        }
+        let generics =
+            if generic_names.is_empty() { String::new() } else { format!("<{}>", generic_names.join(", ")) };
+        format!(
+            "@Immutable\n{vis}data class {name}{generics}(\n{}\n){supers}{}",
+            fields.join("\n"),
+            Self::braces(body)
+        )
+    }
+
+    /// A declaration's type parameters: its own, or, for a type nested in a generic one, the outer
+    /// type's it captures (Swift's: `Page` in `Paged<T>` is `Paged<T>.Page`), as the checker's def has.
+    fn decl_generics(&self, name: &str, own: &[Ident]) -> Vec<String> {
+        let qualified = self.qualified(name);
+        match self.file.checked.defs.iter().find(|d| d.name == qualified) {
+            Some(d) if d.generics.len() > own.len() => d.generics.clone(),
+            _ => own.iter().map(|g| g.name.clone()).collect(),
+        }
+    }
+
+    /// A struct's field type as the checker resolved it (`DefKind::Struct`), in Kotlin.
+    fn struct_field_ty(&self, owner: &str, field: &str) -> Option<String> {
+        let def = self.file.checked.defs.iter().find(|d| d.name == *owner)?;
+        let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { return None };
+        let f = fields.iter().find(|f| f.name == field)?;
+        self.kty(&f.ty)
+    }
+
+    fn enum_decl(&mut self, vis: &str, e: &EnumDecl) -> String {
+        let name = &e.name.name;
+        // A nested enum is the program's by its qualified name (`Paged.Step`).
+        let info = self
+            .decls
+            .enums
+            .get(&self.qualified(name))
+            .or_else(|| self.decls.enums.get(name))
+            .cloned()
+            .unwrap_or_default();
+        let members = self.members_of(name, &e.members);
+        let supers = self.supertypes(name);
+        let mut out = String::new();
+        if !info.has_payload() {
+            // `enum Tab: String` / `enum Level: Int` (Swift's raw values): each case holds its
+            // `rawValue`, which `Tab(rawValue:)` finds it by.
+            let raws: Vec<Option<String>> =
+                match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
+                    Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
+                        .iter()
+                        .map(|v| match &v.raw {
+                            Some(bloom_lang::backend::RawValue::Str(s)) => {
+                                Some(format!("{s:?}").replace('$', "\\$"))
+                            }
+                            Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            let raw_ty = match self
+                .file
+                .checked
+                .defs
+                .iter()
+                .find(|d| d.name == *name && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                .map(|d| &d.kind)
+            {
+                Some(bloom_lang::backend::DefKind::Enum(variants)) => {
+                    variants.iter().find_map(|v| match &v.raw {
+                        Some(bloom_lang::backend::RawValue::Str(_)) => Some("String"),
+                        Some(bloom_lang::backend::RawValue::Int(_)) => Some("Long"),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            };
+            let cases: Vec<String> = e
+                .variants
+                .iter()
+                .enumerate()
+                .map(|(i, v)| match (raws.get(i).cloned().flatten(), raw_ty) {
+                    (Some(raw), Some(_)) => format!("{}({raw})", kw(&v.name.name)),
+                    // A `String` raw value not written is the case's name.
+                    (None, Some("String")) => format!("{}({:?})", kw(&v.name.name), v.name.name),
+                    _ => kw(&v.name.name),
+                })
+                .collect();
+            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
+            let body = self.class_body(name, &members, 1);
+            let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
+            if body.is_empty() {
+                out.push_str("\n}\n");
+            } else {
+                let _ = write!(out, ";\n\n{body}}}\n");
+            }
+            return out;
+        }
+        // A generic enum (its own parameters, or its outer type's it captures): covariant, so a case
+        // with no payload is one object of `Nothing` (`Change.Same` is every `Change<T>`'s).
+        let names = self.decl_generics(name, &e.generics);
+        let generics = if names.is_empty() { String::new() } else { format!("<{}>", names.join(", ")) };
+        let declared = if names.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", names.iter().map(|n| format!("out {n}")).collect::<Vec<_>>().join(", "))
+        };
+        let nothing = if names.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", names.iter().map(|_| "Nothing").collect::<Vec<_>>().join(", "))
+        };
+        let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
+        let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
+        for v in &e.variants {
+            let class = upper_first(&v.name.name);
+            if v.payload.is_empty() {
+                let _ = writeln!(out, "  data object {class} : {name}{nothing}");
+            } else {
+                let fields: Vec<String> = v
+                    .payload
+                    .iter()
+                    .enumerate()
+                    .map(|(i, p)| {
+                        let field = p.name.as_ref().map(|n| n.name.clone()).unwrap_or(format!("_{i}"));
+                        format!("val {}: {}", kw(&field), self.ty(&p.ty))
+                    })
+                    .collect();
+                let _ =
+                    writeln!(out, "  data class {class}{generics}({}) : {name}{generics}", fields.join(", "));
+            }
+        }
+        // Its members take its parameters in (`func isTo(_ v: T)`): Kotlin's `@UnsafeVariance`, as a
+        // value of the enum is never written through them.
+        let saved = std::mem::replace(&mut self.unsafe_variance, names.clone());
+        let body = self.class_body(name, &members, 1);
+        self.unsafe_variance = saved;
+        if !body.is_empty() {
+            out.push('\n');
+            out.push_str(&body);
+        }
+        out.push_str("}\n");
+        out
+    }
+
+    /// `final class` and `@Observable final class` (2.0): a Kotlin class. An `@Observable`
+    /// class's stored `var`s are snapshot state, so a composable that reads one field is
+    /// invalidated by that field's writes only (ADR 0002's field-level subscriptions).
+    fn class_decl(&mut self, vis: &str, c: &ClassDecl) -> String {
+        let name = &c.name.name;
+        let members = self.members_of(name, &c.body.members);
+        let inits: Vec<&FnDecl> = members
+            .iter()
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Func(f) if f.name.name == "init" => Some(f),
+                _ => None,
+            })
+            .collect();
+        if inits.len() > 1 {
+            self.unsupported(inits[1].name.span, "a class with more than one `init`");
+        }
+        let init = inits.first().cloned().cloned();
+        let ctor = match &init {
+            Some(f) => format!("({})", self.params(&f.params, f.func)),
+            None => String::new(),
+        };
+        let mut supers = self.supertypes(name);
+        if c.actor {
+            supers.insert(0, "BloomActor()".into());
+        }
+        let compare = self.comparable_impl(name, &c.generics);
+        if let Some((sup, _)) = &compare {
+            supers.push(sup.clone());
+        }
+        let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
+        let mut body = String::new();
+        let saved_stores = std::mem::take(&mut self.observed_stores);
+        for m in &members {
+            if let TypeMemberKind::Stored { name: field, observers: Some(_), .. } = &m.kind
+                && !m.modifiers.is_static
+            {
+                let store =
+                    if c.observable { format!("{}_store", field.name) } else { format!("{}Raw", field.name) };
+                self.observed_stores.insert(field.name.clone(), store);
+            }
+        }
+        for m in &members {
+            if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
+                let observers = observers.as_deref();
+                body.push_str(&self.stored(
+                    name,
+                    c,
+                    m,
+                    *mutable,
+                    field,
+                    ty.as_ref(),
+                    value.as_ref(),
+                    observers,
+                ));
+            }
+        }
+        if let Some(f) = &init {
+            self.locals.push(HashMap::new());
+            let mut inner = self.rebinds(&f.params, f.func, 2);
+            inner.push_str(&self.block(&f.body.stmts, 2, Mode::Unit));
+            self.locals.pop();
+            let _ = write!(body, "\n  init {{\n{inner}  }}\n");
+        }
+        let rest: Vec<TypeMember> = members
+            .iter()
+            .filter(|m| {
+                !matches!(&m.kind, TypeMemberKind::Stored { .. })
+                    && !matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init")
+            })
+            .cloned()
+            .collect();
+        self.actor = c.actor;
+        let methods = self.class_body(name, &rest, 1);
+        self.actor = false;
+        self.observed_stores = saved_stores;
+        let methods = match compare {
+            Some((_, member)) => format!("{methods}{member}"),
+            None => methods,
+        };
+        if !methods.is_empty() {
+            body.push('\n');
+            body.push_str(&methods);
+        }
+        let stable = if c.observable { "@Stable\n" } else { "" };
+        format!(
+            "{stable}{vis}class {name}{}{ctor}{supers}{}",
+            Self::generics(&c.generics),
+            Self::braces(body)
+        )
+    }
+
+    /// A class's field type as the checker resolved it, in Kotlin.
+    fn class_field_kty(&self, owner: &str, field: &str) -> Option<String> {
+        let def = self.file.checked.defs.iter().find(|d| d.name == *owner)?;
+        let f = def.fields().iter().find(|f| f.name == field)?;
+        self.kty(&f.ty)
+    }
+
+    /// A class's stored property.
+    #[allow(clippy::too_many_arguments)]
+    fn stored(
+        &mut self,
+        owner: &str,
+        c: &ClassDecl,
+        m: &TypeMember,
+        mutable: bool,
+        field: &Ident,
+        ty: Option<&TypeExpr>,
+        value: Option<&Expr>,
+        observers: Option<&Observers>,
+    ) -> String {
+        let vis = Self::visibility(m.visibility);
+        let over = if self.decls.is_requirement(owner, &field.name) { "override " } else { "" };
+        let written = ty.map(|t| self.ty(t));
+        let annotated = written.as_ref().map(|t| format!(": {t}")).unwrap_or_default();
+        let setter = match m.modifiers.setter {
+            Some((Visibility::Private, _)) => "\n    private set",
+            _ => "",
+        };
+        let name = kw(&field.name);
+        // `lazy var total: Int = e` (Swift's): `e` evaluated on the first read, and settable.
+        if m.modifiers.is_lazy
+            && let Some(v) = value
+        {
+            let annotated = match &written {
+                Some(t) => format!(": {t}"),
+                None => {
+                    self.class_field_kty(owner, &field.name).map(|t| format!(": {t}")).unwrap_or_default()
+                }
+            };
+            let v = self.expr(v);
+            return format!("  {over}{vis}var {name}{annotated} by BloomLazy {{ {v} }}\n");
+        }
+        // `var cursor: String?` starts as none, as Swift's optional does.
+        let none = Expr { id: bloom_lang::backend::ExprId(u32::MAX), kind: ExprKind::None, span: field.span };
+        let value = value.or(match ty.map(|t| &t.kind) {
+            Some(TypeKind::Optional(_)) => Some(&none),
+            _ => None,
+        });
+        // `var count = 0 { willSet { … } didSet { … } }`: Kotlin's `set`, the observers around the
+        // store. An `@Observable` field keeps its snapshot state in a private backing property.
+        if let Some(o) = observers {
+            let Some(v) = value else {
+                self.unsupported(o.span, "an observed property with no initial value");
+                return String::new();
+            };
+            let v = self.expr(v);
+            let (store, decl) = if c.observable {
+                let store = format!("{}_store", field.name);
+                let state = match &written {
+                    Some(t) => format!("mutableStateOf<{t}>({v})"),
+                    None => format!("mutableStateOf({v})"),
+                };
+                (
+                    store.clone(),
+                    format!(
+                        "  private var {store} by {state}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                    ),
+                )
+            } else {
+                // A store of its own, so a write that bypasses the observers can reach it.
+                let store = format!("{}Raw", field.name);
+                let annotated = match &written {
+                    Some(t) => format!(": {t}"),
+                    None => {
+                        self.class_field_kty(owner, &field.name).map(|t| format!(": {t}")).unwrap_or_default()
+                    }
+                };
+                (
+                    store.clone(),
+                    format!(
+                        "  private var {store}{annotated} = {v}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                    ),
+                )
+            };
+            let mut set = String::from("    set(bloomNew) {\n");
+            if let Some(w) = &o.will_set {
+                let n = w.param.as_ref().map_or("newValue".to_string(), |n| kw(&n.name));
+                let _ = writeln!(set, "      val {n} = bloomNew");
+                set.push_str(&self.block(&w.body.stmts, 3, Mode::Unit));
+            }
+            if let Some(d) = &o.did_set {
+                let n = d.param.as_ref().map_or("oldValue".to_string(), |n| kw(&n.name));
+                let _ = writeln!(set, "      val {n} = {store}");
+                let _ = writeln!(set, "      {store} = bloomNew");
+                set.push_str(&self.block(&d.body.stmts, 3, Mode::Unit));
+            } else {
+                let _ = writeln!(set, "      {store} = bloomNew");
+            }
+            set.push_str("    }\n");
+            if !setter.is_empty() {
+                self.unsupported(o.span, "an observed property with a `private(set)`");
+            }
+            return format!("{decl}{set}");
+        }
+        match (mutable && c.observable, value) {
+            (true, Some(v)) => {
+                let v = self.expr(v);
+                let state = match &written {
+                    Some(t) => format!("mutableStateOf<{t}>({v})"),
+                    None => format!("mutableStateOf({v})"),
+                };
+                format!("  {over}{vis}var {name}{annotated} by {state}{setter}\n")
+            }
+            (true, None) => {
+                self.unsupported(field.span, "an `@Observable` field with no initial value");
+                String::new()
+            }
+            (false, Some(v)) => {
+                let v = self.expr(v);
+                let kind = if mutable { "var" } else { "val" };
+                format!("  {over}{vis}{kind} {name}{annotated} = {v}{setter}\n")
+            }
+            // Assigned by `init`, in the class's `init { }` block.
+            (false, None) => {
+                let kind = if mutable { "var" } else { "val" };
+                format!("  {over}{vis}{kind} {name}{annotated}{setter}\n")
+            }
+        }
+    }
+
+    /// `protocol P: Q { var x: T { get }; func f(_ a: A) -> R }`: a Kotlin interface.
+    fn protocol_decl(&mut self, vis: &str, p: &ProtocolDecl) -> String {
+        let parents: Vec<String> = p.inherits.iter().filter_map(crate::type_name).collect();
+        let supers = if parents.is_empty() { String::new() } else { format!(" : {}", parents.join(", ")) };
+        let mut body = String::new();
+        for r in &p.requirements {
+            match r {
+                Requirement::Property { is_static: true, span, .. } => {
+                    self.unsupported(*span, "a static requirement (a type's witness)");
+                }
+                Requirement::Func { decl, is_static: true } => {
+                    self.unsupported(decl.span, "a static requirement (a type's witness)");
+                }
+                // `associatedtype Item`: the interface's type parameter (`interface Container<Item>`).
+                Requirement::AssociatedType { .. } => {}
+                Requirement::Property { name, ty, settable, .. } => {
+                    let kind = if *settable { "var" } else { "val" };
+                    let _ = writeln!(body, "  {kind} {}: {}", kw(&name.name), self.ty(ty));
+                }
+                Requirement::Func { decl, .. }
+                    if let Some(f) = self.default_of(&p.name.name, &decl.name.name) =>
+                {
+                    // Swift's default implementation (an extension's member of the name): the
+                    // interface's own body, which a conformer's member overrides.
+                    body.push_str(&self.func("", &f, None, 1));
+                }
+                Requirement::Func { decl, .. } => {
+                    let params = self.params(&decl.params, decl.func);
+                    let ret = match &decl.ret {
+                        Some(t) if !Self::is_view_type(t) => format!(": {}", self.ty(t)),
+                        _ => String::new(),
+                    };
+                    let suspend = if decl.is_async { "suspend " } else { "" };
+                    let _ = writeln!(body, "  {suspend}fun {}({params}){ret}", kw(&decl.name.name));
+                }
+            }
+        }
+        // Its associated types are its type parameters, in order, each bounded as declared.
+        let assoc: Vec<String> = p
+            .requirements
+            .iter()
+            .filter_map(|r| match r {
+                Requirement::AssociatedType { name, bound, .. } => {
+                    let bound = bound.as_ref().and_then(|b| match crate::type_name(b).as_deref() {
+                        Some(
+                            "Equatable" | "Hashable" | "Sendable" | "Codable" | "Encodable" | "Decodable",
+                        ) => None,
+                        Some("Comparable") => Some(format!("Comparable<{}>", name.name)),
+                        _ => Some(self.ty(b)),
+                    });
+                    Some(match bound {
+                        Some(b) => format!("{} : {b}", name.name),
+                        None => name.name.clone(),
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        let mut assoc = assoc;
+        if self.decls.self_protocols.contains(&p.name.name) {
+            assoc.insert(0, format!("Self : {}", self.protocol_of(&p.name.name, "Self")));
+        }
+        let generics = if assoc.is_empty() { String::new() } else { format!("<{}>", assoc.join(", ")) };
+        format!("{vis}interface {}{generics}{supers}{}", p.name.name, Self::braces(body))
+    }
+
+    fn extension(&mut self, x: &ExtensionDecl) -> String {
+        let mut out = String::new();
+        if !x.body.conformances.is_empty() {
+            let why = if self.decls.declared.contains(&x.name.name) {
+                "a type declared in another file"
+            } else {
+                "a type the program does not declare"
+            };
+            self.unsupported(x.name.span, format!("a conformance added to `{}`, {why}", x.name.name));
+        }
+        let saved = std::mem::take(&mut self.type_subst);
+        for (name, ty) in &x.same_types {
+            let t = self.ty(ty);
+            self.type_subst.insert(name.name.clone(), t);
+        }
+        // A protocol's extension: a requirement's default is the interface's own (`protocol_decl`).
+        let protocol = self.decls.protocols.contains_key(&x.name.name);
+        let defaults = if protocol && x.constraints.is_empty() {
+            self.protocol_defaults(&x.name.name)
+        } else {
+            Vec::new()
+        };
+        // `where Self: Pinned`: a `Self` bounded by the protocol and each constraint.
+        let saved_where = std::mem::take(&mut self.ext_where);
+        if protocol && !x.constraints.is_empty() {
+            self.ext_where.push(format!("Self : {}", self.protocol_of(&x.name.name, "Self")));
+            for (_, bound) in &x.constraints {
+                let b = match crate::type_name(bound) {
+                    Some(p) if self.decls.protocols.contains_key(&p) => self.protocol_of(&p, "Self"),
+                    _ => self.ty(bound),
+                };
+                self.ext_where.push(format!("Self : {b}"));
+            }
+        }
+        for m in &x.body.members {
+            if let TypeMemberKind::Func(f) = &m.kind
+                && defaults.contains(&f.name.name)
+            {
+                continue;
+            }
+            out.push_str(&self.extension_member(&x.name.name, m));
+        }
+        self.ext_where = saved_where;
+        self.type_subst = saved;
+        out
+    }
+
+    /// The default implementation of `protocol`'s requirement `name` in this file.
+    fn default_of(&self, protocol: &str, name: &str) -> Option<FnDecl> {
+        if !self.protocol_defaults(protocol).iter().any(|n| n == name) {
+            return None;
+        }
+        self.file.ast.items.iter().find_map(|i| match &i.kind {
+            ItemKind::Extension(x) if x.name.name == protocol && x.constraints.is_empty() => {
+                x.body.members.iter().find_map(|m| match &m.kind {
+                    TypeMemberKind::Func(f) if f.name.name == name && !m.modifiers.is_static => {
+                        Some(f.clone())
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
+    }
+
+    /// The requirements of `protocol` an unconstrained extension of it in this file implements
+    /// (Swift's default implementations), by name.
+    fn protocol_defaults(&self, protocol: &str) -> Vec<String> {
+        let Some(required) = self.decls.protocols.get(protocol) else { return Vec::new() };
+        self.file
+            .ast
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Extension(x) if x.name.name == protocol && x.constraints.is_empty() => Some(x),
+                _ => None,
+            })
+            .flat_map(|x| x.body.members.iter())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Func(f) if !m.modifiers.is_static && required.contains(&f.name.name) => {
+                    Some(f.name.name.clone())
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A member of a type the program does not declare (`String`, `[T]`): a Kotlin extension.
+    fn extension_member(&mut self, ty: &str, m: &TypeMember) -> String {
+        let vis = Self::visibility(m.visibility);
+        let (mut receiver, all_params) = builtin_receiver(ty);
+        // `where Element == Int`: the receiver of that argument, `Element` no parameter of it.
+        let params: Vec<&str> = all_params
+            .iter()
+            .copied()
+            .filter(|p| !self.type_subst.contains_key(p.split(" :").next().unwrap_or(p)))
+            .collect();
+        for (name, t) in &self.type_subst {
+            receiver = receiver
+                .replace(&format!("<{name}>"), &format!("<{t}>"))
+                .replace(&format!("{name}?"), &format!("{t}?"));
+            receiver = receiver.replace(&format!(", {name}>"), &format!(", {t}>"));
+        }
+        // `extension Scaled` of a protocol naming `Self`: its members extend `Self : Scaled<Self>`,
+        // so `doubled() -> Self` is the conformer's own type.
+        let self_bound = format!("Self : {ty}<Self>");
+        let mut params = params;
+        let constrained = !self.ext_where.is_empty() && !m.modifiers.is_static;
+        if constrained {
+            receiver = "Self".into();
+            params.insert(0, "Self");
+        } else if self.decls.self_protocols.contains(ty) && !m.modifiers.is_static {
+            receiver = "Self".into();
+            params.insert(0, self_bound.as_str());
+        }
+        let params = params.as_slice();
+        let generic = if params.is_empty() { String::new() } else { format!("<{}> ", params.join(", ")) };
+        let generic = generic.as_str();
+        // `init(…)` of a built-in type (`Date(timeIntervalSince1970:)`): a function of its labels
+        // returning the value its body makes (`Date__init_timeIntervalSince1970`), as the checker
+        // lowers it (`init_name`).
+        if let TypeMemberKind::Func(f) = &m.kind
+            && f.name.name == "init"
+            && !self.decls.declared.contains(ty)
+        {
+            let text = self.init_func(&receiver, f, vis, 0);
+            return with_type_params(text, &params.iter().map(|p| p.to_string()).collect::<Vec<_>>());
+        }
+        // A static member of any type is a top-level declaration (`String__decode`).
+        if m.modifiers.is_static {
+            let params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
+            return self.static_member(ty, m, &params);
+        }
+        // `extension Optional`'s members extend `Wrapped?`, which every Kotlin type is: named
+        // `Optional_m` so they never take a list's `flatMap` (its calls name them so, `call`).
+        let renamed;
+        let m = if ty == "Optional"
+            && let TypeMemberKind::Func(f) = &m.kind
+        {
+            let mut f = f.clone();
+            f.name.name = format!("Optional_{}", f.name.name);
+            renamed = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
+            &renamed
+        } else {
+            m
+        };
+        match &m.kind {
+            TypeMemberKind::Subscript { span, .. } => {
+                self.unsupported(*span, "a `subscript` in an extension");
+                String::new()
+            }
+            TypeMemberKind::Func(f) if !params.is_empty() && !f.generics.is_empty() => {
+                let text = self.func(vis, f, Some(&receiver), 0);
+                text.replacen("fun <", &format!("fun <{}, ", params.join(", ")), 1)
+            }
+            TypeMemberKind::Func(f) if constrained => {
+                let text = self.func(vis, f, Some(&receiver), 0);
+                let text = text.replacen("fun ", &format!("fun {generic}"), 1);
+                text.replacen(" {\n", &format!(" where {} {{\n", self.ext_where.join(", ")), 1)
+            }
+            TypeMemberKind::Func(f) => {
+                let text = self.func(vis, f, Some(&receiver), 0);
+                text.replacen("fun ", &format!("fun {generic}"), 1)
+            }
+            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
+                if let Some(st) = setter {
+                    self.unsupported(st.span, "a `set` in an extension");
+                }
+                let rt = self.ty(rty);
+                self.locals.push(HashMap::new());
+                let body_text = self.block(&body.stmts, 2, Mode::Value);
+                self.locals.pop();
+                format!(
+                    "{vis}val {generic}{receiver}.{}: {rt}\n  get() {{\n{body_text}  }}\n",
+                    kw(&name.name)
+                )
+            }
+            TypeMemberKind::Stored { name, .. } => {
+                self.unsupported(name.span, "a stored property in an extension");
+                String::new()
+            }
+            TypeMemberKind::Let(l) => {
+                self.unsupported(l.span, "a `let` in an extension of a type the program does not declare");
+                String::new()
+            }
+            TypeMemberKind::Type(item) => {
+                self.unsupported(
+                    item.span,
+                    "a nested type in an extension of a type the program does not declare",
+                );
+                String::new()
+            }
+        }
+    }
+
+    /// A member inside its type's Kotlin class, interface or enum class, at `indent`.
+    fn member(&mut self, ty: &str, m: &TypeMember, indent: usize) -> String {
+        let p = pad(indent);
+        let over = if !m.modifiers.is_static && self.decls.is_requirement(ty, Self::member_name(m)) {
+            "override "
+        } else {
+            ""
+        };
+        let vis = format!("{over}{}", Self::visibility(m.visibility));
+        match &m.kind {
+            // `static func ==`: a data class's `==` is structural already.
+            TypeMemberKind::Func(f) if f.name.name == "==" => String::new(),
+            TypeMemberKind::Func(f) if self.actor && !m.modifiers.is_static => {
+                self.actor_method(&vis, f, indent)
+            }
+            // A struct's `mutating func`: its lowered function (`class_body`).
+            TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
+                String::new()
+            }
+            TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
+            // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
+            // which `x.area = v` calls. A struct's runs on a copy written back (`T$set$name`): not yet.
+            TypeMemberKind::Computed { name, ty: rty, body, setter: Some(st) }
+                if self.decls.classes.contains(ty) =>
+            {
+                let rt = self.ty(rty);
+                self.locals.push(HashMap::new());
+                let get = self.block(&body.stmts, indent + 2, Mode::Value);
+                let param = st.param.as_ref().map_or("newValue".to_string(), |n| kw(&n.name));
+                let set = self.block(&st.body.stmts, indent + 2, Mode::Unit);
+                self.locals.pop();
+                format!(
+                    "{p}{vis}var {}: {rt}\n{p}  get() {{\n{get}{p}  }}\n{p}  set({param}) {{\n{set}{p}  }}\n",
+                    kw(&name.name)
+                )
+            }
+            // A struct's: the getter here, its `set` the lowered `T$set$name` (`class_body`), which a
+            // write calls on a copy and writes back.
+            TypeMemberKind::Computed { name, ty: rty, body, .. } => {
+                let rt = self.ty(rty);
+                self.locals.push(HashMap::new());
+                let text = match body.stmts.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(e), .. }]
+                        if !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_)) =>
+                    {
+                        format!("{p}{vis}val {}: {rt}\n{p}  get() = {}\n", kw(&name.name), self.expr(e))
+                    }
+                    stmts => {
+                        let body_text = self.block(stmts, indent + 2, Mode::Value);
+                        format!("{p}{vis}val {}: {rt}\n{p}  get() {{\n{body_text}{p}  }}\n", kw(&name.name))
+                    }
+                };
+                self.locals.pop();
+                text
+            }
+            TypeMemberKind::Let(l) => {
+                let text = self.let_stmt(l, indent);
+                format!("{p}{vis}{}", text.trim_start())
+            }
+            // A nested type (Swift's): a Kotlin nested class, so `Locale.HourCycle` names it as
+            // written. Its statics are hoisted under its qualified name (`Locale_HourCycle__…`).
+            TypeMemberKind::Type(item) if matches!(&item.kind, ItemKind::Alias(a) if a.generics.is_empty()) => {
+                String::new()
+            }
+            TypeMemberKind::Type(item) => {
+                let outer = self.qualified(ty);
+                self.nest.push(outer);
+                let text = self.item(item);
+                self.nest.pop();
+                text.lines()
+                    .map(|l| if l.is_empty() { "\n".to_string() } else { format!("{p}{l}\n") })
+                    .collect()
+            }
+            // `static let shared = …`: a companion object's property.
+            TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } if m.modifiers.is_static => {
+                let kind = if *mutable { "var" } else { "val" };
+                let t = t.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let v = self.expr(v);
+                format!("{p}{vis}{kind} {}{t} = {v}\n", kw(&name.name))
+            }
+            // A struct's stored properties are its constructor's fields (`struct_decl`); its
+            // observers run in its lowered setter (`T$set$name`, `class_body`), which a write calls.
+            TypeMemberKind::Stored { .. } => String::new(),
+            // `class_body` emits the lowered getter and setter.
+            TypeMemberKind::Subscript { .. } => String::new(),
+        }
+    }
+
+    fn member_name(m: &TypeMember) -> &str {
+        match &m.kind {
+            TypeMemberKind::Func(f) => &f.name.name,
+            TypeMemberKind::Computed { name, .. } | TypeMemberKind::Stored { name, .. } => &name.name,
+            TypeMemberKind::Subscript { .. } => "subscript",
+            TypeMemberKind::Let(_) | TypeMemberKind::Type(_) => "",
+        }
+    }
+
+    /// An actor's method: its body runs isolated, on the actor's own serial dispatcher
+    /// (`BloomActor.isolated`), so it is `suspend` to its callers, as Swift's are `async`.
+    fn actor_method(&mut self, vis: &str, f: &FnDecl, indent: usize) -> String {
+        let p = pad(indent);
+        let params = self.params(&f.params, f.func);
+        let ret = match &f.ret {
+            Some(t) => format!(": {}", self.ty(t)),
+            None => String::new(),
+        };
+        self.locals.push(HashMap::new());
+        let saved = self.return_label.replace("isolated".into());
+        let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        let mode = if f.ret.is_some() { Mode::Lambda } else { Mode::Unit };
+        body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.return_label = saved;
+        self.locals.pop();
+        format!("{p}{vis}suspend fun {}({params}){ret} = isolated {{\n{body}{p}}}\n", kw(&f.name.name))
+    }
+
+    fn params(&mut self, params: &[Param], func: bool) -> String {
+        let mut out = Vec::new();
+        for p in params {
+            let info = crate::param_info(p, func);
+            // The label is what call sites write, so it is the Kotlin name; the body's name
+            // for it is bound below when they differ.
+            let name = info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p"));
+            let ty = self.ty(&p.ty);
+            // `_ xs: Int...` (Swift's variadic): Kotlin's `vararg`, a list again in the body
+            // (`rebinds`).
+            if p.rest {
+                let elem =
+                    ty.strip_prefix("List<").and_then(|t| t.strip_suffix('>')).unwrap_or(&ty).to_string();
+                out.push(format!("vararg {}: {elem}", kw(&name)));
+                continue;
+            }
+            // `inout`: the caller's place in a box; an array or a dictionary is written in place.
+            let ty = if p.inout { format!("InOut<{}>", mutable_ty(&ty)) } else { ty };
+            let ty = self.unsafe_variance.iter().fold(ty, |t, g| {
+                if mentions(&t, g) { replace_ident(&t, g, &format!("@UnsafeVariance {g}")) } else { t }
+            });
+            let default = match &p.default {
+                Some(d) => format!(" = {}", self.expr(d)),
+                None => String::new(),
+            };
+            out.push(format!("{}: {ty}{default}", kw(&name)));
+        }
+        out.join(", ")
+    }
+
+    /// Binds a parameter's body name when its label differs (`of name: String`).
+    fn rebinds(&self, params: &[Param], func: bool, indent: usize) -> String {
+        let mut out = String::new();
+        for p in params {
+            let info = crate::param_info(p, func);
+            if p.rest {
+                let given = info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p"));
+                let _ = writeln!(out, "{}val {} = {}.toList()", pad(indent), kw(&p.name.name), kw(&given));
+            } else if let Some(label) = &info.label
+                && label != &p.name.name
+            {
+                let _ = writeln!(out, "{}val {} = {}", pad(indent), kw(&p.name.name), kw(label));
+            }
+        }
+        out
+    }
+
+    fn func(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
+        let implicit = self.file.checked.assoc_generics.get(&f.span).cloned().unwrap_or_default();
+        let saved = std::mem::replace(&mut self.assoc_scope, implicit);
+        // `where U == T`: `U` is no type parameter of its own, but `T` in the signature and body.
+        let saved_subst = self.type_subst.clone();
+        let mut f = std::borrow::Cow::Borrowed(f);
+        if !f.same_types.is_empty() {
+            let fixed: Vec<(String, String)> =
+                f.same_types.iter().map(|(n, t)| (n.name.clone(), self.ty(t))).collect();
+            let owned = f.to_mut();
+            owned.generics.retain(|g| !fixed.iter().any(|(n, _)| *n == g.name));
+            for (n, t) in fixed {
+                self.type_subst.insert(n, t);
+            }
+        }
+        let text = self.func_text(vis, &f, receiver, indent);
+        self.type_subst = saved_subst;
+        self.assoc_scope = saved;
+        text
+    }
+
+    fn func_text(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
+        let returns_view = f.ret.as_ref().is_some_and(Self::is_view_type);
+        let ret = match &f.ret {
+            Some(t) if returns_view => {
+                let _ = t;
+                String::new()
+            }
+            Some(t) => format!(": {}", self.ty(t)),
+            None => String::new(),
+        };
+        let suspend = if f.is_async { "suspend " } else { "" };
+        // A hook (a function with `@State var`s, or calling a hook) composes: its state is
+        // remembered in its caller's composition.
+        let hook = f.body.stmts.iter().any(|s| matches!(&s.kind, StmtKind::Var(v) if v.state.is_some()));
+        let composable = if returns_view || hook { "@Composable " } else { "" };
+        let recv = receiver.map(|r| format!("{r}.")).unwrap_or_default();
+        let (type_params, where_clause) = self.type_params(f);
+        let mut params = self.params(&f.params, f.func);
+        let saved_codecs = std::mem::take(&mut self.codecs);
+        for (name, ty, comparable) in self.witness_params_of(f) {
+            if !params.is_empty() {
+                params.push_str(", ");
+            }
+            if comparable {
+                // `T: Comparable`'s `<`, which `a < b` and `sorted()` of a `T` call.
+                let _ = write!(params, "{name}: ({ty}, {ty}) -> Boolean");
+            } else {
+                let _ = write!(params, "{name}: Codec<{ty}>");
+                self.codecs.insert(ty, name);
+            }
+        }
+        let mut scope = HashMap::new();
+        for p in &f.params {
+            if let TypeKind::Named { name, .. } = &p.ty.kind {
+                scope.insert(p.name.name.clone(), name.name.clone());
+            }
+        }
+        self.locals.push(scope);
+        let mode = if returns_view {
+            Mode::View
+        } else if f.ret.is_some() {
+            Mode::Value
+        } else {
+            Mode::Unit
+        };
+        let saved_inouts = std::mem::replace(
+            &mut self.inout_params,
+            f.params.iter().filter(|p| p.inout).map(|p| p.name.span).collect(),
+        );
+        let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        self.fn_body = true;
+        body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.fn_body = false;
+        self.inout_params = saved_inouts;
+        self.locals.pop();
+        self.codecs = saved_codecs;
+        let p = pad(indent);
+        format!(
+            "{p}{composable}{vis}{suspend}fun {type_params}{recv}{}({params}){ret}{where_clause} {{\n{body}{p}}}\n",
+            decl_name(&f.name.name)
+        )
+    }
+
+    /// A generic function's witness parameters a Kotlin call passes, in order: each one's name,
+    /// its type parameter, and whether it is a `Comparable`'s `<` (else a `Codable`'s codec, which
+    /// `T.self` reads). A call passes them after its arguments (`witness_args`).
+    fn witness_params_of(&self, f: &FnDecl) -> Vec<(String, String, bool)> {
+        let Some(params) = self.file.checked.witness_params.get(&f.span) else { return Vec::new() };
+        params
+            .iter()
+            .filter_map(|(name, index, bound)| {
+                let comparable = match bound {
+                    bloom_lang::backend::Bound::Codable => false,
+                    bloom_lang::backend::Bound::Comparable => true,
+                    _ => return None,
+                };
+                let ty = f.generics.get(*index as usize)?.name.clone();
+                Some((witness_name(name), ty, comparable))
+            })
+            .collect()
+    }
+
+    /// The witnesses a generic call passes after its arguments: its codecs.
+    fn witness_args(&mut self, call_id: bloom_lang::backend::ExprId) -> Vec<String> {
+        use bloom_lang::backend::WitnessArg;
+        let Some(args) = self.file.checked.witness_args.get(&call_id) else { return Vec::new() };
+        args.iter()
+            .flatten()
+            .filter_map(|w| match w {
+                WitnessArg::Codec(text) => Some(text.replace("$$", "__")),
+                WitnessArg::Param(name) if name.contains("Codable") || name.contains("Comparable") => {
+                    Some(witness_name(name))
+                }
+                // `Comparable`'s `<` of the type the call gives (a tuple's, lexicographic).
+                WitnessArg::Lt(order) => {
+                    let order = order.clone();
+                    Some(format!("{{ a, b -> {} }}", self.lt_text(&order, "a", "b")))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// A generic function's type parameters and their bounds: `<T : Titled> `, and a
+    /// `where` clause when one has several (`P & Q`, or `where T: P, T: Q`). `Equatable` and
+    /// `Hashable` bound nothing: every Kotlin value has `==` and `hashCode`.
+    fn type_params(&mut self, f: &FnDecl) -> (String, String) {
+        if f.generics.is_empty() {
+            return (String::new(), String::new());
+        }
+        let mut heads = Vec::new();
+        let mut wheres = Vec::new();
+        for g in &f.generics {
+            let mut bounds = Vec::new();
+            for (name, bound) in f.constraints.iter().filter(|(n, _)| n.name == g.name) {
+                let _ = name;
+                match crate::type_name(bound).as_deref() {
+                    Some("Equatable" | "Hashable" | "Sendable") => {}
+                    // Its `<` is a witness parameter (`witness_params_of`): no Kotlin bound, so a tuple
+                    // or a type ordered by its `static func <` is one.
+                    Some("Comparable") if self.file.checked.witness_params.contains_key(&f.span) => {}
+                    Some("Comparable") => bounds.push(format!("Comparable<{}>", g.name)),
+                    // A codec is passed as a witness parameter (`codec_params`), as the
+                    // TypeScript backend passes it: no Kotlin bound.
+                    Some("Codable" | "Encodable" | "Decodable") => {}
+                    // `C: Container` with `associatedtype Item`: `Container<C_Item>`, `C_Item` the
+                    // function's own type parameter (below); `T: Scaled` (naming `Self`): `Scaled<T>`.
+                    Some(p) if !self.assoc_names(p).is_empty() || self.decls.self_protocols.contains(p) => {
+                        bounds.push(self.protocol_of(p, &g.name));
+                    }
+                    // `T: PQ` of `typealias PQ = P & Q`: each of its protocols.
+                    Some(p) if let Some(parts) = self.decls.compositions.get(p).cloned() => {
+                        for part in &parts {
+                            bounds.push(self.ty(part));
+                        }
+                    }
+                    // `T: P & Q`: a bound per protocol.
+                    _ if let TypeKind::Composition(parts) = &bound.kind => {
+                        for part in parts {
+                            bounds.push(self.ty(part));
+                        }
+                    }
+                    _ => bounds.push(self.ty(bound)),
+                }
+            }
+            match bounds.len() {
+                0 => heads.push(g.name.clone()),
+                1 => heads.push(format!("{} : {}", g.name, bounds[0])),
+                _ => {
+                    heads.push(g.name.clone());
+                    wheres.extend(bounds.into_iter().map(|b| format!("{} : {b}", g.name)));
+                }
+            }
+        }
+        for implicit in self.file.checked.assoc_generics.get(&f.span).into_iter().flatten() {
+            heads.push(implicit.replace('.', "_"));
+        }
+        let where_clause =
+            if wheres.is_empty() { String::new() } else { format!(" where {}", wheres.join(", ")) };
+        (format!("<{}> ", heads.join(", ")), where_clause)
+    }
+
+    fn view(&mut self, vis: &str, v: &ViewDecl) -> String {
+        // A view's `static let fallback = …`: the type's top-level constant (`Card__fallback`), which
+        // its own body reads unqualified too.
+        for m in v.surface.iter().flat_map(|b| b.members.iter()).filter(|m| m.modifiers.is_static) {
+            let text = self.static_member(&v.name.name, m, &[]);
+            self.hoisted.push_str(&text);
+        }
+        let saved_owner = self.static_owner.replace(v.name.name.clone());
+        let text = self.view_text(vis, v);
+        self.static_owner = saved_owner;
+        text
+    }
+
+    fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
+        self.needs_scope = false;
+        let mut props = Vec::new();
+        let mut scope = HashMap::new();
+        for p in v.params.iter().flatten() {
+            let ty = self.ty(&p.ty);
+            let default = match &p.default {
+                Some(d) => format!(" = {}", self.expr(d)),
+                None => String::new(),
+            };
+            props.push(format!("{}: {ty}{default}", kw(&p.name.name)));
+            if let TypeKind::Named { name, .. } = &p.ty.kind {
+                scope.insert(p.name.name.clone(), name.name.clone());
+                // `@Binding var isOn: Bool`: read through `.value`, written through `.set`.
+                if name.name == "Binding" {
+                    self.binding_props.insert(p.name.name.clone());
+                }
+            }
+        }
+        props.push("modifier: Modifier = Modifier".into());
+        // `struct X: ViewModifier`: the view it wraps, drawn with the modifier its body gives it
+        // (last, so a call site passes it as a trailing lambda).
+        let content = (v.kind == ViewKind::Modifier)
+            .then(|| v.content.as_ref().map_or_else(|| "content".to_string(), |c| kw(&c.name)));
+        if let Some(c) = &content {
+            props.push(format!("{c}: @Composable (Modifier) -> Unit"));
+        }
+        let outer_content = std::mem::replace(&mut self.modifier_content, content);
+        self.locals.push(scope);
+        let mut body = String::new();
+        for m in &v.members {
+            match m {
+                Member::State(s) if s.attr == StateAttr::State => {
+                    let value = self.expr(&s.value);
+                    let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                    let _ = writeln!(
+                        body,
+                        "  var {} by remember {{ mutableStateOf{ty}({value}) }}",
+                        kw(&s.name.name)
+                    );
+                }
+                // `@Environment(\.k) var k`: the value in scope. A built-in one is the runtime's
+                // (`Environment.disabled`); an app's `EnvironmentKey` is read from its key,
+                // named by its package, since the local takes the key's own name.
+                Member::State(s) if s.attr == StateAttr::Env => {
+                    let key = match &s.value.kind {
+                        ExprKind::KeyPath { root: None, path, .. } if path.len() == 1 => {
+                            Some(path[0].name.clone())
+                        }
+                        _ => None,
+                    };
+                    match key {
+                        Some(k) if self.decls.env_keys.contains(&k) => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = {}.{}.current",
+                                kw(&s.name.name),
+                                self.package,
+                                kw(&k)
+                            );
+                        }
+                        // `\.locale` (#1127): the standard library's `Locale` of the one the view is
+                        // drawn in (the configuration's, which recomposes the view when it changes).
+                        Some(k) if k == "locale" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Locale(identifier = Environment.localeIdentifier)",
+                                kw(&s.name.name)
+                            );
+                        }
+                        Some(k) => {
+                            let _ = writeln!(body, "  val {} = Environment.{}", kw(&s.name.name), kw(&k));
+                        }
+                        None => {
+                            self.unsupported(s.value.span, "this environment key");
+                        }
+                    }
+                }
+                Member::State(s) => {
+                    self.unsupported(s.span, format!("`@{}`", s.attr.word()));
+                }
+                Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
+                Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
+                Member::Effect(e) => {
+                    let inner = self.block(&e.body.stmts, 2, Mode::Unit);
+                    let key = match &e.id {
+                        Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
+                        _ => "Unit".into(),
+                    };
+                    let _ = writeln!(body, "  LaunchedEffect({key}) {{\n{inner}  }}");
+                }
+                // `static func ==`: Compose's strong skipping compares a row's props itself
+                // (stable values by `==`, lambdas by what they capture).
+                Member::Equal(_) => {}
+            }
+        }
+        let drawn = self.view_block(&v.body.stmts, 1, Some("modifier"));
+        self.modifier_content = outer_content;
+        self.locals.pop();
+        let scope_line = if self.needs_scope { "  val scope = rememberCoroutineScope()\n" } else { "" };
+        // A stateless one-node view (the TypeScript backend's `inlineView`) is an inline
+        // composable: no restart scope or skipping of its own, its body drawn in its caller's,
+        // as it costs no component on React Native. Its lambdas are `noinline` (they are passed
+        // on, not called in place), and a public one inlines only what is public.
+        let inline = self.inlinable(v)
+            && (vis == "private " || !self.private_names.iter().any(|n| mentions(&drawn, n)));
+        let (head, props) = if inline {
+            let props: Vec<String> = props
+                .iter()
+                .map(|p| match p.split_once(": ") {
+                    Some((name, ty)) if ty.contains("->") => format!("noinline {name}: {ty}"),
+                    _ => p.clone(),
+                })
+                .collect();
+            ("inline ", props)
+        } else {
+            ("", props)
+        };
+        let (generics, where_clause) = self.view_type_params(v);
+        format!(
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
+            v.name.name,
+            props.join(", ")
+        )
+    }
+
+    /// A generic view's type parameters (`struct TitledList<T: Titled>: View`): `<T : Titled> `,
+    /// and a `where` clause for several bounds, by [`Self::type_params`]' rules (`Equatable`,
+    /// `Hashable` and the codecs bound nothing).
+    fn view_type_params(&mut self, v: &ViewDecl) -> (String, String) {
+        if v.generics.is_empty() {
+            return (String::new(), String::new());
+        }
+        let mut heads = Vec::new();
+        let mut wheres = Vec::new();
+        for g in &v.generics {
+            let mut bounds = Vec::new();
+            for (_, bound) in v.constraints.iter().filter(|(n, _)| n.name == g.name) {
+                match crate::type_name(bound).as_deref() {
+                    Some("Equatable" | "Hashable" | "Sendable" | "Codable" | "Encodable" | "Decodable") => {}
+                    Some("Comparable") => bounds.push(format!("Comparable<{}>", g.name)),
+                    Some(p) if let Some(parts) = self.decls.compositions.get(p).cloned() => {
+                        bounds.extend(parts.iter().map(|part| self.ty(part)));
+                    }
+                    _ if let TypeKind::Composition(parts) = &bound.kind => {
+                        bounds.extend(parts.iter().map(|part| self.ty(part)));
+                    }
+                    _ => bounds.push(self.ty(bound)),
+                }
+            }
+            match bounds.len() {
+                0 => heads.push(g.name.clone()),
+                1 => heads.push(format!("{} : {}", g.name, bounds[0])),
+                _ => {
+                    heads.push(g.name.clone());
+                    wheres.extend(bounds.into_iter().map(|b| format!("{} : {b}", g.name)));
+                }
+            }
+        }
+        let where_clause =
+            if wheres.is_empty() { String::new() } else { format!(" where {}", wheres.join(", ")) };
+        (format!("<{}> ", heads.join(", ")), where_clause)
+    }
+
+    /// The TypeScript backend's `inlineView` rule (`emit.rs`, `inlinable`): a view with no
+    /// members (state, environment, `let`s, methods, effects, a comparator), not generic,
+    /// reading no `@Observable` model, whose body is one view call with no `.task`, no
+    /// `.onChange` and no `.id()` of its own.
+    fn inlinable(&self, v: &ViewDecl) -> bool {
+        if v.kind != ViewKind::View || !v.generics.is_empty() || !v.members.is_empty() {
+            return false;
+        }
+        let [stmt] = v.body.stmts.as_slice() else { return false };
+        let StmtKind::Expr(root) = &stmt.kind else { return false };
+        if !matches!(root.kind, ExprKind::Call(_)) || !matches!(self.ty_of(root), Some(Ty::View(_))) {
+            return false;
+        }
+        let Some(chain) = unwind(root) else { return false };
+        !chain.mods.iter().any(|(name, _)| matches!(*name, "task" | "onChange" | "onAppear" | "id"))
+    }
+
+    // ---- statements ----------------------------------------------------------------
+
+    /// A closure's parameter types, from the checker, when the closure is `e` itself.
+    fn closure_param_types(&self, e: &Expr) -> Option<Vec<String>> {
+        let ExprKind::Closure(_) = &e.kind else { return None };
+        let Some(Ty::Fn(f)) = self.ty_of(e) else { return None };
+        f.params.iter().map(|p| self.kty(&p.ty)).collect()
+    }
+
+    /// `x op= v` of an `Int` (its `+=`, `-=`, `*=` trap on overflow): the target's type, or the
+    /// value's where the target has none recorded (a local).
+    fn int_assign(&self, a: &bloom_lang::ast::AssignStmt) -> bool {
+        match self.ty_of(&a.target) {
+            Some(t) => matches!(t, Ty::Int),
+            None => matches!(self.ty_of(&a.value), Some(Ty::Int)),
+        }
+    }
+
+    /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
+    fn view_closure_type(&self, e: &Expr) -> Option<String> {
+        let ExprKind::Closure(_) = &e.kind else { return None };
+        let Some(Ty::Fn(f)) = self.ty_of(e) else { return None };
+        if !matches!(f.ret, Ty::View(_)) {
+            return None;
+        }
+        let params: Option<Vec<String>> = f.params.iter().map(|p| self.kty(&p.ty)).collect();
+        Some(format!("@Composable ({}) -> Unit", params?.join(", ")))
+    }
+
+    fn let_stmt(&mut self, l: &LetStmt, indent: usize) -> String {
+        // `async let a = f()`: a child of the block's scope, started now (`block`).
+        if l.is_async
+            && let PatternKind::Bind(name) = &l.pattern.kind
+        {
+            let value = self.expr(&l.value);
+            return format!("{}val {} = bloomAsync {{ {value} }}\n", pad(indent), kw(&name.name));
+        }
+        if l.ty.is_none() {
+            self.annotate_closure = self.closure_param_types(&l.value);
+        }
+        let value = self.expr(&l.value);
+        self.annotate_closure = None;
+        match &l.pattern.kind {
+            PatternKind::Bind(name) => {
+                let ty = match &l.ty {
+                    Some(t) => format!(": {}", self.ty(t)),
+                    // A closure that draws (`let row = { (p: Person) in Text(p.name) }`): Kotlin
+                    // infers no `@Composable` lambda, so the `val` is given its type.
+                    None => self.view_closure_type(&l.value).map(|t| format!(": {t}")).unwrap_or_default(),
+                };
+                if let Some(t) = self.type_at(name.span).map(String::from) {
+                    self.bind(&name.name, &t);
+                }
+                format!("{}val {}{ty} = {value}\n", pad(indent), kw(&name.name))
+            }
+            PatternKind::Wildcard => format!("{}{value}\n", pad(indent)),
+            // `let (x, y) = point`: Kotlin's destructuring of a `Pair`/`Triple`/`TupleN`.
+            PatternKind::Tuple(items)
+                if items.iter().all(|q| matches!(q.kind, PatternKind::Bind(_) | PatternKind::Wildcard)) =>
+            {
+                let names: Vec<String> = items
+                    .iter()
+                    .map(|q| match &q.kind {
+                        PatternKind::Bind(n) => kw(&n.name),
+                        _ => "_".into(),
+                    })
+                    .collect();
+                format!("{}val ({}) = {value}\n", pad(indent), names.join(", "))
+            }
+            _ => format!("{}{}\n", pad(indent), self.unsupported(l.span, "a destructuring `let`")),
+        }
+    }
+
+    fn bind(&mut self, name: &str, ty: &str) {
+        if let Some(scope) = self.locals.last_mut() {
+            scope.insert(name.to_string(), ty.to_string());
+        }
+    }
+
+    fn block(&mut self, stmts: &[Stmt], indent: usize, mode: Mode) -> String {
+        let fn_body = std::mem::take(&mut self.fn_body);
+        let mut out = String::new();
+        for (i, stmt) in stmts.iter().enumerate() {
+            let last = i + 1 == stmts.len();
+            // `async let a = f()` (Swift's): the rest of the block runs in a structured scope
+            // (`coroutineScope`), each `async let` a child started now (`bloomAsync`) and awaited where
+            // it is read, so the calls overlap and none outlives the block.
+            if let StmtKind::Let(l) = &stmt.kind
+                && l.is_async
+                && !self.async_scope
+            {
+                self.fresh += 1;
+                let label = format!("scope{}", self.fresh);
+                let saved_label = self.return_label.replace(label.clone());
+                self.async_scope = true;
+                let inner_mode = if mode == Mode::Unit { Mode::Unit } else { Mode::Lambda };
+                let rest = self.block(&stmts[i..], indent + 1, inner_mode);
+                self.async_scope = false;
+                self.return_label = saved_label;
+                let p = pad(indent);
+                let returns = rest.contains(&format!("return@{label}"));
+                if returns && !fn_body {
+                    let _ = writeln!(
+                        out,
+                        "{p}{}",
+                        self.unsupported(stmt.span, "a `return` after an `async let` in a nested block")
+                    );
+                }
+                let head = if mode == Mode::Unit { "" } else { "return " };
+                let _ = write!(out, "{p}{head}kotlinx.coroutines.coroutineScope {label}@{{\n{rest}{p}}}\n");
+                return out;
+            }
+            if let StmtKind::Defer(deferred) = &stmt.kind {
+                // `defer { … }`: the rest of the block runs in `try`, the deferred work in `finally`.
+                let rest = self.block(&stmts[i + 1..], indent + 1, mode);
+                let fin = self.block(&deferred.stmts, indent + 1, Mode::Unit);
+                let p = pad(indent);
+                let _ = write!(out, "{p}try {{\n{rest}{p}}} finally {{\n{fin}{p}}}\n");
+                return out;
+            }
+            out.push_str(&self.stmt(stmt, indent, if last { mode } else { Mode::Unit }));
+        }
+        out
+    }
+
+    fn stmt(&mut self, stmt: &Stmt, indent: usize, mode: Mode) -> String {
+        let p = pad(indent);
+        match &stmt.kind {
+            StmtKind::Let(l) => self.let_stmt(l, indent),
+            // `@State var x = v` in a hook function (2.0): the composable's own state, as a view's.
+            StmtKind::Var(v) if v.state.is_some() => {
+                let ty = v.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
+                let value = self.expr(&v.value);
+                format!("{p}var {} by remember {{ mutableStateOf{ty}({value}) }}\n", kw(&v.name.name))
+            }
+            // A `var` that writes its array or dictionary in place: its own mutable storage.
+            StmtKind::Var(v) if let Some(local) = self.owned_decl(v.name.span) => {
+                let ty = match &v.ty {
+                    Some(t) => Some(self.ty(t)),
+                    None => {
+                        let ty = self.file.checked.locals[local].ty.clone();
+                        self.kty(&ty)
+                    }
+                };
+                let ty = ty.map(|t| format!(": {}", mutable_ty(&t))).unwrap_or_default();
+                let value = self.mutable_value(&v.value);
+                format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
+            }
+            // `let label: String` / `var n: Int` with no value (core19b's deferred initialization):
+            // a typed `var` with no initializer, Kotlin's definite assignment. Not `val`: Swift
+            // lets a `let` be set once in a `do` and once in its `catch`, which Kotlin's `val`
+            // refuses; the checker already holds a `let` to one write per path.
+            StmtKind::Deferred(d) => {
+                self.deferred.insert(d.name.name.clone());
+                format!("{p}var {}: {}\n", kw(&d.name.name), self.ty(&d.ty))
+            }
+            StmtKind::Var(v) => {
+                let ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                if v.ty.is_none() {
+                    self.annotate_closure = self.closure_param_types(&v.value);
+                }
+                let value = self.expr(&v.value);
+                self.annotate_closure = None;
+                format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
+            }
+            // An owned `var` set (a fresh copy) or appended to (`xs += ys`, in place).
+            StmtKind::Assign(a)
+                if let Some(bloom_lang::backend::AssignRes::Var { local, fields }) =
+                    self.file.checked.assigns.get(&a.span)
+                    && fields.is_empty()
+                    && self.cow.owned.contains(local)
+                    && matches!(a.op, AssignOp::Set | AssignOp::Add) =>
+            {
+                let target = match &a.target.kind {
+                    ExprKind::Name(n) if self.local_is_inout(*local) => format!("{}.value", kw(n)),
+                    _ => self.place_read(&a.target),
+                };
+                if a.op == AssignOp::Set {
+                    let value = self.mutable_value(&a.value);
+                    format!("{p}{target} = {value}\n")
+                } else {
+                    let value = self.expr(&a.value);
+                    format!("{p}{target}.addAll({value})\n")
+                }
+            }
+            // `g.level = 2` through a value type's setter (a computed `set`, an observed `var`) and
+            // `grid[r, c] = v` through a `subscript`'s (`AssignRes::Setter`): the lowered setter on
+            // the object (`T$set$name(x, v)`), a struct's copy written back to its place; `+=` reads
+            // the getter first. A class's computed property is Kotlin's own `set` (the arm below).
+            StmtKind::Assign(a)
+                if let Some(bloom_lang::backend::AssignRes::Setter { func, getter, place }) =
+                    self.file.checked.assigns.get(&a.span).cloned()
+                    && (place.is_some() || matches!(a.target.kind, ExprKind::Index(..))) =>
+            {
+                let value = self.expr(&a.value);
+                let (base, index) = match &a.target.kind {
+                    ExprKind::Field(base, _) => (base.as_ref(), None),
+                    ExprKind::Index(base, index) => (base.as_ref(), Some(index.as_ref())),
+                    _ => return format!("{p}{}\n", self.unsupported(a.span, "this setter's place")),
+                };
+                let value = match a.op {
+                    AssignOp::Set => value,
+                    op => {
+                        let read = match index {
+                            Some(index) => self.subscript_call(&getter, base, index, None),
+                            None => self.expr(&a.target),
+                        };
+                        let int = self.int_assign(a);
+                        match op.binary() {
+                            Some(bin) => binary(bin, read, value, literal_int(&a.value), int),
+                            None => format!("{read} {} {value}", op.text().trim_end_matches('=')),
+                        }
+                    }
+                };
+                let call = match index {
+                    Some(index) => self.subscript_call(&func, base, index, Some(value)),
+                    None => {
+                        let b = self.expr(base);
+                        format!("{}({b}, {value})", static_name(&func))
+                    }
+                };
+                if place.is_none() {
+                    return format!("{p}{call}\n");
+                }
+                format!("{p}{}\n", self.write_back(base, call))
+            }
+            // `p += q` of a type with operator functions: its `static func +=` (whose `inout`
+            // writes `p`), or its `+` (`p = T__add(p, q)`).
+            StmtKind::Assign(a)
+                if let Some(func) = self.file.checked.assign_operators.get(&a.span).cloned() =>
+            {
+                let value = self.expr(&a.value);
+                let target = self.expr(&a.target);
+                let f = static_name(&func);
+                if func.ends_with("Assign") {
+                    self.fresh += 1;
+                    let r = format!("inOut{}", self.fresh);
+                    let back = self.write_back(&a.target, format!("{r}.value"));
+                    format!("{p}run {{ val {r} = InOut({target}); {f}({r}, {value}); {back} }}\n")
+                } else {
+                    let (place, rebuilt) = self.place(&a.target, format!("{f}({target}, {value})"));
+                    format!("{p}{place} = {rebuilt}\n")
+                }
+            }
+            // `_ = value` (Swift's discard): the value, evaluated for its effects.
+            StmtKind::Assign(a) if matches!(&a.target.kind, ExprKind::Name(n) if n == "_") => {
+                format!("{p}{}\n", self.expr(&a.value))
+            }
+            // A write to an observed field that bypasses its observers (the class's `init`, the
+            // observers' own writes): its store.
+            StmtKind::Assign(a)
+                if matches!(
+                    self.file.checked.assigns.get(&a.span),
+                    Some(bloom_lang::backend::AssignRes::Place { raw: true, .. })
+                ) && let Some(store) = self.observed_store(&a.target) =>
+            {
+                let value = self.expr(&a.value);
+                let value = match a.op {
+                    AssignOp::Set => value,
+                    op => match op.binary() {
+                        Some(bin) => {
+                            binary(bin, store.clone(), value, literal_int(&a.value), self.int_assign(a))
+                        }
+                        None => format!("{store} {} {value}", op.text().trim_end_matches('=')),
+                    },
+                };
+                format!("{p}{store} = {value}\n")
+            }
+            StmtKind::Assign(a) => {
+                let saved = self.boxed_target.take();
+                if let Some(
+                    bloom_lang::backend::AssignRes::Var { local, .. }
+                    | bloom_lang::backend::AssignRes::Place { local, .. },
+                ) = self.file.checked.assigns.get(&a.span)
+                    && self.local_is_inout(*local)
+                {
+                    self.boxed_target = Self::place_root(&a.target).map(String::from);
+                }
+                let value = self.expr(&a.value);
+                // `x op= v` reads the place first: `x = x op v`, so a value's copy is rebuilt.
+                let value = match a.op {
+                    AssignOp::Set => value,
+                    op => {
+                        let target = self.expr(&a.target);
+                        let int = self.int_assign(a);
+                        match op.binary() {
+                            Some(bin) => binary(bin, target, value, literal_int(&a.value), int),
+                            None => format!("{target} {} {value}", op.text().trim_end_matches('=')),
+                        }
+                    }
+                };
+                let root = Self::place_root(&a.target);
+                let (place, rebuilt) = self.place(&a.target, value);
+                let text = match root {
+                    Some(n) if self.binding_props.contains(n) => format!("{p}{}.set({rebuilt})\n", kw(n)),
+                    _ => format!("{p}{place} = {rebuilt}\n"),
+                };
+                self.boxed_target = saved;
+                text
+            }
+            // In an `init`: `return none` fails (an `init?`), a bare `return` gives the value.
+            StmtKind::Return(Some(_)) if self.init_mode.is_some() => format!("{p}return null\n"),
+            StmtKind::Return(None) if self.init_mode.is_some() => {
+                format!("{p}return {}\n", self.init_result())
+            }
+            StmtKind::Return(Some(e)) => {
+                let label = self.return_label.as_ref().map(|l| format!("@{l}")).unwrap_or_default();
+                format!("{p}return{label} {}\n", self.expr(e))
+            }
+            StmtKind::Return(None) => {
+                let label = self.return_label.as_ref().map(|l| format!("@{l}")).unwrap_or_default();
+                format!("{p}return{label}\n")
+            }
+            StmtKind::Defer(_) => unreachable!("handled by block"),
+            // A nested `func`: Kotlin's local function, which sees the names around it and itself.
+            StmtKind::Func(f) => self.func("", f, None, indent),
+            // `fallthrough` is the `switch`'s (`arm_body`); anywhere else the checker refuses it.
+            StmtKind::Fallthrough => format!(
+                "{p}{}\n",
+                self.unsupported(stmt.span, "a `fallthrough` outside a `switch` arm's end")
+            ),
+            // `break` / `continue`, and a labelled loop's (`outer: for …`, `break outer`):
+            // Kotlin's `break@outer` on a loop written `outer@ for …`.
+            StmtKind::Break(label) => match label {
+                Some(l) => format!("{p}break@{}\n", l.name),
+                None => format!("{p}break\n"),
+            },
+            StmtKind::Continue(label) => match label {
+                Some(l) => format!("{p}continue@{}\n", l.name),
+                None => format!("{p}continue\n"),
+            },
+            StmtKind::While(w) => {
+                let label = w.label.as_ref().map(|l| format!("{}@ ", l.name)).unwrap_or_default();
+                let body = self.block(&w.body.stmts, indent + 1, Mode::Unit);
+                match &w.cond {
+                    // `repeat { … } while c`: Kotlin's `do … while`; `continue` goes to the test.
+                    Cond::Expr(c) if w.repeat => {
+                        let cond = self.expr(c);
+                        format!("{p}{label}do {{\n{body}{p}}} while ({cond})\n")
+                    }
+                    Cond::Expr(c) => {
+                        let cond = self.expr(c);
+                        format!("{p}{label}while ({cond}) {{\n{body}{p}}}\n")
+                    }
+                    // `while let x = next(), x > 0`: tested at the top of each turn, the turn's
+                    // bindings in scope for its body.
+                    cond => {
+                        let exit = match &w.label {
+                            Some(l) => format!("break@{}", l.name),
+                            None => "break".to_string(),
+                        };
+                        let test = self.cond_exits(cond, &exit, indent + 1);
+                        format!("{p}{label}while (true) {{\n{test}{body}{p}}}\n")
+                    }
+                }
+            }
+            StmtKind::For(f) => {
+                let iter = self.expr(&f.iter);
+                // `for entry in d`: a dictionary's elements are `(key:, value:)` pairs, Kotlin's
+                // `Pair`s (its own iteration gives `Map.Entry`s).
+                let iter = if matches!(self.ty_of(&f.iter), Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)))
+                    && !self.file.checked.elements_of.contains_key(&f.iter.id)
+                {
+                    format!("{}.toList()", wrap_postfix(&iter))
+                } else if matches!(self.ty_of(&f.iter), Some(Ty::Str)) {
+                    // `for ch in text`: its characters (grapheme clusters, Swift's), not Kotlin's `Char`s.
+                    format!("{}.characters()", wrap_postfix(&iter))
+                } else {
+                    iter
+                };
+                let name = match &f.pattern.kind {
+                    PatternKind::Bind(n) => kw(&n.name),
+                    // `for _ in 0..<3`: Kotlin has no unnamed loop variable (yet), so a fresh name.
+                    PatternKind::Wildcard => {
+                        self.fresh += 1;
+                        format!("unused{}", self.fresh)
+                    }
+                    // `for (i, p) in xs.enumerated()`: Kotlin destructures `withIndex()`'s pairs.
+                    PatternKind::Tuple(items) => {
+                        let names: Vec<String> = items
+                            .iter()
+                            .map(|q| match &q.kind {
+                                PatternKind::Bind(n) => kw(&n.name),
+                                _ => "_".into(),
+                            })
+                            .collect();
+                        format!("({})", names.join(", "))
+                    }
+                    // `for case let .ready(n) in all`: each element is matched, and skipped if not.
+                    _ if f.case => {
+                        self.fresh += 1;
+                        format!("e{}", self.fresh)
+                    }
+                    _ => self.unsupported(f.pattern.span, "this `for` pattern"),
+                };
+                let mut skip = String::new();
+                if f.case && !matches!(f.pattern.kind, PatternKind::Bind(_) | PatternKind::Wildcard) {
+                    let enum_ty = self.elem_enum(&f.iter);
+                    let (test, binds) = self.pattern_test(&f.pattern, enum_ty.as_ref(), &name, indent + 1);
+                    let _ = writeln!(skip, "{}if (!({test})) continue", pad(indent + 1));
+                    skip.push_str(&binds);
+                }
+                // `for x in xs where x > 0`: an element the condition rejects is skipped.
+                if let Some(cond) = &f.filter {
+                    let _ = writeln!(skip, "{}if (!({})) continue", pad(indent + 1), self.expr(cond));
+                }
+                // In a view builder, each pass draws its views.
+                let body = if mode == Mode::View {
+                    self.view_block(&f.body.stmts, indent + 1, None)
+                } else {
+                    self.block(&f.body.stmts, indent + 1, Mode::Unit)
+                };
+                let body = format!("{skip}{body}");
+                let label = f.label.as_ref().map(|l| format!("{}@ ", l.name)).unwrap_or_default();
+                format!("{p}{label}for ({name} in {iter}) {{\n{body}{p}}}\n")
+            }
+            StmtKind::Guard(g) if matches!(g.cond, Cond::List(_) | Cond::Case(..)) => {
+                let otherwise = self.block(&g.otherwise.stmts, indent + 1, Mode::Unit);
+                let otherwise = format!("run {{\n{otherwise}{p}}}");
+                self.cond_exits(&g.cond, &otherwise, indent)
+            }
+            StmtKind::Guard(g) => {
+                let otherwise = self.block(&g.otherwise.stmts, indent + 1, Mode::Unit);
+                match &g.cond {
+                    Cond::Expr(c) => {
+                        let c = self.expr(c);
+                        format!("{p}if (!({c})) {{\n{otherwise}{p}}}\n")
+                    }
+                    Cond::Let(pat, value) => match &pat.kind {
+                        // Annotated with the unwrapped type: a smart-cast `T & Any` would make a
+                        // later `fold(first)` infer the non-null type.
+                        PatternKind::Bind(n) => {
+                            let v = self.expr(value);
+                            let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
+                            format!("{p}val {}{ty} = {v} ?: run {{\n{otherwise}{p}}}\n", kw(&n.name))
+                        }
+                        _ => format!("{p}{}\n", self.unsupported(pat.span, "this `guard let` pattern")),
+                    },
+                    Cond::Case(..) | Cond::List(_) => unreachable!("the arm above"),
+                }
+            }
+            // A thrown `Error` is a `Throwable` already; any other value is wrapped (`BloomError`).
+            StmtKind::Throw(e) if matches!(self.ty_of(e), Some(Ty::JsError)) => {
+                format!("{p}throw {}\n", self.expr(e))
+            }
+            StmtKind::Throw(e) => format!("{p}throw BloomError({})\n", self.expr(e)),
+            // `catch ParseError.notANumber(let s)`, `catch let e as ParseError`, `catch Flag.stop`:
+            // one Kotlin `catch`, the thrown value (a non-`Error` value is in a `BloomError`) tested
+            // against each in turn; one that matches none is thrown on.
+            StmtKind::Do(d) if d.catches.iter().any(|c| c.pattern.is_some() || c.ty.is_some()) => {
+                let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
+                self.fresh += 1;
+                let (caught, thrown) = (format!("caught{}", self.fresh), format!("thrown{}", self.fresh));
+                let q = pad(indent + 1);
+                let mut out = format!("{p}try {{\n{body}{p}}} catch ({caught}: Throwable) {{\n");
+                // A trap or a cancellation is no Bloom error: thrown on (`bloomUncatchable`).
+                let _ = writeln!(out, "{q}bloomUncatchable({caught})");
+                let _ = writeln!(out, "{q}val {thrown} = bloomThrown({caught})");
+                let _ = writeln!(out, "{q}when {{");
+                let mut all = false;
+                for c in &d.catches {
+                    let enum_ty = self
+                        .file
+                        .checked
+                        .catch_enums
+                        .get(&c.span)
+                        .and_then(|def| self.file.checked.defs.get(*def))
+                        .and_then(|def| self.enum_named(&def.name));
+                    let (test, binds) = match (&c.pattern, &c.ty) {
+                        (Some(pat), _) => self.pattern_test(pat, enum_ty.as_ref(), &thrown, indent + 3),
+                        // `catch let e as HTTPError` of a type that casts (`catch_casts`): its `cast`
+                        // tests the error (`HTTPError$$cast`), as the TypeScript backend's does.
+                        (None, Some(_))
+                            if let Some(cast) = self.file.checked.catch_casts.get(&c.span).cloned() =>
+                        {
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            let f = static_name(&cast);
+                            (
+                                format!("{f}({caught}) != null"),
+                                format!("{}val {name} = {f}({caught})!!\n", pad(indent + 3)),
+                            )
+                        }
+                        (None, Some(t)) => {
+                            let t = self.ty(t);
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            (
+                                format!("{thrown} is {t}"),
+                                format!("{}val {name} = {thrown} as {t}\n", pad(indent + 3)),
+                            )
+                        }
+                        (None, None) => {
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            ("true".to_string(), format!("{}val {name} = {caught}\n", pad(indent + 3)))
+                        }
+                    };
+                    let inner = self.block(&c.body.stmts, indent + 3, Mode::Unit);
+                    let head = if test == "true" { "else".to_string() } else { test.clone() };
+                    let _ = write!(out, "{q}  {head} -> {{\n{binds}{inner}{q}  }}\n");
+                    if test == "true" {
+                        all = true;
+                        break;
+                    }
+                }
+                if !all {
+                    let _ = writeln!(out, "{q}  else -> throw {caught}");
+                }
+                let _ = writeln!(out, "{q}}}");
+                let _ = writeln!(out, "{p}}}");
+                out
+            }
+            StmtKind::Do(d) => {
+                let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
+                let mut out = format!("{p}try {{\n{body}{p}}}");
+                for c in &d.catches {
+                    let name = c.name.as_ref().map(|n| n.name.clone()).unwrap_or("error".into());
+                    let inner = self.block(&c.body.stmts, indent + 1, Mode::Unit);
+                    let _ = write!(
+                        out,
+                        " catch ({n}: Throwable) {{\n{}bloomUncatchable({n})\n{inner}{p}}}",
+                        pad(indent + 1),
+                        n = kw(&name)
+                    );
+                }
+                out.push('\n');
+                out
+            }
+            StmtKind::Expr(e) => match mode {
+                Mode::View => self.view_stmt(e, indent, None),
+                Mode::Value => match &e.kind {
+                    ExprKind::If(_) | ExprKind::Match(_) => format!("{p}return {}\n", self.expr(e)),
+                    _ => format!("{p}return {}\n", self.expr(e)),
+                },
+                Mode::Lambda | Mode::Unit => match &e.kind {
+                    ExprKind::If(i) if mode == Mode::Unit => self.if_stmt(i, indent, Mode::Unit, None),
+                    ExprKind::Match(m) if mode == Mode::Unit => self.match_stmt(m, indent, Mode::Unit, None),
+                    _ => format!("{p}{}\n", self.expr(e)),
+                },
+            },
+        }
+    }
+
+    fn if_stmt(&mut self, i: &IfExpr, indent: usize, mode: Mode, modifier: Option<&str>) -> String {
+        let p = pad(indent);
+        // `if let x = v { … }`: `run { val x = v; if (x != null) { … } }`, so `x` is the
+        // smart-cast value inside and nothing outside (Swift's scoping), and `v` is read once.
+        if let Cond::Let(pat, value) = &i.cond {
+            let PatternKind::Bind(n) = &pat.kind else {
+                return format!("{p}{}\n", self.unsupported(pat.span, "this `if let` pattern"));
+            };
+            let v = self.expr(value);
+            let name = kw(&n.name);
+            let inner =
+                self.if_branches(format!("{name} != null"), String::new(), i, indent + 1, mode, modifier);
+            return format!("{p}run {{\n{p}  val {name} = {v}\n{inner}{p}}}\n");
+        }
+        if matches!(i.cond, Cond::List(_) | Cond::Case(..)) {
+            return self.if_chain(i, indent, mode, modifier);
+        }
+        let (head, bind) = self.cond(&i.cond, indent + 1);
+        self.if_branches(head, bind, i, indent, mode, modifier)
+    }
+
+    /// `if let a = x, let b = a.y, b > 0 { … } else { … }` and `if case .ready(let n) = load`:
+    /// one nested `if` per clause in a labelled `run`, so each clause's bindings are in scope
+    /// for the clauses after it and for the block, and a clause runs only when those before it
+    /// hold. The block leaves the `run`; falling out of the clauses is the `else`.
+    fn if_chain(&mut self, i: &IfExpr, indent: usize, mode: Mode, modifier: Option<&str>) -> String {
+        let p = pad(indent);
+        self.fresh += 1;
+        let label = format!("if{}", self.fresh);
+        let (open, depth) = self.cond_open(&i.cond, indent + 1);
+        let inner = indent + 1 + depth;
+        let then = if mode == Mode::View {
+            self.view_block(&i.then.stmts, inner, modifier)
+        } else {
+            self.block(&i.then.stmts, inner, mode)
+        };
+        let mut out = format!("{p}run {label}@{{\n{open}{then}");
+        if i.otherwise.is_some() && mode != Mode::Value {
+            let _ = writeln!(out, "{}return@{label}", pad(inner));
+        }
+        for d in (0..depth).rev() {
+            let _ = writeln!(out, "{}}}", pad(indent + 1 + d));
+        }
+        match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => out.push_str(&if mode == Mode::View {
+                self.view_block(&b.stmts, indent + 1, modifier)
+            } else {
+                self.block(&b.stmts, indent + 1, mode)
+            }),
+            Some(Else::If(e)) => {
+                if let ExprKind::If(nested) = &e.kind {
+                    out.push_str(&self.if_stmt(nested, indent + 1, mode, modifier));
+                }
+            }
+            None => {}
+        }
+        let _ = writeln!(out, "{p}}}");
+        out
+    }
+
+    /// An `if` with a condition list or a `case` as a value: `run L@{ …clauses… { return@L then } ; else }`.
+    fn if_chain_value(&mut self, i: &IfExpr) -> String {
+        self.fresh += 1;
+        let label = format!("if{}", self.fresh);
+        let (open, depth) = self.cond_open(&i.cond, 2);
+        let then = self.value_of(&i.then.stmts);
+        let mut out = format!("run {label}@{{\n{open}{}return@{label} {then}\n", pad(2 + depth));
+        for d in (0..depth).rev() {
+            let _ = writeln!(out, "{}}}", pad(2 + d));
+        }
+        let otherwise = match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => self.value_of(&b.stmts),
+            Some(Else::If(x)) => self.expr(x),
+            None => "Unit".into(),
+        };
+        let _ = write!(out, "  {otherwise}\n}}");
+        out
+    }
+
+    /// A condition's clauses opened as nested `if`s at `indent` (each binding first): the text,
+    /// and how many braces it leaves open.
+    fn cond_open(&mut self, c: &Cond, indent: usize) -> (String, usize) {
+        let p = pad(indent);
+        match c {
+            Cond::Expr(e) => (format!("{p}if ({}) {{\n", self.expr(e)), 1),
+            Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) => {
+                    let name = kw(&n.name);
+                    let v = self.expr(value);
+                    (format!("{p}val {name} = {v}\n{p}if ({name} != null) {{\n"), 1)
+                }
+                _ => (format!("{p}if ({}) {{\n", self.unsupported(pat.span, "this `if let` pattern")), 1),
+            },
+            Cond::Case(pat, value) => {
+                let v = self.expr(value);
+                // A bare name binds the value whole, with no unwrap.
+                if let PatternKind::Bind(n) = &pat.kind {
+                    return (format!("{p}val {} = {v}\n", kw(&n.name)), 0);
+                }
+                let enum_ty = self.subject_enum(value);
+                self.fresh += 1;
+                let subject = format!("s{}", self.fresh);
+                let (test, binds) = self.pattern_test(pat, enum_ty.as_ref(), &subject, indent + 1);
+                (format!("{p}val {subject} = {v}\n{p}if ({test}) {{\n{binds}"), 1)
+            }
+            Cond::List(cs) => {
+                let mut out = String::new();
+                let mut depth = 0;
+                for c in cs {
+                    let (text, d) = self.cond_open(c, indent + depth);
+                    out.push_str(&text);
+                    depth += d;
+                }
+                (out, depth)
+            }
+        }
+    }
+
+    /// A condition as early exits at `indent` (`guard`, a `while`'s test): each clause that
+    /// fails runs `exit` (a block that leaves, or `break`), its bindings left in scope after.
+    fn cond_exits(&mut self, c: &Cond, exit: &str, indent: usize) -> String {
+        let p = pad(indent);
+        match c {
+            Cond::Expr(e) => format!("{p}if (!({})) {exit}\n", self.expr(e)),
+            Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) => {
+                    let v = self.expr(value);
+                    let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
+                    format!("{p}val {}{ty} = {v} ?: {exit}\n", kw(&n.name))
+                }
+                _ => format!("{p}{}\n", self.unsupported(pat.span, "this `let` pattern in a condition")),
+            },
+            Cond::Case(pat, value) => {
+                let v = self.expr(value);
+                if let PatternKind::Bind(n) = &pat.kind {
+                    return format!("{p}val {} = {v}\n", kw(&n.name));
+                }
+                let enum_ty = self.subject_enum(value);
+                self.fresh += 1;
+                let subject = format!("s{}", self.fresh);
+                let (test, binds) = self.pattern_test(pat, enum_ty.as_ref(), &subject, indent);
+                format!("{p}val {subject} = {v}\n{p}if (!({test})) {exit}\n{binds}")
+            }
+            Cond::List(cs) => cs.iter().map(|c| self.cond_exits(c, exit, indent)).collect(),
+        }
+    }
+
+    /// `l < r` in `order` (`CheckResult::orderings`): a type's `static func <` (`T__lt`), Kotlin's
+    /// own `<` for numbers, strings, dates and an enum's cases (an enum class is ordered by its
+    /// declaration), and a tuple's lexicographic order, element by element.
+    fn lt_text(&mut self, order: &bloom_lang::backend::Ordering, l: &str, r: &str) -> String {
+        use bloom_lang::backend::Ordering;
+        match order {
+            Ordering::Lt(func) => format!("{}({l}, {r})", static_name(func)),
+            Ordering::Native | Ordering::Cases(_) => format!("({l} < {r})"),
+            // A generic `T: Comparable`: its witness, the `<` its caller passes (a tuple's too).
+            Ordering::Witness(w) => format!("{}({l}, {r})", kw(&w.replace('$', "_"))),
+            Ordering::Tuple(items) => {
+                const PARTS: [&str; 8] =
+                    ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
+                // a < b: a.0 < b.0 || !(b.0 < a.0) && (a.1 < b.1 || …).
+                let mut text = String::from("false");
+                for (i, item) in items.iter().enumerate().rev() {
+                    let part = PARTS.get(i).copied().unwrap_or("first");
+                    let (a, b) = (format!("{l}.{part}"), format!("{r}.{part}"));
+                    let lt = self.lt_text(item, &a, &b);
+                    let gt = self.lt_text(item, &b, &a);
+                    text = format!("({lt} || !({gt}) && {text})");
+                }
+                text
+            }
+        }
+    }
+
+    /// `xs.sorted()`/`min()`/`max()` of a `Comparable` type with an order of its own: a Kotlin
+    /// `Comparator` through its `<`. `None` for Kotlin's own (natural) order.
+    fn comparator(&mut self, call: &Expr) -> Option<String> {
+        let order = self.file.checked.orderings.get(&call.id).cloned()?;
+        if matches!(order, bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)) {
+            return None;
+        }
+        let lt = self.lt_text(&order, "x", "y");
+        let gt = self.lt_text(&order, "y", "x");
+        Some(format!("{{ x, y -> if ({lt}) -1 else if ({gt}) 1 else 0 }}"))
+    }
+
+    /// A pattern as a test of `subject` (a `when` arm's head as a Boolean), and its bindings.
+    fn pattern_test(
+        &mut self,
+        pat: &Pattern,
+        enum_ty: Option<&(String, EnumInfo)>,
+        subject: &str,
+        indent: usize,
+    ) -> (String, String) {
+        if let PatternKind::Or(ps) = &pat.kind {
+            let tests: Vec<String> =
+                ps.iter().map(|q| self.pattern_test(q, enum_ty, subject, indent).0).collect();
+            return (tests.join(" || "), String::new());
+        }
+        // `case (let x?, nil)`, `case (.a, 1...)`: each element against its own pattern, by the
+        // type the checker gives it (`pattern_tys`).
+        if let PatternKind::Tuple(items) = &pat.kind {
+            const PARTS: [&str; 8] =
+                ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
+            let mut tests = Vec::new();
+            let mut binds = String::new();
+            for (i, q) in items.iter().enumerate() {
+                let part = format!("{subject}.{}", PARTS.get(i).copied().unwrap_or("first"));
+                let sub_enum =
+                    self.file.checked.pattern_tys.get(&q.span).cloned().and_then(|t| self.enum_of_ty(&t));
+                let (t, b) = self.pattern_test(q, sub_enum.as_ref(), &part, indent);
+                if t != "true" {
+                    tests.push(format!("({t})"));
+                }
+                binds.push_str(&b);
+            }
+            let test = if tests.is_empty() { "true".to_string() } else { tests.join(" && ") };
+            return (test, binds);
+        }
+        let (head, binds) = self.arm_head(pat, enum_ty, subject, indent);
+        let test = match head.as_str() {
+            "else" => "true".to_string(),
+            h if h.starts_with("is ") || h.starts_with("in ") => format!("{subject} {h}"),
+            h => format!("{subject} == {h}"),
+        };
+        (test, binds)
+    }
+
+    /// The enum a sequence's elements are (`for case .ready(let n) in all`).
+    fn elem_enum(&self, iter: &Expr) -> Option<(String, EnumInfo)> {
+        let Some(Ty::List(inner)) = self.ty_of(iter) else { return None };
+        let Ty::Adt(def, _) = inner.as_ref() else { return None };
+        let name = self.file.checked.defs.get(*def)?.name.to_string();
+        self.decls.enums.get(&name).map(|info| (name, info.clone()))
+    }
+
+    /// An `if`'s test, then its branches.
+    fn if_branches(
+        &mut self,
+        head: String,
+        bind: String,
+        i: &IfExpr,
+        indent: usize,
+        mode: Mode,
+        modifier: Option<&str>,
+    ) -> String {
+        let p = pad(indent);
+        let then = if mode == Mode::View {
+            self.view_block(&i.then.stmts, indent + 1, modifier)
+        } else {
+            self.block(&i.then.stmts, indent + 1, mode)
+        };
+        let mut out = format!("{p}if ({head}) {{\n{bind}{then}{p}}}");
+        match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => {
+                let body = if mode == Mode::View {
+                    self.view_block(&b.stmts, indent + 1, modifier)
+                } else {
+                    self.block(&b.stmts, indent + 1, mode)
+                };
+                let _ = write!(out, " else {{\n{body}{p}}}");
+            }
+            Some(Else::If(e)) => {
+                if let ExprKind::If(inner) = &e.kind {
+                    let nested = self.if_stmt(inner, indent, mode, modifier);
+                    let _ = write!(out, " else {}", nested.trim_start());
+                    return out;
+                }
+            }
+            None => {}
+        }
+        out.push('\n');
+        out
+    }
+
+    /// A write to a place, with value semantics: the place's root (a name, or a field of a
+    /// class, which is a reference) and the value rebuilt up to it. `posts[i].likes = v` on
+    /// a list of structs is `posts = posts.replacing(i, posts[i].copy(likes = v))`: each
+    /// struct on the way is copied with its field changed, each list or dictionary replaced.
+    fn place(&mut self, target: &Expr, value: String) -> (String, String) {
+        if let Some(mode) = self.init_mode.clone() {
+            match &target.kind {
+                // `self = v`, `self.x = v` and `x = v` in an `init`.
+                ExprKind::Name(n) if n == "self" && mode.whole => return ("self".into(), value),
+                ExprKind::Field(base, field)
+                    if matches!(&base.kind, ExprKind::Name(n) if n == "self")
+                        && !mode.whole
+                        && mode.fields.contains(&field.name) =>
+                {
+                    return (mode.local(&field.name), value);
+                }
+                ExprKind::Name(n) if !self.is_local(target) && mode.fields.contains(n) => {
+                    return if mode.whole {
+                        ("self".into(), format!("self.copy({} = {value})", kw(n)))
+                    } else {
+                        (mode.local(n), value)
+                    };
+                }
+                _ => {}
+            }
+        }
+        if let Some(text) = self.static_name_of(target) {
+            return (text, value);
+        }
+        match &target.kind {
+            ExprKind::Field(base, field) if !self.is_reference(base) => {
+                let b = self.expr(base);
+                self.place(base, format!("{b}.copy({} = {value})", kw(&field.name)))
+            }
+            // `root[keyPath: k] = v`: the root's copy through the key path, written back.
+            ExprKind::KeyPathIndex(object, key) => {
+                let rebuilt = format!("{}.set({}, {value})", self.expr(key), self.expr(object));
+                self.place(object, rebuilt)
+            }
+            ExprKind::Index(base, index) => {
+                let b = self.expr(base);
+                let i = self.expr(index);
+                // An owned `var`'s element: written in place (`MutableList.set`, `MutableMap.set`).
+                if self.is_owned(base) {
+                    return (format!("{b}[{i}]"), value);
+                }
+                let rebuilt = match self.ty_of(base) {
+                    // A `DoubleKeyMap`'s copy is one too.
+                    t if double_keyed(t) => format!("{b}.setting({i}, {value})"),
+                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {value})"),
+                    _ if self.file.checked.map_writes.contains(&index.id) => {
+                        format!("{b} + ({i} to {value})")
+                    }
+                    // A local whose type the checker keeps by its declaration, not this span:
+                    // a string key is a dictionary's (`out[k] = v` on `[String: String]`).
+                    None if matches!(self.ty_of(index), Some(Ty::Str | Ty::Strings(_))) => {
+                        format!("{b} + ({i} to {value})")
+                    }
+                    _ => format!("{b}.replacing({i}, {value})"),
+                };
+                if self.is_reference(base) {
+                    return (b, rebuilt);
+                }
+                self.place(base, rebuilt)
+            }
+            _ => (self.expr(target), value),
+        }
+    }
+
+    /// The store of the observed field `target` names in its class's own members (`count`,
+    /// `self.count`).
+    fn observed_store(&self, target: &Expr) -> Option<String> {
+        let name = match &target.kind {
+            ExprKind::Name(n) if !self.is_local(target) => n,
+            ExprKind::Field(base, field) if matches!(&base.kind, ExprKind::Name(n) if n == "self") => {
+                &field.name
+            }
+            _ => return None,
+        };
+        self.observed_stores.get(name).cloned()
+    }
+
+    /// The name a place starts from (`posts` in `posts[i].likes`).
+    fn place_root(target: &Expr) -> Option<&str> {
+        match &target.kind {
+            ExprKind::Name(n) => Some(n),
+            ExprKind::Field(base, _) | ExprKind::Index(base, _) => Self::place_root(base),
+            _ => None,
+        }
+    }
+
+    /// Whether `e` is a class instance (a reference: its fields are written in place) or
+    /// `self` in a class's own members, rather than a value.
+    fn is_reference(&self, e: &Expr) -> bool {
+        if let ExprKind::Name(n) = &e.kind
+            && n == "self"
+            && !self.lowered_fn
+        {
+            return self.def_of(e).is_none_or(|d| d.class.is_some());
+        }
+        if let Some(def) = self.def_of(e) {
+            return def.class.is_some();
+        }
+        self.receiver_type(e).is_some_and(|t| self.decls.classes.contains(t.trim_end_matches('?')))
+    }
+
+    /// An `if` condition: its Kotlin test, and the bindings an `if let` makes in its body.
+    fn cond(&mut self, c: &Cond, indent: usize) -> (String, String) {
+        match c {
+            Cond::Expr(e) => (self.expr(e), String::new()),
+            Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) => {
+                    let v = self.expr(value);
+                    self.fresh += 1;
+                    let tmp = format!("v{}", self.fresh);
+                    (
+                        format!("{v}.let {{ {tmp} = it; true }} ?: false"),
+                        format!("{}val {} = {tmp}!!\n", pad(indent), kw(&n.name)),
+                    )
+                }
+                _ => (self.unsupported(pat.span, "this `if let` pattern"), String::new()),
+            },
+            // `if_stmt` and the value form take these through `if_chain`.
+            Cond::Case(..) | Cond::List(_) => unreachable!("a condition list or case is an if_chain"),
+        }
+    }
+
+    /// The enum a `switch` subject is, by the checker's type of it.
+    fn subject_enum(&self, scrutinee: &Expr) -> Option<(String, EnumInfo)> {
+        let ty = self.type_at(scrutinee.span).map(String::from).or_else(|| self.receiver_type(scrutinee))?;
+        self.enum_named(&ty)
+    }
+
+    /// The enum a checker type is (`LoadState`, `LoadState?`, a `Result`).
+    fn enum_of_ty(&self, ty: &Ty) -> Option<(String, EnumInfo)> {
+        let name = self.bloom_name(ty);
+        self.enum_named(&name)
+    }
+
+    fn enum_named(&self, ty: &str) -> Option<(String, EnumInfo)> {
+        let ty = ty.trim_end_matches('?').to_string();
+        // `Change<T>`, `Paged<String>.Step`: the enum by its name, as Kotlin's pattern names it.
+        if !ty.starts_with("Result<") && ty.contains('<') {
+            let plain = strip_type_args(&ty);
+            return self.decls.enums.get(&plain).map(|info| (plain, info.clone()));
+        }
+        // Bloom's `Result`: the runtime's `BloomResult.Ok(value)` / `BloomResult.Err(error)`.
+        if ty.starts_with("Result<") {
+            let cases = vec![
+                ("ok".to_string(), vec!["value".to_string()]),
+                ("err".to_string(), vec!["error".to_string()]),
+            ];
+            return Some(("BloomResult".into(), EnumInfo { cases }));
+        }
+        self.decls.enums.get(&ty).map(|info| (ty, info.clone()))
+    }
+
+    fn arm_head(
+        &mut self,
+        pat: &Pattern,
+        enum_ty: Option<&(String, EnumInfo)>,
+        subject: &str,
+        indent: usize,
+    ) -> (String, String) {
+        match &pat.kind {
+            PatternKind::Wildcard => ("else".into(), String::new()),
+            PatternKind::Literal(e) => (self.expr(e), String::new()),
+            PatternKind::None => ("null".into(), String::new()),
+            // `case let n?` (`.some(n)`, core19a): a value there, bound unwrapped.
+            PatternKind::Case { name, args: Some(args), .. }
+                if name.name == "some" && enum_ty.is_none() && args.len() == 1 =>
+            {
+                // A tuple's element (`s1.first`) is not smart-cast by the test: it is non-null there.
+                let value = if subject.contains('.') { format!("{subject}!!") } else { subject.to_string() };
+                let binds = match &args[0].kind {
+                    PatternKind::Bind(n) => format!("{}val {} = {value}\n", pad(indent), kw(&n.name)),
+                    PatternKind::Wildcard => String::new(),
+                    _ => {
+                        self.unsupported(args[0].span, "a pattern inside `?`");
+                        String::new()
+                    }
+                };
+                ("is Any".into(), binds)
+            }
+            // `Result`'s cases by Swift's names (`.success`, `.failure`) are `.ok` and `.err`.
+            PatternKind::Case { name, args, ty: case_ty }
+                if enum_ty.is_some_and(|(t, _)| t == "BloomResult")
+                    && matches!(name.name.as_str(), "success" | "failure") =>
+            {
+                let renamed =
+                    Ident { name: if name.name == "success" { "ok" } else { "err" }.into(), span: name.span };
+                let pat = Pattern {
+                    kind: PatternKind::Case { name: renamed, args: args.clone(), ty: case_ty.clone() },
+                    span: pat.span,
+                };
+                self.arm_head(&pat, enum_ty, subject, indent)
+            }
+            PatternKind::Case { name, args, .. } => {
+                let Some((ty, info)) = enum_ty else {
+                    return (
+                        self.unsupported(pat.span, "a case pattern on a value whose enum is unknown"),
+                        String::new(),
+                    );
+                };
+                if !info.has_payload() {
+                    return (format!("{ty}.{}", kw(&name.name)), String::new());
+                }
+                let class = upper_first(&name.name);
+                let fields = info.payload(&name.name).map(|f| f.to_vec()).unwrap_or_default();
+                if fields.is_empty() {
+                    return (format!("{ty}.{class}"), String::new());
+                }
+                // A generic enum's case is tested as `Case<*>`; each payload is read back at the type the
+                // checker gives its binding.
+                let arity = self
+                    .file
+                    .checked
+                    .defs
+                    .iter()
+                    .find(|d| d.name == *ty && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                    .map_or(0, |d| d.generics.len());
+                let stars =
+                    if arity == 0 { String::new() } else { format!("<{}>", vec!["*"; arity].join(", ")) };
+                let mut binds = String::new();
+                for (i, arg) in args.iter().flatten().enumerate() {
+                    if let PatternKind::Bind(n) = &arg.kind
+                        && let Some(field) = fields.get(i)
+                    {
+                        let read = match (arity, self.binding_ty(n.span)) {
+                            (0, _) | (_, None) => format!("{subject}.{}", kw(field)),
+                            (_, Some(t)) => {
+                                format!("({subject} as {ty}.{class}{stars}).{} as {t}", kw(field))
+                            }
+                        };
+                        let _ = writeln!(binds, "{}val {} = {read}", pad(indent), kw(&n.name));
+                    }
+                }
+                (format!("is {ty}.{class}{stars}"), binds)
+            }
+            PatternKind::Or(ps) => {
+                let heads: Vec<String> =
+                    ps.iter().map(|p| self.arm_head(p, enum_ty, subject, indent).0).collect();
+                (heads.join(", "), String::new())
+            }
+            // `case let k where k > 1`: every value, bound whole.
+            PatternKind::Bind(n) => {
+                ("else".into(), format!("{}val {} = {subject}\n", pad(indent), kw(&n.name)))
+            }
+            // `2..<5`, `0...9`, `..<0`, `90...`: a value within the bounds (a missing one is the
+            // type's end).
+            PatternKind::Range { lo, hi, closed } => {
+                let float = lo.iter().chain(hi.iter()).any(|b| matches!(self.ty_of(b), Some(Ty::Float)));
+                let (min, max) = if float {
+                    ("Double.NEGATIVE_INFINITY", "Double.POSITIVE_INFINITY")
+                } else {
+                    ("Long.MIN_VALUE", "Long.MAX_VALUE")
+                };
+                let lo = lo.as_ref().map_or(min.to_string(), |b| self.expr(b));
+                let (op, hi) = match hi {
+                    Some(b) => (if *closed { ".." } else { "..<" }, self.expr(b)),
+                    None => ("..", max.to_string()),
+                };
+                (format!("in ({lo}){op}({hi})"), String::new())
+            }
+            _ => (self.unsupported(pat.span, "this pattern"), String::new()),
+        }
+    }
+
+    fn match_stmt(&mut self, m: &MatchExpr, indent: usize, mode: Mode, modifier: Option<&str>) -> String {
+        let p = pad(indent);
+        let enum_ty = self.subject_enum(&m.scrutinee);
+        let scrutinee = self.expr(&m.scrutinee);
+        self.fresh += 1;
+        let subject = format!("s{}", self.fresh);
+        // A tuple pattern is no `when` condition: each arm is its test, the subject bound first.
+        if m.arms.iter().any(|a| matches!(a.pattern.kind, PatternKind::Tuple(_))) {
+            return self.match_tests(m, &scrutinee, &subject, indent, mode, modifier);
+        }
+        let mut out = format!("{p}when (val {subject} = {scrutinee}) {{\n");
+        let mut has_else = false;
+        for (i, arm) in m.arms.iter().enumerate() {
+            let (head, binds) = self.arm_head(&arm.pattern, enum_ty.as_ref(), &subject, indent + 2);
+            has_else |= head == "else" && arm.guard.is_none();
+            // `case .image(let url, _) where url.isEmpty`: Kotlin 2.2's guard condition, the
+            // payload bound inside it as it is inside the body.
+            let guard = match &arm.guard {
+                Some(g) if binds.is_empty() => format!(" if ({})", self.expr(g)),
+                Some(g) => {
+                    let lets: Vec<String> = binds.lines().map(|l| l.trim().to_string()).collect();
+                    format!(" if (run {{ {}; {} }})", lets.join("; "), self.expr(g))
+                }
+                None => String::new(),
+            };
+            // Kotlin's guards follow a condition, never `else`: a guarded catch-all tests the type.
+            let head = match (head.as_str(), guard.is_empty()) {
+                (_, true) => head,
+                ("else", false) => format!("is Any?{guard}"),
+                _ => format!("{head}{guard}"),
+            };
+            let body = self.arm_body(&m.arms, i, indent + 2, mode, modifier);
+            let _ = write!(out, "{p}  {head} -> {{\n{binds}{body}{p}  }}\n");
+        }
+        if !has_else && enum_ty.is_none() {
+            // Swift's `switch` is exhaustive: a value's has no case left.
+            if matches!(mode, Mode::Value | Mode::Lambda) {
+                let _ = writeln!(out, "{p}  else -> throw IllegalStateException(\"unreachable\")");
+            } else {
+                let _ = writeln!(out, "{p}  else -> {{}}");
+            }
+        }
+        let _ = writeln!(out, "{p}}}");
+        out
+    }
+
+    /// A `switch` whose arms are tests (a tuple's patterns): `run { val s = v; when { … } }`.
+    fn match_tests(
+        &mut self,
+        m: &MatchExpr,
+        scrutinee: &str,
+        subject: &str,
+        indent: usize,
+        mode: Mode,
+        modifier: Option<&str>,
+    ) -> String {
+        let p = pad(indent);
+        let enum_ty = self.subject_enum(&m.scrutinee);
+        let mut out = format!("{p}val {subject} = {scrutinee}\n{p}when {{\n");
+        let mut has_else = false;
+        for (i, arm) in m.arms.iter().enumerate() {
+            let (test, binds) = self.pattern_test(&arm.pattern, enum_ty.as_ref(), subject, indent + 2);
+            let test = match &arm.guard {
+                Some(g) => {
+                    let lets: Vec<String> = binds.lines().map(|l| l.trim().to_string()).collect();
+                    let g = self.expr(g);
+                    if lets.is_empty() {
+                        format!("({test}) && ({g})")
+                    } else {
+                        format!("({test}) && run {{ {}; {g} }}", lets.join("; "))
+                    }
+                }
+                None => test,
+            };
+            has_else |= test == "true";
+            let head = if test == "true" { "else".to_string() } else { test };
+            let body = self.arm_body(&m.arms, i, indent + 2, mode, modifier);
+            let _ = write!(out, "{p}  {head} -> {{\n{binds}{body}{p}  }}\n");
+            if has_else {
+                break;
+            }
+        }
+        if !has_else {
+            if matches!(mode, Mode::Value | Mode::Lambda) {
+                let _ = writeln!(out, "{p}  else -> throw IllegalStateException(\"unreachable\")");
+            } else {
+                let _ = writeln!(out, "{p}  else -> {{}}");
+            }
+        }
+        let _ = writeln!(out, "{p}}}");
+        if matches!(mode, Mode::Value) {
+            // The `when` is the value: `run { val s = v; when { … } }`.
+            return format!(
+                "{p}return run {{\n{}{p}}}\n",
+                out.lines().map(|l| format!("  {l}\n")).collect::<String>()
+            );
+        }
+        format!("{p}run {{\n{}{p}}}\n", out.lines().map(|l| format!("  {l}\n")).collect::<String>())
+    }
+
+    /// The statements of a `switch`'s arm `i`.
+    fn arm_stmts(arm: &Arm) -> Vec<Stmt> {
+        match &arm.body {
+            ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
+            ArmBody::Block(b) => b.stmts.clone(),
+        }
+    }
+
+    /// Arm `i`'s body. One that ends in `fallthrough` (Swift's) runs on into the next arm's body
+    /// without testing its pattern (which binds nothing, the checker's rule): Kotlin's `when` has no
+    /// fallthrough, so the next body follows it here, in a `run { }` of its own when it declares
+    /// names (two arms may both declare `x`).
+    fn arm_body(
+        &mut self,
+        arms: &[Arm],
+        i: usize,
+        indent: usize,
+        mode: Mode,
+        modifier: Option<&str>,
+    ) -> String {
+        let stmts = Self::arm_stmts(&arms[i]);
+        if let [own @ .., Stmt { kind: StmtKind::Fallthrough, .. }] = stmts.as_slice()
+            && i + 1 < arms.len()
+        {
+            let mut text = self.block(own, indent, Mode::Unit);
+            let next = Self::arm_stmts(&arms[i + 1]);
+            let declares = next.iter().any(|s| {
+                matches!(
+                    s.kind,
+                    StmtKind::Let(_) | StmtKind::Var(_) | StmtKind::Deferred(_) | StmtKind::Func(_)
+                )
+            });
+            if declares {
+                let inner = self.arm_body(arms, i + 1, indent + 1, mode, modifier);
+                let p = pad(indent);
+                let _ = write!(text, "{p}run {{\n{inner}{p}}}\n");
+            } else {
+                text.push_str(&self.arm_body(arms, i + 1, indent, mode, modifier));
+            }
+            return text;
+        }
+        if mode == Mode::View {
+            self.view_block(&stmts, indent, modifier)
+        } else {
+            self.block(&stmts, indent, mode)
+        }
+    }
+
+    // ---- views ---------------------------------------------------------------------
+
+    /// A view builder's statements, drawn. `modifier`, when given, is applied to each view
+    /// drawn at this level (a view's root: only one of its branches draws).
+    fn view_block(&mut self, stmts: &[Stmt], indent: usize, modifier: Option<&str>) -> String {
+        let mut out = String::new();
+        for stmt in stmts {
+            match &stmt.kind {
+                StmtKind::Expr(e) => out.push_str(&self.view_stmt(e, indent, modifier)),
+                StmtKind::For(_) => out.push_str(&self.stmt(stmt, indent, Mode::View)),
+                _ => out.push_str(&self.stmt(stmt, indent, Mode::Unit)),
+            }
+        }
+        out
+    }
+
+    fn view_stmt(&mut self, e: &Expr, indent: usize, modifier: Option<&str>) -> String {
+        let p = pad(indent);
+        match &e.kind {
+            ExprKind::None => String::new(),
+            ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
+            ExprKind::Match(m) => self.match_stmt(m, indent, Mode::View, modifier),
+            ExprKind::Paren(inner) => self.view_stmt(inner, indent, modifier),
+            // A modifier's `content`: drawn with the modifier it is given.
+            ExprKind::Name(n) if self.modifier_content.as_deref() == Some(kw(n).as_str()) => {
+                self.content_expr(e, indent, modifier).unwrap_or_default()
+            }
+            // A view value (a prop of type `View`): drawn by calling it.
+            ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
+            _ => match self.view_expr(e, indent, modifier) {
+                Some(text) => text,
+                // A node of Bloom's the runtime does not draw yet (`Header`): reported.
+                None if let Some(root) = root_call(e)
+                    && let Some(bloom_lang::backend::CallRes::Node(n)) =
+                        self.file.checked.calls.get(&root.id)
+                    && !NODES.contains(n)
+                    && !self.decls.views.contains_key(*n) =>
+                {
+                    let what = if *n == "Header" {
+                        "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
+                            .to_string()
+                    } else {
+                        format!("the `{n}` node")
+                    };
+                    format!("{p}{}\n", self.unsupported(root.span, what))
+                }
+                // A call that draws (`rows()`, `names(xs)`): a composable call, as it is.
+                None if matches!(e.kind, ExprKind::Call(_)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
+                    format!("{p}{}\n", self.expr(e))
+                }
+                None => format!("{p}{}\n", self.unsupported(e.span, "this expression as a view")),
+            },
+        }
+    }
+
+    /// A view expression (a node or view call with its modifiers), drawn at `indent`.
+    fn view_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+        if let Some(drawn) = self.content_expr(e, indent, outer) {
+            return Some(drawn);
+        }
+        let chain = unwind(e)?;
+        // `v.modifier(X(…))`: `X` wraps `v` (everything before it); what follows applies to `X`.
+        if let Some(k) = chain.mods.iter().rposition(|(name, _)| *name == "modifier")
+            && let ExprKind::Field(inner, _) = &chain.mods[k].1.callee.kind
+            && let Some(arg) = chain.mods[k].1.args.first()
+            && let ExprKind::Call(wrap) = &arg.value.kind
+            && let ExprKind::Name(wrapper) = &wrap.callee.kind
+        {
+            let p = pad(indent);
+            let mut layout = Vec::new();
+            for (name, call) in &chain.mods[k + 1..] {
+                if universal(name) {
+                    layout.push(self.layout_modifier(wrapper, name, call));
+                } else {
+                    self.unsupported(call.callee.span, format!("`.{name}` after `.modifier(…)`"));
+                }
+            }
+            layout.reverse();
+            let mut args = self.call_args(wrapper, wrap);
+            match (outer, layout.is_empty()) {
+                (Some(o), _) => args.push(format!("modifier = {o}{}", layout.concat())),
+                (None, false) => args.push(format!("modifier = Modifier{}", layout.concat())),
+                (None, true) => {}
+            }
+            let content = self.view_expr(inner, indent + 1, Some("contentModifier")).unwrap_or_default();
+            return Some(format!(
+                "{p}{}({}) {{ contentModifier ->\n{content}{p}}}\n",
+                kw(wrapper),
+                args.join(", ")
+            ));
+        }
+        let p = pad(indent);
+        // Effects ride on the view: emitted beside it, in the same composable.
+        let mut effects = String::new();
+        let mut identity: Option<String> = None;
+        let mut node_mods: Vec<(&str, &Call)> = Vec::new();
+        let mut layout: Vec<String> = Vec::new();
+        // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
+        // tap), or, with none, a hold alone. Button and Action take no long press yet.
+        let pressable = !matches!(chain.name, "Button" | "Action");
+        let long_press =
+            chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
+                |(_, call)| match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+            );
+        let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
+        for (name, call) in &chain.mods {
+            match *name {
+                "onLongPress" if pressable => {
+                    if !has_press && let Some(action) = &long_press {
+                        layout.push(format!(".bloomOnLongPress({action})"));
+                    }
+                }
+                "task" | "onAppear" => {
+                    let body = call.trailing.as_deref().map(|c| c.body.clone()).unwrap_or_default();
+                    // `.task(id: v)`: the effect restarts (the old one cancelled) when `v` changes.
+                    let key = call
+                        .args
+                        .iter()
+                        .find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"))
+                        .map_or_else(|| "Unit".to_string(), |a| self.expr(&a.value));
+                    let inner = self.block(&body, indent + 1, Mode::Unit);
+                    let _ = write!(effects, "{p}LaunchedEffect({key}) {{\n{inner}{p}}}\n");
+                }
+                "onChange" => {
+                    let of = call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default();
+                    let closure = call.trailing.as_deref();
+                    let names: Vec<String> = closure
+                        .map(|c| c.params.iter().map(|p| kw(&p.name.name)).collect())
+                        .unwrap_or_default();
+                    let names = if names.len() == 2 { names.join(", ") } else { "_, _".into() };
+                    let body = closure.map(|c| c.body.clone()).unwrap_or_default();
+                    let inner = self.block(&body, indent + 1, Mode::Unit);
+                    let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
+                }
+                n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
+                "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
+                // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
+                // `.toolbar`) becomes a native title, header and toolbar there. On the island target
+                // the host's screen (React Native's) draws it, so an island's view ignores it; on any
+                // other target it is reported until that host exists.
+                // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                n if category(n) == "screen" && !node_owns(chain.name, n) => {
+                    if !self.island_target {
+                        self.unsupported(
+                            call.callee.span,
+                            format!("`.{n}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
+                        );
+                    }
+                }
+                // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
+                "onPress" if pressable => {
+                    let mut press = self.layout_modifier(chain.name, "onTapGesture", call);
+                    if let Some(action) = &long_press
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onLongPress = {action})"));
+                    }
+                    layout.push(press)
+                }
+                _ => node_mods.push((name, call)),
+            }
+        }
+        // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
+        // corners it rounds (`.corner(.sm, .bottomLeading)`).
+        if let Some(corner) = layout.iter().find_map(|m| {
+            m.strip_prefix(".bloomCorner(").and_then(|r| r.strip_suffix(')')).map(str::to_string)
+        }) {
+            let (radius, side) = match corner.split_once(", ") {
+                Some((radius, side)) => (radius.to_string(), Some(side.to_string())),
+                None => (corner, None),
+            };
+            let rounds = side.map(|s| format!(", cornerSide = {s}")).unwrap_or_default();
+            for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
+                m.pop();
+                m.push_str(&format!(", corner = {radius}{rounds})"));
+            }
+            // The material's surface too (`.glass().corner(.lg)`): a capsule otherwise.
+            for m in layout.iter_mut().filter(|m| {
+                (m.starts_with(".bloomGlass(") || m.starts_with(".bloomBlur(")) && m.ends_with(')')
+            }) {
+                m.pop();
+                let sep = if m.ends_with('(') { "" } else { ", " };
+                m.push_str(&format!("{sep}corner = {radius})"));
+            }
+        }
+        // `.shrink().grow()`: the grow's weight alone.
+        if layout.iter().any(|m| m == ".weight(1f)") {
+            layout.retain(|m| m != ".weight(1f, fill = false)" && !m.starts_with(".flexShrink("));
+        }
+        // Bloom's modifiers wrap outward (the last is outermost), Compose's chain runs from the
+        // outside in: reversed.
+        layout.reverse();
+        let modifier = match (outer, layout.is_empty()) {
+            (Some(o), true) => Some(o.to_string()),
+            (Some(o), false) => Some(format!("{o}{}", layout.concat())),
+            (None, true) => None,
+            (None, false) => Some(format!("Modifier{}", layout.concat())),
+        };
+        // A view the program declares under a node's name (its own `Section`) is the program's.
+        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+            self.node(&chain, &node_mods, modifier, indent)
+        } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
+            for (name, call) in &node_mods {
+                let span = call.callee.span;
+                self.unsupported(span, format!("`.{name}` on a view of the app"));
+            }
+            let mut args = self.call_args(chain.name, chain.call);
+            let view = self.decls.view_aliases.get(chain.name).map_or(chain.name, String::as_str);
+            match modifier {
+                // A view's own `func pick(…) -> some View` takes no modifier: its view is drawn in a
+                // box that has it, as SwiftUI's modifiers apply to the view the function returns.
+                Some(m) if !self.decls.views.contains_key(chain.name) => {
+                    let args = args.join(", ");
+                    format!(
+                        "{p}androidx.compose.foundation.layout.Box(modifier = {m}) {{\n{p}  {view}({args})\n{p}}}\n"
+                    )
+                }
+                Some(m) => {
+                    args.push(format!("modifier = {m}"));
+                    format!("{p}{view}({})\n", args.join(", "))
+                }
+                None => format!("{p}{view}({})\n", args.join(", ")),
+            }
+        } else {
+            return None;
+        };
+        let drawn = match identity {
+            Some(k) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}key({k}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
+        };
+        Some(format!("{drawn}{effects}"))
+    }
+
+    /// In a `ViewModifier`'s body, `content` with its modifiers (`content.padding(.md)`): the
+    /// wrapped view, drawn with them.
+    fn content_expr(&mut self, e: &Expr, indent: usize, outer: Option<&str>) -> Option<String> {
+        let content = self.modifier_content.clone()?;
+        let mut mods = Vec::new();
+        let mut at = e;
+        loop {
+            match &at.kind {
+                ExprKind::Call(call) => match &call.callee.kind {
+                    ExprKind::Field(inner, name) => {
+                        mods.push((name.name.as_str(), call));
+                        at = inner;
+                    }
+                    _ => return None,
+                },
+                ExprKind::Name(n) if kw(n) == content => break,
+                ExprKind::Paren(inner) => at = inner,
+                _ => return None,
+            }
+        }
+        mods.reverse();
+        let mut layout = Vec::new();
+        for (name, call) in mods {
+            if universal(name) {
+                layout.push(self.layout_modifier("content", name, call));
+            } else {
+                self.unsupported(call.callee.span, format!("`.{name}` on a modifier's content"));
+            }
+        }
+        layout.reverse();
+        let modifier = format!("{}{}", outer.unwrap_or("Modifier"), layout.concat());
+        Some(format!("{}{content}({modifier})\n", pad(indent)))
+    }
+
+    fn is_local_view_fn(&self, name: &str) -> bool {
+        // A view's own `func row(…) -> some View` (emitted as a local @Composable function).
+        !name.is_empty() && name.chars().next().is_some_and(|c| c.is_lowercase())
+    }
+
+    fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
+        // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
+        if name == "disabled" {
+            let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+            return format!(".bloomDisabled({v})");
+        }
+        // A Compose row already hands its last child the room left, and a child never grows
+        // past its constraints: flex's `grow` and `shrink` have nothing to do.
+        // Flex's grow and shrink are a weight in the parent stack (Compose's `RowScope` or
+        // `ColumnScope`): `grow` takes the room left; `shrink` gives way first, measured after
+        // its siblings (`fill = false`: no wider than its content). Outside a stack: nothing.
+        if matches!(name, "grow" | "shrink") {
+            if !matches!(self.scopes.last(), Some(&"row" | &"column")) {
+                return String::new();
+            }
+            if name == "grow" {
+                return ".weight(1f)".into();
+            }
+            // In a row, React Native's flex-shrink (the runtime's `FlexRow`): `.first` gives way
+            // before `.normal`; in a column, a weight measured after its siblings.
+            if self.scopes.last() == Some(&"row") {
+                let factor = match call.args.first().map(|a| &a.value.kind) {
+                    Some(ExprKind::ImplicitMember(m)) if m.name == "first" => "10f",
+                    Some(ExprKind::ImplicitMember(m)) if m.name == "never" || m.name == "none" => "0f",
+                    _ => "1f",
+                };
+                return format!(".flexShrink({factor})");
+            }
+            return ".weight(1f, fill = false)".into();
+        }
+        if name == "scrollLinked" {
+            return self.scroll_linked(call);
+        }
+        // `.zIndex(.raised)`, `.zIndex("20")`: the scale's token (`spec.scales.zIndex`) is its
+        // level; a computed order is passed as it is.
+        if name == "zIndex"
+            && let [a] = call.args.as_slice()
+        {
+            let token = match &a.value.kind {
+                ExprKind::Str { parts, .. } => match parts.as_slice() {
+                    [StrPart::Text(t)] => Some(t.clone()),
+                    _ => None,
+                },
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                _ => None,
+            };
+            let level = token.as_deref().and_then(|t| match t {
+                "base" | "auto" => Some(0),
+                "raised" => Some(1),
+                "floating" => Some(10),
+                "dropdown" => Some(40),
+                n => n.parse::<i64>().ok(),
+            });
+            if let Some(n) = level {
+                return format!(".bloomZIndex({n}L)");
+            }
+        }
+        // `.opacity(.half)`, `.opacity("55")`, `.opacity(busy ? .half : .opaque)`: each token as
+        // its fraction of the opacity scale.
+        if name == "opacity"
+            && let [a] = call.args.as_slice()
+            && let Some(value) = self.opacity_value(&a.value)
+        {
+            return format!(".bloomOpacity({value})");
+        }
+        let args: Vec<String> = call
+            .args
+            .iter()
+            .enumerate()
+            .map(|(i, a)| {
+                let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
+                    // `.border(color, width, edge)`.
+                    ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
+                    ("padding", _) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) => "edge",
+                    ("frame", Some(_)) => "length",
+                    ("corner", None) if i == 1 => "cornerSide",
+                    ("corner", _) => "corner",
+                    ("padding", _) => "spacing",
+                    ("background", _) => "background",
+                    ("alignSelf", _) => "alignSelf",
+                    _ => "value",
+                };
+                let value = self.token_or_expr(node, param, &a.value);
+                match &a.label {
+                    Some(l) => format!("{} = {value}", kw(&l.name)),
+                    None => value,
+                }
+            })
+            .collect();
+        let kname = match name {
+            "onTapGesture" => "bloomOnPress".to_string(),
+            other => format!("bloom{}", upper_first(other)),
+        };
+        let mut args = args;
+        if let Some(closure) = call.trailing.as_deref() {
+            args.push(self.closure(closure));
+        }
+        format!(".{kname}({})", args.join(", "))
+    }
+
+    /// A slice of `b` (core19a's `slices`): a partial range drops or takes, any other range is the
+    /// runtime's `bloomSlice`. `dot` is `.`, or `?.` through an optional receiver.
+    fn slice(&mut self, b: &str, dot: &str, index: &Expr, string: bool) -> String {
+        // A string's slice is in characters (the runtime's `bloomDrop`/`bloomTake`/`bloomSlice`).
+        if string {
+            return match &index.kind {
+                ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
+                    format!("{b}{dot}bloomDrop({})", self.expr(lo))
+                }
+                ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
+                    let hi = self.expr(hi);
+                    if *closed {
+                        format!("{b}{dot}bloomTake({hi} + 1L)")
+                    } else {
+                        format!("{b}{dot}bloomTake({hi})")
+                    }
+                }
+                _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+            };
+        }
+        match &index.kind {
+            ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
+                format!("{b}{dot}drop(({}).toInt())", self.expr(lo))
+            }
+            ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
+                let hi = self.expr(hi);
+                if *closed {
+                    format!("{b}{dot}take(({hi}).toInt() + 1)")
+                } else {
+                    format!("{b}{dot}take(({hi}).toInt())")
+                }
+            }
+            _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+        }
+    }
+
+    /// An opacity token's fraction as a Kotlin Double, through a ternary's branches.
+    fn opacity_value(&mut self, e: &Expr) -> Option<String> {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            _ => None,
+        });
+        if let Some(f) = token.as_deref().and_then(opacity_fraction) {
+            return Some(format!("{f:?}"));
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.opacity_value(inner),
+            ExprKind::Ternary(cond, a, b) => {
+                let (a, b) = (self.opacity_value(a)?, self.opacity_value(b)?);
+                Some(format!("(if ({}) {a} else {b})", self.expr(cond)))
+            }
+            _ => None,
+        }
+    }
+
+    /// `.scrollLinked(over: 0...120, scale: 0.45, y: 16)` (core18f's spec entry): the runtime's
+    /// `bloomScrollLinked`, which follows the enclosing VirtualList's offset in the draw layer.
+    /// `over` is a `ClosedRange` of the offset in points; the numbers are Doubles; `opacity` is a
+    /// token of the opacity scale, as its fraction; `anchor` is the runtime's `Anchor`.
+    fn scroll_linked(&mut self, call: &Call) -> String {
+        let mut args = Vec::new();
+        for a in &call.args {
+            let Some(label) = a.label.as_ref().map(|l| l.name.as_str()) else { continue };
+            let value = match label {
+                "over" => self.expr(&a.value),
+                "scale" | "x" | "y" => format!("({}).toDouble()", self.expr(&a.value)),
+                "opacity" => {
+                    let token =
+                        self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                [StrPart::Text(t)] => Some(t.clone()),
+                                _ => None,
+                            },
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        });
+                    match token.as_deref().and_then(opacity_fraction) {
+                        Some(f) => format!("{f:?}"),
+                        None => self.unsupported(a.value.span, "this `.scrollLinked` opacity"),
+                    }
+                }
+                "anchor" => {
+                    let token =
+                        self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                            _ => None,
+                        });
+                    match token {
+                        Some(t) => format!("Anchor.{}", token_name(&t)),
+                        None => self.unsupported(a.value.span, "this `.scrollLinked` anchor"),
+                    }
+                }
+                other => {
+                    self.unsupported(a.value.span, format!("`.scrollLinked`'s `{other}:`"));
+                    continue;
+                }
+            };
+            args.push(format!("{label} = {value}"));
+        }
+        format!(".bloomScrollLinked({})", args.join(", "))
+    }
+
+    /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
+    fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
+        // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
+        // `.muted.opacity(0.1)` "muted/10").
+        if let Some(token) = self.file.checked.swift_tokens.get(&value.id).cloned() {
+            let class = token_class(node, param);
+            return match token.split_once('/') {
+                Some((role, pct)) => {
+                    let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
+                    format!("{class}.{}.copy(alpha = {alpha}f)", token_name(role))
+                }
+                None => format!("{class}.{}", token_name(&token)),
+            };
+        }
+        match &value.kind {
+            ExprKind::ImplicitMember(m) => format!("{}.{}", token_class(node, param), token_name(&m.name)),
+            // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
+            // branch is the parameter's token.
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let a = self.token_or_expr(node, param, a);
+                let b = self.token_or_expr(node, param, b);
+                format!("(if ({cond}) {a} else {b})")
+            }
+            _ => self.expr(value),
+        }
+    }
+
+    fn node(
+        &mut self,
+        chain: &Chain,
+        mods: &[(&str, &Call)],
+        modifier: Option<String>,
+        indent: usize,
+    ) -> String {
+        let p = pad(indent);
+        // `RawText(…)` is `Text`'s other spelling (spec: one node).
+        let node = if chain.name == "RawText" { "Text" } else { chain.name };
+        let call = chain.call;
+        let mut args: Vec<String> = Vec::new();
+        // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
+        // of runs (an `AnnotatedString`), each run a string or a styled `Text`.
+        let runs = node == "Text"
+            && (call.args.len() > 1
+                || call.args.iter().any(|a| a.spread || matches!(self.ty_of(&a.value), Some(Ty::View(_)))));
+        if runs {
+            args.push(self.text_runs(&call.args));
+        }
+        // The constructor's own arguments.
+        let mut positional = 0;
+        for a in call.args.iter().filter(|_| !runs) {
+            let label = a.label.as_ref().map(|l| l.name.as_str());
+            let text = match (node, label) {
+                ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                ("VStack" | "HStack" | "ZStack", Some(l)) => {
+                    format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
+                }
+                // #1122's `VirtualList(people, renderRow)` (`rowContent:` too): a function of the
+                // item, handed the runtime's row's item.
+                ("VirtualList" | "List", None | Some("rowContent"))
+                    if (positional == 1 || label.is_some())
+                        && self.file.checked.row_values.contains(&a.value.id) =>
+                {
+                    positional += 1;
+                    let f = self.expr(&a.value);
+                    args.push(format!("row = {{ row__ -> {}(row__.item) }}", wrap_postfix(&f)));
+                    continue;
+                }
+                ("VirtualList" | "List", None) if positional == 1 => {
+                    // The row: a closure drawing a view.
+                    match &a.value.kind {
+                        ExprKind::Closure(c) => {
+                            positional += 1;
+                            let row = self.view_closure(c, indent);
+                            args.push(format!("row = {row}"));
+                            continue;
+                        }
+                        _ => self.expr(&a.value),
+                    }
+                }
+                ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
+                // `Video(url:, poster:)` take the stdlib's `URL`s; the runtime plays their text.
+                ("Video", Some(l @ ("url" | "poster"))) => format!("{l} = {}", self.url_text(&a.value)),
+                // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
+                ("Avatar", None) if positional == 1 => {
+                    positional += 1;
+                    if let ExprKind::Record(entries) = &a.value.kind {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(key.name.as_str(), "name" | "initials") =>
+                                {
+                                    args.push(format!("{} = {}", key.name, self.expr(value)));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(key.span, format!("the avatar option `{}`", key.name));
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "a spread avatar option");
+                                }
+                            }
+                        }
+                    } else {
+                        self.unsupported(a.value.span, "avatar options that are not a record literal");
+                    }
+                    continue;
+                }
+                (_, Some(l)) => format!("{} = {}", kw(l), self.expr(&a.value)),
+                // A view passed to a node (`Button(Text("Like"))`): a composable lambda.
+                (_, None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    self.view_arg(&a.value, indent)
+                }
+                (_, None) => self.expr(&a.value),
+            };
+            if label.is_none() {
+                positional += 1;
+            }
+            args.push(text);
+        }
+        // The node's own modifiers, as its parameters.
+        for (name, m) in mods {
+            let arg = m.args.first();
+            // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
+            // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
+            if node == "VirtualList" && *name == "refreshable" {
+                match arg.map(|a| &a.value.kind) {
+                    Some(ExprKind::Record(entries)) => {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(key.name.as_str(), "refreshing" | "onRefresh") =>
+                                {
+                                    let text = match &value.kind {
+                                        ExprKind::Closure(c) => self.closure(c),
+                                        _ => self.expr(value),
+                                    };
+                                    args.push(format!("{} = {text}", key.name));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(key.span, format!("the refresh option `{}`", key.name));
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "a spread refresh option");
+                                }
+                            }
+                        }
+                    }
+                    _ => {
+                        self.unsupported(
+                            m.callee.span,
+                            "`.refreshable` other than `{ refreshing, onRefresh }`",
+                        );
+                    }
+                }
+                continue;
+            }
+            let value = match (node, *name, arg) {
+                ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // `.onError { error, info in … }`: called with what was thrown.
+                ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+                // `.fallback { context in View }`: drawn in place of the content.
+                ("ErrorBoundary", "fallback", _) => match m.trailing.as_deref() {
+                    Some(c) => self.view_closure(c, indent),
+                    None => arg.map(|a| self.view_arg(&a.value, indent)).unwrap_or_default(),
+                },
+                // `.selection(Binding(get:, set:))` of a menu's section: its getter may be `none`
+                // (no row chosen) and its setter takes a chosen value (`MenuSelection`).
+                ("Section", "selection", Some(a)) => match &a.value.kind {
+                    ExprKind::Call(b)
+                        if matches!(&b.callee.kind, ExprKind::Name(n) if n == "Binding")
+                            && b.args.len() == 2 =>
+                    {
+                        let get = self.expr(&b.args[0].value);
+                        let set = self.expr(&b.args[1].value);
+                        format!("MenuSelection({{ {get} }}, {set})")
+                    }
+                    _ => {
+                        let b = self.expr(&a.value);
+                        format!("MenuSelection({{ {b}.get() }}, {{ {b}.set(it) }})")
+                    }
+                },
+                (_, "trailing", Some(a)) => {
+                    let inner = self.view_expr(&a.value, indent + 1, None).unwrap_or_default();
+                    format!("{{\n{inner}{p}}}")
+                }
+                // `.trailing { … }`: a builder of views, a composable lambda.
+                (_, "trailing", None) if m.trailing.is_some() => {
+                    let c = m.trailing.as_deref().unwrap_or_else(|| unreachable!());
+                    self.scopes.push("row");
+                    let inner = self.view_block(&c.body, indent + 1, None);
+                    self.scopes.pop();
+                    format!("{{\n{inner}{p}}}")
+                }
+                // `.countFormat(compact)`: a function of the program, passed by reference.
+                (_, "countFormat", Some(a)) => match &a.value.kind {
+                    ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
+                    _ => self.expr(&a.value),
+                },
+                (_, "onPress", _) => match m.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+                // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
+                // drawn as the list's first or last item, or in place of its rows when it has none.
+                ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {
+                    self.view_arg(&a.value, indent)
+                }
+                // `.onEndReached(load, 2)`: the action, and how many viewports before the end.
+                ("VirtualList", "onEndReached", _) => {
+                    let action = match m.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    if let Some(t) = m.args.get(1) {
+                        let t = self.expr(&t.value);
+                        args.push(format!("endThreshold = ({t}).toDouble()"));
+                    }
+                    action
+                }
+                (_, "lineLimit", Some(a)) => self.expr(&a.value),
+                ("Video", "poster", Some(a)) => self.url_text(&a.value),
+                // `.textShadow('0 1px 3px rgb(0 0 0 / 0.8)')`: the token is its CSS text-shadow
+                // (`spec.scales.textShadow`), read here into the runtime's points.
+                ("Text", "textShadow", Some(a)) => match &a.value.kind {
+                    ExprKind::Str { parts, .. }
+                        if let [StrPart::Text(css)] = parts.as_slice()
+                            && let Some(spec) = text_shadow_spec(css) =>
+                    {
+                        spec
+                    }
+                    _ => {
+                        self.unsupported(a.value.span, "a `.textShadow` other than a written token");
+                        continue;
+                    }
+                },
+                (_, mname, Some(a)) => self.token_or_expr(node, mname, &a.value),
+                (_, _, None) => "true".to_string(),
+            };
+            let param = match *name {
+                "foregroundStyle" => "foreground",
+                "lineLimit" => "lines",
+                "align" => "alignment",
+                "controlSize" => "size",
+                "buttonStyle" => "style",
+                other => other,
+            };
+            args.push(format!("{param} = {value}"));
+        }
+        if let Some(m) = modifier {
+            args.push(format!("modifier = {m}"));
+        }
+        // Children: a trailing builder, or a Button's action.
+        let trailing = call.trailing.as_deref();
+        match (node, trailing) {
+            ("Button", Some(c)) => {
+                args.push(format!("onPress = {}", self.closure(c)));
+                format!("{p}Button({})\n", args.join(", "))
+            }
+            ("NavigationStack", Some(c)) => {
+                let content = self.view_closure(c, indent);
+                format!("{p}NavigationStack({}) {content}\n", args.join(", "))
+            }
+            // Swift's trailing row (`VirtualList(people) { person in … }`, and with
+            // `.enumerated()` `{ i, person in … }`): the runtime's row is handed
+            // `VirtualListRow(item, index)`, its fields bound to the closure's names.
+            ("VirtualList", Some(c)) if c.params.len() <= 2 => {
+                let names: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+                // Over `.enumerated()` the row is `{ i, person in }`, Swift's (offset, element); over
+                // the list itself (#1122's `indexed_rows`) it is `{ person, i in }`, FlashList's
+                // `{ item, index }`: the item first.
+                let mut enumerated = false;
+                if names.len() == 2
+                    && let Some(first) = args.first_mut()
+                    && let Some(base) = first.strip_suffix(".enumerated()")
+                {
+                    *first = base.to_string();
+                    enumerated = true;
+                }
+                let inner = pad(indent + 1);
+                let mut bind = String::new();
+                match names.as_slice() {
+                    [item] => bind.push_str(&format!("{inner}val {item} = row__.item\n")),
+                    [index, item] if enumerated => {
+                        bind.push_str(&format!("{inner}val {index} = row__.index\n"));
+                        bind.push_str(&format!("{inner}val {item} = row__.item\n"));
+                    }
+                    [item, index] => {
+                        bind.push_str(&format!("{inner}val {item} = row__.item\n"));
+                        bind.push_str(&format!("{inner}val {index} = row__.index\n"));
+                    }
+                    _ => {}
+                }
+                self.scopes.push("other");
+                let body = self.view_block(&c.body, indent + 1, None);
+                self.scopes.pop();
+                args.insert(1.min(args.len()), format!("row = {{ row__ ->\n{bind}{body}{p}}}"));
+                format!("{p}VirtualList({})\n", args.join(", "))
+            }
+            (_, Some(c)) => {
+                // A column in a row whose child fills its width (`.frame(width: .full)`: a tab's
+                // underline): React Native's column is as wide as its content there, and the
+                // child stretches to that, not to the row's room.
+                if node == "VStack" && self.scopes.last() == Some(&"row") && c.body.iter().any(fills_width) {
+                    args.push("fitContent = true".into());
+                }
+                self.scopes.push(match node {
+                    "HStack" => "row",
+                    "VStack" | "ScrollView" => "column",
+                    _ => "other",
+                });
+                let body = self.view_block(&c.body, indent + 1, None);
+                self.scopes.pop();
+                format!("{p}{node}({}) {{\n{body}{p}}}\n", args.join(", "))
+            }
+            (_, None) => format!("{p}{node}({})\n", args.join(", ")),
+        }
+    }
+
+    /// A view value as an argument: `{ Text("Like") }`.
+    fn view_arg(&mut self, e: &Expr, indent: usize) -> String {
+        let p = pad(indent);
+        match self.view_expr(e, indent + 1, None) {
+            Some(text) => format!("{{\n{text}{p}}}"),
+            None => self.expr(e),
+        }
+    }
+
+    /// A closure that draws a view: `{ post -> PostRow(…) }`.
+    fn view_closure(&mut self, c: &Closure, indent: usize) -> String {
+        let p = pad(indent);
+        let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name)).collect();
+        let head = if params.is_empty() { String::new() } else { format!(" {} ->", params.join(", ")) };
+        self.scopes.push("other");
+        let body = self.view_block(&c.body, indent + 1, None);
+        self.scopes.pop();
+        format!("{{{head}\n{body}{p}}}")
+    }
+
+    // ---- expressions --------------------------------------------------------------
+
+    fn receiver_type(&self, e: &Expr) -> Option<String> {
+        if let Some(t) = self.ty_of(e) {
+            return Some(self.bloom_name(t));
+        }
+        if let Some(t) = self.type_at(e.span) {
+            return Some(t.to_string());
+        }
+        match &e.kind {
+            ExprKind::Name(n) => self.locals.iter().rev().find_map(|s| s.get(n).cloned()),
+            _ => None,
+        }
+    }
+
+    fn call_args(&mut self, callee: &str, call: &Call) -> Vec<String> {
+        let params: Option<Vec<ParamInfo>> = self
+            .decls
+            .funcs
+            .get(callee)
+            .or_else(|| self.decls.views.get(callee))
+            .or_else(|| self.decls.structs.get(callee))
+            .cloned();
+        self.args_by(params.as_deref(), call)
+    }
+
+    /// The arguments of a call, positional while they follow the declaration in order and
+    /// named once one is skipped; a label of an unknown callee (the runtime's) is its name.
+    fn args_by(&mut self, params: Option<&[ParamInfo]>, call: &Call) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut named = false;
+        let mut at = 0usize;
+        // The callee's parameter types, for a struct passed where a record shape is wanted.
+        let callee_params: Vec<Ty> = match self.ty_of(&call.callee) {
+            Some(Ty::Fn(f)) => f.params.iter().map(|p| p.ty.clone()).collect(),
+            _ => Vec::new(),
+        };
+        for (k, a) in call.args.iter().enumerate() {
+            let value = self.expr(&a.value);
+            // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
+            let value = if a.spread {
+                let to = match self.ty_of(&a.value) {
+                    Some(Ty::List(t)) => match t.as_ref() {
+                        Ty::Int => "toLongArray",
+                        Ty::Float => "toDoubleArray",
+                        Ty::Bool => "toBooleanArray",
+                        _ => "toTypedArray",
+                    },
+                    _ => "toTypedArray",
+                };
+                format!("*{}.{to}()", wrap_postfix(&value))
+            } else {
+                value
+            };
+            let value = match callee_params.get(k) {
+                Some(target) if self.file.checked.widened.contains(&a.value.id) => {
+                    self.widened(value, target)
+                }
+                _ => value,
+            };
+            let label = a.label.as_ref().map(|l| l.name.clone());
+            match params {
+                Some(params) => {
+                    // The first parameter from here on with this label (Swift's order).
+                    // A view's props have no labels of their own: an argument's label is a prop's
+                    // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
+                    let found = params
+                        .iter()
+                        .enumerate()
+                        .skip(at)
+                        .find(|(_, p)| p.label == label)
+                        .or_else(|| {
+                            let l = label.as_deref()?;
+                            params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
+                        })
+                        .map(|(i, _)| i);
+                    match found {
+                        Some(i) if !named && i == at => {
+                            out.push(value);
+                            at = i + 1;
+                        }
+                        Some(i) => {
+                            named = true;
+                            let name = params[i].label.clone().unwrap_or(params[i].name.clone());
+                            out.push(format!("{} = {value}", kw(&name)));
+                        }
+                        None => out.push(value),
+                    }
+                }
+                None => match label {
+                    Some(l) => out.push(format!("{} = {value}", kw(&l))),
+                    None => out.push(value),
+                },
+            }
+        }
+        if let Some(c) = call.trailing.as_deref() {
+            let closure = self.closure(c);
+            // Swift's rule: the unlabelled trailing closure fills the first parameter no
+            // argument named (`row { } label: { }` is `row(action: { }, label: { })`).
+            match params {
+                Some(params) => {
+                    let given: Vec<Option<String>> =
+                        call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.clone())).collect();
+                    let slot = params.iter().position(|p| p.label.is_some() && !given.contains(&p.label));
+                    match slot {
+                        Some(i) if named || i != out.len() => {
+                            let name = params[i].label.clone().unwrap_or(params[i].name.clone());
+                            out.push(format!("{} = {closure}", kw(&name)));
+                        }
+                        _ => out.push(closure),
+                    }
+                }
+                None => out.push(closure),
+            }
+        }
+        out
+    }
+
+    /// A `Text`'s runs as the runtime's `List<TextRun>`: each argument a run, a spread
+    /// (`..xs.map { x in … }`) its runs in place.
+    fn text_runs(&mut self, args: &[Arg]) -> String {
+        let mut out = String::from("buildList<TextRun> {");
+        for a in args {
+            if a.spread {
+                // `..xs.map { x in run }`: each element's run.
+                if let ExprKind::Call(call) = &a.value.kind
+                    && let ExprKind::Field(base, method) = &call.callee.kind
+                    && method.name == "map"
+                    && let Some(c) = call.trailing.as_deref().or_else(|| {
+                        call.args.first().and_then(|x| match &x.value.kind {
+                            ExprKind::Closure(c) => Some(c),
+                            _ => None,
+                        })
+                    })
+                    && let [Stmt { kind: StmtKind::Expr(body), .. }] = c.body.as_slice()
+                {
+                    let list = self.expr(base);
+                    let param = c.params.first().map_or_else(|| "it".to_string(), |p| kw(&p.name.name));
+                    let run = self.text_run(body);
+                    let _ = write!(out, " addAll({list}.map {{ {param} -> {run} }});");
+                } else {
+                    let list = self.expr(&a.value);
+                    let _ = write!(out, " addAll({list});");
+                }
+            } else {
+                let run = self.text_run(&a.value);
+                let _ = write!(out, " add({run});");
+            }
+        }
+        out.push_str(" }");
+        out
+    }
+
+    /// One run: a string, or `Text(s)` with its colour, weight, decoration, link or press.
+    fn text_run(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            ExprKind::Paren(inner) => return self.text_run(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let (c, a, b) = (self.expr(c), self.text_run(a), self.text_run(b));
+                return format!("(if ({c}) {a} else {b})");
+            }
+            _ => {}
+        }
+        let Some(chain) = unwind(e).filter(|c| c.name == "Text") else {
+            // An absent string draws nothing (`Text(name)` of a `String?`, as React Native's).
+            if matches!(self.ty_of(e), Some(Ty::Option(_))) {
+                return format!("TextRun({} ?: \"\")", self.expr(e));
+            }
+            return format!("TextRun({})", self.expr(e));
+        };
+        let text = chain.call.args.first().map(|a| self.expr(&a.value)).unwrap_or_else(|| "\"\"".into());
+        let mut parts = vec![text];
+        for (name, call) in &chain.mods {
+            let arg = call.args.first();
+            match (*name, arg) {
+                ("foregroundStyle" | "foreground", Some(a)) => {
+                    parts.push(format!("color = {}", self.token_or_expr("Text", "foregroundStyle", &a.value)))
+                }
+                ("weight", Some(a)) => {
+                    parts.push(format!("weight = {}", self.token_or_expr("Text", "weight", &a.value)))
+                }
+                // `.italic()`, or `.italic(r.italic)`: a flag of the run's own.
+                ("underline" | "italic" | "strikethrough", arg) => {
+                    let param = if *name == "strikethrough" { "strike" } else { name };
+                    let value = arg.map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    parts.push(format!("{param} = {value}"));
+                }
+                ("link", Some(a)) => parts.push(format!("href = {}", self.expr(&a.value))),
+                ("onPress", _) => {
+                    let action = match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    };
+                    parts.push(format!("onPress = {action}"));
+                }
+                _ => {
+                    self.unsupported(call.callee.span, format!("`.{name}` on a run of a text"));
+                }
+            }
+        }
+        format!("TextRun({})", parts.join(", "))
+    }
+
+    fn closure(&mut self, c: &Closure) -> String {
+        let annotate = std::mem::take(&mut self.annotate_closure);
+        self.closure_with(c, annotate)
+    }
+
+    /// A closure; `annotate`: its parameters typed (a closure bound to a name, which Kotlin cannot
+    /// infer them for), from the checker's function type.
+    fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
+        // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
+        if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
+            return self.view_closure(c, 1);
+        }
+        let shorthand = !c.has_in && c.params.len() == 1 && c.params[0].name.name == "$0";
+        let saved = self.shorthand_it;
+        self.shorthand_it = shorthand;
+        // A parameter's written type is kept (`{ (name: String) -> String in … }` is
+        // `{ name: String -> … }`): a lambda held in a `val` has no expected type to infer it from.
+        // Otherwise a closure bound to a name takes the checker's types (`annotate`).
+        let annotate = annotate.filter(|t| t.len() == c.params.len() && !c.tuple && !shorthand);
+        let params: Vec<String> = c
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, q)| {
+                let name = kw(&q.name.name.replace('$', "p"));
+                match (&q.ty, &annotate) {
+                    (Some(t), _) if !c.tuple => format!("{name}: {}", self.ty(t)),
+                    (_, Some(types)) => format!("{name}: {}", types[i]),
+                    _ => name,
+                }
+            })
+            .collect();
+        let head = if shorthand || params.is_empty() {
+            String::new()
+        } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
+            // `{ (i, x) in … }`: one tuple (a `Pair`, `xs.enumerated()`'s), destructured.
+            format!("({}) -> ", params.join(", "))
+        } else {
+            format!("{} -> ", params.join(", "))
+        };
+        let text = if c.body.len() == 1
+            && let StmtKind::Expr(e) = &c.body[0].kind
+            && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_))
+        {
+            format!("{{ {head}{} }}", self.expr(e))
+        } else {
+            // A `return` in it is the lambda's own: `return@fN`, the lambda labelled `fN@`.
+            self.fresh += 1;
+            let label = format!("f{}", self.fresh);
+            let saved_label = self.return_label.replace(label.clone());
+            let body = self.block(&c.body, 2, Mode::Lambda);
+            self.return_label = saved_label;
+            if body.contains(&format!("return@{label}")) {
+                format!("({label}@{{ {head}\n{body}}})")
+            } else {
+                format!("{{ {head}\n{body}}}")
+            }
+        };
+        self.shorthand_it = saved;
+        text
+    }
+
+    fn string(&mut self, parts: &[StrPart]) -> String {
+        let mut out = String::from("\"");
+        for part in parts {
+            match part {
+                StrPart::Text(t) => {
+                    for ch in t.chars() {
+                        match ch {
+                            '"' => out.push_str("\\\""),
+                            '\\' => out.push_str("\\\\"),
+                            '$' => out.push_str("\\$"),
+                            '\n' => out.push_str("\\n"),
+                            '\r' => out.push_str("\\r"),
+                            '\t' => out.push_str("\\t"),
+                            c if (c as u32) < 0x20 => {
+                                let _ = write!(out, "\\u{:04x}", c as u32);
+                            }
+                            c => out.push(c),
+                        }
+                    }
+                }
+                // A `Double` reads as the TypeScript backend's does (JS's `Number#toString`: `20`, not
+                // `20.0`).
+                StrPart::Interp(e) if matches!(self.ty_of(e), Some(Ty::Float)) => {
+                    let _ = write!(out, "${{jsNumber(({}).toDouble())}}", self.expr(e));
+                }
+                StrPart::Interp(e) => {
+                    let _ = write!(out, "${{{}}}", self.expr(e));
+                }
+            }
+        }
+        out.push('"');
+        out
+    }
+
+    fn implicit(&mut self, e: &Expr, name: &Ident) -> String {
+        use bloom_lang::backend::FieldRes;
+        // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
+        match self.file.checked.fields.get(&e.id) {
+            Some(FieldRes::Static(n)) if let Some(k) = kotlin_static(n) => return k.into(),
+            Some(FieldRes::Static(n)) => return static_name(n),
+            Some(FieldRes::StaticGet(n)) => return static_name(&n.replacen("$$get$", "$$", 1)),
+            _ => {}
+        }
+        if let Some(ty) = self.ty_of(e).map(|t| self.bloom_name(t)) {
+            let ty = ty.trim_end_matches('?');
+            for lowered in [format!("{ty}$$get${}", name.name), format!("{ty}$$${}", name.name)] {
+                if self.decls.static_lets.contains(&lowered) || self.decls.static_getters.contains(&lowered) {
+                    return static_name(&lowered.replacen("$$get$", "$$", 1));
+                }
+            }
+        }
+        // A token where the spec takes one (`.muted`, `.lg`): the runtime's token constant.
+        if let Some(Ty::Strings(set)) = self.ty_of(e).map(|t| match t {
+            Ty::Option(inner) => inner.as_ref(),
+            t => t,
+        }) && set.token
+        {
+            return format!("{}.{}", token_set_class(&set.name), token_name(&name.name));
+        }
+        let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
+        match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
+            Some(ty) => match self.decls.enums.get(&ty) {
+                Some(info) if info.has_payload() => format!("{ty}.{}", upper_first(&name.name)),
+                _ => format!("{ty}.{}", kw(&name.name)),
+            },
+            None => self.unsupported(e.span, format!("`.{}` (its type is unknown here)", name.name)),
+        }
+    }
+
+    fn expr(&mut self, e: &Expr) -> String {
+        if let Some(bound) = self.chained.get(&e.id) {
+            return bound.clone();
+        }
+        let mut text = self.expr_kind(e);
+        // `d.map { … }`, `s.filter { … }`: a dictionary's or a set's elements, a list
+        // (`elements_of`; a dictionary's are `Pair`s, Swift's `(key:, value:)`). A range is
+        // Kotlin's `Iterable` already.
+        if let Some(own) = self.file.checked.elements_of.get(&e.id)
+            && matches!(own, Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_))
+        {
+            text = format!("{}.toList()", wrap_postfix(&text));
+        }
+        // `d.filter { … }`: the elements made back into the receiver's kind.
+        if let Some(own) = self.file.checked.collected.get(&e.id)
+            && Coll::of(Some(own)) != Coll::List
+        {
+            text = format!("{}.{}()", wrap_postfix(&text), copy_member(Some(own), false));
+        }
+        text
+    }
+
+    fn expr_kind(&mut self, e: &Expr) -> String {
+        match &e.kind {
+            // An integer literal is a `Long` (`Int` is 64-bit), or a `Double` where one is expected.
+            ExprKind::Int(n) => match self.ty_of(e) {
+                Some(Ty::Float) => format!("{n}.0"),
+                _ => format!("{n}L"),
+            },
+            ExprKind::Float(f) => {
+                let s = f.to_string();
+                if s.contains('.') || s.contains('e') { s } else { format!("{s}.0") }
+            }
+            ExprKind::Bool(b) => b.to_string(),
+            ExprKind::None => "null".into(),
+            ExprKind::Unit => "Unit".into(),
+            // `"xs"` where a token goes (a space, a colour): the runtime's token constant.
+            ExprKind::Str { parts, .. }
+                if let [StrPart::Text(t)] = parts.as_slice()
+                    && let Some(Ty::Strings(set)) = self.ty_of(e)
+                    && set.token =>
+            {
+                format!("{}.{}", token_set_class(&set.name), token_name(t))
+            }
+            ExprKind::Str { parts, .. } => self.string(parts),
+            ExprKind::Name(n) if n == "self" && self.init_mode.is_some() => self.init_result(),
+            // A stored field by its bare name in an `init` that sets `self` whole.
+            ExprKind::Name(n)
+                if !self.is_local(e)
+                    && self.init_mode.as_ref().is_some_and(|m| m.whole && m.fields.contains(n)) =>
+            {
+                format!("self.{}", kw(n))
+            }
+            ExprKind::Name(n) if n == "self" && !self.lowered_fn => "this".into(),
+            // An `async let`'s value, read under its `await` (Swift's: every read is awaited).
+            ExprKind::Name(n) if self.is_async_let(e) => format!("{}.await()", kw(n)),
+            ExprKind::Name(n) if n == "$0" && self.shorthand_it => "it".into(),
+            ExprKind::Name(n) if self.binding_props.contains(n) => format!("{}.value", kw(n)),
+            // A lowered static (`String$$decode` in derived code): a function as a value is a
+            // reference, a `let` its value.
+            // An owned `var` (or an `inout` parameter's box): read in place, or copied where the
+            // read escapes (copy-on-write).
+            ExprKind::Name(n) if !self.is_local(e) && self.boxed_target.as_deref() == Some(n.as_str()) => {
+                format!("{}.value", kw(n))
+            }
+            ExprKind::Name(_) if self.is_owned(e) || self.is_inout_param(e) => {
+                let read = self.place_read(e);
+                if self.is_owned(e) && self.cow.copies.contains(&e.id) {
+                    format!("{read}.{}()", copy_member(self.ty_of(e), false))
+                } else {
+                    read
+                }
+            }
+            ExprKind::Name(n) if n.contains("$$") => {
+                if self.decls.static_fns.contains(n) {
+                    format!("::{}", static_name(n))
+                } else {
+                    static_name(n)
+                }
+            }
+            // A top-level function as a value (`xs.map(format)`): a function reference.
+            // (A name the checker types as a value, a member field named as a function, is the field.)
+            ExprKind::Name(n)
+                if self.decls.funcs.contains_key(n)
+                    && (!self.is_local(e) || self.is_module_fn(e))
+                    && !self.deferred.contains(n)
+                    && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_))) =>
+            {
+                format!("::{}", kw(n))
+            }
+            ExprKind::Name(_) if let Some(text) = self.static_name_of(e) => text,
+            // A `@State` optional the checker narrowed here (`if selected != nil { f(selected) }`):
+            // Kotlin cannot smart-cast a delegated property, so the read asserts what was tested.
+            ExprKind::Name(n) if self.narrowed_state(e) => format!("{}!!", kw(&n.replace('$', "p"))),
+            ExprKind::Name(n) => kw(&n.replace('$', "p")),
+            ExprKind::ImplicitMember(name) => self.implicit(e, name),
+            ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {
+                kw(&path[0].name)
+            }
+            ExprKind::Binding(path) => {
+                let place: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
+                let place = place.join(".");
+                // `$report` where `report` (a `String?`) is narrowed: a binding of the narrowed
+                // type, its reads asserting what was tested.
+                let narrowed = path.len() == 1
+                    && self
+                        .file
+                        .checked
+                        .bindings
+                        .get(&e.id)
+                        .and_then(|(l, _)| self.file.checked.locals.get(*l))
+                        .is_some_and(|l| matches!(l.ty, Ty::Option(_)))
+                    && matches!(self.ty_of(e), Some(Ty::Binding(t)) if !matches!(t.as_ref(), Ty::Option(_)));
+                let read = if narrowed { format!("{place}!!") } else { place.clone() };
+                format!("Binding({{ {read} }}, {{ {place} = it }})")
+            }
+            ExprKind::Paren(inner) => format!("({})", self.expr(inner)),
+            ExprKind::Tuple(items, _) if items.len() == 2 => {
+                format!("Pair({}, {})", self.expr(&items[0]), self.expr(&items[1]))
+            }
+            ExprKind::Tuple(items, _) if items.len() == 3 => {
+                format!(
+                    "Triple({}, {}, {})",
+                    self.expr(&items[0]),
+                    self.expr(&items[1]),
+                    self.expr(&items[2])
+                )
+            }
+            ExprKind::Tuple(items, _) if (4..=8).contains(&items.len()) => {
+                let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                format!("Tuple{}({})", items.len(), items.join(", "))
+            }
+            // `x as? T` / `x as! T`: a literal union's is a membership test (`as!` is the value
+            // itself, as a release build's TypeScript is); any other type's, Kotlin's cast.
+            ExprKind::CastAs(value, ty, forced) => {
+                let union = match self.ty_of(e) {
+                    Some(Ty::Strings(set)) => Some(set.clone()),
+                    Some(Ty::Option(inner)) => match inner.as_ref() {
+                        Ty::Strings(set) => Some(set.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let v = self.expr(value);
+                match (union, forced) {
+                    (Some(_), true) if matches!(self.ty_of(value), Some(Ty::Str | Ty::Strings(_))) => v,
+                    (Some(_), true) => format!("({v} as String)"),
+                    (Some(set), false) => {
+                        let values: Vec<String> = set.values.iter().map(|x| format!("{x:?}")).collect();
+                        format!("({v} as? String)?.takeIf {{ it in setOf({}) }}", values.join(", "))
+                    }
+                    (None, true) => format!("({v} as {})", self.ty(ty)),
+                    (None, false) => format!("({v} as? {})", self.ty(ty)),
+                }
+            }
+            ExprKind::List(items) if self.file.checked.set_literals.contains(&e.id) => {
+                self.set_literal(e, items, false)
+            }
+            ExprKind::Call(_) if let Some(ty) = self.file.checked.empty_inits.get(&e.id).cloned() => {
+                self.empty_of(&ty, false)
+            }
+            // `[..a, x]`: a list built from its parts.
+            ExprKind::List(items) if items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .map(|i| match &i.kind {
+                        ExprKind::Spread(inner) => format!("addAll({})", self.expr(inner)),
+                        _ => format!("add({})", self.expr(i)),
+                    })
+                    .collect();
+                format!("buildList {{ {} }}", parts.join("; "))
+            }
+            // `[]` and `[:]`: typed by the checker, as Kotlin cannot infer an empty `listOf()`'s.
+            ExprKind::List(items) if items.is_empty() => match self.ty_of(e).and_then(|t| self.kty(t)) {
+                Some(t) if t.starts_with("List<") => format!("listOf<{}>()", &t[5..t.len() - 1]),
+                _ => "listOf()".into(),
+            },
+            ExprKind::Map(entries) if double_keyed(self.ty_of(e)) => {
+                let items: Vec<String> =
+                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                if items.is_empty() {
+                    let ty = self.ty_of(e).cloned().unwrap_or(Ty::Unknown);
+                    self.empty_of(&ty, false)
+                } else {
+                    format!("doubleKeyMapOf({})", items.join(", "))
+                }
+            }
+            ExprKind::Map(entries) if entries.is_empty() => match self.ty_of(e).and_then(|t| self.kty(t)) {
+                Some(t) if t.starts_with("Map<") => format!("mapOf<{}>()", &t[4..t.len() - 1]),
+                _ => "mapOf()".into(),
+            },
+            ExprKind::List(items) => {
+                let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+                format!("listOf({})", items.join(", "))
+            }
+            ExprKind::Map(entries) => {
+                let items: Vec<String> =
+                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                format!("mapOf({})", items.join(", "))
+            }
+            ExprKind::Unary(_, inner)
+                if let Some(func) = self.file.checked.operator_calls.get(&e.id).cloned() =>
+            {
+                format!("{}({})", static_name(&func), self.expr(inner))
+            }
+            ExprKind::Binary(_, a, b)
+                if let Some(func) = self.file.checked.operator_calls.get(&e.id).cloned() =>
+            {
+                format!("{}({}, {})", static_name(&func), self.expr(a), self.expr(b))
+            }
+            // `a < b` of a `Comparable` type (and `>`, `<=`, `>=` through its `<`, as Swift's are).
+            ExprKind::Binary(op @ (BinaryOp::Lt | BinaryOp::Gt | BinaryOp::Le | BinaryOp::Ge), a, b)
+                if let Some(order) = self.file.checked.orderings.get(&e.id).cloned()
+                    && !matches!(
+                        order,
+                        bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)
+                    ) =>
+            {
+                let (a, b) = (self.expr(a), self.expr(b));
+                self.fresh += 1;
+                let (l, r) = (format!("l{}", self.fresh), format!("r{}", self.fresh));
+                let test = match op {
+                    BinaryOp::Lt => self.lt_text(&order, &l, &r),
+                    BinaryOp::Gt => self.lt_text(&order, &r, &l),
+                    BinaryOp::Le => format!("!({})", self.lt_text(&order, &r, &l)),
+                    _ => format!("!({})", self.lt_text(&order, &l, &r)),
+                };
+                format!("run {{ val {l} = {a}; val {r} = {b}; {test} }}")
+            }
+            ExprKind::Unary(op, inner) => {
+                // `-x` of an `Int` traps on `Int.min`, as Swift's does (a literal cannot).
+                let int = matches!(self.ty_of(e), Some(Ty::Int)) && literal_int(inner).is_none();
+                let inner = self.expr(inner);
+                match op {
+                    UnaryOp::Not => format!("!{inner}"),
+                    UnaryOp::Neg if int => format!("Math.negateExact({inner})"),
+                    UnaryOp::Neg => format!("-{inner}"),
+                    // `~x`: Long's own inversion.
+                    UnaryOp::BitNot => format!("({inner}).inv()"),
+                }
+            }
+            // `a || b` of an optional that is not a `Bool` (spec 4.7): JS's value `||`, the first
+            // truthy one (`bloomOr`, `b` evaluated only when `a` is not).
+            ExprKind::Binary(BinaryOp::Or, a, b)
+                if !matches!(self.ty_of(a), Some(Ty::Bool) | None)
+                    && !matches!(self.ty_of(e), Some(Ty::Bool)) =>
+            {
+                let (a, b) = (self.expr(a), self.expr(b));
+                format!("bloomOr({a}) {{ {b} }}")
+            }
+            // `size ?? 0` of a `Double?`: the fallback is a `Double` too.
+            ExprKind::Binary(BinaryOp::Default, a, b)
+                if matches!(self.ty_of(e), Some(Ty::Float))
+                    && let Some(n) = literal_int(b) =>
+            {
+                format!("{} ?: {n}.0", self.expr(a))
+            }
+            ExprKind::Binary(op, a, b) => {
+                let count = literal_int(b);
+                let int = matches!(self.ty_of(e), Some(Ty::Int));
+                let (a, b) = (self.expr(a), self.expr(b));
+                binary(*op, a, b, count, int)
+            }
+            ExprKind::Ternary(c, a, b) => {
+                format!("(if ({}) {} else {})", self.expr(c), self.expr(a), self.expr(b))
+            }
+            // `await (a, b)` of `async let`s: all of them at once.
+            ExprKind::Await(inner)
+                if let ExprKind::Tuple(items, _) = &inner.kind
+                    && items.iter().all(|i| self.is_async_let(i)) =>
+            {
+                let names: Vec<String> = items
+                    .iter()
+                    .map(|i| match &i.kind {
+                        ExprKind::Name(n) => kw(n),
+                        _ => unreachable!("an async let"),
+                    })
+                    .collect();
+                let all = format!("kotlinx.coroutines.awaitAll({})", names.join(", "));
+                let parts: Vec<String> = (0..names.len()).map(|k| format!("all[{k}]")).collect();
+                let ctor = match names.len() {
+                    2 => "Pair".to_string(),
+                    3 => "Triple".to_string(),
+                    n => format!("Tuple{n}"),
+                };
+                // Each one's own type back (`awaitAll` gives their common supertype).
+                let types: Vec<String> = items
+                    .iter()
+                    .map(|i| self.ty_of(i).and_then(|t| self.kty(t)).unwrap_or_else(|| "Any?".into()))
+                    .collect();
+                let parts: Vec<String> =
+                    parts.iter().zip(&types).map(|(p, t)| format!("{p} as {t}")).collect();
+                format!("run {{ val all = {all}; {ctor}({}) }}", parts.join(", "))
+            }
+            // `await pending` of a platform promise (Concurrency's `Pending<T>`): the runtime's.
+            ExprKind::Await(inner)
+                if !matches!(inner.kind, ExprKind::Call(_))
+                    && matches!(self.ty_of(inner), Some(Ty::Foreign(text)) if text.contains("Promise")) =>
+            {
+                format!("{}.await()", wrap_postfix(&self.expr(inner)))
+            }
+            ExprKind::Await(inner) => self.expr(inner),
+            ExprKind::Force(inner) => format!("{}!!", self.expr(inner)),
+            ExprKind::Throwing(kind, inner) => {
+                let inner = self.expr(inner);
+                match kind {
+                    TryKind::Optional => format!("bloomTry {{ {inner} }}"),
+                    TryKind::Plain | TryKind::Force => inner,
+                }
+            }
+            // `self.x` in an `init` that sets fields: the field's local.
+            ExprKind::Field(base, field)
+                if matches!(&base.kind, ExprKind::Name(n) if n == "self")
+                    && self
+                        .init_mode
+                        .as_ref()
+                        .is_some_and(|m| !m.whole && m.fields.contains(&field.name)) =>
+            {
+                self.init_mode.as_ref().map(|m| m.local(&field.name)).unwrap_or_default()
+            }
+            ExprKind::Field(base, field) => self.field(e, base, field),
+            // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.
+            ExprKind::OptField(base, field)
+                if matches!(
+                    self.file.checked.fields.get(&e.id),
+                    Some(
+                        bloom_lang::backend::FieldRes::Prop { .. } | bloom_lang::backend::FieldRes::Index(_)
+                    )
+                ) =>
+            {
+                self.bound_non_null(base, |s| s.field(e, base, field))
+            }
+            ExprKind::OptField(base, field) => format!("{}?.{}", self.expr(base), kw(&field.name)),
+            // A record indexed by a union of its keys (TS's `T[K]`): the field the key names.
+            ExprKind::Index(base, index)
+                if let Some(Ty::Adt(def, _)) = self.ty_of(base).cloned()
+                    && self.is_record(def)
+                    && matches!(self.ty_of(index), Some(Ty::Strings(_))) =>
+            {
+                let fields: Vec<String> =
+                    self.file.checked.defs[def].fields().iter().map(|f| f.name.clone()).collect();
+                let (b, i) = (self.expr(base), self.expr(index));
+                self.fresh += 1;
+                let r = format!("rec{}", self.fresh);
+                let arms: Vec<String> = fields.iter().map(|f| format!("{f:?} -> {r}.{}", ident(f))).collect();
+                format!(
+                    "run {{ val {r} = {b}; when ({i}) {{ {}; else -> error(\"no field \" + {i}) }} }}",
+                    arms.join("; ")
+                )
+            }
+            // `grid[r, c]` of a type with a `subscript`: its lowered getter (`Grid$subscript`).
+            ExprKind::Index(base, index)
+                if let Some(bloom_lang::backend::CallRes::Extension { func, .. }) =
+                    self.file.checked.calls.get(&e.id).cloned() =>
+            {
+                self.subscript_call(&func, base, index, None)
+            }
+            // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` (core19a's `slices`): a new list.
+            ExprKind::Index(base, index) if self.file.checked.slices.contains(&e.id) => {
+                let b = self.expr(base);
+                let string = matches!(self.ty_of(base), Some(Ty::Str));
+                self.slice(&b, ".", index, string)
+            }
+            ExprKind::Index(base, index) => format!("{}[{}]", self.expr(base), self.expr(index)),
+            // `maybe?[1..<3]` (#1110's slices through an optional), `maybe?[i]`: `none` when the
+            // receiver is.
+            ExprKind::OptIndex(base, index) if self.file.checked.slices.contains(&e.id) => {
+                let b = self.expr(base);
+                let string = matches!(self.ty_of(base), Some(Ty::Option(t)) if matches!(t.as_ref(), Ty::Str));
+                self.slice(&b, "?.", index, string)
+            }
+            ExprKind::OptIndex(base, index) => format!("{}?.get({})", self.expr(base), self.expr(index)),
+            ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
+                self.inout_call(e, call)
+            }
+            ExprKind::Call(call) => self.call(e, call),
+            ExprKind::InOut(_) if let Some(b) = self.inout_boxes.get(&e.id) => b.clone(),
+            // `{}` where a patch is expected (`Partial<Style>`): an empty one.
+            ExprKind::Closure(c)
+                if c.params.is_empty()
+                    && c.body.is_empty()
+                    && let Some(Ty::Partial(t)) = self.ty_of(e) =>
+            {
+                match self.kty(t) {
+                    Some(t) => format!("Partial<{t}>()"),
+                    None => "Partial()".into(),
+                }
+            }
+            ExprKind::Closure(c) => self.closure(c),
+            ExprKind::If(i) if matches!(i.cond, Cond::List(_) | Cond::Case(..)) => self.if_chain_value(i),
+            ExprKind::If(i) if matches!(i.cond, Cond::Let(..)) => self.if_let_value(i),
+            ExprKind::If(i) => {
+                let (cond, _) = self.cond(&i.cond, 0);
+                let then = self.value_of(&i.then.stmts);
+                let otherwise = match i.otherwise.as_deref() {
+                    Some(Else::Block(b)) => self.value_of(&b.stmts),
+                    Some(Else::If(x)) => self.expr(x),
+                    None => "Unit".into(),
+                };
+                format!("(if ({cond}) {then} else {otherwise})")
+            }
+            ExprKind::Match(m) => {
+                let text = self.match_stmt(m, 1, Mode::Lambda, None);
+                text.trim().to_string()
+            }
+            ExprKind::Task(block) => {
+                self.needs_scope = true;
+                let body = self.block(&block.stmts, 2, Mode::Unit);
+                format!("scope.launch {{\n{body}  }}")
+            }
+            ExprKind::Record(entries) => self.record_literal(e, entries),
+            ExprKind::KeyPath { path, chained, .. } => self.key_path(e, path, chained),
+            // `root[keyPath: k]`: the key path reads it.
+            ExprKind::KeyPathIndex(object, key) => format!("{}.get({})", self.expr(key), self.expr(object)),
+            _ => self.unsupported(e.span, "this expression"),
+        }
+    }
+
+    /// `if let x = v { a } else { b }` as a value: `run { val x = v; if (x != null) a else b }`,
+    /// so the binding is the smart-cast value in `a` and nothing outside.
+    fn if_let_value(&mut self, i: &IfExpr) -> String {
+        let Cond::Let(pat, value) = &i.cond else { unreachable!("an if let") };
+        let PatternKind::Bind(n) = &pat.kind else {
+            return self.unsupported(pat.span, "this `if let` pattern");
+        };
+        let v = self.expr(value);
+        let then = self.value_of(&i.then.stmts);
+        let otherwise = match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => self.value_of(&b.stmts),
+            Some(Else::If(x)) => self.expr(x),
+            None => "Unit".into(),
+        };
+        let name = kw(&n.name);
+        format!("run {{ val {name} = {v}; if ({name} != null) {then} else {otherwise} }}")
+    }
+
+    fn value_of(&mut self, stmts: &[Stmt]) -> String {
+        match stmts {
+            [Stmt { kind: StmtKind::Expr(e), .. }] => self.expr(e),
+            _ => {
+                let body = self.block(stmts, 2, Mode::Lambda);
+                format!("run {{\n{body}}}")
+            }
+        }
+    }
+
+    /// `x.count`, `xs.isEmpty`: the standard library's properties that are Kotlin functions
+    /// or other names; a computed property of the app's extension stays a property.
+    /// Swift's optional chain: `box?.range.contains(2)` is none when `box` is, and so is every
+    /// member and method read after the `?.`. The checker marks each object read through an earlier
+    /// `?.` (`chain_links`); a member or method on one that Kotlin cannot spell with `?.` alone (a
+    /// call, a range's `count()`) is emitted against the object bound non-null:
+    /// `box?.range?.let { c1 -> c1.contains(2L) }`. `None` when `object` is not such a link, or is
+    /// already bound.
+    fn through_chain(&mut self, object: &Expr, emit: impl FnOnce(&mut Self) -> String) -> Option<String> {
+        if !self.file.checked.chain_links.contains(&object.id) || self.chained.contains_key(&object.id) {
+            return None;
+        }
+        Some(self.bound_non_null(object, emit))
+    }
+
+    /// `object?.let { cN -> … }`, with `emit` writing the member against `cN`.
+    fn bound_non_null(&mut self, object: &Expr, emit: impl FnOnce(&mut Self) -> String) -> String {
+        let recv = self.expr(object);
+        self.fresh += 1;
+        let name = format!("c{}", self.fresh);
+        self.chained.insert(object.id, name.clone());
+        let body = emit(self);
+        self.chained.remove(&object.id);
+        // One member or one call on the binding, and nothing after it, is Kotlin's own `?.`.
+        match single_member(&body, &name) {
+            Some(member) => format!("{recv}?.{member}"),
+            None => format!("{recv}?.let {{ {name} -> {body} }}"),
+        }
+    }
+
+    fn field(&mut self, e: &Expr, base: &Expr, field: &Ident) -> String {
+        use bloom_lang::backend::FieldRes;
+        // A built-in member read through the chain (`box?.range.count`): against the bound object.
+        if matches!(self.file.checked.fields.get(&e.id), Some(FieldRes::Prop { .. } | FieldRes::Index(_)))
+            && let Some(chained) = self.through_chain(base, |s| s.field(e, base, field))
+        {
+            return chained;
+        }
+        // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
+        if field.name == "allCases"
+            && let ExprKind::Name(n) = &base.kind
+            && self.decls.enums.contains_key(n)
+        {
+            return format!("{n}.entries");
+        }
+        // `T.m`, a static member: its top-level declaration (`Post.self` is `Post__self`), a
+        // function read as a value being a reference to it.
+        match self.file.checked.fields.get(&e.id) {
+            // `Double.nan`, `Double.infinity`: Kotlin's own constants (the standard library's
+            // `NAN`/`INFINITY`, or JS's `NaN`/`Infinity` where it is not in scope).
+            Some(FieldRes::Static(name)) if let Some(k) = kotlin_static(name) => return k.into(),
+            Some(FieldRes::JsConstant(name)) => {
+                return match *name {
+                    "NaN" => "Double.NaN".into(),
+                    "-Infinity" => "Double.NEGATIVE_INFINITY".into(),
+                    _ => "Double.POSITIVE_INFINITY".into(),
+                };
+            }
+            // Swift's Double classification (`x.isNaN`, `x.isFinite`, `x.isInfinite`): Kotlin's.
+            Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Float, name })
+                if matches!(*name, "isNaN" | "isFinite" | "isInfinite") =>
+            {
+                let b = self.expr(base);
+                return format!("{}.{name}()", wrap_postfix(&b));
+            }
+            Some(FieldRes::Static(name)) => {
+                return if self.decls.static_fns.contains(name.as_ref()) {
+                    format!("::{}", static_name(name))
+                } else {
+                    static_name(name)
+                };
+            }
+            Some(FieldRes::StaticGet(name)) => return static_name(&name.replacen("$$get$", "$$", 1)),
+            // A task's cancellation is its coroutine's: `await Task.cancellation` suspends until
+            // the effect is cancelled (its `defer` runs in the `finally`), `Task.isCancelled`
+            // reads the job. Work given no cancellation (core12's `implicit_signals`) needs
+            // nothing passed: a suspend call is cancelled with its coroutine.
+            Some(FieldRes::TaskCancellation) => return "kotlinx.coroutines.awaitCancellation()".into(),
+            Some(FieldRes::TaskCancelled) => return "(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false)".into(),
+            // A dictionary's `keys`, `values` and `entries` are lists (of pairs, for `entries`).
+            Some(FieldRes::Prop {
+                recv: bloom_lang::backend::Recv::Map | bloom_lang::backend::Recv::JsMap | bloom_lang::backend::Recv::Dict,
+                name,
+            }) if matches!(*name, "keys" | "values" | "entries") => {
+                let b = self.expr(base);
+                return match *name {
+                    "entries" => format!("{b}.toList()"),
+                    other => format!("{b}.{other}.toList()"),
+                };
+            }
+            // A set's or a dictionary's `count`, `isEmpty`, `first`.
+            Some(FieldRes::Prop {
+                recv:
+                    bloom_lang::backend::Recv::Set
+                    | bloom_lang::backend::Recv::Dict
+                    | bloom_lang::backend::Recv::Map
+                    | bloom_lang::backend::Recv::JsMap,
+                name,
+            }) if matches!(*name, "count" | "isEmpty" | "first") => {
+                let b = self.expr(base);
+                return match *name {
+                    "count" => format!("{b}.count"),
+                    "isEmpty" => format!("{b}.isEmpty()"),
+                    _ => format!("{b}.firstOrNull()"),
+                };
+            }
+            // A range's bounds and counts (Swift's `Range`/`ClosedRange`). An `Int` range is a
+            // `LongRange`, closed in Kotlin: `a..<b`'s upper bound is its `last + 1`.
+            Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Range, name }) => {
+                let b = self.expr(base);
+                let (int, closed) = match self.ty_of(base) {
+                    Some(Ty::Range(t, closed)) => (matches!(t.as_ref(), Ty::Int), *closed),
+                    _ => (true, false),
+                };
+                return match (*name, int, closed) {
+                    ("lowerBound", ..) => format!("{b}.start"),
+                    ("upperBound", true, true) => format!("{b}.endInclusive"),
+                    ("upperBound", true, false) => format!("({b}.last + 1L)"),
+                    ("upperBound", false, true) => format!("{b}.endInclusive"),
+                    ("upperBound", false, false) => format!("{b}.endExclusive"),
+                    ("count", ..) => format!("{b}.count().toLong()"),
+                    ("isEmpty", ..) => format!("{b}.isEmpty()"),
+                    ("first", ..) => format!("{b}.firstOrNull()"),
+                    ("last", ..) => format!("{b}.lastOrNull()"),
+                    (other, ..) => format!("{b}.{}", kw(other)),
+                };
+            }
+            // `t.0`: a `Pair`'s or `Triple`'s component.
+            Some(FieldRes::Index(i)) => {
+                let b = self.expr(base);
+                let name = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"]
+                    .get(*i)
+                    .copied()
+                    .unwrap_or("first");
+                return format!("{b}.{name}");
+            }
+            _ => {}
+        }
+        // `T.self` of a `Codable` type parameter: its codec, passed as a witness.
+        if field.name == "self"
+            && let ExprKind::Name(n) = &base.kind
+            && let Some(codec) = self.codecs.get(n)
+        {
+            return codec.clone();
+        }
+        let ty = self.receiver_type(base).unwrap_or_default();
+        let b = self.expr(base);
+        let list = ty.starts_with('[');
+        let string = ty == "String";
+        // `PostKind.text`: a payload enum's case without a payload is an object.
+        if let ExprKind::Name(n) = &base.kind
+            && let Some(info) = self.decls.enums.get(n)
+        {
+            // `PrefKey.allCases` (`CaseIterable`): an enum class's `entries`.
+            if field.name == "allCases" {
+                return format!("{n}.entries");
+            }
+            if info.has_payload() {
+                return format!("{n}.{}", upper_first(&field.name));
+            }
+        }
+        // `summary?.labels.pinned`: Swift's chain stops at the first none, so every member after a
+        // `?.` is read through Kotlin's `?.` too.
+        let chain = !self.chained.contains_key(&base.id)
+            && (in_optional_chain(base) || self.file.checked.chain_links.contains(&base.id));
+        let dot = if chain { "?." } else { "." };
+        match field.name.as_str() {
+            // `count` is the runtime's: a `Long`, and a string's counts grapheme clusters.
+            "count" if list || string => format!("{b}{dot}count"),
+            "isEmpty" if list || string => format!("{b}{dot}isEmpty()"),
+            "first" if list => format!("{b}{dot}firstOrNull()"),
+            "indices" if list => format!("{b}{dot}bloomIndices"),
+            "last" if list => format!("{b}{dot}lastOrNull()"),
+            name => format!("{b}{dot}{}", kw(name)),
+        }
+    }
+
+    fn call(&mut self, _e: &Expr, call: &Call) -> String {
+        // A method read through the optional chain (`box?.range.contains(2)`): against the bound
+        // object. A mutating one keeps its own path: it writes its receiver back.
+        if let ExprKind::Field(object, _) = &call.callee.kind
+            && !matches!(
+                self.file.checked.calls.get(&_e.id),
+                Some(bloom_lang::backend::CallRes::Mutating { .. })
+            )
+            && let Some(chained) = self.through_chain(object, |s| s.call(_e, call))
+        {
+            return chained;
+        }
+        // `pairs?.sorted()`: the method as `pairs.sorted()` would be written, against `pairs` bound
+        // non-null, so its built-in lowering (`sortedWith`, `fold`, …) holds after a `?.` too.
+        // `f?()` of an optional function: called when it is there.
+        if call.optional && !matches!(call.callee.kind, ExprKind::OptField(..)) {
+            let mut plain = call.clone();
+            plain.optional = false;
+            let callee = self.expr(&call.callee);
+            let args = self.args_by(None, &plain);
+            return format!("{}?.invoke({})", wrap_postfix(&callee), args.join(", "));
+        }
+        if let ExprKind::OptField(object, method) = &call.callee.kind {
+            let mut plain = call.clone();
+            plain.callee.kind = ExprKind::Field(object.clone(), method.clone());
+            let object = object.as_ref().clone();
+            return self.bound_non_null(&object, |s| s.call(_e, &plain));
+        }
+        // `reduce(0, +)` in an extension of a built-in type (Swift's implicit `self`): the member
+        // on `this`, as `self.reduce(0, +)` is written.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && !self.is_local(&call.callee)
+            && matches!(
+                self.file.checked.calls.get(&_e.id),
+                Some(bloom_lang::backend::CallRes::Method { .. })
+            )
+        {
+            let mut on_self = call.clone();
+            let this = Expr {
+                id: bloom_lang::backend::ExprId(u32::MAX),
+                kind: ExprKind::Name("self".into()),
+                span: call.callee.span,
+            };
+            on_self.callee.kind =
+                ExprKind::Field(Box::new(this), Ident { name: n.clone(), span: call.callee.span });
+            return self.call(_e, &on_self);
+        }
+        // A Swift spelling of a built-in member (`components(separatedBy:)`, `first(where:)`,
+        // `element(at:)`, `firstIndex(of:)`): the member the checker resolves it to (its
+        // `swift_builtin`), the runtime's, with the arguments positional.
+        if let ExprKind::Field(object, method) = &call.callee.kind
+            && let Some(bloom_lang::backend::CallRes::Method { name, .. }) =
+                self.file.checked.calls.get(&_e.id)
+            && *name != method.name
+            && SWIFT_SPELLED.contains(name)
+        {
+            let mut plain = call.clone();
+            plain.callee.kind =
+                ExprKind::Field(object.clone(), Ident { name: (*name).to_string(), span: method.span });
+            plain.args = call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect();
+            return self.call(_e, &plain);
+        }
+        match self.file.checked.calls.get(&_e.id) {
+            // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
+            Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
+                return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));
+            }
+            // `await Task.yield()`: the coroutine gives way once (Kotlin's `yield()`), as Swift's
+            // task does and the TypeScript backend's microtask.
+            Some(bloom_lang::backend::CallRes::TaskYield) => return "kotlinx.coroutines.yield()".into(),
+            // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
+            // of a Double does), `Double` is the number itself.
+            Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {
+                let to = if *int { "toLong" } else { "toDouble" };
+                return format!("({}).{to}()", self.expr(&call.args[0].value));
+            }
+            // `Int(s)` / `Double(s)` of a string: the number it spells, or `none`.
+            // (Whitespace around the digits is allowed, as the TypeScript backend's `Number` reads.)
+            Some(bloom_lang::backend::CallRes::Parse { int }) if call.args.len() == 1 => {
+                let to = if *int { "toLongOrNull" } else { "toDoubleOrNull" };
+                return format!("({}).trim().{to}()", self.expr(&call.args[0].value));
+            }
+            Some(bloom_lang::backend::CallRes::Mutating { name, .. })
+                if let ExprKind::Field(object, _) = &call.callee.kind =>
+            {
+                return self.mutating(object, name, call);
+            }
+            // `c.bump(by: 2)` of a struct's `mutating func` (`mutating_receivers`): its lowered
+            // function on the receiver's place in an `InOut` box, written back after.
+            Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                if self.file.checked.mutating_receivers.contains_key(&_e.id)
+                    && let ExprKind::Field(object, method) = &call.callee.kind =>
+            {
+                let func = func.clone();
+                let recv_ty = self.receiver_type(object).unwrap_or_default();
+                let recv_ty = recv_ty.trim_end_matches('?').to_string();
+                let params = self.decls.methods.get(&(recv_ty, method.name.clone())).cloned();
+                let mut args = self.args_by(params.as_deref(), call);
+                args.extend(self.witness_args(_e.id));
+                let f = static_name(&func);
+                // An `inout` parameter (`self` of another mutating member) passes its own box.
+                if self.is_inout_param(object)
+                    && let ExprKind::Name(n) = &object.kind
+                {
+                    args.insert(0, kw(n));
+                    return format!("{f}({})", args.join(", "));
+                }
+                let current = self.expr(object);
+                self.fresh += 1;
+                let n = self.fresh;
+                let r = format!("self{n}");
+                args.insert(0, r.clone());
+                let back = self.write_back(object, format!("{r}.value"));
+                return if matches!(self.ty_of(_e), None | Some(Ty::Unit)) {
+                    format!("run {{ val {r} = InOut({current}); {f}({}); {back} }}", args.join(", "))
+                } else {
+                    format!(
+                        "run {{ val {r} = InOut({current}); val res{n} = {f}({}); {back}; res{n} }}",
+                        args.join(", ")
+                    )
+                };
+            }
+            // `Array(xs)`: a new list of a list's, a set's or a range's elements.
+            Some(bloom_lang::backend::CallRes::ArrayOf) if call.args.len() == 1 => {
+                let v = self.expr(&call.args[0].value);
+                return format!("{}.toList()", wrap_postfix(&v));
+            }
+            // `String(x)` (Swift's `String(describing:)`): as `"\(x)"` writes it.
+            Some(bloom_lang::backend::CallRes::Describe) if call.args.len() == 1 => {
+                let v = self.expr(&call.args[0].value);
+                if matches!(self.ty_of(&call.args[0].value), Some(Ty::Float)) {
+                    return format!("jsNumber({v})");
+                }
+                return format!("\"${{{v}}}\"");
+            }
+            // `Prefs.patch(likes: v)`: a patch of those fields.
+            Some(bloom_lang::backend::CallRes::Partial(def)) => {
+                let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
+                let entries: Vec<String> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| {
+                        let label = a.label.as_ref()?.name.clone();
+                        Some(format!("{label:?} to {}", self.expr(&a.value)))
+                    })
+                    .collect();
+                return format!("Partial<{name}>(mapOf({}))", entries.join(", "));
+            }
+            // `handle.with(raw: "new")` of a struct: a copy with those fields.
+            Some(bloom_lang::backend::CallRes::With(def))
+                if let ExprKind::Field(object, _) = &call.callee.kind =>
+            {
+                let def = *def;
+                let b = self.expr(object);
+                let args = self.args_by(None, call);
+                // A `@Transparent` struct is a value class of its one field: a new one.
+                if self.file.checked.transparent.contains(&def) {
+                    let name = self.file.checked.defs.get(def).map(|d| d.name.clone()).unwrap_or_default();
+                    return format!("{name}({})", args.join(", "));
+                }
+                return format!("{}.copy({})", wrap_postfix(&b), args.join(", "));
+            }
+            // `Tab(rawValue: s)`: the case of that raw value, or `none`.
+            Some(bloom_lang::backend::CallRes::RawInit(def)) if call.args.len() == 1 => {
+                let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
+                let v = self.expr(&call.args[0].value);
+                return format!("{name}.entries.firstOrNull {{ it.rawValue == {v} }}");
+            }
+            // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
+            Some(bloom_lang::backend::CallRes::Collection(ty)) => {
+                let ty = ty.clone();
+                return match call.args.first() {
+                    None => self.empty_of(&ty, false),
+                    Some(a) => {
+                        let v = self.expr(&a.value);
+                        format!("{}.{}()", wrap_postfix(&v), copy_member(Some(&ty), false))
+                    }
+                };
+            }
+            // `xs.reduce(into: r) { acc, x in … }`: the closure changes its first parameter, a
+            // `var` here, and gives it back for the next element.
+            Some(bloom_lang::backend::CallRes::Method { name: "reduceInto", .. })
+                if let ExprKind::Field(object, _) = &call.callee.kind
+                    && let [first] = call.args.as_slice()
+                    && let Some(c) = call.trailing.as_deref()
+                    && c.params.len() == 2 =>
+            {
+                let list = self.expr(object);
+                let initial = self.expr(&first.value);
+                let acc = kw(&c.params[0].name.name.replace('$', "p"));
+                let x = kw(&c.params[1].name.name.replace('$', "p"));
+                let saved = self.shorthand_it;
+                self.shorthand_it = false;
+                let body = self.block(&c.body, 2, Mode::Unit);
+                self.shorthand_it = saved;
+                // An accumulator written in place (`counts[word] = n`) is its own mutable copy.
+                let start = match self.owned_decl(c.params[0].name.span) {
+                    Some(local) => {
+                        let ty = self.file.checked.locals[local].ty.clone();
+                        format!("{acc}In.{}()", copy_member(Some(&ty), true))
+                    }
+                    None => format!("{acc}In"),
+                };
+                return format!(
+                    "{}.fold({initial}) {{ {acc}In, {x} ->\n    var {acc} = {start}\n{body}    {acc}\n  }}",
+                    wrap_postfix(&list)
+                );
+            }
+            // `.ok(v)`/`.success(v)`, `.err(e)`/`.failure(e)`, `Result.success(v)`: Bloom's Result.
+            Some(bloom_lang::backend::CallRes::Ok | bloom_lang::backend::CallRes::Err)
+                if call.args.len() == 1 =>
+            {
+                let case = if matches!(
+                    self.file.checked.calls.get(&_e.id),
+                    Some(bloom_lang::backend::CallRes::Ok)
+                ) {
+                    "Ok"
+                } else {
+                    "Err"
+                };
+                return format!("BloomResult.{case}({})", self.expr(&call.args[0].value));
+            }
+            // `Array(repeating: v, count: n)`: `v` evaluated once, `n` copies.
+            Some(bloom_lang::backend::CallRes::ArrayRepeating) => {
+                let arg = |label: &str| {
+                    call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == label))
+                };
+                if let (Some(v), Some(n)) = (arg("repeating"), arg("count")) {
+                    let (v, n) = (v.value.clone(), n.value.clone());
+                    return format!("arrayRepeating({}, {})", self.expr(&v), self.expr(&n));
+                }
+            }
+            _ => {}
+        }
+        // `Array(0..<n)`, `Array(r)`: a range's elements, a list (core19a's `elements_of`).
+        if let ExprKind::Name(n) = &call.callee.kind
+            && n == "Array"
+            && let [a] = call.args.as_slice()
+            && a.label.is_none()
+            && matches!(self.ty_of(&a.value), Some(Ty::Range(..)))
+        {
+            return format!("({}).toList()", self.expr(&a.value));
+        }
+        match &call.callee.kind {
+            // `Cache<String, Int>(table: …)`: the type applied, then constructed.
+            ExprKind::TypeApply { name, args: types } => {
+                let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
+                let params = self.decls.structs.get(&name.name).cloned();
+                let args = self.args_by(params.as_deref(), call);
+                format!("{}<{}>({})", name.name, types.join(", "), args.join(", "))
+            }
+            // `Paged<String>.Page(items:)`, `Change<Int>.changed(2)`: a nested type of the applied
+            // type, or its enum's payload case, constructed with those arguments.
+            ExprKind::Field(base, member) if let ExprKind::TypeApply { name, args: types } = &base.kind => {
+                let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
+                let (callee, params) = match self.decls.enums.get(&name.name) {
+                    Some(info) if info.has_payload() => {
+                        (format!("{}.{}", name.name, upper_first(&member.name)), None)
+                    }
+                    _ => {
+                        let nested = format!("{}.{}", name.name, member.name);
+                        let params = self.decls.structs.get(&nested).cloned();
+                        (nested, params)
+                    }
+                };
+                let args = self.args_by(params.as_deref(), call);
+                format!("{callee}<{}>({})", types.join(", "), args.join(", "))
+            }
+            ExprKind::Name(n) => {
+                // `stride(from: 0, through: 9)`: the overload the checker picked by its labels.
+                let overload = match self.file.checked.names.get(&call.callee.id) {
+                    Some(bloom_lang::backend::NameRes::Local(l))
+                        if self.decls.overloaded.contains(n.as_str()) =>
+                    {
+                        self.file
+                            .checked
+                            .locals
+                            .get(*l)
+                            .map(|l| l.name.clone())
+                            .filter(|r| r.contains(bloom_lang::backend::OVERLOAD) && !r.contains("$$"))
+                            .map(|r| r.replace('$', "_"))
+                    }
+                    _ => None,
+                };
+                let n = overload.as_deref().unwrap_or(n.as_str());
+                // `Binding(get: v, set: f)`: a value and its setter.
+                // `Task { … }` in a handler: launched on the view's scope.
+                if n == "Task"
+                    && call.args.is_empty()
+                    && let Some(c) = call.trailing.as_deref()
+                {
+                    self.needs_scope = true;
+                    let body = self.block(&c.body, 2, Mode::Unit);
+                    return format!("scope.launch {{\n{body}  }}");
+                }
+                // The stdlib's `VideoPlayer(url:)`: the runtime's media3 player, of the URL's text.
+                if n == "VideoPlayer"
+                    && !self.decls.declared.contains(n)
+                    && let [a] = call.args.as_slice()
+                    && a.label.as_ref().is_some_and(|l| l.name == "url")
+                {
+                    return format!("VideoPlayer({})", self.url_text(&a.value));
+                }
+                if n == "Binding" {
+                    let get = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "get"));
+                    let set = call.args.iter().find(|a| a.label.as_ref().is_some_and(|l| l.name == "set"));
+                    let get = get.map(|a| self.expr(&a.value)).unwrap_or_default();
+                    let set = set.map(|a| self.expr(&a.value)).unwrap_or_default();
+                    return format!("Binding({{ {get} }}, {set})");
+                }
+                // A name the checker resolved to a lowered static (`Date(timeIntervalSince1970: s)`
+                // is `Date$$init$timeIntervalSince1970`).
+                let resolved = match self.file.checked.names.get(&call.callee.id) {
+                    Some(bloom_lang::backend::NameRes::Local(l)) => {
+                        self.file
+                            .checked
+                            .locals
+                            .get(*l)
+                            .map(|l| l.name.clone())
+                            .filter(|r| r.contains("$$") && r != n)
+                            // A class's `init` is its Kotlin constructor (one the runtime gives too,
+                            // `VideoPlayer`); a value type's is its factory.
+                            .filter(|r| {
+                                bloom_lang::backend::demangle(r).is_some_and(|(o, _, _)| {
+                                    !self.decls.classes.contains(o)
+                                        && !self
+                                            .file
+                                            .checked
+                                            .defs
+                                            .iter()
+                                            .any(|d| d.name == o && d.class.is_some())
+                                })
+                            })
+                    }
+                    _ => None,
+                };
+                if let Some(lowered) = resolved {
+                    let args = self.args_by(
+                        None,
+                        &Call {
+                            args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                            ..call.clone()
+                        },
+                    );
+                    return format!("{}({})", static_name(&lowered), args.join(", "));
+                }
+                // `min`, `max`, `abs`, `round`, `floor`, `ceil`: JavaScript's `Math`, which rounds
+                // half toward +infinity; an `Int` result is a `Long`.
+                if let Some(bloom_lang::backend::CallRes::Math(name)) = self.file.checked.calls.get(&_e.id) {
+                    let args = self.args_by(None, call);
+                    let a = args.join(", ");
+                    let int = matches!(self.ty_of(_e), Some(Ty::Int));
+                    let text = match *name {
+                        "min" => format!("minOf({a})"),
+                        "max" => format!("maxOf({a})"),
+                        "abs" => format!("kotlin.math.abs({a})"),
+                        "round" => format!("kotlin.math.floor(({a}).toDouble() + 0.5)"),
+                        other => format!("kotlin.math.{other}(({a}).toDouble())"),
+                    };
+                    return if int && matches!(*name, "round" | "floor" | "ceil") {
+                        format!("{text}.toLong()")
+                    } else {
+                        text
+                    };
+                }
+                // A lowered static called by name (derived code's `Optional$$decode(…)`).
+                if n.contains("$$") {
+                    let params = bloom_lang::backend::demangle(n).and_then(|(o, m, _)| {
+                        self.decls.methods.get(&(o.to_string(), m.to_string())).cloned()
+                    });
+                    let mut args = self.args_by(params.as_deref(), call);
+                    args.extend(self.witness_args(_e.id));
+                    return format!("{}({})", static_name(n), args.join(", "));
+                }
+                let mut args = self.call_args(n, call);
+                args.extend(self.witness_args(_e.id));
+                format!("{}({})", kw(n), args.join(", "))
+            }
+            ExprKind::Field(_, method)
+                if let Some(bloom_lang::backend::FieldRes::Static(name)) =
+                    self.file.checked.fields.get(&call.callee.id) =>
+            {
+                let owner =
+                    bloom_lang::backend::demangle(name).map(|(o, _, _)| o.to_string()).unwrap_or_default();
+                let params = self.decls.methods.get(&(owner, method.name.clone())).cloned();
+                let mut args = self.args_by(params.as_deref(), call);
+                args.extend(self.witness_args(_e.id));
+                format!("{}({})", static_name(name), args.join(", "))
+            }
+            ExprKind::Field(base, method) => {
+                // `PostKind.image(url:aspect:)`: a payload case constructed.
+                if let ExprKind::Name(ty) = &base.kind
+                    && let Some(info) = self.decls.enums.get(ty)
+                    && info.has_payload()
+                {
+                    let args = self.args_by(None, call);
+                    return format!("{ty}.{}({})", upper_first(&method.name), args.join(", "));
+                }
+                let recv_ty = self.receiver_type(base).unwrap_or_default();
+                let recv_ty = recv_ty.trim_end_matches('?').to_string();
+                let params = self.decls.methods.get(&(recv_ty.clone(), method.name.clone())).cloned();
+                let b = self.expr(base);
+                let mut args = self.args_by(params.as_deref(), call);
+                args.extend(self.witness_args(_e.id));
+                // Swift's `reduce(_ initial:, _ next:)` is Kotlin's `fold`.
+                if method.name == "reduce" && call.args.len() + usize::from(call.trailing.is_some()) == 2 {
+                    let args = self.args_by(None, call);
+                    return format!("{b}.fold({})", args.join(", "));
+                }
+                if method.name == "enumerated" && call.args.is_empty() {
+                    return format!("{b}.enumerated()");
+                }
+                // The compiler's built-in members where Kotlin's own member of that name means
+                // something else (`Long.toFloat()` is a 32-bit `Float`, `List.indexOf` an `Int`).
+                if let Some(bloom_lang::backend::CallRes::Method { recv, name }) =
+                    self.file.checked.calls.get(&_e.id)
+                {
+                    use bloom_lang::backend::Recv;
+                    let joined = args.join(", ");
+                    match (recv, *name) {
+                        (Recv::Int, "toFloat") => return format!("{b}.toDouble()"),
+                        // `formatted(fractionDigits: 2)`: JS's `toFixed`, never localized.
+                        (Recv::Int | Recv::Float, "toFixed") => {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let d = self.args_by(None, &plain).join(", ");
+                            return format!("{b}.bloomToFixed({d})");
+                        }
+                        (Recv::Str, "toInt") => return format!("{b}.toLongOrNull()"),
+                        (Recv::Str, "toFloat") => return format!("{b}.toDoubleOrNull()"),
+                        (Recv::List, "indexOf") => return format!("{b}.bloomIndexOf({joined})"),
+                        // `contains(where:)` and `allSatisfy`: Kotlin's `any` and `all`.
+                        (Recv::List, "any" | "all") => {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let f = self.args_by(None, &plain).join(", ");
+                            return format!("{b}.{name}({f})");
+                        }
+                        (Recv::List, "find") => return format!("{b}.firstOrNull({joined})"),
+                        (Recv::List, "compactMap") => return format!("{b}.mapNotNull({joined})"),
+                        (Recv::Option, "map" | "flatMap") => return format!("{b}?.let({joined})"),
+                        (Recv::Option, "unwrapOr") => return format!("({b} ?: {joined})"),
+                        // core12's natural order (no comparator, over Int, Float, String or
+                        // Date): `min`/`max` are `T?`, `sorted` Kotlin's own.
+                        (Recv::List, "min" | "max")
+                            if self.file.checked.natural_orders.contains(&_e.id)
+                                || self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
+                            return match self.comparator(_e) {
+                                Some(c) => format!("{b}.{name}WithOrNull({c})"),
+                                None => format!("{b}.{name}OrNull()"),
+                            };
+                        }
+                        // `sorted(by:)`, `min(by:)`, `max(by:)`: Kotlin's through a `Comparator` of the
+                        // `areInIncreasingOrder` closure (`bloomComparator`).
+                        (Recv::List, "sorted" | "min" | "max")
+                            if call.args.len() + usize::from(call.trailing.is_some()) == 1
+                                && !self.file.checked.natural_orders.contains(&_e.id)
+                                && !self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let f = self.args_by(None, &plain).join(", ");
+                            let member = match *name {
+                                "sorted" => "sortedWith",
+                                "min" => "minWithOrNull",
+                                _ => "maxWithOrNull",
+                            };
+                            return format!("{b}.{member}(bloomComparator({f}))");
+                        }
+                        (Recv::List, "sorted")
+                            if self.file.checked.natural_orders.contains(&_e.id)
+                                || self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
+                            return match self.comparator(_e) {
+                                Some(c) => format!("{b}.sortedWith({c})"),
+                                None => format!("{b}.sorted()"),
+                            };
+                        }
+                        _ => {}
+                    }
+                }
+                let name = match (recv_ty.starts_with('['), recv_ty == "String", method.name.as_str()) {
+                    (_, true, "lowercased") => "lowercase",
+                    (_, true, "uppercased") => "uppercase",
+                    (_, true, "replacingOccurrences") => "replacingOccurrences",
+                    (_, _, other) => other,
+                };
+                let name = match self.file.checked.calls.get(&_e.id) {
+                    Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                        if func.starts_with("Optional$") =>
+                    {
+                        format!("Optional_{name}")
+                    }
+                    _ => kw(name),
+                };
+                format!("{b}.{name}({})", args.join(", "))
+            }
+            _ => {
+                let callee = self.expr(&call.callee);
+                let args = self.args_by(None, call);
+                format!("{callee}({})", args.join(", "))
+            }
+        }
+    }
+}
+
+/// A binary operation in Kotlin. Swift's bit operators are Long's infix functions, which bind
+/// looser than arithmetic in Kotlin, so each is parenthesized (Bloom's tree already holds Swift's
+/// precedence). A shift by a literal count in 0..<64 is Kotlin's `shl`/`shr`; any other count goes
+/// through the runtime's smart shift (`bloomShl`/`bloomShr`, Swift's rule). The wrapping operators
+/// are Long's own, which wrap.
+///
+/// `int`: an `Int` operation, whose `+`, `-` and `*` trap on overflow as Swift's do (the spec's
+/// programming error, docs/bloom-ir.mdx): `Math.addExact` and its kin, JIT intrinsics that throw
+/// `ArithmeticException`, a trap no `catch` sees (`bloomUncatchable`). `&+`, `&-` and `&*` wrap.
+fn binary(op: BinaryOp, a: String, b: String, count: Option<i64>, int: bool) -> String {
+    let infix = |f: &str| format!("({a} {f} {b})");
+    match op {
+        BinaryOp::Add if int => format!("Math.addExact({a}, {b})"),
+        BinaryOp::Sub if int => format!("Math.subtractExact({a}, {b})"),
+        BinaryOp::Mul if int => format!("Math.multiplyExact({a}, {b})"),
+        BinaryOp::Default => format!("{a} ?: {b}"),
+        // Swift's closed range `a...b` is Kotlin's `a..b` (`..<` is the same in both).
+        BinaryOp::Closed => format!("{a}..{b}"),
+        BinaryOp::BitAnd => infix("and"),
+        BinaryOp::BitOr => infix("or"),
+        BinaryOp::BitXor => infix("xor"),
+        BinaryOp::Shl if count.is_some_and(|n| (0..64).contains(&n)) => format!("({a} shl {b}.toInt())"),
+        BinaryOp::Shr if count.is_some_and(|n| (0..64).contains(&n)) => format!("({a} shr {b}.toInt())"),
+        BinaryOp::Shl => format!("bloomShl({a}, {b})"),
+        BinaryOp::Shr => format!("bloomShr({a}, {b})"),
+        BinaryOp::WrapAdd => format!("{a} + {b}"),
+        BinaryOp::WrapSub => format!("{a} - {b}"),
+        BinaryOp::WrapMul => format!("{a} * {b}"),
+        other => format!("{a} {} {b}", other.text()),
+    }
+}
+
+/// Whether `e` reads through an optional chain (`a?.b`, `a?.b.c`): a member read on it is one too.
+/// `body` as `name.member` or `name.member(…)` with nothing after it: the `member…` part. `None`
+/// when `name` is read again, or the member is followed by more (`name.count().toLong()`), which a
+/// plain `?.` would apply to a nullable.
+fn single_member<'b>(body: &'b str, name: &str) -> Option<&'b str> {
+    let rest = body.strip_prefix(name)?.strip_prefix('.')?;
+    let ident = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+    if ident == 0 {
+        return None;
+    }
+    let tail = &rest[ident..];
+    if !tail.is_empty() {
+        // One argument list, closed at the very end (string literals skipped).
+        let mut depth = 0i32;
+        let mut quoted = false;
+        let mut escaped = false;
+        for (i, c) in tail.char_indices() {
+            if quoted {
+                match c {
+                    _ if escaped => escaped = false,
+                    '\\' => escaped = true,
+                    '"' => quoted = false,
+                    _ => {}
+                }
+                continue;
+            }
+            match c {
+                '"' => quoted = true,
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 && i + 1 != tail.len() {
+                        return None;
+                    }
+                }
+                _ if depth == 0 => return None,
+                _ => {}
+            }
+        }
+        if depth != 0 || !tail.starts_with('(') {
+            return None;
+        }
+    }
+    let bound = |text: &str| {
+        text.match_indices(name).any(|(at, _)| {
+            let before = text[..at].chars().next_back();
+            let after = text[at + name.len()..].chars().next();
+            let word = |c: Option<char>| c.is_some_and(|c| c.is_ascii_alphanumeric() || c == '_');
+            !word(before) && !word(after)
+        })
+    };
+    (!bound(rest)).then_some(rest)
+}
+
+/// A `textShadow` token's CSS (`0 1px 3px rgb(0 0 0 / 0.8)`: x, y and blur in points, then the
+/// colour) as the runtime's `TextShadowSpec(argb, x, y, radius)`.
+fn text_shadow_spec(css: &str) -> Option<String> {
+    let (lengths, colour) = css.split_once("rgb(")?;
+    let n: Vec<f64> = lengths
+        .split_whitespace()
+        .map(|t| t.trim_end_matches("px").parse::<f64>())
+        .collect::<Result<_, _>>()
+        .ok()?;
+    let [x, y, radius] = n.as_slice() else { return None };
+    let inner = colour.trim_end_matches(')');
+    let (rgb, alpha) = inner.split_once('/').unwrap_or((inner, "1"));
+    let c: Vec<u8> = rgb.split_whitespace().map(|t| t.parse::<u8>()).collect::<Result<_, _>>().ok()?;
+    let [r, g, b] = c.as_slice() else { return None };
+    let a = (alpha.trim().parse::<f64>().ok()? * 255.0).round() as u8;
+    Some(format!("TextShadowSpec(0x{a:02X}{r:02X}{g:02X}{b:02X}, {x:?}f, {y:?}f, {radius:?}f)"))
+}
+
+fn in_optional_chain(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::OptField(..) => true,
+        ExprKind::Field(base, _) => in_optional_chain(base),
+        _ => false,
+    }
+}
+
+/// An opacity token's fraction (`spec.scales.opacity`: `"55"` is 0.55, `half` 0.5).
+fn opacity_fraction(token: &str) -> Option<f64> {
+    match token {
+        "transparent" => Some(0.0),
+        "half" => Some(0.5),
+        "opaque" => Some(1.0),
+        n => n.parse::<f64>().ok().map(|p| p / 100.0),
+    }
+}
+
+/// An integer literal's value (a shift's count, when it is one).
+fn literal_int(e: &Expr) -> Option<i64> {
+    match &e.kind {
+        ExprKind::Int(n) => Some(*n),
+        ExprKind::Paren(inner) => literal_int(inner),
+        _ => None,
+    }
+}
+
+/// A field's name as a Kotlin identifier: a keyword or a name that is not one (`aria-label`, a
+/// quoted record key) in backticks.
+fn ident(name: &str) -> String {
+    let plain = name.chars().next().is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if plain { kw(name) } else { format!("`{name}`") }
+}
+
+/// A Kotlin list, map or set type as its mutable form (`List<Long>` is `MutableList<Long>`).
+fn mutable_ty(ty: &str) -> String {
+    if let Some(rest) = ty.strip_prefix("List<") {
+        format!("MutableList<{rest}")
+    } else if let Some(rest) = ty.strip_prefix("Map<") {
+        format!("MutableMap<{rest}")
+    } else if let Some(rest) = ty.strip_prefix("Set<") {
+        format!("MutableSet<{rest}")
+    } else {
+        ty.to_string()
+    }
+}
+
+/// Whether `ty` is a dictionary keyed by `Double`: Swift's key, where `-0.0` is `0.0` and each `NaN`
+/// a key of its own no lookup finds, which Kotlin's `Map` (by `Double.equals`) is not, so it is the
+/// runtime's `DoubleKeyMap` (as the TypeScript backend's is its `KeyedMap`).
+fn double_keyed(ty: Option<&Ty>) -> bool {
+    matches!(ty, Some(Ty::Dict(k, _) | Ty::JsMap(k, _)) if matches!(k.as_ref(), Ty::Float))
+}
+
+/// The member that copies a collection of `ty` (into fresh mutable storage when `mutable`).
+fn copy_member(ty: Option<&Ty>, mutable: bool) -> &'static str {
+    if double_keyed(ty) {
+        return "toDoubleKeyMap";
+    }
+    let kind = Coll::of(ty);
+    if mutable { kind.mutable_copy() } else { kind.copy() }
+}
+
+/// The kind of a collection value, as Kotlin stores and copies it: an array is a `List`, every
+/// dictionary (`[String: V]`, a TS `Map`, a `[K: V]` of a `Hashable` key) a `Map`, a `Set` a `Set`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Coll {
+    List,
+    Map,
+    Set,
+}
+
+impl Coll {
+    fn of(ty: Option<&Ty>) -> Coll {
+        match ty {
+            Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => Coll::Map,
+            Some(Ty::Set(_)) => Coll::Set,
+            _ => Coll::List,
+        }
+    }
+
+    /// The member that copies a value of this kind (`toList`, `toMap`, `toSet`).
+    fn copy(self) -> &'static str {
+        match self {
+            Coll::List => "toList",
+            Coll::Map => "toMap",
+            Coll::Set => "toSet",
+        }
+    }
+
+    /// The member that copies it into fresh mutable storage.
+    fn mutable_copy(self) -> &'static str {
+        match self {
+            Coll::List => "toMutableList",
+            Coll::Map => "toMutableMap",
+            Coll::Set => "toMutableSet",
+        }
+    }
+}
+
+/// `text` where a postfix member follows it (`.toList()`): parenthesized unless it is a path,
+/// a call or already parenthesized.
+fn wrap_postfix(text: &str) -> String {
+    let simple = (text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !text.contains(".."))
+        || (text.ends_with(')') && balanced_call(text))
+        || (text.ends_with(']') && !text.contains(' '));
+    if simple { text.to_string() } else { format!("({text})") }
+}
+
+/// Whether `text` is one postfix chain ending in a call (`a.b(c).d(e)`), with no operator at
+/// its top level.
+fn balanced_call(text: &str) -> bool {
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut prev = ' ';
+    for c in text.chars() {
+        if in_str {
+            if c == '"' && prev != '\\' {
+                in_str = false;
+            }
+        } else {
+            match c {
+                '"' => in_str = true,
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ' ' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '<' | '>' | '=' | '!' | '&' | '|'
+                    if depth == 0 =>
+                {
+                    return false;
+                }
+                // `a..b`: a range, whose member binds tighter than its operator.
+                '.' if depth == 0 && prev == '.' => return false,
+                _ => {}
+            }
+        }
+        prev = c;
+    }
+    depth == 0
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// `text` with each whole identifier `name` replaced by `with`.
+fn replace_ident(text: &str, name: &str, with: &str) -> String {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(name) {
+        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
+        let after = rest[at + name.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        if !before.is_some_and(ident) && !after.is_some_and(ident) {
+            out.push_str(with);
+        } else {
+            out.push_str(name);
+        }
+        rest = &rest[at + name.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A type's name without its arguments: `Paged<String>.Step` is `Paged.Step`.
+fn strip_type_args(ty: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in ty.chars() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Whether `text` uses the identifier `name` (not as part of a longer one).
+fn mentions(text: &str, name: &str) -> bool {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    text.match_indices(name).any(|(at, _)| {
+        let before = text[..at].chars().next_back();
+        let after = text[at + name.len()..].chars().next();
+        !before.is_some_and(ident) && !after.is_some_and(ident)
+    })
+}
+
+fn is_void(t: &TypeExpr) -> bool {
+    match &t.kind {
+        TypeKind::Named { name, .. } => matches!(name.name.as_str(), "Void" | "Unit"),
+        TypeKind::Tuple(items, _) => items.is_empty(),
+        _ => false,
+    }
+}
+
+/// The derived coder of a written type, as a Kotlin function value: its decoder
+/// (`(JSONValue, String) -> T`) or its encoder (`(T) -> JSONValue`), as `codable.rs` composes
+/// them (`[Post]` is `Array__decoder(::Post__decode)`).
+fn coder(t: &TypeExpr, decode: bool) -> Option<String> {
+    let (member, list) = if decode { ("decode", "decoder") } else { ("encode", "encoder") };
+    Some(match &t.kind {
+        TypeKind::Named { name, args, .. } if args.is_empty() => {
+            let owner = match name.name.as_str() {
+                "Float" => "Double",
+                other => other,
+            };
+            format!("::{owner}__{member}")
+        }
+        TypeKind::List(e) => format!("Array__{list}({})", coder(e, decode)?),
+        TypeKind::Optional(e) => format!("Optional__{list}({})", coder(e, decode)?),
+        TypeKind::Map(k, v) if matches!(&k.kind, TypeKind::Named { name, .. } if name.name == "String") => {
+            format!("Dictionary__{list}({})", coder(v, decode)?)
+        }
+        _ => return None,
+    })
+}
+
+/// A declaration's Kotlin name: a lowered static's (`Post$$decode`) is `Post__decode`.
+fn decl_name(name: &str) -> String {
+    if name.contains('$') { static_name(name) } else { kw(name) }
+}
+
+/// `fun …` of a static member of a generic type, with the type's parameters first.
+fn with_type_params(text: String, generics: &[String]) -> String {
+    if generics.is_empty() {
+        return text;
+    }
+    let list = generics.join(", ");
+    match text.find("fun <") {
+        Some(at) if text[..at].lines().count() <= 1 => text.replacen("fun <", &format!("fun <{list}, "), 1),
+        _ => text.replacen("fun ", &format!("fun <{list}> "), 1),
+    }
+}
+
+/// The call a modifier chain starts from (`Header(…)` of `Header(…).toolbar(…)`).
+fn root_call(e: &Expr) -> Option<&Expr> {
+    let ExprKind::Call(call) = &e.kind else { return None };
+    match &call.callee.kind {
+        ExprKind::Field(inner, _) if matches!(inner.kind, ExprKind::Call(_)) => root_call(inner),
+        _ => Some(e),
+    }
+}
+
+/// A standard library static that is Kotlin's own constant (`Double.nan` is `Double.NaN`).
+fn kotlin_static(lowered: &str) -> Option<&'static str> {
+    match lowered {
+        "Double$$nan" => Some("Double.NaN"),
+        "Double$$infinity" => Some("Double.POSITIVE_INFINITY"),
+        _ => None,
+    }
+}
+
+/// A built-in type's Kotlin receiver for its extensions, and the type parameters it brings
+/// (`extension Array` is `List<Element>`, generic over `Element`).
+fn builtin_receiver(ty: &str) -> (String, &'static [&'static str]) {
+    match ty {
+        "String" => ("String".into(), &[]),
+        "Int" => ("Long".into(), &[]),
+        "Double" | "Float" => ("Double".into(), &[]),
+        "Bool" => ("Boolean".into(), &[]),
+        "Array" => ("List<Element>".into(), &["Element"]),
+        "Set" => ("Set<Element>".into(), &["Element"]),
+        // Swift's `ClosedRange<Bound>` and `Range<Bound>`: Kotlin's `ClosedRange` and `OpenEndRange`
+        // (an `Int` range, a `LongRange`, is both).
+        "ClosedRange" => ("ClosedRange<Bound>".into(), &["Bound : Comparable<Bound>"]),
+        "Range" => ("OpenEndRange<Bound>".into(), &["Bound : Comparable<Bound>"]),
+        "Dictionary" => ("Map<String, Value>".into(), &["Value"]),
+        "Optional" => ("Wrapped?".into(), &["Wrapped"]),
+        "Result" => ("BloomResult<Success, Failure>".into(), &["Success", "Failure"]),
+        "Error" => ("Throwable".into(), &[]),
+        other => (other.to_string(), &[]),
+    }
+}
+
+/// A checker witness name (`$w_T_Codable`) as a Kotlin identifier.
+fn witness_name(name: &str) -> String {
+    name.replace('$', "_")
+}
+
+/// The runtime's class for one of the spec's token sets, by the set's name.
+fn token_set_class(set: &str) -> String {
+    match set {
+        "color" | "colorRole" | "foreground" => "Colors".into(),
+        "space" | "spacing" | "padding" | "margin" => "Space".into(),
+        "font" | "textStyle" => "Font".into(),
+        "corner" | "radius" => "Corner".into(),
+        "tone" => "Tone".into(),
+        "controlSize" | "size" => "ControlSize".into(),
+        "weight" | "fontWeight" => "Weight".into(),
+        other => upper_first(other),
+    }
+}
+
+fn is_edge(name: &str) -> bool {
+    matches!(name, "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing")
+}
+
+/// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
+/// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
+/// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
+fn token_name(name: &str) -> String {
+    let mut flat = String::new();
+    let mut upper = false;
+    for c in name.chars() {
+        match c {
+            '-' => upper = !flat.is_empty(),
+            '.' => flat.push('_'),
+            c if upper => {
+                flat.extend(c.to_uppercase());
+                upper = false;
+            }
+            c => flat.push(c),
+        }
+    }
+    let name = flat;
+    match name.chars().next() {
+        Some(c) if c.is_ascii_digit() => format!("_{name}"),
+        _ => kw(&name),
+    }
+}
+
+fn pad(indent: usize) -> String {
+    "  ".repeat(indent)
+}
+
+#[allow(dead_code)]
+fn names(set: &BTreeSet<String>) -> String {
+    set.iter().cloned().collect::<Vec<_>>().join(", ")
+}

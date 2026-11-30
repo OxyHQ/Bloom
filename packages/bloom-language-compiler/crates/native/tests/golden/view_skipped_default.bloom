@@ -1,0 +1,29 @@
+// A view's call that skips a defaulted prop: the props after it are passed by name
+// (`Row(title:, onOpen:)` past `subtitle`), and in order they stay positional.
+
+public struct Row: View {
+  let title: String
+  var subtitle: String = ""
+  var dense: Bool = false
+  let onOpen: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: .xs) {
+      Text(title).onPress { onOpen() }
+      if !subtitle.isEmpty { Text(subtitle).foregroundStyle(.muted) }
+    }
+  }
+}
+
+public struct Rows: View {
+  let onOpen: () -> Void
+
+  var body: some View {
+    VStack(spacing: .none) {
+      Row(title: "First", onOpen: onOpen)
+      Row(title: "Second", subtitle: "and more", onOpen: onOpen)
+      Row(title: "Third", dense: true, onOpen: { onOpen() })
+      Row(title: "Fourth", subtitle: "all", dense: true, onOpen: onOpen)
+    }
+  }
+}

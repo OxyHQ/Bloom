@@ -311,3 +311,30 @@ fn a_package_round_trips_and_ships_deltas() {
         .is_err()
     );
 }
+
+const NATIVE_BENCH: &str = "examples/NativeBench";
+
+#[test]
+fn a_loop_while_the_app_starts_stays_aot() {
+    // The feed's state initializer calls `fixturePosts(500)`, which makes 500 posts: the Pixel 8a
+    // gate measured +5% cold start with `makePost` on the VM.
+    let store = record(&common::copy(NATIVE_BENCH));
+    for f in ["Feed.makePost", "Feed.handle"] {
+        assert_eq!(store.functions[f].heat, Heat::Startup, "{f}");
+    }
+    // The loop itself is one call at startup.
+    assert_eq!(store.functions["Feed.fixturePosts"].heat, Heat::Cold);
+    assert_eq!(store.functions["Feed.Post$liked"].heat, Heat::Cold);
+    assert_eq!(store.functions["Settings.Prefs$isOn"].heat, Heat::Cold);
+    let dir = common::copy(NATIVE_BENCH);
+    common::edit(&dir, "Sources/Feed/Fixtures.bloom", "replies: i * 3 % 40", "replies: i * 3 % 41");
+    let p = compile(&store, &dir, false);
+    assert_eq!(codes(&p), ["P060"], "{}", p.report());
+    assert!(p.report().contains("`Feed.makePost` runs in a loop while the app starts"), "{}", p.report());
+    // A function the first frames do not loop over patches as before.
+    let dir = common::copy(NATIVE_BENCH);
+    common::edit(&dir, "Sources/Feed/Post.bloom", "isLiked: on", "isLiked: !(!on)");
+    let p = compile(&store, &dir, false);
+    assert!(p.ok(), "{}", p.report());
+    assert!(p.functions.contains_key("Feed.Post$liked"), "{}", p.report());
+}

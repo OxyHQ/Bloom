@@ -406,6 +406,27 @@ A natively compiled `.bloom` screen runs inside today's React Native app as one 
   takes post slices and paging cursors and emits `like`, `repost`, `open(post)`, `loadMore`,
   `menu(post)`; the React Native side keeps the network and the stores until they are Bloom.
 
+### The island target's known gaps (Android)
+
+What an island draws differently from the same `.bloom` on the TypeScript backend, until the
+fully native host (ADR 0004) gives Kotlin a screen of its own:
+
+- **The screen's chrome.** The modifiers of `modifierCategories`' `screen` category (`.title`,
+  `.header`, `.toolbar`, `.subtitle`, …) are ignored on the island target (`bloom-native emit
+  --module …`): the island is drawn inside a React Native screen, which draws its header. A node
+  that gives one its own meaning keeps it (`GroupedSection`'s `title`). On any other Kotlin
+  target they are reported as not covered (the marker `ADR 0004` in `crates/native/src/kotlin.rs`),
+  and they become a native title, header and toolbar there. `crates/native/tests/emit.rs` holds
+  both cases.
+- **`ErrorBoundary` does not catch.** Compose has no error boundary: an exception thrown while
+  composing is not recoverable from a parent composable. The runtime's `ErrorBoundary` draws its
+  content, and a new `resetKey` draws it anew; `onError` and `fallback` are kept for the API and
+  never run. Proposal for the native host: each boundary hosts its content in a child composition
+  of its own (an `AbstractComposeView` child with its own `Recomposer`, whose effect context holds
+  a `CoroutineExceptionHandler`); a failure disposes that child, reports `onError`, and the parent
+  draws `fallback`, whose `retry()` creates a new child. A crash in a measure or draw pass would
+  still need the host's handler.
+
 ## Conformance
 
 One suite, `packages/bloom-language-compiler/conformance/`: each case is a `.bloom` program and

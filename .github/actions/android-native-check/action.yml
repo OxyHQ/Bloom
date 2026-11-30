@@ -197,6 +197,31 @@ runs:
           fi
         fi
 
+    # The language's Kotlin backend (ADR 0003, packages/bloom-language-compiler/crates/native):
+    # every golden of crates/native/tests/golden compiled with kotlinc in one Android module
+    # (Compose), failing on any error, then the TypeScript tests' own programs run on the JVM
+    # against their values. On the default variant only: its Gradle (9.4.1) and SDK (android-37)
+    # are the generated project's, and its dependency cache (gradle-dependency-cache.sh, which
+    # hashes the project's versions in crates/native/src/android.rs) holds Compose's.
+    - name: Rust toolchain for the Kotlin backend
+      if: inputs.variant == 'default'
+      shell: bash
+      run: |
+        rustup toolchain install 1.99.0 --profile minimal
+        rustup default 1.99.0
+    - name: The Kotlin backend's goldens compile, and its programs run on the JVM
+      if: inputs.variant == 'default'
+      shell: bash
+      env:
+        GOLDEN_DIR: ${{ runner.temp }}/bloom-native-goldens
+      run: |
+        export GRADLE_USER_HOME_DIR="$HOME/.gradle"
+        export GRADLE="bash $GITHUB_WORKSPACE/.github/scripts/gradle-retrying-downloads.sh"
+        native=packages/bloom-language-compiler/crates/native
+        sh "$native/scripts/compile-goldens.sh" --max-workers=2 \
+          -Dorg.gradle.internal.repository.max.tentatives=6 -Dorg.gradle.internal.repository.initial.backoff=2000
+        bash "$native/scripts/jvm-programs.sh"
+
     - name: Prove unresolved-target host regression coverage
       if: inputs.variant == 'predictive'
       shell: bash

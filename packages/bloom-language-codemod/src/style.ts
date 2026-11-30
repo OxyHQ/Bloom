@@ -57,9 +57,10 @@ const BORDER_WIDTH_EDGE: Readonly<Record<string, string>> = {
 };
 
 /**
- * A border width in a style that names no border colour: the language's
+ * A border width in a style that names no edge's colour: the language's
  * `.border(undefined, width, edge)`, the line in the platform's default colour
- * (React Native's black, react-native-web's own on the web), as the style draws it.
+ * (React Native's black, react-native-web's own on the web), as the style draws
+ * it, or in every edge's colour, a `borderColor` beside it (`.borderColor(role)`).
  */
 function defaultColorBorder(object: AnyNode, key: string, value: AnyNode): Mod | undefined {
   const edge = BORDER_WIDTH_EDGE[key];
@@ -68,9 +69,22 @@ function defaultColorBorder(object: AnyNode, key: string, value: AnyNode): Mod |
     (property: AnyNode) =>
       (n.ObjectProperty.check(property) || n.Property.check(property)) &&
       n.Identifier.check(property.key) &&
-      /^border\w*Color$/.test(property.key.name),
+      /^border(Top|Bottom|Left|Right|Start|End)Color$/.test(property.key.name),
   );
   if (colored) return undefined;
+  // `borderWidth` beside an edge's own width: React Native takes the edge's over the whole, where
+  // the language's two borders would each draw (one view each), so the edge would be lined twice.
+  const keys = object.properties
+    .filter(
+      (property: AnyNode) =>
+        (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+        n.Identifier.check(property.key),
+    )
+    .map((property: AnyNode) => property.key.name as string);
+  const edges = keys.filter(
+    (k: string) => BORDER_WIDTH_EDGE[k] !== undefined && k !== 'borderWidth',
+  );
+  if (keys.includes('borderWidth') && edges.length > 0) return undefined;
   const width = BORDER_WIDTH.get(value.value as number);
   if (width === undefined) return undefined;
   return { name: 'border', args: edge === 'all' ? [undefined, width] : [undefined, width, edge] };
@@ -195,6 +209,7 @@ const KEYWORD: Readonly<Record<string, Readonly<Record<string, string>>>> = {
     'space-evenly': 'justify-evenly',
   },
   position: { absolute: 'absolute', relative: 'relative' },
+  textAlign: { center: 'text-center', left: 'text-left', right: 'text-right' },
   // A view draws what overflows it by default: the className table drops `overflow-visible`.
   overflow: { hidden: 'overflow-hidden', visible: 'overflow-visible' },
   // An auto margin takes the free space on its side (the language's `.margin(edge, 'auto')`).

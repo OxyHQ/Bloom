@@ -20,6 +20,8 @@
  * time, and `<g>` presentation attributes are pushed down onto the shapes so
  * the renderer needs no groups.
  *
+ * `flags.native.ts` is the same table packed for native bundles (`country-flags/pack-flags.mjs`).
+ *
  * Usage:
  *   node scripts/generate-country-flags.mjs
  *   node scripts/generate-country-flags.mjs <country-flag-icons dir> <countries-list dir>
@@ -31,6 +33,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { writeNativeFlags } from './country-flags/pack-flags.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OUT = join(HERE, '..', 'src', 'phone-input');
@@ -222,7 +225,11 @@ const flagsTs =
         `  ${code.includes('-') ? JSON.stringify(code) : code}: ${JSON.stringify(convert(code))},`,
     )
     .join('\n') +
-  `\n};\n`;
+  `\n};\n\n` +
+  `/** A flag by country or subdivision identifier. */\n` +
+  `export function countryFlagArt(id: string): FlagArt | undefined {\n` +
+  `  return COUNTRY_FLAGS[id];\n` +
+  `}\n`;
 
 const licenses =
   `# Third-party licences — \`src/phone-input\`\n\n` +
@@ -238,7 +245,9 @@ const licenses =
 writeFileSync(join(OUT, 'countries.ts'), countriesTs);
 writeFileSync(join(OUT, 'flags.ts'), flagsTs);
 writeFileSync(join(OUT, 'LICENSES.md'), licenses);
+// The same table packed for native bundles (src/phone-input/flag-pack.ts).
+const nativeFlags = writeNativeFlags();
 
 console.log(
-  `countries: ${countries.length}, countries.ts ${Buffer.byteLength(countriesTs)} B, flags.ts ${Buffer.byteLength(flagsTs)} B`,
+  `countries: ${countries.length}, countries.ts ${Buffer.byteLength(countriesTs)} B, flags.ts ${Buffer.byteLength(flagsTs)} B, flags.native.ts table ${nativeFlags.packed} of ${nativeFlags.text} characters`,
 );

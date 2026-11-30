@@ -626,6 +626,15 @@ fn wrapped_members(file: &mut File, diagnostics: &mut Vec<crate::diagnostic::Dia
     }
 }
 
+/// Swift's property wrappers alone, lowered as [`lower`] lowers them (the same nodes and ids, as
+/// each step counts its own ids from a fixed base): for a native backend that emits from the
+/// parser's tree, whose other type members it lowers itself (`backend::lower_wrappers`).
+pub(crate) fn lower_wrappers(file: &mut File) {
+    let mut diagnostics = Vec::new();
+    wrapped_members(file, &mut diagnostics);
+    wrapped_locals(file);
+}
+
 /// `@Clamped(hi: 10) var level = 5` in a function's body (Swift 5.4's wrapped local): `var
 /// _level = Clamped(wrappedValue: 5, hi: 10)`, the rest of the body reading and writing
 /// `_level.wrappedValue` for `level` and `_level.projectedValue` for `$level`.

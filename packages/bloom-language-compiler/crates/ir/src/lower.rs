@@ -57,6 +57,9 @@ pub enum Heat {
     Row,
     /// A gesture's, a scroll's or an animation's callback: every frame while it runs.
     Frame,
+    /// A loop while the app draws its first frames, or what it calls (`crate::startup`): in the
+    /// VM it would slow the cold start, so a patch leaves it AOT.
+    Startup,
 }
 
 impl Heat {
@@ -66,6 +69,7 @@ impl Heat {
             Heat::Render => "render",
             Heat::Row => "row",
             Heat::Frame => "frame",
+            Heat::Startup => "startup",
         }
     }
 
@@ -75,6 +79,7 @@ impl Heat {
             "render" => Heat::Render,
             "row" => Heat::Row,
             "frame" => Heat::Frame,
+            "startup" => Heat::Startup,
             _ => return None,
         })
     }
@@ -405,6 +410,10 @@ pub fn lower(program: &Program) -> Lowered {
     let index = Index::new(program);
     let mut natives: BTreeMap<String, String> = BTreeMap::new();
     let mut typed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    // A generic function's natives' signatures, and the calls of generic functions: their type
+    // parameters are bound at the call sites (`instantiate`).
+    let mut generic_typed: Vec<GenericTyped> = Vec::new();
+    let mut instances: Vec<Instance> = Vec::new();
     let mut units = Vec::new();
     for (mi, m) in program.modules.iter().enumerate() {
         if m.native {
@@ -430,8 +439,20 @@ pub fn lower(program: &Program) -> Lowered {
                 let sym = symbol(&m.name, &name);
                 let mut lw = body::Lower::new(&index, r, &sym, &mut natives);
                 let (ir, hot_calls) = lw.unit();
-                for (k, v) in std::mem::take(&mut lw.typed) {
-                    typed.entry(k).or_default().extend(v);
+                let generics: Vec<String> = match &item.kind {
+                    ItemKind::Fn(f) => f.generics.iter().map(|g| g.name.clone()).collect(),
+                    _ => Vec::new(),
+                };
+                let unit_typed = std::mem::take(&mut lw.typed);
+                for (callee, pairs) in std::mem::take(&mut lw.instances) {
+                    instances.push((sym.clone(), callee, pairs));
+                }
+                if generics.is_empty() {
+                    for (k, v) in unit_typed {
+                        typed.entry(k).or_default().extend(v);
+                    }
+                } else {
+                    generic_typed.push((sym.clone(), generics, unit_typed));
                 }
                 let body = match &ir {
                     Ok(module) => body_hash(module),
@@ -452,7 +473,178 @@ pub fn lower(program: &Program) -> Lowered {
             }
         }
     }
+    for (k, v) in instantiate(&generic_typed, &instances) {
+        typed.entry(k).or_default().extend(v);
+    }
     Lowered { units, natives, typed }
+}
+
+/// A generic function's symbol, its type parameters, and its natives' signatures.
+type GenericTyped = (String, Vec<String>, BTreeMap<String, BTreeSet<String>>);
+
+/// A call of a generic function: the caller, the callee, and each parameter's written type beside
+/// its argument's.
+type Instance = (String, String, Vec<(String, String)>);
+
+/// The natives' signatures in generic functions, at the types the build calls them with: a
+/// signature over a function's type parameter (`([T]) -> [T]` in `greatest<T: Comparable>`) is
+/// one signature per binding of them at the calls of that function (`([SemVersion]) ->
+/// [SemVersion]`, `([Int]) -> [Int]`), through generic callers too. The IR's values carry no
+/// type arguments, so a native is bound per concrete signature and told apart by its arguments
+/// at run time; a signature over parameters no call binds (a generic function the build never
+/// calls) is left out.
+fn instantiate(generic_typed: &[GenericTyped], instances: &[Instance]) -> BTreeMap<String, BTreeSet<String>> {
+    let generics: BTreeMap<&str, &[String]> =
+        generic_typed.iter().map(|(s, g, _)| (s.as_str(), g.as_slice())).collect();
+    // Each generic function's bindings: type parameter to a type, which may still name the
+    // caller's own parameters until the caller's are known.
+    let mut bindings: BTreeMap<&str, BTreeSet<Vec<(String, String)>>> = BTreeMap::new();
+    for _ in 0..8 {
+        let mut changed = false;
+        for (caller, callee, pairs) in instances {
+            let Some(params) = generics.get(callee.as_str()) else { continue };
+            let Some(bound) = bind(params, pairs) else { continue };
+            // A generic caller's own parameters: each of its bindings in turn.
+            let callers: Vec<Vec<(String, String)>> = match generics.get(caller.as_str()) {
+                Some(_) => {
+                    bindings.get(caller.as_str()).map(|b| b.iter().cloned().collect()).unwrap_or_default()
+                }
+                None => vec![Vec::new()],
+            };
+            for outer in callers {
+                let b: Vec<(String, String)> =
+                    bound.iter().map(|(t, ty)| (t.clone(), substitute(ty, &outer))).collect();
+                if b.iter().any(|(_, ty)| generics.get(caller.as_str()).is_some_and(|g| names_any(ty, g))) {
+                    continue;
+                }
+                changed |= bindings.entry(callee.as_str()).or_default().insert(b);
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    let mut out: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (sym, params, typed) in generic_typed {
+        for (native, sigs) in typed {
+            for sig in sigs {
+                if !names_any(sig, params) {
+                    out.entry(native.clone()).or_default().insert(sig.clone());
+                    continue;
+                }
+                for b in bindings.get(sym.as_str()).into_iter().flatten() {
+                    let s = substitute(sig, b);
+                    if !names_any(&s, params) {
+                        out.entry(native.clone()).or_default().insert(s);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// The type parameters `params` bound by matching each parameter's written type against its
+/// argument's (`[T]` against `[SemVersion]`); none when they disagree or one stays unbound.
+fn bind(params: &[String], pairs: &[(String, String)]) -> Option<Vec<(String, String)>> {
+    let mut b: Vec<(String, String)> = Vec::new();
+    for (pattern, ty) in pairs {
+        if !names_any(pattern, params) {
+            continue;
+        }
+        let mut found = Vec::new();
+        if !matches_type(pattern.as_bytes(), ty.as_bytes(), params, &mut found) {
+            return None;
+        }
+        for (t, v) in found {
+            match b.iter().find(|(n, _)| *n == t) {
+                Some((_, old)) if *old != v => return None,
+                Some(_) => {}
+                None => b.push((t, v)),
+            }
+        }
+    }
+    params.iter().all(|p| b.iter().any(|(n, _)| n == p)).then_some(b)
+}
+
+/// Whether `ty` matches `pattern`, each of `params` in it standing for a whole type.
+fn matches_type(pattern: &[u8], ty: &[u8], params: &[String], found: &mut Vec<(String, String)>) -> bool {
+    if pattern.is_empty() {
+        return ty.is_empty();
+    }
+    let word_start = |s: &[u8], i: usize| i == 0 || !is_word(s[i - 1]);
+    let param = params
+        .iter()
+        .find(|p| pattern.starts_with(p.as_bytes()) && pattern.get(p.len()).is_none_or(|c| !is_word(*c)));
+    if let Some(p) = param
+        && word_start(pattern, 0)
+    {
+        let rest = &pattern[p.len()..];
+        // The shortest balanced prefix of `ty` that lets the rest match.
+        let mut depth = 0i32;
+        for end in 1..=ty.len() {
+            match ty[end - 1] {
+                b'(' | b'[' | b'<' | b'{' => depth += 1,
+                b')' | b']' | b'}' => depth -= 1,
+                b'>' if end >= 2 && ty[end - 2] != b'-' => depth -= 1,
+                _ => {}
+            }
+            if depth < 0 {
+                return false;
+            }
+            if depth != 0 || ty.get(end).is_some_and(|c| is_word(*c)) {
+                continue;
+            }
+            let mut f = found.clone();
+            f.push((p.clone(), String::from_utf8_lossy(&ty[..end]).trim().to_string()));
+            if matches_type(rest, &ty[end..], params, &mut f) {
+                *found = f;
+                return true;
+            }
+        }
+        return false;
+    }
+    // Outside a parameter, the texts agree a byte at a time, and a word as a whole.
+    if is_word(pattern[0]) {
+        let n = pattern.iter().take_while(|c| is_word(**c)).count();
+        return ty.len() >= n
+            && pattern[..n] == ty[..n]
+            && ty.get(n).is_none_or(|c| !is_word(*c))
+            && matches_type(&pattern[n..], &ty[n..], params, found);
+    }
+    !ty.is_empty() && pattern[0] == ty[0] && matches_type(&pattern[1..], &ty[1..], params, found)
+}
+
+fn is_word(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_'
+}
+
+/// Whether `text` names any of `params` as a whole word.
+fn names_any(text: &str, params: &[String]) -> bool {
+    text.split(|c: char| !c.is_alphanumeric() && c != '_').any(|w| params.iter().any(|p| p == w))
+}
+
+/// `text` with each word bound in `b` replaced by its type.
+fn substitute(text: &str, b: &[(String, String)]) -> String {
+    let mut out = String::new();
+    let mut word = String::new();
+    let flush = |word: &mut String, out: &mut String| {
+        match b.iter().find(|(n, _)| n == word) {
+            Some((_, ty)) => out.push_str(ty),
+            None => out.push_str(word),
+        }
+        word.clear();
+    };
+    for c in text.chars() {
+        if c.is_alphanumeric() || c == '_' {
+            word.push(c);
+        } else {
+            flush(&mut word, &mut out);
+            out.push(c);
+        }
+    }
+    flush(&mut word, &mut out);
+    out
 }
 
 /// A unit's body hash: its module's encoding without its line tables, so moving a function

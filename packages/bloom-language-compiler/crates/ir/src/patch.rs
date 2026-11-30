@@ -85,6 +85,8 @@ pub enum Refusal {
     Caller { callee: String, caller: String },
     /// P050: the patch names something the store build does not have (an internal check).
     Missing { symbol: String, problem: String },
+    /// P060: a function that runs in a loop while the app starts (`crate::startup`) changed.
+    StartupLoop { symbol: String },
 }
 
 impl Refusal {
@@ -100,6 +102,7 @@ impl Refusal {
             Refusal::Uncovered { .. } => "P040",
             Refusal::Caller { .. } => "P041",
             Refusal::Missing { .. } => "P050",
+            Refusal::StartupLoop { .. } => "P060",
         }
     }
 }
@@ -143,6 +146,10 @@ impl std::fmt::Display for Refusal {
             Refusal::Caller { callee, caller } => write!(
                 f,
                 "{code}: `{callee}`'s signature changed and its caller `{caller}` cannot be patched with it"
+            ),
+            Refusal::StartupLoop { symbol } => write!(
+                f,
+                "{code}: `{symbol}` runs in a loop while the app starts; in the Bloom VM it would slow the cold start the patch gates hold to the store build's, so it changes in a store release"
             ),
             Refusal::Missing { symbol, problem } => write!(f, "{code}: `{symbol}`: {problem}"),
         }
@@ -198,6 +205,7 @@ impl Patch {
         }
         for (s, h) in self.hot() {
             let why = match h {
+                Heat::Startup => "runs in a loop while the app starts",
                 Heat::Frame => "runs every frame of a gesture, scroll or animation",
                 Heat::Row => "runs for each list row bound while scrolling",
                 _ => "runs each time its view redraws",
@@ -361,6 +369,12 @@ pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, opt
             if f.types.iter().any(|t| changed_types.contains(t)) && !functions.contains_key(sym) {
                 functions.insert(sym.clone(), (Change::Layout, f.heat));
             }
+        }
+    }
+    // A startup loop stays AOT: interpreted, it would slow the cold start the gates measure.
+    for (sym, (_, heat)) in &functions {
+        if *heat == Heat::Startup {
+            refusals.push(Refusal::StartupLoop { symbol: sym.clone() });
         }
     }
     // Every patched function must be covered by the IR.

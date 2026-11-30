@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom",
-  "version": "23.13.0",
+  "version": "23.13.1",
   "packageManager": "bun@1.4.3",
   "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
   "main": "lib/commonjs/index.js",
@@ -4207,6 +4207,8 @@
   },
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
+    "prepare": "node scripts/install-git-hooks.mjs || true",
+    "verify": "bun scripts/pre-push.mjs --all",
     "generate:exports": "node scripts/generate-platform-exports.mjs",
     "generate:theme-css": "bun scripts/generate-theme-css.ts",
     "generate:theme-golden": "bun scripts/generate-theme-golden.ts",

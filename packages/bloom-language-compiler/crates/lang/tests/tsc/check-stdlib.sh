@@ -22,6 +22,8 @@ declare module '@oxy.so/bloom-language' {
   export type Child = { readonly kind: string } | string | number | null | undefined;
   export type Binding<T> = readonly [value: T, set: (value: T) => void];
   export function Embed(content: unknown): Child;
+  // A stateless one-node view (Island.bloom's `Island`): the emitter's `inlineView`.
+  export function inlineView<P extends object = Record<string, never>>(body: (props: P) => Child): (props: P) => Child;
   export function toElement(view: Child): import('react').ReactElement | null;
   export function characterCount(s: string): number;
   export function characterSlice(s: string, start: number, end?: number): string;

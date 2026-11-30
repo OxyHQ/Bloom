@@ -111,6 +111,13 @@ pub(crate) struct Lower<'a, 'p> {
     pub typed: BTreeMap<String, std::collections::BTreeSet<String>>,
     /// The next closure is a builder by its role (a written BloomUI form's content).
     pub builder_next: bool,
+    /// Calls of the package's generic functions: the callee's symbol and, for each argument, the
+    /// parameter's type as written (`[T]`) and the argument's as the checker typed it
+    /// (`[SemVersion]`): what a native's signature in the callee is at each call site.
+    pub instances: Vec<(String, Vec<(String, String)>)>,
+    /// Closures whose first parameter is `inout` (`reduce(into:)`'s accumulator): a cell, as a
+    /// function's `inout` parameter is.
+    inout_first: HashSet<Span>,
 }
 
 /// A unit's module, or what it does not cover.
@@ -186,6 +193,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             self_ty: None,
             typed: BTreeMap::new(),
             builder_next: false,
+            instances: Vec::new(),
+            inout_first: HashSet::new(),
         }
     }
 
@@ -925,7 +934,8 @@ impl<'a, 'p> Lower<'a, 'p> {
         for c in &d.catches {
             let mut next = Vec::new();
             self.open_scope(fx);
-            let error_ty = self.file.checked.catch_enums.get(&c.span).map(|d| Ty::Adt(*d, Vec::new()));
+            let error_def = self.file.checked.catch_enums.get(&c.span).copied();
+            let error_ty = error_def.map(|d| Ty::Adt(d, Vec::new()));
             if let Some(cast) = self.file.checked.catch_casts.get(&c.span).cloned() {
                 let casted = self.call_named(fx, &cast, &[err], Kind::R, c.span);
                 next.push(fx.fb.jump(op::JNONE, Some(casted)));
@@ -933,8 +943,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = c.name.as_ref().and_then(|n| self.decl(n.span));
                 self.bind(fx, local, name, casted);
             } else if let Some(p) = &c.pattern {
+                next.extend(self.catch_type_test(fx, error_def, err));
                 next.extend(self.pattern(fx, p, err, error_ty.as_ref()));
             } else {
+                // `catch let e as ParseError`: only an error of that type.
+                if c.ty.is_some() {
+                    next.extend(self.catch_type_test(fx, error_def, err));
+                }
                 let name = c.name.as_ref().map_or("error", |n| n.name.as_str());
                 let local = c.name.as_ref().and_then(|n| self.decl(n.span)).or_else(|| {
                     // `catch { … }` binds `error`: the local the checker declared at the keyword.
@@ -958,6 +973,15 @@ impl<'a, 'p> Lower<'a, 'p> {
         }
     }
 
+    /// A `catch` of a type's errors: the error (of any type) tested for that type first, so one
+    /// of another type (`catch Flag.stop` of a `ParseError`) goes on to the next `catch`.
+    fn catch_type_test(&mut self, fx: &mut Fx, def: Option<usize>, err: u32) -> Option<usize> {
+        let t = self.type_index(def?)?;
+        let is = fx.fb.reg(Kind::B);
+        fx.fb.emit(op::IS, &[is, err, t]);
+        Some(fx.fb.jump(op::JF, Some(is)))
+    }
+
     fn async_let(&mut self, fx: &mut Fx, l: &LetStmt) {
         let PatternKind::Bind(name) = &l.pattern.kind else {
             return self.no(l.span, "an `async let` of a pattern");
@@ -965,7 +989,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let closure =
             self.thunk(fx, &[Stmt { kind: StmtKind::Expr(l.value.clone()), span: l.span }], true, l.span);
         let task = fx.fb.reg(Kind::R);
-        fx.fb.emit(op::SPAWN, &[task, closure]);
+        fx.fb.emit(op::SPAWN_LET, &[task, closure]);
         let local = self.decl(name.span);
         // The local holds the task; `await x` awaits it.
         let r = fx.fb.reg(Kind::R);
@@ -1137,9 +1161,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                     return self.no(span, "this place");
                 };
                 let obj = self.expr(fx, base);
-                let Some((ty, index)) = self.field_of(base, &field.name) else {
+                let base_ty = self.ty(base).cloned();
+                let Some((ty, index, field_ty)) = self.field_in(base_ty.as_ref(), &field.name) else {
                     return self.no(span, format!("the field `{}` here", field.name));
                 };
+                // In the field's kind: an `Int` into an `Int?` field (a `lazy var`'s) is boxed.
+                let value = self.coerce(fx, value, kind(field_ty.as_ref()));
                 fx.fb.emit(op::SET, &[obj, ty, index, value]);
             }
             AssignRes::Place { local, model: None, .. } => {
@@ -1202,6 +1229,16 @@ impl<'a, 'p> Lower<'a, 'p> {
         out
     }
 
+    /// Whether a write's level `b` (an index's base) is a dictionary: its type, or the written
+    /// local's when `b` names it (a write's target has no type of its own).
+    fn is_dict_level(&self, b: &Expr, local: LocalId) -> bool {
+        let ty = self.ty(b).or_else(|| match &b.kind {
+            ExprKind::Name(_) | ExprKind::Paren(_) => self.local(local).map(|l| &l.ty),
+            _ => None,
+        });
+        matches!(ty, Some(Ty::Map(_) | Ty::Dict(..)))
+    }
+
     fn write_element(&mut self, fx: &mut Fx, target: &Expr, local: LocalId, value: u32, span: Span) {
         // The path from the local: indexes and fields, outermost last.
         let mut steps: Vec<&Expr> = Vec::new();
@@ -1227,6 +1264,13 @@ impl<'a, 'p> Lower<'a, 'p> {
             let k = self.kind_of(step);
             let next = fx.fb.reg(k);
             match &step.kind {
+                // A dictionary's level: its value for the key (optional).
+                ExprKind::Index(b, i) if self.is_dict_level(b, local) => {
+                    let key = self.expr(fx, i);
+                    let key = self.coerce(fx, key, Kind::R);
+                    let v = self.call_native(fx, "std.Dictionary.subscript(_:)", &[cur, key], Some(k));
+                    fx.fb.emit(op::MOV, &[next, v]);
+                }
                 ExprKind::Index(_b, i) => {
                     let idx = self.expr(fx, i);
                     fx.fb.emit(op::INDEX, &[next, cur, idx]);
@@ -1245,6 +1289,19 @@ impl<'a, 'p> Lower<'a, 'p> {
         for (container, step) in levels.into_iter().rev() {
             let out = fx.fb.reg(Kind::R);
             match &step.kind {
+                // `d[k] = v`: a copy of the dictionary with the key set (removed when `v` is none).
+                ExprKind::Index(b, i) if self.is_dict_level(b, local) => {
+                    let key = self.expr(fx, i);
+                    let key = self.coerce(fx, key, Kind::R);
+                    let boxed = self.coerce(fx, new, Kind::R);
+                    let v = self.call_native(
+                        fx,
+                        "std.Dictionary.replacing(_:forKey:)",
+                        &[container, boxed, key],
+                        Some(Kind::R),
+                    );
+                    fx.fb.emit(op::MOV, &[out, v]);
+                }
                 ExprKind::Index(_, i) => {
                     let idx = self.expr(fx, i);
                     let n =
@@ -1257,7 +1314,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                     fx.fb.emit(op::NATIVE, &[out, n, first, 3]);
                 }
                 ExprKind::Field(b, f) => {
-                    let (ty, index) = self.field_of(b, &f.name).expect("checked above");
+                    let base_ty = self.ty(b).cloned();
+                    let (ty, index, field_ty) =
+                        self.field_in(base_ty.as_ref(), &f.name).expect("checked above");
+                    let new = self.coerce(fx, new, kind(field_ty.as_ref()));
                     if self.is_class(self.ty(b)) {
                         // A class's field is written in place: the levels above it are unchanged.
                         fx.fb.emit(op::SET, &[container, ty, index, new]);
@@ -3145,13 +3205,18 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut inner = Fx::new(flags, ret);
         inner.heat = heat;
         // Parameters, then captures (in that order, as `CLOSURE` gives them).
-        for (l, name) in params {
+        let inout_first = self.inout_first.contains(&_span);
+        for (i, (l, name)) in params.iter().enumerate() {
             let k = l.and_then(|l| self.local(l)).map_or(Kind::R, |x| kind(Some(&x.ty)));
-            let r = inner.fb.reg(k);
+            let slot = if i == 0 && inout_first {
+                Slot::Cell(inner.fb.reg(Kind::R), k)
+            } else {
+                Slot::Reg(inner.fb.reg(k))
+            };
             if let Some(l) = l {
-                inner.vars.insert(*l, Slot::Reg(r));
+                inner.vars.insert(*l, slot);
             }
-            inner.named.insert(name.clone(), Slot::Reg(r));
+            inner.named.insert(name.clone(), slot);
         }
         let mut cap_values = Vec::new();
         for (l, slot) in &captured {
@@ -3617,6 +3682,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         self.typed.entry(sym).or_default().insert(sig);
     }
 
+    /// A call of a generic function of the package (`greatest([3, 1])`): each parameter's type as
+    /// written beside its argument's as typed, for [`super::instantiate`].
+    fn note_instance(&mut self, name: &str, f: &FnDecl, call: &Call, order: &[Option<usize>]) {
+        let (sym, native) = self.function_symbol(name);
+        if native {
+            return;
+        }
+        let all = self.all_args(call);
+        let mut pairs = Vec::new();
+        for (pi, slot) in order.iter().enumerate() {
+            let (Some(p), Some(i)) = (f.params.get(pi), slot) else { continue };
+            let Some(a) = all.get(*i) else { continue };
+            let Some(t) = self.ty(a) else { continue };
+            pairs.push((super::type_text(&p.ty), bloom_lang::backend::display(t, &self.file.checked)));
+        }
+        self.instances.push((sym, pairs));
+    }
+
     fn call_inner(&mut self, fx: &mut Fx, e: &Expr, call: &Call) -> u32 {
         let res = self.file.checked.calls.get(&e.id).cloned();
         let k = self.kind_of(e);
@@ -3631,6 +3714,16 @@ impl<'a, 'p> Lower<'a, 'p> {
                 };
                 let mut writebacks = Vec::new();
                 let receiver = self.expr(fx, recv);
+                // `c.bump()` of a `mutating func`: its `self` is `inout`, so it takes a cell holding
+                // the receiver, written back after the call (as the AOT code's `InOut`).
+                let mutating = self.file.checked.mutating_receivers.get(&e.id).cloned();
+                let receiver = if mutating.is_some() {
+                    let c = fx.fb.reg(Kind::R);
+                    fx.fb.emit(op::CELL, &[c, receiver]);
+                    c
+                } else {
+                    receiver
+                };
                 let decl = self.function_decl(&func);
                 let mut args = vec![receiver];
                 let mut labels = vec![None];
@@ -3646,13 +3739,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                     &mut labels,
                 ));
                 let r = self.call_resolved(fx, &func, &args, &labels, ret, e.span);
-                // `c.bump()` of a `mutating func`: the copy it gives back is the receiver's new value.
-                if let Some(place) = self.file.checked.mutating_receivers.get(&e.id).cloned() {
-                    self.write_place(fx, recv, &place, r, e.span);
-                    let u = fx.fb.reg(Kind::R);
-                    fx.fb.emit(op::UNIT, &[u]);
+                if let Some(place) = mutating {
+                    let v = fx.fb.reg(self.kind_of(recv));
+                    fx.fb.emit(op::CELL_GET, &[v, receiver]);
+                    self.write_place(fx, recv, &place, v, e.span);
                     self.writeback(fx, writebacks);
-                    return u;
+                    return r;
                 }
                 self.writeback(fx, writebacks);
                 r
@@ -3738,6 +3830,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                         kind: ExprKind::Closure((**t).clone()),
                         span: t.span,
                     };
+                    // `reduce(into:)`'s closure changes its accumulator in place.
+                    if name == "reduceInto" {
+                        self.inout_first.insert(t.span);
+                    }
                     let v = self.closure(fx, &ce, t, Heat::Cold);
                     args.push(v);
                 }
@@ -3998,6 +4094,11 @@ impl<'a, 'p> Lower<'a, 'p> {
             }
         };
         let decl = self.function_decl(&name);
+        if let Some((f, _)) = decl
+            && !f.generics.is_empty()
+        {
+            self.note_instance(&name, f, call, order);
+        }
         let mut writebacks = Vec::new();
         let mut labels = Vec::new();
         let args =

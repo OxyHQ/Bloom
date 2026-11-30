@@ -9,6 +9,8 @@ use bloom_lang::ast::*;
 pub trait Visit {
     fn expr(&mut self, e: &Expr, depth: u32);
     fn scope(&mut self, _span: Span) {}
+    /// A loop's body (`for`, `while`, `repeat`), as the walk enters it.
+    fn looped(&mut self, _span: Span) {}
 }
 
 impl<F: FnMut(&Expr, u32)> Visit for F {
@@ -45,6 +47,7 @@ pub fn stmt(s: &Stmt, depth: u32, f: &mut impl Visit) {
         StmtKind::Defer(b) => stmts(&b.stmts, depth, f),
         StmtKind::While(w) => {
             cond(&w.cond, depth, f);
+            f.looped(w.body.span);
             stmts(&w.body.stmts, depth, f);
         }
         StmtKind::For(fs) => {
@@ -53,6 +56,7 @@ pub fn stmt(s: &Stmt, depth: u32, f: &mut impl Visit) {
             if let Some(x) = &fs.filter {
                 expr(x, depth, f);
             }
+            f.looped(fs.body.span);
             stmts(&fs.body.stmts, depth, f);
         }
         StmtKind::Guard(g) => {

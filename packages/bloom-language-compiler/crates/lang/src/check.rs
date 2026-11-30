@@ -3162,6 +3162,69 @@ impl<'o> Checker<'o> {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
             }),
+            // The action a view opens a link with (SwiftUI's `OpenURLAction`): `openURL(url)`, and
+            // `openURL(url) { accepted in … }` (`callAsFunction(_:completion:)`), told whether the
+            // system opened it.
+            "openURL" => {
+                let url = match self.type_names.get("URL").cloned() {
+                    Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                    _ => Ty::Foreign("{ readonly absoluteString: string }".into()),
+                };
+                let completion = Ty::Fn(Rc::new(FnTy {
+                    params: vec![ParamTy {
+                        labelled: false,
+                        positional: true,
+                        name: None,
+                        ty: Ty::Bool,
+                        optional: false,
+                        rest: false,
+                        inout: false,
+                        null: false,
+                    }],
+                    ret: Ty::Unit,
+                    is_async: false,
+                    generics: 0,
+                    ts: false,
+                    options: false,
+                    throws: false,
+                    bounds: Vec::new(),
+                    shapes: Vec::new(),
+                    ret_null: false,
+                }));
+                Some(Ty::Fn(Rc::new(FnTy {
+                    params: vec![
+                        ParamTy {
+                            labelled: false,
+                            positional: true,
+                            name: None,
+                            ty: url,
+                            optional: false,
+                            rest: false,
+                            inout: false,
+                            null: false,
+                        },
+                        ParamTy {
+                            labelled: true,
+                            positional: false,
+                            name: Some("completion".into()),
+                            ty: completion,
+                            optional: true,
+                            rest: false,
+                            inout: false,
+                            null: false,
+                        },
+                    ],
+                    ret: Ty::Unit,
+                    is_async: false,
+                    generics: 0,
+                    ts: false,
+                    options: false,
+                    throws: false,
+                    bounds: Vec::new(),
+                    shapes: Vec::new(),
+                    ret_null: false,
+                })))
+            }
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",
@@ -9316,8 +9379,11 @@ impl<'o> Checker<'o> {
 
     /// `async let x = f()`: `f()` starts now; `x` holds its promise until `await x`.
     fn async_let(&mut self, l: &LetStmt) {
-        let frame = self.frames.last().expect("a frame");
-        if !frame.is_async || frame.closure {
+        let frame = self.frames.last_mut().expect("a frame");
+        // A closure that starts one is async, as one that awaits is (a `queryFn: { … }`).
+        if frame.closure {
+            frame.is_async = true;
+        } else if !frame.is_async {
             self.report(
                 Diagnostic::error("B0215", l.span, "`async let` is only allowed in an async function")
                     .label("this function is not async")
@@ -9350,6 +9416,16 @@ impl<'o> Checker<'o> {
         }
         let value = match self.resolve(&ty) {
             Ty::Async(value) => *value,
+            // A TS call's promise (`async let rooms = roomsService.getRooms()`): started now,
+            // awaited where `await rooms` is; it may reject, so that is a `try await`.
+            Ty::Promise(value) => {
+                throws = true;
+                *value
+            }
+            Ty::Foreign(text) => {
+                throws = true;
+                foreign_of(&text, |t| format!("Awaited<{t}>"))
+            }
             Ty::Unknown => Ty::Unknown,
             other => {
                 self.report(

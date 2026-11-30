@@ -93,7 +93,11 @@ import { Switch as I74 } from 'bloom-22/switch';
 import { RiArrowRightLine as I75 } from 'bloom-22/icons/RiArrowRightLine';
 import { RiArrowRightLine as I76 } from '@oxy.so/bloom/icons/RiArrowRightLine';
 import { PageHeader as I77 } from 'bloom-22/page-header';
-import { RiLinksLine as I78 } from '@oxy.so/bloom/icons/RiLinksLine';
+import { RiAddLine as I78 } from '@oxy.so/bloom/icons/RiAddLine';
+import { RiMore2Line as I79 } from '@oxy.so/bloom/icons/RiMore2Line';
+import { RiArrowRightSLine as I80 } from '@oxy.so/bloom/icons/RiArrowRightSLine';
+import { RiGroupFill as I81 } from '@oxy.so/bloom/icons/RiGroupFill';
+import { RiLinksLine as I82 } from '@oxy.so/bloom/icons/RiLinksLine';
 
 const L = { ...L0, ...L1, ...L2, ...L3, ...L4, ...L5, ...L6, ...L7, ...L8 };
 
@@ -117,7 +121,7 @@ const ITEMS = [
 
 export const CASES = [
   {
-    name: "components/Borders.tsx:8",
+    name: "components/Borders.tsx:10",
     bloom22: false,
     before: () => { const View = I0; const Text = I1; return (<View style={{ flexDirection: 'row' }}>
       <View
@@ -139,6 +143,29 @@ export const CASES = [
       </View>
     </View>); },
     after: () => { const View = I0; const Text = I1; const { HStack, VStack, Text: LText } = L;  return (toElement(HStack(VStack(LText('Subscribe')).padding('horizontal', 'md').padding('vertical', '6').border(undefined, 'thin').corner('xl').align('center'), VStack(LText('Class')).padding('horizontal', 'md').border(undefined, 'thin').corner('infinite'), VStack(LText('Rule')).border(undefined, 'thick', 'bottom')))); },
+  },
+  {
+    name: "components/Borders.tsx:35",
+    bloom22: false,
+    before: () => { function Before() { const parityTheme = useParityTheme(); const parityTokens = useParityTokens(); const paritySurface = useParitySurface(); const View = I0; return (<View
+      style={{
+        width: 24,
+        height: 60,
+        borderLeftWidth: 2,
+        borderBottomWidth: 2,
+        borderBottomLeftRadius: 8,
+        borderColor: parityTheme.colors.border,
+      }}
+    />); } return (<Before />); },
+    after: () => { const View = I0; const { HStack, VStack, Text: LText, toElement } = L;  return (toElement(VStack().frame({ width: '2xl', height: '5xl' }).border(undefined, 'thick', 'left').border(undefined, 'thick', 'bottom').borderColor('border').corner('sm', 'bottom-left'))); },
+  },
+  {
+    name: "components/Borders.tsx:51",
+    bloom22: false,
+    before: () => { function Before() { const parityTheme = useParityTheme(); const parityTokens = useParityTokens(); const paritySurface = useParitySurface(); const View = I0; const Text = I1; return (<View style={{ width: '100%', borderBottomWidth: 1, borderColor: parityTheme.colors.border }}>
+      <Text>Liked your post</Text>
+    </View>); } return (<Before />); },
+    after: () => { const View = I0; const Text = I1; const { HStack, VStack, Text: LText, toElement } = L;  return (toElement(VStack(LText('Liked your post')).frame({ width: 'full' }).border(undefined, 'thin', 'bottom').borderColor('border'))); },
   },
   {
     name: "components/ComponentProps.tsx:17",
@@ -239,7 +266,20 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Muted = I21; const Button = I22; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LButton(LText('⟨1⟩')).onPress(() => {})).contentView((v) => v.padding('horizontal', 'lg').padding('bottom', '3xl').spacing('lg')))}</I16>); },
   },
   {
-    name: "components/Components.tsx:140",
+    name: "components/Components.tsx:141",
+    bloom22: false,
+    before: () => { const ScreenScrollView = I14; const Muted = I21; const Button = I22; return (<I16>{<ScreenScrollView
+      contentView
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 64, paddingTop: 8 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Muted>{'⟨0⟩'}</Muted>
+      <Button onPress={() => {}}>{'⟨1⟩'}</Button>
+    </ScreenScrollView>}</I16>); },
+    after: () => { const ScreenScrollView = I14; const Muted = I21; const Button = I22; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LButton(LText('⟨1⟩')).onPress(() => {})).contentView((v) => v.padding('horizontal', 'lg').padding('bottom', '64').padding('top', 'sm')).keyboardTaps('handled'))}</I16>); },
+  },
+  {
+    name: "components/Components.tsx:154",
     bloom22: true,
     before: () => { const ScreenScrollView = I17; const Muted = I18; return (<I20>{<ScreenScrollView contentContainerClassName="flex-1 items-center justify-center gap-3 px-8">
       <Muted>{'⟨0⟩'}</Muted>
@@ -248,7 +288,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LText('⟨1⟩').textStyle('muted')).contentView((v) => v.padding('horizontal', '3xl').flex('1').align('center').justify('center').spacing('md')))}</I16>); },
   },
   {
-    name: "components/Components.tsx:149",
+    name: "components/Components.tsx:163",
     bloom22: true,
     before: () => { const ScreenScrollView = I17; const Muted = I18; return (<I20>{<ScreenScrollView
       contentContainerClassName="p-4 gap-4 max-w-2xl w-full self-center"
@@ -259,7 +299,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted')).contentView((v) => v.padding('all', 'lg').frame({ maxWidth: '672', width: 'full' }).spacing('lg').alignSelf('center')).contentMargins('bottom', '4xl'))}</I16>); },
   },
   {
-    name: "components/Components.tsx:160",
+    name: "components/Components.tsx:174",
     bloom22: true,
     before: () => { const ScreenScrollView = I17; const Muted = I18; return (<I20>{<ScreenScrollView contentContainerClassName="flex-row gap-2 px-1 py-1">
       <Muted>{'⟨0⟩'}</Muted>
@@ -268,7 +308,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted'), LText('⟨1⟩').textStyle('muted')).contentView((v) => v.axis('horizontal').padding('horizontal', 'xs').padding('vertical', 'xs').spacing('sm')))}</I16>); },
   },
   {
-    name: "components/Components.tsx:169",
+    name: "components/Components.tsx:183",
     bloom22: true,
     before: () => { const ScreenScrollView = I17; const Muted = I18; return (<I20>{<ScreenScrollView contentContainerClassName="grow pb-6">
       <Muted>{'⟨0⟩'}</Muted>
@@ -276,7 +316,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton } = L;  return (<I16>{toElement(ScrollView(LText('⟨0⟩').textStyle('muted')).contentView((v) => v.padding('bottom', '2xl').flex('grow')))}</I16>); },
   },
   {
-    name: "components/Components.tsx:177",
+    name: "components/Components.tsx:191",
     bloom22: false,
     before: () => { const ChatEmptyState = I23; const Button = I22; return (<ChatEmptyState
       title={'⟨0⟩'}
@@ -286,7 +326,7 @@ export const CASES = [
     after: () => { const ChatEmptyState = I23; const Button = I22; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState } = L;  return (toElement(LChatEmptyState({ title: '⟨0⟩', description: '⟨1⟩', action: LButton(LText('⟨2⟩')).onPress(() => {}) }))); },
   },
   {
-    name: "components/Components.tsx:199",
+    name: "components/Components.tsx:213",
     bloom22: false,
     before: () => { const ScreenScrollView = I14; const Search = I4; const Muted = I21; const Divider = I24; const Loading = I25; return (<I16>{<ScreenScrollView onEndReached={() => {}} onEndReachedThreshold={0.5}>
       <Search
@@ -303,7 +343,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const Search = I4; const Muted = I21; const Divider = I24; const Loading = I25; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading } = L;  return (<I16>{toElement(ScrollView(LSearch(['⟨0⟩', () => {}]).label('⟨2⟩').autocorrect(false), LText('⟨3⟩').textStyle('muted').lines(2), LDivider().spacing('md'), Embed(<Hole n="4" />), LLoading().size('sm').style('inline')).onEndReached(() => {}, 0.5))}</I16>); },
   },
   {
-    name: "components/Components.tsx:209",
+    name: "components/Components.tsx:223",
     bloom22: false,
     before: () => { const Item = I26; const Avatar = I2; const Badge = I27; return (<Item
           
@@ -316,7 +356,7 @@ export const CASES = [
     after: () => { const Item = I26; const Avatar = I2; const Badge = I27; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row } = L;  return (toElement(Row('⟨0⟩').subtitle('⟨1⟩').leadingView(LAvatar('⟨2⟩', { variant: '⟨3⟩' }).size('lg')).trailing(LBadge('⟨4⟩').style('subtle').size('sm')).onPress(() => {}))); },
   },
   {
-    name: "components/Components.tsx:235",
+    name: "components/Components.tsx:249",
     bloom22: false,
     before: () => { const ResponsiveGrid = I28; const Field = I29; const Checkbox = I30; const Textarea = I31; const IconCircle = I32; const RiStarLine = I33; return (<ResponsiveGrid maxColumns={2} gap={16} testID="about">
       <Field label={'⟨0⟩'} description={'⟨4⟩'}>
@@ -337,7 +377,7 @@ export const CASES = [
     after: () => { const ResponsiveGrid = I28; const Field = I29; const Checkbox = I30; const Textarea = I31; const IconCircle = I32; const RiStarLine = I33; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid } = L;  return (toElement(Grid(LField('⟨0⟩', LCheckbox([true, () => {}], '⟨3⟩')).description('⟨4⟩'), TextEditor(['⟨5⟩', () => {}]).placeholder('⟨7⟩').rows(4).autoResize(8).showCount().maxLength(500), LIconCircle(RiStarLine).size('lg')).columns(2).spacing('lg').testID('about'))); },
   },
   {
-    name: "components/Components.tsx:270",
+    name: "components/Components.tsx:284",
     bloom22: false,
     before: () => { const View = I0; const Chip = I34; const EngagementAction = I35; const RiHeart3Line = I36; const RiCloseLine = I37; const RiHeart3Fill = I38; return (<I39>{<View className="flex-row items-center gap-2">
       <Chip size="xl" appearance="subtle" selected={true} onPress={() => {}}>
@@ -360,7 +400,7 @@ export const CASES = [
     after: () => { const View = I0; const Chip = I34; const EngagementAction = I35; const RiHeart3Line = I36; const RiCloseLine = I37; const RiHeart3Fill = I38; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action } = L;  return (<I39>{toElement(HStack(LChip(LText('⟨0⟩')).size('xl').style('subtle').selected(true).onPress(() => {}), LChip(Icon(RiHeart3Line), LText('Liked'), Icon(RiCloseLine)).disabled(), Action(RiHeart3Line, '⟨3⟩', { activeIcon: RiHeart3Fill, pop: true }).onPress(() => {}).active(true).count(2).tint('error')).align('center').spacing('sm'))}</I39>); },
   },
   {
-    name: "components/Components.tsx:293",
+    name: "components/Components.tsx:307",
     bloom22: false,
     before: () => { const TextField = I40; const TextFieldIcon = I41; const TextFieldInput = I15; const RiMailLine = I42; return (<TextField size="lg" disabled>
       <TextFieldIcon icon={RiMailLine} />
@@ -374,7 +414,7 @@ export const CASES = [
     after: () => { const TextField = I40; const TextFieldIcon = I41; const TextFieldInput = I15; const RiMailLine = I42; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action } = L;  return (toElement(LTextField(['⟨0⟩', () => {}], '⟨2⟩').keyboard('email-address').size('lg').disabled().icon(RiMailLine))); },
   },
   {
-    name: "components/Components.tsx:309",
+    name: "components/Components.tsx:323",
     bloom22: false,
     before: () => { function Before() { const parityTheme = useParityTheme(); const parityTokens = useParityTokens(); const paritySurface = useParitySurface(); const View = I0; const RiHeart3Line = I36; const RiMailLine = I42; const RiStarLine = I33; const RiHeart3Fill = I38; return (<View className="flex-row gap-2" accessibilityRole="header">
       <RiHeart3Line width={20} height={20} fill={parityTheme.colors.textSecondary} />
@@ -389,7 +429,7 @@ export const CASES = [
     after: () => { const View = I0; const RiHeart3Line = I36; const RiMailLine = I42; const RiStarLine = I33; const RiHeart3Fill = I38; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens } = L; const appColors = T0; return (toElement(HStack(Icon(RiHeart3Line).size('md').foreground('muted'), Icon(RiMailLine).size('sm').foreground('primary'), Icon(RiStarLine).foreground('error'), Icon(RiStarLine).foreground('textTertiary'), Icon(RiStarLine).size('sm').foreground(appColors.color.STAR), Icon(RiHeart3Fill).foreground(appColors.color.hexfff), Icon(RiHeart3Fill).foreground(appColors.color.white), Icon(RiStarLine).foreground(appColors.color.VEIL)).spacing('sm').role('header'))); },
   },
   {
-    name: "components/Components.tsx:327",
+    name: "components/Components.tsx:341",
     bloom22: false,
     before: () => { const View = I0; return (<View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16 }}>
       <View style={{ flexGrow: 1, gap: 12 }}>{<Hole n="0" />}</View>
@@ -398,7 +438,7 @@ export const CASES = [
     after: () => { const View = I0; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens } = L;  return (toElement(HStack(VStack(Embed(<Hole n="0" />)).flex('grow').spacing('md'), VStack().frame({ width: '2xl', height: '2xl' }).margin('left', 'sm')).padding('horizontal', 'lg').align('center'))); },
   },
   {
-    name: "components/Components.tsx:349",
+    name: "components/Components.tsx:363",
     bloom22: false,
     before: () => { const Slider = I43; return (<Slider
       value={2}
@@ -413,13 +453,13 @@ export const CASES = [
     after: () => { const Slider = I43; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider } = L;  return (toElement(LSlider([2, () => {}], '⟨2⟩').bounds(0.5, 2).step(0.25).valueFormat(() => {}).onCommit(() => {}))); },
   },
   {
-    name: "components/Components.tsx:363",
+    name: "components/Components.tsx:377",
     bloom22: false,
     before: () => { const Admonition = I44; return (<Admonition type="info">{'⟨0⟩'}</Admonition>); },
     after: () => { const Admonition = I44; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition } = L;  return (toElement(LAdmonition(LText('⟨0⟩')).style('info'))); },
   },
   {
-    name: "components/Components.tsx:368",
+    name: "components/Components.tsx:382",
     bloom22: false,
     before: () => { const PageHeader = I45; const Button = I22; return (<PageHeader
       title={'⟨0⟩'}
@@ -432,13 +472,13 @@ export const CASES = [
     after: () => { const PageHeader = I45; const Button = I22; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader } = L;  return (toElement(LHeader('⟨0⟩').backLabel('⟨1⟩').onBack(() => {}).titleAlign('center').safeArea(false).toolbar(LButton(LText('⟨3⟩')).onPress(() => {})).inPage())); },
   },
   {
-    name: "components/Components.tsx:380",
+    name: "components/Components.tsx:394",
     bloom22: false,
     before: () => { const PageHeader = I45; return (<PageHeader title={'⟨0⟩'} onBack={null} presentation="floating" />); },
     after: () => { const PageHeader = I45; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader } = L;  return (toElement(LHeader('⟨0⟩').onBack(null).presentation('floating').inPage())); },
   },
   {
-    name: "components/Components.tsx:386",
+    name: "components/Components.tsx:400",
     bloom22: false,
     before: () => { const PageHeader = I45; return (<PageHeader
       title={'⟨0⟩'}
@@ -448,7 +488,7 @@ export const CASES = [
     after: () => { const PageHeader = I45; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader } = L;  return (toElement(LHeader('⟨0⟩').onBack(() => {}).presentation('floating').inPage())); },
   },
   {
-    name: "components/Components.tsx:405",
+    name: "components/Components.tsx:419",
     bloom22: false,
     before: () => { function Before() { const parityTheme = useParityTheme(); const parityTokens = useParityTokens(); const paritySurface = useParitySurface(); const ScreenScrollView = I14; const RefreshControl = I46; return (<ScreenScrollView
       refreshControl={
@@ -467,7 +507,7 @@ export const CASES = [
     after: () => { const ScreenScrollView = I14; const RefreshControl = I46; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader } = L;  return (<I16>{toElement(ScrollView(Embed(<Hole n="0" />)).refreshable({ refreshing: true, onRefresh: () => {} }, 'primary').scrollIndicators('hidden', 'vertical').contentMargins('horizontal', 'lg').contentMargins('bottom', '4xl').spacing('md'))}</I16>); },
   },
   {
-    name: "components/Components.tsx:432",
+    name: "components/Components.tsx:446",
     bloom22: false,
     before: () => { const Tabs = I47; const TabsTrigger = I48; return (<Tabs value={'⟨0⟩'} onValueChange={() => {}} variant="underline">
       {ITEMS.map((item: { id: string; label: string; count?: number }) => (
@@ -477,7 +517,7 @@ export const CASES = [
     after: () => { const Tabs = I47; const TabsTrigger = I48; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs } = L;  return (toElement(LTabs(['⟨0⟩', () => {}], ITEMS.map((item: { id: string; label: string; count?: number }) => TabItem('⟨3⟩', '⟨4⟩').count(2))).style('underline'))); },
   },
   {
-    name: "components/Components.tsx:442",
+    name: "components/Components.tsx:456",
     bloom22: false,
     before: () => { const Tabs = I47; const TabsTrigger = I48; const RiStarLine = I33; const RiHeart3Line = I36; return (<Tabs value={'⟨0⟩'} onValueChange={() => {}} fullWidth label={'⟨4⟩'}>
       <TabsTrigger value="posts" label={'⟨2⟩'} leadingIcon={RiStarLine} />
@@ -487,7 +527,7 @@ export const CASES = [
     after: () => { const Tabs = I47; const TabsTrigger = I48; const RiStarLine = I33; const RiHeart3Line = I36; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs } = L;  return (toElement(LTabs(['⟨0⟩', () => {}], TabItem('posts', '⟨2⟩').icon(RiStarLine), /* Likes are private. */ TabItem('likes', '⟨3⟩').icon(RiHeart3Line).iconOnly()).fullWidth().label('⟨4⟩'))); },
   },
   {
-    name: "components/Components.tsx:460",
+    name: "components/Components.tsx:474",
     bloom22: false,
     before: () => { const View = I0; const SegmentedControl = I49; const SegmentedControlItem = I50; const SegmentedControlItemText = I51; return (<View className="gap-2">
       <SegmentedControl
@@ -515,7 +555,7 @@ export const CASES = [
     after: () => { const View = I0; const SegmentedControl = I49; const SegmentedControlItem = I50; const SegmentedControlItemText = I51; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented } = L;  return (toElement(VStack(Segmented(['⟨0⟩', () => {}], Option('24h', '⟨2⟩'), Option('7d', '⟨3⟩').disabled(true)).label('⟨5⟩').size('sm'), Segmented(['⟨6⟩', () => {}], ITEMS.map((item) => Option('⟨9⟩', '⟨10⟩'))).tabs().style('plain')).spacing('sm'))); },
   },
   {
-    name: "components/Components.tsx:494",
+    name: "components/Components.tsx:508",
     bloom22: false,
     before: () => { const Field = I29; const SegmentedControl = I49; const SegmentedControlItem = I50; const SegmentedControlItemText = I51; return (<Field label={'⟨0⟩'}>
       <SegmentedControl type="radio" value={'⟨1⟩'} onValueChange={() => {}}>
@@ -530,7 +570,7 @@ export const CASES = [
     after: () => { const Field = I29; const SegmentedControl = I49; const SegmentedControlItem = I50; const SegmentedControlItemText = I51; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented } = L;  return (toElement(LField('⟨0⟩', Segmented(['⟨1⟩', () => {}], Option('month', '⟨3⟩'), Option('year', '⟨4⟩'))))); },
   },
   {
-    name: "components/Components.tsx:509",
+    name: "components/Components.tsx:523",
     bloom22: false,
     before: () => { const SettingsSelect = I52; return (<SettingsSelect
       label={'⟨0⟩'}
@@ -541,7 +581,7 @@ export const CASES = [
     after: () => { const SettingsSelect = I52; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect } = L;  return (toElement(LSettingsSelect('⟨0⟩', ['⟨1⟩', () => {}], ITEMS))); },
   },
   {
-    name: "components/Components.tsx:523",
+    name: "components/Components.tsx:537",
     bloom22: false,
     before: () => { const AvatarGroup = I3; return (<AvatarGroup
       items={ITEMS}
@@ -554,7 +594,7 @@ export const CASES = [
     after: () => { const AvatarGroup = I3; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup } = L;  return (toElement(LAvatarGroup(ITEMS).layout('conversation').size('md').max(3).total(2).initials())); },
   },
   {
-    name: "components/Components.tsx:536",
+    name: "components/Components.tsx:550",
     bloom22: false,
     before: () => { const View = I0; const List = I53; const Muted = I21; return (<View className="gap-2">
       <List
@@ -569,7 +609,7 @@ export const CASES = [
     after: () => { const View = I0; const List = I53; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList } = L;  return (toElement(VStack(LList(ITEMS).separator('line').headerContent(LText('⟨1⟩').textStyle('muted')).emptyState(LText('⟨2⟩').textStyle('muted')).testID('people'), LList(ITEMS).loading(true).loadingRows(2)).spacing('sm'))); },
   },
   {
-    name: "components/Components.tsx:559",
+    name: "components/Components.tsx:573",
     bloom22: false,
     before: () => { const VirtualList = I54; const Pressable = I55; const Muted = I21; return (<VirtualList
       data={ITEMS}
@@ -587,7 +627,7 @@ export const CASES = [
     after: () => { const VirtualList = I54; const Pressable = I55; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList } = L;  return (toElement(LVirtualList(ITEMS, ({ item, index }) => VStack(LText('⟨1⟩').textStyle('muted').lines(2)).padding('horizontal', 'lg').padding('vertical', 'md').onPress(() => {})).itemKey(() => {}).estimatedItemSize(56).onEndReached(() => {}, 0.5).emptyState(LText('⟨6⟩').textStyle('muted')))); },
   },
   {
-    name: "components/Components.tsx:585",
+    name: "components/Components.tsx:599",
     bloom22: false,
     before: () => { const VirtualList = I54; return (<I16>{<VirtualList
       data={ITEMS}
@@ -609,7 +649,7 @@ export const CASES = [
     after: () => { const VirtualList = I54; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList } = L;  return (<I16>{toElement(LVirtualList(ITEMS, ((info) => <Hole n={'1-' + info.index} />)).tuning({ overscan: 2, removeClippedSubviews: true, maxToRenderPerBatch: 10, windowSize: 10, initialNumToRender: 10, recycleItems: true, maintainVisibleContentPosition: false, drawDistance: 400, maxItemsInRecyclePool: 24 }).screen().scrollbar('never').keyboardTaps('handled').scrollDismissesKeyboard('immediately'))}</I16>); },
   },
   {
-    name: "components/Components.tsx:618",
+    name: "components/Components.tsx:632",
     bloom22: false,
     before: () => { const VirtualList = I54; const Muted = I21; return (<VirtualList
       data={ITEMS}
@@ -623,13 +663,13 @@ export const CASES = [
     after: () => { const VirtualList = I54; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList } = L;  return (toElement(LVirtualList(ITEMS, ((info) => <Hole n={'1-' + info.index} />)).itemKey(() => {}).columns(3).itemLayout(() => {}).headerContent(LText('Media').textStyle('muted')).headerFitsContent())); },
   },
   {
-    name: "components/Components.tsx:637",
+    name: "components/Components.tsx:651",
     bloom22: false,
     before: () => { const VirtualList = I54; return (<VirtualList data={ITEMS} renderItem={({ item }) => <Hole n="1" />} />); },
     after: () => { const VirtualList = I54; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList } = L;  return (toElement(LVirtualList(ITEMS, ({ item }) => Embed(<Hole n="1" />)))); },
   },
   {
-    name: "components/Components.tsx:642",
+    name: "components/Components.tsx:656",
     bloom22: true,
     before: () => { const PressableScale = I56; const Muted = I18; return (<PressableScale
       onPress={() => {}}
@@ -641,7 +681,7 @@ export const CASES = [
     after: () => { const PressableScale = I57; const Muted = I21; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList } = L;  return (toElement(HStack(LText('⟨0⟩').textStyle('muted')).padding('all', 'lg').background('surface').border('border', 'thin').corner('md').align('center').spacing('md').onPress(() => {}).label('⟨2⟩').pressScale())); },
   },
   {
-    name: "components/Components.tsx:660",
+    name: "components/Components.tsx:674",
     bloom22: false,
     before: () => { const ChatSearchField = I58; return (<ChatSearchField
       value={'⟨0⟩'}
@@ -654,7 +694,7 @@ export const CASES = [
     after: () => { const ChatSearchField = I58; const { Toggle, GroupedSectionItem: LGroupedSectionItem, SpinnerIcon: LSpinnerIcon, GroupedSection: LGroupedSection, SettingsSection: LSettingsSection, toElement, SettingsValue, Card: LCard, VStack, TextField: LTextField, ScrollView, Text: LText, Button: LButton, ChatEmptyState: LChatEmptyState, Search: LSearch, Divider: LDivider, Embed, Loading: LLoading, Avatar: LAvatar, Badge: LBadge, Row, Checkbox: LCheckbox, Field: LField, TextEditor, IconCircle: LIconCircle, Grid, HStack, Chip: LChip, Icon, Action, defineTokens, Slider: LSlider, Admonition: LAdmonition, Header: LHeader, TabItem, Tabs: LTabs, Option, Segmented, SettingsSelect: LSettingsSelect, AvatarGroup: LAvatarGroup, List: LList, VirtualList: LVirtualList, ChatSearchField: LChatSearchField } = L;  return (toElement(LChatSearchField(['⟨0⟩', () => {}], { placeholder: '⟨2⟩', clearLabel: '⟨3⟩', onClear: () => {} }).label('⟨5⟩'))); },
   },
   {
-    name: "components/Components.tsx:674",
+    name: "components/Components.tsx:688",
     bloom22: true,
     before: () => { function Before() { const parityTheme = useParityTheme22(); const parityTokens = useParityTokens(); const paritySurface = useParitySurface(); const View = I0; const Text = I59; return (<View
       className="flex-row p-2"
@@ -1235,6 +1275,57 @@ export const CASES = [
     after: () => { const Card = I11; const { HStack, Text: LText, toElement, Embed, Card: LCard } = L;  return (toElement(LCard(Embed(<Hole n="0" />)))); },
   },
   {
+    name: "components/TextAndGlyphs.tsx:13",
+    bloom22: false,
+    before: () => { const Text = I1; return (<Text variant="title-1-semibold" style={{ textAlign: 'center' }}>
+      Welcome
+    </Text>); },
+    after: () => { const Text = I1; const { Text: LText } = L;  return (toElement(LText('Welcome').textAlign('center').font('title-1').weight('semibold'))); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:21",
+    bloom22: false,
+    before: () => { const Text = I1; return (<Text variant="body-regular" selectable>
+      falcon
+    </Text>); },
+    after: () => { const Text = I1; const { Text: LText, toElement } = L;  return (toElement(LText('falcon').font('body').selectable())); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:29",
+    bloom22: false,
+    before: () => { const Button = I22; const RiAddLine = I78; return (<Button icon={RiAddLine} onPress={() => {}} tone="accent" appearance="plain">
+      Add option
+    </Button>); },
+    after: () => { const Button = I22; const RiAddLine = I78; const { Text: LText, toElement, Icon, Button: LButton } = L;  return (toElement(LButton(Icon(RiAddLine), LText('Add option')).onPress(() => {}).tint('accent').style('plain'))); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:36",
+    bloom22: false,
+    before: () => { const Button = I22; const RiMore2Line = I79; return (<Button icon={RiMore2Line} onPress={() => {}} accessibilityLabel="More" />); },
+    after: () => { const Button = I22; const RiMore2Line = I79; const { Text: LText, toElement, Icon, Button: LButton } = L;  return (toElement(LButton(Icon(RiMore2Line)).shape('circle').onPress(() => {}).label('More'))); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:40",
+    bloom22: false,
+    before: () => { const RiArrowRightSLine = I80; return (<RiArrowRightSLine />); },
+    after: () => { const RiArrowRightSLine = I80; const { Text: LText, toElement, Icon, Button: LButton } = L;  return (toElement(Icon(RiArrowRightSLine).foreground('primary'))); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:46",
+    bloom22: false,
+    before: () => { const View = I0; const RiGroupFill = I81; const RiArrowRightSLine = I80; return (<View style={{ flexDirection: 'row' }}>
+      <RiGroupFill width={20} />
+      <RiArrowRightSLine width={20} height={24} />
+    </View>); },
+    after: () => { const View = I0; const RiGroupFill = I81; const RiArrowRightSLine = I80; const { Text: LText, toElement, Icon, Button: LButton, HStack } = L;  return (toElement(HStack(Icon(RiGroupFill).size('md').foreground('primary'), Icon(RiArrowRightSLine).size('md').foreground('primary')))); },
+  },
+  {
+    name: "components/TextAndGlyphs.tsx:55",
+    bloom22: false,
+    before: () => { const Loading = I25; return (<Loading variant="inline" size="sm" style={{ flex: undefined }} />); },
+    after: () => { const Loading = I25; const { Text: LText, toElement, Icon, Button: LButton, HStack, Loading: LLoading } = L;  return (toElement(LLoading().style('inline').size('sm'))); },
+  },
+  {
     name: "components/ThreadRoute.tsx:12",
     bloom22: true,
     before: () => { const Screen = I20; const PageHeader = I77; const Text = I59; const View = I0; return (<Screen header={<PageHeader title={'⟨1⟩'} />}>
@@ -1282,10 +1373,10 @@ export const CASES = [
   {
     name: "components/Toolbar.tsx:9",
     bloom22: false,
-    before: () => { const Button = I22; const RiLinksLine = I78; return (<Button appearance="plain" tone="neutral" iconOnly accessibilityLabel="Link" onPress={() => {}}>
+    before: () => { const Button = I22; const RiLinksLine = I82; return (<Button appearance="plain" tone="neutral" iconOnly accessibilityLabel="Link" onPress={() => {}}>
       {(color) => <RiLinksLine width={20} height={20} fill={color} />}
     </Button>); },
-    after: () => { const Button = I22; const RiLinksLine = I78; const { Icon, Group, Button: LButton } = L;  return (toElement(LButton(Group(Icon(RiLinksLine))).shape('circle').style('plain').tint('neutral').label('Link').onPress(() => {}))); },
+    after: () => { const Button = I22; const RiLinksLine = I82; const { Icon, Group, Button: LButton } = L;  return (toElement(LButton(Group(Icon(RiLinksLine))).shape('circle').style('plain').tint('neutral').label('Link').onPress(() => {}))); },
   },
   {
     name: "components/Toolbar.tsx:16",

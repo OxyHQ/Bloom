@@ -111,6 +111,8 @@ pub struct BloomOptions {
     pub platform: Option<String>,
     /// What `#if DEBUG` tests (Metro's `dev`); without it, `dev`.
     pub debug: Option<bool>,
+    /// What a view draws through (ADR 0004): `react` (the default) or `dom`.
+    pub renderer: Option<String>,
 }
 
 fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
@@ -123,6 +125,7 @@ fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
         allow_ts_imports: options.allow_ts_imports.unwrap_or(false),
         platform: options.platform.as_deref().and_then(bloom_lang::Platform::from_host),
         debug: options.debug,
+        renderer: options.renderer.as_deref().and_then(bloom_lang::Renderer::parse).unwrap_or_default(),
         ..bloom_lang::Options::default()
     }
 }

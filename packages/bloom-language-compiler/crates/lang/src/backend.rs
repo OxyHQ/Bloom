@@ -18,10 +18,14 @@ pub use crate::check::{
     AssignRes, AwaitRes, Bound, CallRes, CheckResult, ClosureInfo, Conformance, DictBridge, FieldRes, Local,
     LocalId, LocalKind, NameRes, Ordering, Recv, TryRes, ViewInfo, WitnessArg, Witnessed,
 };
-pub use crate::extensions::{demangle, mangle};
+/// Copy-on-write ([`crate::cow`]): which `var`s own their array or dictionary and which reads copy
+/// it. The Kotlin backend holds an owned `var` as a `MutableList`/`MutableMap`, as the TypeScript
+/// one holds a JS array, so it reads the same analysis.
+pub use crate::cow::{Cow, analyze as copy_on_write};
+pub use crate::extensions::{OVERLOAD, demangle, mangle, operator_name, overload_name};
 pub use crate::types::{
-    ClassDef, Def, DefId, DefKind, Display, FieldDef, FnTy, Origin, ParamTy, RequirementDef, StrSet, Ty,
-    VariantDef,
+    ClassDef, Def, DefId, DefKind, Display, FieldDef, FieldDefault, FnTy, Origin, ParamTy, RawValue,
+    RequirementDef, StrSet, Ty, VariantDef,
 };
 use crate::{Ast, Diagnostic, Options};
 
@@ -43,6 +47,14 @@ pub fn checked(source: &str, filename: &str, options: &Options) -> Checked {
         crate::check_source(source, filename, options, true);
     crate::render_all(&mut errors, &mut warnings, source, filename);
     Checked { lowered: file, result: checked, diagnostics: errors, warnings }
+}
+
+/// Lowers `file`'s property wrappers (`@Clamped(hi: 10) var level = 5`: the storage `_level`
+/// and the computed `level` through its `wrappedValue`; a wrapped local's `_level`) exactly as the
+/// checker lowered them, so a backend emitting from the parser's tree finds the checked nodes. A
+/// wrapper on a nested type's member, or on a local inside a member, is lowered by the checker only.
+pub fn lower_wrappers(file: &mut Ast) {
+    crate::extensions::lower_wrappers(file);
 }
 
 /// A `.bloom` file as a native backend (Kotlin, Swift, the Bloom IR) reads it, in two trees whose

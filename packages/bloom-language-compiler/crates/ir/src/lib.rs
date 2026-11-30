@@ -26,6 +26,7 @@ pub mod package;
 pub mod patch;
 pub mod program;
 pub mod sha256;
+pub mod startup;
 pub mod text;
 pub mod verify;
 pub mod walk;

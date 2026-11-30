@@ -31,6 +31,11 @@ inputs="$(
     git ls-files -s -- 'scripts/native-check/*.gradle' 'scripts/native-check/*.properties' \
       'scripts/native-check/*.json' 'scripts/native-check/patches' 'android/*.gradle'
     echo "${packages}"
+    # The default variant also compiles the language's Kotlin backend goldens, whose Gradle
+    # project's versions (AGP, Kotlin, Compose) are crates/native/src/android.rs's.
+    if [ "${variant}" = default ]; then
+      git ls-files -s -- 'packages/bloom-language-compiler/crates/native/src/android.rs'
+    fi
   } | sha256sum | cut -c1-32
 )"
 prefix="gradle-modules-${variant}-gradle-${gradle}-"

@@ -1,6 +1,6 @@
 // Bloom (I/O): `URL` and its query items.
 //
-//     guard let api = URL.parse("https://api.mention.org") else { return }
+//     guard let api = URL(string: "https://api.mention.org") else { return }
 //     let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 
 extern module "./runtime" {
@@ -57,6 +57,13 @@ private func urlOf(_ p: URLParts) -> URL {
 }
 
 extension URL {
+  /// The URL `string` writes (Swift's failable `URL(string:)`), or `none` when it is not an
+  /// absolute one (`https://…`, `mailto:…`), where JS's `new URL(s)` throws.
+  public init?(string: String) {
+    guard let url = parseURL(string, "") else { return none }
+    self = urlOf(url)
+  }
+
   /// `text` as an absolute URL, or `none` when it is not one.
   public static func parse(_ text: String) -> URL? { parseURL(text, "").map { urlOf($0) } }
 

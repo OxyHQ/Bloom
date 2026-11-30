@@ -1,0 +1,1031 @@
+//! The DOM renderer (ADR 0004, "The web without React"): a view's lowering when
+//! [`Renderer::Dom`](crate::Renderer::Dom), over the DOM runtime bloomc writes to `.bloom/dom/`.
+//!
+//! Only views change. Everything else in the module (structs, enums, extensions, functions,
+//! `async`, `Codable`, the standard library) is the TypeScript backend's own output, and inside a
+//! view every expression is still emitted by [`Emitter::expr`]; this module decides what a view
+//! is, what its members are, and where its body reads state:
+//!
+//! - **A view is a function called once.** `function Name($props) { … return node; }`: no render,
+//!   no virtual tree, no memo cache. Its `@State`s are signals (`const [x, setX] = $signal(v)`),
+//!   read `x()`; its derived `let`s are computations (`$derive(() => …)`), read `x()`; its props
+//!   are read where they are used (`$props.title`), so a parent's getter stays live.
+//! - **Fine-grained reactivity from the checker.** A node's or a modifier's argument that reads
+//!   anything reactive (a state, a prop, a derived member, a body `let`, a row's item) is a getter
+//!   (`$r(() => …)`) the runtime binds with its own computation, so a write updates that text or
+//!   attribute alone. A closure is passed as it is: it reads its state when it runs.
+//! - **Branches and lists.** `if` and `switch` in a body are a branch keyed by which arm holds
+//!   (`$when`, `$switch`): drawn again only when that changes. `for` is a keyed list (`$each`, by
+//!   the row's `.id()`, else by the item).
+//! - **Effects.** `.task` starts after the body is built, with an `AbortSignal` that fires when the
+//!   view goes away (or its `id:` changes); `.onChange(of:)` runs after a change by `==`;
+//!   `effect`/`.onAppear` after the view is drawn.
+//!
+//! What the runtime does not draw yet is an error naming it (B0960), and what has no DOM meaning
+//! without React (a TS hook, a TS component, an `@Observable` model) is B0961: coverage is
+//! measurable, and nothing falls back silently.
+
+use super::*;
+
+/// The BloomUI nodes the DOM runtime draws (`runtime/dom/nodes.ts`), by constructor.
+pub(crate) const NODES: &[&str] = &[
+    "VStack",
+    "HStack",
+    "ZStack",
+    "Spacer",
+    "Divider",
+    "Group",
+    "Text",
+    "RawText",
+    "Button",
+    "Toggle",
+    "ScrollView",
+    "Loading",
+    "GroupedSection",
+    "GroupedSectionItem",
+];
+
+/// The modifiers the DOM runtime applies (`runtime/dom/modifiers.ts`), universal and own.
+pub(crate) const MODIFIERS: &[&str] = &[
+    // Layout.
+    "padding",
+    "margin",
+    "spacing",
+    "align",
+    "justify",
+    "frame",
+    "flex",
+    "grow",
+    "shrink",
+    "alignSelf",
+    "wrap",
+    // Paint.
+    "foreground",
+    "foregroundStyle",
+    "background",
+    "corner",
+    "border",
+    "opacity",
+    "glass",
+    "blur",
+    "hidden",
+    // Type.
+    "font",
+    "weight",
+    "leading",
+    "lines",
+    // Interaction and accessibility.
+    "onPress",
+    "disabled",
+    "role",
+    "label",
+    "hint",
+    "liveRegion",
+    "testID",
+    "id",
+    // A node's own.
+    "title",
+    "description",
+    "trailing",
+    "wrapControl",
+    "size",
+    "controlSize",
+    "style",
+    "tint",
+    "shape",
+    "loading",
+];
+
+/// A view being emitted for the DOM.
+#[derive(Default)]
+pub(super) struct DomView {
+    /// Locals read through a getter, `x()`: states, derived members, body `let`s, row items.
+    getters: HashSet<LocalId>,
+    /// Props, read where they are used: `$props.title`, with its default when absent.
+    props: HashMap<LocalId, String>,
+}
+
+impl Emitter<'_> {
+    /// Emitting a view for the DOM renderer.
+    pub(super) fn in_dom_view(&self) -> bool {
+        self.dom.is_some()
+    }
+
+    /// A name the DOM runtime exports, imported from `.bloom/dom/`.
+    pub(super) fn dom_import(&mut self, name: &str) -> String {
+        self.dom_imports.insert(name.to_string());
+        name.to_string()
+    }
+
+    fn dom_error(&mut self, code: &'static str, span: Span, message: String, help: &str) -> Frag {
+        self.diagnostics.push(
+            Diagnostic::error(code, span, message)
+                .label("not drawn by the DOM renderer")
+                .help(help)
+                .toolchain("the-dom-renderer"),
+        );
+        Frag::of("undefined")
+    }
+
+    fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
+        let what = what.into();
+        self.dom_error(
+            "B0960",
+            span,
+            format!("the DOM renderer does not draw {what} yet"),
+            "build this module for React (`--renderer react`), or add it to the DOM runtime (ADR 0004)",
+        )
+    }
+
+    fn dom_react_only(&mut self, span: Span, what: impl Into<String>) -> Frag {
+        let what = what.into();
+        self.dom_error(
+            "B0961",
+            span,
+            format!("{what} needs React, which a view built for the DOM does not have"),
+            "mount this view from React (`BloomDomHost`) and pass the value as a prop, or write it in Bloom",
+        )
+    }
+
+    /// The local a binding pattern's name declares, by its span.
+    fn local_at(&self, span: Span) -> Option<LocalId> {
+        self.ck.locals.iter().position(|l| l.span == span)
+    }
+
+    /// Every local a pattern binds.
+    fn pattern_locals(&self, pattern: &Pattern) -> Vec<LocalId> {
+        let mut spans = Vec::new();
+        bound_spans(pattern, &mut spans);
+        spans.into_iter().filter_map(|s| self.local_at(s)).collect()
+    }
+
+    /// The name a getter or prop local reads as (`x()`, `$props.title`), for [`Emitter::local_name`].
+    pub(super) fn dom_local(&self, local: LocalId) -> Option<String> {
+        let dom = self.dom.as_ref()?;
+        if let Some(read) = dom.props.get(&local) {
+            return Some(read.clone());
+        }
+        if dom.getters.contains(&local) {
+            let info = &self.ck.locals[local];
+            let name = self.ck.renamed.get(&info.span).cloned().unwrap_or_else(|| js_name(&info.name));
+            return Some(format!("{name}()"));
+        }
+        None
+    }
+
+    /// Whether `expr` reads anything that can change while the view is drawn, outside the
+    /// closures in it (a closure reads its state when it runs).
+    fn dom_reactive(&self, expr: &Expr) -> bool {
+        let Some(dom) = &self.dom else { return false };
+        let mut inside_closures: HashSet<ExprId> = HashSet::default();
+        crate::analysis::walk_expr(expr, &mut |node| {
+            if let crate::analysis::Node::Expr(e) = node
+                && let ExprKind::Closure(c) = &e.kind
+            {
+                for stmt in &c.body {
+                    crate::analysis::walk_stmt(stmt, &mut |inner| {
+                        if let crate::analysis::Node::Expr(x) = inner {
+                            inside_closures.insert(x.id);
+                        }
+                    });
+                }
+            }
+        });
+        let mut found = false;
+        crate::analysis::walk_expr(expr, &mut |node| {
+            let crate::analysis::Node::Expr(e) = node else { return };
+            if found || inside_closures.contains(&e.id) {
+                return;
+            }
+            let local = match self.ck.names.get(&e.id) {
+                Some(NameRes::Local(local)) => Some(*local),
+                _ => self.ck.bindings.get(&e.id).map(|(l, _)| *l),
+            };
+            let local = local.map(|l| self.narrowed_from.get(&l).copied().unwrap_or(l));
+            if let Some(local) = local {
+                let info = &self.ck.locals[local];
+                if dom.getters.contains(&local)
+                    || dom.props.contains_key(&local)
+                    || self.ck.whole_props.contains(&local)
+                    || matches!(info.kind, LocalKind::Bound | LocalKind::Handler)
+                {
+                    found = true;
+                }
+            }
+        });
+        found
+    }
+
+    /// `expr` emitted with the statements it needs: `(prelude, value)`.
+    fn dom_with_prelude(&mut self, emit: impl FnOnce(&mut Self) -> Frag) -> (Vec<Frag>, Frag) {
+        self.bufs.push(Vec::new());
+        let value = emit(self);
+        let prelude = self.bufs.pop().expect("the value");
+        (prelude, value)
+    }
+
+    /// A thunk's body: `value` alone, or `{ prelude; return value; }`.
+    fn dom_thunk(prelude: Vec<Frag>, value: Frag) -> Frag {
+        if prelude.is_empty() {
+            let object = value.text.trim_start().starts_with('{');
+            let mut out = Frag::of("() => ");
+            out.f(if object { value.wrap("(", ")") } else { value });
+            return out;
+        }
+        let mut out = Frag::of("() => {\n");
+        for line in prelude {
+            out.f(line).s("\n");
+        }
+        out.s("return ").f(value).s(";\n}");
+        out
+    }
+
+    /// A value where a node or a modifier places it: a getter when it reads something reactive,
+    /// a node when it is a view, the value itself otherwise.
+    pub(super) fn dom_placed(&mut self, value: &Expr) -> Frag {
+        if matches!(self.ck.types.get(&value.id), Some(Ty::View(_))) {
+            return self.dom_child(value);
+        }
+        // A closure reads when it runs; a binding (`$x`, `Binding(get:set:)`) holds its getter.
+        if matches!(value.kind, ExprKind::Closure(_) | ExprKind::Binding(_))
+            || matches!(self.ck.calls.get(&value.id), Some(CallRes::Binding))
+            || matches!(self.ck.types.get(&value.id), Some(Ty::Fn(_) | Ty::Binding(_)))
+            || !self.dom_reactive(value)
+        {
+            return self.expr(value);
+        }
+        let (prelude, text) = self.dom_with_prelude(|this| this.expr(value));
+        let r = self.dom_import("$r");
+        Self::dom_thunk(prelude, text).wrap(&format!("{r}("), ")")
+    }
+
+    // ---- the view ----------------------------------------------------------------
+
+    pub(super) fn dom_view_decl(&mut self, index: usize, item: &Item, v: &ViewDecl) -> Frag {
+        let name = v.name.name.clone();
+        if !matches!(v.kind, ViewKind::View | ViewKind::Screen | ViewKind::Layout) {
+            return self
+                .dom_unsupported(v.name.span, format!("a `{name}` of this kind (menus and view modifiers)"));
+        }
+        if !v.generics.is_empty() {
+            return self.dom_unsupported(v.name.span, "a generic view");
+        }
+        let info = self.ck.views.get(&index).cloned().unwrap_or_default();
+        let mut setters = HashMap::default();
+        for locals in &info.members {
+            for local in locals {
+                if self.ck.locals[*local].kind == LocalKind::State {
+                    let plain = format!("set{}", capitalised(&self.ck.locals[*local].name));
+                    let name = if self.names.contains(&plain) { format!("${plain}") } else { plain };
+                    setters.insert(*local, name);
+                }
+            }
+        }
+        self.view = Some(ViewState {
+            slots: 0,
+            reactive: HashSet::default(),
+            setters,
+            versions: HashMap::default(),
+            menu: false,
+        });
+        self.dom = Some(DomView::default());
+        self.bufs.push(Vec::new());
+        let props = self.props_param();
+        // Props: read where they are used, so a getter the parent passed stays live.
+        let mut fields = Vec::new();
+        let params = v.params.as_deref().unwrap_or_default();
+        let mut locals = info.props.iter();
+        for param in params {
+            if param.spread {
+                return self.dom_unsupported(param.span, "a view whose props spread a type (`..Props`)");
+            }
+            let Some(local) = locals.next() else { break };
+            let mut ty = self.ck.locals[*local].ty.clone();
+            if self.ck.locals[*local].kind == LocalKind::Bound {
+                ty = Ty::Binding(Box::new(ty));
+            }
+            let key = prop_key(&param.name.name);
+            let optional = if param.default.is_some() { "?" } else { "" };
+            fields.push(format!("  readonly {key}{optional}: {};", self.ts_type(&ty)));
+            let read = member(Frag::of(props), &param.name.name).text;
+            let read = match &param.default {
+                Some(default) => {
+                    let default = self.expr(default);
+                    format!("({read} ?? {})", default.text)
+                }
+                None => read,
+            };
+            self.dom.as_mut().expect("the view").props.insert(*local, read);
+        }
+        let export = if !item.visibility.exported(self.options.modules) { "" } else { "export " };
+        let props_name = format!("{name}Props");
+        let mut out = Frag::default();
+        if !fields.is_empty() {
+            out.s(&format!("{export}interface {props_name} {{\n{}\n}}\n", fields.join("\n")));
+        }
+        let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
+        if let Some((local, _)) = observed.first() {
+            let span = self.ck.locals[*local].span;
+            self.dom_react_only(span, "an `@Observable` model read in a view (`useObserved`)");
+        }
+        for (member, locals) in v.members.iter().zip(&info.members) {
+            self.dom_member(member, locals);
+        }
+        // The body: its `let`s (computations), then its one view.
+        let root = v
+            .body
+            .stmts
+            .iter()
+            .rev()
+            .find_map(|s| if let StmtKind::Expr(e) = &s.kind { Some(e) } else { None });
+        let mut drawn = Frag::of("null");
+        let mut kids = self.dom_children(&v.body.stmts);
+        if kids.len() == 1 {
+            drawn = kids.pop().expect("one");
+        } else if !kids.is_empty() {
+            drawn = Frag::join(kids, ", ").wrap("[", "]");
+        }
+        self.push_stmt(Frag::of("const $view = ").f(drawn).s(";").clone());
+        // Effects, once the body is built: in the order they are written.
+        if let Some(root) = root {
+            for (call, watched) in self.effects(root) {
+                match watched {
+                    Some(ty) => self.dom_change_effect(call, &ty),
+                    None => self.dom_task_effect(call),
+                }
+            }
+        }
+        self.push_stmt(Frag::of("return $view;"));
+        let lines = self.bufs.pop().expect("the view");
+        self.view = None;
+        self.dom = None;
+        let node = self.dom_import("Node");
+        let param = if fields.is_empty() {
+            format!("{props}: Record<string, never> = {{}}")
+        } else {
+            format!("{props}: {props_name}")
+        };
+        let prefix = match v.kind {
+            ViewKind::View => export.to_string(),
+            // A route's default export: the router mounts it (ADR 0004: the router on the DOM is
+            // its own family; a screen built here is mounted with `mount`).
+            _ => "export default ".to_string(),
+        };
+        out.mark(item.span).s(&format!("{prefix}function {name}({param}): {node} {{\n"));
+        out.reserve_lines(&lines);
+        for line in lines {
+            out.f(line).s("\n");
+        }
+        out.s("}\n");
+        if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
+            out.s(&format!("export default {name};\n"));
+        }
+        out
+    }
+
+    fn dom_member(&mut self, member: &Member, locals: &[LocalId]) {
+        match member {
+            Member::Equal(_) => {}
+            Member::Effect(e) => self.dom_effect(e),
+            Member::State(state) => {
+                let local = locals[0];
+                let ty = self.ck.locals[local].ty.clone();
+                let ts = self.ts_type(&ty);
+                let name = js_name(&self.ck.locals[local].name);
+                match state.attr {
+                    StateAttr::Ref => {
+                        let value =
+                            if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };
+                        let inner = match &ty {
+                            Ty::Option(inner) if self.is_view_ref(local) => {
+                                format!("{} | null", self.ts_type(inner))
+                            }
+                            _ => ts,
+                        };
+                        let mut line = Frag::at(
+                            state.span,
+                            format!("const {name}: {{ current: {inner} }} = {{ current: "),
+                        );
+                        line.f(value).s(" };");
+                        self.push_stmt(line);
+                    }
+                    StateAttr::State if self.ck.unique_ids.contains(&state.value.id) => {
+                        let id = self.dom_import("$uniqueId");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {id}();")));
+                    }
+                    StateAttr::State => {
+                        let signal = self.dom_import("$signal");
+                        let setter = self.setter(local);
+                        let value = self.expr(&state.value);
+                        let mut line =
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("));
+                        line.f(value).s(");");
+                        self.push_stmt(line);
+                        self.dom.as_mut().expect("the view").getters.insert(local);
+                    }
+                    StateAttr::List | StateAttr::Record => {
+                        self.dom_unsupported(
+                            state.attr_span,
+                            "`@list` and `@record` (Bloom Data on the DOM)",
+                        );
+                    }
+                    StateAttr::Env => {
+                        self.dom_unsupported(state.attr_span, "`@Environment` (the environment on the DOM)");
+                    }
+                }
+            }
+            Member::Let(l) => {
+                let hook = locals.first().is_some_and(|l| self.ck.locals[*l].kind == LocalKind::Hook)
+                    || self.ck.hook_lets.contains(&l.span);
+                if hook {
+                    let what = match &l.value.kind {
+                        ExprKind::Call(call) => match &call.callee.kind {
+                            ExprKind::Name(n) => format!("the hook `{n}`"),
+                            _ => "a hook".to_string(),
+                        },
+                        _ => "a hook".to_string(),
+                    };
+                    self.dom_react_only(l.value.span, what);
+                    return;
+                }
+                self.dom_let(l);
+            }
+            Member::Fn(f) => {
+                let local = locals[0];
+                let ty = self.ck.locals[local].ty.clone();
+                let ts = self.ts_type(&ty);
+                let function = self.function(f, Some(()));
+                let mut line = Frag::of(format!("const {}: {ts} = ", js_name(&f.name.name)));
+                line.f(function).s(";");
+                self.push_stmt(line);
+            }
+        }
+    }
+
+    /// A `let` of a view (a member, or a line of its body): a computation when it reads something
+    /// reactive, read `x()`; a constant otherwise.
+    fn dom_let(&mut self, l: &LetStmt) {
+        let locals = self.pattern_locals(&l.pattern);
+        if !self.dom_reactive(&l.value) {
+            let (prelude, value) = self.dom_with_prelude(|this| this.expr(&l.value));
+            for line in prelude {
+                self.push_stmt(line);
+            }
+            let target = self.binding_target(&l.pattern);
+            let head = if l.pattern.kind == PatternKind::Wildcard {
+                String::new()
+            } else {
+                format!("const {target} = ")
+            };
+            let mut line = Frag::at(l.span, head);
+            line.f(value).s(";");
+            self.push_stmt(line);
+            return;
+        }
+        let derive = self.dom_import("$derive");
+        let (prelude, value) = self.dom_with_prelude(|this| this.expr(&l.value));
+        let thunk = Self::dom_thunk(prelude, value);
+        match &l.pattern.kind {
+            PatternKind::Bind(name) => {
+                let name = self.bound_name(name);
+                let mut line = Frag::at(l.span, format!("const {name} = {derive}("));
+                line.f(thunk).s(");");
+                self.push_stmt(line);
+                if let Some(local) = locals.first() {
+                    self.dom.as_mut().expect("the view").getters.insert(*local);
+                }
+            }
+            PatternKind::Wildcard => {
+                let mut line = Frag::at(l.span, "");
+                line.f(thunk).s("();");
+                self.push_stmt(line);
+            }
+            // `let { a, b } = f(state)`: one computation, each name a read of it.
+            PatternKind::Record(fields) => {
+                let temp = self.temp();
+                let mut line = Frag::at(l.span, format!("const {temp} = {derive}("));
+                line.f(thunk).s(");");
+                self.push_stmt(line);
+                for (field, sub) in fields {
+                    match sub {
+                        None => {
+                            if let Some(local) = self.local_at(field.span) {
+                                self.aliases.insert(local, format!("{temp}().{}", field.name));
+                            }
+                        }
+                        Some(Pattern { kind: PatternKind::Bind(name), .. }) => {
+                            if let Some(local) = self.local_at(name.span) {
+                                self.aliases.insert(local, format!("{temp}().{}", field.name));
+                            }
+                        }
+                        Some(other) => {
+                            self.dom_unsupported(other.span, "a nested pattern in a reactive `let`");
+                        }
+                    }
+                }
+            }
+            _ => {
+                self.dom_unsupported(l.pattern.span, "this pattern in a reactive `let`");
+            }
+        }
+    }
+
+    // ---- the body ----------------------------------------------------------------
+
+    /// A builder's lines as children: `let`s are computations, `for` a keyed list.
+    fn dom_children(&mut self, stmts: &[Stmt]) -> Vec<Frag> {
+        let mut out = Vec::new();
+        for stmt in stmts {
+            match &stmt.kind {
+                StmtKind::Let(l) => self.dom_let(l),
+                StmtKind::Expr(expr) => out.push(self.dom_child(expr)),
+                StmtKind::For(f) => out.push(self.dom_for(f, stmt.span)),
+                _ => {
+                    self.dom_unsupported(stmt.span, "this statement in a view's body");
+                }
+            }
+        }
+        out
+    }
+
+    /// A branch's builder: `() => child`, its `let`s inside it.
+    fn dom_branch(&mut self, stmts: &[Stmt]) -> Frag {
+        self.conditional += 1;
+        self.bufs.push(Vec::new());
+        let children = self.dom_children(stmts);
+        let prelude = self.bufs.pop().expect("the branch");
+        self.conditional -= 1;
+        let value = match children.len() {
+            0 => Frag::of("null"),
+            1 => children.into_iter().next().expect("one"),
+            _ => Frag::join(children, ", ").wrap("[", "]"),
+        };
+        Self::dom_thunk(prelude, value)
+    }
+
+    /// One child: a node, a view, or a branch.
+    pub(super) fn dom_child(&mut self, expr: &Expr) -> Frag {
+        match &expr.kind {
+            ExprKind::Paren(inner) => self.dom_child(inner),
+            ExprKind::If(if_expr) => {
+                // `if a { … } else if b { … } else { … }`: one switch on the first that holds.
+                let mut tests = Vec::new();
+                let mut arms = Vec::new();
+                let mut at = if_expr;
+                let reactive_test = |this: &Self, cond: &Cond| match cond {
+                    Cond::Expr(e) => this.dom_reactive(e),
+                    _ => true,
+                };
+                let mut reactive = false;
+                loop {
+                    if matches!(at.cond, Cond::Let(..) | Cond::Case(..) | Cond::List(_)) {
+                        return self.dom_unsupported(expr.span, "`if let` and `if case` in a view's body");
+                    }
+                    reactive |= reactive_test(self, &at.cond);
+                    let test = self.condition(&at.cond);
+                    tests.push(test);
+                    arms.push(self.dom_branch(&at.then.stmts));
+                    match at.otherwise.as_deref() {
+                        Some(Else::If(next)) => {
+                            let ExprKind::If(next) = &next.kind else {
+                                arms.push(self.dom_branch(std::slice::from_ref(&Stmt {
+                                    kind: StmtKind::Expr(next.clone()),
+                                    span: next.span,
+                                })));
+                                break;
+                            };
+                            at = next;
+                        }
+                        Some(Else::Block(block)) => {
+                            arms.push(self.dom_branch(&block.stmts));
+                            break;
+                        }
+                        None => break,
+                    }
+                }
+                self.dom_select(expr.span, tests, arms, reactive)
+            }
+            ExprKind::Match(m) => {
+                let patterns: Vec<&Pattern> = m.arms.iter().map(|a| &a.pattern).collect();
+                let reactive = self.dom_reactive(&m.scrutinee);
+                // The subject read in place (a path), or one computation every arm reads.
+                let subject = if is_path(&m.scrutinee) && !matches!(m.scrutinee.kind, ExprKind::Call(_)) {
+                    self.subject(&m.scrutinee, &patterns)
+                } else {
+                    let derive = self.dom_import("$derive");
+                    let (prelude, value) = self.dom_with_prelude(|this| this.expr(&m.scrutinee));
+                    let temp = self.temp();
+                    let mut line = Frag::of(format!("const {temp} = {derive}("));
+                    line.f(Self::dom_thunk(prelude, value)).s(");");
+                    self.push_stmt(line);
+                    format!("{temp}()")
+                };
+                let mut tests = Vec::new();
+                let mut arms = Vec::new();
+                for arm in &m.arms {
+                    let mut test = self.pattern_test(&arm.pattern, &subject);
+                    if let Some(guard) = &arm.guard {
+                        test.push(self.operand(guard).text);
+                    }
+                    tests.push(Frag::of(if test.is_empty() {
+                        "true".to_string()
+                    } else {
+                        test.join(" && ")
+                    }));
+                    let body = match &arm.body {
+                        ArmBody::Expr(e) => self.dom_branch(std::slice::from_ref(&Stmt {
+                            kind: StmtKind::Expr(e.clone()),
+                            span: e.span,
+                        })),
+                        ArmBody::Block(b) => self.dom_branch(&b.stmts),
+                    };
+                    arms.push(body);
+                }
+                self.dom_select(expr.span, tests, arms, reactive)
+            }
+            _ => self.expr(expr),
+        }
+    }
+
+    /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the
+    /// `else`). A reactive choice is `$switch(() => index, [arms])`, drawn again only when the
+    /// index changes; a constant one is chosen once.
+    fn dom_select(&mut self, span: Span, tests: Vec<Frag>, arms: Vec<Frag>, reactive: bool) -> Frag {
+        let mut index = Frag::default();
+        for (i, test) in tests.iter().enumerate() {
+            index.f(test.clone().wrap("(", ")")).s(&format!(" ? {i} : "));
+        }
+        index.s(&format!("{}", tests.len()));
+        let switch = self.dom_import("$switch");
+        let mut out = Frag::at(span, format!("{switch}("));
+        if reactive {
+            out.s("() => ").f(index);
+        } else {
+            out.f(index);
+        }
+        out.s(", ").f(Frag::join(arms, ", ").wrap("[", "]")).s(")");
+        out
+    }
+
+    /// `for x in xs { … }` in a body: `$each(() => xs, (x, i) => row, key)`. A row's item and
+    /// index are getters, so a row kept by its key reads its item's new value.
+    fn dom_for(&mut self, f: &ForStmt, span: Span) -> Frag {
+        if f.case || f.filter.is_some() {
+            return self.dom_unsupported(span, "`for case` and `for … where` in a view's body");
+        }
+        let iter_ty = self.ck.types.get(&f.iter.id).cloned().unwrap_or(Ty::Unknown);
+        let swapped = match (self.enumerated_list(&f.iter), &f.pattern.kind) {
+            (Some(list), PatternKind::Tuple(items)) if items.len() == 2 => {
+                Some((list, items[0].clone(), items[1].clone()))
+            }
+            _ => None,
+        };
+        let (list, item, index) = match &swapped {
+            Some((list, i, x)) => ((*list).clone(), x.clone(), Some(i.clone())),
+            None => (f.iter.clone(), f.pattern.clone(), None),
+        };
+        let (prelude, mut iter) = self.dom_with_prelude(|this| {
+            if matches!(iter_ty, Ty::Range(..)) && swapped.is_none() {
+                this.range_array(&list)
+            } else {
+                this.operand(&list)
+            }
+        });
+        if matches!(iter_ty, Ty::Map(_)) {
+            iter = iter.wrap("Object.entries(", ")");
+        } else if matches!(iter_ty, Ty::JsMap(..) | Ty::Set(_) | Ty::Dict(..)) {
+            iter = iter.wrap("[...", "]");
+        }
+        let names = |this: &mut Self, p: &Pattern, fallback: &str| -> Option<String> {
+            match &p.kind {
+                PatternKind::Bind(name) => {
+                    if let Some(local) = this.local_at(name.span) {
+                        this.dom.as_mut().expect("the view").getters.insert(local);
+                    }
+                    Some(this.bound_name(name))
+                }
+                PatternKind::Wildcard => Some(fallback.to_string()),
+                _ => None,
+            }
+        };
+        let Some(item_name) = names(self, &item, "$item") else {
+            return self.dom_unsupported(f.pattern.span, "this pattern in a view's `for`");
+        };
+        let index_name = match &index {
+            Some(p) => match names(self, p, "$index") {
+                Some(n) => n,
+                None => return self.dom_unsupported(f.pattern.span, "this pattern in a view's `for`"),
+            },
+            None => "$index".to_string(),
+        };
+        // The row's key: its `.id(k)`, read from the item; else the item itself.
+        let key = match f.body.stmts.as_slice() {
+            [Stmt { kind: StmtKind::Expr(e), .. }] => self.dom_row_key(e),
+            _ => None,
+        };
+        let row = self.dom_branch(&f.body.stmts);
+        // `() => row` as `(item, index) => row`.
+        let row_text = row.text.strip_prefix("() => ").map(str::to_string).unwrap_or(row.text.clone());
+        let each = self.dom_import("$each");
+        let mut out = Frag::at(span, format!("{each}("));
+        out.f(Self::dom_thunk(prelude, iter));
+        out.s(&format!(", ({item_name}, {index_name}) => {row_text}"));
+        if let Some(key) = key {
+            out.s(&format!(", ({item_name}, {index_name}) => ")).f(key);
+        }
+        out.s(")");
+        out
+    }
+
+    /// The `.id(k)` at the outside of a row's chain, emitted as the row's key.
+    fn dom_row_key(&mut self, row: &Expr) -> Option<Frag> {
+        let mut at = row;
+        while let ExprKind::Call(call) = &at.kind
+            && let ExprKind::Field(receiver, name) = &call.callee.kind
+            && matches!(self.ck.calls.get(&at.id), Some(CallRes::Modifier { .. }))
+        {
+            if name.name == "id" {
+                return call.args.first().map(|a| self.expr(&a.value));
+            }
+            at = receiver;
+        }
+        None
+    }
+
+    // ---- nodes, modifiers, views -------------------------------------------------
+
+    /// A call in a view's body under the DOM renderer, or `None` for [`Emitter::call_inner`]'s own.
+    pub(super) fn dom_call(&mut self, expr: &Expr, call: &Call) -> Option<Frag> {
+        let res = self.ck.calls.get(&expr.id)?.clone();
+        Some(match res {
+            CallRes::Node(ctor) => {
+                if !NODES.contains(&ctor) {
+                    return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
+                }
+                let name = self.dom_import(ctor);
+                let signature = crate::ui::signature(ctor);
+                let rest_at = signature.iter().position(|p| p.starts_with("..."));
+                let mut values = Vec::new();
+                for (index, arg) in call.args.iter().enumerate() {
+                    let value = self.dom_placed(&arg.value);
+                    let spread = arg.label.is_none()
+                        && rest_at.is_some_and(|at| index >= at)
+                        && matches!(self.expr_ty(&arg.value), Ty::List(_));
+                    values.push(if spread { value.wrap("...", "") } else { value });
+                }
+                if let Some(trailing) = &call.trailing {
+                    if self.ck.row_closures.contains_key(&trailing.span) {
+                        return Some(
+                            self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
+                        );
+                    }
+                    values.extend(self.dom_children(&trailing.body));
+                }
+                let mut out = Frag::at(call.callee.span, name);
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
+            CallRes::Modifier { .. } if self.ck.view_modifiers.contains_key(&expr.id) => {
+                self.dom_unsupported(call.callee.span, "`.modifier(…)` with a `ViewModifier`")
+            }
+            CallRes::Modifier { object } => {
+                let ExprKind::Field(receiver, name) = &call.callee.kind else { return None };
+                if !MODIFIERS.contains(&name.name.as_str()) {
+                    return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
+                }
+                let receiver = self.dom_child(receiver);
+                let mut values = vec![receiver];
+                for arg in call.args.iter().filter(|a| a.label.is_none()) {
+                    values.push(self.dom_placed(&arg.value));
+                }
+                if object {
+                    let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
+                    let reactive = labelled.iter().any(|a| self.dom_reactive(&a.value));
+                    let (prelude, entries) = self.dom_with_prelude(|this| {
+                        let entries: Vec<Frag> = labelled
+                            .iter()
+                            .map(|a| {
+                                let label = a.label.as_ref().expect("labelled");
+                                let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                                entry.f(this.expr(&a.value));
+                                entry
+                            })
+                            .collect();
+                        Frag::join(entries, ", ").wrap("{ ", " }")
+                    });
+                    if reactive || !prelude.is_empty() {
+                        let r = self.dom_import("$r");
+                        values.push(Self::dom_thunk(prelude, entries).wrap(&format!("{r}("), ")"));
+                    } else {
+                        values.push(entries);
+                    }
+                }
+                if let Some(trailing) = &call.trailing {
+                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                        values.extend(self.dom_children(&trailing.body));
+                    } else {
+                        values.push(self.closure(trailing));
+                    }
+                }
+                let function = self.dom_import(&format!("m${}", name.name));
+                let mut out = Frag::at(name.span, function);
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
+            // The chain under a `.task` or an `.onChange`: they are the view's effects.
+            CallRes::Task | CallRes::OnChange(_) => {
+                let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                self.dom_child(receiver)
+            }
+            CallRes::View { params, trailing, witnesses } => {
+                if !witnesses.is_empty() {
+                    return Some(self.dom_unsupported(call.callee.span, "a generic view"));
+                }
+                if let ExprKind::Name(name) = &call.callee.kind
+                    && self.screens.contains(name.as_str())
+                {
+                    return Some(self.dom_unsupported(call.callee.span, "a screen built as a value"));
+                }
+                let props = self.dom_view_props(call, &params, trailing.as_deref());
+                let mut out = self.operand(&call.callee);
+                if props.is_empty() {
+                    out.s("()");
+                } else {
+                    out.f(Frag::join(props, ", ").wrap("({ ", " })"));
+                }
+                out
+            }
+            CallRes::Component => self.dom_react_only(call.callee.span, "a TS React component"),
+            _ => return None,
+        })
+    }
+
+    /// A Bloom view's props as an object: a prop that reads something reactive, or that is a
+    /// view, is a getter (`get title() { return … }`), read by the view where it uses it.
+    fn dom_view_props(&mut self, call: &Call, params: &[String], trailing: Option<&str>) -> Vec<Frag> {
+        let mut given: Vec<(String, Frag)> = Vec::new();
+        let mut next = 0;
+        let entry = |this: &mut Self, name: &str, value: &Expr| -> Frag {
+            let lazy = !matches!(value.kind, ExprKind::Closure(_))
+                && (matches!(this.ck.types.get(&value.id), Some(Ty::View(_))) || this.dom_reactive(value));
+            if !lazy {
+                let mut out = Frag::of(format!("{}: ", prop_key(name)));
+                out.f(this.expr(value));
+                return out;
+            }
+            let (prelude, value) = this.dom_with_prelude(|this| {
+                if matches!(this.ck.types.get(&value.id), Some(Ty::View(_))) {
+                    this.dom_child(value)
+                } else {
+                    this.expr(value)
+                }
+            });
+            let mut out = Frag::of(format!("get {}() {{\n", prop_key(name)));
+            for line in prelude {
+                out.f(line).s("\n");
+            }
+            out.s("return ").f(value).s(";\n}");
+            out
+        };
+        for arg in &call.args {
+            if arg.spread {
+                given.push((String::new(), self.dom_unsupported(arg.span, "a spread of props into a view")));
+                continue;
+            }
+            let name = match &arg.label {
+                Some(label) => label.name.clone(),
+                None => {
+                    while next < params.len() && given.iter().any(|(n, _)| *n == params[next]) {
+                        next += 1;
+                    }
+                    params.get(next).cloned().unwrap_or_default()
+                }
+            };
+            let value = entry(self, &name, &arg.value);
+            given.push((name, value));
+        }
+        if let Some(closure) = &call.trailing
+            && let Some(name) = trailing
+                .map(str::to_string)
+                .or_else(|| params.iter().rev().find(|p| !given.iter().any(|(n, _)| n == *p)).cloned())
+        {
+            let value = if self.ck.builder_props.contains(&closure.span) {
+                let (prelude, value) = self.dom_with_prelude(|this| {
+                    let children = this.dom_children(&closure.body);
+                    match children.len() {
+                        0 => Frag::of("null"),
+                        1 => children.into_iter().next().expect("one child"),
+                        _ => Frag::join(children, ", ").wrap("[", "]"),
+                    }
+                });
+                let mut out = Frag::of(format!("get {}() {{\n", prop_key(&name)));
+                for line in prelude {
+                    out.f(line).s("\n");
+                }
+                out.s("return ").f(value).s(";\n}");
+                out
+            } else {
+                let mut out = Frag::of(format!("{}: ", prop_key(&name)));
+                out.f(self.closure(closure));
+                out
+            };
+            given.push((name, value));
+        }
+        given.into_iter().map(|(_, f)| f).collect()
+    }
+
+    // ---- effects -----------------------------------------------------------------
+
+    /// `.task { … }`, `.task(id: v) { … }`: started once the view is drawn, aborted when it goes
+    /// away, and started again (the last one aborted) when `id` changes.
+    fn dom_task_effect(&mut self, call: &Call) {
+        let Some(trailing) = &call.trailing else { return };
+        let task = self.dom_import("$task");
+        let signal = "$signal".to_string();
+        let saved = self.signal.replace(signal.clone());
+        let body = self.block_body(&trailing.body, Tail::Discard, Some(&signal));
+        self.signal = saved;
+        let mut line = Frag::at(call.callee.span, format!("{task}(async ({signal}: AbortSignal) => "));
+        line.f(body);
+        if let Some(id) = call.args.first() {
+            let (prelude, value) = self.dom_with_prelude(|this| {
+                let values = this.dep_values(&id.value);
+                Frag::join(values, ", ").wrap("[", "]")
+            });
+            line.s(", ").f(Self::dom_thunk(prelude, value));
+        }
+        line.s(");");
+        self.push_stmt(line);
+    }
+
+    /// `.onChange(of: value) { old, new in … }`: after `value` changes by `==`, not on its first.
+    fn dom_change_effect(&mut self, call: &Call, ty: &Ty) {
+        let (Some(trailing), Some(arg)) = (&call.trailing, call.args.first()) else { return };
+        let on_change = self.dom_import("$onChange");
+        let (prelude, value) = self.dom_with_prelude(|this| this.expr(&arg.value));
+        let info = self.ck.closures.get(&trailing.span).cloned();
+        let params = info.as_ref().map(|i| i.params.clone()).unwrap_or_default();
+        let old = match params.first() {
+            Some(local) => self.local_name(*local),
+            None => "$old".to_string(),
+        };
+        let new = match params.get(1) {
+            Some(local) => self.local_name(*local),
+            None => "$new".to_string(),
+        };
+        let ts = self.ts_type(ty);
+        let same = self.equal("$a", "$b", ty, &mut Vec::new());
+        let body = self.block_body(&trailing.body, Tail::Discard, None);
+        let asyn = if info.is_some_and(|i| i.is_async) { "async " } else { "" };
+        let mut line = Frag::at(call.callee.span, format!("{on_change}<{ts}>("));
+        line.f(Self::dom_thunk(prelude, value))
+            .s(&format!(", ($a: {ts}, $b: {ts}) => {same}, {asyn}({old}: {ts}, {new}: {ts}) => "))
+            .f(body)
+            .s(");");
+        self.push_stmt(line);
+    }
+
+    /// `effect { … }` (`.onAppear`, `.onDisappear`): after the view is drawn, again when what it
+    /// reads (or its `id:`) changes; its `defer`s are its cleanup.
+    fn dom_effect(&mut self, e: &EffectDecl) {
+        let effect = self.dom_import("$effect");
+        let deps = match &e.id {
+            Some(Expr { kind: ExprKind::Unit, .. }) => Some(Frag::of("() => []")),
+            Some(id) => {
+                let (prelude, value) = self.dom_with_prelude(|this| {
+                    let values = this.dep_values(id);
+                    Frag::join(values, ", ").wrap("[", "]")
+                });
+                Some(Self::dom_thunk(prelude, value))
+            }
+            None => None,
+        };
+        self.bufs.push(Vec::new());
+        let mut cleanups = Vec::new();
+        for stmt in &e.body.stmts {
+            if let StmtKind::Defer(block) = &stmt.kind {
+                cleanups.push(self.block_body(&block.stmts, Tail::Discard, None));
+            } else {
+                self.stmt(stmt);
+            }
+        }
+        let lines = self.bufs.pop().expect("the effect");
+        let mut out = Frag::at(e.keyword, format!("{effect}(() => {{\n"));
+        for line in lines {
+            out.f(line).s("\n");
+        }
+        if !cleanups.is_empty() {
+            out.s("return () => {\n");
+            for cleanup in cleanups.into_iter().rev() {
+                out.s("(").f(cleanup).s(")();\n");
+            }
+            out.s("};\n");
+        }
+        out.s("}");
+        if let Some(deps) = deps {
+            out.s(", ").f(deps);
+        }
+        out.s(");");
+        self.push_stmt(out);
+    }
+}

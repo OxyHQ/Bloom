@@ -557,6 +557,7 @@ The vocabulary is closed. Every value is a name from the spec, whose every rung
 | `foreground(c)`, `background(c)` | colour roles: `foreground` `muted` `primary` `surface` `card` `mutedFill` `border` `error` `destructive` `primaryText` `white` `black`…, or a role at an opacity token (`'muted/70'`); `foreground(undefined)` is no ink of its own (SwiftUI's `foregroundColor(nil)`), so `.foreground(invalid ? 'error' : undefined)` inks the view only when it is invalid |
 | `borderStyle(s)` | the border's line: `solid` (the default), `dashed`, `dotted` (React Native's `borderStyle`), in the border's view |
 | `border(c, width?, edge?)` | colour role (or a role at an opacity); `hairline` (the platform hairline), `thin` or `thick`, or an exact width (`'0.5'`, a fixed half point; `'1.5'` `'2.5'` `'3'` `'4'`). A colour of `undefined` writes the width alone, as a style with a `borderWidth` and no `borderColor`: the line keeps the platform's default colour (black natively, react-native-web's own on the web), so `.border(subscribed ? 'border' : undefined, 'thin')` is Mention's labelers pill; it reads no theme |
+| `borderColor(c)` | every edge's colour, with no width: the colour widths on some edges draw in, as a style's one `borderColor` beside `borderLeftWidth` and `borderBottomWidth` (`.borderColor('border').border(undefined, 'thick', 'left').border(undefined, 'thick', 'bottom')`, Mention's reply elbow). Borders of edges that do not meet join one view, so the corner between them joins too; a second border of an edge wraps the view |
 | edges | `padding`, `margin` and `border` take `leading` and `trailing` (the reading direction's sides) and `left` and `right` (physical, the same right to left) |
 | `corner(r, side?)`, `cornerCurve(c)` | radius rungs, numeric radii (`'6'` `'7'` `'10'` `'14'` `'15'` `'18'` `'22'`), `full` (Bloom's `radius-max`, 9999; an app's 999 is `full` too, since both round any box under 1998pt fully), `infinite` (Tailwind's `rounded-full` as NativeWind writes it: 9007199254740000 on native, `calc(infinity * 1px)` on the web; a Bloom component that takes a radius in points gets `full`), `concentric`; the corners it rounds: `all`, `top` `bottom` `leading` `trailing`, or one (`top-leading`…), which follow the reading direction, or `left` `right` and one (`top-left`…), which do not (Tailwind's `rounded-l`, `rounded-tl`…); `round` `smooth` (see [Material](#material)) |
 | `opacity(o)` | `transparent` 0, `half` 0.5, `opaque` 1; or a percent (`'5'` `'10'` `'20'` `'25'` `'30'` `'40'` `'45'` `'60'` `'70'` `'75'` `'80'` `'85'` `'90'`) |
@@ -5077,14 +5078,14 @@ the owner's decision, or an app's `defineTokens`) before a codemod moves it.
 
 |  | Utilities | Uses | Share of uses |
 | --- | ---: | ---: | ---: |
-| Maps to a modifier and a token | 1092 | 46587 | 88.2% |
+| Maps to a modifier and a token | 1096 | 46596 | 88.3% |
 | Expressed by the view’s structure | 48 | 3341 | 6.3% |
 | Redundant in the language | 28 | 407 | 0.8% |
 | Needs a named token (raw value) | 254 | 604 | 1.1% |
 | An app’s own token (a brand colour) | 30 | 76 | 0.1% |
 | Maps to the motion layer | 13 | 236 | 0.4% |
 | Needs a modifier the language lacks | 26 | 63 | 0.1% |
-| An app’s own class | 418 | 1479 | 2.8% |
+| An app’s own class | 414 | 1470 | 2.8% |
 
 52793 uses of 1909 utilities across 27 apps. Of the
 2061 variant prefixes written over them, 1739 (84.4%) are a `when()`

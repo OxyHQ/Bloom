@@ -519,7 +519,7 @@ The device's calendar: dates from their fields, and the start of a day.
 Bloom (I/O): `URL` and its query items.
 
 ```swift
-guard let api = URL.parse("https://api.mention.org") else { return }
+guard let api = URL(string: "https://api.mention.org") else { return }
 let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 ```
 
@@ -556,6 +556,7 @@ One `name=value` of a query.
 
 ### `extension URL`
 
+- `init?(string: String)`: The URL `string` writes (Swift's failable `URL(string:)`), or `none` when it is not an absolute one (`https://…`, `mailto:…`), where JS's `new URL(s)` throws.
 - `static func parse(_ text: String) -> URL?`: `text` as an absolute URL, or `none` when it is not one.
 - `static func resolve(_ text: String, against base: URL) -> URL?`: `text` resolved against `base` (`"../a"`, `"/b"`, `"?c=1"`), or `none`.
 - `var queryItems: [URLQueryItem]`: The query's items, in order, decoded.
@@ -936,6 +937,29 @@ The launch splash of a native build.
 - `static func preventAutoHide() async`: Keeps the splash on screen past the first content, until `hide()`.
 - `static func hide() async`: Uncovers the app: its next frame is drawn.
 
+## Island
+
+Bloom (UI): a Compose island in a React Native screen (ADR 0003).
+
+```swift
+Island("FeedIsland", props: JSON.encode(FeedProps.self, props)) { name, payload in
+  if name == "onIntent" { handle(try JSON.decode(FeedIntent.self, from: payload)) }
+}
+
+```
+
+A module marked `.module("FeedIsland", native: .island)` in `Package.bloom` is compiled by
+the native backend (Kotlin and Jetpack Compose, no JavaScript) into `bloom build`'s
+`:bloom-islands` library, and drawn here: its view named after the module, with `props` (its
+props as a JSON object, each decoded by its type's `Codable`), and each of its event props
+(`(T) -> Void`) reaching `onEvent` as the prop's name and the value's JSON. The React Native
+side keeps the network and the stores; the island draws and reports intents.
+
+### `struct Island: View`
+
+The island `name` (a module marked `native: .island`), drawn from its props as one JSON object (`props`), its events to `onEvent` as `(prop name, value as JSON)`. It draws in the app's theme: `preset` (an `AppColorName`) and `scheme` (`"light"` or `"dark"`; none, the system's), Bloom's default preset when none is given.
+
+
 ## Concurrency
 
 Bloom (concurrency): `Task`, `TaskGroup`, `sleep(for:)` and `AsyncStream`.
@@ -1201,13 +1225,18 @@ The name `Locale.HourCycle` had before types nested.
 
 - `static func localized(_ key: String, args: [String: String] = [:], count: Double? = none, locale: String? = none, defaultValue: String? = none) -> String`: The string for `key` in the current locale, `{name}`s replaced from `args` and the plural form chosen by `count` (`{count}` replaced too); `key` itself when missing. `count` is a `Double` (an `Int` widens to it): CLDR plural rules take decimals too (`1.5` is `other` in English). `String(localized: "…")` is this, checked against the catalogs. In a view, it is looked up in the `locale` the view read with `useLocalization()` (the compiler passes it), so `Locale.prefer` re-draws the view. `defaultValue` (Swift's `String(localized:defaultValue:)`, i18next's) is what a key no catalog has shows, its `{name}`s and `{count}` filled; without one, the key itself.
 
-### `func useLocalization() -> String`
-
-The preferred locale's identifier, read so the view re-draws when `Locale.prefer` changes it. A view that shows localized strings reads it once; the compiler writes the read.
-
 ### `func registerLocalizations(_ locale: String, _ catalog: JSONValue)`
 
 Registers a catalog (`bloom build` registers the package's own at startup).
+
+## LocalizationHook
+
+Bloom (i18n): a view's read of the preferred locale. Apart from `Localization.bloom`, whose
+strings and plural rules a library that draws no view uses without React.
+
+### `func useLocalization() -> String`
+
+The preferred locale's identifier, read so the view re-draws when `Locale.prefer` changes it. A view that shows localized strings reads it once; the compiler writes the read.
 
 ## Navigation
 

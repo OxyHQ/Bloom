@@ -36,7 +36,7 @@ fn every_unit_of_the_corpora_lowers_verifies_and_round_trips() {
             assert_eq!(verify(&m), Vec::new(), "{rel}: module {name}");
             assert_eq!(decode(&encode(&m)).unwrap(), m, "{rel}: module {name}");
             let text = bloom_ir::text::disassemble(&m);
-            assert!(text.starts_with("; Bloom IR 1.0\nmodule "), "{text}");
+            assert!(text.starts_with("; Bloom IR 1.1\nmodule "), "{text}");
         }
     }
 }
@@ -183,7 +183,7 @@ fn the_decoder_refuses_what_is_not_a_module() {
     assert!(err(&bad).contains("magic"));
     let mut newer = bytes.clone();
     newer[4] = 2;
-    assert!(err(&newer).contains("version 2.0"));
+    assert!(err(&newer).contains("version 2."), "{}", err(&newer));
     let mut extra = bytes.clone();
     extra.push(0);
     assert!(err(&extra).contains("after the module"));
@@ -283,6 +283,28 @@ fn a_struct_given_for_a_record_shape_is_made_into_the_record() {
     let text = bloom_ir::text::disassemble(m);
     assert!(text.contains("NEW %6, :std.{ x: Int, y: Int }, (%4..%5)"), "{text}");
     assert!(text.contains("CALL %7, @Shop.extent, (%6..%6)"), "{text}");
+}
+
+#[test]
+fn a_generic_functions_natives_are_typed_at_its_calls() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let sorted: Vec<&str> = lowered.typed["std.Array.sorted()"].iter().map(String::as_str).collect();
+    // `greatest`'s `[T]` at its calls, `greatestOfBoth`'s `U` through it; no `[T]` left.
+    assert_eq!(sorted, ["([Int]) -> [Int]", "([String]) -> [String]"]);
+    let last: Vec<&str> = lowered.typed["std.Array.last"].iter().map(String::as_str).collect();
+    assert_eq!(last, ["([Int]) -> Int?", "([String]) -> String?"]);
+}
+
+#[test]
+fn a_lazy_var_keeps_its_value_boxed_in_its_optional_field() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let m = lowered.unit("Shop.Tally$total").unwrap().ir.as_ref().unwrap();
+    let text = bloom_ir::text::disassemble(m);
+    // The `Int` computed on the first read goes into `lazy$total: Int?` as a boxed value.
+    let set = text.lines().find(|l| l.contains(" SET ")).expect(&text);
+    let boxed = text.lines().find(|l| l.contains(" BOX_I ")).expect(&text);
+    let reg = boxed.split_whitespace().nth(2).unwrap().trim_end_matches(',');
+    assert!(set.trim_end().ends_with(reg), "{text}");
 }
 
 #[test]

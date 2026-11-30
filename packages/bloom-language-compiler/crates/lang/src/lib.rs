@@ -21,6 +21,7 @@ mod composition;
 pub mod conditions;
 mod cow;
 pub mod diagnostic;
+pub mod dom_runtime;
 mod emit;
 mod extensions;
 mod externs;
@@ -87,6 +88,32 @@ pub struct Options {
     pub platform: Option<Platform>,
     /// What `#if DEBUG` tests; without it, `dev`. [`check`] checks a file that tests it both ways.
     pub debug: Option<bool>,
+    /// What a view's body draws through (ADR 0004): React (`@oxy.so/bloom-language`, the default)
+    /// or the DOM directly (`bloom build web --renderer dom`). Only the views' lowering differs:
+    /// a module with no view emits the same TypeScript under either.
+    pub renderer: Renderer,
+}
+
+/// What a view's body draws through (ADR 0004, "The web without React").
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Renderer {
+    /// A view is a React component over the language's nodes (`@oxy.so/bloom-language`).
+    #[default]
+    React,
+    /// A view is a function called once that builds the DOM, over signals: its state reads are
+    /// bound where the body places them, so a write updates those nodes and nothing else.
+    Dom,
+}
+
+impl Renderer {
+    /// `react` or `dom`, as `--renderer` writes it.
+    pub fn parse(text: &str) -> Option<Renderer> {
+        match text {
+            "react" => Some(Renderer::React),
+            "dom" => Some(Renderer::Dom),
+            _ => None,
+        }
+    }
 }
 
 /// A compiled `.bloom` module.

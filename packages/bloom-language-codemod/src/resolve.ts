@@ -470,6 +470,32 @@ export function resolveClassName(
           `a style a variant of the className sets too (.${mod.name}()): inline, the style wins`,
         );
   }
+  // A safe-area padding writes the measured inset inline (`SafeAreaPadded`), so no variant's
+  // padding of its side replaces it as a breakpoint's class replaces `pt-safe` (`pt-safe md:pt-0`).
+  for (const safe of unconditional?.mods.filter((m) => m.name === 'safeAreaPadding') ?? []) {
+    const edge = (safe.args[0] as string | undefined) ?? 'all';
+    for (const [key, g] of groups) {
+      if (!key) continue;
+      const other = g.mods.find(
+        (m) =>
+          (m.name === 'padding' || m.name === 'safeAreaPadding') &&
+          edgesMeet(
+            m.name === 'safeAreaPadding'
+              ? ((m.args[0] as string | undefined) ?? 'all')
+              : m.args.length === 2
+                ? (m.args[0] as string)
+                : 'all',
+            edge,
+          ),
+      );
+      if (other)
+        fail(
+          `${unconditional?.subjects.get(safe) ?? ''} ${g.subjects.get(other) ?? ''}`,
+          'padding-overlap',
+          'a safe-area padding a variant pads too: the inset is inline, so the variant adds to it',
+        );
+    }
+  }
   if (reasons.length > 0) return { ok: false, reasons };
   const base = resolved.find((v) => v.conditions.length === 0)?.mods ?? [];
   const variants = resolved
@@ -565,15 +591,36 @@ function finish(
     if (merged) mods.push(merged);
   }
 
+  // A coloured border of a class beside a style's `borderColor`: the inline colour wins in the
+  // JSX, the class's own colour in the chain (it draws later), so the two draw different lines.
+  if (
+    mods.some((m) => m.name === 'borderColor') &&
+    mods.some((m) => m.name === 'border' && m.args[0] !== undefined)
+  )
+    fail('borderColor', 'border-color-overlap', 'a border colour a class and the style both set');
+
   // Two paddings (or margins) of one side: the language adds paddings and keeps
   // the later margin, CSS keeps the rule Tailwind writes later. Either way, a conflict.
+  // A safe-area padding is a padding of its sides: NativeWind's `pt-safe` replaces `p-6`'s top,
+  // the language adds the two (a class's own inset and space beyond it, `pt-safe-offset-6`, are one).
+  const edgeOf = (mod: Mod): string =>
+    mod.name === 'safeAreaPadding'
+      ? ((mod.args[0] as string | undefined) ?? 'all')
+      : mod.args.length === 2
+        ? (mod.args[0] as string)
+        : 'all';
   for (const name of ['padding', 'margin']) {
     const seen: Mod[] = [];
-    for (const mod of mods.filter((m) => m.name === name)) {
-      const edge = mod.args.length === 2 ? (mod.args[0] as string) : 'all';
-      const prior = seen.find((p) =>
-        edgesMeet(p.args.length === 2 ? (p.args[0] as string) : 'all', edge),
-      );
+    const sided = (m: Mod) =>
+      m.name === name || (name === 'padding' && m.name === 'safeAreaPadding');
+    for (const mod of mods.filter(sided)) {
+      const edge = edgeOf(mod);
+      // Only a safe-area padding and the space beyond it of one class (`pt-safe-offset-6`) are one
+      // padding; any other two of one side, a class and a style writing the same value too, are two.
+      const oneClass = (p: Mod) =>
+        subject(p) === subject(mod) &&
+        (p.name === 'safeAreaPadding') !== (mod.name === 'safeAreaPadding');
+      const prior = seen.find((p) => !oneClass(p) && edgesMeet(edgeOf(p), edge));
       if (prior)
         fail(`${subject(prior)} ${subject(mod)}`, `${name}-overlap`, `two ${name}s of one side`);
       seen.push(mod);

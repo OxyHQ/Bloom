@@ -3,7 +3,7 @@ import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 
 import { DEFAULT_FLAG_VIEWBOX, type FlagShape } from './flag-art';
-import { COUNTRY_FLAGS } from './flags';
+import { countryFlagArt } from './flags';
 import type { CountryFlagProps } from './types';
 
 /** `w-[18px]` — the flag width, in the trigger and every row. */
@@ -41,7 +41,7 @@ export function CountryFlag({
   accessibilityLabel,
   style,
 }: CountryFlagProps) {
-  const art = COUNTRY_FLAGS[iso2.toUpperCase()];
+  const art = countryFlagArt(iso2.toUpperCase());
   if (!art) return null;
   const [viewBox, shapes] = art;
   const height = (size * 2) / 3;

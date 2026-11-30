@@ -1,0 +1,44 @@
+// Swift's `fallthrough` at run time (no TypeScript test runs it): a case's body runs on into the
+// next one's without its pattern being tested, chained, and into `default`.
+public func fallChain(_ n: Int) -> [String] {
+  var out: [String] = []
+  switch n {
+  case 0:
+    out.append("zero")
+    fallthrough
+  case 1:
+    out.append("one")
+    fallthrough
+  case 2:
+    out.append("two")
+  case 3:
+    out.append("three")
+    fallthrough
+  default:
+    out.append("other")
+  }
+  return out
+}
+
+enum Level {
+  case low, mid, high
+}
+
+func perks(_ level: Level) -> Int {
+  var p = 0
+  switch level {
+  case .high:
+    p += 100
+    fallthrough
+  case .mid:
+    p += 10
+    fallthrough
+  case .low:
+    p += 1
+  }
+  return p
+}
+
+public func fallRun() -> [Int] {
+  [perks(.high), perks(.mid), perks(.low)]
+}
