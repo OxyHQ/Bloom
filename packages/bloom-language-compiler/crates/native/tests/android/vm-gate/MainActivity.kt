@@ -5,15 +5,24 @@
 // `bloom-native read-patch`), it binds them as the update client does at a cold start:
 // - `background` (the default, a safe-point patch): decoded, verified and linked on a background
 //   thread while the store build draws, then bound at the first safe point between frames;
-// - `boot` (`assets/patch/load.txt`, a cold-start patch): bound before `setContent`.
+// - `boot` (`assets/patch/load.txt`, a cold-start patch): checked and bound before `setContent`,
+//   each function linked at its first call (`VmPatch.load(…, lazy = true)`).
 // The store APK is the same build without those assets. `bench/native/bench.sh` and `toggle.sh`
 // then measure both the same way.
+//
+// Both APKs also log the UI thread's work per frame (FrameMetrics: input, animation, layout and
+// draw), summed over each second as `BENCH frames`. The toggle's own row, handler to commit, waits
+// for the next vsync, so its spread is about a frame; these sums are the work itself, without it.
 package so.oxy.bloom.vmbench
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
+import android.view.FrameMetrics
+import android.view.Window
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -31,6 +40,31 @@ class MainActivity : ComponentActivity() {
     enableEdgeToEdge()
     super.onCreate(savedInstanceState)
     setContent { BloomThemeProvider { App() } }
+    frameWork(window)
+  }
+
+  /** `BENCH frames n=<frames> ui=<µs> max=<µs> total=<µs>`, once a second while frames are drawn. */
+  private fun frameWork(window: Window) {
+    val t = HandlerThread("bench-frames").apply { start() }
+    val h = Handler(t.looper)
+    var n = 0
+    var ui = 0L
+    var max = 0L
+    var total = 0L
+    val flush = object : Runnable {
+      override fun run() {
+        if (n > 0) Log.i("BENCH", "BENCH frames n=$n ui=${ui / 1000} max=${max / 1000} total=${total / 1000}")
+        n = 0; ui = 0; max = 0; total = 0
+        h.postDelayed(this, 1000)
+      }
+    }
+    h.postDelayed(flush, 1000)
+    window.addOnFrameMetricsAvailableListener({ _, m, _ ->
+      val w = m.getMetric(FrameMetrics.INPUT_HANDLING_DURATION) + m.getMetric(FrameMetrics.ANIMATION_DURATION) +
+        m.getMetric(FrameMetrics.LAYOUT_MEASURE_DURATION) + m.getMetric(FrameMetrics.DRAW_DURATION)
+      n++; ui += w; total += m.getMetric(FrameMetrics.TOTAL_DURATION)
+      if (w > max) max = w
+    }, h)
   }
 
   private fun bootPatch() {
@@ -41,12 +75,16 @@ class MainActivity : ComponentActivity() {
       return
     }
     val modules = { names.map { n -> assets.open("patch/$n").use { it.readBytes() } } }
-    val mode = runCatching { assets.open("patch/load.txt").use { it.readBytes().decodeToString().trim() } }.getOrDefault("background")
+    // `--es load boot|boot-eager|background` overrides the APK's own (a measurement of the modes).
+    val mode = intent?.getStringExtra("load")
+      ?: runCatching { assets.open("patch/load.txt").use { it.readBytes().decodeToString().trim() } }.getOrDefault("background")
     val t0 = System.nanoTime()
-    if (mode == "boot") {
-      val patch = VmPatch.load(BloomVmBindings, modules())
+    if (mode == "boot" || mode == "boot-eager") {
+      // Linked lazily: each function at its first call, not all of them before the first frame
+      // (`boot-eager` links them all here, as before).
+      val patch = VmPatch.load(BloomVmBindings, modules(), lazy = mode == "boot")
       BloomPatch.boot(patch)
-      Log.i("BENCH", "BENCH patch bound ${patch.bindings.keys.sorted().joinToString(",")} at boot in ${(System.nanoTime() - t0) / 1000} us")
+      Log.i("BENCH", "BENCH patch bound ${patch.bindings.keys.sorted().joinToString(",")} at boot ($mode) in ${(System.nanoTime() - t0) / 1000} us")
       return
     }
     val started = SystemClock.uptimeMillis()

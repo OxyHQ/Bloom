@@ -64,17 +64,26 @@ out = pathlib.Path(sys.argv[1])
 def p95(xs):
     xs = sorted(xs); return xs[max(0, math.ceil(0.95 * len(xs)) - 1)]
 for arm in ('store', 'patched'):
-    rows, taps = [], []
+    rows, taps, frames = [], [], []
     for d in sorted((out / 'run').glob(f'{arm}-r*')):
         rows += [dict(re.findall(r'(\w+)=([0-9.]+)', l)) for l in (d / 'summary.txt').read_text().splitlines() if ' run ' in l]
         for f in sorted(d.glob('*-toggle.txt')):
             taps += [float(x) for x in f.read_text().split()]
+            fr = f.with_name(f.name.replace('-toggle.txt', '-frames.txt'))
+            if fr.exists():
+                ls = [dict(re.findall(r'(\w+)=([0-9]+)', l)) for l in fr.read_text().splitlines()]
+                frames.append((sum(int(l['ui']) for l in ls), sum(int(l['n']) for l in ls), len(f.read_text().split())))
     cols = []
     for k in ['total', 'shown', 'idlepss', 'frames', 'janky', 'p50', 'p90', 'p95', 'p99', 'pss', 'crash']:
         xs = [float(r[k]) for r in rows if k in r]
         if xs: cols.append(f"{k}={statistics.median(xs):g}/{p95(xs):g}")
     print(arm, f"runs={len(rows)}", ' '.join(cols))
     if taps: print(arm, f"toggle n={len(taps)} median={statistics.median(taps):.2f} p95={p95(taps):.2f} max={max(taps):.2f}")
+    # The UI thread's work over each run's taps (FrameMetrics), per tap and per frame.
+    if frames:
+        per_tap = [u / t / 1000 for u, _, t in frames if t]
+        per_frame = [u / n for u, n, _ in frames if n]
+        print(arm, f"toggle UI work per tap median={statistics.median(per_tap):.2f} ms [{min(per_tap):.2f}-{max(per_tap):.2f}], per frame median={statistics.median(per_frame):.0f} us, runs={len(frames)}")
 EOF
 H uninstall "$ID" | tail -1
 [ "$UIXML" = 0 ] && H shell rm -f /sdcard/ui.xml
