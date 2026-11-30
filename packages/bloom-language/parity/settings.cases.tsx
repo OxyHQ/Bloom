@@ -10,7 +10,7 @@ import { tokens } from '@oxy.so/bloom/styles';
 import { Text } from '@oxy.so/bloom/typography';
 
 import * as S from '../src/controls/settings';
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import type { ParityCase } from './support/cases';

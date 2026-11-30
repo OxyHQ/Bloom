@@ -7,7 +7,7 @@ import {
 import { Screen } from '@oxy.so/bloom/screen';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import type { BottomSheetView } from '../src/node';
 import * as L from '../src/primitives';
 import { ScreenHost } from '../src/router/screen-host';

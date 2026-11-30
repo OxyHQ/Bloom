@@ -9,7 +9,7 @@ import {
 } from '@oxy.so/bloom/table';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/__tests__/support/language.generated';
 import { toElement } from '../src/render';
 import { type ParityCase, Themed } from './support/cases';

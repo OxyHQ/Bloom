@@ -5,7 +5,8 @@ import { Loading } from '@oxy.so/bloom/loading';
 import { Surface } from '@oxy.so/bloom/surface';
 import { RiAddLine, RiArrowRightLine, RiHeart3Line, RiMoreFill } from '@oxy.so/bloom/icons';
 
-import { ENUMS, NODE_DENSITIES } from '../src/generated/spec.generated';
+import { NODE_DENSITIES } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import { identity } from '../src/glass';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';

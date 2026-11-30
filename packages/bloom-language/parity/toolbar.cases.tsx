@@ -11,7 +11,7 @@ import { MOTION } from '@oxy.so/bloom/motion';
 import { tokens } from '@oxy.so/bloom/styles';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { defineTokens } from '../src/tokens';

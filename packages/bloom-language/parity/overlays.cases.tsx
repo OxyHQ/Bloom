@@ -10,7 +10,7 @@ import { Text } from '@oxy.so/bloom/typography';
 import { type ReactElement, type ReactNode, useEffect } from 'react';
 import { View } from 'react-native';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as O from '../src/controls/overlays';
 import { ConfirmationDialog } from '../src/controls/confirmation-dialog';
 import * as L from '../src/primitives';

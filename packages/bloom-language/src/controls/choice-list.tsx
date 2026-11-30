@@ -7,7 +7,7 @@ import {
 } from '@oxy.so/bloom/choice-list';
 
 import type { Binding } from '../binding';
-import { ENUMS } from '../generated/spec.generated';
+import { RUNTIME_ENUMS } from '../generated/spec.generated';
 import { Node, type Child, type ViewModifiers } from '../node';
 import { paddingStyle, type Resolved } from '../style';
 import {
@@ -68,7 +68,7 @@ export function ChoiceList<Value extends string>(
 function optionStyle(box: ChoiceOptionBox): Resolved {
   const style: Resolved = {};
   const { padding, corner, align } = box;
-  for (const edge of ENUMS.edge) {
+  for (const edge of RUNTIME_ENUMS.edge) {
     const token = padding?.[edge];
     if (token !== undefined) paddingStyle(style, edge, resolveSpace(token));
   }

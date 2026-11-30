@@ -9,7 +9,7 @@ import { tokens } from '@oxy.so/bloom/styles';
 import { hoverGroupProps, SubtleHover } from '@oxy.so/bloom/subtle-hover';
 import { Text, TYPE_SCALE } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { type ParityCase, Themed } from './support/cases';

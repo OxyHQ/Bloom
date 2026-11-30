@@ -17,7 +17,6 @@ import {
   BORDER_WIDTH,
   COLORS,
   CORNER,
-  ENUMS,
   DURATION,
   EASING,
   ENVIRONMENT,
@@ -42,6 +41,7 @@ import {
   TRACKING_PX,
   Z_INDEX,
 } from '../generated/spec.generated';
+import { ENUMS } from '../generated/spec-enums.generated';
 import { RADIUS, SHADOW_BOX } from './support/bloom-design-tokens';
 import { webClasses, webSheet } from '../web-classes';
 

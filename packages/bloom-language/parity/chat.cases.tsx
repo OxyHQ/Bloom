@@ -30,7 +30,8 @@ import {
 import { withAlpha } from '@oxy.so/bloom/theme';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS, NODE_DENSITIES } from '../src/generated/spec.generated';
+import { NODE_DENSITIES } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/__tests__/support/language.generated';
 import { toElement } from '../src/render';
 import { hold, type ParityCase, Themed, ThemedRgb } from './support/cases';

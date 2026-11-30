@@ -49,6 +49,10 @@ const spec = JSON.parse(readFileSync(join(packageRoot, 'spec/language.json'), 'u
 const check = process.argv.includes('--check');
 
 const { enums } = spec;
+/** The enums the runtime reads as values (tokens.ts, choice-list.tsx): \`RUNTIME_ENUMS\`. */
+const RUNTIME_ENUM_KEYS = ['appColorName', 'edge', 'fontFamily', 'insetPercent'];
+for (const key of RUNTIME_ENUM_KEYS)
+  if (!(key in enums)) throw new Error(`enums.${key}: no such enum`);
 const scales = Object.fromEntries(
   Object.entries(spec.scales).map(([name, table]) => [name, withoutComment(table)]),
 );
@@ -111,7 +115,6 @@ spec.layers.forEach((kinds, rank) => {
 /** Items drawn by their parent, keyed by a parameter of their own rather than `.id()`. */
 const KEYED_BY_PARAM = new Set(['sortableChip', 'dataColumn']);
 const nodeModifiers = {};
-const constructors = {};
 /** Each node's own densities (a node that takes `.density()` lists Bloom's names for them). */
 const nodeDensities = {};
 for (const [kind, node] of Object.entries(nodes)) {
@@ -133,7 +136,6 @@ for (const [kind, node] of Object.entries(nodes)) {
     node.universal === false
       ? [...node.modifiers]
       : [...new Set([...spec.universal, ...node.modifiers])];
-  for (const name of node.constructors) constructors[name] = kind;
 }
 
 const tokenSetNames = new Set(Object.keys(tokenSetsOf(spec)));
@@ -250,7 +252,15 @@ export const COLORS = ${ts(
   ),
 )} as const;
 
-export const ENUMS = ${ts(enums)} as const;
+/**
+ * The enums the runtime reads as values. Every other enum is read only as a
+ * type (\`typeof ENUMS.x\`): the whole table is \`spec-enums.generated.ts\`, which
+ * the runtime imports as a type, so no bundle carries it.
+ */
+export const RUNTIME_ENUMS = ${ts(Object.fromEntries(RUNTIME_ENUM_KEYS.map((key) => [key, enums[key]])))} as const;
+
+/** Every enum, as a type (its values are \`spec-enums.generated.ts\`'s, for the tests and tools). */
+export type { ENUMS } from './spec-enums.generated';
 
 /** Each glass material, as each platform draws it. */
 export const GLASS = ${ts(glass)} as const;
@@ -280,9 +290,6 @@ export const HOST_VIEWS: readonly string[] = ${ts(spec.reads.hostViews)};
 /** The object parameters (\`frame\`, \`position\`'s edges, \`offset\`): their keys and the token set of each value. */
 export const OBJECTS = ${ts(objects)} as const;
 
-/** Each modifier's parameter types, in order. */
-export const MODIFIERS = ${ts(modifiers)} as const;
-
 /** The modifiers each node kind takes: a type, read by the type checks only, so no bundle carries it. */
 export type NodeModifiers = ${ts(nodeModifiers)};
 
@@ -292,8 +299,6 @@ export const GROUP_MODIFIERS: readonly string[] = ${ts(nodeModifiers.group)};
 /** The densities each node kind's \`.density()\` takes: its Bloom component's own names. */
 export const NODE_DENSITIES = ${ts(nodeDensities)} as const;
 
-/** The constructor functions, by the node kind they make. */
-export const CONSTRUCTORS = ${ts(constructors)} as const;
 `;
 
 // ── The web stylesheet ───────────────────────────────────────────
@@ -864,11 +869,24 @@ ${sfIcons.map((icon) => `  [${icon} as IconComponent, ${JSON.stringify(sfSymbols
 ]);
 `;
 
+const enumsTable = `// ${HEADER}
+/* eslint-disable */
+
+/**
+ * Every enum of the spec, by name: the values each one takes. The runtime reads
+ * these as types (\`import type { ENUMS }\`) and the few it reads as values from
+ * \`RUNTIME_ENUMS\` (spec.generated.ts), so this table reaches no bundle; the
+ * tests and the parity cases read it whole.
+ */
+export const ENUMS = ${ts(enums)} as const;
+`;
+
 // ── Write or check ───────────────────────────────────────────────
 
 const outputs = [
   [join(packageRoot, 'src/generated/spec.generated.ts'), runtime],
   [join(packageRoot, 'src/generated/web-sheet.generated.ts'), webSheet],
+  [join(packageRoot, 'src/generated/spec-enums.generated.ts'), enumsTable],
   [join(compilerRoot, 'crates/compiler/src/spec.generated.rs'), rust],
   [join(packageRoot, 'src/generated/sf-symbols.generated.ts'), sfTable],
 ];

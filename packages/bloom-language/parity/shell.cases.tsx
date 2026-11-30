@@ -1,7 +1,7 @@
 import { AppShell } from '@oxy.so/bloom/app-shell';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { AppLayout, Panel, Stack } from '../src/router/nodes';
 import { shellLayoutOf } from '../src/router/shell-panels';
