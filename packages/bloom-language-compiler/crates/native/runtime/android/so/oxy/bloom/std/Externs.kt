@@ -449,5 +449,8 @@ internal fun jsonAsObject(value: JSONValue): Map<String, JSONValue>? = value as?
 internal fun errorValue(error: Throwable): JSONValue? = (error as? BloomError)?.value
 
 /** A JS `Error` (`JSError.cast`): the JVM's throwable as one, by its class name and message. */
+/** `RuntimeError(message:)`: an error with its message (on TS a JS `Error` named `RuntimeError`). */
+internal fun runtimeError(message: String): RuntimeError = RuntimeError(message)
+
 internal fun jsErrorFrom(error: Throwable): JSError? =
   JSError(error::class.simpleName ?: "Error", error.message ?: "", error.stackTraceToString())

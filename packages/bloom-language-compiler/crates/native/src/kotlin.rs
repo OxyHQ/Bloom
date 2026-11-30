@@ -3498,7 +3498,10 @@ impl<'a> Emitter<'a> {
                 }
             }
             // A thrown `Error` is a `Throwable` already; any other value is wrapped (`BloomError`).
-            StmtKind::Throw(e) if matches!(self.ty_of(e), Some(Ty::JsError)) => {
+            StmtKind::Throw(e)
+                if matches!(self.ty_of(e), Some(Ty::JsError))
+                    || self.file.checked.error_values.contains(&e.id) =>
+            {
                 format!("{p}throw {}\n", self.expr(e))
             }
             StmtKind::Throw(e) => format!("{p}throw BloomError({})\n", self.expr(e)),
@@ -5505,6 +5508,11 @@ impl<'a> Emitter<'a> {
             return bound.clone();
         }
         let mut text = self.expr_kind(e);
+        // A value of a type declared `Error` where an `Error` (a `Throwable`) is taken: in the
+        // `BloomError` a throw puts it in, which a `catch` and `as?` read it back from.
+        if self.file.checked.error_values.contains(&e.id) {
+            text = format!("BloomError({text})");
+        }
         // `d.map { … }`, `s.filter { … }`: a dictionary's or a set's elements, a list
         // (`elements_of`; a dictionary's are `Pair`s, Swift's `(key:, value:)`). A range is
         // Kotlin's `Iterable` already.
