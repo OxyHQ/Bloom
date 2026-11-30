@@ -18,6 +18,11 @@ import com.facebook.react.bridge.UiThreadUtil
  * [NativeBloomPasteboardSpec] is React Native's codegen output for the spec `bloom build`
  * generates from the Bloom interface, so the Kotlin compiler checks this class against it.
  */
+/** Whether a clip is text (plain or HTML), what `string()` and `hasStrings()` read. */
+private fun isText(description: ClipDescription): Boolean =
+  description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
+    description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML)
+
 class BloomPasteboardModule(context: ReactApplicationContext) : NativeBloomPasteboardSpec(context) {
   private val clipboard: ClipboardManager
     get() = reactApplicationContext.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -36,8 +41,13 @@ class BloomPasteboardModule(context: ReactApplicationContext) : NativeBloomPaste
   override fun string(promise: Promise) {
     UiThreadUtil.runOnUiThread {
       try {
+        // Text only, as UIPasteboard.string: an image's or a file's clip (whose coerced text is its
+        // content: URI) is no text.
         val clip = clipboard.primaryClip
-        val text = if (clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(reactApplicationContext) else null
+        val holdsText = clipboard.primaryClipDescription?.let(::isText) == true
+        val text =
+          if (holdsText && clip != null && clip.itemCount > 0) clip.getItemAt(0).coerceToText(reactApplicationContext)
+          else null
         promise.resolve(text?.toString())
       } catch (_: SecurityException) {
         promise.resolve(null)
@@ -47,12 +57,7 @@ class BloomPasteboardModule(context: ReactApplicationContext) : NativeBloomPaste
 
   override fun hasStrings(promise: Promise) {
     UiThreadUtil.runOnUiThread {
-      val description = clipboard.primaryClipDescription
-      promise.resolve(
-        description != null &&
-          (description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) ||
-            description.hasMimeType(ClipDescription.MIMETYPE_TEXT_HTML))
-      )
+      promise.resolve(clipboard.primaryClipDescription?.let(::isText) == true)
     }
   }
 }
