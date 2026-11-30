@@ -1,0 +1,62 @@
+// The session a linked client signs requests with (@oxy.so/core's HttpService token lane:
+// `getAuthHeader`, `refreshAccessToken`): an access token with its expiry, refreshed with the
+// device's refresh token.
+
+/// What the auth server answers for a refresh.
+public struct TokenGrant: Codable, Equatable {
+  public let accessToken: String
+  /// Milliseconds since the epoch.
+  public let expiresAt: Double
+}
+
+/// What a refresh sends.
+public struct RefreshRequest: Codable, Equatable {
+  public let refreshToken: String
+}
+
+/// The session: its access token, when that expires, and how many refreshes it made.
+public actor OxySession {
+  public var accessToken: String
+  public var expiresAt: Double
+  public var refreshes: Int = 0
+  let refreshToken: String
+  let auth: HTTPClient
+
+  public init(auth: HTTPClient, accessToken: String, expiresAt: Double, refreshToken: String) {
+    self.auth = auth
+    self.accessToken = accessToken
+    self.expiresAt = expiresAt
+    self.refreshToken = refreshToken
+  }
+
+  /// A token valid for at least a minute more: the one held, or a fresh one
+  /// (`TOKEN_REFRESH_LEAD_SECONDS`).
+  public func token(now: Double) async throws -> String {
+    if self.expiresAt - now > 60000.0 {
+      return self.accessToken
+    }
+    return try await self.refresh(stale: self.accessToken)
+  }
+
+  /// A new token, unless another caller already replaced `stale`: concurrent callers that saw
+  /// the same stale token share one refresh (HttpService's `tokenRefreshPromise`).
+  public func refresh(stale: String) async throws -> String {
+    if self.accessToken != stale {
+      return self.accessToken
+    }
+    self.refreshes += 1
+    let grant = try await self.auth.post(
+      "session/refresh",
+      body: RefreshRequest(refreshToken: self.refreshToken),
+      encoding: RefreshRequest.self,
+      as: TokenGrant.self,
+    )
+    self.accessToken = grant.accessToken
+    self.expiresAt = grant.expiresAt
+    return grant.accessToken
+  }
+
+  public func refreshCount() -> Int {
+    self.refreshes
+  }
+}

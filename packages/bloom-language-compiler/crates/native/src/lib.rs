@@ -23,6 +23,7 @@ use bloom_lang::Ast;
 use bloom_lang::ast::*;
 
 pub mod android;
+pub mod dom;
 pub mod kotlin;
 pub mod swift;
 
@@ -31,6 +32,8 @@ pub mod swift;
 pub enum Target {
     KotlinCompose,
     SwiftUI,
+    /// The web without React (ADR 0004, prototype): direct DOM, signals, Bloom's CSS.
+    Dom,
 }
 
 impl Target {
@@ -38,6 +41,7 @@ impl Target {
         match text {
             "kotlin-compose" | "kotlin" | "compose" => Some(Target::KotlinCompose),
             "swiftui" | "swift" => Some(Target::SwiftUI),
+            "dom" | "web-dom" => Some(Target::Dom),
             _ => None,
         }
     }
@@ -685,6 +689,7 @@ pub fn emit(program: &Program, target: Target) -> Result<Vec<Emitted>, Vec<Probl
     match target {
         Target::KotlinCompose => kotlin::emit(program),
         Target::SwiftUI => swift::emit(program),
+        Target::Dom => dom::emit(program),
     }
 }
 

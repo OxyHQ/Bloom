@@ -1,0 +1,13 @@
+// ADR 0004's logic prototype: one @oxy.so/core call path (createLinkedClient: the session's
+// token, refreshed ahead of expiry or after a 401, once for concurrent callers) and Mention's
+// feed read through it, written once in Bloom and compiled to TypeScript and to Kotlin.
+let package = Package(
+  name: "LinkedClient",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  targets: [
+    .module("OxyLink"),
+  ]
+)
