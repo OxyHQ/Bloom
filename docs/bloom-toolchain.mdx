@@ -134,6 +134,7 @@ nothing published in the last week resolves, except first-party packages.
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
 | `bloom build web\|android [--release] [--store] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops  `--store` is a store release: the app bundle `<Name>.aab` and one APK per ABI, `<Name>-<abi>.apk` (React Native's four ABIs unless `BLOOM_ANDROID_ABIS` names others) |
+| `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android [--release] [--device <serial>]` | the dev server with fast refresh; with `--release`, the built app, installed and started |
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
@@ -162,6 +163,42 @@ modules through the compiler's Metro adapter), `babel.config.js`, `tsconfig.json
 | `BLOOM_KEYSTORES` | where the signing keystores live (default `~/.bloom/keystores/`) |
 | `BLOOM_ANDROID_KEYSTORE`, `…_PASSWORD`, `BLOOM_ANDROID_KEY_ALIAS` | a release keystore of your own (CI) |
 | `BLOOM_ANDROID_CERT_SHA256` | `--store`: the signing certificate every artifact must carry (`apksigner` and `keytool` read it), or the build fails |
+
+### The DOM renderer
+
+`bloom build web --renderer dom` builds the web without React (ADR 0004). Only the views change:
+every struct, enum, extension, function and `async` is the TypeScript the React path emits, and
+inside a view every expression is too.
+
+- **A view is a function called once.** It makes its `@State`s as signals, builds its DOM nodes
+  and returns them: no render, no virtual tree, no memo cache. A state is read `x()`; a `let` of
+  the view that reads state is a computation (`$derive`), read the same way; a prop is read where
+  it is used (`props.title`), so a getter the parent passes stays live.
+- **Fine-grained updates.** A node's or a modifier's argument that reads something reactive is a
+  getter (`$r(() => …)`) bound by its own computation: a write updates that text or attribute and
+  nothing else. `if` and `switch` in a body are branches drawn again only when the arm that holds
+  changes; `for` is a list keyed by its row's `.id()` (else its item), a kept row reading its
+  item's new value.
+- **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
+  DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
+  once the view is drawn and is aborted when it goes away.
+- **The runtime is the compiler's**, written to `.bloom/dom/` as the standard library is to
+  `.bloom/std/`, each node and modifier its own export: a page pays for what it draws. Token values
+  are the scales of `spec/language.json`; colour roles are the theme engine's CSS variables, in a
+  static stylesheet (`bloom.css`, light and dark), with one glass material.
+
+The build checks the package, compiles the view `--view Module/View` names (by default the app
+target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
+writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
+
+What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
+without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
+coverage is measurable, and nothing falls back silently. During the migration such a view is
+mounted from React by the interop host, `BloomDomHost` (`.bloom/dom/host.ts`), which mounts it once
+and turns each new prop into a signal write.
+
+`bench/noreact/run.sh` holds each screen to the React path in Chrome (`measure.mjs --gate`: no worse
+on any row).
 
 ### Android without Expo
 
