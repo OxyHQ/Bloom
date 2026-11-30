@@ -327,6 +327,7 @@ const NODES: &[&str] = &[
     "Tabs",
     "TabItem",
     "Video",
+    "FollowButton",
     "RawText",
     "TextEditor",
     "Menu",
@@ -374,7 +375,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar", "size") => "AvatarSize",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
-        ("Button", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
@@ -4829,6 +4830,41 @@ impl<'a> Emitter<'a> {
                 ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
                 // `Video(url:, poster:)` take the stdlib's `URL`s; the runtime plays their text.
                 ("Video", Some(l @ ("url" | "poster"))) => format!("{l} = {}", self.url_text(&a.value)),
+                // `FollowButton($following, { label:, followingLabel:, … })`: its labels, what it
+                // says to assistive technology, and whether it is disabled.
+                ("FollowButton", None) if positional == 1 => {
+                    positional += 1;
+                    if let ExprKind::Record(entries) = &a.value.kind {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(
+                                        key.name.as_str(),
+                                        "label"
+                                            | "followingLabel"
+                                            | "accessibilityLabel"
+                                            | "accessibilityHint"
+                                            | "disabled"
+                                    ) =>
+                                {
+                                    args.push(format!("{} = {}", key.name, self.expr(value)));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(
+                                        key.span,
+                                        format!("the follow button option `{}`", key.name),
+                                    );
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "a spread follow button option");
+                                }
+                            }
+                        }
+                    } else {
+                        self.unsupported(a.value.span, "follow button options that are not a record literal");
+                    }
+                    continue;
+                }
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
                 ("Avatar", None) if positional == 1 => {
                     positional += 1;
@@ -4904,6 +4940,11 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
+                ("FollowButton", "material" | "iconOnly", _) => {
+                    self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
+                    continue;
+                }
                 // `.onError { error, info in … }`: called with what was thrown.
                 ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
