@@ -1830,7 +1830,7 @@ mod awaited_open_url_tests {
 
 /// The draft's mark on a record field TS declares `T | null` (`crate::module`'s `struct_fields`):
 /// the 0.x draft has no attribute on a field, so the field is marked and, in the 2.0 text,
-/// written `@jsNull let x: T?`.
+/// written `@jsNull let x: T?` (`@jsNull var x: T? = none` when TS's is optional).
 pub(crate) const JS_NULL_MARKER: &str = "// bloom:js-null-field";
 
 /// `text` with each marked field `@jsNull`, and the marks gone.
@@ -1848,7 +1848,7 @@ fn js_null_fields(text: &str) -> String {
         if marked {
             let indent = &line[..line.len() - line.trim_start().len()];
             let rest = line.trim_start();
-            if rest.starts_with("let ") && rest.contains("?") {
+            if (rest.starts_with("let ") || rest.starts_with("var ")) && rest.contains('?') {
                 out.push_str(indent);
                 out.push_str("@jsNull ");
                 out.push_str(rest);

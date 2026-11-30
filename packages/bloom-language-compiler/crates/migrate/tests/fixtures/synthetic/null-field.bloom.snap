@@ -1,9 +1,9 @@
-// A record field TS declares `T | null` (required): `@jsNull`, so TS builds it with `null`.
+// A record field TS declares `T | null` is `@jsNull` (an optional one `@jsNull var … = none`), so TS builds it with `null`.
 
 public struct Counts {
   @jsNull let replies: Float?
   let likes: Float
-  var saves: Float? = none
+  @jsNull var saves: Float? = none
 }
 
 public struct Count: View {

@@ -1,4 +1,4 @@
-// A record field TS declares `T | null` (required): `@jsNull`, so TS builds it with `null`.
+// A record field TS declares `T | null` is `@jsNull` (an optional one `@jsNull var … = none`), so TS builds it with `null`.
 import { Text, view } from '@oxy.so/bloom-language';
 
 export interface Counts {
