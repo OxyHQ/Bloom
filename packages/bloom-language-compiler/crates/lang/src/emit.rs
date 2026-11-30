@@ -1227,6 +1227,12 @@ impl<'a> Emitter<'a> {
                             return format!("...{name}: {}[]", self.ts_type(&p.ty));
                         }
                         let optional = if p.optional { "?" } else { "" };
+                        // `(@jsNull String?) -> Void`: TS's `string | null`.
+                        if p.null
+                            && let Ty::Option(inner) = &p.ty
+                        {
+                            return format!("{name}{optional}: {} | null", self.ts_type(inner));
+                        }
                         format!("{name}{optional}: {}", self.ts_type(&p.ty))
                     })
                     .collect();
@@ -5869,8 +5875,9 @@ impl<'a> Emitter<'a> {
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
         // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
         // crosses as `null`.
+        // A Bloom function type's `@jsNull` parameter (a TS callback handed in) takes `null` too.
         let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
-            Ty::Fn(f) if f.ts => f.params.clone(),
+            Ty::Fn(f) if f.ts || f.params.iter().any(|p| p.null) => f.params.clone(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order

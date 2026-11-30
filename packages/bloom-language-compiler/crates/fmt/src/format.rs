@@ -1876,8 +1876,18 @@ impl<'a> Formatter<'a> {
                 }
                 concat(vec![text("("), join(items, || text(", ")), text(")")])
             }
-            TypeKind::Fn { is_async, throws, params, ret } => {
-                let params = params.iter().map(|a| self.ty(a)).collect();
+            TypeKind::Fn { is_async, throws, params, ret, nulls } => {
+                let params = params
+                    .iter()
+                    .enumerate()
+                    .map(|(i, a)| {
+                        if nulls.contains(&i) {
+                            concat(vec![text("@jsNull "), self.ty(a)])
+                        } else {
+                            self.ty(a)
+                        }
+                    })
+                    .collect();
                 // Swift's spelling: `(A) async throws -> R`.
                 let effects = match (*is_async, *throws) {
                     (true, true) => ") async throws -> ",

@@ -161,6 +161,9 @@ export default grammar({
     [$._name, $._type_name],
     // `{ a: Int in … }` (a typed closure parameter) or `{ a: b }` (a record).
     [$._name, $._label_name],
+    // `(A, B` read so far: a tuple type's elements, or a function type's parameters (which may
+    // carry an attribute, `(@jsNull String?) -> Void`) until `->` says which.
+    [$.tuple_type, $.function_type],
     // `f(x) { … }`: a trailing closure, or the block of a construct around the call.
     [$.call_expression],
     // `{ (a, b) in … }` or a closure whose first statement is the tuple `(a, b)`.
@@ -1162,7 +1165,7 @@ export default grammar({
         seq(
           optional('async'),
           '(',
-          optional(seq(commaSep1($._type), optional(','))),
+          optional(seq(commaSep1(choice($._type, $.attributed_type)), optional(','))),
           ')',
           optional('async'),
           optional('throws'),
@@ -1170,6 +1173,9 @@ export default grammar({
           field('return_type', $._type),
         ),
       ),
+
+    /** A function type's parameter with an attribute: `@jsNull String?`, its `none` TS's `null`. */
+    attributed_type: ($) => seq($.attribute, $._type),
 
     /** `some View`. */
     opaque_type: ($) => prec.right(seq('some', $._type)),

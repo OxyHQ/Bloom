@@ -1,0 +1,16 @@
+// `(@jsNull String?) -> Void`: a callback whose `none` is TS's `null`, as a TS setter handed in
+// reads it (`useState<string | null>`'s `setLaneId`): declared `p0: string | null`, and `none`
+// (or an optional that is) passed as `null`.
+
+public struct LanePicker: View {
+  let lane: String?
+  let onSelect: (@jsNull String?) -> Void
+
+  var body: some View {
+    VStack {
+      Button(Text("Any")).onPress { onSelect(none) }
+      Button(Text("Same")).onPress { onSelect(lane) }
+      Button(Text("Main")).onPress { onSelect("main") }
+    }
+  }
+}
