@@ -60,6 +60,26 @@ function color(v: string | null | undefined): string | undefined {
   return tokens.colors[v] ?? v;
 }
 
+const HEX = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
+
+/**
+ * `Color(hex: s)` of a `.bloom` file with a computed `s`: the hex itself, which CSS paints, or
+ * transparent when it is no hex (a colour read from data must not stop the view drawing). A
+ * literal is checked by bloomc and written as the string.
+ */
+export function colorHex(hex: string): string {
+  return HEX.test(hex) ? hex.toLowerCase() : 'transparent';
+}
+
+/** `Color(red:green:blue:opacity:)` of a `.bloom` file: each channel from 0 to 1, clamped, as a hex. */
+export function colorRGB(red: number, green: number, blue: number, opacity = 1): string {
+  const byte = (channel: number) =>
+    Math.round(Math.min(1, Math.max(0, Number.isNaN(channel) ? 0 : channel)) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${byte(red)}${byte(green)}${byte(blue)}${opacity >= 1 ? '' : byte(opacity)}`;
+}
+
 const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
 const EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],

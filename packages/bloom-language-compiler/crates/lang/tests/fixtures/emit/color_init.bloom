@@ -1,0 +1,26 @@
+// `Color(hex:)` (Bloom's) and `Color(red:green:blue:opacity:)` (SwiftUI's sRGB): an app colour
+// wherever a colour goes. Written out, it is a constant (`#f5f5f5`); computed, the runtime's.
+
+let VIOLET: Color = Color(hex: "#8B5CF6")
+
+public struct RepostBubble: View {
+  let label: String
+  let tail: Color
+  let accent: String
+  let shade: Double
+
+  var body: some View {
+    VStack {
+      Text(label).foreground(Color(hex: "#525252"))
+      Text("tint").foreground(Color(hex: accent))
+      Text("rgb").foreground(Color(red: 0.55, green: 0.36, blue: 0.96))
+      Text("shade").background(Color(red: shade, green: shade, blue: shade, opacity: 0.5))
+      Text("disc").background(VIOLET).foreground(.white)
+      Text("tail").background(tail)
+    }
+    .spacing(.xs)
+    .padding(.all, .sm)
+    .background(Color(hex: "#F5F5F5"))
+    .border(Color(hex: "#8b5cf680"))
+  }
+}
