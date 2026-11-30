@@ -4266,7 +4266,14 @@ impl<'o> Checker<'o> {
             }
         }
         self.out.transparent.extend(module.transparent.iter().map(|d| map[*d]));
-        self.comparable.extend(module.comparable.iter().map(|d| map[*d]));
+        // Only onto the same declaration: a merged same-named type with other cases (a private
+        // enum another file declares) keeps its own order, or none.
+        for d in &module.comparable {
+            let names = |def: &Def| def.variants().iter().map(|v| v.name.clone()).collect::<Vec<_>>();
+            if names(&self.out.defs[map[*d]]) == names(&module.defs[*d]) {
+                self.comparable.insert(map[*d]);
+            }
+        }
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
         for (name, local, spec_span) in names {
             if let Some(availability) = module.available.get(&name.name) {
@@ -10539,7 +10546,13 @@ impl<'o> Checker<'o> {
             // A range's bounds; its `count`, `first` and `last` are its `Int`s'.
             (Ty::Range(bound, _), "lowerBound") => prop(self, Recv::Range, "lowerBound", (**bound).clone()),
             (Ty::Range(bound, _), "upperBound") => prop(self, Recv::Range, "upperBound", (**bound).clone()),
-            (Ty::Range(..), "isEmpty") => prop(self, Recv::Range, "isEmpty", Ty::Bool),
+            (Ty::Range(bound, _), "isEmpty") => {
+                // A `Comparable` type's bounds (an enum's cases): emptiness by its order.
+                if let Some(order) = self.ordering(bound) {
+                    self.out.orderings.insert(expr.id, order);
+                }
+                prop(self, Recv::Range, "isEmpty", Ty::Bool)
+            }
             (Ty::Range(bound, closed), "count" | "first" | "last") => {
                 let (bound, closed) = ((**bound).clone(), *closed);
                 let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &expr.kind else {
@@ -11287,6 +11300,10 @@ pub fn interface(file: &File, source: &str, path: &Path, options: &Options) -> S
         if let Some(TypeName::Def(def)) = sub.type_names.get(name) {
             let transparent = if sub.out.transparent.contains(def) { "@Transparent " } else { "" };
             line.push_str(&format!(" {transparent}type {}", keys[*def]));
+            // An enum's synthesized `Comparable`: a sibling's `sorted()` of it checks by it.
+            if sub.comparable.contains(def) {
+                line.push_str(": Comparable");
+            }
         }
         if let Some(id) = sub.scopes[0].get(name) {
             let local = &sub.out.locals[*id];

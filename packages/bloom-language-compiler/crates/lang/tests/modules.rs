@@ -170,6 +170,72 @@ fn a_comparable_enum_is_comparable_in_a_sibling() {
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
 }
 
+/// A half-open range of a sibling's `Comparable` enum is empty by the cases' order, not by their
+/// values' JS order (`"high" <= "low"`).
+#[test]
+fn a_comparable_enum_range_is_empty_by_case_order() {
+    let root = package(
+        "comparable-range",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Priority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            ("Sources/Feed/Use.bloom", "func vacant() -> Bool { (Priority.low..<Priority.high).isEmpty }\n"),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("(!([\"low\", \"high\"].indexOf("), "{}", out.code);
+    assert!(!out.code.contains("<= "), "{}", out.code);
+}
+
+/// A same-named private enum another file declares (read first) never lends its cases to the
+/// public `Comparable` one: sorting it is refused rather than ordered by the wrong cases.
+#[test]
+fn a_private_enum_of_the_same_name_lends_no_order() {
+    let root = package(
+        "comparable-private",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/AHelpers.bloom",
+                "private enum Priority {\n  case normal\n}\n\npublic func helper() -> Int { 1 }\n",
+            ),
+            (
+                "Sources/Feed/ZPriority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            (
+                "Sources/Feed/Use.bloom",
+                "func order(_ xs: [Priority]) -> [Priority] {\n  let _ = helper()\n  return xs.sorted()\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(!out.code.contains("[\"normal\"]"), "{}", out.code);
+}
+
+/// The module's interface (what siblings' cache keys hash) says an enum is `Comparable`, so
+/// dropping the conformance rechecks the files that sort it.
+#[test]
+fn the_interface_names_an_enums_comparable() {
+    let path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("Priority.bloom");
+    let with = bloom_lang::interface(
+        "public enum Priority: Comparable {\n  case low\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    let without = bloom_lang::interface(
+        "public enum Priority {\n  case low\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    assert_ne!(with, without);
+}
+
 /// Two files of a module naming each other's types (an import cycle: `Pair`'s fields are a
 /// `ColorRole`, and `ColorRole`'s file builds a `Pair`), the enum named as the language's token
 /// set is (`ColorRole`): a third file sees one `ColorRole` whatever order they are read in.
