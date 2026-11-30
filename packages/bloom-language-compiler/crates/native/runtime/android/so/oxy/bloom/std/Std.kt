@@ -116,16 +116,89 @@ class Binding<T>(val get: () -> T, val set: (T) -> Unit) {
 }
 
 /**
- * `actor` (2.0): an actor's methods run on its own serial dispatcher, one at a time, as Swift
- * isolates an actor's state. A method calling another of the same actor's re-enters the same
- * dispatcher (no deadlock, unlike a `Mutex`); suspension points interleave as Swift's do.
+ * An actor's serial executor: its jobs one at a time, re-entrant at a suspension (Swift's), on
+ * `Dispatchers.Default`. A call to an idle actor starts it through the caller's dispatcher, after
+ * the caller's turn ends, as the TypeScript runtime's `actorQueue` starts after the current job
+ * (`Promise.resolve().then`): the calls one turn makes (three `async let`s) are all queued, in
+ * order, before the first runs, so a job that yields goes behind them, as on TS. Started on
+ * Default at once (`limitedParallelism(1)`), the first call ran and yielded before the others
+ * were queued, and the order changed with the runner's load (tests/jvm/actor-reentrancy). A
+ * resumption (after the call awaited other work) starts it on Default at once: only a call's
+ * start waits for its caller's turn, so a busy caller (the UI thread) never holds an actor back.
  */
-@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-abstract class BloomActor {
-  private val dispatcher = kotlinx.coroutines.Dispatchers.Default.limitedParallelism(1)
+class BloomActorExecutor {
+  private val jobs = ArrayDeque<Runnable>()
+  private var started = false
 
-  protected suspend fun <T> isolated(block: suspend () -> T): T =
-    kotlinx.coroutines.withContext(dispatcher) { block() }
+  /** Queues `job`; an idle actor starts after `caller`'s turn (`null`: at once, on Default). */
+  internal fun enqueue(job: Runnable, caller: kotlin.coroutines.ContinuationInterceptor?) {
+    synchronized(this) {
+      jobs.addLast(job)
+      if (started) return
+      started = true
+    }
+    val start = Runnable { kotlinx.coroutines.Dispatchers.Default.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable { drain() }) }
+    val none = kotlin.coroutines.EmptyCoroutineContext
+    try {
+      when {
+        // From another actor's job: after that job, on its executor.
+        caller is BloomActorHop -> caller.executor.enqueue(start, null)
+        // `Dispatchers.Main.immediate` would run it now: the main thread's next turn instead.
+        caller is kotlinx.coroutines.MainCoroutineDispatcher -> kotlinx.coroutines.Dispatchers.Main.dispatch(none, start)
+        caller is kotlinx.coroutines.CoroutineDispatcher && caller.isDispatchNeeded(none) -> caller.dispatch(none, start)
+        else -> start.run()
+      }
+    } catch (_: java.util.concurrent.RejectedExecutionException) {
+      start.run()
+    }
+  }
+
+  /** Runs the queued jobs in order; after a batch it lets the pool run others, still started. */
+  private fun drain() {
+    repeat(64) {
+      val job = synchronized(this) {
+        jobs.removeFirstOrNull() ?: run {
+          started = false
+          return
+        }
+      }
+      job.run()
+    }
+    kotlinx.coroutines.Dispatchers.Default.dispatch(kotlin.coroutines.EmptyCoroutineContext, Runnable { drain() })
+  }
+
+  /** Runs `block` isolated to this actor: in place when the caller already is, else queued. */
+  suspend fun <T> isolate(block: suspend () -> T): T {
+    val caller = kotlin.coroutines.coroutineContext[kotlin.coroutines.ContinuationInterceptor]
+    if (caller is BloomActorHop && caller.executor === this) return block()
+    return kotlinx.coroutines.withContext(BloomActorHop(this, caller)) { block() }
+  }
+}
+
+/**
+ * One call's way onto its actor: its jobs queue on the executor. The first is the call's start,
+ * made on the caller's thread during its turn; the rest are resumptions, from any thread.
+ */
+internal class BloomActorHop(val executor: BloomActorExecutor, private val caller: kotlin.coroutines.ContinuationInterceptor?) :
+  kotlinx.coroutines.CoroutineDispatcher() {
+  @Volatile private var startedCall = false
+
+  override fun dispatch(context: kotlin.coroutines.CoroutineContext, block: Runnable) {
+    val first = !startedCall
+    startedCall = true
+    executor.enqueue(block, if (first) caller else null)
+  }
+}
+
+/**
+ * `actor` (2.0): an actor's methods run on its own serial executor, one at a time, as Swift
+ * isolates an actor's state. A method calling another of the same actor's runs in place (no
+ * deadlock, unlike a `Mutex`); suspension points interleave as Swift's do.
+ */
+abstract class BloomActor {
+  private val executor = BloomActorExecutor()
+
+  protected suspend fun <T> isolated(block: suspend () -> T): T = executor.isolate(block)
 }
 
 /** `EnvironmentKey("session", default: v)`: an app's environment value, provided by `.environment(\.k, v)`. */

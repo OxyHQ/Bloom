@@ -51,5 +51,10 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
+  # An actor's order must not depend on the runner's load: on one CPU, an actor that started
+  # before its caller's turn ended changed both traces in half the runs (core22, 2026-11-30).
+  if [ "$dir" = actor-reentrancy ] && command -v taskset >/dev/null; then
+    for _ in 1 2 3 4 5 6; do out=$(taskset -c 0 java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" 2>&1) || { echo "on one CPU: $out"; status=1; }; done
+  fi
 done
 exit $status
