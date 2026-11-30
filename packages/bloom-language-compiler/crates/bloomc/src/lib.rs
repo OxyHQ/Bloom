@@ -29,6 +29,7 @@ mod bind;
 mod build;
 mod complete;
 mod deps;
+mod dom;
 mod expo;
 mod files;
 mod json;
@@ -49,14 +50,14 @@ const USAGE: &str = "usage:
   bloom init --adopt
   bloom check [--tsc] [--project <dir>] [--allow-ts-imports] [--jobs N] [paths…]
   bloom fmt [--check] [--fix | --fix-only] [--jobs N] [paths…]
-  bloom build web|android|ios [--release] [--store] [--with-expo] [--generate]
+  bloom build web|android|ios [--release] [--store] [--with-expo] [--generate] [--renderer react|dom] [--view Module/View]
   bloom run web|android|ios [--release] [--device <serial>] [--with-expo]
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom lsp
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -74,6 +75,10 @@ struct Args {
     dev: bool,
     /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
     platform: Option<bloom_lang::Platform>,
+    /// `--renderer dom`: views draw the DOM directly (ADR 0004); `react` is the default.
+    renderer: bloom_lang::Renderer,
+    /// `build web --renderer dom --view Module/View`: the view the page mounts.
+    view: Option<String>,
     release: bool,
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
@@ -116,6 +121,12 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
                         .ok_or(format!("--platform {name}: not web, android or ios"))?,
                 );
             }
+            "--renderer" => {
+                let name = value(&mut raw, "--renderer", "react or dom")?;
+                args.renderer =
+                    bloom_lang::Renderer::parse(&name).ok_or(format!("--renderer {name}: not react or dom"))?;
+            }
+            "--view" => args.view = Some(value(&mut raw, "--view", "a view (Module/View)")?),
             "--release" => args.release = true,
             "--with-expo" => args.with_expo = true,
             "--generate" => args.generate = true,
@@ -228,8 +239,21 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             ([dir], Some(out)) => build::build(
                 dir,
                 out,
-                &build::BuildOptions { jobs, cache: !args.no_cache, dev: args.dev, platform: args.platform },
+                &build::BuildOptions {
+                    jobs,
+                    cache: !args.no_cache,
+                    dev: args.dev,
+                    platform: args.platform,
+                    renderer: args.renderer,
+                },
             ),
+            ([platform], None) if args.renderer == bloom_lang::Renderer::Dom => {
+                if platform.as_os_str() != "web" {
+                    return Err("--renderer dom builds the web: `bloom build web --renderer dom`".into());
+                }
+                let package = project::require(&[])?;
+                dom::build(&package, &dom::DomOptions { jobs, view: args.view.clone(), dev: args.dev })
+            }
             ([platform], None) => {
                 let package = project::require(&[])?;
                 expo::build(&package, &platform.to_string_lossy(), &expo::Mode::new(args, &check_options))

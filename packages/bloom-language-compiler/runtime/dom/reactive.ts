@@ -1,0 +1,276 @@
+// Bloom's DOM runtime (ADR 0004): fine-grained reactivity, no React.
+//
+// A `@State` is a signal: reading it inside a computation subscribes that computation, and
+// writing it re-runs only the computations that read it. The DOM renderer binds every place a
+// view's body reads state (a text, an attribute, a branch's key) with its own computation, so a
+// write updates those DOM nodes and nothing else: no virtual tree, no diff, no re-render.
+//
+// Timing, the same on every backend (ADR 0003): a write schedules one flush in a microtask, so
+// the writes of one handler apply together. The flush runs the DOM computations first, in the
+// order they were created (a parent's before its children's, a derived value before what reads
+// it), then the view's effects (`.onChange`, `effect`), all before the next frame.
+
+/** A getter the runtime binds: a signal's read, or a compiled `$r(() => …)`. */
+export type Getter<T> = (() => T) & { readonly $r: true };
+/** A value, or a getter of it (what a node's and a modifier's argument is). */
+export type Value<T> = T | Getter<T>;
+
+interface Computation {
+  readonly id: number;
+  fn: () => void;
+  readonly user: boolean;
+  queued: boolean;
+  disposed: boolean;
+  readonly sources: Set<SignalState>;
+  readonly owned: Computation[];
+  readonly cleanups: (() => void)[];
+}
+
+interface SignalState {
+  value: unknown;
+  readonly observers: Set<Computation>;
+}
+
+let listener: Computation | null = null;
+let owner: Computation | null = null;
+let nextId = 0;
+const queue = new Set<Computation>();
+const userQueue: Computation[] = [];
+let scheduled = false;
+
+function schedule(c: Computation): void {
+  if (c.disposed) return;
+  if (c.user) {
+    if (!c.queued) {
+      c.queued = true;
+      userQueue.push(c);
+    }
+  } else {
+    queue.add(c);
+  }
+  if (!scheduled) {
+    scheduled = true;
+    queueMicrotask(flush);
+  }
+}
+
+function flush(): void {
+  scheduled = false;
+  while (queue.size > 0 || userQueue.length > 0) {
+    while (queue.size > 0) {
+      const batch = [...queue].sort((a, b) => a.id - b.id);
+      queue.clear();
+      for (const c of batch) if (!c.disposed) run(c);
+    }
+    if (userQueue.length > 0) {
+      const batch = userQueue.splice(0).sort((a, b) => a.id - b.id);
+      for (const c of batch) {
+        c.queued = false;
+        if (!c.disposed) run(c);
+      }
+    }
+  }
+}
+
+function cleanup(c: Computation): void {
+  for (const s of c.sources) s.observers.delete(c);
+  c.sources.clear();
+  for (const child of c.owned.splice(0)) dispose(child);
+  for (const f of c.cleanups.splice(0)) f();
+}
+
+function dispose(c: Computation): void {
+  c.disposed = true;
+  cleanup(c);
+}
+
+function run(c: Computation): void {
+  cleanup(c);
+  const prevListener = listener;
+  const prevOwner = owner;
+  listener = c;
+  owner = c;
+  try {
+    c.fn();
+  } finally {
+    listener = prevListener;
+    owner = prevOwner;
+  }
+}
+
+function computation(fn: () => void, user: boolean): Computation {
+  const c: Computation = {
+    id: nextId++,
+    fn,
+    user,
+    queued: false,
+    disposed: false,
+    sources: new Set(),
+    owned: [],
+    cleanups: [],
+  };
+  if (owner) owner.owned.push(c);
+  return c;
+}
+
+/** Marks `fn` as a getter the runtime binds (the compiler's `$r(() => …)`). */
+export function $r<T>(fn: () => T): Getter<T> {
+  (fn as { $r?: true }).$r = true;
+  return fn as Getter<T>;
+}
+
+/** Whether `value` is a getter the runtime binds. */
+export function isGetter<T>(value: Value<T>): value is Getter<T> {
+  return typeof value === 'function' && (value as { $r?: true }).$r === true;
+}
+
+/** `value` now: a getter's value (read in the computation around it), or the value itself. */
+export function $v<T>(value: Value<T>): T {
+  return isGetter(value) ? value() : value;
+}
+
+/** A `@State`: `[read, write]`. A write equal (`Object.is`) to the value is no change. */
+export function $signal<T>(value: T): readonly [Getter<T>, (next: T) => void] {
+  const s: SignalState = { value, observers: new Set() };
+  const read = $r(() => {
+    if (listener) {
+      s.observers.add(listener);
+      listener.sources.add(s);
+    }
+    return s.value as T;
+  });
+  const write = (next: T) => {
+    if (Object.is(s.value, next)) return;
+    s.value = next;
+    for (const o of [...s.observers]) schedule(o);
+  };
+  return [read, write];
+}
+
+/** A DOM computation: runs now, and again in the flush after a signal it read changes. */
+export function effect(fn: () => void): void {
+  run(computation(fn, false));
+}
+
+/** A view's effect: runs in the flush, after the DOM computations, and again on its reads. */
+export function userEffect(fn: () => void): void {
+  schedule(computation(fn, true));
+}
+
+/** Runs `fn` without subscribing the computation around it. */
+export function untrack<T>(fn: () => T): T {
+  const prev = listener;
+  listener = null;
+  try {
+    return fn();
+  } finally {
+    listener = prev;
+  }
+}
+
+/** Runs `fn` when the computation (or root) around it is disposed or runs again. */
+export function onCleanup(fn: () => void): void {
+  if (owner) owner.cleanups.push(fn);
+}
+
+/** A root that owns what `fn` creates; `fn` gets its `dispose`. */
+export function root<T>(fn: (dispose: () => void) => T): T {
+  const c = computation(() => {}, false);
+  const prevOwner = owner;
+  const prevListener = listener;
+  owner = c;
+  listener = null;
+  try {
+    return fn(() => dispose(c));
+  } finally {
+    owner = prevOwner;
+    listener = prevListener;
+  }
+}
+
+/** A derived value (a view's `let` that reads state): computed again when what it reads changes. */
+export function $derive<T>(fn: () => T): Getter<T> {
+  const [read, write] = $signal<T>(undefined as T);
+  effect(() => write(fn()));
+  return read;
+}
+
+/**
+ * `.onChange(of: value) { old, new in }`: `action` runs in the flush after `value()` changes by
+ * `equal` (the type's `==`), with the old and the new value. Not on the first value.
+ */
+export function $onChange<T>(
+  value: () => T,
+  equal: (a: T, b: T) => boolean,
+  action: (old: T, next: T) => unknown,
+): void {
+  let old = untrack(value);
+  userEffect(() => {
+    const next = value();
+    if (equal(old, next)) return;
+    const was = old;
+    old = next;
+    untrack(() => void action(was, next));
+  });
+}
+
+/**
+ * `.task { }`, `.task(id: v) { }`: the work starts once the view is drawn, with a signal that
+ * aborts when the view goes away, or when `id` changes (and the work starts again).
+ */
+export function $task(work: (signal: AbortSignal) => Promise<unknown>, id?: () => readonly unknown[]): void {
+  let controller: AbortController | null = null;
+  const start = () => {
+    controller?.abort();
+    const current = new AbortController();
+    controller = current;
+    queueMicrotask(() => {
+      if (!current.signal.aborted) void work(current.signal);
+    });
+  };
+  onCleanup(() => controller?.abort());
+  if (!id) {
+    start();
+    return;
+  }
+  let last: readonly unknown[] | null = null;
+  userEffect(() => {
+    const next = id();
+    if (last && last.length === next.length && last.every((v, i) => Object.is(v, next[i]))) return;
+    last = next;
+    untrack(start);
+  });
+}
+
+/**
+ * `effect { }`, `.onAppear`: after the view is drawn; again when what it reads changes (or,
+ * with `deps`, when they change: `() => []` is once). What it returns is its cleanup.
+ */
+export function $effect(fn: () => (() => void) | undefined, deps?: () => readonly unknown[]): void {
+  let stop: (() => void) | undefined;
+  onCleanup(() => stop?.());
+  if (!deps) {
+    userEffect(() => {
+      stop?.();
+      stop = fn() ?? undefined;
+    });
+    return;
+  }
+  let last: readonly unknown[] | null = null;
+  userEffect(() => {
+    const next = deps();
+    if (last && last.length === next.length && last.every((v, i) => Object.is(v, next[i]))) return;
+    last = next;
+    untrack(() => {
+      stop?.();
+      stop = fn() ?? undefined;
+    });
+  });
+}
+
+let uniqueIds = 0;
+/** `@State private var id = UniqueID()`: an id stable for the view's life. */
+export function $uniqueId(): { readonly string: string } {
+  uniqueIds += 1;
+  return { string: `b${uniqueIds.toString(36)}` };
+}

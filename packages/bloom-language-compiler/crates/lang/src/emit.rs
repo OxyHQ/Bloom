@@ -20,6 +20,8 @@ use crate::diagnostic::Diagnostic;
 use crate::sourcemap::Mappings;
 use crate::types::*;
 
+mod dom;
+
 pub const LANGUAGE: &str = "@oxy.so/bloom-language";
 pub const ROUTER: &str = "@oxy.so/bloom-language/router";
 pub const DATA: &str = "@oxy.so/bloom-data";
@@ -271,6 +273,11 @@ struct Emitter<'a> {
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
+    /// The view being emitted for the DOM renderer (`dom.rs`): its getters and props.
+    dom: Option<dom::DomView>,
+    /// What the file imports from the DOM runtime, and where it is (`.bloom/dom/index`).
+    dom_imports: BTreeSet<String>,
+    dom_module: String,
 }
 
 pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
@@ -382,6 +389,9 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             })
             .flatten()
             .collect(),
+        dom: None,
+        dom_imports: BTreeSet::new(),
+        dom_module: crate::stdlib::dom_module(std::path::Path::new(filename)),
     };
     let mut body = Frag::default();
     for import in &file.imports {
@@ -866,6 +876,16 @@ impl<'a> Emitter<'a> {
             let names: Vec<&str> = self.text_imports.iter().map(String::as_str).collect();
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
+        if !self.dom_imports.is_empty() {
+            let (types, values): (Vec<&String>, Vec<&String>) = self.dom_imports.iter().partition(|n| *n == "Node");
+            if !values.is_empty() {
+                let names: Vec<&str> = values.iter().map(|n| n.as_str()).collect();
+                out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(&self.dom_module)));
+            }
+            if !types.is_empty() {
+                out.s(&format!("import type {{ Node }} from {};\n", string_literal(&self.dom_module)));
+            }
+        }
         for (module, names) in &self.type_imports {
             let names: Vec<String> = names.iter().map(|n| crate::nested::js(n).into_owned()).collect();
             out.s(&format!("import type {{ {} }} from {};\n", names.join(", "), string_literal(module)));
@@ -1139,6 +1159,15 @@ impl<'a> Emitter<'a> {
                 format!("({}) => {ret}", params.join(", "))
             }
             Ty::Async(t) | Ty::Promise(t) => format!("Promise<{}>", self.ts_return(t, false)),
+            // The DOM renderer's nodes are its runtime's (`Node`), and a binding is a getter's.
+            Ty::View(_) if self.options.renderer == crate::Renderer::Dom => {
+                self.dom_imports.insert("Node".into());
+                "Node".into()
+            }
+            Ty::Binding(t) if self.options.renderer == crate::Renderer::Dom => {
+                let t = self.ts_type(t);
+                format!("readonly [{t} | (() => {t}), (value: {t}) => void]")
+            }
             // A scroll view, as the language types it (`ScrollView(…)` is a `ScrollViewNode`), so
             // its own modifiers type-check on a prop of it.
             Ty::View(Some("scrollView")) => {
@@ -1267,6 +1296,9 @@ impl<'a> Emitter<'a> {
         if let Some(alias) = self.aliases.get(&local) {
             return alias.clone();
         }
+        if let Some(read) = self.dom_local(local) {
+            return read;
+        }
         if self.ck.whole_props.contains(&local) {
             return self.props_param().into();
         }
@@ -1378,6 +1410,7 @@ impl<'a> Emitter<'a> {
                 out.s("\n");
                 out
             }
+            ItemKind::View(v) if self.options.renderer == crate::Renderer::Dom => self.dom_view_decl(index, item, v),
             ItemKind::View(v) => self.view_decl(index, item, v),
             ItemKind::Class(c) => self.class_decl(c, export, false),
             ItemKind::Protocol(p) => self.protocol_decl(p, export),
@@ -2770,7 +2803,13 @@ impl<'a> Emitter<'a> {
             }
             AssignRes::Bound { local } => {
                 let name = self.local_name(local);
-                let new = combine(Frag::of(format!("{name}[0]")), value);
+                let current = if self.in_dom_view() {
+                    let v = self.dom_import("$v");
+                    format!("{v}({name}[0])")
+                } else {
+                    format!("{name}[0]")
+                };
+                let new = combine(Frag::of(current), value);
                 let mut line = Frag::at(span, format!("{name}[1]("));
                 line.f(new).s(");");
                 self.push_stmt(line);
@@ -2942,7 +2981,8 @@ impl<'a> Emitter<'a> {
                     updated(&name, &fields, combine(Frag::of(field_path(&name, &fields)), value))
                 };
                 let mut line = Frag::at(span, format!("{setter}("));
-                if functional {
+                // A signal's read is its value now: no updater needed for the DOM renderer.
+                if functional && !self.in_dom_view() {
                     // An object literal as the arrow's body is parenthesised (`{` would open a block).
                     let object = new.text.trim_start().starts_with('{');
                     line.s(&format!("({name}) => ")).f(if fields.is_empty() && !object {
@@ -3874,7 +3914,12 @@ impl<'a> Emitter<'a> {
                 }
                 // `@Binding var isOn`: its value.
                 Some(NameRes::Local(local)) if self.ck.locals[*local].kind == LocalKind::Bound => {
-                    Frag::of(format!("{}[0]", self.local_name(*local)))
+                    if self.in_dom_view() {
+                        let v = self.dom_import("$v");
+                        Frag::of(format!("{v}({}[0])", self.local_name(*local)))
+                    } else {
+                        Frag::of(format!("{}[0]", self.local_name(*local)))
+                    }
                 }
                 Some(NameRes::Local(local)) => Frag::of(self.local_name(*local)),
                 _ => Frag::of("undefined"),
@@ -3901,6 +3946,19 @@ impl<'a> Emitter<'a> {
                     return Frag::of(name);
                 }
                 let setter = self.setter(local);
+                // The DOM renderer's binding reads through the signal itself (`[x, setX]`).
+                if self.in_dom_view() && self.ck.locals[local].kind == LocalKind::State {
+                    let getter = name.strip_suffix("()").unwrap_or(&name).to_string();
+                    if fields.is_empty() {
+                        return Frag::of(format!("[{getter}, {setter}] as const"));
+                    }
+                    let r = self.dom_import("$r");
+                    let new = updated(&name, &fields, Frag::of("value"));
+                    let mut out =
+                        Frag::of(format!("[{r}(() => {}), (value: any) => {setter}(", field_path(&name, &fields)));
+                    out.f(new).s(")] as const");
+                    return out;
+                }
                 if fields.is_empty() {
                     return Frag::of(format!("[{name}, {setter}] as const"));
                 }
@@ -5795,6 +5853,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn call_inner(&mut self, expr: &Expr, call: &Call) -> Frag {
+        if self.in_dom_view()
+            && let Some(out) = self.dom_call(expr, call)
+        {
+            return out;
+        }
         if self.ck.unique_ids.contains(&expr.id) {
             self.import_name("react", "useId");
             return Frag::at(expr.span, "useId()");
@@ -6258,6 +6321,10 @@ impl<'a> Emitter<'a> {
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 out
+            }
+            CallRes::Binding if self.in_dom_view() => {
+                let values: Vec<Frag> = call.args.iter().map(|a| self.dom_placed(&a.value)).collect();
+                Frag::join(values, ", ").wrap("[", "] as const")
             }
             CallRes::Binding => {
                 let values = self.args(call);
@@ -8236,7 +8303,9 @@ impl<'a> Emitter<'a> {
 
     /// A static node chain: built once, at module scope.
     fn hoistable(&self, expr: &Expr) -> bool {
-        !self.in_static
+        // A DOM node is one element, in one place: built where it is drawn, never shared.
+        !self.in_dom_view()
+            && !self.in_static
             && self.statics.contains(&expr.id)
             && matches!(
                 self.ck.calls.get(&expr.id),
