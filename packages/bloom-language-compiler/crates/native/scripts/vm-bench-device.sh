@@ -31,6 +31,8 @@ run() { # <name> <extras…>: one cold launch, its log until `done` (or a failur
     sleep 1
   done
   H logcat -d -s VMBench:I AndroidRuntime:E > "$OUT/$name.log"
+  # Out of the foreground, so the device cools between arms.
+  H shell am force-stop "$ID"
   grep -E 'VMBench' "$OUT/$name.log" | sed 's/.*VMBench *: //' | grep -vE '^  (micro|toggle|feed|decode).*' || true
 }
 trap 'H uninstall "$ID" >/dev/null 2>&1 || true' EXIT

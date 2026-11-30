@@ -709,7 +709,11 @@ object Interp {
   }
 
   @JvmStatic private fun dict(fn: VmFunction, p: LongArray, r: Array<Any?>, b: Int, first: Int, n: Int): MutableMap<Any?, Any?> {
-    val out = LinkedHashMap<Any?, Any?>()
+    // `[Double: V]`: the AOT code's `DoubleKeyMap` (`-0.0` is `0.0`, NaN is found by nothing).
+    @Suppress("UNCHECKED_CAST")
+    val out: MutableMap<Any?, Any?> =
+      if (n >= 2 && (fn.kinds[first] == Kinds.F || r[b + first] is Double)) so.oxy.bloom.std.DoubleKeyMap<Any?>() as MutableMap<Any?, Any?>
+      else LinkedHashMap()
     var k = first
     while (k + 1 < first + n) {
       out[Regs.box(p, r, b + k, fn.kinds[k])] = Regs.box(p, r, b + k + 1, fn.kinds[k + 1])

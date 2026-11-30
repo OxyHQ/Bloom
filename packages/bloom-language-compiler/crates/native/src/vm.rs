@@ -672,6 +672,12 @@ pub(crate) fn finish(
            is Double -> if (closed) a..(b as Double) else a..<(b as Double)\n\
            else -> if (closed) cast<Comparable<Any?>>(a)..cast<Comparable<Any?>>(b) else cast<Comparable<Any?>>(a)..<cast<Comparable<Any?>>(b)\n\
          }}\n\n\
+         /** A dictionary's copy (a value): a `[Double: V]` stays a `DoubleKeyMap` (Swift's `-0.0` is `0.0`, NaN is\n\
+          * found by nothing), and becomes one at its first `Double` key. */\n\
+         private fun bloomVmCopy(m: Any?, key: Any? = null): MutableMap<Any?, Any?> {{\n\
+           val src = cast<Map<Any?, Any?>>(m)\n\
+           return if (src is DoubleKeyMap<*> || key is Double) cast(DoubleKeyMap<Any?>(cast<Map<Double, Any?>>(src))) else LinkedHashMap(src)\n\
+         }}\n\n\
          /** `range.contains(v)` over the ranges [bloomVmRange] makes. */\n\
          private fun bloomVmContains(range: Any?, v: Any?): Boolean = when (range) {{\n\
            is LongRange -> range.contains(v as Long)\n\
@@ -905,7 +911,7 @@ fn record_init(symbol: &str, types: &[TypeRecord]) -> Option<String> {
 fn builtin(symbol: &str) -> Option<String> {
     let call = |kinds: &str, ret: char, expr: &str| Some(callee_object(symbol, kinds, ret, expr, false));
     let list = "ArrayList(cast<List<Any?>>(r[at]))";
-    let map = "LinkedHashMap(cast<Map<Any?, Any?>>(r[at]))";
+    let map = "bloomVmCopy(r[at])";
     let mutate = |kinds: &str, body: &str| call(kinds, 'r', &format!("{list}.also {{ v -> {body} }}"));
     let mutate_result = |kinds: &str, body: &str| {
         call(kinds, 'r', &format!("{list}.let {{ v -> val out = {body}; Pair(v, out) }}"))
@@ -961,7 +967,7 @@ fn builtin(symbol: &str) -> Option<String> {
         "std.Dictionary.replacing(_:forKey:)" => call(
             "rrr",
             'r',
-            "LinkedHashMap(cast<Map<Any?, Any?>>(r[at])).also { v -> val x = r[at + 1]; if (x == null) v.remove(r[at + 2]) else v[r[at + 2]] = x }",
+            "bloomVmCopy(r[at], r[at + 2]).also { v -> val x = r[at + 1]; if (x == null) v.remove(r[at + 2]) else v[r[at + 2]] = x }",
         ),
         "std.Dictionary.subscript(_:)" => call("rr", 'r', "cast<Map<Any?, Any?>>(r[at])[r[at + 1]]"),
         "std.Array.subscript(_:)" => call("ri", 'r', "cast<List<Any?>>(r[at])[p[at + 1]]"),
