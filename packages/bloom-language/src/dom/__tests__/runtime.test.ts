@@ -17,6 +17,7 @@ import {
   environmentValues,
   HStack,
   Loading,
+  m$border,
   m$disabled,
   m$size,
   $effect,
@@ -354,6 +355,43 @@ describe('the environment', () => {
     // What its own chain set stays: the value it took stopped there.
     expect((ownButton as HTMLButtonElement).disabled).toBe(false);
     expect((taken as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test("a control's own .disabled reaches it through a padding after a paint", () => {
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          ...$provide([[environmentValues.disabled, true]] as const, () => [
+            m$disabled(m$padding(m$border(Button('Cancel')), 'md'), false),
+          ]),
+        ),
+      root,
+    );
+    const button = root.querySelector('button') as HTMLButtonElement;
+    expect(button.parentElement).not.toBe(root.querySelector('.bl-v'));
+    expect(button.disabled).toBe(false);
+  });
+
+  test('a getter child (an optional view) is drawn under the values, again when it changes', async () => {
+    const Density = defineEnvironment('density2', 'regular');
+    const [show, setShow] = $signal(false);
+    const label = () => {
+      const density = $env(Density);
+      return Text($r(() => density()));
+    };
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          $provide([[Density, 'compact']] as const, () => $r(() => (show() ? label() : null))),
+        ),
+      root,
+    );
+    expect(root.textContent).toBe('');
+    setShow(true);
+    await flush();
+    expect(root.textContent).toBe('compact');
   });
 
   test('outside any value, a read is the default, and a built-in name is not an app key', () => {

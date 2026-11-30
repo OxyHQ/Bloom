@@ -96,6 +96,7 @@ export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknow
   if (e.$painted) {
     const outer: BloomElement = el('div', 'bl-v');
     outer.appendChild(e);
+    outer.$control = e.$control ?? e;
     e = outer;
   }
   edged('padding', a, b)(e);
@@ -399,8 +400,10 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 
 export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
-  stopInherited(e, 'disabled');
-  disable(e, v);
+  // Through a layout wrapper, to the control it holds.
+  const control = e.$control ?? e;
+  stopInherited(control, 'disabled');
+  disable(control, v);
   return e;
 }
 
@@ -454,8 +457,9 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
 function ownModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
-    stopInherited(e, name);
-    if (!ownCall(e, name, args) && globalThis.console) {
+    const control = e.$control ?? e;
+    stopInherited(control, name);
+    if (!ownCall(control, name, args) && globalThis.console) {
       console.warn(`Bloom DOM: .${name}() does nothing on this node`);
     }
     return e;

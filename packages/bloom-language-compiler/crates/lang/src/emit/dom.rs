@@ -542,6 +542,20 @@ impl Emitter<'_> {
     /// reactive, read `x()`; a constant otherwise.
     fn dom_let(&mut self, l: &LetStmt) {
         let locals = self.pattern_locals(&l.pattern);
+        // A view bound to a name is built where it is placed (`label()`), as React draws a node
+        // where it is placed: under the environment there, once per place.
+        if let (PatternKind::Bind(name), [local]) = (&l.pattern.kind, locals.as_slice())
+            && holds_views(Some(&self.ck.locals[*local].ty))
+        {
+            let local = *local;
+            let name = self.bound_name(name);
+            let (prelude, value) = self.dom_with_prelude(|this| this.dom_child(&l.value));
+            let mut line = Frag::at(l.span, format!("const {name} = "));
+            line.f(Self::dom_thunk(prelude, value)).s(";");
+            self.push_stmt(line);
+            self.dom.as_mut().expect("the view").getters.insert(local);
+            return;
+        }
         if !self.dom_reactive(&l.value) {
             let (prelude, value) = self.dom_with_prelude(|this| this.expr(&l.value));
             for line in prelude {
@@ -992,7 +1006,7 @@ impl Emitter<'_> {
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
-                    let view = matches!(self.ck.types.get(&arg.value.id), Some(Ty::View(_)));
+                    let view = holds_views(self.ck.types.get(&arg.value.id));
                     let value = match &provided {
                         Some(entries) if view => {
                             let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&arg.value));
@@ -1042,7 +1056,7 @@ impl Emitter<'_> {
                 let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = vec![receiver];
                 for arg in call.args.iter().filter(|a| a.label.is_none()) {
-                    let view = matches!(self.ck.types.get(&arg.value.id), Some(Ty::View(_)));
+                    let view = holds_views(self.ck.types.get(&arg.value.id));
                     let value = self.dom_placed(&arg.value);
                     values.push(match &provided {
                         Some(entries) if view => {
@@ -1206,7 +1220,8 @@ impl Emitter<'_> {
 
     /// A chain's receiver: a chain's base that is not a node is built under the chain's entries.
     fn dom_receiver(&mut self, receiver: &Expr) -> Frag {
-        let Some(entries) = self.dom.as_ref().and_then(|d| d.provided_base.get(&receiver.id).cloned()) else {
+        let base = unparen(receiver);
+        let Some(entries) = self.dom.as_ref().and_then(|d| d.provided_base.get(&base.id).cloned()) else {
             return self.dom_child(receiver);
         };
         let (prelude, value) = self.dom_with_prelude(|this| this.dom_child(receiver));
@@ -1243,7 +1258,8 @@ impl Emitter<'_> {
             {
                 setters.push((name.name.as_str(), call));
             }
-            at = receiver;
+            // Parentheses are transparent, as they are to the checker and `dom_child`.
+            at = unparen(receiver);
         }
         if setters.is_empty() {
             return;
@@ -1251,7 +1267,7 @@ impl Emitter<'_> {
         let base = at;
         // Nothing is built inside a node that holds no view (`Loading().controlSize(.sm)`).
         let holds_view = |this: &Self, call: &Call| {
-            call.args.iter().any(|a| matches!(this.ck.types.get(&a.value.id), Some(Ty::View(_))))
+            call.args.iter().any(|a| holds_views(this.ck.types.get(&a.value.id)))
                 || call
                     .trailing
                     .as_ref()
@@ -1415,9 +1431,26 @@ fn chain_calls(outer: &Expr) -> impl Iterator<Item = &Call> {
     std::iter::from_fn(move || {
         let ExprKind::Call(call) = &at?.kind else { return None };
         let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
-        at = Some(receiver);
+        at = Some(unparen(receiver));
         Some(call)
     })
+}
+
+/// `expr` without the parentheses around it.
+fn unparen(mut expr: &Expr) -> &Expr {
+    while let ExprKind::Paren(inner) = &expr.kind {
+        expr = inner;
+    }
+    expr
+}
+
+/// Whether a value of this type is what a node holds: a view, a list of them, an optional one.
+fn holds_views(ty: Option<&Ty>) -> bool {
+    match ty {
+        Some(Ty::View(_)) => true,
+        Some(Ty::List(inner) | Ty::Option(inner)) => holds_views(Some(inner)),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

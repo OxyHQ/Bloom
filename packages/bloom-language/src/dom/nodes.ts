@@ -17,6 +17,8 @@ export interface BloomElement extends HTMLElement {
   $painted?: boolean;
   /** The node's kind, when it takes a built-in environment value (`taker` in `modifiers.ts`). */
   $kind?: string;
+  /** The control a layout wrapper holds (a padding after a paint): its chain's own modifiers reach it. */
+  $control?: BloomElement;
   /** What it took from the environment, by own modifier: each stops when its chain names its own. */
   $inherited?: Record<string, () => void>;
 }
