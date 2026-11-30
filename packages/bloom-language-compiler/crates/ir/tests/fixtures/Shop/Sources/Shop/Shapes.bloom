@@ -1,0 +1,19 @@
+// A struct given for a record shape, and a writable key path: lowered as the AOT call site
+// converts and makes them (crates/ir/tests/ir.rs).
+public struct Labelled {
+  public let x: Int
+  public let y: Int
+  public let label: String
+}
+
+public func extent(_ p: { x: Int, y: Int }) -> Int {
+  p.x + p.y
+}
+
+public func uses() -> Int {
+  extent(Labelled(x: 1, y: 2, label: "a"))
+}
+
+public func pricePath() -> WritableKeyPath<Item, Int> {
+  \.price
+}

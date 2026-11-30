@@ -417,9 +417,15 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
   modifier of the build's compiler is on the device.
 - **Tokens** are carried **by name** (`TOKEN "2xl"`, `TOKEN "primary/10"`) and become the
   runtime's typed tokens.
-- **Builders.** In a builder, each line that is a view is a child (`EMIT`). `EMIT` is a no-op
-  where nodes draw as they are called (Compose); on SwiftUI, where views are values, it collects
-  them.
+- **Builders.** In a builder, each line that is a view is a child (`EMIT`), and a content
+  closure returns `()` after its last line, a `for` of rows included. `EMIT` is a no-op where
+  nodes draw as they are called (Compose); on SwiftUI, where views are values, it collects them.
+- **Record shapes.** A struct given where a record shape is expected (`{ x: Int, y: Int }`) is
+  converted at the call site, as the AOT backends convert it: `NEW` of the record from the
+  struct's fields of those names.
+- **Key paths as values** are `std.KeyPath.init(path:get:)`. A writable one (a stored `var`'s)
+  is `std.WritableKeyPath.init(path:get:set:)`, whose setter rebuilds the root with a `WITH`
+  chain.
 - **What only applies at a cold start.** A change to a view's `@State` list (an addition, a
   removal, a reorder, a new type or a new initializer), or to its other hoisted `remember`s
   (hooks such as `@Query`), is a new slot layout: it applies at a cold start, when the VM hosts
@@ -476,7 +482,7 @@ of its units (`lower::merge`).
 | an app's `extern native` functions | `NATIVE @native.<Module>.<name>` |
 | a view: props, `@State`, `@Binding`, `$x`, `@Environment`, derived `let`s, `fn` members, nodes, modifiers, `.task`, `.onChange`, embedded views, `if`/`switch`/`for` in a body | `PROP`, `STATE`, `STATE_SET`, `BINDING`, `ENV`, `MODS`, `MOD`, `NODE`, `VIEW`, `EMIT` |
 
-**Coverage, measured:** every unit of the five corpora lowers and verifies (`tests/ir.rs`): 145
+**Coverage, measured:** every unit of the five corpora lowers and verifies (`tests/ir.rs`): 148
 units across `tests/fixtures/VMBench` (#1153's screen code), `tests/fixtures/Shop`, and
 `examples/Demo`, `Mention` and `MentionPort`.
 
@@ -524,7 +530,10 @@ build's artifacts. It holds:
 - `globals`: each constant's or `private var`'s signature;
 - `natives`, all of which the native backends **must keep** (R8 keep rules are generated from this
   list):
-  - every native the build's code calls, by its arity;
+  - every native the build's code calls, by its arity. A standard library native also lists
+    its `typed` signatures: each one the checker gave the build's call sites (one per
+    instantiation of a generic member). These are informational, for generating or checking a
+    VM's adapters; compatibility is the symbol and its arity;
   - every `extern native` function, by its declared signature;
   - BloomUI's whole catalog of nodes and modifiers, plus the runtime's UI entries;
 - `capabilities`: `appId`, `permissions` as the platform names them, `schemes`, `nativeModules`,
