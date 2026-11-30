@@ -18,8 +18,9 @@ import com.facebook.react.bridge.ReadableArray
  *
  * Each picked document is four strings: its `content:` URL, its display name, its size in bytes
  * (empty when the provider does not say) and its MIME type (empty when unknown). A cancel
- * resolves none. The read grant is taken as persistable where the provider offers it, so an
- * upload that outlives the activity can still read the document.
+ * resolves none. The read grant is kept (persistable) only when the result offers it
+ * (`FLAG_GRANT_PERSISTABLE_URI_PERMISSION`), so an upload that outlives the activity can still
+ * read the document; a provider that refuses it leaves the grant for the app's run.
  *
  * [NativeBloomDocumentsSpec] is React Native's codegen output for the spec `bloom build`
  * generates from the Bloom interface, so the Kotlin compiler checks this class against it.
@@ -74,8 +75,10 @@ class BloomDocumentsModule(context: ReactApplicationContext) :
       if (clip != null) for (i in 0 until clip.itemCount) add(clip.getItemAt(i).uri)
       else data.data?.let(::add)
     }
+    // The grant the picker gave, masked to reading; kept only when the provider made it persistable.
+    val persistable = (data.flags and Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION) != 0
     for (uri in uris) {
-      keepReadable(uri)
+      if (persistable) keepReadable(uri, data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION)
       val (name, size) = describe(uri)
       out.pushString(uri.toString())
       out.pushString(name ?: uri.lastPathSegment ?: "document")
@@ -101,9 +104,10 @@ class BloomDocumentsModule(context: ReactApplicationContext) :
     return null to null
   }
 
-  private fun keepReadable(uri: Uri) {
+  private fun keepReadable(uri: Uri, flags: Int) {
+    if (flags == 0) return
     try {
-      reactApplicationContext.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+      reactApplicationContext.contentResolver.takePersistableUriPermission(uri, flags)
     } catch (_: SecurityException) {
       // A provider without persistable grants: the document stays readable while the app runs.
     }
