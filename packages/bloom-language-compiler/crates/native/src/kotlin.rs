@@ -291,6 +291,8 @@ struct Emitter<'a> {
     annotate_closure: Option<Vec<String>>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
+    /// The type an `extension` being emitted extends (its members' IR symbols name it).
+    ext_of: Option<String>,
     /// The covariant type parameters of the generic enum whose members are being emitted: a
     /// parameter's type names them `@UnsafeVariance`.
     unsafe_variance: Vec<String>,
@@ -529,6 +531,7 @@ impl<'a> Emitter<'a> {
             observed_stores: HashMap::new(),
             annotate_closure: None,
             ext_where: Vec::new(),
+            ext_of: None,
             unsafe_variance: Vec::new(),
             fn_body: false,
             async_scope: false,
@@ -2307,6 +2310,8 @@ impl<'a> Emitter<'a> {
         });
         // `var count = 0 { willSet { … } didSet { … } }`: Kotlin's `set`, the observers around the
         // store. An `@Observable` field keeps its snapshot state in a private backing property.
+        // A patchable build's VM sets an observed field's store (the IR runs its observers).
+        let store_vis = if self.patchable { "internal " } else { "private " };
         if let Some(o) = observers {
             let Some(v) = value else {
                 self.unsupported(o.span, "an observed property with no initial value");
@@ -2322,7 +2327,7 @@ impl<'a> Emitter<'a> {
                 (
                     store.clone(),
                     format!(
-                        "  private var {store} by {state}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                        "  {store_vis}var {store} by {state}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
                     ),
                 )
             } else {
@@ -2337,7 +2342,7 @@ impl<'a> Emitter<'a> {
                 (
                     store.clone(),
                     format!(
-                        "  private var {store}{annotated} = {v}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                        "  {store_vis}var {store}{annotated} = {v}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
                     ),
                 )
             };
@@ -2498,7 +2503,9 @@ impl<'a> Emitter<'a> {
                 }
                 continue;
             }
+            let saved_of = self.ext_of.replace(x.name.name.clone());
             out.push_str(&self.extension_member(&x.name.name, m));
+            self.ext_of = saved_of;
         }
         self.ext_where = saved_where;
         self.type_subst = saved;
@@ -7209,6 +7216,21 @@ impl Emitter<'_> {
     /// member that is not generic, overloaded, variadic or `inout`.
     fn vm_member_adapter(&mut self, vis: &str, owner: &str, f: &FnDecl) {
         let name = &f.name.name;
+        // `extension Labeled where Self: Starred { func marker() }`: on `Self`, by its bounds.
+        let bounded = owner == "Self" && !self.ext_where.is_empty();
+        let (owner, tests) = match (&self.ext_of, bounded) {
+            (Some(of), true) => {
+                let tests: Option<Vec<String>> = self
+                    .ext_where
+                    .iter()
+                    .map(|w| w.strip_prefix("Self : ").and_then(crate::natives::erased))
+                    .collect();
+                let Some(tests) = tests else { return };
+                (of.clone(), Some(tests))
+            }
+            _ => (owner.to_string(), None),
+        };
+        let owner = owner.as_str();
         if !f.generics.is_empty()
             || !f.constraints.is_empty()
             || !self.owner_generics.is_empty()
@@ -7236,9 +7258,12 @@ impl Emitter<'_> {
         };
         self.vm_fns.push(crate::vm::FnRecord {
             symbol: format!("{}.{}", self.module, bloom_lang::backend::mangle(&q, name, false)),
-            form: crate::vm::CallForm::Method {
-                owner: format!("{}.{q}", self.package),
-                name: decl_name(name),
+            form: match tests {
+                Some(tests) => crate::vm::CallForm::Bounded { tests, name: decl_name(name) },
+                None => crate::vm::CallForm::Method {
+                    owner: format!("{}.{q}", self.package),
+                    name: decl_name(name),
+                },
             },
             kinds,
             ret,
@@ -7545,7 +7570,22 @@ impl Emitter<'_> {
                         matches!(&m.kind, TypeMemberKind::Stored { mutable: true, .. })
                             && !matches!(m.modifiers.setter, Some((Visibility::Private, _)))
                     });
-                crate::vm::ClassField { name: kw(&f.name), kind: Self::vm_kind_ty(&f.ty), readable, writable }
+                // An observed field is set through its store: the IR runs the observers itself.
+                let store = member.and_then(|m| match &m.kind {
+                    TypeMemberKind::Stored { observers: Some(_), .. } => Some(if c.observable {
+                        format!("{}_store", f.name)
+                    } else {
+                        format!("{}Raw", f.name)
+                    }),
+                    _ => None,
+                });
+                crate::vm::ClassField {
+                    name: kw(&f.name),
+                    kind: Self::vm_kind_ty(&f.ty),
+                    readable,
+                    writable,
+                    store,
+                }
             })
             .collect();
         let q = self.qualified(name);

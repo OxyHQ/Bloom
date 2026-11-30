@@ -116,6 +116,10 @@ pub(crate) enum CallForm {
     Method { owner: String, name: String },
     /// A computed property of `owner` (a getter): parameter 0 is the receiver.
     Getter { owner: String, name: String },
+    /// An extension of `Self` bounded by several protocols (`where Self: Labeled, Self: Starred`):
+    /// parameter 0 is the receiver, smart-cast by each `is` test to their intersection, which no
+    /// single type argument names.
+    Bounded { tests: Vec<String>, name: String },
 }
 
 /// A patchable function as the backend emitted it: its symbol (the IR's and the ABI's), how
@@ -183,6 +187,8 @@ pub(crate) struct ClassField {
     pub readable: bool,
     /// The bindings may set it (a `var` without a `private set`).
     pub writable: bool,
+    /// An observed field's store, which a `SET` writes (the IR runs the observers).
+    pub store: Option<String>,
 }
 
 /// The placeholder a guard's slot index stands as until every slot is numbered.
@@ -362,6 +368,16 @@ fn record_call(f: &FnRecord) -> String {
             format!("cast<{owner}>(r[at]).{name}({})", args.join(", "))
         }
         CallForm::Getter { owner, name } => format!("cast<{owner}>(r[at]).{name}"),
+        CallForm::Bounded { tests, name } => {
+            let args: Vec<String> =
+                kinds.iter().enumerate().skip(1).map(|(k, c)| typed_arg(k, *c, ty(k))).collect();
+            let tests: Vec<String> = tests.iter().map(|t| format!("s is {t}")).collect();
+            format!(
+                "run {{ val s = r[at]; if ({}) s.{name}({}) else throw VmTrap(\"{name}: the receiver is not its bounds\") }}",
+                tests.join(" && "),
+                args.join(", ")
+            )
+        }
     }
 }
 
@@ -450,7 +466,7 @@ fn type_table(t: &TypeRecord) -> String {
                     .iter()
                     .enumerate()
                     .filter(|(_, f)| f.writable)
-                    .map(|(i, f)| format!("v.{} = {}", f.name, arg(i, f.kind)))
+                    .map(|(i, f)| format!("v.{} = {}", f.store.as_ref().unwrap_or(&f.name), arg(i, f.kind)))
                     .collect();
                 let _ = writeln!(
                     s,
@@ -499,7 +515,8 @@ fn type_table(t: &TypeRecord) -> String {
                 );
                 for (i, f) in &writable {
                     let value = arg(0, f.kind).replace("[at]", "[reg]");
-                    let _ = writeln!(s, "          {i} -> v.{} = {value}", f.name);
+                    let _ =
+                        writeln!(s, "          {i} -> v.{} = {value}", f.store.as_ref().unwrap_or(&f.name));
                 }
                 let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
             }
@@ -648,7 +665,25 @@ pub(crate) fn finish(
          package {package}\n\n\
          import so.oxy.bloom.std.*\nimport so.oxy.bloom.vm.BloomHost\nimport so.oxy.bloom.vm.Callee\nimport so.oxy.bloom.vm.FieldRead\nimport so.oxy.bloom.vm.GlobalRef\nimport so.oxy.bloom.vm.TypeTable\nimport so.oxy.bloom.vm.VmTrap\n\n\
          @Suppress(\"NOTHING_TO_INLINE\")\nprivate inline fun <T> cast(v: Any?): T = v as T\n\n\
-         private fun field(i: Int): Nothing = throw VmTrap(\"no field or case $i\")\n"
+         private fun field(i: Int): Nothing = throw VmTrap(\"no field or case $i\")\n\n\
+         /** A range as the AOT code makes one: `LongRange`, a floating-point range, `ClosedRange`, `OpenEndRange`. */\n\
+         private fun bloomVmRange(a: Any?, b: Any?, closed: Boolean): Any = when (a) {{\n\
+           is Long -> if (closed) a..(b as Long) else a until (b as Long)\n\
+           is Double -> if (closed) a..(b as Double) else a..<(b as Double)\n\
+           else -> if (closed) cast<Comparable<Any?>>(a)..cast<Comparable<Any?>>(b) else cast<Comparable<Any?>>(a)..<cast<Comparable<Any?>>(b)\n\
+         }}\n\n\
+         /** `range.contains(v)` over the ranges [bloomVmRange] makes. */\n\
+         private fun bloomVmContains(range: Any?, v: Any?): Boolean = when (range) {{\n\
+           is LongRange -> range.contains(v as Long)\n\
+           is ClosedRange<*> -> cast<ClosedRange<Comparable<Any?>>>(range).contains(cast<Comparable<Any?>>(v))\n\
+           is OpenEndRange<*> -> cast<OpenEndRange<Comparable<Any?>>>(range).contains(cast<Comparable<Any?>>(v))\n\
+           else -> throw VmTrap(\"no range: $range\")\n\
+         }}\n\n\
+         /** The end of a partial range's type: its other bound's type's lowest (`low`) or highest value. */\n\
+         private fun bloomVmEnd(other: Any?, low: Boolean): Any = when (other) {{\n\
+           is Double -> if (low) Double.NEGATIVE_INFINITY else Double.POSITIVE_INFINITY\n\
+           else -> if (low) Long.MIN_VALUE else Long.MAX_VALUE\n\
+         }}\n"
     );
     // The app's packages, as its emitted files import each other's: a parameter's type is named as they name it.
     let imports: String = packages.iter().map(|p| format!("import {p}.*\n")).collect();
@@ -930,6 +965,33 @@ fn builtin(symbol: &str) -> Option<String> {
         "std.WritableKeyPath.init(path:get:set:)" => {
             call("rrr", 'r', "WritableKeyPath<Any?, Any?>(cast(r[at]), cast(r[at + 1]), cast(r[at + 2]))")
         }
+        // `a..<b`, `a...b`: an Int range is a `LongRange`, a Double one a floating-point range, any
+        // other bound's a `ClosedRange` or an `OpenEndRange`, as the AOT code makes them.
+        // Whether a range holds a value, whichever range type its bounds made it.
+        "std.Range.contains(_:)" => call("rr", 'b', "bloomVmContains(r[at], r[at + 1])"),
+        "std.Range.init(_:_:closed:)" => call("rrb", 'r', "bloomVmRange(r[at], r[at + 1], p[at + 2] != 0L)"),
+        // `..<0`, `90...`: the missing bound is the type's end.
+        "std.Range.partial" => call(
+            "rrb",
+            'r',
+            "bloomVmRange(r[at] ?: bloomVmEnd(r[at + 1], true), r[at + 1] ?: bloomVmEnd(r[at], false), r[at + 1] == null || p[at + 2] != 0L)",
+        ),
+        // `for x in s` over a sequence that is no array: its elements, in order.
+        "std.Sequence.elements" => call(
+            "r",
+            'r',
+            "when (val v = r[at]) { is Iterable<*> -> v.toList(); is String -> v.map { it.toString() }; else -> throw VmTrap(\"no elements of $v\") }",
+        ),
+        "std.Set.init(_:)" => call("r", 'r', "LinkedHashSet(cast<Iterable<Any?>>(r[at]).toList())"),
+        "std.Set.insert$mutating(_:)" => {
+            call("rr", 'r', "LinkedHashSet(cast<Set<Any?>>(r[at])).also { v -> v.bloomInsert(r[at + 1]) }")
+        }
+        "std.Set.remove$mutating(_:)" => call(
+            "rr",
+            'r',
+            "LinkedHashSet(cast<Set<Any?>>(r[at])).let { v -> val out = v.bloomRemove(r[at + 1]); Pair(v, out) }",
+        ),
+        "std.Comparable.lessThan(_:_:)" => call("rr", 'b', "cast<Comparable<Any?>>(r[at]) < r[at + 1]"),
         _ => None,
     }
 }
