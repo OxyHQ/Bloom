@@ -3,6 +3,8 @@
 // Every other value is the AOT code's own.
 package so.oxy.bloom.vm
 
+import kotlin.coroutines.Continuation
+
 /** Register helpers: a value boxed from its kind, and stored into one. */
 internal object Regs {
   @JvmStatic fun box(p: LongArray, r: Array<Any?>, at: Int, kind: Int): Any? = when (kind) {
@@ -64,6 +66,15 @@ class VmClosure private constructor(
   override fun invoke(p1: Any?, p2: Any?, p3: Any?, p4: Any?, p5: Any?, p6: Any?): Any? = call(arrayOf(p1, p2, p3, p4, p5, p6))
 
   private fun call(args: Array<Any?>): Any? {
+    // An async closure called by Kotlin as a `suspend` function: its continuation comes last.
+    if (fn.async && args.size == fn.params + 1 && args[fn.params] is Continuation<*>) {
+      @Suppress("UNCHECKED_CAST")
+      val cont = args[fn.params] as Continuation<Any?>
+      val own = args.copyOf(fn.params)
+      val body: suspend () -> Any? = { Async.invokeBoxed(fn, own, capP, capR) }
+      @Suppress("UNCHECKED_CAST")
+      return (body as Function1<Continuation<Any?>, Any?>).invoke(cont)
+    }
     if (args.size != fn.params) throw VmTrap("${fn.symbol} takes ${fn.params} arguments, given ${args.size}")
     return Interp.invokeBoxed(fn, args, capP, capR)
   }
