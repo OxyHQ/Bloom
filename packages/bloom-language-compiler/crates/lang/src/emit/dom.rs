@@ -647,8 +647,17 @@ impl Emitter<'_> {
     /// view's element through a portal, so the app's providers reach it. Its props are read again
     /// when what they read changes; a view given as a prop or as its children is a DOM slot.
     fn dom_component(&mut self, expr: &Expr, call: &Call) -> Frag {
-        if call.trailing.as_ref().is_some_and(|t| self.ck.text_children.contains(&t.span)) {
-            return self.dom_unsupported(call.callee.span, "a TS component with text children");
+        // Text children (`Text(style: …) { String(localized: …) }`) are the slot's value as React
+        // takes it, a string, read with the other props, so a change draws it again.
+        let text =
+            call.trailing.as_ref().filter(|t| self.ck.text_children.contains(&t.span)).map(|t| {
+                match t.body.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(line), .. }] => Ok((t, line)),
+                    _ => Err(t.span),
+                }
+            });
+        if let Some(Err(span)) = text {
+            return self.dom_unsupported(span, "a TS component's text children of more than one line");
         }
         let component = self.expr(&call.callee);
         let react = self.dom_import("$react");
@@ -670,7 +679,13 @@ impl Emitter<'_> {
                 }
                 entries.push(entry);
             }
-            if let Some(trailing) = &call.trailing {
+            if let Some(Ok((trailing, line))) = text {
+                let name =
+                    this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
+                let mut entry = Frag::of(format!("{}: ", prop_key(&name)));
+                entry.f(this.expr(line));
+                entries.push(entry);
+            } else if let Some(trailing) = &call.trailing {
                 let slot = this.dom_import("$slot");
                 let name =
                     this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
