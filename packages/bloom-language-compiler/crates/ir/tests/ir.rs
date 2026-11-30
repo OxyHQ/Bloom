@@ -263,3 +263,33 @@ fn the_loader_check_names_what_the_store_build_lacks() {
     );
     assert!(problems.iter().any(|p| p.contains("`Shop.Cart` has another layout")), "{problems:?}");
 }
+
+/// What lang-vm-android-1's conformance suite found binding this IR over the AOT programs.
+#[test]
+fn a_builder_returns_unit_after_its_last_child_a_loop_included() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let m = lowered.unit("Shop.CartView$body").unwrap().ir.as_ref().unwrap();
+    for f in m.functions.iter().filter(|f| f.has(flags::BUILDER)) {
+        let last = f.code.last().unwrap();
+        assert_eq!(last.op, op::RET_UNIT, "{}", bloom_ir::text::disassemble(m));
+    }
+    assert!(!bloom_ir::text::disassemble(m).contains("the end of a function with a result"));
+}
+
+#[test]
+fn a_struct_given_for_a_record_shape_is_made_into_the_record() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let m = lowered.unit("Shop.uses").unwrap().ir.as_ref().unwrap();
+    let text = bloom_ir::text::disassemble(m);
+    assert!(text.contains("NEW %6, :std.{ x: Int, y: Int }, (%4..%5)"), "{text}");
+    assert!(text.contains("CALL %7, @Shop.extent, (%6..%6)"), "{text}");
+}
+
+#[test]
+fn a_writable_key_path_has_its_setter() {
+    let lowered = lower::lower(&common::load(&common::copy("crates/ir/tests/fixtures/Shop")));
+    let m = lowered.unit("Shop.pricePath").unwrap().ir.as_ref().unwrap();
+    let text = bloom_ir::text::disassemble(m);
+    assert!(text.contains("@std.WritableKeyPath.init(path:get:set:)"), "{text}");
+    assert!(text.contains("WITH %2, %0, :Shop.Item, 2, %1"), "{text}");
+}

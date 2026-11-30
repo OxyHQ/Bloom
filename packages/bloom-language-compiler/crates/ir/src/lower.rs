@@ -163,6 +163,9 @@ impl Unit {
 pub struct Lowered {
     pub units: Vec<Unit>,
     pub natives: BTreeMap<String, String>,
+    /// Each standard library native's call-site signatures, as the checker typed them (a
+    /// generic member has one per instantiation).
+    pub typed: BTreeMap<String, BTreeSet<String>>,
 }
 
 impl Lowered {
@@ -401,6 +404,7 @@ pub fn symbol(module: &str, name: &str) -> String {
 pub fn lower(program: &Program) -> Lowered {
     let index = Index::new(program);
     let mut natives: BTreeMap<String, String> = BTreeMap::new();
+    let mut typed: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut units = Vec::new();
     for (mi, m) in program.modules.iter().enumerate() {
         if m.native {
@@ -426,6 +430,9 @@ pub fn lower(program: &Program) -> Lowered {
                 let sym = symbol(&m.name, &name);
                 let mut lw = body::Lower::new(&index, r, &sym, &mut natives);
                 let (ir, hot_calls) = lw.unit();
+                for (k, v) in std::mem::take(&mut lw.typed) {
+                    typed.entry(k).or_default().extend(v);
+                }
                 let body = match &ir {
                     Ok(module) => body_hash(module),
                     Err(_) => source_hash(file, item),
@@ -445,7 +452,7 @@ pub fn lower(program: &Program) -> Lowered {
             }
         }
     }
-    Lowered { units, natives }
+    Lowered { units, natives, typed }
 }
 
 /// A unit's body hash: its module's encoding without its line tables, so moving a function
