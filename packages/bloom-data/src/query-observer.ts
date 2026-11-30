@@ -5,6 +5,7 @@ import {
   type QueryEntryState,
   type QueryFetch,
   type QueryKey,
+  type QueryReader,
   type QueryRetry,
   queryCache,
 } from './query';
@@ -83,12 +84,15 @@ interface Applied {
 export class KeyedQueryObserver<R, T = R> {
   private options: KeyedQueryOptions<R, T>;
   private readonly listeners = new Set<() => void>();
-  /** The key the reader holds (`cache.observe`), while it has a listener. */
-  private observed: { cache: QueryCache; hash: string; stop: () => void } | undefined;
+  /** The key the reader holds (`cache.observe`), while it has a listener, and its fetch there. */
+  private observed:
+    | { cache: QueryCache; hash: string; reader: QueryReader; stop: () => void }
+    | undefined;
   private applied: Applied | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   private focus: { cache: QueryCache; listener: () => void } | undefined;
-  private selected: { raw: unknown; value: T | undefined } | undefined;
+  /** The last projection, kept while both the raw value and the selector are the same. */
+  private selected: { raw: unknown; select: (raw: R) => T; value: T | undefined } | undefined;
   private previous: { hash: string; key: QueryKey; value: T } | undefined;
   private readonly tell = () => {
     for (const listener of [...this.listeners]) listener();
@@ -103,6 +107,12 @@ export class KeyedQueryObserver<R, T = R> {
   /** The latest draw's options. */
   setOptions(options: KeyedQueryOptions<R, T>): void {
     this.options = options;
+    // The key held keeps a fetch bound to it: a new key's fetch reaches the cache at `sync()`.
+    const observed = this.observed;
+    if (observed && !this.observeChanged()) {
+      observed.reader.fetch = options.fetch as QueryFetch<unknown>;
+      observed.reader.enabled = options.enabled ?? true;
+    }
   }
 
   get cache(): QueryCache {
@@ -190,11 +200,13 @@ export class KeyedQueryObserver<R, T = R> {
     let value: T | undefined;
     if (state.hasData) {
       const select = options.select;
+      const selected = this.selected;
       if (!select) value = state.data as T;
-      else if (this.selected && this.selected.raw === state.data) value = this.selected.value;
+      else if (selected && selected.raw === state.data && selected.select === select)
+        value = selected.value;
       else {
         value = select(state.data as R);
-        this.selected = { raw: state.data, value };
+        this.selected = { raw: state.data, select, value };
       }
     }
     let isPlaceholder = false;
@@ -225,12 +237,9 @@ export class KeyedQueryObserver<R, T = R> {
     };
   }
 
-  /** The key's fetch, reading the latest options' closure. */
-  private readonly fetch: QueryFetch<R> = (signal) => this.options.fetch(signal);
-
   private run(force: boolean): Promise<unknown> {
-    const { key, retry, gcTime } = this.options;
-    return this.cache.run(key, this.fetch, { retry, gcTime, force });
+    const { key, fetch, retry, gcTime } = this.options;
+    return this.cache.run(key, fetch, { retry, gcTime, force });
   }
 
   private readIfDue(now: Applied): void {
@@ -239,7 +248,6 @@ export class KeyedQueryObserver<R, T = R> {
     const entry = this.cache.state(key);
     if (!entry.fetching && this.cache.isStale(key, now.staleTime))
       void this.run(false).catch(() => {});
-    else this.cache.entry(key).fetch = this.fetch as QueryFetch<unknown>;
   }
 
   private restartInterval(now: Applied): void {
@@ -270,7 +278,12 @@ export class KeyedQueryObserver<R, T = R> {
     if (this.observed && !this.observeChanged()) return;
     this.unobserve();
     const cache = this.cache;
-    this.observed = { cache, hash: this.hash, stop: cache.observe(this.options.key, this.tell) };
+    const reader: QueryReader = {
+      fetch: this.options.fetch as QueryFetch<unknown>,
+      enabled: this.options.enabled ?? true,
+    };
+    const stop = cache.observe(this.options.key, this.tell, reader);
+    this.observed = { cache, hash: this.hash, reader, stop };
   }
 
   private unobserve(): void {
@@ -313,18 +326,6 @@ export interface PagedQueryHandle extends QueryHandle {
   loadMore(): Promise<unknown>;
 }
 
-/** The pages in flight by key, per cache: one `loadMore` at a time for every reader of a key. */
-const loadingMore = new WeakMap<QueryCache, Map<string, Promise<unknown>>>();
-
-function flightsOf(cache: QueryCache): Map<string, Promise<unknown>> {
-  let flights = loadingMore.get(cache);
-  if (!flights) {
-    flights = new Map();
-    loadingMore.set(cache, flights);
-  }
-  return flights;
-}
-
 /**
  * `@PagedQuery(key:, initialPage:, nextPage:)`'s reader: the key's pages,
  * the first read when missing or stale, the next by `loadMore()`. A refetch
@@ -353,7 +354,7 @@ export class PagedQueryObserver<T, P> {
   readonly state = (): QueryEntryState => this.keyed.state();
 
   /** Whether a next page is in flight for the key. */
-  readonly loading = (): boolean => flightsOf(this.cache).has(hashKey(this.options.key));
+  readonly loading = (): boolean => this.cache.besideFlight(this.options.key) !== undefined;
 
   sync(): void {
     this.keyed.sync();
@@ -383,14 +384,20 @@ export class PagedQueryObserver<T, P> {
   }
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = this.options;
-    return { key, fetch: this.fetchAll, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
+    const options = this.options;
+    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = options;
+    // Bound to these options' key: a refetch of this key never reads another's pages.
+    const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
+    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
   }
 
   /** Every page held, read again in order (one page the first time). */
-  private readonly fetchAll: QueryFetch<PagedValue<T, P>> = async (signal) => {
-    const { fetch, initialPage, nextPage, key } = this.options;
-    const held = this.cache.get<PagedValue<T, P>>(key);
+  private async fetchAll(
+    options: PagedQueryOptions<T, P>,
+    signal: AbortSignal,
+  ): Promise<PagedValue<T, P>> {
+    const { fetch, initialPage, nextPage, key } = options;
+    const held = (options.cache ?? queryCache).get<PagedValue<T, P>>(key);
     const count = Math.max(1, held?.pages.length ?? 0);
     const pages: T[] = [];
     const pageParams: P[] = [];
@@ -402,38 +409,30 @@ export class PagedQueryObserver<T, P> {
       param = nextPage(page, pages);
     }
     return { pages, pageParams };
-  };
+  }
 
+  /**
+   * Reads the next page, one at a time for every reader of the key. It is the
+   * key's request beside its read (`QueryCache.runBeside`): cancelling the
+   * key, its last reader leaving or a refetch aborts it and drops its answer.
+   */
   private loadMore(): Promise<unknown> {
     const cache = this.cache;
-    const flights = flightsOf(cache);
     const { key, fetch, nextPage } = this.options;
-    const hash = hashKey(key);
-    const inFlight = flights.get(hash);
+    const inFlight = cache.besideFlight(key);
     if (inFlight) return inFlight;
     const held = cache.get<PagedValue<T, P>>(key);
     const tail = held?.pages[held.pages.length - 1];
     if (!held || tail === undefined) return Promise.resolve(undefined);
     const param = nextPage(tail, held.pages);
     if (param === undefined) return Promise.resolve(undefined);
-    const controller = new AbortController();
-    const flight = fetch(param, controller.signal).then(
-      (page) => {
-        flights.delete(hash);
+    return cache.runBeside(
+      key,
+      (signal) => fetch(param, signal),
+      (page) =>
         cache.set<PagedValue<T, P>>(key, (old) =>
           old ? { pages: [...old.pages, page], pageParams: [...old.pageParams, param] } : old,
-        );
-        return page;
-      },
-      (error: unknown) => {
-        flights.delete(hash);
-        cache.notify(key);
-        throw error;
-      },
+        ),
     );
-    flights.set(hash, flight);
-    // Tell the readers a page is in flight (`isLoadingMore`).
-    cache.notify(key);
-    return flight;
   }
 }
