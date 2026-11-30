@@ -1,4 +1,4 @@
-import { Button, Header, Text, inlineView } from "@oxy.so/bloom-language";
+import { Button, Header, Text, inlineView } from "@oxy.so/bloom-language/core";
 
 const $view0 = Header(Text("title")).toolbar(Text("a"), Text("b"));
 const $view1 = Button(Text("menu"));
