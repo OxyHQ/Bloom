@@ -824,6 +824,14 @@ fn helper_text(name: &str) -> &'static str {
 }
 
 impl<'a> Emitter<'a> {
+    /// `@Environment(\.openURL)`: the built-in action, not an app's key of that name.
+    fn open_url(&self, state: &StateDecl) -> bool {
+        state.attr == StateAttr::Env
+            && self.ck.env_keys.get(&state.span) == Some(&None)
+            && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
+                if path.first().is_some_and(|p| p.name == "openURL"))
+    }
+
     fn import_name(&mut self, module: &'static str, name: &str) {
         self.imports.entry(module).or_default().insert(name.to_string());
     }
@@ -9225,6 +9233,12 @@ impl<'a> Emitter<'a> {
                         line.s(");");
                         line
                     }
+                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
+                    // function, the same in every render: no hook, no dependency.
+                    StateAttr::Env if self.open_url(state) => {
+                        self.import_name(LANGUAGE, "openURLAction");
+                        Frag::at(state.span, format!("const {name} = openURLAction;"))
+                    }
                     StateAttr::Env => {
                         let locale = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
@@ -9266,7 +9280,7 @@ impl<'a> Emitter<'a> {
                     }
                 };
                 self.push_stmt(line);
-                if state.attr != StateAttr::Ref {
+                if state.attr != StateAttr::Ref && !self.open_url(state) {
                     self.view.as_mut().expect("a view").reactive.insert(local);
                 }
             }

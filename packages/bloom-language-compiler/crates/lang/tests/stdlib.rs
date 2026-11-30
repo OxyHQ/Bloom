@@ -1050,6 +1050,24 @@ fn lists_and_strings_slice_as_swift_does() {
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
+/// Swift's `URL(string:)` and `@Environment(\.openURL)`. The runtime test is `test/links.test.ts`.
+const LINKS: &str = include_str!("../../../test/packages/format-app/Sources/App/Links.bloom");
+
+#[test]
+fn a_url_is_read_and_opened_as_swift_does() {
+    let root = package("links", &[("Sources/Model/Links.bloom", LINKS)]);
+    let path = root.join("Sources/Model/Links.bloom");
+    let out = compile(LINKS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    // The system's action, not a hook: the same function in every render.
+    assert!(out.code.contains("const openURL = openURLAction;"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/links.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
+
 /// `sorted()`, `min()`, `max()` for `Comparable` elements. The runtime test is
 /// `test/natural-order.test.ts`.
 const NATURAL_ORDER: &str = include_str!("../../../test/packages/format-app/Sources/App/NaturalOrder.bloom");
