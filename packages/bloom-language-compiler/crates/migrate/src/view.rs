@@ -3020,6 +3020,9 @@ impl Tr<'_> {
     }
 
     pub fn stmt_expr(&mut self, e: &Expression) -> String {
+        if let Some(timer) = self.timeout_stmt(e) {
+            return timer;
+        }
         match e {
             Expression::CallExpression(call)
                 if let Expression::StaticMemberExpression(m) = &call.callee
@@ -3289,6 +3292,36 @@ impl Tr<'_> {
     }
 
     /// `setX(v)` as `x = v`; a functional update `setX((p) => f(p))` as `x = f(x)`.
+    /// `setTimeout(() => f(), ms)` whose timer id nothing keeps: work that outlives the view, as
+    /// JS's timer does, `Task.run { _ in try await sleep(for: .milliseconds(ms)) … }` (stdlib).
+    fn timeout_stmt(&mut self, e: &Expression) -> Option<String> {
+        let Expression::CallExpression(call) = e.without_parentheses() else { return None };
+        let Expression::Identifier(id) = &call.callee else { return None };
+        if id.name != "setTimeout"
+            || self.imported.contains("setTimeout")
+            || self.bound.contains("setTimeout")
+        {
+            return None;
+        }
+        let [Argument::ArrowFunctionExpression(arrow), delay] = call.arguments.as_slice() else {
+            return None;
+        };
+        if !arrow.params.items.is_empty() || arrow.params.rest.is_some() || arrow.r#async {
+            return None;
+        }
+        let ms = match delay.as_expression()?.without_parentheses() {
+            Expression::NumericLiteral(n) if n.value >= 0.0 && n.value.fract() == 0.0 => {
+                format!("{}", n.value as u64)
+            }
+            _ => return None,
+        };
+        let body = match arrow.get_expression() {
+            Some(e) => self.stmt_expr(e),
+            None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), false),
+        };
+        Some(format!("Task.run {{ _ in\ntry await sleep(for: .milliseconds({ms}))\n{body}\n}}"))
+    }
+
     fn set_state(&mut self, state: &str, call: &CallExpression) -> String {
         let [arg] = call.arguments.as_slice() else {
             return self.refuse("state:setter", "a state setter with other than one argument", call.span);

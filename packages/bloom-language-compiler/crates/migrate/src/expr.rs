@@ -639,7 +639,11 @@ impl Tr<'_> {
             return if name == "NaN" { "Double.nan" } else { "Double.infinity" }.to_string();
         }
         // A prop named like a JS global (`location`) is the prop.
-        if GLOBALS.contains(&name) && !self.imported.contains(name) && !self.scope.decl.contains_key(name) {
+        if GLOBALS.contains(&name)
+            && !self.imported.contains(name)
+            && !self.scope.decl.contains_key(name)
+            && !self.bound.contains(name)
+        {
             if matches!(name, "Map" | "Set") {
                 return self.refuse(
                     &format!("global:{name}"),

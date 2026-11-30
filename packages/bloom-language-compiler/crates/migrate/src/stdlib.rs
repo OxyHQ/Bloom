@@ -59,7 +59,11 @@ pub fn globals(source: &str, filename: &str) -> Option<String> {
         at = end;
     }
     out.push_str(&source[at..]);
-    // `import { a, b } from "js"` without the names nothing reads now.
+    Some(prune_js(&out))
+}
+
+/// `import { a, b } from "js"` without the names nothing reads now.
+pub fn prune_js(out: &str) -> String {
     let code: String = out.lines().filter(|l| !l.starts_with("import ")).collect::<Vec<_>>().join("\n");
     let reads = |name: &str| {
         let word = |c: char| c.is_alphanumeric() || c == '_';
@@ -81,5 +85,5 @@ pub fn globals(source: &str, filename: &str) -> Option<String> {
             (!names.is_empty()).then(|| format!("import {{ {} }} from \"js\"\n", names.join(", ")))
         })
         .collect();
-    Some(lines.concat())
+    lines.concat()
 }
