@@ -97,6 +97,44 @@ function frameStep(utility: string): Entry | undefined {
   return { status: 'mapped', language: `.frame({ ${Object.keys(frame)[0]}: '${token}' })`, mods };
 }
 
+/** A padding, margin or gap prefix, as the modifier and edge the table writes for it. */
+const SPACE_PREFIX: Readonly<Record<string, readonly [string, ...string[]]>> = {
+  p: ['padding', 'all'],
+  px: ['padding', 'horizontal'],
+  py: ['padding', 'vertical'],
+  pt: ['padding', 'top'],
+  pb: ['padding', 'bottom'],
+  ps: ['padding', 'leading'],
+  pe: ['padding', 'trailing'],
+  m: ['margin', 'all'],
+  mx: ['margin', 'horizontal'],
+  my: ['margin', 'vertical'],
+  mt: ['margin', 'top'],
+  mb: ['margin', 'bottom'],
+  ms: ['margin', 'leading'],
+  me: ['margin', 'trailing'],
+  gap: ['spacing'],
+  'gap-x': ['horizontalSpacing'],
+  'gap-y': ['verticalSpacing'],
+};
+
+/**
+ * A padding, margin or gap of Tailwind's spacing scale that no app writes as a class (so the
+ * table has no row for it) but a style or a class writes (`margin: 24` is `m-6`, `gap-x-1.5`),
+ * whose points are a space token: the modifier the table writes for the steps it holds
+ * (`p-6` is `.padding('all', '2xl')`, `gap-x-2` `.horizontalSpacing('sm')`).
+ */
+function spaceStep(utility: string): Entry | undefined {
+  const match = /^(gap-x|gap-y|gap|p[xytbse]?|m[xytbse]?)-(\d+(?:\.\d+)?)$/.exec(utility);
+  const rule = match ? SPACE_PREFIX[match[1] as string] : undefined;
+  const token = match ? SPACE_BY_POINTS.get(Number(match[2]) * 4) : undefined;
+  if (!match || !rule || token === undefined) return undefined;
+  const [name, ...edge] = rule;
+  const args = [...edge, token];
+  const mods = [{ name, args }];
+  return { status: 'mapped', language: `.${name}(${args.map((a) => `'${a}'`).join(', ')})`, mods };
+}
+
 /** The faces `.font()` takes beside a size (`mono`, `display`). */
 const FONT_FAMILY = new Set(spec.enums.fontFamily);
 /** The modifiers a `when()` variant can change; any other is left out of it. */
@@ -371,7 +409,7 @@ export function resolveClassName(
       );
       continue;
     }
-    const entry = table.utilities.get(utility) ?? frameStep(utility);
+    const entry = table.utilities.get(utility) ?? frameStep(utility) ?? spaceStep(utility);
     if (!entry) {
       fail(token, 'unknown', 'not in the className table');
       continue;
