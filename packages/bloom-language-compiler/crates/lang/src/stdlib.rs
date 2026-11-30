@@ -36,6 +36,9 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
     ("Documents.bloom", include_str!("../../../stdlib/Bloom/Documents.bloom")),
+    // `DocumentPicker`'s native interface, which no module imports (`document-picker.ts` calls
+    // its bridge), so a web build carries no TurboModule.
+    ("DocumentPickerNative.bloom", include_str!("../../../stdlib/Bloom/DocumentPickerNative.bloom")),
     // Pure: no React, React Native or Expo (a library that draws no view runs on Node).
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
