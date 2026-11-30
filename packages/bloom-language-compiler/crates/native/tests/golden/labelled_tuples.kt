@@ -34,10 +34,10 @@ fun plain(): Pair<Long, Long> {
 
 fun keys(d: Map<String, Long>): List<String> {
   var out: MutableList<String> = mutableListOf<String>()
-  for (entry in d) {
+  for (entry in d.toList()) {
     out.bloomAppend("${entry.first}=${entry.second}")
   }
-  for ((k, v) in d) {
+  for ((k, v) in d.toList()) {
     if (!(v > 1L)) continue
     out.bloomAppend(k)
   }

@@ -19,7 +19,7 @@ fun fail(message: String): Nothing {
 }
 
 fun parse(s: String): Long {
-  val n: Long = (s).toLongOrNull() ?: run {
+  val n: Long = (s).trim().toLongOrNull() ?: run {
     throw BloomError(Failure(s))
   }
   return n

@@ -160,6 +160,11 @@ pub struct Decls {
     /// Each protocol's requirements' names, with its inherited protocols' (an implementation
     /// of one is an `override`).
     pub protocols: BTreeMap<String, Vec<String>>,
+    /// The protocols whose requirements name `Self` (`func with(…) -> Self`): Kotlin's
+    /// `interface P<Self : P<Self>>`, each conformer giving itself.
+    pub self_protocols: BTreeSet<String>,
+    /// `typealias PQ = P & Q` (a protocol composition, which declares no type): its protocols.
+    pub compositions: BTreeMap<String, Vec<TypeExpr>>,
     /// Protocols' direct parents, resolved into `protocols` once every file is read.
     pub inherits: BTreeMap<String, Vec<String>>,
     /// The classes (reference types: their fields are written in place).
@@ -338,7 +343,21 @@ impl Decls {
                     self.members(&c.name.name, &c.body);
                     self.conformances(&c.name.name, &c.body.conformances);
                 }
+                ItemKind::Alias(a) if let TypeKind::Composition(parts) = &a.ty.kind => {
+                    self.compositions.insert(a.name.name.clone(), parts.clone());
+                }
                 ItemKind::Protocol(p) => {
+                    let names_self = |t: &TypeExpr| format!("{t:?}").contains("name: \"Self\"");
+                    if p.requirements.iter().any(|r| match r {
+                        Requirement::Property { ty, .. } => names_self(ty),
+                        Requirement::Func { decl, .. } => {
+                            decl.ret.as_ref().is_some_and(names_self)
+                                || decl.params.iter().any(|q| names_self(&q.ty))
+                        }
+                        Requirement::AssociatedType { .. } => false,
+                    }) {
+                        self.self_protocols.insert(p.name.name.clone());
+                    }
                     let names = p.requirements.iter().map(|r| r.name().name.clone()).collect();
                     self.protocols.insert(p.name.name.clone(), names);
                     self.inherits

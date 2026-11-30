@@ -11,12 +11,11 @@ import so.oxy.bloom.std.*
 
 interface Titled {
   val title: String
-  fun badge(): String
+  fun badge(): String {
+    return "[${title}]"
+  }
 }
 
-fun Titled.badge(): String {
-  return "[${title}]"
-}
 fun Titled.shout(): String {
   return title.uppercase()
 }
@@ -29,7 +28,7 @@ interface Pinned {
   val pinned: Boolean
 }
 
-fun Titled.marker(): String {
+fun <Self> Self.marker(): String where Self : Titled, Self : Pinned {
   return (if (pinned) "📌 ${title}" else title)
 }
 

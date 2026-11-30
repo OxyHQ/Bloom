@@ -141,3 +141,36 @@ fun jsTruthy(value: Any?): Boolean = when (value) {
 
 /** `a || b` of a non-`Bool` optional: `a` when it is truthy, else `b` (evaluated only then). */
 inline fun <T> bloomOr(a: T?, b: () -> T): T = if (jsTruthy(a)) a as T else b()
+
+/** Swift's `areInIncreasingOrder` closure (`sorted(by:)`, `min(by:)`) as a Kotlin `Comparator`. */
+fun <T> bloomComparator(before: (T, T) -> Boolean): Comparator<T> =
+  Comparator { a, b -> if (before(a, b)) -1 else if (before(b, a)) 1 else 0 }
+
+/** `xs.indices`: its `Int` indices (Bloom's are 64-bit). */
+val <T> List<T>.bloomIndices: LongRange get() = 0L until size.toLong()
+
+/**
+ * A `Double` as the TypeScript backend writes it (JS's `Number#toString`): an integral value has no
+ * `.0`, the shortest digits that read back as the value, and an exponent below 1e-6 or from 1e21.
+ */
+fun jsNumber(d: Double): String {
+  if (d.isNaN()) return "NaN"
+  if (d.isInfinite()) return if (d > 0) "Infinity" else "-Infinity"
+  if (d == 0.0) return "0"
+  val exact = java.math.BigDecimal(d.toString()).stripTrailingZeros()
+  val digits = exact.unscaledValue().abs().toString()
+  val k = digits.length
+  val n = k - exact.scale()
+  val sign = if (d < 0) "-" else ""
+  val body = when {
+    n in k..21 -> digits + "0".repeat(n - k)
+    n in 1..21 -> digits.substring(0, n) + "." + digits.substring(n)
+    n in -5..0 -> "0." + "0".repeat(-n) + digits
+    else -> {
+      val e = n - 1
+      val mantissa = if (k == 1) digits else digits[0] + "." + digits.substring(1)
+      mantissa + "e" + (if (e >= 0) "+" else "-") + kotlin.math.abs(e)
+    }
+  }
+  return sign + body
+}

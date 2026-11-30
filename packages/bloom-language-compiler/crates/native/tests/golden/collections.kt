@@ -34,7 +34,7 @@ fun name(seen: Seen, n: Long): String {
 
 fun total(seen: Seen): Long {
   var sum = 0L
-  for ((key, value) in seen.counts) {
+  for ((key, value) in seen.counts.toList()) {
     sum = sum + key + value.count
   }
   for (id in seen.ids) {

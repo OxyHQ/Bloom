@@ -202,6 +202,8 @@ struct Emitter<'a> {
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
+    /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
+    ext_where: Vec<String>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -325,6 +327,7 @@ fn universal(name: &str) -> bool {
     // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
     // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
     name == "onTapGesture"
+        || name == "disabled"
         || matches!(category(name), "layout" | "paint")
         || (category(name) == "motion" && name == "scrollLinked")
 }
@@ -401,6 +404,7 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             annotate_closure: None,
+            ext_where: Vec::new(),
         }
     }
 
@@ -1073,6 +1077,19 @@ impl<'a> Emitter<'a> {
         self.decls.static_lets.contains(&lowered).then(|| static_name(&lowered))
     }
 
+    /// Whether `e` reads a `@State` optional the checker types non-optional there (narrowed).
+    fn narrowed_state(&self, e: &Expr) -> bool {
+        // The checker binds a narrowed name to a local of its own (`narrowed`: it, and the one it
+        // narrows).
+        let Some(id) = self.local_of(e) else { return false };
+        self.file.checked.narrowed.values().any(|(narrow, of)| {
+            *narrow == id
+                && self.file.checked.locals.get(*of).is_some_and(|l| {
+                    matches!(l.kind, bloom_lang::backend::LocalKind::State) && matches!(l.ty, Ty::Option(_))
+                })
+        })
+    }
+
     /// Whether the name `e` resolves to a module function (the checker's `ModuleFn` local).
     fn is_module_fn(&self, e: &Expr) -> bool {
         self.local_of(e)
@@ -1422,6 +1439,8 @@ impl<'a> Emitter<'a> {
                 String::new()
             }
             ItemKind::Extension(x) => self.extension(x),
+            // `typealias PQ = P & Q` declares no type: a bound naming it is its protocols.
+            ItemKind::Alias(a) if matches!(a.ty.kind, TypeKind::Composition(_)) => String::new(),
             ItemKind::Alias(a) => {
                 let ty = self.ty(&a.ty);
                 format!("{vis}typealias {} = {ty}\n", a.name.name)
@@ -1450,14 +1469,14 @@ impl<'a> Emitter<'a> {
                     self.file.checked.defs.get(c.def).is_some_and(|d| d.name == ty)
                         && self.file.checked.defs.get(c.protocol).is_some_and(|d| d.name == *p)
                 });
-                match conformance {
-                    Some(c) if !c.assoc.is_empty() => {
-                        let args: Vec<String> =
-                            c.assoc.iter().map(|t| self.kty(t).unwrap_or_else(|| "Any?".into())).collect();
-                        format!("{p}<{}>", args.join(", "))
-                    }
-                    _ => p.clone(),
+                let mut args: Vec<String> = Vec::new();
+                if self.decls.self_protocols.contains(p) {
+                    args.push(ty.to_string());
                 }
+                if let Some(c) = conformance {
+                    args.extend(c.assoc.iter().map(|t| self.kty(t).unwrap_or_else(|| "Any?".into())));
+                }
+                if args.is_empty() { p.clone() } else { format!("{p}<{}>", args.join(", ")) }
             })
             .collect()
     }
@@ -1479,6 +1498,17 @@ impl<'a> Emitter<'a> {
                 "  override fun compareTo(other: {ty}): Int = if ({f}(this, other)) -1 else if ({f}(other, this)) 1 else 0\n"
             ),
         ))
+    }
+
+    /// Protocol `p` as a bound of (or supertype for) the type `who`: `Scaled<Size>` of a protocol
+    /// naming `Self`, `Container<C_Item>` of one with associated types, else `P`.
+    fn protocol_of(&self, p: &str, who: &str) -> String {
+        let mut args = Vec::new();
+        if self.decls.self_protocols.contains(p) {
+            args.push(who.to_string());
+        }
+        args.extend(self.assoc_names(p).iter().map(|a| format!("{who}_{a}")));
+        if args.is_empty() { p.to_string() } else { format!("{p}<{}>", args.join(", ")) }
     }
 
     /// A protocol's associated types, in order (`Container`'s `Item`).
@@ -1790,7 +1820,14 @@ impl<'a> Emitter<'a> {
                         .collect(),
                     _ => Vec::new(),
                 };
-            let raw_ty = match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
+            let raw_ty = match self
+                .file
+                .checked
+                .defs
+                .iter()
+                .find(|d| d.name == *name && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                .map(|d| &d.kind)
+            {
                 Some(bloom_lang::backend::DefKind::Enum(variants)) => {
                     variants.iter().find_map(|v| match &v.raw {
                         Some(bloom_lang::backend::RawValue::Str(_)) => Some("String"),
@@ -1804,8 +1841,10 @@ impl<'a> Emitter<'a> {
                 .variants
                 .iter()
                 .enumerate()
-                .map(|(i, v)| match raws.get(i).cloned().flatten() {
-                    Some(raw) if raw_ty.is_some() => format!("{}({raw})", kw(&v.name.name)),
+                .map(|(i, v)| match (raws.get(i).cloned().flatten(), raw_ty) {
+                    (Some(raw), Some(_)) => format!("{}({raw})", kw(&v.name.name)),
+                    // A `String` raw value not written is the case's name.
+                    (None, Some("String")) => format!("{}({:?})", kw(&v.name.name), v.name.name),
                     _ => kw(&v.name.name),
                 })
                 .collect();
@@ -2093,6 +2132,13 @@ impl<'a> Emitter<'a> {
                     let kind = if *settable { "var" } else { "val" };
                     let _ = writeln!(body, "  {kind} {}: {}", kw(&name.name), self.ty(ty));
                 }
+                Requirement::Func { decl, .. }
+                    if let Some(f) = self.default_of(&p.name.name, &decl.name.name) =>
+                {
+                    // Swift's default implementation (an extension's member of the name): the
+                    // interface's own body, which a conformer's member overrides.
+                    body.push_str(&self.func("", &f, None, 1));
+                }
                 Requirement::Func { decl, .. } => {
                     let params = self.params(&decl.params, decl.func);
                     let ret = match &decl.ret {
@@ -2125,6 +2171,10 @@ impl<'a> Emitter<'a> {
                 _ => None,
             })
             .collect();
+        let mut assoc = assoc;
+        if self.decls.self_protocols.contains(&p.name.name) {
+            assoc.insert(0, format!("Self : {}", self.protocol_of(&p.name.name, "Self")));
+        }
         let generics = if assoc.is_empty() { String::new() } else { format!("<{}>", assoc.join(", ")) };
         format!("{vis}interface {}{generics}{supers}{}", p.name.name, Self::braces(body))
     }
@@ -2144,11 +2194,76 @@ impl<'a> Emitter<'a> {
             let t = self.ty(ty);
             self.type_subst.insert(name.name.clone(), t);
         }
+        // A protocol's extension: a requirement's default is the interface's own (`protocol_decl`).
+        let protocol = self.decls.protocols.contains_key(&x.name.name);
+        let defaults = if protocol && x.constraints.is_empty() {
+            self.protocol_defaults(&x.name.name)
+        } else {
+            Vec::new()
+        };
+        // `where Self: Pinned`: a `Self` bounded by the protocol and each constraint.
+        let saved_where = std::mem::take(&mut self.ext_where);
+        if protocol && !x.constraints.is_empty() {
+            self.ext_where.push(format!("Self : {}", self.protocol_of(&x.name.name, "Self")));
+            for (_, bound) in &x.constraints {
+                let b = match crate::type_name(bound) {
+                    Some(p) if self.decls.protocols.contains_key(&p) => self.protocol_of(&p, "Self"),
+                    _ => self.ty(bound),
+                };
+                self.ext_where.push(format!("Self : {b}"));
+            }
+        }
         for m in &x.body.members {
+            if let TypeMemberKind::Func(f) = &m.kind
+                && defaults.contains(&f.name.name)
+            {
+                continue;
+            }
             out.push_str(&self.extension_member(&x.name.name, m));
         }
+        self.ext_where = saved_where;
         self.type_subst = saved;
         out
+    }
+
+    /// The default implementation of `protocol`'s requirement `name` in this file.
+    fn default_of(&self, protocol: &str, name: &str) -> Option<FnDecl> {
+        if !self.protocol_defaults(protocol).iter().any(|n| n == name) {
+            return None;
+        }
+        self.file.ast.items.iter().find_map(|i| match &i.kind {
+            ItemKind::Extension(x) if x.name.name == protocol && x.constraints.is_empty() => {
+                x.body.members.iter().find_map(|m| match &m.kind {
+                    TypeMemberKind::Func(f) if f.name.name == name && !m.modifiers.is_static => {
+                        Some(f.clone())
+                    }
+                    _ => None,
+                })
+            }
+            _ => None,
+        })
+    }
+
+    /// The requirements of `protocol` an unconstrained extension of it in this file implements
+    /// (Swift's default implementations), by name.
+    fn protocol_defaults(&self, protocol: &str) -> Vec<String> {
+        let Some(required) = self.decls.protocols.get(protocol) else { return Vec::new() };
+        self.file
+            .ast
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Extension(x) if x.name.name == protocol && x.constraints.is_empty() => Some(x),
+                _ => None,
+            })
+            .flat_map(|x| x.body.members.iter())
+            .filter_map(|m| match &m.kind {
+                TypeMemberKind::Func(f) if !m.modifiers.is_static && required.contains(&f.name.name) => {
+                    Some(f.name.name.clone())
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// A member of a type the program does not declare (`String`, `[T]`): a Kotlin extension.
@@ -2163,6 +2278,18 @@ impl<'a> Emitter<'a> {
                 .replace(&format!("<{name}>"), &format!("<{t}>"))
                 .replace(&format!("{name}?"), &format!("{t}?"));
             receiver = receiver.replace(&format!(", {name}>"), &format!(", {t}>"));
+        }
+        // `extension Scaled` of a protocol naming `Self`: its members extend `Self : Scaled<Self>`,
+        // so `doubled() -> Self` is the conformer's own type.
+        let self_bound = format!("Self : {ty}<Self>");
+        let mut params = params;
+        let constrained = !self.ext_where.is_empty() && !m.modifiers.is_static;
+        if constrained {
+            receiver = "Self".into();
+            params.insert(0, "Self");
+        } else if self.decls.self_protocols.contains(ty) && !m.modifiers.is_static {
+            receiver = "Self".into();
+            params.insert(0, self_bound.as_str());
         }
         let params = params.as_slice();
         let generic = if params.is_empty() { String::new() } else { format!("<{}> ", params.join(", ")) };
@@ -2182,6 +2309,19 @@ impl<'a> Emitter<'a> {
             let params: Vec<String> = params.iter().map(|p| p.to_string()).collect();
             return self.static_member(ty, m, &params);
         }
+        // `extension Optional`'s members extend `Wrapped?`, which every Kotlin type is: named
+        // `Optional_m` so they never take a list's `flatMap` (its calls name them so, `call`).
+        let renamed;
+        let m = if ty == "Optional"
+            && let TypeMemberKind::Func(f) = &m.kind
+        {
+            let mut f = f.clone();
+            f.name.name = format!("Optional_{}", f.name.name);
+            renamed = TypeMember { kind: TypeMemberKind::Func(f), ..m.clone() };
+            &renamed
+        } else {
+            m
+        };
         match &m.kind {
             TypeMemberKind::Subscript { span, .. } => {
                 self.unsupported(*span, "a `subscript` in an extension");
@@ -2190,6 +2330,11 @@ impl<'a> Emitter<'a> {
             TypeMemberKind::Func(f) if !params.is_empty() && !f.generics.is_empty() => {
                 let text = self.func(vis, f, Some(&receiver), 0);
                 text.replacen("fun <", &format!("fun <{}, ", params.join(", ")), 1)
+            }
+            TypeMemberKind::Func(f) if constrained => {
+                let text = self.func(vis, f, Some(&receiver), 0);
+                let text = text.replacen("fun ", &format!("fun {generic}"), 1);
+                text.replacen(" {\n", &format!(" where {} {{\n", self.ext_where.join(", ")), 1)
             }
             TypeMemberKind::Func(f) => {
                 let text = self.func(vis, f, Some(&receiver), 0);
@@ -2389,7 +2534,20 @@ impl<'a> Emitter<'a> {
     fn func(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
         let implicit = self.file.checked.assoc_generics.get(&f.span).cloned().unwrap_or_default();
         let saved = std::mem::replace(&mut self.assoc_scope, implicit);
-        let text = self.func_text(vis, f, receiver, indent);
+        // `where U == T`: `U` is no type parameter of its own, but `T` in the signature and body.
+        let saved_subst = self.type_subst.clone();
+        let mut f = std::borrow::Cow::Borrowed(f);
+        if !f.same_types.is_empty() {
+            let fixed: Vec<(String, String)> =
+                f.same_types.iter().map(|(n, t)| (n.name.clone(), self.ty(t))).collect();
+            let owned = f.to_mut();
+            owned.generics.retain(|g| !fixed.iter().any(|(n, _)| *n == g.name));
+            for (n, t) in fixed {
+                self.type_subst.insert(n, t);
+            }
+        }
+        let text = self.func_text(vis, &f, receiver, indent);
+        self.type_subst = saved_subst;
         self.assoc_scope = saved;
         text
     }
@@ -2499,11 +2657,21 @@ impl<'a> Emitter<'a> {
                     // TypeScript backend passes it: no Kotlin bound.
                     Some("Codable" | "Encodable" | "Decodable") => {}
                     // `C: Container` with `associatedtype Item`: `Container<C_Item>`, `C_Item` the
-                    // function's own type parameter (below).
-                    Some(p) if !self.assoc_names(p).is_empty() => {
-                        let args: Vec<String> =
-                            self.assoc_names(p).iter().map(|a| format!("{}_{a}", g.name)).collect();
-                        bounds.push(format!("{p}<{}>", args.join(", ")));
+                    // function's own type parameter (below); `T: Scaled` (naming `Self`): `Scaled<T>`.
+                    Some(p) if !self.assoc_names(p).is_empty() || self.decls.self_protocols.contains(p) => {
+                        bounds.push(self.protocol_of(p, &g.name));
+                    }
+                    // `T: PQ` of `typealias PQ = P & Q`: each of its protocols.
+                    Some(p) if let Some(parts) = self.decls.compositions.get(p).cloned() => {
+                        for part in &parts {
+                            bounds.push(self.ty(part));
+                        }
+                    }
+                    // `T: P & Q`: a bound per protocol.
+                    _ if let TypeKind::Composition(parts) = &bound.kind => {
+                        for part in parts {
+                            bounds.push(self.ty(part));
+                        }
                     }
                     _ => bounds.push(self.ty(bound)),
                 }
@@ -2682,6 +2850,19 @@ impl<'a> Emitter<'a> {
                 format!("{}val {}{ty} = {value}\n", pad(indent), kw(&name.name))
             }
             PatternKind::Wildcard => format!("{}{value}\n", pad(indent)),
+            // `let (x, y) = point`: Kotlin's destructuring of a `Pair`/`Triple`/`TupleN`.
+            PatternKind::Tuple(items)
+                if items.iter().all(|q| matches!(q.kind, PatternKind::Bind(_) | PatternKind::Wildcard)) =>
+            {
+                let names: Vec<String> = items
+                    .iter()
+                    .map(|q| match &q.kind {
+                        PatternKind::Bind(n) => kw(&n.name),
+                        _ => "_".into(),
+                    })
+                    .collect();
+                format!("{}val ({}) = {value}\n", pad(indent), names.join(", "))
+            }
             _ => format!("{}{}\n", pad(indent), self.unsupported(l.span, "a destructuring `let`")),
         }
     }
@@ -2938,6 +3119,15 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::For(f) => {
                 let iter = self.expr(&f.iter);
+                // `for entry in d`: a dictionary's elements are `(key:, value:)` pairs, Kotlin's
+                // `Pair`s (its own iteration gives `Map.Entry`s).
+                let iter = if matches!(self.ty_of(&f.iter), Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)))
+                    && !self.file.checked.elements_of.contains_key(&f.iter.id)
+                {
+                    format!("{}.toList()", wrap_postfix(&iter))
+                } else {
+                    iter
+                };
                 let name = match &f.pattern.kind {
                     PatternKind::Bind(n) => kw(&n.name),
                     // `for _ in 0..<3`: Kotlin has no unnamed loop variable (yet), so a fresh name.
@@ -3014,6 +3204,56 @@ impl<'a> Emitter<'a> {
                 format!("{p}throw {}\n", self.expr(e))
             }
             StmtKind::Throw(e) => format!("{p}throw BloomError({})\n", self.expr(e)),
+            // `catch ParseError.notANumber(let s)`, `catch let e as ParseError`, `catch Flag.stop`:
+            // one Kotlin `catch`, the thrown value (a non-`Error` value is in a `BloomError`) tested
+            // against each in turn; one that matches none is thrown on.
+            StmtKind::Do(d) if d.catches.iter().any(|c| c.pattern.is_some() || c.ty.is_some()) => {
+                let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
+                self.fresh += 1;
+                let (caught, thrown) = (format!("caught{}", self.fresh), format!("thrown{}", self.fresh));
+                let q = pad(indent + 1);
+                let mut out = format!("{p}try {{\n{body}{p}}} catch ({caught}: Throwable) {{\n");
+                let _ = writeln!(out, "{q}val {thrown} = bloomThrown({caught})");
+                let _ = writeln!(out, "{q}when {{");
+                let mut all = false;
+                for c in &d.catches {
+                    let enum_ty = self
+                        .file
+                        .checked
+                        .catch_enums
+                        .get(&c.span)
+                        .and_then(|def| self.file.checked.defs.get(*def))
+                        .and_then(|def| self.enum_named(&def.name));
+                    let (test, binds) = match (&c.pattern, &c.ty) {
+                        (Some(pat), _) => self.pattern_test(pat, enum_ty.as_ref(), &thrown, indent + 3),
+                        (None, Some(t)) => {
+                            let t = self.ty(t);
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            (
+                                format!("{thrown} is {t}"),
+                                format!("{}val {name} = {thrown}\n", pad(indent + 3)),
+                            )
+                        }
+                        (None, None) => {
+                            let name = c.name.as_ref().map_or("error".to_string(), |n| kw(&n.name));
+                            ("true".to_string(), format!("{}val {name} = {caught}\n", pad(indent + 3)))
+                        }
+                    };
+                    let inner = self.block(&c.body.stmts, indent + 3, Mode::Unit);
+                    let head = if test == "true" { "else".to_string() } else { test.clone() };
+                    let _ = write!(out, "{q}  {head} -> {{\n{binds}{inner}{q}  }}\n");
+                    if test == "true" {
+                        all = true;
+                        break;
+                    }
+                }
+                if !all {
+                    let _ = writeln!(out, "{q}  else -> throw {caught}");
+                }
+                let _ = writeln!(out, "{q}}}");
+                let _ = writeln!(out, "{p}}}");
+                out
+            }
             StmtKind::Do(d) => {
                 let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
                 let mut out = format!("{p}try {{\n{body}{p}}}");
@@ -3244,6 +3484,26 @@ impl<'a> Emitter<'a> {
                 ps.iter().map(|q| self.pattern_test(q, enum_ty, subject, indent).0).collect();
             return (tests.join(" || "), String::new());
         }
+        // `case (let x?, nil)`, `case (.a, 1...)`: each element against its own pattern, by the
+        // type the checker gives it (`pattern_tys`).
+        if let PatternKind::Tuple(items) = &pat.kind {
+            const PARTS: [&str; 8] =
+                ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
+            let mut tests = Vec::new();
+            let mut binds = String::new();
+            for (i, q) in items.iter().enumerate() {
+                let part = format!("{subject}.{}", PARTS.get(i).copied().unwrap_or("first"));
+                let sub_enum =
+                    self.file.checked.pattern_tys.get(&q.span).cloned().and_then(|t| self.enum_of_ty(&t));
+                let (t, b) = self.pattern_test(q, sub_enum.as_ref(), &part, indent);
+                if t != "true" {
+                    tests.push(format!("({t})"));
+                }
+                binds.push_str(&b);
+            }
+            let test = if tests.is_empty() { "true".to_string() } else { tests.join(" && ") };
+            return (test, binds);
+        }
         let (head, binds) = self.arm_head(pat, enum_ty, subject, indent);
         let test = match head.as_str() {
             "else" => "true".to_string(),
@@ -3428,6 +3688,16 @@ impl<'a> Emitter<'a> {
     /// The enum a `switch` subject is, by the checker's type of it.
     fn subject_enum(&self, scrutinee: &Expr) -> Option<(String, EnumInfo)> {
         let ty = self.type_at(scrutinee.span).map(String::from).or_else(|| self.receiver_type(scrutinee))?;
+        self.enum_named(&ty)
+    }
+
+    /// The enum a checker type is (`LoadState`, `LoadState?`, a `Result`).
+    fn enum_of_ty(&self, ty: &Ty) -> Option<(String, EnumInfo)> {
+        let name = self.bloom_name(ty);
+        self.enum_named(&name)
+    }
+
+    fn enum_named(&self, ty: &str) -> Option<(String, EnumInfo)> {
         let ty = ty.trim_end_matches('?').to_string();
         // Bloom's `Result`: the runtime's `BloomResult.Ok(value)` / `BloomResult.Err(error)`.
         if ty.starts_with("Result<") {
@@ -3455,8 +3725,10 @@ impl<'a> Emitter<'a> {
             PatternKind::Case { name, args: Some(args), .. }
                 if name.name == "some" && enum_ty.is_none() && args.len() == 1 =>
             {
+                // A tuple's element (`s1.first`) is not smart-cast by the test: it is non-null there.
+                let value = if subject.contains('.') { format!("{subject}!!") } else { subject.to_string() };
                 let binds = match &args[0].kind {
-                    PatternKind::Bind(n) => format!("{}val {} = {subject}\n", pad(indent), kw(&n.name)),
+                    PatternKind::Bind(n) => format!("{}val {} = {value}\n", pad(indent), kw(&n.name)),
                     PatternKind::Wildcard => String::new(),
                     _ => {
                         self.unsupported(args[0].span, "a pattern inside `?`");
@@ -3539,6 +3811,10 @@ impl<'a> Emitter<'a> {
         let scrutinee = self.expr(&m.scrutinee);
         self.fresh += 1;
         let subject = format!("s{}", self.fresh);
+        // A tuple pattern is no `when` condition: each arm is its test, the subject bound first.
+        if m.arms.iter().any(|a| matches!(a.pattern.kind, PatternKind::Tuple(_))) {
+            return self.match_tests(m, &scrutinee, &subject, indent, mode, modifier);
+        }
         let mut out = format!("{p}when (val {subject} = {scrutinee}) {{\n");
         let mut has_else = false;
         for (i, arm) in m.arms.iter().enumerate() {
@@ -3564,10 +3840,69 @@ impl<'a> Emitter<'a> {
             let _ = write!(out, "{p}  {head} -> {{\n{binds}{body}{p}  }}\n");
         }
         if !has_else && enum_ty.is_none() {
-            let _ = writeln!(out, "{p}  else -> {{}}");
+            // Swift's `switch` is exhaustive: a value's has no case left.
+            if matches!(mode, Mode::Value | Mode::Lambda) {
+                let _ = writeln!(out, "{p}  else -> throw IllegalStateException(\"unreachable\")");
+            } else {
+                let _ = writeln!(out, "{p}  else -> {{}}");
+            }
         }
         let _ = writeln!(out, "{p}}}");
         out
+    }
+
+    /// A `switch` whose arms are tests (a tuple's patterns): `run { val s = v; when { … } }`.
+    fn match_tests(
+        &mut self,
+        m: &MatchExpr,
+        scrutinee: &str,
+        subject: &str,
+        indent: usize,
+        mode: Mode,
+        modifier: Option<&str>,
+    ) -> String {
+        let p = pad(indent);
+        let enum_ty = self.subject_enum(&m.scrutinee);
+        let mut out = format!("{p}val {subject} = {scrutinee}\n{p}when {{\n");
+        let mut has_else = false;
+        for (i, arm) in m.arms.iter().enumerate() {
+            let (test, binds) = self.pattern_test(&arm.pattern, enum_ty.as_ref(), subject, indent + 2);
+            let test = match &arm.guard {
+                Some(g) => {
+                    let lets: Vec<String> = binds.lines().map(|l| l.trim().to_string()).collect();
+                    let g = self.expr(g);
+                    if lets.is_empty() {
+                        format!("({test}) && ({g})")
+                    } else {
+                        format!("({test}) && run {{ {}; {g} }}", lets.join("; "))
+                    }
+                }
+                None => test,
+            };
+            has_else |= test == "true";
+            let head = if test == "true" { "else".to_string() } else { test };
+            let body = self.arm_body(&m.arms, i, indent + 2, mode, modifier);
+            let _ = write!(out, "{p}  {head} -> {{\n{binds}{body}{p}  }}\n");
+            if has_else {
+                break;
+            }
+        }
+        if !has_else {
+            if matches!(mode, Mode::Value | Mode::Lambda) {
+                let _ = writeln!(out, "{p}  else -> throw IllegalStateException(\"unreachable\")");
+            } else {
+                let _ = writeln!(out, "{p}  else -> {{}}");
+            }
+        }
+        let _ = writeln!(out, "{p}}}");
+        if matches!(mode, Mode::Value) {
+            // The `when` is the value: `run { val s = v; when { … } }`.
+            return format!(
+                "{p}return run {{\n{}{p}}}\n",
+                out.lines().map(|l| format!("  {l}\n")).collect::<String>()
+            );
+        }
+        format!("{p}run {{\n{}{p}}}\n", out.lines().map(|l| format!("  {l}\n")).collect::<String>())
     }
 
     /// The statements of a `switch`'s arm `i`.
@@ -3740,6 +4075,9 @@ impl<'a> Emitter<'a> {
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
                 n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                // The screen's chrome (`.title`, `.header(false)`, `.toolbar`): a Kotlin view is drawn
+                // in its host's screen (an island) until the runtime has a screen of its own.
+                n if category(n) == "screen" => {}
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
                 "onPress" if pressable => {
                     let mut press = self.layout_modifier(chain.name, "onTapGesture", call);
@@ -3848,6 +4186,11 @@ impl<'a> Emitter<'a> {
     }
 
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
+        // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
+        if name == "disabled" {
+            let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+            return format!(".bloomDisabled({v})");
+        }
         // A Compose row already hands its last child the room left, and a child never grows
         // past its constraints: flex's `grow` and `shrink` have nothing to do.
         // Flex's grow and shrink are a weight in the parent stack (Compose's `RowScope` or
@@ -4602,6 +4945,11 @@ impl<'a> Emitter<'a> {
                         }
                     }
                 }
+                // A `Double` reads as the TypeScript backend's does (JS's `Number#toString`: `20`, not
+                // `20.0`).
+                StrPart::Interp(e) if matches!(self.ty_of(e), Some(Ty::Float)) => {
+                    let _ = write!(out, "${{jsNumber(({}).toDouble())}}", self.expr(e));
+                }
                 StrPart::Interp(e) => {
                     let _ = write!(out, "${{{}}}", self.expr(e));
                 }
@@ -4735,6 +5083,9 @@ impl<'a> Emitter<'a> {
                 format!("::{}", kw(n))
             }
             ExprKind::Name(_) if let Some(text) = self.static_name_of(e) => text,
+            // A `@State` optional the checker narrowed here (`if selected != nil { f(selected) }`):
+            // Kotlin cannot smart-cast a delegated property, so the read asserts what was tested.
+            ExprKind::Name(n) if self.narrowed_state(e) => format!("{}!!", kw(&n.replace('$', "p"))),
             ExprKind::Name(n) => kw(&n.replace('$', "p")),
             ExprKind::ImplicitMember(name) => self.implicit(e, name),
             ExprKind::Binding(path) if path.len() == 1 && self.binding_props.contains(&path[0].name) => {
@@ -4865,6 +5216,13 @@ impl<'a> Emitter<'a> {
             {
                 let (a, b) = (self.expr(a), self.expr(b));
                 format!("bloomOr({a}) {{ {b} }}")
+            }
+            // `size ?? 0` of a `Double?`: the fallback is a `Double` too.
+            ExprKind::Binary(BinaryOp::Default, a, b)
+                if matches!(self.ty_of(e), Some(Ty::Float))
+                    && let Some(n) = literal_int(b) =>
+            {
+                format!("{} ?: {n}.0", self.expr(a))
             }
             ExprKind::Binary(op, a, b) => {
                 let count = literal_int(b);
@@ -5160,6 +5518,7 @@ impl<'a> Emitter<'a> {
             "count" if list || string => format!("{b}{dot}count"),
             "isEmpty" if list || string => format!("{b}{dot}isEmpty()"),
             "first" if list => format!("{b}{dot}firstOrNull()"),
+            "indices" if list => format!("{b}{dot}bloomIndices"),
             "last" if list => format!("{b}{dot}lastOrNull()"),
             name => format!("{b}{dot}{}", kw(name)),
         }
@@ -5179,6 +5538,14 @@ impl<'a> Emitter<'a> {
         }
         // `pairs?.sorted()`: the method as `pairs.sorted()` would be written, against `pairs` bound
         // non-null, so its built-in lowering (`sortedWith`, `fold`, …) holds after a `?.` too.
+        // `f?()` of an optional function: called when it is there.
+        if call.optional && !matches!(call.callee.kind, ExprKind::OptField(..)) {
+            let mut plain = call.clone();
+            plain.optional = false;
+            let callee = self.expr(&call.callee);
+            let args = self.args_by(None, &plain);
+            return format!("{}?.invoke({})", wrap_postfix(&callee), args.join(", "));
+        }
         if let ExprKind::OptField(object, method) = &call.callee.kind {
             let mut plain = call.clone();
             plain.callee.kind = ExprKind::Field(object.clone(), method.clone());
@@ -5212,9 +5579,10 @@ impl<'a> Emitter<'a> {
                 return format!("({}).{to}()", self.expr(&call.args[0].value));
             }
             // `Int(s)` / `Double(s)` of a string: the number it spells, or `none`.
+            // (Whitespace around the digits is allowed, as the TypeScript backend's `Number` reads.)
             Some(bloom_lang::backend::CallRes::Parse { int }) if call.args.len() == 1 => {
                 let to = if *int { "toLongOrNull" } else { "toDoubleOrNull" };
-                return format!("({}).{to}()", self.expr(&call.args[0].value));
+                return format!("({}).trim().{to}()", self.expr(&call.args[0].value));
             }
             Some(bloom_lang::backend::CallRes::Mutating { name, .. })
                 if let ExprKind::Field(object, _) = &call.callee.kind =>
@@ -5255,6 +5623,33 @@ impl<'a> Emitter<'a> {
                         args.join(", ")
                     )
                 };
+            }
+            // `Array(xs)`: a new list of a list's, a set's or a range's elements.
+            Some(bloom_lang::backend::CallRes::ArrayOf) if call.args.len() == 1 => {
+                let v = self.expr(&call.args[0].value);
+                return format!("{}.toList()", wrap_postfix(&v));
+            }
+            // `String(x)` (Swift's `String(describing:)`): as `"\(x)"` writes it.
+            Some(bloom_lang::backend::CallRes::Describe) if call.args.len() == 1 => {
+                let v = self.expr(&call.args[0].value);
+                if matches!(self.ty_of(&call.args[0].value), Some(Ty::Float)) {
+                    return format!("jsNumber({v})");
+                }
+                return format!("\"${{{v}}}\"");
+            }
+            // `handle.with(raw: "new")` of a struct: a copy with those fields.
+            Some(bloom_lang::backend::CallRes::With(def))
+                if let ExprKind::Field(object, _) = &call.callee.kind =>
+            {
+                let def = *def;
+                let b = self.expr(object);
+                let args = self.args_by(None, call);
+                // A `@Transparent` struct is a value class of its one field: a new one.
+                if self.file.checked.transparent.contains(&def) {
+                    let name = self.file.checked.defs.get(def).map(|d| d.name.clone()).unwrap_or_default();
+                    return format!("{name}({})", args.join(", "));
+                }
+                return format!("{}.copy({})", wrap_postfix(&b), args.join(", "));
             }
             // `Tab(rawValue: s)`: the case of that raw value, or `none`.
             Some(bloom_lang::backend::CallRes::RawInit(def)) if call.args.len() == 1 => {
@@ -5518,6 +5913,25 @@ impl<'a> Emitter<'a> {
                                 None => format!("{b}.{name}OrNull()"),
                             };
                         }
+                        // `sorted(by:)`, `min(by:)`, `max(by:)`: Kotlin's through a `Comparator` of the
+                        // `areInIncreasingOrder` closure (`bloomComparator`).
+                        (Recv::List, "sorted" | "min" | "max")
+                            if call.args.len() + usize::from(call.trailing.is_some()) == 1
+                                && !self.file.checked.natural_orders.contains(&_e.id)
+                                && !self.file.checked.orderings.contains_key(&_e.id) =>
+                        {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let f = self.args_by(None, &plain).join(", ");
+                            let member = match *name {
+                                "sorted" => "sortedWith",
+                                "min" => "minWithOrNull",
+                                _ => "maxWithOrNull",
+                            };
+                            return format!("{b}.{member}(bloomComparator({f}))");
+                        }
                         (Recv::List, "sorted")
                             if self.file.checked.natural_orders.contains(&_e.id)
                                 || self.file.checked.orderings.contains_key(&_e.id) =>
@@ -5536,7 +5950,14 @@ impl<'a> Emitter<'a> {
                     (_, true, "replacingOccurrences") => "replacingOccurrences",
                     (_, _, other) => other,
                 };
-                let name = kw(name);
+                let name = match self.file.checked.calls.get(&_e.id) {
+                    Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                        if func.starts_with("Optional$") =>
+                    {
+                        format!("Optional_{name}")
+                    }
+                    _ => kw(name),
+                };
                 format!("{b}.{name}({})", args.join(", "))
             }
             _ => {
@@ -5733,7 +6154,7 @@ impl Coll {
 /// `text` where a postfix member follows it (`.toList()`): parenthesized unless it is a path,
 /// a call or already parenthesized.
 fn wrap_postfix(text: &str) -> String {
-    let simple = text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+    let simple = (text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !text.contains(".."))
         || (text.ends_with(')') && balanced_call(text))
         || (text.ends_with(']') && !text.contains(' '));
     if simple { text.to_string() } else { format!("({text})") }
@@ -5760,6 +6181,8 @@ fn balanced_call(text: &str) -> bool {
                 {
                     return false;
                 }
+                // `a..b`: a range, whose member binds tighter than its operator.
+                '.' if depth == 0 && prev == '.' => return false,
                 _ => {}
             }
         }

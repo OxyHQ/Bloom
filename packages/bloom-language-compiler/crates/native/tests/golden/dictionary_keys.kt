@@ -48,7 +48,7 @@ fun tabs(): Map<Tab, Long> {
 fun shapes(): Long {
   val sizes: Map<Shape, Long> = mapOf(Shape.Dot to 1L, Shape.Box(2L) to 4L)
   var total = 0L
-  for ((shape, size) in sizes) {
+  for ((shape, size) in sizes.toList()) {
     total = total + size + ((if (shape == Shape.Dot) 0L else 1L))
   }
   return total + sizes.count + sizes.keys.toList().count + (sizes[Shape.Box(2L)] ?: 0L)

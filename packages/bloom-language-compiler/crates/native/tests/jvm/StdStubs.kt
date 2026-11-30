@@ -14,3 +14,13 @@ fun <T> List<T>.replacing(at: Long, with: T): List<T> = ArrayList(this).also { i
 
 /** Core.bloom's `contains(where:)` (`Array$contains`), as its Bloom body writes it. */
 fun <Element> List<Element>.contains(where: (Element) -> Boolean): Boolean = any(where)
+
+/** Core.bloom's string slices, by grapheme clusters as its Bloom bodies take them. */
+fun String.prefix(n: Long): String = characters().take(n.toInt().coerceAtLeast(0)).joinToString("")
+
+fun String.suffix(n: Long): String = characters().takeLast(n.toInt().coerceAtLeast(0)).joinToString("")
+
+fun String.dropFirst(n: Long = 1L): String = characters().drop(n.toInt().coerceAtLeast(0)).joinToString("")
+
+fun String.dropLast(n: Long = 1L): String = characters().dropLast(n.toInt().coerceAtLeast(0)).joinToString("")
+

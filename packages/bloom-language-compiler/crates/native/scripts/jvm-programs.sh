@@ -25,7 +25,9 @@ status=0
 # The TypeScript tests' own programs (test/packages/format-app/Sources/App/<Name>.bloom, run by
 # test/<name>.test.ts), copied into one package, so both backends are held to the same source and
 # the harness (tests/jvm/BehaviourConformance.kt) to the TypeScript test's values.
-BEHAVIOUR="Observers PropertyWrappers Mutating Setters Subscripts AssociatedTypes Collections Dictionaries"
+BEHAVIOUR="Observers PropertyWrappers Mutating Setters Subscripts AssociatedTypes Collections Dictionaries
+  CatchPatterns Comparables LazyVars Operators Overloads OverloadsUse ProtocolExtensions Ranges Slices
+  Statics StaticVars ThrowingFunctions Tuples NumberConversions"
 mkdir -p "$OUT/behaviour-pkg/Sources/Behaviour"
 printf 'let package = Package(\n  name: "BehaviourJvm",\n  platforms: [.android(26)],\n  targets: [.module("Behaviour")]\n)\n' > "$OUT/behaviour-pkg/Package.bloom"
 for name in $BEHAVIOUR; do

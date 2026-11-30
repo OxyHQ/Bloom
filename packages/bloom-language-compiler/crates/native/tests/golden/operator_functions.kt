@@ -22,11 +22,11 @@ fun joined(xs: List<String>): String {
 }
 
 fun ascending(xs: List<Long>): List<Long> {
-  return xs.sorted(by = { p0, p1 -> p0 < p1 })
+  return xs.sortedWith(bloomComparator({ p0, p1 -> p0 < p1 }))
 }
 
 fun descending(xs: List<String>): List<String> {
-  return xs.sorted(by = { p0, p1 -> p0 > p1 })
+  return xs.sortedWith(bloomComparator({ p0, p1 -> p0 > p1 }))
 }
 
 fun apply(f: (Long, Long) -> Long, a: Long, b: Long): Long {

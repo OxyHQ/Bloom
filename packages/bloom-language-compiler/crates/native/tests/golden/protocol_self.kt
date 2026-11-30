@@ -9,22 +9,22 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-interface Scaled {
+interface Scaled<Self : Scaled<Self>> {
   val factor: Long
   fun with(factor: Long): Self
 }
 
-fun Scaled.doubled(): Self {
+fun <Self : Scaled<Self>> Self.doubled(): Self {
   return with(factor = factor * 2L)
 }
-fun Scaled.same(other: Self): Boolean {
+fun <Self : Scaled<Self>> Self.same(other: Self): Boolean {
   return factor == other.factor
 }
 
 @Immutable
 data class Size(
   override val factor: Long,
-) : Scaled {
+) : Scaled<Size> {
   override fun with(factor: Long): Size {
     return Size(factor)
   }

@@ -22,11 +22,11 @@ fun asFloat(n: Long): Double {
 }
 
 fun parsedInt(s: String): Long {
-  return (s).toLongOrNull() ?: -1L
+  return (s).trim().toLongOrNull() ?: -1L
 }
 
 fun parsedDouble(s: String): Double {
-  return (s).toDoubleOrNull() ?: 0.0
+  return (s).trim().toDoubleOrNull() ?: 0.0
 }
 
 fun ratio(a: Long, b: Long): Long {

@@ -17,7 +17,7 @@ fun <Element> List<Element>.countOf(x: Element): Long {
   return this.filter({ it == x }).count
 }
 
-fun <T, U> pair(a: T, b: U): List<T> {
+fun <T> pair(a: T, b: T): List<T> {
   return listOf(a, b)
 }
 

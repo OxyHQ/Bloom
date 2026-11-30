@@ -21,7 +21,7 @@ class Queue(items: List<Long>) {
       return null
     }
     val first = items[0L]
-    items = Array(items.dropFirst())
+    items = items.dropFirst().toList()
     return first
   }
 }

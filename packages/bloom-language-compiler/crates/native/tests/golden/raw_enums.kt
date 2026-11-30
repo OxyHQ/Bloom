@@ -9,8 +9,8 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-enum class Tab {
-  home, search, profile
+enum class Tab(val rawValue: String) {
+  home("home"), search("search"), profile("profile")
 }
 
 enum class Level(val rawValue: Long) {
@@ -22,7 +22,7 @@ fun pick(s: String, n: Long): String {
   val level = Level.entries.firstOrNull { it.rawValue == n } ?: Level.low
   return when (val s1 = tab) {
     Tab.home -> {
-      return "h" + String(level.rawValue)
+      return "h" + "${level.rawValue}"
     }
     Tab.search -> {
       return tab.rawValue

@@ -55,7 +55,7 @@ fun make(): Paged.Page<String> {
     TODO() -> {
       return page
     }
-    else -> {}
+    else -> throw IllegalStateException("unreachable")
   }
 }
 
