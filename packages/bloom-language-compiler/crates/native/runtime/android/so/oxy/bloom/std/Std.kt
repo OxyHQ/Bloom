@@ -15,6 +15,9 @@ interface Identifiable {
 /** A thrown Bloom value (`throw x`). */
 class BloomError(val value: Any?) : Exception(value.toString())
 
+/** What was thrown: a non-`Error` value its `BloomError` holds, any other `Throwable` itself. */
+fun bloomThrown(caught: Throwable): Any? = if (caught is BloomError) caught.value else caught
+
 /** `print(_:)`: a log line (logcat tag `Bloom`), as the TypeScript runtime's `console.log`. */
 fun print(message: String) {
   Log.i("Bloom", message)

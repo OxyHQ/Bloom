@@ -68,7 +68,7 @@ fun labels(r: LongRange): List<String> {
 }
 
 fun all(r: LongRange): List<Long> {
-  return (r).toList()
+  return r.toList()
 }
 
 fun later(n: Long): List<Long> {

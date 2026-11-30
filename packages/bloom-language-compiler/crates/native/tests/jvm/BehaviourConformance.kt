@@ -39,6 +39,75 @@ fun main() {
   check("shared", shared(), Pair(1L, 2L))
   check("tones", tones(20000L) > 0L, true)
   check("stringKeys", stringKeys(), Triple(2L, mapOf("b" to 2L), mapOf("a" to 2L, "c" to 1L)))
+  // catch-patterns.test.ts
+  check("describe", listOf("42", "x", "", "stop").map { describe(it) }, listOf("42", "not a number: x", "empty", "stopped"))
+  // comparables.test.ts
+  check(
+    "comparableRun",
+    comparableRun(),
+    Tuple4(listOf("1.2", "1.5", "2.0"), "2.0", listOf(true, false, true, true, true), listOf(Priority.low, Priority.medium, Priority.high)),
+  )
+  check("comparableGenericRun", comparableGenericRun(), Tuple4(3L, "c", "2.0", Priority.high))
+  // lazy-vars.test.ts
+  check("lazyRun", lazyRun(listOf(1L, 2L, 3L)), Tuple4(6L, 6L, 100L, 1L))
+  // operators.test.ts
+  check("operatorsWalk", operatorsWalk(listOf(Point(1.0, 2.0), Point(3.0, -1.0))), Triple(Point(4.0, 1.0), Point(-9.0, -2.0), true))
+  // overloads.test.ts
+  check("overloadedFree", overloadedFree(), listOf("3 items", "named x", "7/100", "7/10"))
+  check("overloadedMembers", overloadedMembers(), listOf("20 C", "0!", "2 items", "007"))
+  // protocol-extensions.test.ts
+  check("runProtocolExtensions", runProtocolExtensions(), listOf("[a]", "#b", "A", "★ a", "B#b", "A[a]", "B#b"))
+  // ranges.test.ts
+  check("rangeFacts 2..<5", rangeFacts(halfOpen(2L, 5L)), listOf(2L, 5L, 3L, 0L, 2L, 4L))
+  check("rangeFacts 3..<3", rangeFacts(halfOpen(3L, 3L)), listOf(3L, 3L, 0L, 1L, -1L, -1L))
+  check("closedFacts 2...5", closedFacts(closed(2L, 5L)), listOf(4L, 0L, 2L, 5L))
+  check("closedFacts 3...3", closedFacts(closed(3L, 3L)), listOf(1L, 0L, 3L, 3L))
+  check("holds", listOf(1L, 2L, 4L, 5L).map { holds(halfOpen(2L, 5L), it) }, listOf(false, true, true, false))
+  check("holdsClosed", holdsClosed(closed(2L, 5L), 5L), true)
+  check("unit", listOf(-0.5, 0.0, 1.0, 1.5).map { unit(it) }, listOf(false, true, true, false))
+  check("early", listOf("apple", "mango", "nut").map { early(it) }, listOf(true, true, false))
+  check("walked", walked(closed(2L, 4L)), listOf(2L, 3L, 4L))
+  check("squares", squares(halfOpen(1L, 4L)), listOf(1L, 4L, 9L))
+  check("evens", evens(6L), listOf(0L, 2L, 4L, 6L))
+  check("listed", listed(halfOpen(3L, 6L)), listOf(3L, 4L, 5L))
+  check("indexed", indexed(listOf("a", "b", "c")), listOf(0L, 1L, 2L))
+  check("pairs", pairs(3L), listOf("0=1", "1=2", "2=3"))
+  val cutFrom = listOf(10L, 11L, 12L, 13L, 14L)
+  check(
+    "cut",
+    cut(cutFrom, 2L),
+    listOf(listOf(11L, 12L), listOf(11L, 12L), listOf(12L, 13L, 14L), listOf(10L, 11L), listOf(10L, 11L, 12L)),
+  )
+  check("cutBy", cutBy(cutFrom, halfOpen(1L, 4L)), listOf(11L, 12L, 13L))
+  // slices.test.ts
+  val five = listOf(1L, 2L, 3L, 4L, 5L)
+  check("listPrefix", listOf(listPrefix(five, 2L), listPrefix(five, 9L)), listOf(listOf(1L, 2L), five))
+  check("listSuffix", listOf(listSuffix(five, 2L), listSuffix(five, 9L), listSuffix(five, 0L)), listOf(listOf(4L, 5L), five, listOf()))
+  check("listDropFirst", listOf(listDropFirst(five, 2L), listDropFirst(five, 9L), listDropFirst(five, -1L)), listOf(listOf(3L, 4L, 5L), listOf(), five))
+  check("listDropLast", listOf(listDropLast(five, 2L), listDropLast(five, 9L), listDropLast(five, -1L)), listOf(listOf(1L, 2L, 3L), listOf(), five))
+  check("listDropOne", listDropOne(five), listOf(listOf(2L, 3L, 4L, 5L), listOf(1L, 2L, 3L, 4L)))
+  // static-vars.test.ts
+  ticketReset()
+  val tickets = ticketRun()
+  check("ticketRun", listOf(tickets.first, tickets.second, tickets.fourth), listOf(1L, 2L, 2L))
+  check("ticketRun snapshot", tickets.third, listOf("a"))
+  check("ticketRun log", tickets.fifth, listOf("a", "b"))
+  ticketReset()
+  check("ticketRun again", ticketRun().first, 1L)
+  // throwing-functions.test.ts
+  check("strictNumbers", listOf(strictNumbers(listOf("1", "2")), strictNumbers(listOf("1", "x"))), listOf(listOf(1L, 2L), listOf(-1L)))
+  check("appliedNumbers", listOf(appliedNumbers("4"), appliedNumbers("x")), listOf(listOf(4L, 5L, 40L), listOf(-1L)))
+  // tuples.test.ts
+  check("tupleBounds", tupleBounds(listOf(3L, 1L, 4L)), Pair(1L, 4L))
+  check("tupleDictionary", tupleDictionary(mapOf("b" to 2L, "a" to 3L, "c" to 1L)), Triple(listOf("a", "b"), mapOf("a" to 3L, "b" to 2L), 4L))
+  val spots = tupleSpots()
+  check("tupleSpots", listOf(spots.first, spots.second, spots.third), listOf(2L, 1L, true))
+  check("tupleSpots gone", spots.fourth?.let { listOf(it.x, it.y) }, listOf(2L, 3L))
+  // number-conversions.test.ts
+  check("truncatedWhole", listOf(3.7, -3.7, 0.2).map { truncatedWhole(it) }, listOf(3L, -3L, 0L))
+  check("percentOf", percentOf(1L, 3L), 33L)
+  check("halfOf", halfOf(5L), 2.5)
+  check("parsedWhole", listOf("42", " 7 ", "x", "1.5").map { parsedWhole(it) }, listOf(42L, 7L, -1L, -1L))
   // behaviour/Fallthrough.bloom (Swift's semantics; no TypeScript test runs it)
   check("fallChain 0", fallChain(0L), listOf("zero", "one", "two"))
   check("fallChain 1", fallChain(1L), listOf("one", "two"))

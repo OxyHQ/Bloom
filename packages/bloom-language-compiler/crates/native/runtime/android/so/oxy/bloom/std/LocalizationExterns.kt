@@ -75,6 +75,3 @@ internal fun localize(
 
 internal fun pluralCategoryOf(n: Double, locale: String): String = pluralRules(locale).select(n)
 
-/** A number as JavaScript's `String(n)` writes an integral one (`3`, not `3.0`). */
-private fun jsNumber(n: Double): String =
-  if (n == StrictMath.rint(n) && StrictMath.abs(n) < 1e21) n.toLong().toString() else n.toString()

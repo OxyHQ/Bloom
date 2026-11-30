@@ -22,9 +22,9 @@ fun ReportBox(modifier: Modifier = Modifier) {
       TextEditor(Binding({ report }, { report = it }))
       Button({
         Text("Send")
-      }, disabled = report.trimmed().isEmpty(), onPress = { 
+      }, onPress = { 
     report = null
-})
+}, modifier = Modifier.bloomDisabled(report!!.trimmed().isEmpty()))
     }
   }
 }

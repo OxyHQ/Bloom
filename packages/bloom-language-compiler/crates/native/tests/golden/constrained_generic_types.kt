@@ -72,7 +72,7 @@ sealed interface Change<T> {
     TODO() -> {
       return t == v
     }
-    else -> {}
+    else -> throw IllegalStateException("unreachable")
   }
   }
 }

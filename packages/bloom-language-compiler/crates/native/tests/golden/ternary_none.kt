@@ -17,7 +17,7 @@ fun Badge(c: Boolean, d: Boolean, page: Long, modifier: Modifier = Modifier) {
   val named: String? = (if (c) "a" else (if (d) "b" else null))
   VStack(modifier = modifier) {
     Text(label ?: "")
-    Text("${size ?: 0L} ${next ?: 0L} ${named ?: ""}")
+    Text("${jsNumber((size ?: 0.0).toDouble())} ${next ?: 0L} ${named ?: ""}")
   }
 }
 

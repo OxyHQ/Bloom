@@ -36,14 +36,25 @@ fun describe(s: String): String {
   try {
     val n = parse(s)
     return "${n}"
-  } catch (error: Throwable) {
-    return "not a number: ${text}"
-  } catch (e: Throwable) {
-    return (if (e == ParseError.Empty) "empty" else "other parse error")
-  } catch (error: Throwable) {
-    return "stopped"
-  } catch (error: Throwable) {
-    return "unknown"
+  } catch (caught1: Throwable) {
+    val thrown1 = bloomThrown(caught1)
+    when {
+      thrown1 is ParseError.NotANumber -> {
+        val text = thrown1._0
+        return "not a number: ${text}"
+      }
+      thrown1 is ParseError -> {
+        val e = thrown1
+        return (if (e == ParseError.Empty) "empty" else "other parse error")
+      }
+      thrown1 == Flag.stop -> {
+        return "stopped"
+      }
+      else -> {
+        val error = caught1
+        return "unknown"
+      }
+    }
   }
 }
 

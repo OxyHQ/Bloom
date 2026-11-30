@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 private var globalShowChannelInfo: (() -> Unit)? = null
 
 fun showChannelInfo() {
-  globalShowChannelInfo()
+  globalShowChannelInfo?.invoke()
 }
 
 @Composable

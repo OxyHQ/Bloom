@@ -18,14 +18,14 @@ fun Folders(onSubmit: (Double) -> Unit, modifier: Modifier = Modifier) {
   var selected by remember { mutableStateOf<String?>(null) }
   var rating by remember { mutableStateOf<Double?>(null) }
   VStack(modifier = modifier) {
-    Text((if (selected == null) "All" else f(selected)))
+    Text((if (selected == null) "All" else f(selected!!)))
     if (selected != null) {
-      Text(f(selected))
+      Text(f(selected!!))
     }
     Button({
       Text("Rate")
     }, onPress = { 
-    (if (rating != null) onSubmit(rating) else Unit)
+    (if (rating != null) onSubmit(rating!!) else Unit)
 })
     Button({
       Text("Pick")

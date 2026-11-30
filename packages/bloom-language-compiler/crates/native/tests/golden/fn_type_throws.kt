@@ -15,14 +15,14 @@ data class BadNumber(
 )
 
 fun parsed(s: String): Long {
-  val n: Long = (s).toLongOrNull() ?: run {
+  val n: Long = (s).trim().toLongOrNull() ?: run {
     throw BloomError(BadNumber(s))
   }
   return n
 }
 
 fun doubled(s: String): Long {
-  return ((s).toLongOrNull() ?: 0L) * 2L
+  return ((s).trim().toLongOrNull() ?: 0L) * 2L
 }
 
 fun runThrowing(f: (String) -> Long, s: String): Long {

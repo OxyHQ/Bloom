@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
@@ -394,3 +396,25 @@ fun Modifier.bloomScrollLinked(
     transformOrigin = anchor.origin
   }
 }
+
+/**
+ * `.disabled(v)`: the view takes no input and is drawn at Bloom's disabled opacity
+ * (`DISABLED_OPACITY`, 0.5); its semantics say disabled.
+ */
+fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
+  if (!disabled) {
+    this
+  } else {
+    this.alpha(0.5f)
+      .semantics { this.disabled() }
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+          }
+        }
+      }
+  }
+
+/** `.padding(n)` of an `Int` the view computes as it renders: points. */
+fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)

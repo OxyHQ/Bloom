@@ -27,7 +27,7 @@ fun Temperature__init_fahrenheit(fahrenheit: Double): Temperature {
 fun Temperature__init_reading(reading: String): Temperature? {
   var celsius: Double
   var label: String = "°C"
-  val value: Double = (reading).toDoubleOrNull() ?: run {
+  val value: Double = (reading).trim().toDoubleOrNull() ?: run {
     return null
   }
   if (value < -273.15) {

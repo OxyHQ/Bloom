@@ -62,7 +62,7 @@ fun unboxed(b: Box<Long>): Long {
 }
 
 fun renamed(a: Account): Account {
-  return Account(a.handle.with(raw = "new"), a.followers)
+  return Account(Handle(raw = "new"), a.followers)
 }
 
 fun shorts(hs: List<Handle>): List<String> {
