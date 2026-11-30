@@ -111,34 +111,42 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                 })
             }
             // `xs = xs.add(x)` on a Bloom `Set`: TS's `add` mutates and returns the set, so the
-            // assignment is the set with it inserted (`delete` is likewise `removing`).
-            ("B0209", "add" | "delete")
-                if receiver.is_some_and(|r| r.starts_with("Set<")) && source[..start].ends_with('.') && {
-                    let before = &source[..start - 1];
-                    let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
-                    let receiver_text = line.rsplit([' ', '(']).next().unwrap_or("");
-                    !receiver_text.is_empty()
-                        && (line.trim_start().starts_with(&format!("{receiver_text} = "))
-                            || line.contains(&format!("{{ {receiver_text} = ")))
-                } =>
+            // assignment is the set with it inserted (`delete` is likewise `removing`; a `Map`'s
+            // `set` is `setting`).
+            ("B0209", "add" | "delete" | "set")
+                if receiver.is_some_and(|r| collection_method(r, text).is_some())
+                    && source[..start].ends_with('.')
+                    && {
+                        let before = &source[..start - 1];
+                        let line = &before[before.rfind('\n').map_or(0, |i| i + 1)..];
+                        let receiver_text = line.rsplit([' ', '(']).next().unwrap_or("");
+                        !receiver_text.is_empty()
+                            && (line.trim_start().starts_with(&format!("{receiver_text} = "))
+                                || line.contains(&format!("{{ {receiver_text} = ")))
+                    } =>
             {
-                Some((start, end, if text == "add" { "inserting" } else { "removing" }.to_string()))
+                Some((
+                    start,
+                    end,
+                    collection_method(receiver.unwrap_or(""), text).unwrap_or(text).to_string(),
+                ))
             }
             // `new Set(xs).add(x)`: JS copies the set, then adds to the copy; with value semantics
-            // that is `xs.inserting(x)` (`delete`: `removing`).
-            ("B0209", "add" | "delete")
-                if receiver.is_some_and(|r| r.starts_with("Set<"))
+            // that is `xs.inserting(x)` (`delete`: `removing`; `new Map(m).set(k, v)`:
+            // `m.setting(k, v)`).
+            ("B0209", "add" | "delete" | "set")
+                if let Some(method) = receiver.and_then(|r| collection_method(r, text))
                     && source[..start].ends_with(").")
-                    && let Some(open) = source[..start - 2].rfind("Set(")
+                    && let Some(kind) = receiver.map(|r| &r[..3])
+                    && let Some(open) = source[..start - 2].rfind(&format!("{kind}("))
                     && source[..open].ends_with(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
                     && source[open + 4..start - 2]
                         .chars()
                         .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
                     && !source[open + 4..start - 2].is_empty() =>
             {
-                let set = &source[open + 4..start - 2];
-                let method = if text == "add" { "inserting" } else { "removing" };
-                Some((open, end, format!("{set}.{method}")))
+                let copied = &source[open + 4..start - 2];
+                Some((open, end, format!("{copied}.{method}")))
             }
             // `const x = f<T>(…)` where `f` returns a generic `G<T>`, not `T` itself
             // (`useInfiniteCatalogSearch<Row>(…)`): the binding is typed `G<T>`.
@@ -813,6 +821,17 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     && (line_is(source, start, end) || braced(source, start, end)) =>
             {
                 Some((start, end, format!("for v in {text} {{ if let v = v {{ v }} }}")))
+            }
+            // An `if` with no `else`, the last view of a branch that must draw one (a view
+            // function's `else if` holding `if note { … }`): a `Group`, which draws nothing when
+            // the condition fails, as TS's `return undefined` did.
+            ("B0201", _)
+                if d.message == "expected `View`, found `View?`"
+                    && source[start..].starts_with("if ")
+                    && source[..start].trim_end_matches(' ').ends_with('\n')
+                    && let Some(e) = if_chain_end(source, start) =>
+            {
+                Some((start, e, format!("Group {{\n{}\n}}", &source[start..e])))
             }
             // A `for` where one view is expected (an `if` branch given as a value): a `Group`.
             ("B0201", _)
@@ -2900,4 +2919,25 @@ mod tests {
             )
         );
     }
+}
+
+/// A Bloom `Set`'s or `Map`'s value-semantics method for TS's mutating one: `add` is `inserting`,
+/// `delete` `removing`, a map's `set` `setting`. `None` for any other receiver or method.
+fn collection_method(receiver: &str, method: &str) -> Option<&'static str> {
+    match (&receiver[..receiver.len().min(4)], method) {
+        ("Set<", "add") => Some("inserting"),
+        ("Set<" | "Map<", "delete") => Some("removing"),
+        ("Map<", "set") => Some("setting"),
+        _ => None,
+    }
+}
+
+/// The end of the `if … { } else if … { }` chain that starts at `start` (its last block's `}`).
+fn if_chain_end(source: &str, start: usize) -> Option<usize> {
+    let mut end = block_end(source, start)?;
+    while let Some(rest) = source[end..].trim_start().strip_prefix("else") {
+        let at = source.len() - rest.len();
+        end = block_end(source, at)?;
+    }
+    Some(end)
 }
