@@ -1051,6 +1051,9 @@ export const ENUMS = {
     "always",
     "never"
   ],
+  "scrollTargetBehavior": [
+    "paging"
+  ],
   "scrollbarSide": [
     "end",
     "start"

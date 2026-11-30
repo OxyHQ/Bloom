@@ -339,18 +339,27 @@ export function SelectTrigger({
   // Space already press the trigger through react-native-web; they only mark
   // the open as a keyboard one here, so the list takes focus when it arrives.
   // ArrowDown/ArrowUp open it too — and on a list the pointer already opened,
-  // they move focus into it.
+  // they move focus into it. Tab on the trigger of an open list (a pointer
+  // opened it, so focus never went in) closes it and keeps focus here, as Tab
+  // from inside the list does: the panel is modal, so the next control is
+  // behind it.
   //
   // A DOM listener on the anchor wrapper rather than an `onKeyDown` prop: under
   // `asChild` the control is the caller's element, whose props this family does
   // not own. The wrapper holds only the trigger, and its bubble listener runs
   // before React's root-level handlers.
-  const { isOpen, open, keyboardIntent, requestListFocus, triggerRef } = ctx;
+  const { isOpen, open, close, keyboardIntent, requestListFocus, triggerRef } = ctx;
   useEffect(() => {
     const wrapper = hostElement(triggerRef.current);
     if (!wrapper || isDisabled) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      if (event.key === 'Tab') {
+        if (!isOpen) return;
+        event.preventDefault();
+        close();
+        return;
+      }
       if (event.key === 'Enter' || isSpaceKey(event.key)) {
         if (!isOpen) keyboardIntent.current = true;
         return;
@@ -362,7 +371,7 @@ export function SelectTrigger({
     };
     wrapper.addEventListener('keydown', onKeyDown);
     return () => wrapper.removeEventListener('keydown', onKeyDown);
-  }, [triggerRef, isDisabled, isOpen, open, keyboardIntent, requestListFocus]);
+  }, [triggerRef, isDisabled, isOpen, open, close, keyboardIntent, requestListFocus]);
 
   return (
     <SelectTriggerStateContext.Provider value={triggerState}>

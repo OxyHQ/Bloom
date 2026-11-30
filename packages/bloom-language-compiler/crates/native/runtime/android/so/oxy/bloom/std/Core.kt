@@ -359,6 +359,8 @@ fun <Success, Failure> BloomResult<Success, Failure>.get(): Success {
   return fatal()
 }
 
+typealias Glyph = Any?
+
 class Ref<T>(value: T) {
   var value: T
 

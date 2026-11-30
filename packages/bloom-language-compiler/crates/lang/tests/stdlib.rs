@@ -45,6 +45,46 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the
+/// read is queued after the actor's calls made before it. A `let` is read in place.
+const ACTOR_READS: &str = r#"// An actor's stored `var` read from outside it is awaited (Swift's isolation): the read is
+// queued after the actor's calls made before it. A `let` is read in place.
+public actor Counter {
+  public var count = 0
+  public let name: String
+
+  public init(name: String) {
+    self.name = name
+  }
+
+  public func increment() -> Int {
+    count += 1
+    return count
+  }
+}
+
+public func report(_ counter: Counter) async -> String {
+  _ = await counter.increment()
+  let now = await counter.count
+  return "\(counter.name): \(now)"
+}
+"#;
+
+#[test]
+fn an_actors_var_is_read_from_outside_with_await() {
+    let root = package("actor-reads", &[("Sources/Model/Counter.bloom", ACTOR_READS)]);
+    let path = root.join("Sources/Model/Counter.bloom");
+    let out = compile(ACTOR_READS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("await (Promise.resolve().then(() => counter.count))"), "{}", out.code);
+    assert!(out.code.contains("${counter.name}"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/actor-reads.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
+
 /// The value imports of a module's code: `import { a } from "x"`, `import * as m from "x"`,
 /// `import "x"` (a type-only `import type` is erased).
 fn value_imports(code: &str) -> Vec<String> {
@@ -1306,4 +1346,52 @@ fn the_native_store_modules_are_a_platform_file_of_their_own() {
     assert!(storage.contains("from './native-storage'"), "{storage}");
     assert!(!runtime.contains("native-storage"), "{runtime}");
     assert!(!runtime.contains("require('expo-"), "{runtime}");
+}
+
+const NOTE_TIPS: &str = r#"public struct NoteTip {
+  public let icon: Glyph
+  public let title: String
+}
+
+public let tips: [NoteTip] = [
+  NoteTip(icon: .teamLine, title: "Write with others"),
+  NoteTip(icon: .heart, title: "Like"),
+]
+
+public struct NoteTipList: View {
+  var body: some View {
+    VStack {
+      for tip in tips {
+        HStack {
+          Icon(tip.icon).size("md")
+          Text(tip.title)
+        }
+      }
+    }
+  }
+}
+"#;
+
+/// `Glyph`, an icon of Bloom's set as a value (lang-mention-27's NoteTipList, which stored a
+/// `React.ComponentType`): `.teamLine` where one is expected is its glyph component, imported
+/// one per file, and `Icon(tip.icon)` draws it. A name outside the set is B0502.
+#[test]
+fn a_glyph_is_an_icon_of_the_set_as_a_value() {
+    let root = package("glyphs", &[("Sources/App/NoteTips.bloom", NOTE_TIPS)]);
+    let path = root.join("Sources/App/NoteTips.bloom");
+    let out = compile(NOTE_TIPS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(
+        out.code.contains("import { RiTeamLine } from \"@oxy.so/bloom/icons/RiTeamLine\";"),
+        "{}",
+        out.code
+    );
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/glyphs.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+    let bad = "public let bad: Glyph = .noSuchGlyphAnywhere\n";
+    let out = compile(bad, &root.join("Sources/App/Bad.bloom").to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.iter().any(|d| d.code == "B0502"), "{}", rendered(&out));
 }

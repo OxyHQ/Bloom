@@ -18,11 +18,11 @@
 //
 // `--gate` (ADR 0004's per-screen gate): exits 1 unless the DOM build is no worse than the React
 // path on every row (each is lower-is-better), and neither build threw.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { serve } from './serve.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (name, fallback) => {
@@ -49,30 +49,7 @@ function findChrome() {
   return join(root, readdirSync(root).sort().at(-1), 'chrome-linux64/chrome');
 }
 
-const TYPES = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-  '.json': 'application/json',
-};
-const server = createServer((req, res) => {
-  const [, which, ...rest] = req.url.split('?')[0].split('/');
-  const root = builds[which];
-  if (!root) return res.writeHead(404).end();
-  try {
-    const file = join(root, rest.join('/') || 'index.html');
-    const body = readFileSync(file);
-    res.writeHead(200, {
-      'content-type': TYPES[extname(file)] ?? 'application/octet-stream',
-      'cache-control': 'no-store',
-    });
-    res.end(body);
-  } catch {
-    res.writeHead(404).end();
-  }
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const server = await serve(builds);
 const port = server.address().port;
 
 // Installed before the page's own scripts.

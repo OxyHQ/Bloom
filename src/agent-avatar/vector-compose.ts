@@ -7,7 +7,7 @@ import {
 import type { ResolvedAvatarCharacter } from './character';
 import { CHARACTER_COLORS } from './character-colors';
 import type { VectorData, VectorPart, VectorAction, VectorAssetLoader } from './vector-types';
-import { VECTOR_ACTIONS } from './vector-pack';
+import { VECTOR_ACTIONS } from './vector-actions';
 
 /** What a character at rest draws: its idle clip. A gesture loads the rest when it first plays. */
 export const VECTOR_REST_CLIPS: readonly VectorAction[] = ['idle'];

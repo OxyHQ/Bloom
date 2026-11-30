@@ -3,7 +3,7 @@ import { c as $c } from "react/compiler-runtime";
 import { GroupedSectionItem } from "@oxy.so/bloom-language/containers";
 import { Button, RawText, Text, VStack, inlineView, view } from "@oxy.so/bloom-language/core";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
-import { useInsets, useList, useMods, usePlayer } from "@/hooks/useInsets";
+import { useClock, useInsets, useList, useMods, usePlayer } from "@/hooks/useInsets";
 
 const OFFSET = 4;
 
@@ -143,6 +143,24 @@ $[0] = $t2;
 $t2 = $[0];
 }
 return $t2;
+});
+
+const $view2 = Button(Text("Skip"));
+export const Clock = view(function Clock() {
+"use no memo";
+const $ = $c(1);
+const clock = useClock();
+let $t3;
+if ($[0] === Symbol.for("react.memo_cache_sentinel")) {
+$t3 = $view2.onPress(() => {
+clock.time += 5;
+clock.paused = true;
+});
+$[0] = $t3;
+} else {
+$t3 = $[0];
+}
+return $t3;
 });
 
 export interface TipProps {
