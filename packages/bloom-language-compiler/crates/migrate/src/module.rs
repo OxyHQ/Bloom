@@ -81,6 +81,9 @@ pub struct Scope {
     pub query_load_more: HashMap<String, String>,
     /// Names bound to a `new Map`/`new Set`: their in-place changes reassign them.
     pub collections: HashMap<String, String>,
+    /// A `useCallback`/`useMemo` bound by name → its dependencies, translated: an effect that
+    /// lists the name re-runs when they change (bloomc's function is a new value each render).
+    pub callback_deps: HashMap<String, Vec<String>>,
     /// Locals bound to a date (`const d = new Date(s)`), by what they may hold (`crate::dates`).
     pub dates: HashMap<String, crate::dates::DateKind>,
     /// Date locals that are a local midnight (`crate::dates`): `setDate` keeps them one.
@@ -1925,7 +1928,8 @@ impl<'s> Tr<'s> {
                     "getNextPageParam" => match &p.value {
                         Expression::Identifier(_) => {}
                         Expression::ArrowFunctionExpression(a)
-                            if (a.params.items.len() == 1 || keyed && (2..=4).contains(&a.params.items.len()))
+                            if (a.params.items.len() == 1
+                                || keyed && (2..=4).contains(&a.params.items.len()))
                                 && a.params.rest.is_none()
                                 && a.params
                                     .items

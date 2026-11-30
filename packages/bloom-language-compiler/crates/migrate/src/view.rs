@@ -1371,12 +1371,17 @@ impl Tr<'_> {
                 .filter_map(|m| match m {
                     oxc_ast::ast::TSSignature::TSPropertySignature(p) if !p.optional => {
                         let field = key_name(&p.key)?;
-                        let Some(TSType::TSTypeReference(r)) = p.type_annotation.as_ref().map(|t| &t.type_annotation)
+                        let Some(TSType::TSTypeReference(r)) =
+                            p.type_annotation.as_ref().map(|t| &t.type_annotation)
                         else {
                             return None;
                         };
-                        let oxc_ast::ast::TSTypeName::IdentifierReference(alias) = &r.type_name else { return None };
-                        self.union_cases.contains_key(alias.name.as_str()).then(|| (field, alias.name.to_string()))
+                        let oxc_ast::ast::TSTypeName::IdentifierReference(alias) = &r.type_name else {
+                            return None;
+                        };
+                        self.union_cases
+                            .contains_key(alias.name.as_str())
+                            .then(|| (field, alias.name.to_string()))
                     }
                     _ => None,
                 })
@@ -1392,7 +1397,9 @@ impl Tr<'_> {
                 .properties
                 .iter()
                 .map(|p| match &p.value {
-                    BindingPattern::BindingIdentifier(local) => Some((key_name(&p.key)?, local.name.to_string())),
+                    BindingPattern::BindingIdentifier(local) => {
+                        Some((key_name(&p.key)?, local.name.to_string()))
+                    }
                     _ => None,
                 })
                 .collect()
@@ -1482,11 +1489,8 @@ impl Tr<'_> {
         }
         let object = self.expr(&m.object);
         let subject = self.expr(&m.expression);
-        let args: Vec<String> = call
-            .arguments
-            .iter()
-            .map(|a| a.as_expression().map(|a| self.expr(a)))
-            .collect::<Option<_>>()?;
+        let args: Vec<String> =
+            call.arguments.iter().map(|a| a.as_expression().map(|a| self.expr(a))).collect::<Option<_>>()?;
         let args = args.join(", ");
         let arms: Vec<String> =
             cases.iter().map(|c| format!("case \"{c}\": return try await {object}.{c}({args})")).collect();
@@ -2057,6 +2061,14 @@ impl Tr<'_> {
                     );
                 };
                 let name = id.name.to_string();
+                if let Some(Some(Expression::ArrayExpression(deps))) =
+                    call.arguments.get(1).map(|d| d.as_expression().map(|e| e.without_parentheses()))
+                    && deps.elements.iter().all(|e| e.as_expression().is_some())
+                {
+                    let deps: Vec<String> =
+                        deps.elements.iter().flat_map(|e| self.effect_dep(e.to_expression())).collect();
+                    self.scope.callback_deps.insert(name.clone(), deps);
+                }
                 // `useCallback<Reporter>((event, position) => …)`: the type types its parameters.
                 let typed = match call.type_arguments.as_deref().map(|t| t.params.as_slice()) {
                     Some([ty]) if hook == "useCallback" => self.typed_closure(&name, id.span, ty, arrow),
@@ -4225,6 +4237,17 @@ impl Tr<'_> {
     /// `useEffect(() => { …; return cleanup }, deps)` as an `effect` member: `[x]` is
     /// `effect(id: x)`, `[]` (once) `effect(id: 0)`; other deps are bloomc's inferred
     /// reads, under review. The returned cleanup is a `defer` where it was set.
+    /// An effect's (or a callback's) dependency, translated: a `useCallback`/`useMemo` of the
+    /// view is the deps it was made with, the rest themselves.
+    fn effect_dep(&mut self, e: &Expression) -> Vec<String> {
+        if let Expression::Identifier(id) = e.without_parentheses()
+            && let Some(deps) = self.scope.callback_deps.get(id.name.as_str())
+        {
+            return deps.clone();
+        }
+        vec![self.expr(e)]
+    }
+
     fn effect(&mut self, call: &CallExpression) -> String {
         let (Some(Argument::ArrowFunctionExpression(arrow)), deps) =
             (call.arguments.first(), call.arguments.get(1))
@@ -4246,16 +4269,26 @@ impl Tr<'_> {
                     call.span,
                 );
             }
+            Some(Some(Expression::ArrayExpression(a)))
+                if a.elements.iter().all(|e| e.as_expression().is_some()) =>
+            {
+                // `[a, b]`: re-run when any changes, as React's deps (a tuple `id:` is flat). A
+                // `useCallback` listed is its own deps: bloomc's function is new each render.
+                let mut deps: Vec<String> = Vec::new();
+                for e in &a.elements {
+                    for dep in self.effect_dep(e.to_expression()) {
+                        if !deps.contains(&dep) {
+                            deps.push(dep);
+                        }
+                    }
+                }
+                match deps.as_slice() {
+                    [] => "effect(id: 0)".to_string(),
+                    [only] => format!("effect(id: {only})"),
+                    _ => format!("effect(id: ({}))", deps.join(", ")),
+                }
+            }
             Some(Some(Expression::ArrayExpression(a))) => match a.elements.as_slice() {
-                [] => "effect(id: 0)".to_string(),
-                [only] if only.as_expression().is_some() => {
-                    format!("effect(id: {})", self.expr(only.to_expression()))
-                }
-                // `[a, b]`: re-run when any changes, as React's deps (a tuple `id:` is flat).
-                elements if elements.iter().all(|e| e.as_expression().is_some()) => {
-                    let deps: Vec<String> = elements.iter().map(|e| self.expr(e.to_expression())).collect();
-                    format!("effect(id: ({}))", deps.join(", "))
-                }
                 _ => {
                     let deps = self.slice(a.span).to_string();
                     self.review(format!("its deps were {deps}: bloomc infers them from what it reads"));
