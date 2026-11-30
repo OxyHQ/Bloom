@@ -3239,7 +3239,8 @@ impl<'a> Emitter<'a> {
             Cond::Let(pattern, value) | Cond::Case(pattern, value)
                 if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
-                    && !self.var_rooted(value)) =>
+                    && !self.var_rooted(value)
+                    && !self.through_class(value)) =>
             {
                 // `let x = v` unwraps; `case x = v` binds it whole.
                 let unwraps = matches!(clause, Cond::Let(..));
@@ -3313,6 +3314,23 @@ impl<'a> Emitter<'a> {
         matches!(self.ck.names.get(&root.id), Some(NameRes::Local(l)) if matches!(self.ck.locals[*l].kind, LocalKind::Var | LocalKind::Ref))
     }
 
+    /// Whether `path` reads a field of a class instance (`self.handler`): a reference another
+    /// task (or the binding's own closure, later) may change, so a binding of it is a copy, as
+    /// Swift's `if let` is, and TS narrows the copy inside a closure.
+    fn through_class(&self, path: &Expr) -> bool {
+        let mut at = path;
+        while let ExprKind::Field(inner, _) | ExprKind::Paren(inner) = &at.kind {
+            if matches!(at.kind, ExprKind::Field(..))
+                && let Ty::Adt(def, _) = self.expr_ty(inner)
+                && self.ck.defs.get(def).is_some_and(|d| d.class.is_some())
+            {
+                return true;
+            }
+            at = inner;
+        }
+        false
+    }
+
     /// `name` (a pattern's binding) reads `path`.
     fn alias(&mut self, name: &Ident, path: &str) {
         if let Some(local) = self.ck.pattern_locals.get(&name.span) {
@@ -3338,7 +3356,11 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if self.stable_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
+        if self.stable_path(value)
+            && !matches!(value.kind, ExprKind::Call(_))
+            && !self.var_rooted(value)
+            && !self.through_class(value)
+        {
             return self.expr(value).text;
         }
         let name = self.temp();
