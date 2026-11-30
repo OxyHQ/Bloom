@@ -1350,6 +1350,18 @@ impl<'a> Emitter<'a> {
             return format!("readonly {}{optional}: {} | null;", prop_key(&field.name), self.ts_type(inner));
         }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
+        // A declared record's optional view field also takes TS's `null` (`ReactElement | null`),
+        // which Bloom draws as nothing, as a view's optional slot does (`ts_input`).
+        if self.slot_inputs
+            && let Ty::Option(inner) = &field.ty
+            && matches!(**inner, Ty::View(_))
+        {
+            return format!(
+                "readonly {}{optional}: {} | null;",
+                prop_key(&field.name),
+                self.ts_type(&field.ty)
+            );
+        }
         format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
     }
 
@@ -9858,7 +9870,13 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             match &item.kind {
-                ItemKind::Struct(s) => out.push_str(&self.struct_decl(s, "export ").text),
+                // A record TS builds: a view field takes a React element too (`headerActions:
+                // <Button />`), as a view's slot does; the runtime draws either.
+                ItemKind::Struct(s) => {
+                    let slots = std::mem::replace(&mut self.slot_inputs, true);
+                    out.push_str(&self.struct_decl(s, "export ").text);
+                    self.slot_inputs = slots;
+                }
                 ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
                 ItemKind::Alias(_) => out.push_str(&self.item(index, item).text),
                 ItemKind::Class(c) => out.push_str(&self.class_decl(c, "export ", true).text),

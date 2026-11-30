@@ -2,7 +2,7 @@ import type { Child, ComposedView } from "@oxy.so/bloom-language";
 import type { ReactElement } from "react";
 export interface MenuProps {
   readonly profile: string | undefined;
-  readonly children: Child;
+  readonly children: Child | ReactElement;
 }
 export interface MenuViewProps {
   readonly profile: string | undefined | null;
