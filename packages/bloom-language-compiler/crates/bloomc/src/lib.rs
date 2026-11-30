@@ -15,7 +15,7 @@
 //! bloom ir [--platform android|ios] [--text] [--out <dir>]
 //! bloom abi [--platform android|ios] [--out <file>]
 //! bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
-//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]
+//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib]
 //! ```
 //!
 //! Inside a package (a directory with `Package.bloom`, or below one), `check`,
@@ -36,6 +36,7 @@ mod dom;
 mod expo;
 mod files;
 mod json;
+mod library;
 mod lsp;
 mod navigation;
 mod parallel;
@@ -64,7 +65,7 @@ const USAGE: &str = "usage:
   bloom ir [--platform android|ios] [--text] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
   bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -86,6 +87,8 @@ struct Args {
     renderer: bloom_lang::Renderer,
     /// `build web --renderer dom --view Module/View`: the view the page mounts.
     view: Option<String>,
+    /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
+    lib: bool,
     release: bool,
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
@@ -133,6 +136,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--fix-only" => args.fix_only = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
+            "--lib" => args.lib = true,
             "--platform" => {
                 let name = value(&mut raw, "--platform", "web, android or ios")?;
                 args.platform = Some(
@@ -265,6 +269,12 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => build::fmt(&args.paths, args.check, args.fix, jobs),
         },
         "build" => match (args.paths.as_slice(), &args.out) {
+            // `bloomc build <package> --out <dir> --lib`: a plain npm library.
+            ([dir], Some(out)) if args.lib => library::build(
+                dir,
+                out,
+                &build::BuildOptions { jobs, cache: false, dev: args.dev, platform: args.platform },
+            ),
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
             ([dir], Some(out)) => build::build(
                 dir,
