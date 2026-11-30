@@ -210,6 +210,9 @@ jobs:
   # suite), Bloom data and the className codemod (its transform, and its sample
   # app's corpus proven before and after, native and web). Their suites outgrow
   # the build job's budget, so they run beside it.
+  # The language's web weight is its own job below (`language-bundle`): it bundles
+  # 107 family entries one after another (~18 of this job's ~32 minutes) and needs
+  # only the built Bloom and language, so it runs beside this one.
   language:
     name: Language packages
     needs: provenance
@@ -293,10 +296,6 @@ jobs:
           if-no-files-found: error
           # A hosted rescue of this job uploads it again under the same name.
           overwrite: true
-      # The language's web weight: the root reaches no family of nodes, and stays
-      # within its budget; each family is an entry an app pays for by importing it.
-      - name: Language bundle weight
-        run: cd packages/bloom-language && bun run verify:bundle
       # The codemod as an app installs it: packed as the release packs it, with
       # the language, installed outside the repository, run on Node.
       - name: Codemod CLI runs from its packed tarball
@@ -326,6 +325,58 @@ jobs:
     permissions: *lane-permissions
     outputs: *lane-outputs
     steps: *language-steps
+
+  # The language's web weight (`verify:bundle`, formerly the 11th step of
+  # `language`): the root reaches no family of nodes, and stays within its
+  # budget; each family is an entry an app pays for by importing it. It bundles
+  # the BUILT Bloom and language (`lib/module`) and needs nothing else of the
+  # job above (no Rust addon, no tests), so it runs beside it: measured over 14
+  # runs, 18 minutes of one serial bundle per family (107 of them), which was
+  # more than half of `language`'s 32. Same routing, rescue and gate as every
+  # heavy job.
+  language-bundle:
+    name: Language bundle weight
+    needs: provenance
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    runs-on: *seldon-lane
+    timeout-minutes: 35
+    permissions: *lane-permissions
+    outputs: *lane-outputs
+    steps: &language-bundle-steps
+      - *lane-step
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # The bundle check reads the built Bloom and the built language.
+      - run: bun run build
+      - name: Build the language
+        run: cd packages/bloom-language && bun run build
+      - name: Language bundle weight
+        run: cd packages/bloom-language && bun run verify:bundle
+      # What `language` ends with: the check must leave the tree as it found it.
+      - name: Generated sources are committed
+        run: |
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+  # language-bundle's rescue: reruns it hosted when it failed on Seldon.
+  language-bundle-rescue:
+    name: Language bundle weight
+    needs: [provenance, language-bundle]
+    if: ${{ !cancelled() && needs.language-bundle.result == 'failure' && (needs.language-bundle.outputs.lane == 'seldon' || (needs.language-bundle.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions: *lane-permissions
+    outputs: *lane-outputs
+    steps: *language-bundle-steps
 
   # The language's parity suite: every family rendered as the language and as
   # hand-written Bloom, native and web, light and dark. Alone it takes about
@@ -622,6 +673,8 @@ jobs:
         build-rescue,
         language,
         language-rescue,
+        language-bundle,
+        language-bundle-rescue,
         language-parity,
         language-parity-rescue,
         tests,
@@ -674,11 +727,11 @@ jobs:
             verified=
           fi
 
-          for job in build language language-parity tests android; do
+          for job in build language language-bundle language-parity tests android; do
             case "$job" in
               # The family {job, job-rescue} stands on the route verdict:
               # passed or rescued is a pass, skipped is a skip.
-              build | language | language-parity | tests | android)
+              build | language | language-bundle | language-parity | tests | android)
                 case "$(jq -r --arg job "$job" '.[$job] // "missing"' <<<"$FAMILIES")" in
                   passed | rescued) result=success ;;
                   skipped) result=skipped ;;
