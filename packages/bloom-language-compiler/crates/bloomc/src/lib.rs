@@ -12,7 +12,7 @@
 //! bloom bind <npm-package>[@version] [--name <Name>]
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
 //! bloom lsp
-//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]
+//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib]
 //! ```
 //!
 //! Inside a package (a directory with `Package.bloom`, or below one), `check`,
@@ -32,6 +32,7 @@ mod deps;
 mod expo;
 mod files;
 mod json;
+mod library;
 mod lsp;
 mod navigation;
 mod parallel;
@@ -56,7 +57,7 @@ const USAGE: &str = "usage:
   bloom bind <npm-package>[@version] [--name <Name>]
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom lsp
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -74,6 +75,8 @@ struct Args {
     dev: bool,
     /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
     platform: Option<bloom_lang::Platform>,
+    /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
+    lib: bool,
     release: bool,
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
@@ -109,6 +112,7 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--fix-only" => args.fix_only = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
+            "--lib" => args.lib = true,
             "--platform" => {
                 let name = value(&mut raw, "--platform", "web, android or ios")?;
                 args.platform = Some(
@@ -224,6 +228,12 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             _ => build::fmt(&args.paths, args.check, args.fix, jobs),
         },
         "build" => match (args.paths.as_slice(), &args.out) {
+            // `bloomc build <package> --out <dir> --lib`: a plain npm library.
+            ([dir], Some(out)) if args.lib => library::build(
+                dir,
+                out,
+                &build::BuildOptions { jobs, cache: false, dev: args.dev, platform: args.platform },
+            ),
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
             ([dir], Some(out)) => build::build(
                 dir,

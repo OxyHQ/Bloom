@@ -83,7 +83,11 @@ dependencies = [
  "bloom_fmt",
  "bloom_lang",
  "bloom_language_compiler",
+ "oxc_allocator",
+ "oxc_ast",
+ "oxc_parser",
  "oxc_sourcemap",
+ "oxc_span",
  "rayon",
 ]
 

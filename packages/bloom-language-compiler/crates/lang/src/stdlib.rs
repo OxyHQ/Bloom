@@ -56,6 +56,17 @@ pub const SOURCES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The language's string helpers as written (`@oxy.so/bloom-language/text`, the strings and
+/// their break table): what `bloomc build --lib` compiles into a library, which then needs no
+/// `@oxy.so/bloom-language` installed.
+pub const LANGUAGE_TEXT: &[(&str, &str)] = &[
+    ("text.ts", include_str!("../../../../bloom-language/src/text.ts")),
+    (
+        "generated/graphemes.generated.ts",
+        include_str!("../../../../bloom-language/src/generated/graphemes.generated.ts"),
+    ),
+];
+
 /// The standard library's own manifest: its module and its native modules (`.native`).
 pub const MANIFEST: &str = include_str!("../../../stdlib/Package.bloom");
 
