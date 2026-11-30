@@ -1,0 +1,48 @@
+
+const Post$$Titled: Titled$Witness<Post> = { title: (self: Post) => self.title };
+interface Titled$Witness<Self> {
+  title(self: Self): string;
+}
+type Titled = { readonly self: unknown; readonly w: Titled$Witness<unknown> };
+
+interface Post {
+  readonly title: string;
+}
+
+interface Shelf {
+  readonly featured: Titled;
+  readonly latest: Titled;
+}
+
+type Slot = "featured" | "latest";
+
+function put(slot: Slot, post: Post): Partial<Shelf> {
+return ((slot === "featured") ? { featured: { self: post, w: Post$$Titled } } : { latest: { self: post, w: Post$$Titled } });
+}
+
+interface Prefs {
+  readonly likes: boolean;
+  readonly boosts: boolean;
+}
+
+type Key = "likes" | "boosts";
+
+class Model {
+  prefs: Prefs = { likes: true, boosts: true };
+}
+
+function Model$key(self: Model): Key {
+self.prefs = { likes: false, boosts: false };
+return "likes";
+}
+
+function isOn(model: Model): boolean {
+return ((Model$key(model) === "likes") ? model.prefs.likes : model.prefs.boosts);
+}
+
+export function run(): boolean {
+const shelf = { featured: { self: { title: "a" }, w: Post$$Titled }, latest: { self: { title: "b" }, w: Post$$Titled } };
+put("featured", { title: "c" });
+return isOn(new Model()) && (shelf.featured.w.title(shelf.featured.self) === "a");
+}
+

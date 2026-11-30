@@ -1118,21 +1118,42 @@ export function secureStorage(store: SecureStoreModule): StorageBackend {
     store.setItem(`bloom.${hex(name)}`, JSON.stringify(list));
   };
   const slot = (name: string, key: string) => `bloom.${hex(name)}.${hex(key)}`;
+  // A slot's delete still pending, and the value set over it since: a secret removed and set
+  // again at once is written again once the delete lands (which would erase it), and read from
+  // here until then.
+  const deleting = new Map<string, Promise<void>>();
+  const replaced = new Map<string, string>();
   return {
-    get: (name, key) =>
-      listOf(name).includes(key) ? (store.getItem(slot(name, key)) ?? undefined) : undefined,
+    get: (name, key) => {
+      if (!listOf(name).includes(key)) return undefined;
+      const at = slot(name, key);
+      return replaced.get(at) ?? store.getItem(at) ?? undefined;
+    },
     set: (name, key, value) => {
       const list = listOf(name);
+      const at = slot(name, key);
       if (value === undefined) {
         if (!list.includes(key)) return;
         saveList(
           name,
           list.filter((k) => k !== key),
         );
-        void store.deleteItemAsync(slot(name, key)).catch(() => {});
+        replaced.delete(at);
+        const done: Promise<void> = store
+          .deleteItemAsync(at)
+          .catch(() => {})
+          .then(() => {
+            if (deleting.get(at) !== done) return;
+            deleting.delete(at);
+            const again = replaced.get(at);
+            replaced.delete(at);
+            if (again !== undefined) store.setItem(at, again);
+          });
+        deleting.set(at, done);
         return;
       }
-      store.setItem(slot(name, key), value);
+      store.setItem(at, value);
+      if (deleting.has(at)) replaced.set(at, value);
       if (!list.includes(key)) saveList(name, [...list, key]);
     },
     keys: (name) => [...listOf(name)],

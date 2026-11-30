@@ -34,6 +34,8 @@ export type ModelHandle<T> = {
   readonly key: string;
   readonly entity: Entity<T & object>;
   readonly all: List;
+  /** Whether the index (`all`) is persisted: read back before its first change. */
+  readonly persist?: boolean;
 };
 
 function onNative(): boolean {
@@ -213,7 +215,7 @@ export function modelRegister<T>(
     expires: false,
   });
   const all = list(`${name}.all`, { of: records, persist });
-  return { name, key, entity: records, all };
+  return { name, key, entity: records, all, persist };
 }
 
 function idOf<T>(model: ModelHandle<T>, record: T): string {
@@ -224,23 +226,43 @@ export function modelGet<T>(model: ModelHandle<T>, id: string): T | undefined {
   return model.entity.get(id);
 }
 
+/**
+ * Changes the model's index (`all`) once it holds its stored ids: a persisted index not read
+ * yet is read first (a first insert on a cold start would otherwise replace it with its own
+ * ids, and the next launch would list only those).
+ */
+function changeAll<T>(model: ModelHandle<T>, change: () => void): void {
+  const apply = () => {
+    if (!model.all.get(ALL)) {
+      model.all.set(ALL, () => ({
+        ids: [],
+        extra: undefined,
+        next: undefined,
+        hasMore: false,
+        visited: [],
+        updatedAt: 0,
+        origin: 'local',
+      }));
+    }
+    change();
+  };
+  if (model.all.get(ALL) || !model.persist) {
+    apply();
+    return;
+  }
+  void model.all.load(ALL).then(apply, apply);
+}
+
+/** Lists `ids` in the model's index, once each. */
+function joinAll<T>(model: ModelHandle<T>, ids: readonly string[]): void {
+  if (ids.length > 0) changeAll(model, () => model.all.insert(ALL, ids));
+}
+
 /** Stores `records` (replacing held ones with the same key), each listed once. */
 export function modelInsert<T>(model: ModelHandle<T>, records: readonly T[]): void {
-  const held = model.all.get(ALL);
-  if (!held) {
-    model.all.set(ALL, () => ({
-      ids: [],
-      extra: undefined,
-      next: undefined,
-      hasMore: false,
-      visited: [],
-      updatedAt: 0,
-      origin: 'local',
-    }));
-  }
   model.entity.put(records as readonly (T & object)[]);
-  model.all.insert(
-    ALL,
+  joinAll(
+    model,
     records.map((r) => idOf(model, r)),
   );
 }
@@ -254,7 +276,7 @@ export function modelUpdate<T>(
 }
 
 export function modelDelete<T>(model: ModelHandle<T>, id: string): boolean {
-  model.all.remove(ALL, [id]);
+  changeAll(model, () => model.all.remove(ALL, [id]));
   return model.entity.remove(id);
 }
 
@@ -342,6 +364,12 @@ export function sourceMake<T>(
     key: (key: string) => key,
     load: async ({ cursor, signal }, _key: string) => {
       const page = await load(cursor, signal);
+      // A page's records are the model's too: `model.all` (an `@Query` of the model) lists them,
+      // as an insert does, in the index's order, not the page's.
+      joinAll(
+        model,
+        page.items.map((r) => idOf(model, r)),
+      );
       return { items: page.items as readonly (T & object)[], next: page.next ?? null };
     },
   });

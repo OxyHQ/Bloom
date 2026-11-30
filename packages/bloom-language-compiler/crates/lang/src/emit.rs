@@ -4944,7 +4944,24 @@ impl<'a> Emitter<'a> {
     /// `case .likes => Prefs.patch(likes: v)` is `{ [key]: v }`. A Bloom enum's runtime value is
     /// its case's name, so the key is the field: one lookup instead of a test per case.
     fn keyed_match(&mut self, expr: &Expr, m: &MatchExpr) -> Option<Frag> {
-        if !is_path(&m.scrutinee) {
+        if !is_path(&m.scrutinee) || !self.plain_path(&m.scrutinee) {
+            return None;
+        }
+        // An arm whose value is packed into an existential (`featured: post` for an `any
+        // Titled` field) needs its own lowering: one keyed value cannot carry each arm's witness.
+        let packed = |e: &Expr| {
+            let mut found = self.ck.packs.contains_key(&e.id);
+            if let ExprKind::Call(call) = &e.kind {
+                for arg in &call.args {
+                    found |= self.ck.packs.contains_key(&arg.value.id);
+                    crate::check::walk_names(&arg.value, &mut |_, id| {
+                        found |= self.ck.packs.contains_key(&id)
+                    });
+                }
+            }
+            found
+        };
+        if m.arms.iter().any(|arm| matches!(&arm.body, ArmBody::Expr(body) if packed(body))) {
             return None;
         }
         let Some(Ty::Adt(def, _)) = self.ck.types.get(&m.scrutinee.id) else { return None };
@@ -5012,6 +5029,19 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::of("({ [");
         out.f(key).s("]: ").f(self.expr(value)).s(&format!(" }} as {ts})"));
         Some(out)
+    }
+
+    /// Whether a path reads stored fields only (`model.prefs.key`), never a computed property
+    /// whose read could run code (`model.key` replacing `model.prefs`): safe to read out of order.
+    fn plain_path(&self, path: &Expr) -> bool {
+        match &path.kind {
+            ExprKind::Name(_) => true,
+            ExprKind::Field(object, _) => {
+                matches!(self.ck.fields.get(&path.id), Some(FieldRes::Field)) && self.plain_path(object)
+            }
+            ExprKind::Paren(inner) => self.plain_path(inner),
+            _ => false,
+        }
     }
 
     /// A closure; one that reads nothing of its view or function is a module constant.

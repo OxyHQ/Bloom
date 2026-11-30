@@ -718,3 +718,17 @@ fn a_bloom_modules_declarations_read_as_the_module_beside_them() {
     let out = build(&root, "components/UserName.bloom", &options);
     assert!(codes(&out).contains(&"B0207"), "{:?}", out.diagnostics);
 }
+
+#[test]
+fn an_added_overload_changes_the_interface_its_importers_see() {
+    // #1084 r4727616509: the interface was read from the unlowered file, so adding
+    // `describe(name:)` beside `describe(count:)` left it the same and a cached importer kept
+    // importing `describe`, where the module now exports `describe$0$count`.
+    let one = "public func describe(count: Int) -> String { \"\\(count)\" }\n";
+    let two = "public func describe(name: String) -> String { name }\npublic func describe(count: Int) -> String { \"\\(count)\" }\n";
+    let options = Options::default();
+    let before = bloom_lang::interface(one, "Describe.bloom", &options);
+    let after = bloom_lang::interface(two, "Describe.bloom", &options);
+    assert_ne!(before, after);
+    assert!(after.contains("describe$"), "{after}");
+}
