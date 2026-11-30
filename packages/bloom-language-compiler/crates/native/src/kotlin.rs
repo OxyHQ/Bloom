@@ -4387,12 +4387,27 @@ impl<'a> Emitter<'a> {
                     None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
             );
+        // `.onDoubleTap { }`: a second tap within the platform's double-tap window, one gesture
+        // with the view's `.onPress` (whose tap then waits out that window, as React Native's
+        // deferred single tap does), or a double tap alone.
+        let double_tap =
+            chain.mods.iter().find(|(name, _)| *name == "onDoubleTap").filter(|_| pressable).map(
+                |(_, call)| match call.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => call.args.first().map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+            );
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
         for (name, call) in &chain.mods {
             match *name {
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
+                    }
+                }
+                "onDoubleTap" if pressable => {
+                    if !has_press && let Some(action) = &double_tap {
+                        layout.push(format!(".bloomOnDoubleTap({action})"));
                     }
                 }
                 "task" | "onAppear" => {
@@ -4441,6 +4456,12 @@ impl<'a> Emitter<'a> {
                     {
                         press.pop();
                         press.push_str(&format!(", onLongPress = {action})"));
+                    }
+                    if let Some(action) = &double_tap
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onDoubleTap = {action})"));
                     }
                     layout.push(press)
                 }
