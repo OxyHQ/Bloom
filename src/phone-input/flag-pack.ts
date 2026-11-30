@@ -22,8 +22,9 @@ export const FLAG_PACK_DIGITS = Array.from({ length: 94 }, (_, i) => String.from
 const HALF = 45;
 
 /** A character code's digit value, or -1. */
-const DIGIT_VALUE = new Int8Array(128).fill(-1);
-for (let i = 0; i < FLAG_PACK_DIGITS.length; i++) DIGIT_VALUE[FLAG_PACK_DIGITS.charCodeAt(i)] = i;
+const DIGIT_VALUE = Int8Array.from({ length: 128 }, (_, code) =>
+  FLAG_PACK_DIGITS.indexOf(String.fromCharCode(code)),
+);
 
 /** The text `pack-flags.mjs` packed into `packed`. */
 export function unpackFlagText(packed: string): string {
