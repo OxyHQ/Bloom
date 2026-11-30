@@ -19,7 +19,10 @@ const m = require('./packages/format-app/Sources/App/JsClasses.bloom') as {
   HttpClient: { new (base: string): Client; local(): Client };
   TokenLane: new () => { mint(): Promise<number> };
   requestTwice: (client: Client) => string[];
-  JsTicket: { new (owner: string): { readonly id: number; readonly owner: string }; made(): number };
+  JsTicket: {
+    new (owner: string): { readonly id: number; readonly owner: string };
+    made(): number;
+  };
   makeTicket: (owner: string) => { readonly id: number; readonly owner: string };
   JsCounter: new (start: number) => { readonly count: number; bump(): number };
   makeCounter: (start: number) => { readonly count: number; bump(): number };
