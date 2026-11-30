@@ -115,30 +115,53 @@ export function ScrollView(...children: Child[]): BloomElement {
   return e;
 }
 
-/** A button: its content (a text, an icon and a text), a press, a size, a style. */
+/**
+ * A button (`button/Button.web.tsx`): its content in a label, the material in its palette's fill
+ * (`bl-button-<style>`, `bl-tone-<tone>`, `bl-button-<size>`, the generated paints). The glass
+ * styles are the button on glass: a surface of its own, the neutral tone unless it names one.
+ */
 export function Button(...content: Child[]): BloomElement {
-  const e: BloomElement = el('button', 'bl-button');
+  const e: BloomElement = el('button', 'bl-button bl-material');
   (e as HTMLButtonElement).type = 'button';
-  insert(e, content);
-  let size: string | null = null;
-  let style: string | null = null;
-  const setSize = (v: string) => {
-    if (size) e.classList.remove(`bl-button-${size}`);
-    size = v;
-    e.classList.add(`bl-button-${v}`);
+  const label = el('span', 'bl-button-label');
+  insert(label, content);
+  e.appendChild(label);
+  const swap = (prefix: string) => {
+    let current: string | null = null;
+    return (v: string) => {
+      if (current) e.classList.remove(`${prefix}${current}`);
+      current = v;
+      e.classList.add(`${prefix}${v}`);
+    };
   };
+  const setSize = swap('bl-button-');
+  const setStyleClass = swap('bl-button-');
+  const setTone = swap('bl-tone-');
+  let toned = false;
+  let glass = false;
+  let size = 'md';
   const setStyle = (v: string) => {
-    if (style) e.classList.remove(`bl-button-${style}`);
-    style = v;
-    e.classList.add(`bl-button-${v}`);
+    setStyleClass(v);
+    glass = v === 'glass' || v === 'glassProminent';
+    e.classList.toggle('bl-surface', glass);
+    // A button on glass is at the input's size, whatever its chain says (`render.tsx`).
+    setSize(glass ? 'md' : size);
+    if (!toned) setTone(v === 'glass' ? 'neutral' : 'accent');
+  };
+  const sized = (v: string) => {
+    size = v;
+    if (!glass) setSize(v);
   };
   setSize('md');
   setStyle('solid');
   return own(e, {
-    size: (v: Value<string>) => bind(v, setSize),
-    controlSize: (v: Value<string>) => bind(v, setSize),
+    size: (v: Value<string>) => bind(v, sized),
+    controlSize: (v: Value<string>) => bind(v, sized),
     style: (v: Value<string>) => bind(v, setStyle),
-    tint: (v: Value<string>) => bindClass(e, 'bl-tint-', v),
+    tint: (v: Value<string>) => {
+      toned = true;
+      bind(v, setTone);
+    },
     shape: (v: Value<string>) => bindClass(e, 'bl-shape-', v),
     loading: (v: Value<boolean>) =>
       bind(v, (on) => {
@@ -148,9 +171,9 @@ export function Button(...content: Child[]): BloomElement {
   });
 }
 
-/** A switch over a binding `[get, set]`: `get` is read where it is drawn. */
+/** A switch over a binding `[get, set]` (`switch/Switch.tsx`): `get` is read where it is drawn. */
 export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unknown]): BloomElement {
-  const e: BloomElement = el('button', 'bl-switch');
+  const e: BloomElement = el('button', 'bl-switch bl-material');
   (e as HTMLButtonElement).type = 'button';
   e.setAttribute('role', 'switch');
   e.appendChild(el('span', 'bl-switch-thumb'));
@@ -162,13 +185,21 @@ export function Toggle(binding: readonly [Value<boolean>, (on: boolean) => unkno
   e.addEventListener('click', () => {
     if (!(e as HTMLButtonElement).disabled) void binding[1](!on);
   });
-  return e;
+  let tone: string | null = null;
+  const setTone = (v: string) => {
+    if (tone) e.classList.remove(`bl-tone-${tone}`);
+    tone = v;
+    e.classList.add(`bl-tone-${v}`);
+  };
+  setTone('accent');
+  return own(e, { tint: (v: Value<string>) => bind(v, setTone) });
 }
 
 /** A titled group of rows. */
 export function GroupedSection(...children: Child[]): BloomElement {
   const e: BloomElement = el('section', 'bl-section');
-  const group = el('div', 'bl-grouped');
+  // The rows' card: a surface one step up, in the material (`Card`, radius-28).
+  const group = el('div', 'bl-grouped bl-surface bl-material');
   insert(group, children);
   e.appendChild(group);
   return own(e, {

@@ -306,14 +306,14 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
-  e.classList.add('bl-glass');
+  e.classList.add('bl-surface', 'bl-material', 'bl-glass');
   return e;
 }
 
 export function m$blur(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
-  e.classList.add('bl-blur');
+  e.classList.add('bl-surface', 'bl-material', 'bl-blur');
   return e;
 }
 
