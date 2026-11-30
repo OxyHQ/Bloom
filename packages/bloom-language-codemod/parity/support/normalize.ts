@@ -28,6 +28,8 @@ import normalizeColor from '@react-native/normalize-colors';
  * - A corner of the reading direction is its physical corner left to right.
  * - A style's `pointerEvents` is the view's `pointerEvents` prop: React Native
  *   sends that style attribute to the view as its prop.
+ * - A ScrollView's `contentContainerStyle` is folded as a style: it is the
+ *   content view's.
  * - A number is compared to 12 significant digits: `12 * 0.025` is
  *   `0.30000000000000004` in JavaScript and `0.3` in NativeWind's compiler.
  * - A percentage is compared to 4 decimals: NativeWind writes a third as
@@ -238,6 +240,16 @@ function fold(
     }
     props.style = foldStyle(props.style as Record<string, unknown>, text, inText);
     if (Object.keys(props.style as object).length === 0) delete props.style;
+  }
+  // A ScrollView's `contentContainerStyle` is its content view's style, folded as one.
+  if (props.contentContainerStyle && typeof props.contentContainerStyle === 'object') {
+    props.contentContainerStyle = foldStyle(
+      props.contentContainerStyle as Record<string, unknown>,
+      false,
+      false,
+    );
+    if (Object.keys(props.contentContainerStyle as object).length === 0)
+      delete props.contentContainerStyle;
   }
   // A span writing what the Text around it already gives it draws what it inherits.
   const style = (props.style ?? {}) as Record<string, unknown>;

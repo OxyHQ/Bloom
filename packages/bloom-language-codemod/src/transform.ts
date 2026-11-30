@@ -550,6 +550,8 @@ function kindOf(source: Source | undefined): Kind | undefined {
     if (source.imported === 'TouchableOpacity') return 'pressable';
     if (source.imported === 'Text') return 'rnText';
     if (source.imported === 'Image') return 'rnImage';
+    // A component rule of its own (`react-native#ScrollView`).
+    if (ruleFor(source.module, source.imported)) return 'component';
     return undefined;
   }
   if (

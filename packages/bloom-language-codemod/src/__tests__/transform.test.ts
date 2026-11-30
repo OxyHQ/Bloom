@@ -1352,6 +1352,21 @@ export function A({ nudge, aspect }) {
     // A transform that scales is no offset.
     expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['transform']);
   });
+  it("maps React Native's ScrollView, its content view's classes and hidden indicator", () => {
+    const result = run(`import { ScrollView } from 'react-native';
+import { Text } from '@oxy.so/bloom/typography';
+export const A = () => (
+  <ScrollView contentContainerClassName="px-4 pt-2 pb-8" showsVerticalScrollIndicator={false}>
+    <Text>a</Text>
+  </ScrollView>
+);
+`);
+    const code = flat(result.code);
+    expect(code).toContain('ScrollView(');
+    expect(code).toContain(".scrollIndicators('hidden'");
+    expect(code).toContain('.contentView(');
+    expect(result.unconverted).toEqual([]);
+  });
   it('maps a margin, padding or gap step the table holds no row for, on a space token', () => {
     const result = run(`import { View } from 'react-native';
 export const A = () => (
