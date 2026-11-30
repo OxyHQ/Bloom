@@ -26,3 +26,19 @@ public struct LanePicker: View {
     }
   }
 }
+
+// An inline row is the trailing row; an end threshold is onEndReached's, hidden scroll indicators
+// `.scrollbar(.never)`, and the list's classes the modifiers the codemod writes for them.
+public struct Results: View {
+  let lanes: [Lane]
+  let onMore: () -> Unit
+  var body: some View {
+    VStack {
+      VirtualList(lanes) { item in Text(item.name) }
+      .itemKey(keyExtractor)
+      .onEndReached(onMore, 0.4)
+      .scrollbar(.never)
+      .frame(maxHeight: "300")
+    }
+  }
+}
