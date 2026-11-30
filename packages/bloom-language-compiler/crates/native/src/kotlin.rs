@@ -2246,6 +2246,9 @@ impl<'a> Emitter<'a> {
             body.push('\n');
             body.push_str(&methods);
         }
+        if self.patchable {
+            self.vm_class(name, c, &members);
+        }
         let stable = if c.observable { "@Stable\n" } else { "" };
         format!(
             "{stable}{vis}class {name}{}{ctor}{supers}{}",
@@ -7395,6 +7398,40 @@ impl Emitter<'_> {
             kotlin: format!("{}.{q}", self.package),
             layout,
             shape: crate::vm::TypeShape::Struct(fields),
+        });
+    }
+
+    /// A class's table: its fields read and set in place through the Kotlin properties the backend
+    /// emitted. A field the bindings cannot reach (`private`, a `private set`, or a stored
+    /// property the backend lowered to other storage) traps if a patch touches it.
+    fn vm_class(&mut self, name: &str, c: &ClassDecl, members: &[TypeMember]) {
+        if self.module == "std" || !c.generics.is_empty() {
+            return;
+        }
+        let Some((def, layout)) = self.vm_def(name) else { return };
+        let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { return };
+        let fields: Vec<crate::vm::ClassField> = fields
+            .iter()
+            .map(|f| {
+                let member = members.iter().find(|m| {
+                    !m.modifiers.is_static
+                        && matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == f.name)
+                });
+                let readable = member.is_some_and(|m| m.visibility != Visibility::Private);
+                let writable = readable
+                    && member.is_some_and(|m| {
+                        matches!(&m.kind, TypeMemberKind::Stored { mutable: true, .. })
+                            && !matches!(m.modifiers.setter, Some((Visibility::Private, _)))
+                    });
+                crate::vm::ClassField { name: kw(&f.name), kind: Self::vm_kind_ty(&f.ty), readable, writable }
+            })
+            .collect();
+        let q = self.qualified(name);
+        self.vm_types.push(crate::vm::TypeRecord {
+            symbol: format!("{}.{q}", self.module),
+            kotlin: format!("{}.{q}", self.package),
+            layout,
+            shape: crate::vm::TypeShape::Class(fields),
         });
     }
 

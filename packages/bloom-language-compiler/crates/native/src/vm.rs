@@ -165,6 +165,20 @@ pub(crate) enum TypeShape {
     PlainEnum(usize),
     /// A `sealed interface` of cases: each one's Kotlin class, and its payload's fields.
     Enum(Vec<(String, Vec<(String, char)>)>),
+    /// A `class`: its fields in the layout's order, read and set in place.
+    Class(Vec<ClassField>),
+}
+
+/// A class's field as the bindings reach it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ClassField {
+    /// Its Kotlin property.
+    pub name: String,
+    pub kind: char,
+    /// The bindings may read it (it is not `private`).
+    pub readable: bool,
+    /// The bindings may set it (a `var` without a `private set`).
+    pub writable: bool,
 }
 
 /// The placeholder a guard's slot index stands as until every slot is numbered.
@@ -413,6 +427,61 @@ fn type_table(t: &TypeRecord) -> String {
                 let _ = writeln!(s, "          {i} -> v.copy({name} = {value})");
             }
             let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+        }
+        TypeShape::Class(fields) => {
+            let kinds: String = fields.iter().map(|f| f.kind).collect();
+            let _ = writeln!(
+                s,
+                "object : TypeTable({}, {}, TypeTable.CLASS, {}) {{",
+                kstr(&t.symbol),
+                hex8(t.layout),
+                kstr(&kinds)
+            );
+            let readable: Vec<(usize, &ClassField)> =
+                fields.iter().enumerate().filter(|(_, f)| f.readable).collect();
+            if !readable.is_empty() {
+                let _ = writeln!(
+                    s,
+                    "      override fun get(o: Any, i: Int): Any? {{\n        val v = o as {k}\n        return when (i) {{"
+                );
+                for (i, f) in &readable {
+                    let _ = writeln!(s, "          {i} -> v.{}", f.name);
+                }
+                let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+                let _ = writeln!(s, "      private val readers = arrayOf<FieldRead?>(");
+                for f in fields {
+                    if !f.readable {
+                        let _ = writeln!(s, "        null,");
+                        continue;
+                    }
+                    let typed = match f.kind {
+                        'i' => format!("; override fun i(o: Any): Long = (o as {k}).{}", f.name),
+                        'f' => format!("; override fun f(o: Any): Double = (o as {k}).{}", f.name),
+                        'b' => format!("; override fun b(o: Any): Boolean = (o as {k}).{}", f.name),
+                        _ => String::new(),
+                    };
+                    let _ = writeln!(
+                        s,
+                        "        object : FieldRead() {{ override fun r(o: Any): Any? = (o as {k}).{}{typed} }},",
+                        f.name
+                    );
+                }
+                let _ = writeln!(s, "      )");
+                let _ = writeln!(s, "      override fun reader(i: Int): FieldRead? = readers.getOrNull(i)");
+            }
+            let writable: Vec<(usize, &ClassField)> =
+                fields.iter().enumerate().filter(|(_, f)| f.writable).collect();
+            if !writable.is_empty() {
+                let _ = writeln!(
+                    s,
+                    "      override fun set(o: Any, i: Int, p: LongArray, r: Array<Any?>, reg: Int) {{\n        val v = o as {k}\n        when (i) {{"
+                );
+                for (i, f) in &writable {
+                    let value = arg(0, f.kind).replace("[at]", "[reg]");
+                    let _ = writeln!(s, "          {i} -> v.{} = {value}", f.name);
+                }
+                let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+            }
         }
         TypeShape::PlainEnum(n) => {
             let _ = writeln!(
