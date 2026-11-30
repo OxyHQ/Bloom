@@ -12,11 +12,11 @@ import so.oxy.bloom.std.*
 class Report(rows: List<Long>) {
   val rows: List<Long>
   var computed = 0L
-  var total: Long = { 
+  var total: Long by BloomLazy { (f1@{ 
     computed = computed + 1L
-    return rows.fold(0L, { p0, p1 -> p0 + p1 })
-}()
-  var label = "rows: ${rows.count}"
+    return@f1 rows.fold(0L, { p0, p1 -> p0 + p1 })
+})() }
+  var label by BloomLazy { "rows: ${rows.count}" }
 
   init {
     this.rows = rows
@@ -33,7 +33,7 @@ fun run(): Tuple4<Long, Long, Long, String> {
 @Stable
 class Feed {
   var items: List<String> by mutableStateOf<List<String>>(listOf<String>())
-  var summary: String by mutableStateOf<String>("${items.count} items")
+  var summary: String by BloomLazy { "${items.count} items" }
 }
 
 fun peek(): String {

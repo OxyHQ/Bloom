@@ -199,6 +199,9 @@ struct Emitter<'a> {
     /// its store: a write that bypasses the observers (the class's own `init`, the observers' own
     /// writes; the checker's raw `Place`) writes the store.
     observed_stores: HashMap<String, String>,
+    /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
+    /// parameters' Kotlin types, which Kotlin cannot infer there.
+    annotate_closure: Option<Vec<String>>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -397,6 +400,7 @@ impl<'a> Emitter<'a> {
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
+            annotate_closure: None,
         }
     }
 
@@ -1069,6 +1073,13 @@ impl<'a> Emitter<'a> {
         self.decls.static_lets.contains(&lowered).then(|| static_name(&lowered))
     }
 
+    /// Whether the name `e` resolves to a module function (the checker's `ModuleFn` local).
+    fn is_module_fn(&self, e: &Expr) -> bool {
+        self.local_of(e)
+            .and_then(|l| self.file.checked.locals.get(l))
+            .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::ModuleFn))
+    }
+
     fn is_local(&self, e: &Expr) -> bool {
         self.file.checked.names.contains_key(&e.id)
     }
@@ -1451,6 +1462,25 @@ impl<'a> Emitter<'a> {
             .collect()
     }
 
+    /// A `Comparable` type with its own `static func <` (`T$$lt`): Kotlin's `Comparable<T>`, its
+    /// `compareTo` read through `<` as Swift reads `>` through it, so a generic `T: Comparable`
+    /// (Kotlin's `T : Comparable<T>`) and `sorted()` order it. The supertype and the member.
+    fn comparable_impl(&self, name: &str, generics: &[Ident]) -> Option<(String, String)> {
+        let conforms = self.decls.conforms.get(name).is_some_and(|c| c.iter().any(|p| p == "Comparable"));
+        let lt = bloom_lang::backend::mangle(&self.qualified(name), "lt", true);
+        if !conforms || !self.decls.static_fns.contains(&lt) {
+            return None;
+        }
+        let ty = format!("{name}{}", Self::generics(generics));
+        let f = static_name(&lt);
+        Some((
+            format!("Comparable<{ty}>"),
+            format!(
+                "  override fun compareTo(other: {ty}): Int = if ({f}(this, other)) -1 else if ({f}(other, this)) 1 else 0\n"
+            ),
+        ))
+    }
+
     /// A protocol's associated types, in order (`Container`'s `Item`).
     fn assoc_names(&self, protocol: &str) -> Vec<String> {
         self.file
@@ -1608,6 +1638,17 @@ impl<'a> Emitter<'a> {
                 let member = bloom_lang::backend::operator_name(&f.name.name, m.modifiers.is_prefix)
                     .map_or(f.name.name.clone(), String::from);
                 f.name.name = lowered(&member);
+                // Overloads told apart by their labels: the checker's name for this one
+                // (`Temp$$make$0$celsius`), which its calls name.
+                let overload = format!("{}{}", f.name.name, bloom_lang::backend::OVERLOAD);
+                if let Some(named) = self.file.lowered.items.iter().find_map(|i| match &i.kind {
+                    ItemKind::Fn(g) if g.span == f.span && g.name.name.starts_with(&overload) => {
+                        Some(g.name.name.clone())
+                    }
+                    _ => None,
+                }) {
+                    f.name.name = named;
+                }
                 let saved = self.static_owner.replace(owner.clone());
                 let text = self.func(vis, &f, None, 0);
                 self.static_owner = saved;
@@ -1678,12 +1719,19 @@ impl<'a> Emitter<'a> {
             let over = if self.decls.is_requirement(name, &f.name.name) { "override " } else { "" };
             fields.push(format!("  {over}val {}: {ty}{default},", kw(&f.name.name)));
         }
-        let supers = self.supertypes(name);
+        let mut supers = self.supertypes(name);
+        let compare = self.comparable_impl(name, &s.generics);
+        if let Some((sup, _)) = &compare {
+            supers.push(sup.clone());
+        }
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let own = s.surface.as_ref().map(|b| b.members.clone()).unwrap_or_default();
         let members = self.members_of(name, &own);
         self.owner_generics = s.generics.iter().map(|g| g.name.clone()).collect();
-        let body = self.class_body(name, &members, 1);
+        let mut body = self.class_body(name, &members, 1);
+        if let Some((_, member)) = compare {
+            body.push_str(&member);
+        }
         self.owner_generics.clear();
         // A struct is a value: `data class` gives it structural `==`, `hashCode` and `copy`,
         // and Compose treats a class of `val`s of stable types as stable (it skips on `==`).
@@ -1726,10 +1774,45 @@ impl<'a> Emitter<'a> {
         let supers = self.supertypes(name);
         let mut out = String::new();
         if !info.has_payload() {
-            let cases: Vec<String> = e.variants.iter().map(|v| kw(&v.name.name)).collect();
+            // `enum Tab: String` / `enum Level: Int` (Swift's raw values): each case holds its
+            // `rawValue`, which `Tab(rawValue:)` finds it by.
+            let raws: Vec<Option<String>> =
+                match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
+                    Some(bloom_lang::backend::DefKind::Enum(variants)) => variants
+                        .iter()
+                        .map(|v| match &v.raw {
+                            Some(bloom_lang::backend::RawValue::Str(s)) => {
+                                Some(format!("{s:?}").replace('$', "\\$"))
+                            }
+                            Some(bloom_lang::backend::RawValue::Int(n)) => Some(format!("{n}L")),
+                            _ => None,
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            let raw_ty = match self.file.checked.defs.iter().find(|d| d.name == *name).map(|d| &d.kind) {
+                Some(bloom_lang::backend::DefKind::Enum(variants)) => {
+                    variants.iter().find_map(|v| match &v.raw {
+                        Some(bloom_lang::backend::RawValue::Str(_)) => Some("String"),
+                        Some(bloom_lang::backend::RawValue::Int(_)) => Some("Long"),
+                        _ => None,
+                    })
+                }
+                _ => None,
+            };
+            let cases: Vec<String> = e
+                .variants
+                .iter()
+                .enumerate()
+                .map(|(i, v)| match raws.get(i).cloned().flatten() {
+                    Some(raw) if raw_ty.is_some() => format!("{}({raw})", kw(&v.name.name)),
+                    _ => kw(&v.name.name),
+                })
+                .collect();
+            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let body = self.class_body(name, &members, 1);
-            let _ = write!(out, "{vis}enum class {name}{supers} {{\n  {}", cases.join(", "));
+            let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
                 out.push_str("\n}\n");
             } else {
@@ -1795,6 +1878,10 @@ impl<'a> Emitter<'a> {
         if c.actor {
             supers.insert(0, "BloomActor()".into());
         }
+        let compare = self.comparable_impl(name, &c.generics);
+        if let Some((sup, _)) = &compare {
+            supers.push(sup.clone());
+        }
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let mut body = String::new();
         let saved_stores = std::mem::take(&mut self.observed_stores);
@@ -1841,6 +1928,10 @@ impl<'a> Emitter<'a> {
         let methods = self.class_body(name, &rest, 1);
         self.actor = false;
         self.observed_stores = saved_stores;
+        let methods = match compare {
+            Some((_, member)) => format!("{methods}{member}"),
+            None => methods,
+        };
         if !methods.is_empty() {
             body.push('\n');
             body.push_str(&methods);
@@ -1882,6 +1973,19 @@ impl<'a> Emitter<'a> {
             _ => "",
         };
         let name = kw(&field.name);
+        // `lazy var total: Int = e` (Swift's): `e` evaluated on the first read, and settable.
+        if m.modifiers.is_lazy
+            && let Some(v) = value
+        {
+            let annotated = match &written {
+                Some(t) => format!(": {t}"),
+                None => {
+                    self.class_field_kty(owner, &field.name).map(|t| format!(": {t}")).unwrap_or_default()
+                }
+            };
+            let v = self.expr(v);
+            return format!("  {over}{vis}var {name}{annotated} by BloomLazy {{ {v} }}\n");
+        }
         // `var cursor: String?` starts as none, as Swift's optional does.
         let none = Expr { id: bloom_lang::backend::ExprId(u32::MAX), kind: ExprKind::None, span: field.span };
         let value = value.or(match ty.map(|t| &t.kind) {
@@ -2246,6 +2350,14 @@ impl<'a> Emitter<'a> {
             // for it is bound below when they differ.
             let name = info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p"));
             let ty = self.ty(&p.ty);
+            // `_ xs: Int...` (Swift's variadic): Kotlin's `vararg`, a list again in the body
+            // (`rebinds`).
+            if p.rest {
+                let elem =
+                    ty.strip_prefix("List<").and_then(|t| t.strip_suffix('>')).unwrap_or(&ty).to_string();
+                out.push(format!("vararg {}: {elem}", kw(&name)));
+                continue;
+            }
             // `inout`: the caller's place in a box; an array or a dictionary is written in place.
             let ty = if p.inout { format!("InOut<{}>", mutable_ty(&ty)) } else { ty };
             let default = match &p.default {
@@ -2262,7 +2374,10 @@ impl<'a> Emitter<'a> {
         let mut out = String::new();
         for p in params {
             let info = crate::param_info(p, func);
-            if let Some(label) = &info.label
+            if p.rest {
+                let given = info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p"));
+                let _ = writeln!(out, "{}val {} = {}.toList()", pad(indent), kw(&p.name.name), kw(&given));
+            } else if let Some(label) = &info.label
                 && label != &p.name.name
             {
                 let _ = writeln!(out, "{}val {} = {}", pad(indent), kw(&p.name.name), kw(label));
@@ -2545,8 +2660,19 @@ impl<'a> Emitter<'a> {
 
     // ---- statements ----------------------------------------------------------------
 
+    /// A closure's parameter types, from the checker, when the closure is `e` itself.
+    fn closure_param_types(&self, e: &Expr) -> Option<Vec<String>> {
+        let ExprKind::Closure(_) = &e.kind else { return None };
+        let Some(Ty::Fn(f)) = self.ty_of(e) else { return None };
+        f.params.iter().map(|p| self.kty(&p.ty)).collect()
+    }
+
     fn let_stmt(&mut self, l: &LetStmt, indent: usize) -> String {
+        if l.ty.is_none() {
+            self.annotate_closure = self.closure_param_types(&l.value);
+        }
         let value = self.expr(&l.value);
+        self.annotate_closure = None;
         match &l.pattern.kind {
             PatternKind::Bind(name) => {
                 let ty = l.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
@@ -2616,7 +2742,11 @@ impl<'a> Emitter<'a> {
             }
             StmtKind::Var(v) => {
                 let ty = v.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                if v.ty.is_none() {
+                    self.annotate_closure = self.closure_param_types(&v.value);
+                }
                 let value = self.expr(&v.value);
+                self.annotate_closure = None;
                 format!("{p}var {}{ty} = {value}\n", kw(&v.name.name))
             }
             // An owned `var` set (a fresh copy) or appended to (`xs += ys`, in place).
@@ -2696,6 +2826,10 @@ impl<'a> Emitter<'a> {
                     let (place, rebuilt) = self.place(&a.target, format!("{f}({target}, {value})"));
                     format!("{p}{place} = {rebuilt}\n")
                 }
+            }
+            // `_ = value` (Swift's discard): the value, evaluated for its effects.
+            StmtKind::Assign(a) if matches!(&a.target.kind, ExprKind::Name(n) if n == "_") => {
+                format!("{p}{}\n", self.expr(&a.value))
             }
             // A write to an observed field that bypasses its observers (the class's `init`, the
             // observers' own writes): its store.
@@ -2806,7 +2940,11 @@ impl<'a> Emitter<'a> {
                 let iter = self.expr(&f.iter);
                 let name = match &f.pattern.kind {
                     PatternKind::Bind(n) => kw(&n.name),
-                    PatternKind::Wildcard => "_".into(),
+                    // `for _ in 0..<3`: Kotlin has no unnamed loop variable (yet), so a fresh name.
+                    PatternKind::Wildcard => {
+                        self.fresh += 1;
+                        format!("unused{}", self.fresh)
+                    }
                     // `for (i, p) in xs.enumerated()`: Kotlin destructures `withIndex()`'s pairs.
                     PatternKind::Tuple(items) => {
                         let names: Vec<String> = items
@@ -3056,8 +3194,9 @@ impl<'a> Emitter<'a> {
         use bloom_lang::backend::Ordering;
         match order {
             Ordering::Lt(func) => format!("{}({l}, {r})", static_name(func)),
-            Ordering::Native | Ordering::Cases(_) => format!("({l} < {r})"),
-            Ordering::Witness(w) => format!("{}({l}, {r})", kw(&w.replace('$', "_"))),
+            // A generic `T: Comparable` is Kotlin's `T : Comparable<T>`: its own `compareTo`, which a
+            // type with a `static func <` implements through it (`comparable_impl`).
+            Ordering::Native | Ordering::Cases(_) | Ordering::Witness(_) => format!("({l} < {r})"),
             Ordering::Tuple(items) => {
                 const PARTS: [&str; 8] =
                     ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
@@ -3079,7 +3218,12 @@ impl<'a> Emitter<'a> {
     /// `Comparator` through its `<`. `None` for Kotlin's own (natural) order.
     fn comparator(&mut self, call: &Expr) -> Option<String> {
         let order = self.file.checked.orderings.get(&call.id).cloned()?;
-        if matches!(order, bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)) {
+        if matches!(
+            order,
+            bloom_lang::backend::Ordering::Native
+                | bloom_lang::backend::Ordering::Cases(_)
+                | bloom_lang::backend::Ordering::Witness(_)
+        ) {
             return None;
         }
         let lt = self.lt_text(&order, "x", "y");
@@ -4229,6 +4373,21 @@ impl<'a> Emitter<'a> {
         };
         for (k, a) in call.args.iter().enumerate() {
             let value = self.expr(&a.value);
+            // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
+            let value = if a.spread {
+                let to = match self.ty_of(&a.value) {
+                    Some(Ty::List(t)) => match t.as_ref() {
+                        Ty::Int => "toLongArray",
+                        Ty::Float => "toDoubleArray",
+                        Ty::Bool => "toBooleanArray",
+                        _ => "toTypedArray",
+                    },
+                    _ => "toTypedArray",
+                };
+                format!("*{}.{to}()", wrap_postfix(&value))
+            } else {
+                value
+            };
             let value = match callee_params.get(k) {
                 Some(target) if self.file.checked.widened.contains(&a.value.id) => {
                     self.widened(value, target)
@@ -4375,6 +4534,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn closure(&mut self, c: &Closure) -> String {
+        let annotate = std::mem::take(&mut self.annotate_closure);
+        self.closure_with(c, annotate)
+    }
+
+    /// A closure; `annotate`: its parameters typed (a closure bound to a name, which Kotlin cannot
+    /// infer them for), from the checker's function type.
+    fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
         // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
         if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
             return self.view_closure(c, 1);
@@ -4382,7 +4548,10 @@ impl<'a> Emitter<'a> {
         let shorthand = !c.has_in && c.params.len() == 1 && c.params[0].name.name == "$0";
         let saved = self.shorthand_it;
         self.shorthand_it = shorthand;
-        let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name.replace('$', "p"))).collect();
+        let mut params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name.replace('$', "p"))).collect();
+        if let Some(types) = annotate.filter(|t| t.len() == params.len() && !c.tuple && !shorthand) {
+            params = params.iter().zip(types).map(|(p, t)| format!("{p}: {t}")).collect();
+        }
         let head = if shorthand || params.is_empty() {
             String::new()
         } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
@@ -4397,8 +4566,17 @@ impl<'a> Emitter<'a> {
         {
             format!("{{ {head}{} }}", self.expr(e))
         } else {
+            // A `return` in it is the lambda's own: `return@fN`, the lambda labelled `fN@`.
+            self.fresh += 1;
+            let label = format!("f{}", self.fresh);
+            let saved_label = self.return_label.replace(label.clone());
             let body = self.block(&c.body, 2, Mode::Lambda);
-            format!("{{ {head}\n{body}}}")
+            self.return_label = saved_label;
+            if body.contains(&format!("return@{label}")) {
+                format!("({label}@{{ {head}\n{body}}})")
+            } else {
+                format!("{{ {head}\n{body}}}")
+            }
         };
         self.shorthand_it = saved;
         text
@@ -4550,7 +4728,7 @@ impl<'a> Emitter<'a> {
             // (A name the checker types as a value, a member field named as a function, is the field.)
             ExprKind::Name(n)
                 if self.decls.funcs.contains_key(n)
-                    && !self.is_local(e)
+                    && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_))) =>
             {
@@ -4678,6 +4856,15 @@ impl<'a> Emitter<'a> {
                     // `~x`: Long's own inversion.
                     UnaryOp::BitNot => format!("({inner}).inv()"),
                 }
+            }
+            // `a || b` of an optional that is not a `Bool` (spec 4.7): JS's value `||`, the first
+            // truthy one (`bloomOr`, `b` evaluated only when `a` is not).
+            ExprKind::Binary(BinaryOp::Or, a, b)
+                if !matches!(self.ty_of(a), Some(Ty::Bool) | None)
+                    && !matches!(self.ty_of(e), Some(Ty::Bool)) =>
+            {
+                let (a, b) = (self.expr(a), self.expr(b));
+                format!("bloomOr({a}) {{ {b} }}")
             }
             ExprKind::Binary(op, a, b) => {
                 let count = literal_int(b);
@@ -5068,6 +5255,12 @@ impl<'a> Emitter<'a> {
                         args.join(", ")
                     )
                 };
+            }
+            // `Tab(rawValue: s)`: the case of that raw value, or `none`.
+            Some(bloom_lang::backend::CallRes::RawInit(def)) if call.args.len() == 1 => {
+                let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
+                let v = self.expr(&call.args[0].value);
+                return format!("{name}.entries.firstOrNull {{ it.rawValue == {v} }}");
             }
             // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
             Some(bloom_lang::backend::CallRes::Collection(ty)) => {

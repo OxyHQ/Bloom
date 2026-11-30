@@ -26,8 +26,8 @@ data class ParseError(
 )
 
 fun discards(): Long {
-  _ = count(listOf(1L, 2L))
-  _ = parse("ab")
+  count(listOf(1L, 2L))
+  parse("ab")
   return 1L
 }
 

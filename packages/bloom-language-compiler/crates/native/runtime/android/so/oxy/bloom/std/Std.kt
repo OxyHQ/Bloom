@@ -51,7 +51,7 @@ operator fun <T> List<T>.get(index: Long): T = get(index.toInt())
 fun <T> List<T>.at(index: Long): T? = if (index in 0 until size) get(index.toInt()) else null
 
 /** `xs.enumerated()`: `(offset, element)` pairs. */
-fun <T> List<T>.enumerated(): List<Pair<Long, T>> = mapIndexed { i, x -> i.toLong() to x }
+fun <T> Iterable<T>.enumerated(): List<Pair<Long, T>> = mapIndexed { i, x -> i.toLong() to x }
 
 // The compiler's built-in members of String and Array (spec 4), as Kotlin.
 
@@ -101,4 +101,24 @@ class EnvironmentKey<T>(val name: String, default: T) {
 
   val current: T
     @androidx.compose.runtime.Composable get() = local.current
+}
+
+/** Swift's `lazy var`: its value computed on the first read (unless set before), then kept. */
+class BloomLazy<T>(private val initial: () -> T) {
+  private var set = false
+  private var value: Any? = null
+
+  operator fun getValue(owner: Any?, property: kotlin.reflect.KProperty<*>): T {
+    if (!set) {
+      value = initial()
+      set = true
+    }
+    @Suppress("UNCHECKED_CAST")
+    return value as T
+  }
+
+  operator fun setValue(owner: Any?, property: kotlin.reflect.KProperty<*>, newValue: T) {
+    value = newValue
+    set = true
+  }
 }

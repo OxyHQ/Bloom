@@ -13,7 +13,9 @@ import so.oxy.bloom.std.*
 data class Version(
   val major: Long,
   val minor: Long,
-)
+) : Comparable<Version> {
+  override fun compareTo(other: Version): Int = if (Version__lt(this, other)) -1 else if (Version__lt(other, this)) 1 else 0
+}
 
 fun Version__lt(a: Version, b: Version): Boolean {
   return a.major < b.major || a.major == b.major && a.minor < b.minor

@@ -10,7 +10,7 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun handle(username: String?, handle: String?): String? {
-  return username || handle
+  return bloomOr(username) { handle }
 }
 
 fun open(url: String): String {
@@ -18,10 +18,10 @@ fun open(url: String): String {
 }
 
 fun link(apply: String?, source: String?, canonical: String, alt: String): String {
-  return open(apply || (source || ((if (canonical.isEmpty()) alt else canonical))))
+  return open(bloomOr(apply) { (bloomOr(source) { ((if (canonical.isEmpty()) alt else canonical)) }) })
 }
 
 fun label(name: String?, nick: String?): String {
-  return (name || nick) ?: "anonymous"
+  return (bloomOr(name) { nick }) ?: "anonymous"
 }
 

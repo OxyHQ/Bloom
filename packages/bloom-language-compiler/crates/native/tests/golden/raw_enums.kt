@@ -13,13 +13,13 @@ enum class Tab {
   home, search, profile
 }
 
-enum class Level {
-  low, mid, high
+enum class Level(val rawValue: Long) {
+  low(1L), mid(2L), high(10L)
 }
 
 fun pick(s: String, n: Long): String {
-  val tab = Tab(rawValue = s) ?: Tab.home
-  val level = Level(rawValue = n) ?: Level.low
+  val tab = Tab.entries.firstOrNull { it.rawValue == s } ?: Tab.home
+  val level = Level.entries.firstOrNull { it.rawValue == n } ?: Level.low
   return when (val s1 = tab) {
     Tab.home -> {
       return "h" + String(level.rawValue)
