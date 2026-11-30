@@ -3600,6 +3600,16 @@ impl<'a, 'p> Lower<'a, 'p> {
                 };
                 let mut writebacks = Vec::new();
                 let receiver = self.expr(fx, recv);
+                // `c.bump()` of a `mutating func`: its `self` is `inout`, so it takes a cell holding
+                // the receiver, written back after the call (as the AOT code's `InOut`).
+                let mutating = self.file.checked.mutating_receivers.get(&e.id).cloned();
+                let receiver = if mutating.is_some() {
+                    let c = fx.fb.reg(Kind::R);
+                    fx.fb.emit(op::CELL, &[c, receiver]);
+                    c
+                } else {
+                    receiver
+                };
                 let decl = self.function_decl(&func);
                 let mut args = vec![receiver];
                 let mut labels = vec![None];
@@ -3615,13 +3625,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                     &mut labels,
                 ));
                 let r = self.call_resolved(fx, &func, &args, &labels, ret, e.span);
-                // `c.bump()` of a `mutating func`: the copy it gives back is the receiver's new value.
-                if let Some(place) = self.file.checked.mutating_receivers.get(&e.id).cloned() {
-                    self.write_place(fx, recv, &place, r, e.span);
-                    let u = fx.fb.reg(Kind::R);
-                    fx.fb.emit(op::UNIT, &[u]);
+                if let Some(place) = mutating {
+                    let v = fx.fb.reg(self.kind_of(recv));
+                    fx.fb.emit(op::CELL_GET, &[v, receiver]);
+                    self.write_place(fx, recv, &place, v, e.span);
                     self.writeback(fx, writebacks);
-                    return u;
+                    return r;
                 }
                 self.writeback(fx, writebacks);
                 r
