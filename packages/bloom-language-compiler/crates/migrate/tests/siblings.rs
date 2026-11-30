@@ -111,3 +111,49 @@ fn an_observed_null_result_is_js_null() {
     let _ = std::fs::remove_dir_all(&root);
     assert!(m.bloom.as_deref().unwrap_or_default().contains("@jsNull"), "{:?} {:?}", m.reasons, m.bloom);
 }
+
+/// A defaulted optional prop a caller of the package may pass `undefined` (`days={item.days}`):
+/// `var days: Float? = none`, resolved by the view's first member (main's ruling, Swift's way);
+/// with no such caller it keeps `var days: Float = 7`.
+#[test]
+fn a_defaulted_prop_a_caller_may_pass_undefined_is_optional_and_resolved() {
+    let ts = "import { Text, view } from '@oxy.so/bloom-language';\n\n\
+              export const Poll = view(function Poll({ days = 7 }: { days?: number }) {\n  return Text(String(days));\n});\n";
+    let run = |caller: Option<&str>, tag: &str| {
+        let root = std::env::temp_dir().join(format!("bloom-migrate-default-{tag}-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("package.json"), "{ \"name\": \"defaults\" }\n").unwrap();
+        std::fs::write(
+            root.join("Package.bloom"),
+            "let package = Package(\n  name: \"Defaults\",\n  platforms: [.web],\n  targets: [\n    .app(\"Defaults\", path: \".\"),\n  ]\n)\n",
+        )
+        .unwrap();
+        if let Some(caller) = caller {
+            std::fs::write(root.join("Caller.tsx"), caller).unwrap();
+        }
+        let file = root.join("Poll.tsx");
+        std::fs::write(&file, ts).unwrap();
+        let options =
+            bloom_lang::Options { package: Some(root.clone()), allow_ts_imports: true, ..Default::default() };
+        let m = migrate(ts, &file.to_string_lossy(), &options);
+        let _ = std::fs::remove_dir_all(&root);
+        assert!(matches!(m.status, Status::Migrated | Status::NeedsReview), "{:?} {:?}", m.reasons, m.bloom);
+        m.bloom.unwrap_or_default()
+    };
+    let passed = run(
+        Some(
+            "import { Poll } from './Poll';\n\nexport const Caller = ({ item }: { item: { days?: number } }) => <Poll days={item.days} />;\n",
+        ),
+        "passed",
+    );
+    assert!(passed.contains("var days: Float? = none"), "{passed}");
+    assert!(passed.contains("let daysOrDefault = days ?? 7"), "{passed}");
+    assert!(passed.contains("String(daysOrDefault)") || passed.contains("\\(daysOrDefault)"), "{passed}");
+    let literal = run(
+        Some("import { Poll } from './Poll';\n\nexport const Caller = () => <Poll days={3} />;\n"),
+        "literal",
+    );
+    assert!(literal.contains("var days: Float = 7"), "{literal}");
+    let none = run(None, "none");
+    assert!(none.contains("var days: Float = 7"), "{none}");
+}

@@ -260,6 +260,13 @@ impl Tr<'_> {
                 .collect();
             Some(out.join(", "))
         };
+        // A defaulted prop a caller may pass `undefined`, resolved before any member reads it.
+        let resolved = std::mem::take(&mut self.scope.resolved_defaults);
+        let members = match (resolved.is_empty(), members.is_empty()) {
+            (true, _) => members,
+            (false, true) => resolved.join("\n"),
+            (false, false) => format!("{}\n{members}", resolved.join("\n")),
+        };
         let members = match equal {
             Some(equal) if members.is_empty() => equal,
             Some(equal) => format!("{equal}\n\n{members}"),
@@ -269,6 +276,24 @@ impl Tr<'_> {
         let params = params.map_or(String::new(), |p| format!("({p})"));
         let members = if members.is_empty() { String::new() } else { format!("{members}\n\n") };
         format!("{vis}{kind} {name}{params} {{\n{members}body {{\n{body}\n}}\n}}")
+    }
+
+    /// A defaulted optional prop a caller may pass `undefined` (`durationDays={item.days}`, with
+    /// `durationDays = 7` in the destructure): the stored property is `durationDays: T? = none`,
+    /// and `let durationDaysOrDefault = durationDays ?? 7` is the view's first member, which every
+    /// read of the prop reads (main's ruling: Swift's way, no `none`-means-default call).
+    fn resolved_default(&mut self, field: &str, ty: &str, value: String) -> String {
+        let resolved = format!("{field}OrDefault");
+        // A local the destructure renamed (`{ durationDays: days = 7 }`) reads the resolved value too.
+        for to in self.scope.renames.values_mut().filter(|to| to.as_str() == field) {
+            *to = resolved.clone();
+        }
+        self.scope.renames.insert(field.to_string(), resolved.clone());
+        self.scope.decl.insert(field.to_string(), optional_ty(ty));
+        self.scope.decl.insert(resolved.clone(), ty.to_string());
+        self.used.insert(resolved.clone());
+        self.scope.resolved_defaults.push(format!("let {resolved} = {field} ?? {value}"));
+        format!("{field}: {} = none", optional_ty(ty))
     }
 
     /// The props as parameters, from the props type's fields.
@@ -672,6 +697,10 @@ impl Tr<'_> {
             let declared = if optional && default.is_none() { optional_ty(&ty) } else { ty.clone() };
             self.scope.decl.insert(field.clone(), declared);
             let text = match (default, optional) {
+                (Some(value), true) if passes_maybe_undefined(&self.filename, view, &field) => {
+                    let value = self.typed_value(value, self.scope.types.get(&field).cloned());
+                    self.resolved_default(&field, &ty, value)
+                }
                 (Some(value), _) => {
                     let value = self.typed_value(value, self.scope.types.get(&field).cloned());
                     format!("{field}: {ty} = {value}")
@@ -689,6 +718,10 @@ impl Tr<'_> {
             self.scope.decl.insert(field.name.clone(), declared);
             let name = field.name;
             out.push(match (default, field.optional) {
+                (Some(value), true) if passes_maybe_undefined(&self.filename, view, &name) => {
+                    let value = self.expr(value);
+                    self.resolved_default(&name, &ty, value)
+                }
                 (Some(value), _) => {
                     let value = self.expr(value);
                     format!("{name}: {ty} = {value}")
@@ -3951,6 +3984,103 @@ fn null_observed(filename: &str, name: &str) -> bool {
             if text.contains(&call)
                 && (text.contains("toBeNull()") || text.contains("=== null") || text.contains("!== null"))
             {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Whether a module of the package draws `view` with a `prop` whose value may be `undefined`:
+/// a TS/TSX `<View prop={value} />` whose value is no literal (or a `{...spread}` on it), or a
+/// `.bloom` call that labels it (`View(prop: value)`). Then TS's destructure default applies to
+/// what that caller passes, and the Bloom prop must take `none` (main's ruling).
+fn passes_maybe_undefined(filename: &str, view: &str, prop: &str) -> bool {
+    use oxc_ast::ast::{
+        JSXAttributeItem, JSXAttributeName, JSXAttributeValue, JSXElementName, JSXOpeningElement,
+    };
+    use oxc_ast_visit::Visit;
+    let Ok(file) = std::path::Path::new(filename).canonicalize() else { return false };
+    let Some(root) = file.ancestors().skip(1).find(|d| d.join("package.json").is_file()) else {
+        return false;
+    };
+    struct Finder<'n> {
+        view: &'n str,
+        prop: &'n str,
+        found: bool,
+    }
+    impl<'a> Visit<'a> for Finder<'_> {
+        fn visit_jsx_opening_element(&mut self, e: &JSXOpeningElement<'a>) {
+            if let JSXElementName::IdentifierReference(id) = &e.name
+                && id.name == self.view
+            {
+                for attribute in &e.attributes {
+                    match attribute {
+                        JSXAttributeItem::SpreadAttribute(_) => self.found = true,
+                        JSXAttributeItem::Attribute(a) => {
+                            let JSXAttributeName::Identifier(name) = &a.name else { continue };
+                            if name.name != self.prop {
+                                continue;
+                            }
+                            if let Some(JSXAttributeValue::ExpressionContainer(c)) = &a.value
+                                && let Some(e) = c.expression.as_expression()
+                                && !matches!(
+                                    e.without_parentheses(),
+                                    Expression::NumericLiteral(_)
+                                        | Expression::StringLiteral(_)
+                                        | Expression::BooleanLiteral(_)
+                                        | Expression::TemplateLiteral(_)
+                                )
+                            {
+                                self.found = true;
+                            }
+                        }
+                    }
+                }
+            }
+            oxc_ast_visit::walk::walk_jsx_opening_element(self, e);
+        }
+    }
+    let (tag, call, label) = (format!("<{view}"), format!("{view}("), format!("{prop}:"));
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let leaf = entry.file_name();
+            let leaf = leaf.to_string_lossy();
+            if path.is_dir() {
+                if !matches!(leaf.as_ref(), "node_modules" | "__perf__" | ".expo" | "dist" | "build")
+                    && !leaf.starts_with('.')
+                {
+                    stack.push(path);
+                }
+                continue;
+            }
+            if path == file {
+                continue;
+            }
+            let bloom = leaf.ends_with(".bloom");
+            if !(bloom || leaf.ends_with(".tsx") || leaf.ends_with(".ts")) || leaf.ends_with(".d.ts") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            if bloom {
+                if text.contains(&call) && text.contains(&label) {
+                    return true;
+                }
+                continue;
+            }
+            if !text.contains(&tag) {
+                continue;
+            }
+            let allocator = oxc_allocator::Allocator::default();
+            let source_type =
+                oxc_span::SourceType::from_path(&path).unwrap_or_else(|_| oxc_span::SourceType::tsx());
+            let parsed = oxc_parser::Parser::new(&allocator, &text, source_type).parse();
+            let mut finder = Finder { view, prop, found: false };
+            finder.visit_program(&parsed.program);
+            if finder.found {
                 return true;
             }
         }
