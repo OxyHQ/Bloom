@@ -725,6 +725,67 @@ function isPlainRead(node: AnyNode): boolean {
   return false;
 }
 
+/**
+ * `cn('a b', test ? 'c' : 'd', other && 'e')` / `clsx(…)` of static strings and at most one
+ * choice: a ternary of two static strings (or an absent branch) or `test && 'class'`, by a plain
+ * condition. Its static classes joined (`text`), or the two classNames the choice makes.
+ * `cn` merges conflicting utilities (tailwind-merge); the className table refuses two classes
+ * that set one thing, so a merge never decides what is drawn.
+ */
+function joinedClasses(
+  expression: AnyNode,
+):
+  | { text: string; choice?: undefined }
+  | { text?: undefined; choice: { test: AnyNode; whenTrue: string; whenFalse: string } }
+  | undefined {
+  if (
+    !n.CallExpression.check(expression) ||
+    !n.Identifier.check(expression.callee) ||
+    !['cn', 'clsx'].includes(expression.callee.name)
+  )
+    return undefined;
+  const fixed: string[] = [];
+  let choice: { test: AnyNode; whenTrue: string; whenFalse: string; at: number } | undefined;
+  const absent = (node: AnyNode) =>
+    n.NullLiteral.check(node) ||
+    (n.Identifier.check(node) && node.name === 'undefined') ||
+    (n.BooleanLiteral.check(node) && node.value === false);
+  for (const arg of expression.arguments) {
+    const text = staticString(arg);
+    if (text !== undefined) {
+      fixed.push(text);
+      continue;
+    }
+    if (absent(arg)) continue;
+    let test: AnyNode;
+    let whenTrue: string | undefined;
+    let whenFalse: string | undefined;
+    if (n.ConditionalExpression.check(arg)) {
+      test = arg.test;
+      whenTrue = absent(arg.consequent) ? '' : staticString(arg.consequent);
+      whenFalse = absent(arg.alternate) ? '' : staticString(arg.alternate);
+    } else if (n.LogicalExpression.check(arg) && arg.operator === '&&') {
+      test = arg.left;
+      whenTrue = staticString(arg.right);
+      whenFalse = '';
+    } else return undefined;
+    if (choice || whenTrue === undefined || whenFalse === undefined || !isPlainRead(test))
+      return undefined;
+    choice = { test, whenTrue, whenFalse, at: fixed.length };
+  }
+  const join = (parts: string[]) => parts.filter(Boolean).join(' ');
+  if (!choice) return { text: join(fixed) };
+  const before = fixed.slice(0, choice.at);
+  const after = fixed.slice(choice.at);
+  return {
+    choice: {
+      test: choice.test,
+      whenTrue: join([...before, choice.whenTrue, ...after]),
+      whenFalse: join([...before, choice.whenFalse, ...after]),
+    },
+  };
+}
+
 /** A condition that is a boolean by its form, so `c && x` never renders a value of `c`. */
 function isBooleanForm(node: AnyNode): boolean {
   if (n.BooleanLiteral.check(node)) return true;
@@ -2512,7 +2573,7 @@ export function transformSource(source: string, options: TransformOptions): File
         continue;
       }
       if (name === 'className') {
-        const text = staticString(value);
+        const text = staticString(value) ?? joinedClasses(expression)?.text;
         const choice = text === undefined ? classNameChoice(expression) : undefined;
         if (text !== undefined) className = text;
         else if (choice) {
@@ -3056,6 +3117,8 @@ export function transformSource(source: string, options: TransformOptions): File
   function classNameChoice(
     expression: AnyNode,
   ): { test: AnyNode; whenTrue: string; whenFalse: string } | undefined {
+    const joined = joinedClasses(expression);
+    if (joined?.choice) return joined.choice;
     const template = n.TemplateLiteral.check(expression) && expression.expressions.length === 1;
     const choice = template ? expression.expressions[0] : expression;
     if (!n.ConditionalExpression.check(choice) || !isPlainRead(choice.test)) return undefined;
