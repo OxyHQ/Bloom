@@ -564,6 +564,10 @@ pub struct CheckResult {
     /// icon member), by their ids in the parser's tree: what a native backend draws as written
     /// (`backend::native_tree`'s `file`). Their arguments and closures are typed in this result.
     pub ui_forms: HashMap<ExprId, crate::bloomui::UiForm>,
+
+    /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
+    /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
+    pub actor_reads: HashSet<ExprId>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,
@@ -2313,7 +2317,9 @@ impl<'o> Checker<'o> {
                 _ => DefKind::Enum(Vec::new()),
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             };
             self.out.defs.push(Def {
@@ -4430,7 +4436,9 @@ impl<'o> Checker<'o> {
                 _ => continue,
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             };
             let def = self.out.defs.len();
@@ -5375,6 +5383,19 @@ impl<'o> Checker<'o> {
                 .label("set once, in `init`")
                 .help(format!("declare it `var {}`", field.name))
                 .spec("49-classes-and-observable-models"),
+            );
+        } else if class.actor && !through_self {
+            // An actor's state changes only in its own methods (Swift's isolation): a write
+            // from outside would race the calls it queues.
+            self.report(
+                Diagnostic::error(
+                    "B0404",
+                    field.span,
+                    format!("`{}` is an actor's: it changes only inside `{owner}`", field.name),
+                )
+                .label("actor-isolated")
+                .help(format!("call a method of `{owner}` that changes it"))
+                .spec("8-effects-tasks-and-concurrency"),
             );
         } else if class.sealed.contains(&field.name) && !inside {
             self.report(
@@ -9898,6 +9919,19 @@ impl<'o> Checker<'o> {
             Some(FieldRes::Extension(func)) => self.observe(object, Read::Member(func.to_string())),
             _ => {}
         }
+        // An actor's stored `var` read from outside it (Swift's actor isolation): `await
+        // counter.count`, after the actor's calls queued before it. Its own members read
+        // `self.count` in place, and a `let` never changes, so it is read as it is.
+        if self.out.fields.get(&expr.id) == Some(&FieldRes::Field)
+            && !matches!(&object.kind, ExprKind::Name(n) if n == "self")
+            && let Ty::Adt(def, _) = self.resolve(&ty)
+            && let Some(class) = &self.out.defs[def].class
+            && class.actor
+            && !class.constants.contains(&name.name)
+        {
+            self.out.actor_reads.insert(expr.id);
+            return Ty::Async(Box::new(out));
+        }
         out
     }
 
@@ -11249,7 +11283,9 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             kind,
             origin: Origin::Bloom { specifier: specifier.to_string() },
             class: match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             },
             tagged: None,

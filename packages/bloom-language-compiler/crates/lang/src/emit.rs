@@ -191,6 +191,8 @@ struct Emitter<'a> {
     /// registers the family's drawing. A view without it throws, naming the import.
     families: BTreeSet<&'static str>,
     helpers: BTreeSet<&'static str>,
+    /// The actor read being emitted inside its queued read (`actor_reads`).
+    actor_read: Option<ExprId>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
     /// A generic view's type parameters as TS writes them (`<T extends ProfileGridEntry>`):
@@ -331,6 +333,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         type_imports: BTreeMap::new(),
         families: BTreeSet::new(),
         helpers: BTreeSet::new(),
+        actor_read: None,
         hoisted: Vec::new(),
         view_generics: String::new(),
         arrow_generics: None,
@@ -3716,6 +3719,14 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr(&mut self, expr: &Expr) -> Frag {
+        // `await counter.count` from outside the actor: the read queued after the actor's calls
+        // made before it, as one of its own calls is (`actorQueue`'s order).
+        if self.ck.actor_reads.contains(&expr.id) && self.actor_read != Some(expr.id) {
+            let outer = self.actor_read.replace(expr.id);
+            let value = self.expr(expr);
+            self.actor_read = outer;
+            return value.wrap("Promise.resolve().then(() => ", ")");
+        }
         let mut out = Frag::default();
         out.mark(expr.span);
         // `.xxl` where a token goes: the token string.
