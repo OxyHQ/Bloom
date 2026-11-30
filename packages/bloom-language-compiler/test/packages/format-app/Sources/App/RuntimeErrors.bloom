@@ -33,3 +33,15 @@ public func runtimeErrorAsError() -> String {
 private func describe(_ error: Error) -> String {
   error.localizedDescription
 }
+
+/// A fieldless enum declared `Error`, passed where an `Error` is taken: its `message` and `name`
+/// are its case (Devin on #1159), and a typed `catch` still sees the case itself.
+public enum LoadError: Error {
+  case offline
+}
+
+public func loadErrorMessageLength() -> Int {
+  messageLength(LoadError.offline)
+}
+
+private func messageLength(_ e: Error) -> Int { e.message.count + e.name.count }

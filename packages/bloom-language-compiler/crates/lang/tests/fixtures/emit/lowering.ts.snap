@@ -2,6 +2,14 @@ import { Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 import type { Child } from "@oxy.so/bloom-language";
 import { fetchCount, ping } from "@/api";
 type $Result<T, E> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly error: E };
+function $errorField(error: unknown, name: "message" | "name"): string {
+  if (typeof error !== "object" || error === null) return String(error);
+  const value = (error as Record<string, unknown>)[name];
+  if (typeof value === "string") return value;
+  const kind = (error as { kind?: unknown }).kind;
+  if (typeof kind === "string") return kind;
+  return name === "name" ? (error.constructor?.name ?? "Error") : String(error);
+}
 function $unwrapOr<T, E>(result: $Result<T, E>, fallback: T): T {
   return result.ok ? result.value : fallback;
 }
@@ -19,7 +27,7 @@ $t1 = $error instanceof Error ? $error : new Error(String($error));
 if ($t1 === undefined) {
 return `${$t0} posts`;
 } else {
-return $t1.message;
+return $errorField($t1, "message");
 }
 }
 

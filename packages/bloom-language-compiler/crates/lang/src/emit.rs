@@ -793,6 +793,12 @@ fn helper_text(name: &str) -> &'static str {
         "index" => {
             "function $index(index: number): number | undefined {\n  return index < 0 ? undefined : index;\n}"
         }
+        "errorField" => {
+            "function $errorField(error: unknown, name: \"message\" | \"name\"): string {\n  if (typeof error !== \"object\" || error === null) return String(error);\n  const value = (error as Record<string, unknown>)[name];\n  if (typeof value === \"string\") return value;\n  const kind = (error as { kind?: unknown }).kind;\n  if (typeof kind === \"string\") return kind;\n  return name === \"name\" ? (error.constructor?.name ?? \"Error\") : String(error);\n}"
+        }
+        "errorFieldOpt" => {
+            "function $errorFieldOpt(error: unknown, name: \"message\" | \"name\"): string | undefined {\n  return error == null ? undefined : $errorField(error, name);\n}"
+        }
         "rawCase" => {
             "function $rawCase<T>(value: unknown, values: readonly T[]): T | undefined {\n  return (values as readonly unknown[]).includes(value) ? (value as T) : undefined;\n}"
         }
@@ -4980,6 +4986,17 @@ impl<'a> Emitter<'a> {
             Some(FieldRes::EnumCase(def, index)) => {
                 let name = self.ck.defs[def].variants()[index].name.clone();
                 Frag::of(self.plain_case(def, &name))
+            }
+            // `error.message`, `error.name` of an `Error`: total, as Bloom types them. A value of a
+            // type declared `Error` passed as one is itself (a typed `catch` still matches it), and
+            // one with no such field (a fieldless enum's case) reads its case.
+            Some(FieldRes::ErrorField) => {
+                let helper = if dot == "." { "errorField" } else { "errorFieldOpt" };
+                self.helpers.insert("errorField");
+                self.helpers.insert(helper);
+                let mut out = Frag::of(format!("${helper}("));
+                out.f(object).s(&format!(", {:?})", name.name));
+                out
             }
             // `tab.rawValue`: a raw-value enum's case is its raw value.
             Some(FieldRes::RawValue) => object,

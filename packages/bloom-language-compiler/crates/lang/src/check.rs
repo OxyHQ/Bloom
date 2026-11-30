@@ -11434,6 +11434,11 @@ pub fn interface(file: &File, source: &str, path: &Path, options: &Options) -> S
             if sub.comparable.contains(def) {
                 line.push_str(": Comparable");
             }
+            // Declared `Error`: what an `Error` parameter takes of it (`coerce`), so a caller is
+            // checked again when the conformance goes (Devin on #1159).
+            if defs[*def].error {
+                line.push_str(": Error");
+            }
         }
         if let Some(id) = sub.scopes[0].get(name) {
             let local = &sub.out.locals[*id];
