@@ -300,6 +300,34 @@ export const A = ({ href }) => <Text>by <Link href={href} push>Bob</Link></Text>
 `);
     expect(flat(result.code)).toContain("RawText('by ', Embed(<Link href={href} push>Bob</Link>))");
   });
+  it('draws an expression a Text holds that draws elements as an element run, never as a text run', () => {
+    // Mention's collaborative byline: `RawText(authors.map(…))` drew no names at all.
+    const result = run(`import React from 'react';
+import { Text } from 'react-native';
+import { Link } from 'expo-router';
+export const A = ({ authors, n }) => (
+  <Text numberOfLines={2}>
+    {authors.map((a, i) => (
+      <React.Fragment key={a.id}>
+        {i === 0 ? '' : ', '}
+        <Link href={a.href}>{a.name}</Link>
+      </React.Fragment>
+    ))}
+    {n}
+  </Text>
+);
+`);
+    const code = flat(result.code);
+    expect(code).toContain('RawText(Embed(authors.map((a, i) => (');
+    expect(code).toContain('</React.Fragment>))), n).lines(2)');
+  });
+  it('keeps a Button whose child draws elements as JSX', () => {
+    const result = run(`import { Button } from '@oxy.so/bloom/button';
+export const A = ({ go, names }) => <Button onPress={go}>{names.map((x) => <B key={x} />)}</Button>;
+`);
+    expect(flat(result.code)).not.toContain('Text(names.map');
+    expect(result.unconverted.map((u) => u.reasons[0]?.code)).toContain('button-child');
+  });
   it('hands an asChild element’s text to it through Embed’s render function', () => {
     const result = run(`import { Text } from 'react-native';
 import { Link } from 'expo-router';
@@ -1105,6 +1133,31 @@ export function A({ itemSize, count, index }) {
     expect(fixture?.before).toContain('style={{ top: 49, zIndex: 43 }}');
     expect(fixture?.after).toContain(".zIndex(43).position({ right: 'lg', top: 49 })");
     expect(fixture?.insets).toBe(false);
+  });
+  it('carries no length that may be other than a number as points (a default of `100%`, a prop typed as a style length)', () => {
+    // Mention's VibbrEventCard: `width = '100%'` drew no width as points.
+    const result = run(`import { View, type DimensionValue } from 'react-native';
+interface Props { width?: DimensionValue; height?: number; side: number | undefined; label: string }
+export function A({ width = '100%', height = 200, side, label }: Props) {
+  const gap = '50%';
+  return (
+    <View>
+      <View className="p-4" style={{ width, height }} />
+      <View className="p-4" style={{ height: side }} />
+      <View className="p-4" style={{ width: gap }} />
+      <View className="p-4" style={{ width: label }} />
+    </View>
+  );
+}
+`);
+    const code = flat(result.code);
+    expect(code).toContain('frame({ height: side })');
+    expect(code).not.toMatch(/frame\(\{ width: (width|gap|label)/);
+    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual([
+      'width',
+      'width',
+      'width',
+    ]);
   });
   it('moves a view by translations as .offset(), and carries a ratio and an offset computed at render', () => {
     const result = run(`import { View } from 'react-native';
