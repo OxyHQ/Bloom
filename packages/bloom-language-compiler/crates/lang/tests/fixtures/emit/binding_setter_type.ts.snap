@@ -18,7 +18,7 @@ return Segmented([`${days}`, (value: string) => onChange((value.trim().length ==
 
 const $view1 = Option("a", "A");
 export interface ChooseProps {
-  readonly current: string | undefined;
+  readonly current: string;
   readonly onPick: (p0: string) => void;
 }
 export const Choose = inlineView(function Choose(props: ChooseProps) {
