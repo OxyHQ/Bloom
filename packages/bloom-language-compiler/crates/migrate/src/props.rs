@@ -182,6 +182,41 @@ pub fn query_policy(from: &str, specifier: &str, name: &str, paged: bool) -> Opt
     None
 }
 
+/// How many parameters the exported function `name` of the TS module `specifier` declares
+/// (`export function f(a, b)`, `export const f = (a, b) => …`), read from its source.
+pub fn exported_fn_arity(from: &str, specifier: &str, name: &str) -> Option<usize> {
+    let file = resolve(Path::new(from), specifier)?;
+    let source = std::fs::read_to_string(&file).ok()?;
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &source, SourceType::from_path(&file).unwrap_or_default()).parse();
+    if parsed.diagnostics.has_errors() {
+        return None;
+    }
+    for statement in &parsed.program.body {
+        let Statement::ExportDeclaration(e) = statement else { continue };
+        match &e.declaration {
+            Declaration::FunctionDeclaration(f) if f.id.as_ref().is_some_and(|id| id.name == name) => {
+                return Some(f.params.items.len());
+            }
+            Declaration::VariableDeclaration(v) => {
+                for d in &v.declarations {
+                    let oxc_ast::ast::BindingPattern::BindingIdentifier(id) = &d.id else { continue };
+                    if id.name != name {
+                        continue;
+                    }
+                    return match d.init.as_ref()?.without_parentheses() {
+                        oxc_ast::ast::Expression::ArrowFunctionExpression(a) => Some(a.params.items.len()),
+                        oxc_ast::ast::Expression::FunctionExpression(f) => Some(f.params.items.len()),
+                        _ => None,
+                    };
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
 /// The file a relative specifier names (`./types` → `./types.ts`).
 fn resolve(from: &Path, specifier: &str) -> Option<PathBuf> {
     let base = if specifier.starts_with("./") || specifier.starts_with("../") {

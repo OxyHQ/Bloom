@@ -1639,6 +1639,18 @@ impl Tr<'_> {
                 // `(lastPage, pages) => next`: `nextPage: { lastPage, pages in next }`; `undefined`
                 // (no next page) is `none`.
                 "getNextPageParam" if paged => match &p.value {
+                    // A TS function that reads the page params too (TanStack's whole signature,
+                    // `getNextJobApplicationPage(page, pages, lastPageParam, pageParams)`) is
+                    // `nextPage` itself, as Bloom's takes all four (#1246).
+                    Expression::Identifier(f)
+                        if self
+                            .import_sources
+                            .get(f.name.as_str())
+                            .and_then(|spec| crate::props::exported_fn_arity(&self.path, spec, &f.name))
+                            .is_some_and(|n| n > 2) =>
+                    {
+                        next_page = Some(self.ident(&f.name, f.span));
+                    }
                     Expression::Identifier(f) => {
                         let name = self.ident(&f.name, f.span);
                         next_page = Some(format!("{{ last, _ in {name}(last) }}"));
@@ -1653,7 +1665,8 @@ impl Tr<'_> {
                             };
                             names.push(self.bind_param(&pid.name, pid.span));
                         }
-                        if names.is_empty() || names.len() > 2 {
+                        // `(last, pages, lastPageParam, pageParams)`: TanStack's four, Bloom's (#1246).
+                        if names.is_empty() || names.len() > 4 {
                             self.scope = saved;
                             return None;
                         }

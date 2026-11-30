@@ -1920,11 +1920,12 @@ impl<'s> Tr<'s> {
                         has_cursor = true;
                     }
                     // A named function, or an arrow of the last page alone: the binding's `(T) -> String?`.
-                    // `@PagedQuery`'s `nextPage` also takes the pages (`(T, [T]) -> P?`).
+                    // `@PagedQuery`'s `nextPage` also takes the pages and the page params
+                    // (`(T, [T], P, [P]) -> P?`, #1246).
                     "getNextPageParam" => match &p.value {
                         Expression::Identifier(_) => {}
                         Expression::ArrowFunctionExpression(a)
-                            if (a.params.items.len() == 1 || keyed && a.params.items.len() == 2)
+                            if (a.params.items.len() == 1 || keyed && (2..=4).contains(&a.params.items.len()))
                                 && a.params.rest.is_none()
                                 && a.params
                                     .items
