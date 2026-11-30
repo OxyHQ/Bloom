@@ -1,13 +1,15 @@
 # ADR 0004: Leaving React
 
-- **Status:** proposed (2026-11-30). The owner asked for it: "quiero dejar ya pronto React por
-  completo, como hablamos". The open decisions are marked **D1–D6** and listed at the end.
-  Spanish summary: [0004-resumen-es.md](0004-resumen-es.md).
+- **Status:** accepted (2026-11-30). The owner asked for it: "quiero dejar ya pronto React por
+  completo, como hablamos", and decided D1, D2, D5 and D6 as recommended; D3 is main's ruling
+  (Swift's actors on every backend). The owner rejected D4 as first proposed (store releases only):
+  "¿no podemos tener nuestro propio sistema de actualizaciones al momento?", so D4 is **Bloom
+  Updates**, below. Spanish summary: [0004-resumen-es.md](0004-resumen-es.md).
 - **Builds on:** [ADR 0001](0001-bloom-own-language.md) (the language),
   [ADR 0002](0002-swift-grade-language-and-toolchain.md) (the 2.0 surface, the toolchain, leaving
   Expo) and [ADR 0003](0003-native-backends.md) (full native: Kotlin + Compose, Swift + SwiftUI).
 - **Prototypes:** PR #1153 (`feat/bloom-noreact-prototypes`, stacked on #1067): the web DOM
-  backend, the logic prototype, and the scripts that measured both.
+  backend, the logic prototype, Bloom IR and the Bloom VM, and the scripts that measured them.
 - **Question:** what does it take for no Oxy app to run on React, React Native or React DOM, on
   any platform, and in what order, so that nothing gets worse on the way?
 
@@ -46,7 +48,7 @@ number of files that import the package.
 | **Bloom's UI kit** | `@oxy.so/bloom` (1,800 imports: theme, button, screen, toast, page-header…) | BloomUI per toolkit, about 90 node families and 200 modifiers (ADR 0003 N3) | BloomUI on the DOM (prototype: 9 nodes) | The largest item on every platform |
 | **Navigation** | `expo-router` (14 files; 157 route files) | the `Routable` enum: the runtime's stack / Navigation Compose, `NavigationStack(path:)` | the same enum over the History API | Bloom router exists for React Native (phase F step 3) |
 | **App shell** | Bloom `AppShell`, `Screen` (89 files) | BloomUI's shell on each toolkit | BloomUI's shell on the DOM | to build |
-| **Over-the-air updates** | `expo-updates` (app config) | none for native code: store releases only (ADR 0003's accepted cost; **D4**) | not needed: the web always serves the latest | decision |
+| **Over-the-air updates** | `expo-updates` against Oxy Updates (oxy-api, the expo-updates v1 protocol, signed manifests, channels, rollbacks) | **Bloom Updates** (D4, below): `.bloom` modules as signed Bloom IR, interpreted by the Bloom VM | not needed: the web always serves the latest | decided; prototype |
 | **Push** | `expo-notifications` (2 files) | `Bloom.Notifications`: FCM, APNs, as `extern native` | Web Push | to build |
 | **Deep links** | Expo Router + manifest | `Package.bloom` schemes → intent filters, universal links | URLs | done for React Native in phase F |
 | **Storage** | `expo-sqlite` (3), async-storage (12), secure store | `BloomStorage` (Kotlin, phase F, done); Swift side to build | IndexedDB / localStorage | Android done |
@@ -283,6 +285,124 @@ computed styles). The React path was bundled with esbuild, not Mention's Metro e
 absolute bytes differ from Mention's; the ratio is the point. Desktop Chrome with throttling is
 not a phone.
 
+## Bloom Updates: our own instant updates for native apps (D4)
+
+The owner's requirement: native apps update **at once**, without a store release, as the
+React Native apps do today through Oxy Updates. Native code cannot be downloaded (both stores
+forbid it); interpreted code can. So the plan is Shorebird's model, on Bloom's terms: the store
+build is ahead-of-time compiled, and a patch replaces `.bloom` functions with **Bloom IR**
+interpreted by a small **Bloom VM** compiled into the app.
+
+### What the stores allow (read 2026-11-30)
+
+- **Apple, Developer Program License Agreement 3.3.1(B):** "an Application may not download or
+  install executable code. Interpreted code may be downloaded to an Application but only so long
+  as such code: (a) does not change the primary purpose of the Application by providing features
+  or functionality that are inconsistent with the intended and advertised purpose of the
+  Application (b) does not bypass signing, sandbox, or other security features of the OS; and (c)
+  for Applications distributed on the App Store, does not create a store or storefront for other
+  Applications." 3.3.1(C) adds that features may not be *unlocked* through other distribution
+  mechanisms.
+- **Apple, App Review Guideline 2.5.2:** apps "may not download, install, or execute code which
+  introduces or changes features or functionality of the app". Read with 3.3.1(B), this is what
+  every code-push system works within (Expo Updates, CodePush, Shorebird, whose FAQ cites
+  3.3.1(B)): fixes and changes within the reviewed app's purpose ship over the air; a new feature
+  that changes what the app is goes through review. iOS also gives an App Store app no JIT, so the
+  VM is a pure interpreter there (Shorebird does the same on iOS).
+- **Google Play, Device and Network Abuse:** "An app distributed via Google Play may not modify,
+  replace, or update itself using any method other than Google Play's update mechanism. Likewise,
+  an app may not download executable code (such as dex, JAR, .so files) from a source other than
+  Google Play. This restriction does not apply to code that runs in a virtual machine or an
+  interpreter where either provides indirect access to Android APIs (such as JavaScript in a
+  webview or browser)." Bloom IR reaches Android only through the AOT runtime's natives: indirect
+  access, by construction.
+
+So the rules hold if (1) the IR is interpreted, never compiled to machine code on the device; (2)
+it calls only what the store build already contains (no new natives, permissions or entitlements
+in a patch); (3) every package is signed and verified against a key in the store build; (4) a
+patch stays within the app's purpose. (1)–(3) are mechanical and the toolchain enforces them; (4)
+is a release policy the patch's PR declares.
+
+### The architecture
+
+- **AOT by default, interpreted only where patched.** A store build is all ahead-of-time Kotlin
+  and Swift (ADR 0003), so an app without a patch pays nothing. Each build also records its
+  **ABI**: every function and type of every `.bloom` module, and every native the runtime exports.
+  A patch is the IR of the functions that changed; on launch the VM binds them over the AOT ones
+  (the AOT function's entry checks one table slot), and everything unchanged stays AOT.
+- **What never leaves AOT:** the Bloom runtime and the VM itself; BloomUI's node implementations
+  on Compose and SwiftUI; the standard library (JSON parsing and `Codable`'s leaves, HTTP, storage,
+  crypto, time and `Intl`, images and video, text); virtualized lists, gestures and animation
+  drivers; the theme and glass engines; the app host and navigation. A patch calls these as
+  natives. What can be patched: any `.bloom` function of the app's modules, views' bodies
+  included (a body evaluated by the VM still draws through the AOT nodes).
+- **The VM:** one per platform, so a native call is a plain call (Kotlin on ART, Swift on iOS; a
+  shared C or Rust VM would pay JNI on every node). One IR specification and one conformance suite
+  for both, run in CI next to the backends'. The VM works on the AOT values directly through
+  type tables the compiler generates (a struct's fields by index, its constructor), so patched and
+  unpatched code exchange values without conversion.
+- **Packages:** a manifest (app, store build ID, channel, patch number, each module's SHA-256),
+  signed with Ed25519 by CI (trusted publishing, oxy ADR 0057); the public key is compiled into
+  the store build, and the device rejects anything unsigned or for another build. Modules are
+  zstd-compressed, as deltas against the previous patch where smaller.
+- **Delivery:** Oxy Updates, extended rather than replaced: it already has channels,
+  `runtimeVersion` (here: the store build ID), signed manifests, rollbacks and trusted publishing.
+  Its assets move from the S3 media bucket to **Cloudflare R2 behind Cloudflare's CDN** (the
+  Cloudflare-first goal). The app checks on launch and on foreground.
+- **"Al momento":** a patch downloads in the background and applies at the next safe point,
+  without a restart: a screen's functions are rebound between frames when none of them is on the
+  stack, so a screen that is open redraws with the new code and keeps its state (state lives in
+  `@State` and models, not in code). A patch that changes a model's stored fields applies on the
+  next cold start (its values would not fit the old layout).
+- **Rollback:** a patch that crashes within its first launches is reverted to the previous one
+  on the device and reported; the server has a kill switch per patch and staged percentages per
+  channel, as Oxy Updates' rollbacks do today.
+- **Web:** nothing to add. A deploy is the update.
+
+### Measured: the interpreter against AOT (prototype)
+
+`bloom-native emit --target ir` compiles a package's non-view code to Bloom IR
+(`crates/native/src/ir.rs`); `runtime/vm/BloomVM.kt` interprets it, calling the AOT standard
+library as natives. `tests/jvm/vm-bench` is real screen code: Settings → Notifications' toggle
+logic (`setting`, `isOn`, `==`), the feed rows' model (`liked`, `age`) and Mention's feed page
+decode, each looped in Bloom. The same source ran AOT (the Kotlin backend), interpreted (the VM)
+and, for reference, on Hermes (the TypeScript backend, today's interpreted engine), with equal
+checksums. Host x86_64; JVM medians of 15 after warm-up, three runs; Hermes and V8 medians of 7.
+
+| Per operation | AOT (Kotlin, JVM) | Bloom VM (prototype) | Hermes bytecode (today's engine) | V8 (JIT) |
+|---|---|---|---|---|
+| A toggle's logic | 0.022–0.035 µs | 0.35–0.51 µs (×15) | 0.085 µs | 0.020 µs |
+| A feed row's model | 0.20 µs | 0.66–0.78 µs (×3.6) | 0.24 µs | 0.020 µs |
+| Decoding a 200-post page (68 KB, JSON parse included) | 660–720 µs | 900–1,020 µs (×1.4) | 480 µs | 200 µs |
+| The module (all of the above) | — | 4 KB of IR | — | — |
+
+Reading it:
+
+- **The interpreter is slower than AOT, as expected, and it does not matter at this size.** A
+  toggle's own code is a third of a microsecond interpreted, against a frame of 8,300 µs at
+  120 Hz and ADR 0003's 7 ms from the switch to the committed update. A row's model is under a
+  microsecond, and a fling binds a few new rows per frame. The decode is dominated by the AOT
+  JSON parser, so interpreting its glue costs ×1.4.
+- **The prototype VM is naive** (a boxed `Any?` stack, a `when` dispatch, no inline caches) and
+  is 2–4× slower than Hermes' interpreter on the same code. A production VM with unboxed
+  integers and quickened opcodes should reach Hermes' speed, which is the cost React Native
+  apps pay for *all* their code today; here only patched functions pay it.
+- **Not measured yet:** a view's body interpreted while Compose draws it (recomposition through
+  the VM), and the Swift VM on an iPhone (no JIT for the VM's own code there either: it is AOT
+  Swift). Both are the next measurements, on the Pixel 8a (with the device lane) and the Mac.
+
+### The gates ("que nada empeore")
+
+- A store build with no patch is the AOT build: its gates are the phases' gates above.
+- **A patch ships only if the patched build passes the same Pixel 8a gates** (cold start, PSS,
+  frames, tap latency) against the store build it patches, run by CI on the patch candidate before
+  any rollout, plus the conformance suite on the VM.
+- Interpreted hot paths are the compiler's to refuse: a patch that would put a list's row
+  composition or a per-frame function in the VM above a budget (measured per function in CI) is
+  flagged, and goes to the store instead.
+- Rollout: 1%, then 10%, then everyone, each stage watching crash-free sessions and the gates'
+  field metrics; any regression rolls back.
+
 ## Order and timing
 
 What runs in parallel now, and the lanes to add:
@@ -298,13 +418,19 @@ What runs in parallel now, and the lanes to add:
 | **oxy-core-bloom-1** (new, oxy repo) | `@oxy.so/core`'s client lane in Bloom (`OxyCore`), compiled to TS (the published package) and Kotlin; then the namespaces Mention calls | **D2**, **D5** | 6–8 |
 | **oxy-services-bloom-1** (new, oxy repo) | `@oxy.so/services`' sign-in and account UI as BloomUI screens, its hooks as models | oxy-core-bloom-1, **D5** | 6–10 |
 | **lang-native-host-1** (new) | N-P2 on Android: the Compose host, React Native hosted inside it for the screens left | #1067, **D6** | 4–6 |
+| **lang-ir-1** (new) | Bloom IR as a specification and in bloomc (every construct, views' bodies, the ABI record of a store build, the patch compiler and its checks) | — | 6–8 |
+| **lang-vm-android-1** (new) | the Bloom VM on ART: unboxed values, quickening, AOT type tables, rebinding at safe points; the VM conformance suite; recomposition through the VM measured on the Pixel 8a | lang-ir-1 | 6–8 |
+| **lang-vm-ios-1** (Mac lane) | the Bloom VM in Swift, the same suite, measured on an iPhone | lang-ir-1, **the MacBook in hangar** | 5–7 |
+| **oxy-updates-bloom-1** (new, oxy repo) | Oxy Updates serving Bloom IR packages: Ed25519 manifests, store-build IDs, deltas, staged rollout and kill switch, assets on R2 + Cloudflare CDN | — | 3–4 |
+| **bloom-updates-client-1** (new) | the device side: check, download, verify, stage, apply at a safe point, crash rollback; `bloom publish patch` with the patch gates in CI | lang-vm-android-1, oxy-updates-bloom-1 | 4–6 |
 | Mac lane (waiting) | the Swift backend's first build, the bench on SwiftUI, then iOS's phases | **the MacBook in hangar** | ADR 0003's N5 |
 
 What blocks on the owner:
 
 - **The MacBook in hangar.** iOS has no measurement at all: SwiftUI's lists, memory and the
   Swift backend (#1076) are unbuilt. Every iOS phase waits on it.
-- **D1–D6** below.
+- **The release policy for patches** (what a patch may change within the app's purpose), which
+  the patch's PR declares and App Review may still judge.
 
 ## Risks
 
@@ -321,12 +447,18 @@ What blocks on the owner:
   server rendering. Each is a BloomUI family to build and hold to the parity harness; AGENTS.rules
   records the hazards the React path already met (overlay stacking, CSP, scroll restoration), and
   each one needs its gate again.
-- **No over-the-air updates for native code** (ADR 0003): a fix to native code waits on the
-  stores.
+- **Store policy.** Bloom Updates stays within 3.3.1(B) and Play's interpreter exception by
+  construction (interpreted, natives only, signed), but Guideline 2.5.2's wording is broad: a patch
+  that adds a feature outside the reviewed purpose risks the app. Patches are for fixes and changes
+  within the app's purpose; new features go through review.
+- **Interpreted hot paths.** A patch can move a hot function into the VM. The patch gates measure
+  it before rollout, and the compiler flags per-frame functions.
+- **Two VMs** (Kotlin and Swift) to keep in step with the IR and with each other: one
+  specification, one conformance suite, both in CI.
 - **The measurements here are a host machine's** (Chrome throttled, the JVM, host Hermes). The
   device numbers that gate the phases are the Pixel 8a's, taken by the device lane.
 
-## Decision (proposed)
+## Decision
 
 1. **React leaves every platform.** Native: Kotlin + Compose and Swift + SwiftUI hosts (ADR 0003),
    in the four phases above. Web: the DOM backend replaces React DOM and react-native-web.
@@ -336,23 +468,21 @@ What blocks on the owner:
 3. **One conformance suite, run by every backend in CI,** decides what the language means,
    concurrency included.
 4. **Every phase ships through its gates;** a regression on any gate blocks it.
+5. **Bloom Updates:** store builds are AOT; patches are signed Bloom IR interpreted by the Bloom
+   VM, delivered by Oxy Updates from R2 + Cloudflare's CDN, applied at the next safe point, rolled
+   back on crash, and held to the same gates before rollout.
 
-## Open decisions for the owner
+## The owner's decisions (2026-11-30)
 
-- **D1. The web leaves React too,** through the DOM backend (recommended: yes; the prototype's
-  numbers are ÷316 in JavaScript, ÷12 to a ready screen, ÷10 in memory, ÷6 in tap latency).
-- **D2. The TypeScript libraries are written in Bloom** (option A, recommended) rather than run in
-  an embedded engine (option C: about 4.4 MB of engine per ABI and a bridge on each platform).
-- **D3. What an actor means.** Swift's meaning (reentrant at each `await`; single-flight work held
-  as a `Task` handle in the actor) is what Kotlin and Swift do natively and what Swift developers
-  expect. Today's TypeScript runtime serialises an `async` method to its end. Recommended: Swift's,
-  with `Task` handles in the standard library on every backend, and the TypeScript runtime changed
-  to match.
-- **D4. Native code updates through the stores only** (ADR 0003's accepted cost), confirmed now
-  that React Native leaves; content and configuration stay server-driven.
-- **D5. Who owns `@oxy.so/services` and `@oxy.so/core` in Bloom:** the oxy repo, with the
-  TypeScript packages generated from Bloom for third-party apps (recommended), or a Bloom-only
-  fork beside the TypeScript ones.
-- **D6. Android's host swap before every screen is Bloom** (recommended: React Native hosted
-  inside the Compose app for the screens left, so the startup and memory gains arrive early), or
-  wait until Mention is 100% Bloom.
+- **D1. The web leaves React too,** through the DOM backend: **yes.**
+- **D2. The TypeScript libraries are written in Bloom** (option A), not run in an embedded engine:
+  **yes.**
+- **D3. What an actor means:** Swift's (reentrant at each `await`; single-flight work held as a
+  `Task` handle), on every backend, with the TypeScript runtime changed to match: **main's ruling;
+  lang-kotlin-1 has it.**
+- **D4. Updates:** not store releases only. **Bloom Updates** (above): instant over-the-air
+  patches as signed, interpreted Bloom IR.
+- **D5.** `@oxy.so/core` and `@oxy.so/services` are written in Bloom **in the oxy repo**, and their
+  TypeScript packages are **generated** from it: **yes.**
+- **D6.** Android moves to a **native host early**, with React Native hosted inside it for the
+  screens left: **yes.**
