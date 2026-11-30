@@ -44,7 +44,9 @@ permissions:
 concurrency:
   # A call from the release runs under the caller's workflow name, so it never
   # cancels (or is cancelled by) a pull request's own run.
-  group: language-compiler-binaries-${{ github.workflow }}-${{ github.ref }}
+  # -draft/-ready: a draft's run (which builds nothing) never cancels the
+  # ready run fired seconds after it (validate.yml has the same split).
+  group: language-compiler-binaries-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 env:

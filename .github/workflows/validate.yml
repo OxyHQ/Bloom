@@ -27,8 +27,13 @@ env:
 # A new push to a pull request cancels its stale run. Never a push to main
 # (each is its own release candidate) or a merge group (each has its own ref,
 # and cancelling one drops its pull request from the queue).
+# A draft's run and a ready pull request's run sit in separate groups: a push
+# and "Ready for review" seconds apart fire two events, and the run created
+# last cancelled the other, which on Mention#2254 (2026-11-30) left the run
+# with the draft payload (heavy jobs skipped, the gate failing, and re-runs
+# reusing that payload).
 concurrency:
-  group: bloom-validate-${{ github.workflow }}-${{ github.ref }}
+  group: bloom-validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -653,7 +658,7 @@ jobs:
           # runners; the gate never passes it. Marking it ready for review
           # starts a full run, and the merge group always runs everything.
           if [ "$IS_DRAFT" = true ]; then
-            echo "::error::Draft pull request: build, language, parity, tests and Android are skipped. Mark it ready for review to run them."
+            echo "::error::Draft pull request: build, language, parity, tests and Android are skipped. Mark it ready for review to run them. If it is ready already, this run was created while it was a draft, and a re-run keeps that: look for the run started by ready_for_review, or push a commit."
             exit 1
           fi
 
