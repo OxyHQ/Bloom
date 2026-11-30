@@ -1334,7 +1334,21 @@ fun FollowButton(
   Box(
     modifier
       .height(h)
-      .then(if (style == ButtonStyle.plain) Modifier else Modifier.bloomMaterial(shape, if (on && !loading) selected else rest))
+      .then(
+        when {
+          style == ButtonStyle.plain -> Modifier
+          // Where the device has the lens (Android 13+), React Native's Button is drawn by it, in the
+          // page (`useLensFrame`): untinted unless solid (`withLens`'s `tint` is a solid's fill), so
+          // a subtle follow button is the neutral lens over what it sits on, followed or not.
+          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU ->
+            Modifier.bloomGlass(
+              if (style == ButtonStyle.solid || style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive()
+              else GlassValue.regular.interactive(),
+              h / 2,
+            )
+          else -> Modifier.bloomMaterial(shape, if (on && !loading) selected else rest)
+        },
+      )
       .clip(shape)
       .semantics(mergeDescendants = true) {
         contentDescription = describe
