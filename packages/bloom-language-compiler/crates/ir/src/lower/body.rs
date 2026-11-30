@@ -107,6 +107,8 @@ pub(crate) struct Lower<'a, 'p> {
     item_line: u32,
     /// A member's `self`: its type, for the `self` the lowering adds (`isLoading` is `self.isLoading`).
     self_ty: Option<&'p Ty>,
+    /// Each standard library native's signatures as the checker typed its call sites here.
+    pub typed: BTreeMap<String, std::collections::BTreeSet<String>>,
 }
 
 /// A unit's module, or what it does not cover.
@@ -180,6 +182,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             decls: decls(file),
             item_line: file.line(item.span.start),
             self_ty: None,
+            typed: BTreeMap::new(),
         }
     }
 
@@ -1432,6 +1435,47 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     pub(super) fn expr(&mut self, fx: &mut Fx, e: &Expr) -> u32 {
+        let r = self.expr_inner(fx, e);
+        // A native read as a property, a static or a function value (`e.httpStatus`, `Date.now`,
+        // `Int.self` as a codec): its typed signature, as a call's is noted.
+        if matches!(
+            e.kind,
+            ExprKind::Field(..) | ExprKind::ImplicitMember(_) | ExprKind::Name(_) | ExprKind::KeyPath { .. }
+        ) {
+            self.note_typed_value(fx, e, r);
+        }
+        r
+    }
+
+    fn note_typed_value(&mut self, fx: &Fx, e: &Expr, r: u32) {
+        let code = &fx.fb.code;
+        let n = code.len();
+        let Some(i) = code[n.saturating_sub(2)..]
+            .iter()
+            .rev()
+            .find(|i| matches!(i.op, op::NATIVE | op::NATIVE_REF) && i.args[0] == r)
+        else {
+            return;
+        };
+        let sym = self.b.m.string(self.b.m.imports[i.args[1] as usize].symbol).to_string();
+        if !sym.starts_with("std.") {
+            return;
+        }
+        let show = |t: Option<&Ty>| {
+            t.map_or_else(|| "_".to_string(), |t| bloom_lang::backend::display(t, &self.file.checked))
+        };
+        let sig = match (i.op, &e.kind) {
+            (op::NATIVE_REF, _) => show(self.ty(e)),
+            (_, ExprKind::Field(recv, _)) if i.args[3] == 1 => {
+                format!("({}) -> {}", show(self.ty(recv)), show(self.ty(e)))
+            }
+            (_, ExprKind::KeyPath { .. }) => format!("(String, _, _) -> {}", show(self.ty(e))),
+            _ => format!("() -> {}", show(self.ty(e))),
+        };
+        self.typed.entry(sym).or_default().insert(sig);
+    }
+
+    fn expr_inner(&mut self, fx: &mut Fx, e: &Expr) -> u32 {
         match &e.kind {
             ExprKind::Int(n) => {
                 let k = self.kind_of(e);
@@ -1660,12 +1704,23 @@ impl<'a, 'p> Lower<'a, 'p> {
             ExprKind::KeyPath { root: _, path, chained } if matches!(self.ty(e), Some(Ty::KeyPath(..))) => {
                 // A key path as a value: its path, and its getter (the runtime reads through it,
                 // never by name).
-                let Some(Ty::KeyPath(root, value, _)) = self.ty(e).cloned() else { unreachable!() };
-                let get = self.key_path_fn(fx, e, Some(*root), *value, path, chained);
+                let Some(Ty::KeyPath(root, value, writable)) = self.ty(e).cloned() else { unreachable!() };
+                let get = self.key_path_fn(fx, e, Some((*root).clone()), (*value).clone(), path, chained);
                 let text: Vec<&str> = path.iter().map(|p| p.name.as_str()).collect();
                 let name = fx.fb.reg(Kind::R);
                 let c = self.b.str_const(&text.join("."));
                 fx.fb.emit(op::CONST, &[name, c]);
+                if writable {
+                    // A stored `var`'s path writes too (`WritableKeyPath`): its setter rebuilds
+                    // the root with the field set.
+                    let set = self.key_path_set_fn(fx, e, *root, *value, path);
+                    return self.call_native(
+                        fx,
+                        "std.WritableKeyPath.init(path:get:set:)",
+                        &[name, get, set],
+                        Some(Kind::R),
+                    );
+                }
                 self.call_native(fx, "std.KeyPath.init(path:get:)", &[name, get], Some(Kind::R))
             }
             ExprKind::KeyPath { .. } | ExprKind::KeyPathIndex(..) => {
@@ -2952,7 +3007,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         if info.as_ref().is_some_and(|i| i.builder || matches!(i.ret, Ty::View(_))) {
             flags |= flags::BUILDER;
         }
+        // A builder's children are its `EMIT`s: it returns `()`, whatever its last line is (a
+        // `for` of rows, a node).
         let ret = match &info {
+            _ if flags & flags::BUILDER != 0 => None,
             Some(i) if matches!(i.ret, Ty::Unit) => None,
             Some(i) => Some(kind(Some(&i.ret))),
             None => Some(Kind::R),
@@ -3161,6 +3219,25 @@ impl<'a, 'p> Lower<'a, 'p> {
         r
     }
 
+    /// A writable key path's setter: a local function of `(root, value)` giving the root with
+    /// the path's field set (`x.with(a: x.a.with(b: v))`).
+    fn key_path_set_fn(&mut self, fx: &mut Fx, e: &Expr, root: Ty, value: Ty, path: &[Ident]) -> u32 {
+        self.counter += 1;
+        let sym = format!("{}$k{}", self.sym, self.counter);
+        let index = self.b.declare(&sym, flags::LOCAL, 2, 0);
+        let mut inner = Fx::new(flags::LOCAL, Some(Kind::R));
+        let r = inner.fb.reg(kind(Some(&root)));
+        let v = inner.fb.reg(kind(Some(&value)));
+        let fields: Vec<String> = path.iter().map(|p| p.name.clone()).collect();
+        let r = self.coerce(&mut inner, r, Kind::R);
+        let out = self.with_path(&mut inner, r, Some(&root), &fields, v, e.span);
+        inner.fb.emit(op::RET, &[out]);
+        self.b.define(index, inner.fb);
+        let f = fx.fb.reg(Kind::R);
+        fx.fb.emit(op::FUNC_LOCAL, &[f, index]);
+        f
+    }
+
     // ---- Construction ------------------------------------------------------------------------
 
     /// `S(a: 1, b: 2)` / `{ a: 1, b: 2 }`: the struct's fields in order, defaults for the rest.
@@ -3331,6 +3408,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         labels: &mut Vec<Option<String>>,
     ) -> Vec<u32> {
         let mut out = Vec::new();
+        // Each argument's type, where the call writes one (a default's and a rest's are the
+        // parameter's own).
+        let mut arg_tys: Vec<Option<Ty>> = Vec::new();
         let arg_label = |i: usize| call.args.get(i).and_then(|a| a.label.as_ref().map(|l| l.name.clone()));
         let all = self.all_args(call);
         let params: Vec<&Param> =
@@ -3344,6 +3424,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let r = fx.fb.reg(Kind::R);
                 fx.fb.emit(op::LIST, &[r, first, vs.len() as u32]);
                 out.push(r);
+                arg_tys.push(None);
                 labels.push(rest.first().and_then(|i| arg_label(*i)));
                 continue;
             }
@@ -3351,6 +3432,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 Some(i) => {
                     let v = self.arg(fx, &all[*i], writebacks);
                     out.push(v);
+                    arg_tys.push(self.ty(&all[*i]).cloned());
                     labels.push(arg_label(*i));
                 }
                 // A native's default: the AOT function fills it in (its symbol names the
@@ -3370,6 +3452,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                             v
                         };
                         out.push(v);
+                        arg_tys.push(None);
                         labels.push(
                             params
                                 .get(pi)
@@ -3398,11 +3481,51 @@ impl<'a, 'p> Lower<'a, 'p> {
                 if let Some(l) = ps.get(i + offset)
                     && let Some(local) = callee_file.checked.locals.get(*l)
                 {
+                    // A struct given for a record shape (`{ x: Int, y: Int }`): the record, made
+                    // of the struct's fields of those names, as the AOT call site makes it.
+                    if let Some(Some(from)) = arg_tys.get(i)
+                        && let Some(record) = self.as_record(fx, *v, from, &local.ty, callee_file)
+                    {
+                        *v = record;
+                        continue;
+                    }
                     *v = self.coerce(fx, *v, kind(Some(&local.ty)));
                 }
             }
         }
         out
+    }
+
+    /// `v` (of `from`, a struct of this file's) as the record type `to` (of `to_file`'s checker),
+    /// when `to` is a record shape and `from` another type: `NEW` of the record from `v`'s fields.
+    fn as_record(&mut self, fx: &mut Fx, v: u32, from: &Ty, to: &Ty, to_file: &'p SourceFile) -> Option<u32> {
+        let Ty::Adt(rd, _) = to else { return None };
+        let record = to_file.checked.defs.get(*rd)?;
+        if record.origin != bloom_lang::backend::Origin::Record {
+            return None;
+        }
+        let from_def = self.adt_of(Some(from)).and_then(|d| self.file.checked.defs.get(d))?;
+        if from_def.origin == bloom_lang::backend::Origin::Record && from_def.name == record.name {
+            return None;
+        }
+        let DefKind::Struct(fields) = &record.kind else { return None };
+        let mut values = Vec::new();
+        let mut kinds = Vec::new();
+        for f in fields {
+            let (t, index, fty) = self.field_in(Some(from), &f.name)?;
+            let k = kind(fty.as_ref());
+            let r = fx.fb.reg(k);
+            fx.fb.emit(op::GET, &[r, v, t, index]);
+            let want = kind(Some(&f.ty));
+            values.push(self.coerce(fx, r, want));
+            kinds.push(want);
+        }
+        let layout = crate::abi::layout_text(record, &to_file.checked);
+        let t = self.b.type_ref(&format!("std.{}", record.name), hash8(&layout), None);
+        let first = if values.is_empty() { 0 } else { self.range(fx, &values, Some(&kinds)) };
+        let out = fx.fb.reg(Kind::R);
+        fx.fb.emit(op::NEW, &[out, t, first, values.len() as u32]);
+        Some(out)
     }
 
     /// A call's arguments with its trailing closure last.
@@ -3415,6 +3538,55 @@ impl<'a, 'p> Lower<'a, 'p> {
     }
 
     fn call(&mut self, fx: &mut Fx, e: &Expr, call: &Call) -> u32 {
+        let r = self.call_inner(fx, e, call);
+        self.note_typed(fx, e, call, r);
+        r
+    }
+
+    /// The standard library native that made `r` (the call's last instructions), with the
+    /// signature the checker gave this call: its receiver's, arguments' and result's types.
+    fn note_typed(&mut self, fx: &Fx, e: &Expr, call: &Call, r: u32) {
+        let code = &fx.fb.code;
+        let n = code.len();
+        let native = code[n.saturating_sub(2)..]
+            .iter()
+            .rev()
+            .find_map(|i| (i.op == op::NATIVE && (i.args[0] == r || i.args[0] == VOID)).then(|| i.args[1]));
+        let Some(imp) = native else { return };
+        let sym = self.b.m.string(self.b.m.imports[imp as usize].symbol).to_string();
+        if !sym.starts_with("std.") {
+            return;
+        }
+        let show = |t: Option<&Ty>| {
+            t.map_or_else(|| "_".to_string(), |t| bloom_lang::backend::display(t, &self.file.checked))
+        };
+        let mut parts = Vec::new();
+        let receiver = matches!(
+            self.file.checked.calls.get(&e.id),
+            Some(CallRes::Method { .. } | CallRes::Mutating { .. } | CallRes::Extension { .. })
+        );
+        if receiver && let ExprKind::Field(recv, _) = &call.callee.kind {
+            parts.push(show(self.ty(recv)));
+        }
+        for a in &call.args {
+            parts.push(show(self.ty(&a.value)));
+        }
+        if let Some(t) = &call.trailing {
+            let info = self.file.checked.closures.get(&t.span);
+            parts.push(info.map_or_else(
+                || "_".to_string(),
+                |i| {
+                    let ps: Vec<String> =
+                        i.params.iter().map(|l| show(self.local(*l).map(|x| &x.ty))).collect();
+                    format!("({}) -> {}", ps.join(", "), show(Some(&i.ret)))
+                },
+            ));
+        }
+        let sig = format!("({}) -> {}", parts.join(", "), show(self.ty(e)));
+        self.typed.entry(sym).or_default().insert(sig);
+    }
+
+    fn call_inner(&mut self, fx: &mut Fx, e: &Expr, call: &Call) -> u32 {
         let res = self.file.checked.calls.get(&e.id).cloned();
         let k = self.kind_of(e);
         let ret = if matches!(self.ty(e), Some(Ty::Unit)) { None } else { Some(k) };

@@ -447,7 +447,7 @@ ops! {
     }
     "Strings" {
         0x48 STR_I [DR, AI] "`d` = the `Int` written in decimal, as `\"\\(a)\"` writes it.";
-        0x49 STR_F [DR, AF] "`d` = the `Double` written as `\"\\(a)\"` writes it (Swift's shortest round-trip form).";
+        0x49 STR_F [DR, AF] "`d` = the `Double` written as `\"\\(a)\"` writes it on every backend: JS's `Number#toString` (`1.0` is `\"1\"`, `1e21` is `\"1e+21\"`).";
         0x4A STR_B [DR, AB] "`d` = `\"true\"` or `\"false\"`.";
         0x4B CONCAT [DR, RANGE] "`d` = the strings in the range, joined.";
     }

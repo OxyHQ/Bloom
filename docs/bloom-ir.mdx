@@ -266,7 +266,7 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | Code | Instruction | Operands | Does |
 |---|---|---|---|
 | `0x48` | `STR_I` | `d:r a:i` | `d` = the `Int` written in decimal, as `"\(a)"` writes it. |
-| `0x49` | `STR_F` | `d:r a:f` | `d` = the `Double` written as `"\(a)"` writes it (Swift's shortest round-trip form). |
+| `0x49` | `STR_F` | `d:r a:f` | `d` = the `Double` written as `"\(a)"` writes it on every backend: JS's `Number#toString` (`1.0` is `"1"`, `1e21` is `"1e+21"`). |
 | `0x4A` | `STR_B` | `d:r a:b` | `d` = `"true"` or `"false"`. |
 | `0x4B` | `CONCAT` | `d:r first count` | `d` = the strings in the range, joined. |
 
@@ -347,12 +347,27 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 
 ## Semantics
 
+- **The rule for everything below:** a patched function behaves exactly as its AOT code does in
+  the store build. A patch must never change output its change did not touch.
 - **Arithmetic is Swift's.** `+`, `-` and `*` on `Int` trap on overflow, and `&+`, `&-` and `&*`
   wrap. Shifts are smart shifts: a negative count shifts the other way, and a count of 64 or more
   gives 0 (or -1 for a negative value shifted right). `F2I` truncates toward zero and traps on NaN
   or a value out of range.
-- **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it. Other
-  values go through the native `std.String.describing(_:)`.
+- **Traps are not errors.** A `TRAP`, a failed `UNBOX_*`, an index out of range and an overflow stop
+  the program: no handler catches them, as in Swift. `try?` and `do`/`catch` see only what
+  `THROW` threw, plus what a native throws: a native's failure (an HTTP request's I/O error, a
+  JSON decode, a storage error) crosses into Bloom as a Bloom error at the native's boundary, so
+  handlers see it. Only programming errors trap. (Today the Kotlin backend still wraps `Int`
+  overflow and catches `Throwable`;
+  it moves to `Math.*Exact` and to catching Bloom's thrown errors only. Until it does, the two
+  differ only for a program already in error, and the conformance suite leaves those cases out.)
+- **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it on
+  every backend. `STR_F` is JS's `Number#toString`: `1.0` is `"1"` and `1e21` is `"1e+21"`, which is
+  what the TypeScript and Kotlin backends print (`jsNumber`), so the Swift backend and VM print it
+  too. Other values go through the native `std.String.describing(_:)`.
+- **Values from boxed places.** A value read into an `i`, `f` or `b` register (from `NATIVE`,
+  `CALL`, `GET`, `INDEX`, `CELL_GET`…) is unboxed by the destination register's kind. A VM is
+  expected to specialise these instructions by destination kind when it quickens them.
 - **Calls.**
   - `CALL` gives every parameter, defaults included.
   - An `inout` parameter is a **cell**: the caller passes `CELL x`, then writes the cell's value
@@ -402,9 +417,15 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
   modifier of the build's compiler is on the device.
 - **Tokens** are carried **by name** (`TOKEN "2xl"`, `TOKEN "primary/10"`) and become the
   runtime's typed tokens.
-- **Builders.** In a builder, each line that is a view is a child (`EMIT`). `EMIT` is a no-op
-  where nodes draw as they are called (Compose); on SwiftUI, where views are values, it collects
-  them.
+- **Builders.** In a builder, each line that is a view is a child (`EMIT`), and a content
+  closure returns `()` after its last line, a `for` of rows included. `EMIT` is a no-op where
+  nodes draw as they are called (Compose); on SwiftUI, where views are values, it collects them.
+- **Record shapes.** A struct given where a record shape is expected (`{ x: Int, y: Int }`) is
+  converted at the call site, as the AOT backends convert it: `NEW` of the record from the
+  struct's fields of those names.
+- **Key paths as values** are `std.KeyPath.init(path:get:)`. A writable one (a stored `var`'s)
+  is `std.WritableKeyPath.init(path:get:set:)`, whose setter rebuilds the root with a `WITH`
+  chain.
 - **What only applies at a cold start.** A change to a view's `@State` list (an addition, a
   removal, a reorder, a new type or a new initializer), or to its other hoisted `remember`s
   (hooks such as `@Query`), is a new slot layout: it applies at a cold start, when the VM hosts
@@ -461,7 +482,7 @@ of its units (`lower::merge`).
 | an app's `extern native` functions | `NATIVE @native.<Module>.<name>` |
 | a view: props, `@State`, `@Binding`, `$x`, `@Environment`, derived `let`s, `fn` members, nodes, modifiers, `.task`, `.onChange`, embedded views, `if`/`switch`/`for` in a body | `PROP`, `STATE`, `STATE_SET`, `BINDING`, `ENV`, `MODS`, `MOD`, `NODE`, `VIEW`, `EMIT` |
 
-**Coverage, measured:** every unit of the five corpora lowers and verifies (`tests/ir.rs`): 145
+**Coverage, measured:** every unit of the five corpora lowers and verifies (`tests/ir.rs`): 148
 units across `tests/fixtures/VMBench` (#1153's screen code), `tests/fixtures/Shop`, and
 `examples/Demo`, `Mention` and `MentionPort`.
 
@@ -509,7 +530,10 @@ build's artifacts. It holds:
 - `globals`: each constant's or `private var`'s signature;
 - `natives`, all of which the native backends **must keep** (R8 keep rules are generated from this
   list):
-  - every native the build's code calls, by its arity;
+  - every native the build's code calls, by its arity. A standard library native also lists
+    its `typed` signatures: each one the checker gave the build's call sites (one per
+    instantiation of a generic member). These are informational, for generating or checking a
+    VM's adapters; compatibility is the symbol and its arity;
   - every `extern native` function, by its declared signature;
   - BloomUI's whole catalog of nodes and modifiers, plus the runtime's UI entries;
 - `capabilities`: `appId`, `permissions` as the platform names them, `schemes`, `nativeModules`,

@@ -103,6 +103,10 @@ pub struct NativeEntry {
     pub kind: String,
     /// `arity n` as the build's code calls it; an `extern native`'s declared signature.
     pub sig: String,
+    /// A standard library native's signatures as the checker typed the build's call sites
+    /// (`([Post], (Post) -> Bool) -> Int?`): what a VM's adapters are generated from or checked
+    /// against. Informational: compatibility is the symbol and its arity.
+    pub typed: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -177,25 +181,38 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
         .iter()
         .map(|(s, sig)| {
             let kind = s.split('.').next().unwrap_or("std").to_string();
-            (s.clone(), NativeEntry { kind, sig: sig.clone() })
+            (
+                s.clone(),
+                NativeEntry {
+                    kind,
+                    sig: sig.clone(),
+                    typed: lowered.typed.get(s).cloned().unwrap_or_default(),
+                },
+            )
         })
         .collect();
     // BloomUI is never patched, and its runtime dispatches every node and modifier of the
     // language spec it was built from: all of them are on the device.
     for (name, _) in bloom_language_compiler::spec::SIGNATURES {
-        natives
-            .entry(format!("ui.node.{name}"))
-            .or_insert(NativeEntry { kind: "ui".into(), sig: "catalog".into() });
+        natives.entry(format!("ui.node.{name}")).or_insert(NativeEntry {
+            kind: "ui".into(),
+            sig: "catalog".into(),
+            typed: BTreeSet::new(),
+        });
     }
     for (name, _) in bloom_language_compiler::spec::MODIFIERS {
-        natives
-            .entry(format!("ui.mod.{name}"))
-            .or_insert(NativeEntry { kind: "ui".into(), sig: "catalog".into() });
+        natives.entry(format!("ui.mod.{name}")).or_insert(NativeEntry {
+            kind: "ui".into(),
+            sig: "catalog".into(),
+            typed: BTreeSet::new(),
+        });
     }
     for name in UI_RUNTIME {
-        natives
-            .entry((*name).to_string())
-            .or_insert(NativeEntry { kind: "ui".into(), sig: "runtime".into() });
+        natives.entry((*name).to_string()).or_insert(NativeEntry {
+            kind: "ui".into(),
+            sig: "runtime".into(),
+            typed: BTreeSet::new(),
+        });
     }
     for m in &program.modules {
         for f in &m.files {
@@ -244,7 +261,11 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
                         native_modules.insert(m.name.clone());
                         natives.insert(
                             format!("native.{}.{}", m.name, fd.name.name),
-                            NativeEntry { kind: "native".into(), sig: lower::fn_sig(fd) },
+                            NativeEntry {
+                                kind: "native".into(),
+                                sig: lower::fn_sig(fd),
+                                typed: BTreeSet::new(),
+                            },
                         );
                     }
                     ItemKind::Extern(x) if x.native => {
@@ -253,7 +274,11 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
                             if let ItemKind::Fn(fd) = &inner.kind {
                                 natives.insert(
                                     format!("native.{}.{}", x.package.name, fd.name.name),
-                                    NativeEntry { kind: "native".into(), sig: lower::fn_sig(fd) },
+                                    NativeEntry {
+                                        kind: "native".into(),
+                                        sig: lower::fn_sig(fd),
+                                        typed: BTreeSet::new(),
+                                    },
                                 );
                             }
                         }
@@ -474,7 +499,11 @@ impl Abi {
         }
         let mut natives = Value::obj();
         for (k, n) in &self.natives {
-            natives = natives.with(k, Value::obj().with("kind", &n.kind).with("sig", &n.sig));
+            let mut entry = Value::obj().with("kind", &n.kind).with("sig", &n.sig);
+            if !n.typed.is_empty() {
+                entry = entry.with("typed", set(&n.typed));
+            }
+            natives = natives.with(k, entry);
         }
         let c = &self.capabilities;
         Value::obj()
@@ -567,7 +596,8 @@ impl Abi {
             .collect();
         let mut natives = BTreeMap::new();
         for (k, n) in entries("natives") {
-            natives.insert(k, NativeEntry { kind: s(&n, "kind")?, sig: s(&n, "sig")? });
+            natives
+                .insert(k, NativeEntry { kind: s(&n, "kind")?, sig: s(&n, "sig")?, typed: set(&n, "typed") });
         }
         let c = v.get("capabilities").cloned().unwrap_or(Value::obj());
         let ir = v.str("ir").unwrap_or("0.0");
