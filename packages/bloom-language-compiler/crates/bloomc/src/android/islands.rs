@@ -869,7 +869,10 @@ mod tests {
         assert!(text.contains("const val PREPARED = 2"), "{text}");
         // A destroyed host's keyed island goes with it, as React Native frees a popped screen.
         assert!(text.contains("override fun onDropViewInstance(view: BloomIslandView)"), "{text}");
-        assert!(text.contains("Handler(Looper.getMainLooper()).post { if (hosts.isEmpty()) release() }"), "{text}");
+        assert!(
+            text.contains("Handler(Looper.getMainLooper()).post { if (hosts.isEmpty()) release() }"),
+            "{text}"
+        );
         assert!(text.contains("const val PREPARED_FOR_MS = 5000L"), "{text}");
         assert!(text.contains("BloomIslands.adopted(this)"), "{text}");
         assert!(MODULE_SPEC.contains("TurboModuleRegistry.get<Spec>('BloomIslands')"), "{MODULE_SPEC}");
