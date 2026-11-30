@@ -61,6 +61,34 @@ object BloomPatch {
   }
 
   /**
+   * At a cold start, a patch that applies at a safe point (its manifest's `apply`): decoded,
+   * verified and linked on a background thread while the store build draws the first frames, then
+   * staged for the first safe point (the host's frame callback calls [safePoint]). The main thread
+   * pays only the binding. A patch that turns out to change a layout is not applied (`done` gets
+   * [Staged.COLD_START]): it needs [boot] before any AOT code runs. `done` runs on that thread,
+   * with the error if the patch did not load.
+   */
+  fun loadInBackground(
+    host: BloomHost,
+    modules: () -> List<ByteArray>,
+    done: (Staged?, Throwable?) -> Unit = { _, _ -> },
+  ): Thread {
+    val t = Thread({
+      try {
+        done(stage(VmPatch.load(host, modules())), null)
+      } catch (e: Throwable) {
+        done(null, e)
+      }
+    }, "bloom-patch-load")
+    t.priority = Thread.NORM_PRIORITY - 1
+    t.start()
+    return t
+  }
+
+  /** Whether a staged patch waits for a safe point. */
+  val pending: Boolean get() = staged != null
+
+  /**
    * Between frames (the host's frame callback): applies the staged patch when no VM frame runs.
    * `true` when it applied one; a staged patch that could not apply waits for the next call.
    */

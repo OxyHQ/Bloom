@@ -9,7 +9,9 @@
 # the same program, the patch's functions keep their source: the store record is resealed with
 # their bodies marked changed, which is what `bloom patch` diffs (PATCH, by default every guarded
 # logic function the IR lowers and the bindings can link).
-#   [PATCH=sym,sym…] [FIXTURE_IMAGES=<inlined FixtureImages.bloom>] scripts/vm-gate-android.sh
+#   [PATCH=sym,sym…] [LOAD=background|boot] [FIXTURE_IMAGES=<inlined FixtureImages.bloom>] scripts/vm-gate-android.sh
+# LOAD: how the patched APK binds at a cold start (tests/android/vm-gate/MainActivity.kt): off the
+# main thread then at the first safe point (a safe-point patch, the default), or before setContent.
 # Prints the two APKs' paths: store, then patched. Builds under ~/.cache (VM_WORK); Gradle runs with
 # --no-daemon, under `hangar run`'s memory gate.
 set -euo pipefail
@@ -68,6 +70,7 @@ build() {
 }
 build store
 mkdir -p "$P/app/src/main/assets/patch" && cp "$WORK/patch-blir/"*.blir "$P/app/src/main/assets/patch/"
+echo "${LOAD:-background}" > "$P/app/src/main/assets/patch/load.txt"
 build patched
 echo "$WORK/store.apk"
 echo "$WORK/patched.apk"
