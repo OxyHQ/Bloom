@@ -119,19 +119,20 @@ export function replaceEqualDeep<T>(previous: unknown, next: T): T {
 
 /**
  * @internal A reader holding a key (`observe`): the fetch it reads that key
- * with, bound to that key. The reader keeps it current while it reads the
- * same key, and `observe`'s stop drops it when the reader leaves or moves to
- * another key.
+ * with, bound to that key, and whether it reads at all (`enabled`). The
+ * reader keeps both current while it reads the same key, and `observe`'s
+ * stop drops it when the reader leaves or moves to another key.
  */
 export interface QueryReader {
   fetch: QueryFetch<unknown>;
+  enabled: boolean;
 }
 
 class Entry {
   state: QueryEntryState = EMPTY;
   readonly listeners = new Set<() => void>();
   observers = 0;
-  /** The readers holding the key: `invalidate` and `refetch` read it again with one's fetch. */
+  /** The readers holding the key: `invalidate` and `refetch` read it again with an enabled one's fetch. */
   readonly readers = new Set<QueryReader>();
   controller: AbortController | undefined;
   inFlight: Promise<unknown> | undefined;
@@ -394,6 +395,7 @@ export class QueryCache {
   invalidate(filter: KeyFilter, refetch: RefetchScope = 'active'): void {
     for (const entry of this.matching(filter)) {
       this.write(entry, { ...entry.state, invalidated: true });
+      // `'all'` reaches the unobserved keys too, not a key whose readers are all disabled.
       const fetch =
         refetch === 'none'
           ? undefined
@@ -574,10 +576,13 @@ export class QueryCache {
     return out;
   }
 
-  /** The fetch of the key's latest reader, bound to the key; none while unobserved. */
+  /**
+   * The fetch of the key's latest enabled reader, bound to the key; none while
+   * unobserved or only disabled readers hold it (react-query's active query).
+   */
   private readerFetch(entry: Entry): QueryFetch<unknown> | undefined {
     let fetch: QueryFetch<unknown> | undefined;
-    for (const reader of entry.readers) fetch = reader.fetch;
+    for (const reader of entry.readers) if (reader.enabled) fetch = reader.fetch;
     return fetch;
   }
 

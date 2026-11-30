@@ -189,6 +189,30 @@ it('projects again when only the selector changes', () => {
   observer.dispose();
 });
 
+it('invalidation and refetch skip a disabled reader; its own refetch() still reads', async () => {
+  const { calls, fetch } = server<string>();
+  const options = (enabled: boolean) => ({ key: ['feed', 'x'], fetch: fetch('x'), enabled, cache });
+  const observer = new KeyedQueryObserver(options(true));
+  const stop = observer.subscribe(() => {});
+  observer.sync();
+  calls[0]?.resolve('X');
+  await flush();
+  observer.setOptions(options(false));
+  observer.sync();
+  cache.invalidate({ key: ['feed'] });
+  cache.invalidate({ key: ['feed'] }, 'all');
+  const refetched = cache.refetch({ key: ['feed'] });
+  expect(calls).toHaveLength(1);
+  await refetched;
+  const done = observer.view().handle.refetch();
+  expect(calls).toHaveLength(2);
+  calls[1]?.resolve('X2');
+  await done;
+  expect(cache.get(['feed', 'x'])).toBe('X2');
+  stop();
+  observer.dispose();
+});
+
 it('a first read that failed is not loading; reading again is', async () => {
   const { calls, fetch } = server<string>();
   const observer = new KeyedQueryObserver({

@@ -109,8 +109,10 @@ export class KeyedQueryObserver<R, T = R> {
     this.options = options;
     // The key held keeps a fetch bound to it: a new key's fetch reaches the cache at `sync()`.
     const observed = this.observed;
-    if (observed && !this.observeChanged())
+    if (observed && !this.observeChanged()) {
       observed.reader.fetch = options.fetch as QueryFetch<unknown>;
+      observed.reader.enabled = options.enabled ?? true;
+    }
   }
 
   get cache(): QueryCache {
@@ -270,7 +272,10 @@ export class KeyedQueryObserver<R, T = R> {
     if (this.observed && !this.observeChanged()) return;
     this.unobserve();
     const cache = this.cache;
-    const reader: QueryReader = { fetch: this.options.fetch as QueryFetch<unknown> };
+    const reader: QueryReader = {
+      fetch: this.options.fetch as QueryFetch<unknown>,
+      enabled: this.options.enabled ?? true,
+    };
     const stop = cache.observe(this.options.key, this.tell, reader);
     this.observed = { cache, hash: this.hash, reader, stop };
   }
