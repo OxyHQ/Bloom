@@ -475,7 +475,7 @@ describe('screen() on Android', () => {
     ).toEqual(['children']);
   });
 
-  it('a ScrollView outside a Screen (a sheet’s content) is Bloom’s ScrollArea, with the same modifiers', () => {
+  it('a ScrollView outside a Screen (a sheet’s content) is React Native’s, given only what the chain sets', () => {
     const more = jest.fn();
     const sheet = () =>
       ScrollView(Text('a'), Text('b'))
@@ -485,16 +485,16 @@ describe('screen() on Android', () => {
         .onEndReached(more, 1);
     const r = mount(toElement(sheet()));
     expect(hosts(r, 'ScreenScrollView')).toHaveLength(0);
-    const area = only(r, 'ScrollArea');
-    expect(area.props).toMatchObject({
+    const scroll = only(r, 'ScrollView');
+    expect(scroll.props).toMatchObject({
       contentContainerStyle: { paddingHorizontal: 16 },
       showsVerticalScrollIndicator: false,
+      showsHorizontalScrollIndicator: false,
       keyboardShouldPersistTaps: 'handled',
-      scrollbar: 'never',
     });
     // Its end is told once per content size, as the screen's scroller tells it.
     const at = (y: number, height: number) =>
-      area.props.onScroll({
+      scroll.props.onScroll({
         nativeEvent: {
           contentOffset: { x: 0, y },
           contentSize: { width: 300, height },
@@ -508,15 +508,17 @@ describe('screen() on Android', () => {
     expect(more).toHaveBeenCalledTimes(1);
     at(2300, 3000);
     expect(more).toHaveBeenCalledTimes(2);
-    // A content view is laid out in a view of its own, as the screen's scroller lays it out.
+    // Nothing the chain leaves out reaches it (a TSX ScrollView draws the same tree), and a
+    // content view's style is the content container's, with no view of its own.
+    expect(Object.keys(only(mount(toElement(ScrollView(Text('a')))), 'ScrollView').props)).toEqual([
+      'children',
+    ]);
     const laid = only(
       mount(toElement(ScrollView(Text('a')).contentView((v) => v.padding('lg')))),
-      'ScrollArea',
+      'ScrollView',
     );
-    expect(laid.props.contentContainerStyle).toBeUndefined();
-    const content = laid.findAll((i) => (i.type as unknown) === 'View')[0];
-    expect(content).toBeDefined();
-    expect(content?.findAll((i) => i.props.children === 'a').length).toBeGreaterThan(0);
+    expect(laid.props.contentContainerStyle).toBeDefined();
+    expect(laid.findAll((i) => (i.type as unknown) === 'View')).toHaveLength(0);
     // Inside a Screen it stays the screen's scroller.
     expect(hosts(mount(createElement(screen(sheet))), 'ScreenScrollView')).toHaveLength(1);
   });
