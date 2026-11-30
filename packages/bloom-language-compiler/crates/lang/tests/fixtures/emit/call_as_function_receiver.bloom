@@ -1,0 +1,24 @@
+// A value called through its `callAsFunction` is that member's call with the value itself as
+// the receiver: `outer.inner(2)` calls `inner`'s (not `outer`'s), and an `inout` argument is
+// written back once (Devin on #1195).
+
+public struct Adder {
+  public let base: Int
+  public func callAsFunction(_ x: Int) -> Int { base + x }
+}
+
+public struct Pair {
+  public let inner: Adder
+}
+
+public struct Filler {
+  public func callAsFunction(_ x: inout Int?) { x = 7 }
+}
+
+public func nested(_ outer: Pair) -> Int { outer.inner(2) }
+
+public func fill(_ filler: Filler) -> Int? {
+  var x: Int? = none
+  filler(&x)
+  return x
+}

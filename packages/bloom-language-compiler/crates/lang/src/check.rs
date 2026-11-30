@@ -376,6 +376,10 @@ pub struct CheckResult {
     /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
     /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
     pub glyphs: HashMap<ExprId, String>,
+    /// `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` (its
+    /// `CallRes::Extension` is that member's), which the emitter writes as the member's call
+    /// (`callable_call`) before anything reads its receiver or its places.
+    pub callable_calls: HashSet<ExprId>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
@@ -11896,12 +11900,15 @@ pub(crate) fn is_glyph_type(text: &str) -> bool {
 /// The member a value is called by (Swift's): `f(x)` of a value `f` whose type declares it.
 pub(crate) const CALL_AS_FUNCTION: &str = "callAsFunction";
 
+/// The id of `callable_call`'s callee: a call already written as its `callAsFunction`'s.
+pub(crate) const CALLABLE_CALLEE: ExprId = ExprId(u32::MAX - 3);
+
 /// `f(a, b)` of a value whose type has a `callAsFunction`, as the call of that member it is
 /// (`T$callAsFunction(f, a, b)`): the same arguments and trailing closure.
 pub(crate) fn callable_call(call: &Call) -> Call {
     let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
     let callee = Expr {
-        id: ExprId(u32::MAX - 3),
+        id: CALLABLE_CALLEE,
         kind: ExprKind::Field(call.callee.clone(), member),
         span: call.callee.span,
     };

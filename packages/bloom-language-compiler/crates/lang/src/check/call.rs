@@ -1528,6 +1528,7 @@ impl Checker<'_> {
             other @ Ty::Adt(..) if self.callable_as_function(&other) => {
                 let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
                 let as_member = callable_call(call);
+                self.out.callable_calls.insert(expr.id);
                 let ret = self.extension_call(expr, &as_member, &other, &member).unwrap_or(Ty::Unknown);
                 if let Some(CallRes::Extension { func, .. }) = self.out.calls.get(&expr.id).cloned() {
                     self.observe(&call.callee, super::Read::Member(func.to_string()));
