@@ -32,3 +32,36 @@ it("uses the app's installed clipboard", async () => {
   expect(await m.copyThenPaste('x')).toBe('app:x');
   expect(held).toBe('app:x');
 });
+
+describe('the web pasteboard', () => {
+  const web = require('../stdlib/Bloom/system-clipboard.web') as {
+    pasteboardGet(): Promise<string | undefined>;
+    pasteboardHasString(): Promise<boolean>;
+    pasteboardInstall(clipboard: unknown): void;
+  };
+  const nav = globalThis as { navigator?: unknown };
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  afterEach(() => {
+    if (saved) Object.defineProperty(globalThis, 'navigator', saved);
+    else delete nav.navigator;
+  });
+
+  it('reads a clipboard holding no text (an image) as none, so a paste never empties a draft', async () => {
+    Object.defineProperty(globalThis, 'navigator', {
+      value: { clipboard: { readText: async () => '', writeText: async () => {} } },
+      configurable: true,
+    });
+    await expect(web.pasteboardGet()).resolves.toBeUndefined();
+  });
+
+  it('asks an installed clipboard whether it holds text without reading it', async () => {
+    const getStringAsync = jest.fn(async () => 'secret');
+    web.pasteboardInstall({
+      setStringAsync: async () => true,
+      getStringAsync,
+      hasStringAsync: async () => true,
+    });
+    await expect(web.pasteboardHasString()).resolves.toBe(true);
+    expect(getStringAsync).not.toHaveBeenCalled();
+  });
+});

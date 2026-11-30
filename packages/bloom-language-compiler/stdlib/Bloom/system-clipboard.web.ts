@@ -37,12 +37,20 @@ export async function pasteboardGet(): Promise<string | undefined> {
   const web = clipboard();
   if (!web) return memory;
   try {
-    return await web.readText();
+    // A clipboard holding no text (an image, a file) reads as "": that is no text, as
+    // `UIPasteboard.string` is `nil` there, so a paste never empties a draft.
+    const text = await web.readText();
+    return text === '' ? undefined : text;
   } catch {
     return undefined;
   }
 }
 
+/**
+ * Whether the pasteboard holds text. An installed clipboard answers without reading it; the
+ * browser has no such question, so on the web it reads (a browser may ask the person first).
+ */
 export async function pasteboardHasString(): Promise<boolean> {
+  if (installed) return installed.hasStringAsync();
   return (await pasteboardGet()) !== undefined;
 }
