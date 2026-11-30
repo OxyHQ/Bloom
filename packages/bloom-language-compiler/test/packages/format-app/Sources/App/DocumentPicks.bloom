@@ -1,0 +1,13 @@
+import Bloom
+
+// `DocumentPicker` (stdlib/Bloom/Documents.bloom) through an installed picker, as an app on React
+// Native without Bloom's native layer uses it during a port.
+
+public func useAppPicker(_ picker: JSONValue) { DocumentPicker.install(picker) }
+
+public func pickedNames(multiple: Bool) async throws -> [String] {
+  let picked = try await DocumentPicker.pick([.pdf, .image], allowsMultiple: multiple)
+  return picked.map { "\($0.name) \($0.size ?? -1) \($0.mimeType ?? "?") \($0.url.scheme)" }
+}
+
+public func mimeOf(_ text: String) -> String { UTType(mimeType: text)?.preferredMIMEType ?? "none" }

@@ -35,6 +35,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("LocalizationHook.bloom", include_str!("../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
+    ("Documents.bloom", include_str!("../../../stdlib/Bloom/Documents.bloom")),
     // Pure: no React, React Native or Expo (a library that draws no view runs on Node).
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
     // What reaches React or the native modules, each its own file, imported by the one
@@ -49,6 +50,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
     ("router.ts", include_str!("../../../stdlib/Bloom/router.ts")),
     ("models.ts", include_str!("../../../stdlib/Bloom/models.ts")),
+    // The document picker: Bloom's native module, or the app's installed one during a port;
+    // a hidden file input on the web (not `documents.ts`: a case-blind file system reads it as
+    // `Documents.ts`).
+    ("document-picker.ts", include_str!("../../../stdlib/Bloom/document-picker.ts")),
+    ("document-picker.web.ts", include_str!("../../../stdlib/Bloom/document-picker.web.ts")),
     // The language's string helpers, from its `/text` (the strings and their break table, nothing
     // of the UI): one copy per app, which `runtime.ts` reads as `./text`.
     (
@@ -157,6 +163,22 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!(
             "../../../stdlib/Bloom/Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashPackage.kt"
         ),
+    ),
+    (
+        "Native/BloomDocuments/android/so/oxy/bloom/documents/BloomDocumentsModule.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomDocuments/android/so/oxy/bloom/documents/BloomDocumentsModule.kt"
+        ),
+    ),
+    (
+        "Native/BloomDocuments/android/so/oxy/bloom/documents/BloomDocumentsPackage.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomDocuments/android/so/oxy/bloom/documents/BloomDocumentsPackage.kt"
+        ),
+    ),
+    (
+        "Native/BloomDocuments/ios/BloomDocuments.swift",
+        include_str!("../../../stdlib/Bloom/Native/BloomDocuments/ios/BloomDocuments.swift"),
     ),
     (
         "Native/BloomSplash/android/so/oxy/bloom/splash/SplashHold.kt",
