@@ -1,0 +1,21 @@
+// Bloom's `FollowButton` on Kotlin: a binding the press toggles, its labels and what it says to
+// assistive technology, and the button's style, tone, size and loading state as modifiers.
+public struct AuthorRow: View {
+  let name: String
+  let following: Bool
+  let onFollow: (Bool) -> Void
+
+  var body: some View {
+    HStack {
+      Text(name)
+      FollowButton(
+        Binding(get: following, set: { next in onFollow(next) }),
+        { label: "Follow", followingLabel: "Following", accessibilityLabel: "Follow \(name)" }
+      )
+      .size(.sm)
+      .style(.subtle)
+      .tint(.support)
+      .loading(false)
+    }
+  }
+}
