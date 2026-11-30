@@ -1901,7 +1901,10 @@ placeholder), `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `is
 `loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans), compared by value;
 `QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `invalidate(_:)` by prefix,
 `invalidate(exactly:)`, `invalidate(where:)`, `refetch`, `cancel`, `remove`, `fetch(spec)`,
-`prefetch(spec)`, `pending(key)`) reads and writes it. A `Mutation<Input, Output>` is an
+`prefetch(spec)`, `pending(key)`) reads and writes it. A paged key holds a `Paged<T>` (`pages`,
+`pageParams`, TanStack's `InfiniteData`); when `T: PageOfItems` (`items` and
+`replacingItems(_:)`), `mapItems`, `removingItems(where:)`, `insertingFirst` and `allItems` edit and
+read its items. A `Mutation<Input, Output>` is an
 `@Observable final class`: `try await m(x)` runs it (`callAsFunction`), `m.start(x)` runs it
 unawaited, `isPending` and `error` follow it, `optimistic: { cache, x in … }` edits the cache and
 is rolled back when it throws, and `onSuccess`/`onError`/`onSettled` follow it.

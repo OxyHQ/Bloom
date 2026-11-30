@@ -18,3 +18,5 @@ section: Added
   onSuccess:, onError:, onSettled:) { x in … }`, called as `try await m(x)` or started with
   `m.start(x)`, with `isPending` and `error`; its optimistic cache edits are rolled back when it
   throws. `Mutation.make(name, optimistic:)` and `run(_:)` keep working.
+- `PageOfItems` (a page with `items` and `replacingItems(_:)`) gives `Paged` `mapItems`,
+  `removingItems(where:)`, `insertingFirst(_:)` and `allItems`, for optimistic edits of paged keys.
