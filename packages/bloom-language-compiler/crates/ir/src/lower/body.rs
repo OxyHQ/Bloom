@@ -109,6 +109,9 @@ pub(crate) struct Lower<'a, 'p> {
     self_ty: Option<&'p Ty>,
     /// Each standard library native's signatures as the checker typed its call sites here.
     pub typed: BTreeMap<String, std::collections::BTreeSet<String>>,
+    /// Closures whose first parameter is `inout` (`reduce(into:)`'s accumulator): a cell, as a
+    /// function's `inout` parameter is.
+    inout_first: HashSet<Span>,
 }
 
 /// A unit's module, or what it does not cover.
@@ -183,6 +186,7 @@ impl<'a, 'p> Lower<'a, 'p> {
             item_line: file.line(item.span.start),
             self_ty: None,
             typed: BTreeMap::new(),
+            inout_first: HashSet::new(),
         }
     }
 
@@ -3144,13 +3148,18 @@ impl<'a, 'p> Lower<'a, 'p> {
         let mut inner = Fx::new(flags, ret);
         inner.heat = heat;
         // Parameters, then captures (in that order, as `CLOSURE` gives them).
-        for (l, name) in params {
+        let inout_first = self.inout_first.contains(&_span);
+        for (i, (l, name)) in params.iter().enumerate() {
             let k = l.and_then(|l| self.local(l)).map_or(Kind::R, |x| kind(Some(&x.ty)));
-            let r = inner.fb.reg(k);
+            let slot = if i == 0 && inout_first {
+                Slot::Cell(inner.fb.reg(Kind::R), k)
+            } else {
+                Slot::Reg(inner.fb.reg(k))
+            };
             if let Some(l) = l {
-                inner.vars.insert(*l, Slot::Reg(r));
+                inner.vars.insert(*l, slot);
             }
-            inner.named.insert(name.clone(), Slot::Reg(r));
+            inner.named.insert(name.clone(), slot);
         }
         let mut cap_values = Vec::new();
         for (l, slot) in &captured {
@@ -3746,6 +3755,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                         kind: ExprKind::Closure((**t).clone()),
                         span: t.span,
                     };
+                    // `reduce(into:)`'s closure changes its accumulator in place.
+                    if name == "reduceInto" {
+                        self.inout_first.insert(t.span);
+                    }
                     let v = self.closure(fx, &ce, t, Heat::Cold);
                     args.push(v);
                 }
