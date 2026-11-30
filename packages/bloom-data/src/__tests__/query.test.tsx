@@ -413,6 +413,31 @@ describe('usePagedQuery', () => {
 });
 
 describe('install', () => {
+  it("reads the installed client's readers of a key again on refetch, and waits for them", async () => {
+    let finish: (() => void) | undefined;
+    const asked: unknown[] = [];
+    cache.install({
+      getQueryData: () => undefined,
+      setQueryData: () => undefined,
+      invalidateQueries: (filters) => {
+        asked.push(filters);
+        return new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+      cancelQueries: () => undefined,
+    });
+    let done = false;
+    const refetch = cache.refetch({ key: ['event', 1] }).then(() => {
+      done = true;
+    });
+    expect(asked).toEqual([{ queryKey: ['event', 1], exact: undefined }]);
+    await Promise.resolve();
+    expect(done).toBe(false);
+    finish?.();
+    await refetch;
+    expect(done).toBe(true);
+  });
   it('mirrors a react-query client both ways', async () => {
     const data = new Map<string, unknown>();
     let listener:

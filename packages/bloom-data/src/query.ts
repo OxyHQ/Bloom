@@ -451,6 +451,16 @@ export class QueryCache {
       const fetch = this.readerFetch(entry);
       if (fetch) flights.push(this.run(entry.key, fetch, { force: true }).catch(() => {}));
     }
+    // An installed client's readers of the keys are read again too, and waited for: a TS
+    // `useQuery` of the key is what `await queryClient.invalidateQueries({ queryKey })` read.
+    if (this.client && filter.key && !this.writingClient) {
+      let reading: unknown;
+      this.intoClient(() => {
+        reading = this.client?.invalidateQueries({ queryKey: filter.key, exact: filter.exact });
+        return reading;
+      });
+      flights.push(Promise.resolve(reading).catch(() => {}));
+    }
     await Promise.all(flights);
   }
 
