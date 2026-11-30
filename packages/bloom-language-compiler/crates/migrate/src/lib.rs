@@ -393,7 +393,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 17] = [
+    let passes: [Pass; 20] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -417,12 +417,21 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         // A public hook's inferred result written out (`-> T`): its importers read signatures,
         // never bodies, as Swift requires a function's result type.
         &|text| inferred_returns(text, &target, options),
+        // A stored icon component (`ComponentType<{ width, height, fill }>`) drawn at one size and
+        // colour: the standard library's `Glyph`, drawn as `Icon(g)` with its size and role (#1205).
+        &|text| icon_glyphs(text),
+        // react-native-safe-area-context's `useSafeAreaInsets()`: the view's
+        // `@Environment(\.safeAreaInsets)` (#1204).
+        &|text| safe_area_environment(text),
         // A styling hook's result no line reads any more (its style is a modifier now).
         &|text| unused_style_hooks(text),
         // i18next's `i18n.language`: the locale the view is drawn in (main's ruling).
         &|text| locale_environment(text),
         // `void Linking.openURL(s)`: the view's `@Environment(\.openURL)` action (#1155).
         &|text| open_url_environment(text),
+        // An awaited `Linking.openURL(s)` in an action a view's member function runs and catches:
+        // `openURL(url) { accepted in … }`, the catch's body when it was not opened (#1155).
+        &|text| awaited_open_url(text),
         // `__DEV__ ? require(p).default : null`, a development-only module: `#if DEBUG` (#1152).
         &|text| debug_requires(text),
         // A press handler's `event.stopPropagation()`: Bloom's `.onPress` is the deepest press
@@ -923,6 +932,120 @@ fn press_propagation_dropped(text: &str) -> Option<String> {
     Some(out)
 }
 
+/// `try await Linking.openURL(s)` in a closure handed to a view's member function that runs it
+/// in a `do` and catches (`func action(_ operation: …) async { do { try await operation() … }
+/// catch let failure { … } }`): SwiftUI's `OpenURLAction` with its completion. A text that is no
+/// URL throws into that catch, as JS's rejection did, and a link nothing opened runs the catch's
+/// body with the error JS's `Linking` gave (main's ruling: the error path stays).
+///
+/// ```text
+/// guard let link = URL(string: s) else { throw RuntimeError(message: "Unable to open URL: \(s)") }
+/// openURL(link) { accepted in
+///   if !accepted { let failure = RuntimeError(message: "Unable to open URL: \(s)"); … }
+/// }
+/// ```
+fn awaited_open_url(text: &str) -> Option<String> {
+    const OPEN: &str = "try await Linking.openURL(";
+    if !text.contains(OPEN) || text.contains("var openURL") {
+        return None;
+    }
+    let mut out = text.to_string();
+    let mut headers: Vec<String> = Vec::new();
+    while let Some(at) = out.find(OPEN) {
+        let line_start = out[..at].rfind('\n').map_or(0, |i| i + 1);
+        let line_end = out[at..].find('\n').map_or(out.len(), |e| at + e);
+        if out[line_start..at].trim() != "" || !out[..line_end].ends_with(')') {
+            return None;
+        }
+        let arg = out[at + OPEN.len()..line_end - 1].to_string();
+        if arg.matches('(').count() != arg.matches(')').count() || arg.contains('"') {
+            return None;
+        }
+        // The view around it, and the member function the closure is handed to: the nearest
+        // `name(` before the line among the view's `func name(_ x: () -> …) async`.
+        let view_at = out[..at].rfind(": View {\n")?;
+        let header_start = out[..view_at].rfind('\n').map_or(0, |i| i + 1);
+        let header = out[header_start..view_at + ": View {\n".len()].to_string();
+        let view_end = out[view_at..].find("\n}\n").map_or(out.len(), |e| view_at + e);
+        let view = &out[view_at..view_end];
+        let mut runner: Option<(String, String, String)> = None;
+        for (f, _) in view.match_indices("func ") {
+            let rest = &view[f + "func ".len()..];
+            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            let sig_end = rest.find('{')?;
+            let sig = &rest[..sig_end];
+            let Some(param) =
+                sig.split_once("(_ ").and_then(|(_, p)| p.split_once(':')).map(|(p, _)| p.trim())
+            else {
+                continue;
+            };
+            if !sig.contains("async") || !sig.contains("->") {
+                continue;
+            }
+            // Its `do { … try await <param>() … } catch let e { body }`.
+            let body = &rest[sig_end..];
+            let Some(catch) = body.find("} catch") else { continue };
+            if !body[..catch].contains(&format!("try await {param}()")) {
+                continue;
+            }
+            let after = &body[catch + "} catch".len()..];
+            let (bound, open) = match after.strip_prefix(" let ") {
+                Some(r) => {
+                    let n: String = r.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+                    (n.clone(), catch + "} catch let ".len() + n.len())
+                }
+                None => ("error".to_string(), catch + "} catch".len()),
+            };
+            let block = &body[open..];
+            let Some(block) = block.trim_start().strip_prefix('{') else { continue };
+            let mut depth = 1;
+            let mut end = None;
+            for (i, c) in block.char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            end = Some(i);
+                            break;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            runner = Some((name, bound, block[..end?].trim().to_string()));
+            let call = format!("{}(", runner.as_ref()?.0);
+            let used = out[view_at..at].rfind(&call);
+            let declared = out[view_at..at].rfind(&format!("func {call}"));
+            if used.is_some() && used.map(|u| u + "func ".len()) != declared {
+                break;
+            }
+            runner = None;
+        }
+        let (_, bound, catch_body) = runner?;
+        let failure = format!("RuntimeError(message: \"Unable to open URL: \\({arg})\")");
+        let indent = &out[line_start..at];
+        let replacement = format!(
+            "{indent}guard let link = URL(string: {arg}) else {{ throw {failure} }}\n\
+             {indent}openURL(link) {{ accepted in\n\
+             {indent}  if !accepted {{\n{indent}    let {bound} = {failure}\n{indent}    {catch_body}\n{indent}  }}\n\
+             {indent}}}"
+        );
+        out.replace_range(line_start..line_end, &replacement);
+        if !headers.contains(&header) {
+            headers.push(header);
+        }
+    }
+    for header in headers {
+        let at = out.find(&header)? + header.len();
+        out.insert_str(at, "  @Environment(\\.openURL) private var openURL\n");
+    }
+    if !out.contains("Linking.") {
+        out = drop_import_name(&out, "Linking");
+    }
+    Some(out)
+}
+
 fn open_url_environment(text: &str) -> Option<String> {
     const OPEN: &str = "task { try await Linking.openURL(";
     if !text.contains(OPEN) || text.contains("openURL(url)") || text.contains("var openURL") {
@@ -987,6 +1110,188 @@ fn open_url_environment(text: &str) -> Option<String> {
             .collect::<Vec<_>>()
             .join("\n")
             + "\n";
+    }
+    Some(out)
+}
+
+/// The role a Bloom theme colour (`colors.textSecondary`) paints (`spec/language.json`'s colors).
+const THEME_ROLES: &[(&str, &str)] = &[
+    ("text", "foreground"),
+    ("textSecondary", "muted"),
+    ("textTertiary", "textTertiary"),
+    ("primary", "primary"),
+    ("primarySubtleForeground", "primaryText"),
+    ("primaryForeground", "onPrimary"),
+    ("secondary", "secondary"),
+    ("secondaryForeground", "onSecondary"),
+    ("background", "background"),
+    ("border", "border"),
+    ("success", "success"),
+    ("warning", "warning"),
+    ("error", "error"),
+    ("info", "info"),
+    ("destructive", "destructive"),
+    ("white", "white"),
+    ("black", "black"),
+    ("accent", "accent"),
+];
+
+/// An icon's side in points as its `iconSize` token, a named rung over a numeric one.
+fn icon_size_token(points: &str) -> Option<String> {
+    const NAMED: &[(&str, &str)] = &[
+        ("8", "2xs"),
+        ("12", "xs"),
+        ("16", "sm"),
+        ("20", "md"),
+        ("24", "lg"),
+        ("28", "xl"),
+        ("32", "2xl"),
+        ("48", "3xl"),
+    ];
+    let token = NAMED
+        .iter()
+        .find(|(p, _)| *p == points)
+        .map(|(_, t)| *t)
+        .or_else(|| bloom_lang::is_token("iconSize", points).then_some(points))?;
+    Some(match bloom_lang::swift_token_name("iconSize", token) {
+        Some(name) => format!(".{name}"),
+        None => format!("\"{token}\""),
+    })
+}
+
+/// `typealias NoteTipIcon = ComponentType<{ width: Float?, height: Float?, fill: String? }>`, a
+/// struct's `let icon: NoteTipIcon` drawn as `tip.icon(width: 20, height: 20, fill: colors.text)`:
+/// the standard library's `Glyph` (#1205), drawn as `Icon(tip.icon).size(.md).foregroundStyle(.foreground)`.
+/// Only when every draw of every field of the alias is one at a square size of the icon scale and
+/// a theme colour's role; a TS icon component fits a `Glyph`, so callers stay as they are.
+fn icon_glyphs(text: &str) -> Option<String> {
+    const HEAD: &str = "typealias ";
+    let mut out = text.to_string();
+    let mut changed = false;
+    for line in text.lines() {
+        let Some(at) = line.find(HEAD) else { continue };
+        let rest = &line[at + HEAD.len()..];
+        let Some((alias, ty)) = rest.split_once(" = ") else { continue };
+        let Some(props) = ty.strip_prefix("ComponentType<{").and_then(|t| t.strip_suffix("}>")) else {
+            continue;
+        };
+        let icon_props =
+            props.split(',').map(str::trim).filter(|p| !p.is_empty()).all(|p| {
+                matches!(p, "width: Float?" | "height: Float?" | "fill: String?" | "color: String?")
+            });
+        if !icon_props || !alias.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            continue;
+        }
+        // The fields of the alias's type, and each draw of one.
+        let fields: Vec<String> = out
+            .lines()
+            .filter_map(|l| {
+                let l = l.trim();
+                let l = l.strip_prefix("let ").or_else(|| l.strip_prefix("var "))?;
+                let (name, ty) = l.split_once(": ")?;
+                let ty = ty.split(" =").next()?.trim();
+                (ty == alias || ty == format!("{alias}?")).then(|| name.to_string())
+            })
+            .collect();
+        if fields.is_empty() {
+            continue;
+        }
+        let mut edits: Vec<(usize, usize, String)> = Vec::new();
+        let mut ok = true;
+        for field in &fields {
+            let needle = format!(".{field}(width: ");
+            for (i, _) in out.match_indices(&needle) {
+                // The receiver: a name or a member chain before `.field`.
+                let start = out[..i]
+                    .rfind(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.'))
+                    .map_or(0, |s| s + 1);
+                let receiver = &out[start..i];
+                let args_start = i + needle.len() - "width: ".len();
+                let Some(close) = out[args_start..].find(')').map(|c| args_start + c) else {
+                    ok = false;
+                    break;
+                };
+                let args: Vec<(&str, &str)> =
+                    out[args_start..close].split(',').filter_map(|a| a.trim().split_once(": ")).collect();
+                let get = |k: &str| args.iter().find(|(n, _)| *n == k).map(|(_, v)| v.trim());
+                let (Some(w), Some(h)) = (get("width"), get("height")) else {
+                    ok = false;
+                    break;
+                };
+                let color = get("fill").or(get("color"));
+                let role = color.and_then(|c| {
+                    let key = c.rsplit('.').next()?;
+                    c.contains("colors.").then_some(())?;
+                    THEME_ROLES.iter().find(|(k, _)| *k == key).map(|(_, r)| *r)
+                });
+                let size = (w == h).then(|| icon_size_token(w)).flatten();
+                let (Some(size), Some(role)) = (size, role) else {
+                    ok = false;
+                    break;
+                };
+                if receiver.is_empty() || args.len() != if color.is_some() { 3 } else { 2 } {
+                    ok = false;
+                    break;
+                }
+                edits.push((
+                    start,
+                    close + 1,
+                    format!("Icon({receiver}.{field}).size({size}).foregroundStyle(.{role})"),
+                ));
+            }
+        }
+        if !ok || edits.is_empty() {
+            continue;
+        }
+        edits.sort_by_key(|e| std::cmp::Reverse(e.0));
+        for (s, e, with) in edits {
+            out.replace_range(s..e, &with);
+        }
+        out = out.replacen(&format!("{HEAD}{alias} = {ty}"), &format!("{HEAD}{alias} = Glyph"), 1);
+        changed = true;
+    }
+    if !changed {
+        return None;
+    }
+    if !out.lines().any(|l| !l.starts_with("import") && l.contains("ComponentType")) {
+        out = drop_import_name(&out, "ComponentType");
+    }
+    Some(out)
+}
+
+/// `let insets = useSafeAreaInsets()` in a view: SwiftUI's `@Environment(\.safeAreaInsets) private
+/// var insets` (#1204), an `EdgeInsets` read live; its `left` and `right` are `leading` and
+/// `trailing`. Only a view's own line (a hook function keeps the hook).
+fn safe_area_environment(text: &str) -> Option<String> {
+    const CALL: &str = " = useSafeAreaInsets()";
+    let mut out = String::with_capacity(text.len());
+    let mut names: Vec<String> = Vec::new();
+    let mut in_view = false;
+    for line in text.split_inclusive('\n') {
+        if !line.starts_with(' ') && !line.trim().is_empty() {
+            in_view = line.contains(": View {");
+        }
+        let trimmed = line.trim_start();
+        let indent = &line[..line.len() - trimmed.len()];
+        if in_view
+            && let Some(name) = trimmed.strip_prefix("let ").and_then(|l| l.trim_end().strip_suffix(CALL))
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        {
+            out.push_str(&format!("{indent}@Environment(\\.safeAreaInsets) private var {name}\n"));
+            names.push(name.to_string());
+            continue;
+        }
+        out.push_str(line);
+    }
+    if names.is_empty() {
+        return None;
+    }
+    for name in &names {
+        out = out.replace(&format!("{name}.left"), &format!("{name}.leading"));
+        out = out.replace(&format!("{name}.right"), &format!("{name}.trailing"));
+    }
+    if !out.contains("useSafeAreaInsets(") {
+        out = drop_import_name(&out, "useSafeAreaInsets");
     }
     Some(out)
 }
@@ -1316,5 +1621,71 @@ mod press_propagation_tests {
         let handed = "struct N: View {\n  func open(_ event: GestureResponderEvent) {\n    \
                       event.stopPropagation()\n  }\n  var body: some View { Row(onPress: open) }\n}\n";
         assert_eq!(press_propagation_dropped(handed), None);
+    }
+}
+
+#[cfg(test)]
+mod icon_glyph_tests {
+    use super::icon_glyphs;
+
+    #[test]
+    fn a_stored_icon_component_drawn_at_one_size_is_a_glyph() {
+        let source = "import { type ComponentType } from \"react\"\n\n\
+                      public typealias TipIcon = ComponentType<{ width: Float?, height: Float?, fill: String? }>\n\n\
+                      public struct Tip {\n  let icon: TipIcon\n}\n\n\
+                      struct Row: View {\n  let tip: Tip\n  var body: some View { \
+                      tip.icon(width: 20, height: 20, fill: colors.textSecondary) }\n}\n";
+        let out = icon_glyphs(source).expect("a glyph");
+        assert!(out.contains("public typealias TipIcon = Glyph"), "{out}");
+        assert!(out.contains("Icon(tip.icon).size(.md).foregroundStyle(.muted)"), "{out}");
+        assert!(!out.contains("ComponentType"), "{out}");
+    }
+
+    #[test]
+    fn an_icon_drawn_at_two_sides_or_an_unknown_colour_stays() {
+        let source = "public typealias TipIcon = ComponentType<{ width: Float?, height: Float?, fill: String? }>\n\
+                      struct Row: View {\n  let icon: TipIcon\n  var body: some View { \
+                      icon(width: 20, height: 24, fill: colors.text) }\n}\n";
+        assert_eq!(icon_glyphs(source), None);
+        let hex = source.replace("height: 24, fill: colors.text", "height: 20, fill: \"#fff\"");
+        assert_eq!(icon_glyphs(&hex), None);
+    }
+}
+
+#[cfg(test)]
+mod safe_area_tests {
+    use super::safe_area_environment;
+
+    #[test]
+    fn a_views_insets_are_its_environment() {
+        let source = "import { useSafeAreaInsets } from \"react-native-safe-area-context\"\n\n\
+                      public struct Badge: View {\n  let insets = useSafeAreaInsets()\n\n  \
+                      var body: some View { Text(\"x\").padding(.leading, insets.left + 8) }\n}\n";
+        let out = safe_area_environment(source).expect("the environment");
+        assert!(out.contains("  @Environment(\\.safeAreaInsets) private var insets\n"), "{out}");
+        assert!(out.contains("insets.leading + 8"), "{out}");
+        assert!(!out.contains("react-native-safe-area-context"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod awaited_open_url_tests {
+    use super::awaited_open_url;
+
+    #[test]
+    fn an_awaited_open_url_runs_the_actions_catch_when_not_opened() {
+        let source = "import { Linking } from \"react-native\"\n\n\
+                      public struct Card: View {\n  @State private var error = \"\"\n  \
+                      func action(_ operation: () -> Promise<JSONValue>) async {\n    do {\n      \
+                      try await operation()\n    } catch let failure {\n      error = describe(failure)\n    }\n  }\n\n  \
+                      var body: some View {\n    Button(\"Open\") {\n      task {\n        await action({\n          \
+                      let url = try await link()\n          try await Linking.openURL(url)\n        })\n      }\n    }\n  }\n}\n";
+        let out = awaited_open_url(source).expect("the completion form");
+        assert!(out.contains("  @Environment(\\.openURL) private var openURL\n"), "{out}");
+        assert!(out.contains("guard let link = URL(string: url) else { throw RuntimeError("), "{out}");
+        assert!(out.contains("openURL(link) { accepted in"), "{out}");
+        assert!(out.contains("let failure = RuntimeError(message: \"Unable to open URL: \\(url)\")"), "{out}");
+        assert!(out.contains("error = describe(failure)\n            }\n          }"), "{out}");
+        assert!(!out.contains("Linking"), "{out}");
     }
 }
