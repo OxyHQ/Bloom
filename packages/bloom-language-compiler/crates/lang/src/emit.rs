@@ -234,6 +234,8 @@ struct Emitter<'a> {
     /// element, which the runtime draws as an `Embed` of it (`embedded` in render.tsx), so a TS
     /// importer may hand one (`renderRow={(i) => <Row />}`). Not in a callback's parameters.
     slot_inputs: bool,
+    /// A declared alias's own function type (`dts`): its trailing optional parameters are TS's `?`.
+    alias_decl: bool,
     /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
     /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
     fresh_lists: bool,
@@ -363,6 +365,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         alias_body: false,
         uses_key_path: false,
         slot_inputs: false,
+        alias_decl: false,
         fresh_lists: false,
         dts_items: HashSet::default(),
         aliases: HashMap::default(),
@@ -1217,6 +1220,15 @@ impl<'a> Emitter<'a> {
                 let slots = std::mem::replace(&mut self.slot_inputs, false);
                 // A declared prop's callback is handed fresh lists (its parameters only).
                 let fresh = std::mem::replace(&mut self.fresh_lists, slots);
+                // A declared alias TS calls too (a test's `renderPost(post, depth)`): its trailing
+                // optional parameters are TS's optional ones, as TS wrote them. A callback TS only
+                // writes keeps them required (its parameter is not `| undefined` for TS's body).
+                let trailing = if std::mem::take(&mut self.alias_decl) {
+                    f.params.iter().rev().take_while(|p| !p.rest && matches!(p.ty, Ty::Option(_))).count()
+                } else {
+                    0
+                };
+                let first_trailing = f.params.len() - trailing;
                 let params: Vec<String> = f
                     .params
                     .iter()
@@ -1226,7 +1238,7 @@ impl<'a> Emitter<'a> {
                         if p.rest {
                             return format!("...{name}: {}[]", self.ts_type(&p.ty));
                         }
-                        let optional = if p.optional { "?" } else { "" };
+                        let optional = if p.optional || i >= first_trailing { "?" } else { "" };
                         // `(@jsNull String?) -> Void`: TS's `string | null`.
                         if p.null
                             && let Ty::Option(inner) = &p.ty
@@ -9878,7 +9890,15 @@ impl<'a> Emitter<'a> {
                     self.slot_inputs = slots;
                 }
                 ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
-                ItemKind::Alias(_) => out.push_str(&self.item(index, item).text),
+                // An alias TS builds or calls (`NestedPostRenderer`, a function whose result is a
+                // view): its view result takes a React element too, as a record's view field does.
+                ItemKind::Alias(_) => {
+                    let slots = std::mem::replace(&mut self.slot_inputs, true);
+                    self.alias_decl = true;
+                    out.push_str(&self.item(index, item).text);
+                    self.alias_decl = false;
+                    self.slot_inputs = slots;
+                }
                 ItemKind::Class(c) => out.push_str(&self.class_decl(c, "export ", true).text),
                 ItemKind::Protocol(p) => out.push_str(&self.protocol_decl(p, "export ").text),
                 ItemKind::Extension(_) | ItemKind::Extern(_) | ItemKind::Test(_) => {}
