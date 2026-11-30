@@ -1237,6 +1237,8 @@ impl Tr<'_> {
             rest.starts_with(".mutate(")
                 || rest.starts_with(".isPending")
                 || rest.starts_with(".error")
+                || rest.starts_with(".isError")
+                || rest.starts_with(".variables")
                 || rest.starts_with(".mutateAsync(") && self.src[..i].ends_with("await ")
                 || rest.starts_with(" = useMutation")
                 // A dependency list's element (`[t, unban]`).
@@ -1312,12 +1314,19 @@ impl Tr<'_> {
             self.scope = saved;
             handlers.push(text);
         }
-        let perform = self.mutation_perform(mutation_fn?, on_mutate, input_arg, input_ty)?;
+        // `m.variables` (the last call's input, TanStack's): a state the perform's start sets.
+        let variables = self.src.contains(&format!("{name}.variables")).then(|| format!("{name}Variables"));
+        let (perform, ty) =
+            self.mutation_perform(mutation_fn?, on_mutate, input_arg, input_ty, variables.as_deref())?;
         crate::expr::wrote_swift_form();
         let bound = self.bind(&id.name, id.span);
         self.scope.mutations.insert(bound.clone());
         let args = if handlers.is_empty() { String::new() } else { format!("({})", handlers.join(", ")) };
-        Some(format!("@state {bound} = Mutation{args} {perform}"))
+        let state = match variables {
+            Some(v) => format!("@state {v}: {} = none\n", crate::module::optional_ty(&ty)),
+            None => String::new(),
+        };
+        Some(format!("{state}@state {bound} = Mutation{args} {perform}"))
     }
 
     /// A mutation's `perform`, `{ (x: T) in try await f(x) }`, from TanStack's `mutationFn`:
@@ -1332,9 +1341,10 @@ impl Tr<'_> {
         on_mutate: Option<&oxc_ast::ast::ArrowFunctionExpression>,
         input_arg: Option<&TSType>,
         input_ty: Option<String>,
-    ) -> Option<String> {
+        variables: Option<&str>,
+    ) -> Option<(String, String)> {
         let saved = self.scope.clone();
-        let out = self.mutation_perform_in(arrow, on_mutate, input_arg, input_ty);
+        let out = self.mutation_perform_in(arrow, on_mutate, input_arg, input_ty, variables);
         self.scope = saved;
         out
     }
@@ -1345,7 +1355,8 @@ impl Tr<'_> {
         on_mutate: Option<&oxc_ast::ast::ArrowFunctionExpression>,
         input_arg: Option<&TSType>,
         input_ty: Option<String>,
-    ) -> Option<String> {
+        variables: Option<&str>,
+    ) -> Option<(String, String)> {
         let [param] = arrow.params.items.as_slice() else { return None };
         let annotation = param.type_annotation.as_ref().map(|t| &t.type_annotation).or(input_arg);
         let ty = match param.type_annotation.as_ref() {
@@ -1402,6 +1413,9 @@ impl Tr<'_> {
             }
             _ => return None,
         };
+        if let Some(v) = variables {
+            start.insert(0, format!("{v} = {input}"));
+        }
         if let Some(m) = on_mutate {
             match m.params.items.as_slice() {
                 [] => {}
@@ -1447,7 +1461,7 @@ impl Tr<'_> {
         self.closures -= 1;
         self.propagate = propagate;
         start.push(body);
-        Some(format!("{{ ({input}: {ty}) in\n{}\n}}", start.join("\n")))
+        Some((format!("{{ ({input}: {ty}) in\n{}\n}}", start.join("\n")), ty))
     }
 
     /// `o[action](id)` where `action` is a local union (`'publish' | 'pause'`): a `switch` that

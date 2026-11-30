@@ -900,6 +900,18 @@ impl Tr<'_> {
             let name = self.ident(&q.name, q.span);
             return read.replace("$q", &name);
         }
+        // A mutation's: `m.variables` is the state its perform's start sets (`mVariables`), and
+        // `m.isError` its `error`.
+        if let Expression::Identifier(m) = object.without_parentheses()
+            && self.scope.mutations.contains(m.name.as_str())
+        {
+            let name = self.ident(&m.name, m.span);
+            match property {
+                "variables" => return format!("{name}Variables"),
+                "isError" => return format!("({name}.error != none)"),
+                _ => {}
+            }
+        }
         // A page's: `q.hasNextPage` is `q.hasMore`, and `q.data` (TanStack's `InfiniteData`,
         // `undefined` until the first page) the query itself until then, whose `pages` and
         // `pageParams` it reads: `(q.isLoading ? none : q)?.pages`.
