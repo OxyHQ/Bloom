@@ -909,7 +909,17 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
+        // The DOM renderer draws Bloom's glyphs from its own table (`runtime/dom/glyphs`), one
+        // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
+        let glyphs;
         let specifier = match import.source.as_str() {
+            source
+                if self.options.renderer == crate::Renderer::Dom
+                    && source.starts_with("@oxy.so/bloom/icons/") =>
+            {
+                glyphs = format!("{}glyphs", self.dom_module.trim_end_matches("index"));
+                glyphs.as_str()
+            }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
             "bloom/motion" => LANGUAGE,

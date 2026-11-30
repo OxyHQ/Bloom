@@ -13,6 +13,7 @@ export {
   GroupedSection,
   GroupedSectionItem,
   HStack,
+  Icon,
   Loading,
   RawText,
   ScrollView,

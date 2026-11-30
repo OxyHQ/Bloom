@@ -265,7 +265,20 @@ fn mention_batch_ones_controls_draw() {
         package("deck", &[("Package.bloom", MANIFEST), ("Sources/Settings/DeckSettings.bloom", source)]);
     let out = build(&root, "Sources/Settings/DeckSettings.bloom", &dom());
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    for node in ["SettingsSection(", "SettingsSelect(", "Admonition(", "Checkbox(", "m$liveRegion("] {
+    // A glyph is the DOM's own table's, never Bloom's React component.
+    assert!(
+        out.code.contains("import { RiArrowRightLine } from \"../../.bloom/dom/glyphs\";"),
+        "{}",
+        out.code
+    );
+    for node in [
+        "SettingsSection(",
+        "SettingsSelect(",
+        "Admonition(",
+        "Checkbox(",
+        "m$liveRegion(",
+        "Icon(RiArrowRightLine)",
+    ] {
         assert!(out.code.contains(node), "{node}: {}", out.code);
     }
 }

@@ -10,7 +10,10 @@ section: Added
   - `SettingsSelect`, the trigger pill; its list is the platform's `<select>` until Bloom's menu is
     drawn on the DOM;
   - `Admonition`, each type's tint, edge and glyph, the glyphs read from Bloom's icons;
-  - `Checkbox`, with description, read-only and indeterminate.
+  - `Checkbox`, with description, read-only and indeterminate;
+  - `Icon(.name)`, drawn from the DOM runtime's own table of Bloom's glyphs (`glyphs.ts`,
+    generated from `src/icons/remix`, one export each, so a page carries only the glyphs it draws),
+    never from the React components in `@oxy.so/bloom/icons`.
 
   Text keeps React Native's web defaults: spaces kept, long words broken, and `RawText` in
   react-native-web's face. A button's palette reads the layer one step up, as Bloom's does.

@@ -81,6 +81,7 @@ public struct DeckSettings: View {
               .lineLimit(2)
           }
           .flex("1")
+          Icon(.arrowRight).size(.sm).foregroundStyle(.muted)
         }
         .padding(.horizontal, .md)
         .padding(.vertical, .sm)
@@ -91,6 +92,12 @@ public struct DeckSettings: View {
         .role(.link)
         .label("This account has moved")
         .onPress { status = status == .saved ? .saving : .saved }
+        Button {
+          Icon(.edit)
+          Text("Continue writing")
+        }
+        .size(.lg)
+        .onPress { saveCard = !saveCard }
         Button(Text("Load more"))
           .style(.subtle)
           .tint(.neutral)

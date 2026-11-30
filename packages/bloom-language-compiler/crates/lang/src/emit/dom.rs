@@ -47,6 +47,7 @@ pub(crate) const NODES: &[&str] = &[
     "SettingsSelect",
     "Admonition",
     "Checkbox",
+    "Icon",
 ];
 
 /// The modifiers the DOM runtime applies (`runtime/dom/modifiers.ts`), universal and own.

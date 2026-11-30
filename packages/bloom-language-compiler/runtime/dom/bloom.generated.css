@@ -408,3 +408,5 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-select-field>svg{flex-shrink:0}
 .bl-select-native{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font:inherit}
 .bl-select-native:focus-visible+.bl-select-field,.bl-select:has(.bl-select-native:focus-visible) .bl-select-field{outline:2px solid var(--ring);outline-offset:2px}
+.bl-icon{display:flex;flex:none;width:var(--bl-icon,20px);height:var(--bl-icon,20px);color:inherit}
+.bl-icon>svg{width:100%;height:100%}
