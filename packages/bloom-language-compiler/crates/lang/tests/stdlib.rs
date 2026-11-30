@@ -1403,3 +1403,33 @@ fn the_query_caches_defaults_are_configured_in_bloom() {
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("QueryCache$configure("), "{}", out.code);
 }
+
+/// `@Query(key:, persists: false)` (and `QuerySpec(persists:)`): a key an app's query persister keeps
+/// out of storage, as react-query's `meta: { persist: false }` (Mention's membership queries).
+#[test]
+fn a_query_that_is_not_persisted_says_so() {
+    let source = r#"public struct Membership: View {
+  let id: String
+  @Query(key: ["membership", id], staleTime: .zero, persists: false)
+  private var body0: String = { signal in "protected" }
+
+  var body: some View { Text(body0.value ?? "") }
+}
+
+public func membershipSpec(_ id: String) -> QuerySpec<String> {
+  QuerySpec(key: ["membership", id], persists: false) { signal in "protected" }
+}
+"#;
+    let root = package("query_persists", &[("Sources/App/Membership.bloom", source)]);
+    let path = root.join("Sources/App/Membership.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let call = out.code.lines().find(|l| l.contains("useKeyedQuery(")).unwrap_or_default();
+    assert!(call.ends_with(", false);"), "{}", out.code);
+    assert!(
+        out.code
+            .contains("$persists$_([\"membership\", id], undefined, undefined, undefined, undefined, false,"),
+        "{}",
+        out.code
+    );
+}

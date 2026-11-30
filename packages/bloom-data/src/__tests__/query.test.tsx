@@ -203,6 +203,26 @@ describe('the cache', () => {
     expect(cache.get(['post', 7])).toBeUndefined();
   });
 
+  it('a key read with persists: false reaches an installed client as an unpersisted query', async () => {
+    const data = new Map<string, unknown>();
+    const built: unknown[] = [];
+    const client: InstalledClient = {
+      getQueryData: (key) => data.get(hashKey(key)),
+      setQueryData: (key, value) => data.set(hashKey(key), value),
+      invalidateQueries: () => {},
+      cancelQueries: () => {},
+      getQueryCache: () => ({
+        subscribe: () => () => {},
+        build: (_client, options) => built.push(options),
+      }),
+    };
+    cache.install(client);
+    await cache.fetch({ key: ['membership', 1], fetch: async () => 'body', persists: false });
+    await cache.fetch({ key: ['feed'], fetch: async () => 'posts' });
+    expect(data.get(hashKey(['membership', 1]))).toBe('body');
+    expect(built).toEqual([{ queryKey: ['membership', 1], meta: { persist: false } }]);
+  });
+
   it('lists the arguments of the mutations of a key in flight', () => {
     const done = cache.mutationStarted(['like'], 'p1');
     cache.mutationStarted(['like'], 'p2');

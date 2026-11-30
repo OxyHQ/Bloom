@@ -34,6 +34,8 @@ export interface KeyedQueryOptions<R, T = R> {
   readonly staleTime?: number;
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
+  /** Default true; false keeps an installed client's copy out of its persister (`QuerySpecValue.persists`). */
+  readonly persists?: boolean;
   /** Milliseconds between reads while observed; 0 or none for never. */
   readonly refetchInterval?: number;
   /** Default true: coming to the front (or back online) reads a stale value again. */
@@ -238,8 +240,8 @@ export class KeyedQueryObserver<R, T = R> {
   }
 
   private run(force: boolean): Promise<unknown> {
-    const { key, fetch, retry, gcTime } = this.options;
-    return this.cache.run(key, fetch, { retry, gcTime, force });
+    const { key, fetch, retry, gcTime, persists } = this.options;
+    return this.cache.run(key, fetch, { retry, gcTime, force, persists });
   }
 
   private readIfDue(now: Applied): void {
@@ -309,6 +311,7 @@ export interface PagedQueryOptions<T, P> {
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
   readonly refetchOnFocus?: boolean;
+  readonly persists?: boolean;
   readonly cache?: QueryCache;
 }
 
@@ -385,10 +388,10 @@ export class PagedQueryObserver<T, P> {
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
     const options = this.options;
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = options;
+    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache } = options;
     // Bound to these options' key: a refetch of this key never reads another's pages.
     const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
-    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
+    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache };
   }
 
   /** Every page held, read again in order (one page the first time). */
