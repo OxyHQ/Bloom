@@ -199,7 +199,15 @@ impl Tr<'_> {
                 let draws_module_screen = screens_of(module)
                     .iter()
                     .any(|s| text.contains(&format!("<{s}")) || text.contains(&format!("{s}(")));
-                if kind == "screen" && !draws_screen(text) && !draws_module_screen {
+                // Bloom's TS `<Screen>` (`@oxy.so/bloom/screen`) kept as an element is that
+                // component, which draws the screen itself: the route is a surface of its own, or
+                // the language's host would draw a second Screen around it.
+                let draws_ts_screen = self.import_sources.iter().any(|(local, source)| {
+                    source == "@oxy.so/bloom/screen"
+                        && local == "Screen"
+                        && [" ", ">", "\n"].iter().any(|end| text.contains(&format!("<Screen{end}")))
+                });
+                if kind == "screen" && (draws_ts_screen || (!draws_screen(text) && !draws_module_screen)) {
                     gated_body(&view, ".ownScreen()")
                 } else {
                     view
