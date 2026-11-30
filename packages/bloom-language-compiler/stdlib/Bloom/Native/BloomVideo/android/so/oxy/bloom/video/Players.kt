@@ -35,6 +35,7 @@ internal interface PlayerEvents {
  */
 @OptIn(UnstableApi::class)
 internal class BloomPlayer(context: Context, val id: Int, private val events: PlayerEvents) : Player.Listener {
+  private val context = context.applicationContext
   private val http = DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true)
   private val data = DefaultDataSource.Factory(context, http)
   /** A progressive source (an `.mp4`) asks every [Startup.CHECK_BYTES] whether to go on loading. */
@@ -78,7 +79,7 @@ internal class BloomPlayer(context: Context, val id: Int, private val events: Pl
       events.status(id, "idle", null)
       return
     }
-    val uri = Uri.parse(source)
+    val uri = playable(context, source)
     val item = MediaItem.fromUri(uri)
     Startup.begin(id)
     if (Util.inferContentType(uri) == C.CONTENT_TYPE_OTHER) exo.setMediaSource(progressive.createMediaSource(item))
@@ -118,7 +119,8 @@ internal class BloomPlayer(context: Context, val id: Int, private val events: Pl
 
   override fun onPlaybackStateChanged(state: Int) {
     when (state) {
-      Player.STATE_IDLE -> events.status(id, "idle", null)
+      // After a fatal error the player is idle and holds the error: `error` stays reported.
+      Player.STATE_IDLE -> if (exo.playerError == null) events.status(id, "idle", null)
       Player.STATE_BUFFERING -> events.status(id, "loading", null)
       Player.STATE_READY -> {
         Startup.end(id)
@@ -187,3 +189,4 @@ internal object Players {
     waiting.clear()
   }
 }
+

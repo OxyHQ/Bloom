@@ -143,6 +143,10 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
         include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/Players.kt"),
     ),
     (
+        "Native/BloomVideo/android/so/oxy/bloom/video/Sources.kt",
+        include_str!("../../../stdlib/Bloom/Native/BloomVideo/android/so/oxy/bloom/video/Sources.kt"),
+    ),
+    (
         "Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashModule.kt",
         include_str!(
             "../../../stdlib/Bloom/Native/BloomSplash/android/so/oxy/bloom/splash/BloomSplashModule.kt"

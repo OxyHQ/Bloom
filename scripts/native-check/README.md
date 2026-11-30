@@ -34,6 +34,7 @@ gradle -p scripts/native-check -Pbloom.predictiveBackEnabled=true -Prnscreens.na
 module classes) and runs their Robolectric tests. BloomStorage's: an app moving from a
 `--with-expo` build to Bloom's own modules keeps its `@Model` records, `KeyValueStore` and
 `SecureStore` secrets. Robolectric has no Android Keystore, so the test installs an in-memory one.
+BloomVideo's: a release build's bundled video (a `res/raw` name) opens as the APK's resource.
 
 Callback tests cover cancellation, completion acknowledgement, invalidation and
 rapid overlapping gestures. They do not replace device validation of retained
