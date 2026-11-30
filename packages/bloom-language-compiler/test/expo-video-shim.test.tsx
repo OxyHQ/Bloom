@@ -49,7 +49,7 @@ test('the player Strict Mode mounts twice is a live one, and the only one', () =
       </React.StrictMode>,
     );
   });
-  const shown = seen.at(-1);
+  const shown = seen[seen.length - 1];
   expect(shown?._released).toBe(false);
   expect([...live]).toEqual([shown?._id]);
   act(() => root?.unmount());
@@ -61,9 +61,9 @@ test('a new source makes a new player and releases the old one', () => {
   act(() => {
     root = TestRenderer.create(<Screen uri="https://example.com/a.mp4" />);
   });
-  const first = seen.at(-1)?._id;
+  const first = seen[seen.length - 1]?._id;
   act(() => root?.update(<Screen uri="https://example.com/b.mp4" />));
-  const second = seen.at(-1)?._id;
+  const second = seen[seen.length - 1]?._id;
   expect(second).not.toBe(first);
   expect([...live]).toEqual([second]);
   act(() => root?.unmount());
