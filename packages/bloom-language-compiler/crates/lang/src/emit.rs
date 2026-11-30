@@ -832,6 +832,21 @@ fn helper_text(name: &str) -> &'static str {
     }
 }
 
+/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/RiTeamLine`), interned: the
+/// set is finite, so each path is made once per process.
+fn icon_module(name: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MODULES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let path = format!("@oxy.so/bloom/icons/{name}");
+    let mut set = MODULES.get_or_init(Default::default).lock().expect("the icon modules");
+    if let Some(found) = set.get(path.as_str()) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(path.into_boxed_str());
+    set.insert(leaked);
+    leaked
+}
+
 impl<'a> Emitter<'a> {
     fn import_name(&mut self, module: &'static str, name: &str) {
         // A language value from the entry that exports it (`toElement` from `/core`, `Command`
@@ -3657,6 +3672,12 @@ impl<'a> Emitter<'a> {
         // `.xxl` where a token goes: the token string.
         if let Some(token) = self.ck.swift_tokens.get(&expr.id) {
             out.s(&string_literal(token));
+            return out;
+        }
+        // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file.
+        if let Some(glyph) = self.ck.glyphs.get(&expr.id).cloned() {
+            self.imports.entry(icon_module(&glyph)).or_default().insert(glyph.clone());
+            out.s(&glyph);
             return out;
         }
         // A tree of TS components alone where TS takes a React element: the TS element itself,

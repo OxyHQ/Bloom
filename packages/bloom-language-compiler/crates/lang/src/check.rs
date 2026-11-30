@@ -372,6 +372,10 @@ pub struct CheckResult {
     /// `.xxl`, `.caption1`, `.primary.opacity(0.1)` where a token goes (2.0): the token string
     /// each compiles to (`"2xl"`, `"caption-1"`, `"primary/10"`).
     pub swift_tokens: HashMap<ExprId, String>,
+    /// `.teamLine` where a `Glyph` (an icon component) is expected (`NoteTip(icon: .teamLine)`):
+    /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
+    /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
+    pub glyphs: HashMap<ExprId, String>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
@@ -8368,6 +8372,26 @@ impl<'o> Checker<'o> {
             None => Ty::Unknown,
         };
         match &target {
+            // `.teamLine` where a `Glyph` is expected (a struct's `icon: Glyph`, `Icon`'s argument):
+            // the icon set's glyph component it names.
+            Ty::Foreign(text) if is_glyph_type(text) => {
+                let component = crate::bloomui::icon_component(&name.name);
+                if !crate::bloomui::icon_exists(&component) {
+                    self.report(
+                        Diagnostic::error(
+                            "B0502",
+                            name.span,
+                            format!("`.{}` is not an icon of Bloom's set (no `{component}`)", name.name),
+                        )
+                        .label("not a glyph")
+                        .help("name a glyph of Bloom's icon set (docs/icons), or pass the component itself")
+                        .spec("7-views"),
+                    );
+                    return Ty::Unknown;
+                }
+                self.out.glyphs.insert(expr.id, component);
+                target.clone()
+            }
             // `.center` where a token set is expected (an object field's `anchor`, `dialogPlacement`):
             // the token its Swift name names, as a modifier's own argument reads one.
             Ty::Strings(set)
@@ -11697,6 +11721,12 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
         }
         _ => None,
     }
+}
+
+/// Whether a TS type's text is an icon component's (`Glyph`, `IconComponent`): what `.name` of
+/// Bloom's icon set fills.
+pub(crate) fn is_glyph_type(text: &str) -> bool {
+    text.ends_with("IconComponent")
 }
 
 /// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are
