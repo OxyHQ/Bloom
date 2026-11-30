@@ -2317,9 +2317,12 @@ impl<'o> Checker<'o> {
                 _ => DefKind::Enum(Vec::new()),
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             self.out.defs.push(Def {
@@ -2356,6 +2359,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
+            self.js_class_rules(item);
             self.transparent_rules(item);
         }
         for item in &file.items {
@@ -3065,6 +3069,51 @@ impl<'o> Checker<'o> {
             shapes,
             ret_null: false,
         }))
+    }
+
+    /// `@jsClass` (a JS interop attribute): a `class` or `actor` of no type parameters, whose
+    /// public methods have one form each, and one `init` at most: its JS class has one
+    /// constructor and one method per name.
+    fn js_class_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsClass") else { return };
+        let ItemKind::Class(c) = &item.kind else {
+            self.report(
+                Diagnostic::error("B0106", attr.name.span, "`@jsClass` makes a class's JS class")
+                    .label("not a class")
+                    .help("declare it `final class` (or `actor`); a struct crosses to TS as a plain object, copied as a value")
+                    .spec("47-the-foreign-boundary"),
+            );
+            return;
+        };
+        if !c.generics.is_empty() {
+            self.report(
+                Diagnostic::error("B0106", c.name.span, "a `@jsClass` class takes no type parameters")
+                    .label("generic")
+                    .help("make the class concrete, or keep it without `@jsClass` (TS then calls its functions)")
+                    .spec("47-the-foreign-boundary"),
+            );
+        }
+        let mut seen: std::collections::HashMap<(&str, bool), Span> = Default::default();
+        for member in &c.body.members {
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            if member.visibility != Visibility::Public {
+                continue;
+            }
+            if let Some(first) = seen.insert((f.name.name.as_str(), member.modifiers.is_static), f.name.span)
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        f.name.span,
+                        format!("a `@jsClass` class's `{}` has one form", f.name.name),
+                    )
+                    .label("a second form")
+                    .with_label(first, "the first")
+                    .help("a JS class has one method per name: give this one a name of its own")
+                    .spec("47-the-foreign-boundary"),
+                );
+            }
+        }
     }
 
     /// `@jsNull public func f() -> Date?`: its `none` is TS's `null` (a TS contract of `Date |
@@ -4436,9 +4485,12 @@ impl<'o> Checker<'o> {
                 _ => continue,
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             let def = self.out.defs.len();
@@ -11283,9 +11335,12 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             kind,
             origin: Origin::Bloom { specifier: specifier.to_string() },
             class: match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             },
             tagged: None,

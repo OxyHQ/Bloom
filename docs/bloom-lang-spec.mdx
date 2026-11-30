@@ -1759,6 +1759,19 @@ so a wrong path is a compile error.
   PostItemContent`, and a private view it names is declared beside it, unexported. A view's
   `T?` prop and a function's `T?` parameter are declared `T | undefined | null`: TS's `null`
   is `none` to Bloom, so a TS caller may pass either.
+- **`@jsClass` classes** (ADR 0004 G3): a `final class` or an `actor` that TS constructs and
+  calls as a JS class, keeping a library's public TS API as written
+  (`new HttpService(config).refreshAccessToken(reason)`).
+  - Its constructor runs its `init`.
+  - Each public method, and each static one, is on the prototype or the class, calling the
+    function Bloom lowers it to (`HttpService$refreshAccessToken(this, …)`).
+  - A public computed property is a getter, and a setter when it has one.
+  - The `.d.ts` declares the class with its public stored properties only: an internal or
+    private one stays out of TS's view.
+  - Bloom's own callers are unchanged, and the native backends ignore it.
+  - It is a class's of no type parameters, one form per public method name, with one `init`
+    at most. On a struct it is B0106: a struct crosses to TS as a plain object, copied as a
+    value.
 - **`@jsOptions` functions:** a function migrated from a TS options-object signature keeps that
   ABI for its TS callers. `@jsOptions func shouldScroll(tab: Tab, isWeb: Bool = false)` is
   called with labels in Bloom, as any function (`shouldScroll(tab: t)`), and is emitted taking one
