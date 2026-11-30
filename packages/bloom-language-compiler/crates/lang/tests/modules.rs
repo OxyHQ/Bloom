@@ -148,6 +148,28 @@ fn a_js_options_function_is_called_with_an_object_from_a_sibling() {
     assert!(out.code.contains("shouldScroll({ tab: \"a\" })"), "{}", out.code);
 }
 
+/// An enum declared `Comparable` in one file is ordered by its cases in the module's other files
+/// too: `sorted()`, `max()` and `<` of it there (they reported "`Priority` is not `Comparable`").
+#[test]
+fn a_comparable_enum_is_comparable_in_a_sibling() {
+    let root = package(
+        "comparable-sibling",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Priority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            (
+                "Sources/Feed/Use.bloom",
+                "func order(_ xs: [Priority]) -> [Priority] { xs.sorted() }\nfunc top(_ xs: [Priority]) -> Priority? { xs.max() }\nfunc less(_ a: Priority, _ b: Priority) -> Bool { a < b }\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
 /// Two files of a module naming each other's types (an import cycle: `Pair`'s fields are a
 /// `ColorRole`, and `ColorRole`'s file builds a `Pair`), the enum named as the language's token
 /// set is (`ColorRole`): a third file sees one `ColorRole` whatever order they are read in.
