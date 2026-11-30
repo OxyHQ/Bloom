@@ -35,6 +35,7 @@ export function Pressable(props: { children?: PressChildren; [prop: string]: unk
 }
 export const RefreshControl = 'RefreshControl';
 export const KeyboardAvoidingView = 'KeyboardAvoidingView';
+export const ScrollView = 'ScrollView';
 export const Platform = {
   OS: 'ios',
   select: <T>(spec: { ios?: T; default?: T }) => spec.ios ?? spec.default,
