@@ -1771,7 +1771,9 @@ so a wrong path is a compile error.
   parameters are positional. Natively (Swift, Kotlin) it is a function of labelled parameters.
 - **`@jsNull`:** a TS contract of `T | null` keeps its `null`. `@jsNull public func nextRun() ->
   Date?` returns `null` for `none` and is declared `Date | null`; a struct's `@jsNull let startsAt:
-  Date?` is written `null` when `none` (never left out) and declared `startsAt: Date | null`. In
+  Date?` is written `null` when `none` (never left out) and declared `startsAt: Date | null`; one
+  defaulted to `none` (`@jsNull var boosts: Double? = none`) is declared `boosts?: number | null`, a
+  TS caller may leave it out, and Bloom's own construction writes `null`. In
   Bloom either is a `T?` like any other. On a result or field that is not optional it is B0106;
   on a function only Bloom calls (not exported), a B0106 warning. Native backends ignore it.
   A function type's parameter takes it too, for a TS callback handed in that reads `null`

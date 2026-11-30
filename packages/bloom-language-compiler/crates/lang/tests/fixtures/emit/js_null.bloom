@@ -17,3 +17,12 @@ public func empty(_ name: String) -> Schedule {
 
 // Read in Bloom as any optional.
 public func label(_ s: Schedule) -> String { s.startsAt == none ? "unscheduled" : s.name }
+
+// Defaulted to `none` (TS's `boosts?: number | null`): a TS caller may leave it out, and Bloom's
+// own construction writes `null`.
+public struct Engagement {
+  public let likes: Int
+  @jsNull public var boosts: Double? = none
+}
+
+public func fresh() -> Engagement { Engagement(likes: 1) }
