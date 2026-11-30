@@ -1480,7 +1480,11 @@ public struct Items: View {
     let path = root.join("Sources/App/Items.bloom");
     let out = compile(source, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("lastParam: string | undefined, pageParams: readonly (string | undefined)[]) =>"), "{}", out.code);
+    assert!(
+        out.code.contains("lastParam: string | undefined, pageParams: readonly (string | undefined)[]) =>"),
+        "{}",
+        out.code
+    );
     assert!(out.code.contains("nextUnvisited"), "{}", out.code);
 }
 
