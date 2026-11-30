@@ -106,7 +106,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "loading",
     "readOnly",
     "indeterminate",
-    // A dialog's own (`Dialog`): what DeckAddPanel presents.
+    // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "header",
     "dismissOnBackdrop",
@@ -121,6 +121,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tag",
     "selection",
     "menuStyle",
+    // A dialog's own (`Dialog`): its alert content.
+    "message",
+    "buttons",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

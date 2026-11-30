@@ -231,7 +231,12 @@ button and a press on the backdrop write the binding false. Focus moves into the
 in it, and focus goes back to the opener on close. What is on the panel paints on the panel, as
 Bloom's card publishes it (the page's fill at level 1, its materials live), and a surface inside
 it one level up; a surface two levels deep paints as on the page for now. `.header`, `.label`,
-`.frame`, `.padding`, `.dismissOnBackdrop` and `.onDismissed` are drawn; its other modifiers are
+`.frame`, `.padding`, `.dismissOnBackdrop` and `.onDismissed` are drawn, and its declarative
+chrome (`DialogContent`): `.title` and `.message` over the content, which name and describe the
+panel, and `.buttons`, a row of Bloom's buttons under it, full width, each in its colour's recipe
+(`default`, `cancel`, `destructive`). An action closes the dialog and its work runs once it has
+closed, after `.onDismissed`, unless it says `shouldCloseOnPress: false`. The backdrop is named
+from `.label` ("Dismiss dialog" without one). Its other modifiers (`.presentAt` among them) are
 B0960 for now.
 
 **A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the

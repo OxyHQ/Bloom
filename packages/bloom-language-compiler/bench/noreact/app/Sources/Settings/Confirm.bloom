@@ -1,0 +1,32 @@
+// A dialog's declarative chrome on the DOM (ADR 0004): Bloom's web Dialog drawn from `.title`,
+// `.message` and `.buttons` (`DialogContent`'s title, description and action row), over a line of
+// its own content. Each button writes what it did to a line under the opener, so a gate reads it.
+
+public struct Confirm: View {
+  @State private var open = false
+  @State private var last = "none"
+
+  var body: some View {
+    VStack(spacing: .lg) {
+      Button(Text("Delete draft"))
+        .label("Delete draft")
+        .onPress { open = true }
+      Text("Last: \(last)")
+        .foregroundStyle(.muted)
+        .testID("confirm-result")
+      Dialog(
+        Text("Your draft and its attachments are removed from every device.")
+          .foregroundStyle(.muted),
+      )
+      .title("Delete this draft?")
+      .message("This can't be undone.")
+      .buttons([
+        { label: "Delete", color: .destructive, onPress: { last = "delete" } },
+        { label: "Keep editing", color: .cancel, onPress: { last = "keep" } },
+        { label: "Save a copy", shouldCloseOnPress: false, onPress: { last = "copy" } },
+      ])
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+    .padding(.all, .lg)
+  }
+}

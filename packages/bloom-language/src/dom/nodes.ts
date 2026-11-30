@@ -581,6 +581,25 @@ interface DialogHeader {
   readonly largeTitle?: boolean;
 }
 
+/** A dialog's button (Bloom's `DialogAction`, the spec's `dialogButton`). */
+interface DialogButton {
+  readonly label: string;
+  readonly color?: 'default' | 'cancel' | 'destructive';
+  readonly onPress?: () => unknown;
+  readonly disabled?: boolean;
+  readonly loading?: boolean;
+  readonly shouldCloseOnPress?: boolean;
+  readonly initialFocus?: boolean;
+  readonly testID?: string;
+}
+
+/** `ACTION_APPEARANCE`: each colour's button style and tone. */
+const ACTION_APPEARANCE: Readonly<Record<string, readonly [string, string]>> = {
+  default: ['solid', 'accent'],
+  cancel: ['subtle', 'neutral'],
+  destructive: ['solid', 'danger'],
+};
+
 let dialogIds = 0;
 
 /**
@@ -620,6 +639,10 @@ export function Dialog(...content: Child[]): BloomElement {
   let open = false;
   let opener: Element | null = null;
   let leaving: ReturnType<typeof setTimeout> | null = null;
+  /** What a closing action runs once the dialog has closed (`DialogContext.close(cb)`). */
+  let afterExit: (() => unknown)[] = [];
+  /** The action that asks for the initial focus (`DialogAction.initialFocus`). */
+  let initial: HTMLElement | null = null;
   const dismiss = () => binding?.[1](false);
   const layer: Layer = { root, panel, dismiss };
 
@@ -631,7 +654,7 @@ export function Dialog(...content: Child[]): BloomElement {
     mountSurface(root);
     openLayer(layer);
     body.scrollTop = 0;
-    initialFocusWithin(panel).focus({ preventScroll: true });
+    (initial ?? initialFocusWithin(panel)).focus({ preventScroll: true });
   };
   // A dismissal (the binding turned false): the layer closes, the card fades out, then
   // `onDismissed`, as Bloom's `DialogView` calls it.
@@ -647,6 +670,16 @@ export function Dialog(...content: Child[]): BloomElement {
       leaving = null;
       root.remove();
       onDismissed?.();
+      // Then each closing action's own work, in the order they were pressed.
+      const queued = afterExit;
+      afterExit = [];
+      for (const run of queued) {
+        try {
+          void run();
+        } catch (error) {
+          globalThis.console?.error('Dialog close callback error:', error);
+        }
+      }
     }, 150);
   };
   // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
@@ -665,13 +698,11 @@ export function Dialog(...content: Child[]): BloomElement {
   backdrop.addEventListener('click', () => {
     if (dismissOnBackdrop) dismiss();
   });
-  // Its name follows the dialog's: its label, else its title.
+  // Its name follows the dialog's label (`dismissNamed`), else it is "Dismiss dialog"
+  // (`dismissDialog`): a title does not name it, as on Bloom's web Dialog.
   let label: string | null = null;
-  let titled = '';
   const named = () => {
-    const name = label ?? titled;
-    if (name) backdrop.setAttribute('aria-label', `Dismiss ${name}`);
-    else backdrop.setAttribute('aria-label', 'Dismiss');
+    backdrop.setAttribute('aria-label', label ? `Dismiss ${label}` : 'Dismiss dialog');
   };
   named();
 
@@ -714,8 +745,6 @@ export function Dialog(...content: Child[]): BloomElement {
       large.hidden = !title || c?.largeTitle === false;
       if (title) panel.setAttribute('aria-labelledby', small.id);
       else panel.removeAttribute('aria-labelledby');
-      titled = title;
-      named();
     });
     // The collapse (`DialogHeader`): the bar's title fades in from 35% to 55% of the large one's
     // height scrolled, the bar's own paint with it.
@@ -728,6 +757,45 @@ export function Dialog(...content: Child[]): BloomElement {
       },
       { passive: true },
     );
+  };
+
+  /** A text of the dialog's chrome, made once, before `before` in the content. */
+  const chrome = (
+    tag: 'h2' | 'p',
+    cls: string,
+    elementId: string,
+    before: globalThis.Node | null,
+  ) => {
+    const t = el(tag, cls);
+    t.id = elementId;
+    inner.insertBefore(t, before);
+    return t;
+  };
+  // An action (`ActionButton`): Bloom's own Button, full width at `lg`, in its colour's recipe.
+  // A press closes the dialog and runs the action once it has closed, unless the action says
+  // otherwise (`shouldCloseOnPress: false`), when it runs at once. A loading one takes no press.
+  const actionButton = (action: DialogButton): BloomElement => {
+    const button = Button(Text(action.label));
+    const [style, tone] = ACTION_APPEARANCE[action.color ?? 'default'] ?? ['solid', 'accent'];
+    button.$own?.size?.('lg' as never);
+    button.$own?.style?.(style as never);
+    button.$own?.tint?.(tone as never);
+    button.classList.add('bl-dialog-action');
+    button.setAttribute('aria-label', action.label);
+    if (action.testID) button.setAttribute('data-testid', action.testID);
+    if (action.disabled) (button as HTMLButtonElement).disabled = true;
+    if (action.loading) button.$own?.loading?.(true as never);
+    if (action.initialFocus) initial = button;
+    button.addEventListener('click', () => {
+      if (action.loading || (button as HTMLButtonElement).disabled) return;
+      if (action.shouldCloseOnPress === false) {
+        void action.onPress?.();
+        return;
+      }
+      if (action.onPress) afterExit.push(action.onPress);
+      dismiss();
+    });
+    return button;
   };
 
   return own(anchor, {
@@ -770,10 +838,42 @@ export function Dialog(...content: Child[]): BloomElement {
     onDismissed: (fn: () => unknown) => {
       onDismissed = fn;
     },
-    title: () => {
-      throw new Error(
-        'Bloom DOM: Dialog .title() is not drawn on the DOM yet (ADR 0004); use .header({ title })',
+    // `DialogContent`'s declarative chrome: the title and the message over the content, the
+    // action row under it.
+    title: (v: Value<string | null | undefined>) => {
+      const t = chrome('h2', 'bl-dialog-chrome-title', `${id}-heading`, inner.firstChild);
+      bind(v, (text) => {
+        t.textContent = text ?? '';
+        t.hidden = !text;
+        panel.classList.toggle('bl-dialog-titled', !!text);
+        if (text && !panel.hasAttribute('aria-labelledby'))
+          panel.setAttribute('aria-labelledby', t.id);
+      });
+    },
+    message: (v: Value<string | null | undefined>) => {
+      const title = inner.querySelector(':scope > .bl-dialog-chrome-title');
+      const m = chrome(
+        'p',
+        'bl-dialog-message',
+        `${id}-message`,
+        title?.nextSibling ?? inner.firstChild,
       );
+      bind(v, (text) => {
+        m.textContent = text ?? '';
+        m.hidden = !text;
+        if (text) panel.setAttribute('aria-describedby', m.id);
+        else panel.removeAttribute('aria-describedby');
+      });
+    },
+    buttons: (v: Value<readonly DialogButton[] | null | undefined>) => {
+      const row = el('div', 'bl-dialog-actions-row');
+      inner.appendChild(row);
+      bind(v, (buttons) => {
+        row.replaceChildren();
+        initial = null;
+        for (const action of buttons ?? []) row.appendChild(actionButton(action));
+        row.hidden = !buttons || buttons.length === 0;
+      });
     },
   });
 }
