@@ -20,7 +20,8 @@ pub const BLOOM_VERSION: &str = "23.13.0";
 /// (a test keeps this table equal to Bloom's `package.json` files).
 pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
-    ("@oxy.so/bloom-language", "2.6.0"),
+    // The release the DOM renderer's output imports its runtime from (`/dom`): one constant.
+    ("@oxy.so/bloom-language", bloom_lang::dom_runtime::LANGUAGE_VERSION),
     ("@oxy.so/bloom-language-compiler", "1.13.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),

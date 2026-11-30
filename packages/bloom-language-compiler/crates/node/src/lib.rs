@@ -92,6 +92,13 @@ fn bloom_diagnostics(diagnostics: Vec<bloom_lang::Diagnostic>) -> Vec<BloomDiagn
         .collect()
 }
 
+/// The `@oxy.so/bloom-language` release this compiler's DOM output imports its runtime from
+/// (`/dom`): what the Metro adapter's per-module renderer requires the app to resolve.
+#[napi]
+pub fn language_version() -> String {
+    bloom_lang::dom_runtime::LANGUAGE_VERSION.to_string()
+}
+
 /// What a `.bloom` compile reads from its host.
 #[napi(object)]
 pub struct BloomOptions {
@@ -113,6 +120,9 @@ pub struct BloomOptions {
     pub debug: Option<bool>,
     /// What a view draws through (ADR 0004): `react` (the default) or `dom`.
     pub renderer: Option<String>,
+    /// With `renderer: "dom"`, each exported view is also a React component (ADR 0004's
+    /// migration): what the Metro adapter's per-module renderer compiles with.
+    pub react_exports: Option<bool>,
 }
 
 fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
@@ -126,6 +136,7 @@ fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
         platform: options.platform.as_deref().and_then(bloom_lang::Platform::from_host),
         debug: options.debug,
         renderer: options.renderer.as_deref().and_then(bloom_lang::Renderer::parse).unwrap_or_default(),
+        react_exports: options.react_exports.unwrap_or(false),
         ..bloom_lang::Options::default()
     }
 }

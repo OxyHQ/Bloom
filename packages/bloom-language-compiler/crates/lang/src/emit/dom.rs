@@ -401,7 +401,12 @@ impl Emitter<'_> {
         } else {
             format!("{props}: {props_name}")
         };
+        // Inside a React app (`react_exports`), what the module exports is a React component
+        // that mounts the view, so its TS importers do not change; the function itself stays
+        // the module's, for its own views' calls, and is exported as `Name$dom`.
+        let react = self.options.react_exports;
         let prefix = match v.kind {
+            _ if react => String::new(),
             ViewKind::View => export.to_string(),
             // A route's default export: the router mounts it (ADR 0004: the router on the DOM is
             // its own family; a screen built here is mounted with `mount`).
@@ -417,7 +422,23 @@ impl Emitter<'_> {
             out.f(hooks);
             out.s(&format!("{name}.$hooks = {name}$hooks;\n"));
         }
-        if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
+        if react {
+            let wrap = self.dom_import("$reactView");
+            match v.kind {
+                ViewKind::View if !export.is_empty() => {
+                    out.s(&format!(
+                        "const {name}$react = {wrap}({name});\nexport {{ {name}$react as {name}, {name} as {name}$dom }};\n"
+                    ));
+                    if item.visibility == Visibility::PubDefault {
+                        out.s(&format!("export default {name}$react;\n"));
+                    }
+                }
+                ViewKind::View => {}
+                _ => {
+                    out.s(&format!("export default {wrap}({name});\n"));
+                }
+            }
+        } else if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
             out.s(&format!("export default {name};\n"));
         }
         out
@@ -1009,7 +1030,16 @@ impl Emitter<'_> {
                     return Some(self.dom_unsupported(call.callee.span, "a screen built as a value"));
                 }
                 let props = self.dom_view_props(call, &params, trailing.as_deref());
-                let mut out = self.operand(&call.callee);
+                // Inside a React app, another module's view is its React component: its DOM
+                // function is `$dom(View)` (`View$dom`), or an error naming it when that module
+                // was built for React.
+                let imported = !matches!(&call.callee.kind, ExprKind::Name(name) if self.own_items.contains(name.as_str()));
+                let mut out = if self.options.react_exports && imported {
+                    let dom = self.dom_import("$dom");
+                    self.operand(&call.callee).wrap(&format!("{dom}("), ")")
+                } else {
+                    self.operand(&call.callee)
+                };
                 if props.is_empty() {
                     out.s("()");
                 } else {

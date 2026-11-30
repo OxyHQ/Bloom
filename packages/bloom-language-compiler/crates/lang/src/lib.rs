@@ -92,6 +92,12 @@ pub struct Options {
     /// or the DOM directly (`bloom build web --renderer dom`). Only the views' lowering differs:
     /// a module with no view emits the same TypeScript under either.
     pub renderer: Renderer,
+    /// With the DOM renderer, inside a React app (the Metro adapter's per-module renderer, ADR
+    /// 0004's migration): each exported view is exported as a React component that mounts it
+    /// (`$reactView`, from `@oxy.so/bloom-language/dom/react`), so the module's TS importers do
+    /// not change, and as its DOM function `View$dom`, which another DOM module's view calls
+    /// (`$dom(View)`). Temporary, as the React host is.
+    pub react_exports: bool,
 }
 
 /// What a view's body draws through (ADR 0004, "The web without React").

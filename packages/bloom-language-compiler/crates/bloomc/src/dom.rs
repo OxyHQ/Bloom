@@ -242,7 +242,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
             bundle.push_str(&std::fs::read_to_string(js.path()).unwrap_or_default());
         }
     }
-    let css = &prune_stylesheet(bloom_lang::dom_runtime::STYLESHEET, &bundle);
+    let css = &prune_stylesheet(bloom_lang::dom_runtime::stylesheet(), &bundle);
     let font = find_font(root);
     let face = if font.is_some() {
         "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n"

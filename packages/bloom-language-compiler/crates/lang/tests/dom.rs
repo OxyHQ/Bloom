@@ -282,3 +282,71 @@ fn mention_batch_ones_controls_draw() {
         assert!(out.code.contains(node), "{node}: {}", out.code);
     }
 }
+
+/// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
+/// view is exported as a React component over its DOM function, so the module's TS importers do
+/// not change, and a view of another module is called through `$dom`.
+#[test]
+fn inside_a_react_app_a_view_is_exported_as_a_react_component() {
+    let root = package(
+        "react-exports",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Card.bloom",
+                r#"public struct Card: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+  }
+}
+"#,
+            ),
+            (
+                "Sources/Settings/Page.bloom",
+                r#"struct Line: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+  }
+}
+
+public struct Page: View {
+  @State private var count = 0
+
+  var body: some View {
+    VStack {
+      Card(title: "Count \(count)")
+      Line(text: "local")
+      Button("Add") { count += 1 }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Page.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    if std::env::var_os("BLOOM_DOM_PRINT").is_some() {
+        println!("{js}");
+    }
+    assert!(js.contains("import { $reactView } from \"@oxy.so/bloom-language/dom/react\";"), "{js}");
+    // The function stays the module's; what it exports is the React component and `Page$dom`.
+    assert!(js.contains("\nfunction Page("), "{js}");
+    assert!(js.contains("const Page$react = $reactView(Page);"), "{js}");
+    assert!(js.contains("export { Page$react as Page, Page as Page$dom };"), "{js}");
+    // Another module's view through `$dom`; the module's own view called as it is.
+    assert!(js.contains("$dom(Card)({"), "{js}");
+    assert!(js.contains("Line({"), "{js}");
+    assert!(!js.contains("$dom(Line)"), "{js}");
+    // An internal view is exported for the module's other files, so it is wrapped too.
+    assert!(js.contains("export { Line$react as Line, Line as Line$dom };"), "{js}");
+    // Without the option the module is the DOM build's, unchanged.
+    let plain = build(&root, "Sources/Settings/Page.bloom", &dom()).code;
+    assert!(plain.contains("export function Page(") && !plain.contains("$reactView"), "{plain}");
+}

@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client';
 
 import {
   $derive,
+  $dom,
   $each,
   $effect,
   $onChange,
@@ -29,7 +30,7 @@ import {
   Toggle,
   VStack,
 } from '../index';
-import { BloomDomHost } from '../react';
+import { $reactView, BloomDomHost } from '../react';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -351,5 +352,56 @@ describe("the React host runs a view's TS hooks and draws its TS components", ()
     expect(counterCalls).toBe(1);
     await act(async () => root.unmount());
     expect(container.textContent).toBe('');
+  });
+});
+
+// A module compiled inside a React app (`react_exports`): `export { Card$react as Card, Card as
+// Card$dom }`, `Card$react = $reactView(Card)`.
+type CardProps = { readonly title: string; readonly note?: string };
+let cardCalls = 0;
+function Card(props: CardProps) {
+  cardCalls += 1;
+  return VStack(Text($r(() => props.title)), Text($r(() => props.note ?? 'no note')));
+}
+const CardComponent = $reactView(Card);
+
+describe('a view exported to React ($reactView)', () => {
+  test('mounts once, and every prop is live, one given only later too', async () => {
+    cardCalls = 0;
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => root.render(createElement(CardComponent, { title: 'A' })));
+    expect(container.textContent).toBe('Ano note');
+    await act(async () => root.render(createElement(CardComponent, { title: 'B', note: 'n' })));
+    await flush();
+    expect(container.textContent).toBe('Bn');
+    await act(async () => root.render(createElement(CardComponent, { title: 'B' })));
+    await flush();
+    expect(container.textContent).toBe('Bno note');
+    expect(cardCalls).toBe(1);
+    expect(CardComponent.displayName).toBe('Card');
+    await act(async () => root.unmount());
+  });
+
+  test("another DOM module's view is its DOM function; a React-built one is an error naming it", () => {
+    expect($dom(CardComponent)).toBe(Card);
+    function Legacy() {
+      return null;
+    }
+    expect(() => $dom(Legacy as never)).toThrow(/Legacy is built for React/);
+  });
+
+  test("the runtime's stylesheet goes into the document once, following the app's mode", async () => {
+    document.getElementById('bloom-dom-styles')?.remove();
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => root.render(createElement(CardComponent, { title: 'A' })));
+    await act(async () => root.render(createElement(CardComponent, { title: 'B' })));
+    const sheets = document.querySelectorAll('#bloom-dom-styles');
+    expect(sheets).toHaveLength(1);
+    expect(sheets[0]?.textContent).toContain('.bl-material');
+    expect(sheets[0]?.textContent).toContain(':root.dark{color-scheme:dark}');
+    expect(document.head.firstChild).toBe(sheets[0]);
+    await act(async () => root.unmount());
   });
 });
