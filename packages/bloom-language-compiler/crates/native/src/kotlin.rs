@@ -5809,6 +5809,13 @@ impl<'a> Emitter<'a> {
                     _ => format!("{b}.firstOrNull()"),
                 };
             }
+            // `n.isNaN`, `isFinite`, `isInfinite` (Swift's properties): Kotlin's functions.
+            Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Float, name })
+                if matches!(*name, "isNaN" | "isFinite" | "isInfinite") =>
+            {
+                let b = self.expr(base);
+                return format!("{}.{name}()", wrap_postfix(&b));
+            }
             // A range's bounds and counts (Swift's `Range`/`ClosedRange`). An `Int` range is a
             // `LongRange`, closed in Kotlin: `a..<b`'s upper bound is its `last + 1`.
             Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Range, name }) => {
@@ -6279,6 +6286,18 @@ impl<'a> Emitter<'a> {
                     let joined = args.join(", ");
                     match (recv, *name) {
                         (Recv::Int, "toFloat") => return format!("{b}.toDouble()"),
+                        // `x.floor()`, `rounded()`, `ceil()`, `truncated()` the checker types `Double`
+                        // (Swift's, #1123): the Double itself, JS's `Math` rounding (half up).
+                        (Recv::Float, "floor" | "ceil" | "rounded" | "round" | "truncated")
+                            if matches!(self.ty_of(_e), Some(Ty::Float)) && call.args.is_empty() =>
+                        {
+                            return match *name {
+                                "floor" => format!("kotlin.math.floor({b})"),
+                                "ceil" => format!("kotlin.math.ceil({b})"),
+                                "truncated" => format!("kotlin.math.truncate({b})"),
+                                _ => format!("kotlin.math.floor({b} + 0.5)"),
+                            };
+                        }
                         // `formatted(fractionDigits: 2)`: JS's `toFixed`, never localized.
                         (Recv::Int | Recv::Float, "toFixed") => {
                             let plain = Call {
