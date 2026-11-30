@@ -1466,6 +1466,12 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// Whether `expr` is a name whose type nothing has fixed yet (an inference variable).
+    fn untyped_name(&self, expr: &Expr) -> bool {
+        let ExprKind::Name(name) = &expr.kind else { return false };
+        self.lookup(name).is_some_and(|local| matches!(self.resolve(&self.out.locals[local].ty), Ty::Var(_)))
+    }
+
     fn coerce(&mut self, actual: &Ty, expected: &Ty) -> bool {
         let a = self.resolve(actual);
         let e = self.resolve(expected);
@@ -9152,7 +9158,17 @@ impl<'o> Checker<'o> {
                     }
                     _ => hint,
                 };
-                self.expr(rhs, Some(&hint));
+                // A name not yet typed (a closure's parameter, `p.id == id`) is what it is compared
+                // with, not its optional: the hint would fix it as `String?`.
+                let untyped =
+                    !matches!(self.resolve(&left), Ty::Option(_) | Ty::Unknown | Ty::Var(_) | Ty::Never)
+                        && self.untyped_name(rhs);
+                if untyped {
+                    let right = self.expr(rhs, None);
+                    let _ = self.unify(&right, &left);
+                } else {
+                    self.expr(rhs, Some(&hint));
+                }
                 // The right side's own type (`expr` gives back the expected one).
                 let right = self.out.types.get(&rhs.id).cloned().unwrap_or(Ty::Unknown);
                 let optional =

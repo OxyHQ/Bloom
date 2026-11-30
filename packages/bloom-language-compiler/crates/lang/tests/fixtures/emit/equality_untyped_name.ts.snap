@@ -1,0 +1,17 @@
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
+
+export class Checks<A> {
+  count!: number;
+}
+
+export function Checks$$init<A>(test: (p0: A) => boolean, check: (p0: A) => boolean): Checks<A> {
+const self: Checks<A> = new Checks();
+self.count = 2;
+return self;
+}
+
+export function checks(s: string): number {
+const c = Checks$$init((a: string) => s === a, (t: string) => $characterCount(t) > 0);
+return c.count;
+}
+

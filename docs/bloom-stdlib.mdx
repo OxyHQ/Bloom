@@ -1517,6 +1517,17 @@ Pages read one after another, as `@PagedQuery` keeps them: TanStack Query's `Inf
 
 - `func mapPages(_ change: (T) -> T) -> Paged<T>`: The same pages, each changed by `change` (an optimistic edit of a paged key).
 
+### `protocol PageOfItems`
+
+A page that lists items (a feed's page of posts): what `Paged`'s item helpers edit.  extension FeedPage: PageOfItems { public func replacingItems(_ items: [Post]) -> FeedPage { self.with(items: items) } }
+
+### `extension Paged where T: PageOfItems`
+
+- `func mapItems(_ change: (T.Item) -> T.Item) -> Paged<T>`: Every item of every page, changed by `change`.
+- `func removingItems(where matches: (T.Item) -> Bool) -> Paged<T>`: The pages without the items `matches` takes.
+- `func insertingFirst(_ item: T.Item) -> Paged<T>`: `item` at the start of the first page (a post just written).
+- `var allItems: [T.Item]`: Every item of every page, in order.
+
 ### `struct PagedQueryState<T>`
 
 A `@PagedQuery`'s value: its pages, and the state of its reads.

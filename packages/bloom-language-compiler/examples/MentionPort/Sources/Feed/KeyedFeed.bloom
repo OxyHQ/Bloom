@@ -5,15 +5,9 @@
 import API
 import Posts
 
-extension FeedPage {
-  /// The page with the post `id` (un)liked.
-  public func togglingLike(_ id: String) -> FeedPage {
-    FeedPage(
-      items: self.items.map { $0.id == id ? $0.liked(!$0.isLiked) : $0 },
-      nextCursor: self.nextCursor,
-      hasMore: self.hasMore,
-    )
-  }
+extension FeedPage: PageOfItems {
+  /// The page with `items` in place of its own: what `Paged`'s `mapItems` edits.
+  public func replacingItems(_ items: [Post]) -> FeedPage { self.with(items: items) }
 }
 
 /// The posts of the home feed's pages, in order.
@@ -31,7 +25,9 @@ public struct KeyedHomeFeed: View {
     try await api.get("feeds/home", as: FeedPage.self, query: ["cursor": cursor ?? ""], cancellation: signal)
   }
   @State private var like = Mutation(key: ["post-like"], optimistic: { cache, id in
-    cache.update(["feed", "home"]) { (feed: Paged<FeedPage>?) in feed?.mapPages { $0.togglingLike(id) } }
+    cache.update(["feed", "home"]) { (feed: Paged<FeedPage>?) in
+      feed?.mapItems { $0.id == id ? $0.liked(!$0.isLiked) : $0 }
+    }
   }) { (id: String) in try await api.post("posts/\(id)/like") }
 
   var body: some View {

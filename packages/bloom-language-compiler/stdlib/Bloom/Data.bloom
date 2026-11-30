@@ -283,6 +283,39 @@ extension Paged {
   }
 }
 
+/// A page that lists items (a feed's page of posts): what `Paged`'s item helpers edit.
+///
+///     extension FeedPage: PageOfItems {
+///       public func replacingItems(_ items: [Post]) -> FeedPage { self.with(items: items) }
+///     }
+public protocol PageOfItems {
+  associatedtype Item
+  var items: [Item] { get }
+  func replacingItems(_ items: [Item]) -> Self
+}
+
+extension Paged where T: PageOfItems {
+  /// Every item of every page, changed by `change`.
+  public func mapItems(_ change: (T.Item) -> T.Item) -> Paged<T> {
+    self.mapPages { $0.replacingItems($0.items.map(change)) }
+  }
+
+  /// The pages without the items `matches` takes.
+  public func removingItems(where matches: (T.Item) -> Bool) -> Paged<T> {
+    self.mapPages { $0.replacingItems($0.items.filter { !matches($0) }) }
+  }
+
+  /// `item` at the start of the first page (a post just written).
+  public func insertingFirst(_ item: T.Item) -> Paged<T> {
+    guard let first = self.pages.first else { return self }
+    let rest = Array(self.pages.dropFirst())
+    return Paged(pages: [first.replacingItems([item] + first.items)] + rest, pageParams: self.pageParams)
+  }
+
+  /// Every item of every page, in order.
+  public var allItems: [T.Item] { self.pages.flatMap { $0.items } }
+}
+
 /// A `@PagedQuery`'s value: its pages, and the state of its reads.
 public struct PagedQueryState<T> {
   public let pages: [T]
