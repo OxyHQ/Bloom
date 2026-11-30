@@ -48,6 +48,14 @@ const packageRoot = join(dirname(fileURLToPath(import.meta.url)), '..');
 const compilerSource = join(packageRoot, '../bloom-language-compiler/crates/compiler/src');
 const check = process.argv.includes('--check');
 const MODULE = '@oxy.so/bloom-language';
+/**
+ * Whether the compiler's table (`entries.generated.rs`) lists the slices, so bloomc imports
+ * each name from its slice (`module_of`). The compiler turns it on with the emit that imports
+ * from them (#1142); until then its table is the families' alone.
+ */
+const COMPILER_SLICES = false;
+/** The slices the compiler's table lists. */
+const compilerSlices = () => (COMPILER_SLICES ? slices : []);
 
 /** The slices `src/index.ts` is made of (`export * from './entries/<slice>'`), in order. */
 const slices = [];
@@ -161,14 +169,14 @@ const outputs = [
       'pub const LANGUAGE_MODULES: &[&str] = &[',
       `    "${MODULE}",`,
       ...families.map((family) => `    "${MODULE}/${family}",`),
-      ...slices.map((slice) => `    "${MODULE}/${slice}",`),
+      ...compilerSlices().map((slice) => `    "${MODULE}/${slice}",`),
       '];',
       '',
       "/// Each value a family's entry, or the router, exports, by name (sorted), and its",
       "/// module: what code that writes imports (bloomc's emitter) imports a constructor",
       "/// from (a layout's `Stack()` and `TabView()` are the router's).",
       'pub const FAMILY_EXPORTS: &[(&str, &str)] = &[',
-      ...[...families, ...slices, 'router']
+      ...[...families, ...compilerSlices(), 'router']
         .flatMap((family) => table[family].map((name) => [name, `${MODULE}/${family}`]))
         .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
         .map(([name, module]) => `    ("${name}", "${module}"),`),
