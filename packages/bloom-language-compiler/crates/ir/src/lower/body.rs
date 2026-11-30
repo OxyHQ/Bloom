@@ -692,9 +692,28 @@ impl<'a, 'p> Lower<'a, 'p> {
             ExprKind::Match(m) => self.switch(fx, m, None),
             _ => {
                 let r = self.expr(fx, e);
-                if fx.flags & flags::BUILDER != 0 && matches!(self.ty(e), Some(Ty::View(_))) {
+                let view = matches!(self.ty(e), Some(Ty::View(_))) || self.written_root(e);
+                if fx.flags & flags::BUILDER != 0 && view {
                     fx.fb.emit(op::EMIT, &[r]);
                 }
+            }
+        }
+    }
+
+    /// A node written as SwiftUI writes it, or a modifier chain over one.
+    fn written_root(&self, e: &Expr) -> bool {
+        let mut at = e;
+        loop {
+            if self.written_node(at).is_some() {
+                return true;
+            }
+            match &at.kind {
+                ExprKind::Call(c) => match &c.callee.kind {
+                    ExprKind::Field(inner, _) => at = inner,
+                    _ => return false,
+                },
+                ExprKind::Paren(x) => at = x,
+                _ => return false,
             }
         }
     }
@@ -3683,6 +3702,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                 self.no(e.span, format!("this call ({})", call_res_name(&other)));
                 self.dummy(fx, e)
             }
+            None if self.written_root(e) => self.ui(fx, e),
             None => {
                 // A call of a function value: a closure in a local, a field holding one.
                 let callee = self.expr(fx, &call.callee);

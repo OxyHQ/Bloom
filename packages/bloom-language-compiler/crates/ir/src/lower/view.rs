@@ -123,8 +123,32 @@ impl<'a, 'p> Lower<'a, 'p> {
                 Member::Effect(e) => self.no(e.span, "a 0.x `effect` member"),
             }
         }
-        self.body(&mut fx, &v.body.stmts, false);
+        // The body as the native backends compile it: its nodes as written (the checker's tree
+        // has BloomUI's SwiftUI forms rewritten, `List` as a `ScrollView` of a `VStack`).
+        let body = self
+            .file
+            .native
+            .items
+            .iter()
+            .find_map(|i| match &i.kind {
+                ItemKind::View(n) if n.name.name == v.name.name => Some(&n.body.stmts),
+                _ => None,
+            })
+            .unwrap_or(&v.body.stmts);
+        self.body(&mut fx, body, false);
         self.finish(fx, index);
+    }
+
+    /// A BloomUI node written as SwiftUI writes it (`List(xs) { x in … }`), which the checker
+    /// saw rewritten to the language's own nodes: drawn as written, by its name, as the native
+    /// backends draw it.
+    pub(super) fn written_node(&self, e: &Expr) -> Option<&'static str> {
+        let ExprKind::Call(call) = &e.kind else { return None };
+        let ExprKind::Name(name) = &call.callee.kind else { return None };
+        if self.file.checked.calls.contains_key(&e.id) || self.file.checked.names.contains_key(&call.callee.id) {
+            return None;
+        }
+        bloom_language_compiler::spec::SIGNATURES.iter().find(|(n, _)| *n == name.as_str()).map(|(n, _)| *n)
     }
 
     /// A node, a modifier chain over a view, an embedded view: drawn, its value the result.
@@ -162,7 +186,8 @@ impl<'a, 'p> Lower<'a, 'p> {
             fx.fb.emit(op::MOD, &[chain, chain, site, n, first, args.len() as u32]);
         }
         let out = fx.fb.reg(Kind::R);
-        match (&root.kind, self.file.checked.calls.get(&root.id).cloned()) {
+        let resolved = self.file.checked.calls.get(&root.id).cloned().or_else(|| self.written_node(root).map(CallRes::Node));
+        match (&root.kind, resolved) {
             (ExprKind::Call(call), Some(CallRes::Node(name))) => {
                 let content_heat = if is_row_node(name) {
                     Heat::Row
