@@ -61,6 +61,12 @@ export interface QuerySpecValue<R> {
   /** Milliseconds an unobserved key stays. Default 5 minutes. */
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
+  /**
+   * Default true. False: an installed client's copy of the key is built with
+   * `meta: { persist: false }`, which an app's query persister reads to keep it
+   * out of storage (protected bodies, signed links).
+   */
+  readonly persists?: boolean;
 }
 
 /** A key's state as its readers see it; a new object on every change. */
@@ -161,6 +167,8 @@ class Entry {
   retry: QueryRetryRule | undefined;
   gcTime: number | undefined;
   gcTimer: ReturnType<typeof setTimeout> | undefined;
+  /** False when a reader said the key is not persisted (an installed client's copy says so). */
+  persists = true;
 
   constructor(
     readonly key: QueryKey,
@@ -178,6 +186,11 @@ export interface InstalledClient {
   removeQueries?(filters: Record<string, unknown>): unknown;
   getQueryCache?(): {
     subscribe(listener: (event: ClientCacheEvent) => void): () => void;
+    /** react-query's: the key's query, made with these options when there is none. */
+    build?(
+      client: unknown,
+      options: { queryKey: QueryKey; meta?: Record<string, unknown> },
+    ): unknown;
   };
 }
 
@@ -317,12 +330,13 @@ export class QueryCache {
   run<R>(
     key: QueryKey,
     fetch: QueryFetch<R>,
-    options: { retry?: QueryRetry; gcTime?: number; force?: boolean } = {},
+    options: { retry?: QueryRetry; gcTime?: number; force?: boolean; persists?: boolean } = {},
   ): Promise<R> {
     const entry = this.entry(key);
     entry.fetch = fetch as QueryFetch<unknown>;
     if (options.retry !== undefined) entry.retry = options.retry;
     if (options.gcTime !== undefined) entry.gcTime = options.gcTime;
+    if (options.persists === false) entry.persists = false;
     // A refetch supersedes a read in flight only when a value is held: the
     // first read of a key is joined, not restarted (react-query's
     // `cancelRefetch` keeps the same rule), so an invalidation as a view
@@ -429,7 +443,11 @@ export class QueryCache {
   async fetch<R>(spec: QuerySpecValue<R>): Promise<R> {
     if (!this.isStale(spec.key, spec.staleTime ?? this.defaults.staleTime ?? 0))
       return this.state(spec.key).data as R;
-    return this.run(spec.key, spec.fetch, { retry: spec.retry, gcTime: spec.gcTime });
+    return this.run(spec.key, spec.fetch, {
+      retry: spec.retry,
+      gcTime: spec.gcTime,
+      persists: spec.persists,
+    });
   }
 
   /** `fetch` whose failure is dropped: warms the key for a view about to read it. */
@@ -733,8 +751,15 @@ export class QueryCache {
   }
 
   private toClient(key: QueryKey, data: unknown): void {
-    if (!this.client || this.writingClient || data === undefined) return;
-    this.intoClient(() => this.client?.setQueryData(key, data));
+    const client = this.client;
+    if (!client || this.writingClient || data === undefined) return;
+    // A key that is not persisted: the client's query is made with the meta its persister reads.
+    const unpersisted = this.entries.get(hashKey(key))?.persists === false;
+    this.intoClient(() => {
+      if (unpersisted)
+        client.getQueryCache?.().build?.(client, { queryKey: key, meta: { persist: false } });
+      return client.setQueryData(key, data);
+    });
   }
 
   private intoClient(write: () => unknown): void {

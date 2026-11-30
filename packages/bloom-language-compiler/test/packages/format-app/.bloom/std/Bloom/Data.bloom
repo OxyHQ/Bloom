@@ -39,9 +39,9 @@ extern module "./models" {
   private func actionMake<A, R>(_ name: String, _ optimistic: ((A) -> Unit)?, _ perform: (A) async throws -> R) -> MutationHandle<A, R>
   private func actionCall<A, R>(_ mutation: MutationHandle<A, R>, _ argument: A) async throws -> R
   private func queryCacheShared() -> QueryCacheHandle
-  private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?) -> QueryState<T>
-  private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool) -> QueryState<T>
-  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool) -> PagedQueryState<T>
+  private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool) -> QueryState<T>
+  private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool) -> QueryState<T>
+  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
   private func queryRefetch(_ handle: QueryHandle) async throws
   private func queryLoadMore(_ handle: QueryHandle) async throws
   private func queryGet<T>(_ cache: QueryCacheHandle, _ key: QueryKey) -> T?
@@ -51,8 +51,8 @@ extern module "./models" {
   private func queryRefetchKeys(_ cache: QueryCacheHandle, _ key: QueryKey) async throws
   private func queryCancel(_ cache: QueryCacheHandle, _ key: QueryKey)
   private func queryRemove(_ cache: QueryCacheHandle, _ key: QueryKey)
-  private func queryFetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?) async throws -> T
-  private func queryPrefetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?) async throws
+  private func queryFetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?, _ persists: Bool) async throws -> T
+  private func queryPrefetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?, _ persists: Bool) async throws
   private func queryPending<A>(_ cache: QueryCacheHandle, _ key: QueryKey) -> [A]
   private func queryInstall(_ cache: QueryCacheHandle, _ client: JSONValue)
   private func queryConfigure(_ cache: QueryCacheHandle, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ retryIf: ((Int, Error) -> Bool)?, _ refetchOnFocus: Bool?)
@@ -254,6 +254,9 @@ public struct QuerySpec<T> {
   public let staleTime: Duration?
   public let gcTime: Duration?
   public let retry: QueryRetry?
+  /// False: an installed react-query client's copy of the key is made with `meta: { persist:
+  /// false }`, so the app's query persister keeps it out of storage (protected bodies, signed links).
+  public let persists: Bool
   let fetch: (TaskSignal) async throws -> T
 }
 
@@ -264,9 +267,18 @@ extension QuerySpec {
     staleTime: Duration? = none,
     gcTime: Duration? = none,
     retry: QueryRetry? = none,
+    persists: Bool = true,
     _ fetch: (TaskSignal) async throws -> T,
   ) {
-    self = QuerySpec(key: key, enabled: enabled, staleTime: staleTime, gcTime: gcTime, retry: retry, fetch: fetch)
+    self = QuerySpec(
+      key: key,
+      enabled: enabled,
+      staleTime: staleTime,
+      gcTime: gcTime,
+      retry: retry,
+      persists: persists,
+      fetch: fetch,
+    )
   }
 }
 
@@ -370,6 +382,7 @@ public func useKeyedQuery<T>(
   refetchOnFocus: Bool = true,
   keepsPrevious: Bool = false,
   placeholder: ((T?, QueryKey?) -> T?)? = none,
+  persists: Bool = true,
 ) -> QueryState<T> {
   useKeyedQueryState(
     key,
@@ -382,6 +395,7 @@ public func useKeyedQuery<T>(
     refetchOnFocus,
     keepsPrevious,
     placeholder,
+    persists,
   )
 }
 
@@ -398,6 +412,7 @@ public func useSelectedQuery<Raw, T>(
   refetchInterval: Duration? = none,
   refetchOnFocus: Bool = true,
   keepsPrevious: Bool = false,
+  persists: Bool = true,
 ) -> QueryState<T> {
   useSelectedQueryState(
     key,
@@ -410,6 +425,7 @@ public func useSelectedQuery<Raw, T>(
     queryMilliseconds(refetchInterval),
     refetchOnFocus,
     keepsPrevious,
+    persists,
   )
 }
 
@@ -422,6 +438,7 @@ public func useQuerySpec<T>(_ spec: QuerySpec<T>) -> QueryState<T> {
     staleTime: spec.staleTime,
     gcTime: spec.gcTime,
     retry: spec.retry,
+    persists: spec.persists,
   )
 }
 
@@ -438,6 +455,7 @@ public func usePagedQuery<T, P>(
   gcTime: Duration? = none,
   retry: QueryRetry? = none,
   refetchOnFocus: Bool = true,
+  persists: Bool = true,
 ) -> PagedQueryState<T> {
   usePagedQueryState(
     key,
@@ -449,6 +467,7 @@ public func usePagedQuery<T, P>(
     queryMilliseconds(gcTime),
     queryRetries(retry),
     refetchOnFocus,
+    persists,
   )
 }
 
@@ -503,13 +522,13 @@ public final class QueryCache {
 
   /// The spec's value: the value held when it is fresh, else read now.
   public func fetch<T>(_ spec: QuerySpec<T>) async throws -> T {
-    try await queryFetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry))
+    try await queryFetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry), spec.persists)
   }
 
   /// Reads the spec's key ahead of a view that will (a failure is the view's to see).
   public func prefetch<T>(_ spec: QuerySpec<T>) async {
     do {
-      try await queryPrefetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry))
+      try await queryPrefetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry), spec.persists)
     } catch {}
   }
 
