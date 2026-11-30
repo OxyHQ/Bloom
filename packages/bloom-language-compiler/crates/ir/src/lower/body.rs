@@ -1180,6 +1180,16 @@ impl<'a, 'p> Lower<'a, 'p> {
         out
     }
 
+    /// Whether a write's level `b` (an index's base) is a dictionary: its type, or the written
+    /// local's when `b` names it (a write's target has no type of its own).
+    fn is_dict_level(&self, b: &Expr, local: LocalId) -> bool {
+        let ty = self.ty(b).or_else(|| match &b.kind {
+            ExprKind::Name(_) | ExprKind::Paren(_) => self.local(local).map(|l| &l.ty),
+            _ => None,
+        });
+        matches!(ty, Some(Ty::Map(_) | Ty::Dict(..)))
+    }
+
     fn write_element(&mut self, fx: &mut Fx, target: &Expr, local: LocalId, value: u32, span: Span) {
         // The path from the local: indexes and fields, outermost last.
         let mut steps: Vec<&Expr> = Vec::new();
@@ -1205,6 +1215,13 @@ impl<'a, 'p> Lower<'a, 'p> {
             let k = self.kind_of(step);
             let next = fx.fb.reg(k);
             match &step.kind {
+                // A dictionary's level: its value for the key (optional).
+                ExprKind::Index(b, i) if self.is_dict_level(b, local) => {
+                    let key = self.expr(fx, i);
+                    let key = self.coerce(fx, key, Kind::R);
+                    let v = self.call_native(fx, "std.Dictionary.subscript(_:)", &[cur, key], Some(k));
+                    fx.fb.emit(op::MOV, &[next, v]);
+                }
                 ExprKind::Index(_b, i) => {
                     let idx = self.expr(fx, i);
                     fx.fb.emit(op::INDEX, &[next, cur, idx]);
@@ -1223,6 +1240,19 @@ impl<'a, 'p> Lower<'a, 'p> {
         for (container, step) in levels.into_iter().rev() {
             let out = fx.fb.reg(Kind::R);
             match &step.kind {
+                // `d[k] = v`: a copy of the dictionary with the key set (removed when `v` is none).
+                ExprKind::Index(b, i) if self.is_dict_level(b, local) => {
+                    let key = self.expr(fx, i);
+                    let key = self.coerce(fx, key, Kind::R);
+                    let boxed = self.coerce(fx, new, Kind::R);
+                    let v = self.call_native(
+                        fx,
+                        "std.Dictionary.replacing(_:forKey:)",
+                        &[container, boxed, key],
+                        Some(Kind::R),
+                    );
+                    fx.fb.emit(op::MOV, &[out, v]);
+                }
                 ExprKind::Index(_, i) => {
                     let idx = self.expr(fx, i);
                     let n =
