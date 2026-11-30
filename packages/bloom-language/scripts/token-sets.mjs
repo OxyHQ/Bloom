@@ -85,9 +85,10 @@ export function tokenSetsOf(spec) {
 
 /**
  * The types a typed object's field may name besides a token set. `range`: Swift's
- * `ClosedRange<Double>` (`0...170`), `{ lowerBound, upperBound }` in TS.
+ * `ClosedRange<Double>` (`0...170`), `{ lowerBound, upperBound }` in TS. `binding`: a `Binding` of any
+ * value (`$name`), `[value, set]` in TS.
  */
-export const FIELD_TYPES = ['string', 'number', 'boolean', 'action', 'value', 'range'];
+export const FIELD_TYPES = ['string', 'number', 'boolean', 'action', 'value', 'range', 'binding'];
 
 /**
  * The spec's object parameters, each with its keys: a typed object (`fields`) has its

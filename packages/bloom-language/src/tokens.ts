@@ -219,6 +219,8 @@ export type KeyboardDismiss = (typeof ENUMS.keyboardDismiss)[number];
 export type HitTesting = boolean | (typeof ENUMS.hitTesting)[number];
 export type KeyboardTaps = (typeof ENUMS.keyboardTaps)[number];
 export type ScrollbarVisibility = (typeof ENUMS.scrollbarVisibility)[number];
+/** How a scroll comes to rest: `paging`, one viewport (a page) at a time, as SwiftUI's `.paging`. */
+export type ScrollTargetBehavior = (typeof ENUMS.scrollTargetBehavior)[number];
 /** The side a scroll area's bar is drawn on, in the reading direction. */
 export type ScrollbarSide = (typeof ENUMS.scrollbarSide)[number];
 export type ScrollbarSize = (typeof ENUMS.scrollbarSize)[number];

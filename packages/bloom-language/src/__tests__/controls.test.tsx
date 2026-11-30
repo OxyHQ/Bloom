@@ -22,7 +22,8 @@ import { Text } from '../primitives';
 import { defineTokens } from '../tokens';
 import { toElement } from '../render';
 import { LIGHT, PaintContext } from './support/bloom-theme';
-import { mount, only, quietRenderer } from './support/mount';
+import { hosts, mount, only, quietRenderer } from './support/mount';
+import { pagerScrolls } from './support/bloom-router';
 
 quietRenderer();
 
@@ -86,6 +87,44 @@ describe('VirtualList()', () => {
     act(() => r.update(themed(toElement(VirtualList(['Ana'], other)))));
     const drawn = only(r, 'VirtualList').props.renderItem({ item: 'Ana', index: 0 });
     expect(drawn.props.title).toBe('Ana!0');
+  });
+
+  it('pages with .scrollTargetBehavior(paging): Bloom’s ScreenPager, a row a page, the page in front both ways', () => {
+    type Reel = { id: string; title: string };
+    const reels: Reel[] = [
+      { id: 'a', title: 'Ana' },
+      { id: 'b', title: 'Rui' },
+      { id: 'c', title: 'Mia' },
+    ];
+    const written: unknown[] = [];
+    const more = jest.fn();
+    const reel = ({ item, index }: { item: Reel; index: number }): Child =>
+      ListItem(`${item.title}@${index}`);
+    const pager = (current: string | undefined) =>
+      toElement(
+        VirtualList(reels, reel)
+          .scrollTargetBehavior('paging')
+          .scrollPosition({ id: [current, (id: unknown) => written.push(id)] as const })
+          .onEndReached(more, 1),
+      );
+    const r = mount(pager(undefined));
+    expect(hosts(r, 'VirtualList')).toHaveLength(0);
+    const host = only(r, 'ScreenPager');
+    expect(host.props.data).toBe(reels);
+    expect(host.props.keyExtractor(reels[1], 1)).toBe('b');
+    expect(host.props.onEndReached).toBe(more);
+    expect(host.props.onEndReachedThreshold).toBe(1);
+    expect(host.props.renderItem({ item: reels[2], index: 2 }).props.title).toBe('Mia@2');
+    // A settled page writes its id, once; the same page again writes nothing.
+    act(() => host.props.onIndexChange(1));
+    act(() => host.props.onIndexChange(1));
+    expect(written).toEqual(['b']);
+    // The app writing the id the pager settled on scrolls nowhere; another id scrolls to its page.
+    pagerScrolls.length = 0;
+    act(() => r.update(themed(pager('b'))));
+    expect(pagerScrolls).toEqual([]);
+    act(() => r.update(themed(pager('c'))));
+    expect(pagerScrolls).toEqual([2]);
   });
 
   it('hands Bloom its screen, scrollbar, keyboard and tuning props as they are', () => {
