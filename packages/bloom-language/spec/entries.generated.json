@@ -95,6 +95,7 @@
       "menu",
       "move",
       "opacity",
+      "openURLAction",
       "regular",
       "scale",
       "toElement",

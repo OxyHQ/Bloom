@@ -4,7 +4,7 @@ import { Text, view } from "@oxy.so/bloom-language/core";
 import { useEffect, useState } from "react";
 import { fatal, Error$localizedDescription } from "../../.bloom/std/Bloom/Core.bloom";
 import { type HTTPClient, HTTPClient$send } from "../../.bloom/std/Bloom/HTTP.bloom";
-import { type URL, URL$$parse } from "../../.bloom/std/Bloom/URL.bloom";
+import { type URL, URL$$init$string, URL$$parse } from "../../.bloom/std/Bloom/URL.bloom";
 
 export interface LoaderProps {
   readonly path: string;
