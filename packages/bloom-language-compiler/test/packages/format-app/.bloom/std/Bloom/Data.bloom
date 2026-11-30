@@ -42,6 +42,14 @@ extern module "./models" {
   private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool) -> QueryState<T>
   private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool) -> QueryState<T>
   private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
+  private func keyedQueryObserve<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
+  private func keyedQueryReobserve<T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool)
+  private func selectedQueryObserve<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<QueryState<T>>
+  private func selectedQueryReobserve<R, T>(_ observation: QueryObservationHandle<QueryState<T>>, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool)
+  private func pagedQueryObserve<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool, _ onChange: () -> Unit) -> QueryObservationHandle<PagedQueryState<T>>
+  private func pagedQueryReobserve<T, P>(_ observation: QueryObservationHandle<PagedQueryState<T>>, _ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool)
+  private func queryObservationState<S>(_ observation: QueryObservationHandle<S>) -> S
+  private func queryObservationDispose<S>(_ observation: QueryObservationHandle<S>)
   private func queryRefetch(_ handle: QueryHandle) async throws
   private func queryLoadMore(_ handle: QueryHandle) async throws
   private func queryGet<T>(_ cache: QueryCacheHandle, _ key: QueryKey) -> T?
@@ -62,6 +70,9 @@ extern module "./models" {
   private func keyName<T, V>(_ path: KeyPath<T, V>?) -> String?
   private func realtimeListen(_ socket: EventSocket, _ handlers: [String: (JSONValue) -> Unit]) -> () -> Unit
 }
+
+/// A query read with no renderer (`keyedQueryObserve`'s): what `QueryObservation` holds.
+public typealias QueryObservationHandle<S> = Foreign<"any">
 
 /// The data layer's records of one `@Model` type.
 public typealias ModelHandle<T> = Foreign<"any">
@@ -477,6 +488,135 @@ public func usePagedQuery<T, P>(
     queryRetries(retry),
     refetchOnFocus,
     persists,
+  )
+}
+
+/// A query read with no renderer, as the DOM renderer reads a view's `@Query`: its state now
+/// (`state()`), told to `onChange` as it changes, until `dispose()`. Each `observe…Query` takes its
+/// hook's arguments; given `reusing:`, it reads the new arguments into that observation (its value
+/// and placeholder kept, as a re-render keeps the hook's) and returns it.
+///
+///     let feed = observeKeyedQuery({ signal in try await api.feed(signal) }, key: ["feed"],
+///                                  onChange: { redraw() })
+///     Text("\(feed.state().value?.count ?? 0)")
+///     feed.dispose()
+public struct QueryObservation<S> {
+  let handle: QueryObservationHandle<S>
+  /// The query's state now.
+  public let state: () -> S
+  /// Ends the read: `onChange` is told nothing more, and the key may be collected.
+  public let dispose: () -> Unit
+}
+
+private func observation<S>(_ handle: QueryObservationHandle<S>) -> QueryObservation<S> {
+  QueryObservation(
+    handle: handle,
+    state: { queryObservationState(handle) },
+    dispose: { queryObservationDispose(handle) },
+  )
+}
+
+/// `useKeyedQuery` with no renderer: see `QueryObservation`.
+public func observeKeyedQuery<T>(
+  _ fetch: (TaskSignal) async throws -> T,
+  key: QueryKey,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchInterval: Duration? = none,
+  refetchOnFocus: Bool = true,
+  keepsPrevious: Bool = false,
+  placeholder: ((T?, QueryKey?) -> T?)? = none,
+  persists: Bool = true,
+  onChange: () -> Unit,
+  reusing: QueryObservation<QueryState<T>>? = none,
+) -> QueryObservation<QueryState<T>> {
+  let staleMs = queryMilliseconds(staleTime)
+  let gcMs = queryMilliseconds(gcTime)
+  let retries = queryRetries(retry)
+  let intervalMs = queryMilliseconds(refetchInterval)
+  if let previous = reusing {
+    keyedQueryReobserve(previous.handle, key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, placeholder, persists)
+    return previous
+  }
+  return observation(
+    keyedQueryObserve(key, fetch, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, placeholder, persists, onChange),
+  )
+}
+
+/// `useSelectedQuery` with no renderer: see `QueryObservation`.
+public func observeSelectedQuery<Raw, T>(
+  _ fetch: (TaskSignal) async throws -> Raw,
+  key: QueryKey,
+  select: (Raw) -> T,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchInterval: Duration? = none,
+  refetchOnFocus: Bool = true,
+  keepsPrevious: Bool = false,
+  persists: Bool = true,
+  onChange: () -> Unit,
+  reusing: QueryObservation<QueryState<T>>? = none,
+) -> QueryObservation<QueryState<T>> {
+  let staleMs = queryMilliseconds(staleTime)
+  let gcMs = queryMilliseconds(gcTime)
+  let retries = queryRetries(retry)
+  let intervalMs = queryMilliseconds(refetchInterval)
+  if let previous = reusing {
+    selectedQueryReobserve(previous.handle, key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, persists)
+    return previous
+  }
+  return observation(
+    selectedQueryObserve(key, fetch, select, enabled, staleMs, gcMs, retries, intervalMs, refetchOnFocus, keepsPrevious, persists, onChange),
+  )
+}
+
+/// `useQuerySpec` with no renderer: see `QueryObservation`.
+public func observeQuerySpec<T>(
+  _ spec: QuerySpec<T>,
+  onChange: () -> Unit,
+  reusing: QueryObservation<QueryState<T>>? = none,
+) -> QueryObservation<QueryState<T>> {
+  observeKeyedQuery(
+    spec.fetch,
+    key: spec.key,
+    enabled: spec.enabled,
+    staleTime: spec.staleTime,
+    gcTime: spec.gcTime,
+    retry: spec.retry,
+    persists: spec.persists,
+    onChange: onChange,
+    reusing: reusing,
+  )
+}
+
+/// `usePagedQuery` with no renderer: see `QueryObservation`.
+public func observePagedQuery<T, P>(
+  _ fetch: (P, TaskSignal) async throws -> T,
+  key: QueryKey,
+  initialPage: P,
+  nextPage: (T, [T], P, [P]) -> P?,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchOnFocus: Bool = true,
+  persists: Bool = true,
+  onChange: () -> Unit,
+  reusing: QueryObservation<PagedQueryState<T>>? = none,
+) -> QueryObservation<PagedQueryState<T>> {
+  let staleMs = queryMilliseconds(staleTime)
+  let gcMs = queryMilliseconds(gcTime)
+  let retries = queryRetries(retry)
+  if let previous = reusing {
+    pagedQueryReobserve(previous.handle, key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, persists)
+    return previous
+  }
+  return observation(
+    pagedQueryObserve(key, fetch, initialPage, nextPage, enabled, staleMs, gcMs, retries, refetchOnFocus, persists, onChange),
   )
 }
 

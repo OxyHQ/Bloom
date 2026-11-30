@@ -125,9 +125,23 @@ const QUERY_HOOKS: &[&str] = &[
     "usePagedQuery",
 ];
 
+/// A keyed query hook's reader with no renderer (`stdlib/Bloom/Data.bloom`), which the DOM
+/// renderer calls in its place (`emit::dom`'s `dom_observe`): the same arguments, then
+/// `onChange:` and `reusing:`.
+pub fn query_observer(hook: &str) -> Option<&'static str> {
+    match hook {
+        "useKeyedQuery" => Some("observeKeyedQuery"),
+        "useSelectedQuery" => Some("observeSelectedQuery"),
+        "useQuerySpec" => Some("observeQuerySpec"),
+        "usePagedQuery" => Some("observePagedQuery"),
+        _ => None,
+    }
+}
+
 /// What `@Query` members lowered onto (in the parser), to import as written names are:
-/// the source never spells them.
-pub fn query_names(file: &File) -> BTreeSet<String> {
+/// the source never spells them. Built for the DOM, also each keyed query's reader with no
+/// renderer (`query_observer`), which the DOM view calls.
+pub fn query_names(file: &File, dom: bool) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
     for item in &file.items {
         let ItemKind::View(view) = &item.kind else { continue };
@@ -138,6 +152,9 @@ pub fn query_names(file: &File) -> BTreeSet<String> {
                 && QUERY_HOOKS.contains(&name.as_str())
             {
                 names.insert(name.clone());
+                if let Some(observer) = query_observer(name).filter(|_| dom) {
+                    names.insert(observer.to_string());
+                }
                 // A keyed query's declared type, wrapped (`QueryState<Feed>`).
                 if let Some(TypeExpr { kind: TypeKind::Named { name: ty, .. }, .. }) = &l.ty
                     && matches!(ty.name.as_str(), "QueryState" | "PagedQueryState")
