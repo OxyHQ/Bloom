@@ -1,5 +1,6 @@
 // SwiftUI's buttons: `Button(_:action:)` (a title, the trailing closure its action) and
-// `Button(action:label:)` (the action, then the drawn content), beside `.onPress`.
+// `Button(action:label:)` (the action, then the drawn content), beside `.onPress`. A title that
+// is a value (`Button(title) { … }`, a ternary or `??` of them) is a title too.
 public struct ButtonCounter: View {
   @State private var n = 0
   var body: some View {
@@ -9,6 +10,20 @@ public struct ButtonCounter: View {
       Button("Reset", action: { n = 0 })
       Button(action: { n += 10 }) { Text("Ten") }
       Button { n -= 1 } label: { Text("Less") }
+    }
+  }
+}
+
+public struct TitledButtons: View {
+  let title: String
+  let subtitle: String?
+  @State private var n = 0
+  var body: some View {
+    VStack {
+      Text("\(n)")
+      Button(title) { n += 1 }
+      Button(n > 0 ? "More" : "Start") { n += 2 }
+      Button(subtitle ?? title) { n += 4 }
     }
   }
 }

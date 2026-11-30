@@ -116,6 +116,18 @@ fn name_of(e: &Expr) -> Option<&str> {
 }
 
 /// `Label("12", icon: .heart)`: its text and icon.
+/// Whether a `Button`'s one argument is its title (a string, or a value that may be one: a name,
+/// a field, a ternary of them), not a node it draws (`Text(t)`, `Icon(.x)`).
+fn is_title(e: &Expr) -> bool {
+    match &e.kind {
+        ExprKind::Str { .. } | ExprKind::Name(_) | ExprKind::Field(..) | ExprKind::OptField(..) => true,
+        ExprKind::Paren(inner) => is_title(inner),
+        ExprKind::Ternary(_, a, b) => is_title(a) && is_title(b),
+        ExprKind::Binary(BinaryOp::Default, a, b) => is_title(a) && is_title(b),
+        _ => false,
+    }
+}
+
 fn label_parts(e: &Expr) -> Option<(Expr, Expr)> {
     let ExprKind::Call(c) = &e.kind else { return None };
     if name_of(&c.callee) != Some("Label") || c.trailing.is_some() {
@@ -459,11 +471,13 @@ impl Lowering<'_> {
                     });
                     c.parens = true;
                 }
-                // `Button("Save") { save() }`: a text label, the trailing closure its action.
+                // `Button("Save") { save() }`, `Button(title) { save() }`: a title, the trailing
+                // closure its action (SwiftUI's `Button(_:action:)`). A node call first
+                // (`Button(Text(t)) { … }`) keeps Bloom's form, the closure its content.
                 if c.trailing.is_some()
                     && let [title] = c.args.as_slice()
                     && title.label.is_none()
-                    && matches!(title.value.kind, ExprKind::Str { .. })
+                    && is_title(&title.value)
                     && let Some(action) = c.trailing.take()
                 {
                     c.args.push(Arg {
