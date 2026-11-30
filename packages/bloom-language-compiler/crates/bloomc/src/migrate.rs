@@ -398,6 +398,11 @@ fn module_imports(root: &Path, file: &Path, lang: &bloom_lang::Options) -> Resul
             continue;
         }
         let spec = import.source.as_str();
+        // `import { CheckoutPlayground as Playground }`: a module import names no alias, so the
+        // path import stays (a module's names are the module's own).
+        if source[import.span.start as usize..import.span.end as usize].contains(" as ") {
+            continue;
+        }
         let target = if spec.starts_with('.') {
             Some(normalize(&dir.join(spec)))
         } else {

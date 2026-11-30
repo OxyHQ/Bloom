@@ -48,31 +48,40 @@ pub fn check(source: &str, filename: &str, options: &bloom_lang::Options) -> blo
 /// platform given is compiled for each platform (the web's output kept) and has every
 /// platform's diagnostics, as a check of it would: a build names its platform (B0112).
 pub fn compile(source: &str, filename: &str, options: &bloom_lang::Options) -> bloom_lang::Output {
-    let mut output = if options.platform.is_none() && source.contains("#if os(") {
-        use bloom_lang::Platform;
-        let at = |platform| {
-            bloom_lang::compile(
-                source,
-                filename,
-                &bloom_lang::Options { platform: Some(platform), ..options.clone() },
-            )
-        };
-        let mut web = at(Platform::Web);
-        for other in [at(Platform::Ios), at(Platform::Android)] {
-            for d in other.diagnostics {
-                if !web
-                    .diagnostics
-                    .iter()
-                    .any(|w| w.code == d.code && w.span == d.span && w.message == d.message)
-                {
-                    web.diagnostics.push(d);
-                }
+    use bloom_lang::Platform;
+    // A file that tests `#if os(…)` with no platform given is checked for each platform, and one
+    // that tests `#if DEBUG` with no build given both ways (a release build drops the branch a
+    // development build reads, and its imports): every variant's diagnostics, once each.
+    let platforms: Vec<Option<Platform>> = if options.platform.is_none() && source.contains("#if os(") {
+        vec![Some(Platform::Web), Some(Platform::Ios), Some(Platform::Android)]
+    } else {
+        vec![options.platform]
+    };
+    let tests_debug = options.debug.is_none()
+        && source.lines().any(|l| {
+            let l = l.trim_start();
+            (l.starts_with("#if ") || l.starts_with("#elseif ")) && l.contains("DEBUG")
+        });
+    let debugs: Vec<Option<bool>> =
+        if tests_debug { vec![Some(true), Some(false)] } else { vec![options.debug] };
+    let mut variants = platforms
+        .iter()
+        .flat_map(|&platform| debugs.iter().map(move |&debug| (platform, debug)))
+        .map(|(platform, debug)| {
+            bloom_lang::compile(source, filename, &bloom_lang::Options { platform, debug, ..options.clone() })
+        });
+    let mut output = variants.next().expect("one variant");
+    for other in variants {
+        for d in other.diagnostics {
+            if !output
+                .diagnostics
+                .iter()
+                .any(|w| w.code == d.code && w.span == d.span && w.message == d.message)
+            {
+                output.diagnostics.push(d);
             }
         }
-        web
-    } else {
-        bloom_lang::compile(source, filename, options)
-    };
+    }
     read(&mut output.diagnostics);
     read(&mut output.warnings);
     output
