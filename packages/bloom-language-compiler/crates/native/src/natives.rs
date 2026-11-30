@@ -55,17 +55,23 @@ pub fn wrappers(
             let Some(call) = call_expr(symbol, params.len()) else { continue };
             let name = format!("bloomVmNative{n}");
             n += 1;
-            let effects = match fixes.get(&name) {
-                Some(Fix::Drop) => continue,
-                Some(Fix::Throws) if !effects.contains("throws") => {
-                    format!("{effects} throws").trim().to_string()
-                }
-                _ => effects,
+            let stage = fixes.get(&name).copied().unwrap_or(0);
+            if stage >= DROP {
+                continue;
+            }
+            let effects = if stage >= THROWS && !effects.contains("throws") {
+                format!("{effects} throws").trim().to_string()
+            } else {
+                effects
             };
             let ps: Vec<String> = params
                 .iter()
                 .enumerate()
-                .map(|(k, t)| format!("_ a{k}: {}", bloom_type(t, foreign)))
+                .map(|(k, t)| {
+                    let t = bloom_type(t, foreign);
+                    let t = if stage == 0 { async_closure(&t) } else { t };
+                    format!("_ a{k}: {t}")
+                })
                 .collect();
             let ret = bloom_type(&ret, foreign);
             let call = match (effects.contains("throws"), effects.contains("async")) {
@@ -106,18 +112,28 @@ pub fn foreign_aliases(std_sources: &[String]) -> BTreeMap<String, String> {
     out
 }
 
-/// What the checker's diagnostics on a wrapper make of it at the next attempt.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Fix {
-    /// It calls a throwing native: `throws` and `try`.
-    Throws,
-    /// It does not check: left out.
-    Drop,
-}
+/// A wrapper's attempt, raised by one each time the checker refuses it. At 0 its closure
+/// parameters are `async throws` (the record's signatures drop a closure's effects, and a native
+/// that takes an async closure calls it as a `suspend` function); at [`AS_TYPED`] they are as the
+/// record types them; at [`THROWS`] the wrapper also `throws` (its native does); at [`DROP`] it is
+/// left out.
+pub type Fix = u8;
+pub const AS_TYPED: Fix = 1;
+pub const THROWS: Fix = 2;
+pub const DROP: Fix = 3;
 
-/// The fix a diagnostic on a wrapper asks for (`B0223`: a call that throws, unmarked).
-pub fn fix_for(code: &str, earlier: Option<Fix>) -> Fix {
-    if code == "B0223" && earlier.is_none() { Fix::Throws } else { Fix::Drop }
+/// A parameter's closure type with `async throws` (`(Int) -> Bool` is `(Int) async throws -> Bool`).
+fn async_closure(t: &str) -> String {
+    let t = t.trim();
+    if !t.starts_with('(') {
+        return t.to_string();
+    }
+    let Some(close) = matching(t, 0) else { return t.to_string() };
+    let rest = t[close + 1..].trim();
+    if !rest.starts_with("->") {
+        return t.to_string();
+    }
+    format!("{} async throws {rest}", &t[..=close])
 }
 
 /// A signature over a view, a binding or a tab: the UI host's, not a wrapper's.
@@ -410,6 +426,8 @@ mod tests {
         assert_eq!(call_expr("std.Array.reduceInto(into:_:)", 3).as_deref(), Some("a0.reduce(into: a1, a2)"));
         assert_eq!(call_expr("std.Set.insert$mutating(_:)", 2), None);
         assert_eq!(call_expr("std.Task.yield", 0).as_deref(), Some("Task.yield()"));
+        assert_eq!(async_closure("(Int) -> Bool"), "(Int) async throws -> Bool");
+        assert_eq!(async_closure("[Int]"), "[Int]");
         let none = BTreeMap::new();
         assert_eq!(
             bloom_type("((Foreign(AbortSignal)) -> String)", &none),
@@ -460,7 +478,7 @@ mod tests {
         let w = wrappers(&natives, &app, &BTreeMap::new(), &BTreeMap::new(), |_| false);
         assert_eq!(
             w.source,
-            "import Bloom\nfunc bloomVmNative0<T1>(_ a0: [Int], _ a1: (Int) -> T1) -> [T1] { return a0.map(a1) }\n"
+            "import Bloom\nfunc bloomVmNative0<T1>(_ a0: [Int], _ a1: (Int) async throws -> T1) -> [T1] { return a0.map(a1) }\n"
         );
         assert_eq!(
             w.lines,

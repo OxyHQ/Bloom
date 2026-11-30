@@ -633,7 +633,7 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
         .collect();
     let foreign = natives::foreign_aliases(&std_sources);
     let mut w = natives::wrappers(&natives, &app_types, &foreign, &fixes, vm::bound_by_hand);
-    for _ in 0..8 {
+    for _ in 0..12 {
         if w.lines.iter().all(Option::is_none) {
             break;
         }
@@ -649,17 +649,14 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
                 eprintln!("{}\n  {}", w.source.lines().nth(line).unwrap_or(""), d.rendered);
             }
             match w.lines.get(line) {
+                // The wrapper's next attempt (once per round, however many diagnostics it has).
                 Some(Some((_, name))) => {
-                    // Judged against the attempt before this one; a refusal wins over a `try`.
-                    let fix = natives::fix_for(d.code, earlier.get(name).copied());
-                    if fixes.get(name) != Some(&natives::Fix::Drop) {
-                        fixes.insert(name.clone(), fix);
-                    }
+                    fixes.insert(name.clone(), earlier.get(name).copied().unwrap_or(0) + 1);
                 }
                 // A diagnostic outside a wrapper (its import): no wrappers.
                 _ => {
                     for (_, name) in w.lines.iter().flatten() {
-                        fixes.insert(name.clone(), natives::Fix::Drop);
+                        fixes.insert(name.clone(), natives::DROP);
                     }
                 }
             }

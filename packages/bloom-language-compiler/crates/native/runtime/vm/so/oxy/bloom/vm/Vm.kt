@@ -656,7 +656,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.CALL_VALUE -> if (fi.has(Flags.ASYNC)) 2 else 6
         Op.FUNC, Op.FUNC_LOCAL, Op.NATIVE_REF, Op.TOKEN -> 3
         Op.CLOSURE -> 5
-        Op.SPAWN -> 3
+        Op.SPAWN -> if (fi.has(Flags.ASYNC)) 2 else 3
         Op.AWAIT -> 2
         Op.NEW -> 5
         Op.GET -> if (reader(a[2], a[3]) != null) 4 else 6
@@ -782,7 +782,8 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.NATIVE_REF -> o.add(Q.LDR, a[0], poolOf(functionValue(callee(a[1]))))
         Op.TOKEN -> o.add(Q.LDR, a[0], poolOf(host.ui?.let { Tokens.of(it, ir.string(a[1])) } ?: ir.string(a[1])))
         Op.CLOSURE -> o.add(Q.CLOSURE, a[0], poolOf(m.functions[a[1]]), a[2], a[3])
-        Op.SPAWN -> o.add(Q.SPAWN, a[0], a[1])
+        // In an async function the driver starts it on the caller's dispatcher (`async let`'s order).
+        Op.SPAWN -> if (fi.has(Flags.ASYNC)) o.add(Q.YIELD, i) else o.add(Q.SPAWN, a[0], a[1])
         Op.AWAIT -> o.add(Q.YIELD, i)
         Op.NEW -> o.add(Q.NEW, a[0], poolOf(table(a[1])), a[2], a[3])
         Op.GET -> {
