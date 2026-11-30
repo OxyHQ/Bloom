@@ -102,6 +102,9 @@ impl Tr<'_> {
         if let Some(gated) = self.gated_element(el) {
             return gated;
         }
+        if let Some(list) = self.virtual_list(el) {
+            return list;
+        }
         let name = match &el.opening_element.name {
             JSXElementName::IdentifierReference(id) => {
                 // A local memo alias draws its view (`Tr::view_aliases`).
@@ -399,6 +402,82 @@ impl Tr<'_> {
             1 => lines,
             _ => format!("Group {{\n{lines}\n}}"),
         }
+    }
+
+    /// React Native's `<FlatList data={xs} renderItem={row} …/>` as Bloom's
+    /// `VirtualList(xs, row)` with its props as the list's modifiers (main's ruling: a behaviour
+    /// proof, render-2's list trace, as Bloom's VirtualList is FlashList on native):
+    ///
+    /// | FlatList | VirtualList |
+    /// |---|---|
+    /// | `keyExtractor={k}` | `.itemKey(k)` |
+    /// | `keyboardShouldPersistTaps="handled"` | `.keyboardTaps(.handled)` |
+    /// | `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | `.headerContent(…)`, `.footerContent(…)`, `.emptyState(…)` |
+    /// | `onEndReached={f}` | `.onEndReached(f)` |
+    ///
+    /// The row is a name (a row function or closure of the view), which `virtual_list_rows`
+    /// writes in Swift's form (`VirtualList(xs) { item in row(item) }`). A list with any other
+    /// prop (a style, a class, an end threshold, scroll indicators), a spread or children stays
+    /// React Native's.
+    fn virtual_list(&mut self, el: &JSXElement) -> Option<String> {
+        let JSXElementName::IdentifierReference(id) = &el.opening_element.name else { return None };
+        if self.import_sources.get(id.name.as_str()).map(String::as_str) != Some("react-native")
+            || id.name != "FlatList"
+            || el.children.iter().any(|c| !is_blank(c))
+            || el.opening_element.type_arguments.is_some()
+        {
+            return None;
+        }
+        const MODIFIERS: [(&str, &str); 5] = [
+            ("keyExtractor", "itemKey"),
+            ("ListHeaderComponent", "headerContent"),
+            ("ListFooterComponent", "footerContent"),
+            ("ListEmptyComponent", "emptyState"),
+            ("onEndReached", "onEndReached"),
+        ];
+        let mut data = None;
+        let mut row = None;
+        let mut taps = None;
+        let mut modifiers: Vec<(&str, &Expression)> = Vec::new();
+        for attribute in &el.opening_element.attributes {
+            let JSXAttributeItem::Attribute(a) = attribute else { return None };
+            let JSXAttributeName::Identifier(key) = &a.name else { return None };
+            match (key.name.as_str(), &a.value) {
+                ("keyboardShouldPersistTaps", Some(JSXAttributeValue::StringLiteral(v)))
+                    if matches!(v.value.as_str(), Some("always" | "never" | "handled")) =>
+                {
+                    taps = v.value.as_str().map(str::to_string);
+                }
+                (name, Some(JSXAttributeValue::ExpressionContainer(c))) => {
+                    let value = c.expression.as_expression()?;
+                    match name {
+                        "data" => data = Some(value),
+                        // A row the view names: an inline row is not proven yet.
+                        "renderItem" => match value.without_parentheses() {
+                            Expression::Identifier(_) => row = Some(value),
+                            _ => return None,
+                        },
+                        _ => {
+                            let (_, modifier) = MODIFIERS.iter().find(|(prop, _)| *prop == name)?;
+                            modifiers.push((modifier, value));
+                        }
+                    }
+                }
+                _ => return None,
+            }
+        }
+        let (data, row) = (data?, row?);
+        let data = self.expr(data);
+        let row = self.expr(row);
+        let mut out = format!("{}({data}, {row})", self.name("VirtualList", id.span));
+        for (modifier, value) in modifiers {
+            let value = self.prop_value(value);
+            out.push_str(&format!(".{modifier}({value})"));
+        }
+        if let Some(taps) = taps {
+            out.push_str(&format!(".keyboardTaps({})", crate::expr::quote(&taps)));
+        }
+        Some(out)
     }
 
     /// A prop: a JSX element there is a component node too.
