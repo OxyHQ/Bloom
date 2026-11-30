@@ -32,6 +32,9 @@ impl Tr<'_> {
                             fragment.span,
                         ),
                     },
+                    // `Embed(<><X … /></>)`: the one element, a node (thread-preferences' trailing
+                    // `<Button>`).
+                    [JSXChild::Element(el)] => self.component(el),
                     // Several children: the fragment's children, one `Group`.
                     [_, _, ..] => self.fragment_value(fragment),
                     // `Embed(<></>)`: an element that draws nothing, an empty `Group`.

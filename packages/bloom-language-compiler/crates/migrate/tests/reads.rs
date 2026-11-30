@@ -183,3 +183,16 @@ fn a_kept_free_timeout_is_a_task_that_sleeps() {
     assert!(bloom.contains("try await sleep(for: .milliseconds(300))"), "{bloom}");
     assert!(!bloom.contains("setTimeout"), "{bloom}");
 }
+
+/// `Embed(<><X … /></>)`, a fragment of one TS element: the element itself, a node.
+#[test]
+fn an_embedded_fragment_of_one_element_is_the_element() {
+    let bloom = module(
+        "trailing",
+        "import { Embed, VStack, toElement } from '@oxy.so/bloom-language';\n\
+         import { Badge } from '@oxy.so/bloom/badge';\n\
+         export const Row = () => toElement(VStack(Embed(<>\n  <Badge label=\"x\" />\n</>)));\n",
+    );
+    assert!(bloom.contains("Badge(label: \"x\")"), "{bloom}");
+    assert!(!bloom.contains("Embed("), "{bloom}");
+}
