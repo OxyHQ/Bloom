@@ -234,6 +234,9 @@ struct Emitter<'a> {
     /// element, which the runtime draws as an `Embed` of it (`embedded` in render.tsx), so a TS
     /// importer may hand one (`renderRow={(i) => <Row />}`). Not in a callback's parameters.
     slot_inputs: bool,
+    /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
+    /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
+    fresh_lists: bool,
     /// The declaration file's own item names: a view's props interface never takes one
     /// (`struct ProfileMoreMenuProps` beside `view ProfileMoreMenu`, which TS would merge).
     dts_items: HashSet<String>,
@@ -360,6 +363,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         alias_body: false,
         uses_key_path: false,
         slot_inputs: false,
+        fresh_lists: false,
         dts_items: HashSet::default(),
         aliases: HashMap::default(),
         splits: HashMap::default(),
@@ -1130,6 +1134,7 @@ impl<'a> Emitter<'a> {
             Ty::Never => "never".into(),
             Ty::JsError => "Error".into(),
             Ty::Date => "Date".into(),
+            Ty::List(t) if self.fresh_lists => format!("{}[]", self.ts_operand(t)),
             Ty::List(t) => format!("readonly {}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Readonly<Record<string, {}>>", self.ts_type(v)),
             Ty::JsMap(k, v) | Ty::Dict(k, v) => {
@@ -1210,6 +1215,8 @@ impl<'a> Emitter<'a> {
             Ty::Fn(f) => {
                 // A callback's parameters are what Bloom hands it: nodes, never an element.
                 let slots = std::mem::replace(&mut self.slot_inputs, false);
+                // A declared prop's callback is handed fresh lists (its parameters only).
+                let fresh = std::mem::replace(&mut self.fresh_lists, slots);
                 let params: Vec<String> = f
                     .params
                     .iter()
@@ -1224,7 +1231,9 @@ impl<'a> Emitter<'a> {
                     })
                     .collect();
                 self.slot_inputs = slots;
+                self.fresh_lists = false;
                 let ret = self.ts_return(&f.ret, f.is_async);
+                self.fresh_lists = fresh;
                 format!("({}) => {ret}", params.join(", "))
             }
             Ty::Async(t) | Ty::Promise(t) => format!("Promise<{}>", self.ts_return(t, false)),
