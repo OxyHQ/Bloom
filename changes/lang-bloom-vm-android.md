@@ -21,3 +21,8 @@ section: Added
   dispatch is one dense switch (its opcodes numbered first), adapters cover bounded generic
   functions, extension members and protocol defaults, `async let` children start in order
   (`SPAWN_LET`), and conformance's behaviour and actor-reentrancy programs run on the VM.
+- A cold-start patch can link lazily (`VmPatch.load(…, lazy = true)`): each function is inlined
+  and quickened at its first call, with what its code reaches. Natives are bound per concrete
+  signature (a generic function's natives typed at its calls), a VM closure has its function's
+  arity for Kotlin's `is` tests, a `lazy var` is read and set through its named delegate, and
+  arrays slice by ranges: all six JVM conformance programs pass on the VM, eager and lazy.
