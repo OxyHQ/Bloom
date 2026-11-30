@@ -327,6 +327,7 @@ const NODES: &[&str] = &[
     "Tabs",
     "TabItem",
     "Video",
+    "LinearGradient",
     "RawText",
     "TextEditor",
     "Menu",
@@ -378,6 +379,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Tabs", "style") => "TabsStyle",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
+        ("LinearGradient", "color") => "Colors",
+        ("LinearGradient", "anchor") => "Anchor",
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
@@ -4847,6 +4850,36 @@ impl<'a> Emitter<'a> {
                     }
                 }
                 ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
+                // `LinearGradient(colors: […] | stops: […], startPoint:, endPoint:)`: the colours as the
+                // runtime's `Colors`, each stop the runtime's `GradientStop`, the points `Anchor`s.
+                ("LinearGradient", Some(l @ ("colors" | "stops"))) => {
+                    let ExprKind::List(items) = &a.value.kind else {
+                        args.push(
+                            self.unsupported(a.value.span, "gradient colours that are not a list literal"),
+                        );
+                        continue;
+                    };
+                    let mut drawn = Vec::new();
+                    for item in items {
+                        let text = match &item.kind {
+                            ExprKind::Call(stop) if self.file.checked.gradient_stops.contains(&item.id) => {
+                                let [color, location] = stop.args.as_slice() else {
+                                    drawn.push(self.unsupported(item.span, "this gradient stop"));
+                                    continue;
+                                };
+                                let color = self.token_or_expr("LinearGradient", "color", &color.value);
+                                let location = self.expr(&location.value);
+                                format!("GradientStop({color}, ({location}).toFloat())")
+                            }
+                            _ => self.token_or_expr("LinearGradient", "color", item),
+                        };
+                        drawn.push(text);
+                    }
+                    format!("{l} = listOf({})", drawn.join(", "))
+                }
+                ("LinearGradient", Some(l @ ("startPoint" | "endPoint"))) => {
+                    format!("{l} = {}", self.token_or_expr("LinearGradient", "anchor", &a.value))
+                }
                 // `Video(url:, poster:)` take the stdlib's `URL`s; the runtime plays their text.
                 ("Video", Some(l @ ("url" | "poster"))) => format!("{l} = {}", self.url_text(&a.value)),
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.

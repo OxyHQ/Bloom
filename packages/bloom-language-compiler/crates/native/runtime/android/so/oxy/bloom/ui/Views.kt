@@ -1090,3 +1090,53 @@ fun <T> OnChange(value: T, action: (T, T) -> Unit) {
   }
 }
 
+
+/** A colour at a point along a gradient, from 0 (its start) to 1 (its end): SwiftUI's `Gradient.Stop`. */
+data class GradientStop(val color: Color, val location: Float)
+
+/**
+ * The stops a gradient draws, as the TS runtime's `gradientStops`: [colors] evenly spaced from the
+ * first at 0 to the last at 1, or [stops] clamped to [0, 1] and kept in order (a stop before the
+ * one ahead of it is at that one's location).
+ */
+internal fun gradientStops(colors: List<Color>?, stops: List<GradientStop>?): List<Pair<Float, Color>> {
+  val given = stops ?: colors.orEmpty().let { list ->
+    val last = list.size - 1
+    list.mapIndexed { i, c -> GradientStop(c, if (last <= 0) 0f else i.toFloat() / last) }
+  }
+  var previous = 0f
+  return given.map { stop ->
+    previous = maxOf(previous, stop.location.coerceIn(0f, 1f))
+    previous to stop.color
+  }
+}
+
+/**
+ * `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:…)` (SwiftUI's): its colours
+ * from [startPoint] to [endPoint] of its box (unit points, as `Anchor`'s), drawn as the box is
+ * drawn, so it follows its size. It takes the space it is given, as SwiftUI's gradient does, but
+ * for a side its frame sets (the frame comes first in [modifier]).
+ */
+@Composable
+fun LinearGradient(
+  startPoint: Anchor,
+  endPoint: Anchor,
+  colors: List<Color>? = null,
+  stops: List<GradientStop>? = null,
+  modifier: Modifier = Modifier,
+) {
+  val drawn = remember(colors, stops) { gradientStops(colors, stops) }
+  Box(
+    modifier.fillMaxSize().drawBehind {
+      val first = drawn.firstOrNull() ?: return@drawBehind
+      val start = Offset(startPoint.origin.pivotFractionX * size.width, startPoint.origin.pivotFractionY * size.height)
+      val end = Offset(endPoint.origin.pivotFractionX * size.width, endPoint.origin.pivotFractionY * size.height)
+      // One colour, or no direction: the first colour over the whole box.
+      if (drawn.size == 1 || start == end) {
+        drawRect(first.second)
+        return@drawBehind
+      }
+      drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
+    },
+  )
+}
