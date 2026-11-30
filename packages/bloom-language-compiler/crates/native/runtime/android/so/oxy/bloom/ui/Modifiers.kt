@@ -341,6 +341,17 @@ fun Modifier.bloomClipped(clipped: Boolean = true): Modifier = if (clipped) clip
 fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
 
 /**
+ * `.rotation(.quarter)`, `.rotationEffect(.degrees(angle), anchor: .top)`: the view turned in its
+ * draw layer by `degrees` (clockwise, as SwiftUI and CSS turn), about `anchor`; its layout is the
+ * unturned one's, as SwiftUI's `rotationEffect` and React Native's `rotate` transform keep it.
+ */
+fun Modifier.bloomRotation(degrees: Double, anchor: Anchor = Anchor.center): Modifier =
+  graphicsLayer {
+    rotationZ = degrees.toFloat()
+    transformOrigin = anchor.origin
+  }
+
+/**
  * `.aspectRatio(r)`: the view's width over its height. A ratio that is not above 0 or not finite
  * (an unknown size read as 0) sets none, as React Native ignores it; Compose's `aspectRatio`
  * throws on it, which took the screen down mid-composition.

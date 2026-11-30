@@ -1763,7 +1763,11 @@ export type Modifier =
       /** A destination's name (an app layout's), or what a press does. */
       readonly action: string | Press;
     }
-  | { readonly kind: 'rotation'; readonly key: string; readonly value: RotationName | MotionValue }
+  | {
+      readonly kind: 'rotation';
+      readonly key: string;
+      readonly value: RotationName | MotionValue | Points;
+    }
   | {
       readonly kind: 'drag';
       readonly key: string;
@@ -3393,7 +3397,8 @@ export class Node {
   image(source: ShapeImageSource, alt?: string): Node {
     return this.with({ kind: 'image', key: 'image', source, alt });
   }
-  rotation(value: RotationName | MotionValue): Node {
+  /** A turn: a token, a `MotionValue`, or degrees computed at render (SwiftUI's `.rotationEffect(.degrees(x))`). */
+  rotation(value: RotationName | MotionValue | Points): Node {
     return this.with({ kind: 'rotation', key: `rotation:${geometryKey(value)}`, value });
   }
   animation(motion: MotionToken, ...value: [unknown?]): Node {
@@ -5091,7 +5096,7 @@ export interface ViewModifiers<Self> extends ViewNode, ScreenModifiers<Self> {
   dialog(isPresented: Binding<boolean>, dialog: DialogView): Self;
   /** A popover anchored on this view while `isPresented` holds (Bloom's `Popover`); pressing the view opens it. */
   popover(isPresented: Binding<boolean>, popover: PopoverView): Self;
-  rotation(value: RotationName | MotionValue): Self;
+  rotation(value: RotationName | MotionValue | Points): Self;
   /**
    * SwiftUI's `.animation(_:value:)`: changes to this view's scale, offset,
    * rotation and opacity, and to what animates inside it (a matched geometry, a

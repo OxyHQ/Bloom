@@ -224,6 +224,9 @@ struct Emitter<'a> {
     locals: Vec<HashMap<String, String>>,
     /// `$0` in the closure being emitted is Kotlin's `it`.
     shorthand_it: bool,
+    /// The chain's `.anchor(…)` (the runtime's `Anchor`) while its modifiers are drawn: the point
+    /// its `.rotation` turns about.
+    rotation_anchor: Option<String>,
     /// The enum the statement being emitted switches over, for its patterns.
     fresh: u32,
     /// The layout scopes the view being emitted is drawn in, innermost last: `row` (an
@@ -565,11 +568,14 @@ fn category(name: &str) -> &'static str {
 /// values and a node's own options are its parameters.
 fn universal(name: &str) -> bool {
     // Of the motion modifiers, `.scrollLinked` (the view's transform and opacity through the scroll)
-    // is the one the runtime draws on any view; `scale`, `rotation` and `anchor` are not yet.
+    // and `.rotation` (a turn in its draw layer, about the chain's `.anchor`) are the ones the
+    // runtime draws on any view; `scale` and `anchor` alone are not yet.
     name == "onTapGesture"
         || name == "disabled"
         || matches!(category(name), "layout" | "paint")
-        || (category(name) == "motion" && name == "scrollLinked")
+        || (category(name) == "motion" && matches!(name, "scrollLinked" | "rotation"))
+        // SwiftUI's `.rotationEffect(_:anchor:)`, as written (the native tree's form).
+        || name == "rotationEffect"
 }
 
 /// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
@@ -663,6 +669,7 @@ impl<'a> Emitter<'a> {
             needs_scope: false,
             locals: vec![HashMap::new()],
             shorthand_it: false,
+            rotation_anchor: None,
             fresh: 0,
             scopes: Vec::new(),
             actor: false,
@@ -5454,6 +5461,26 @@ impl<'a> Emitter<'a> {
         // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
         // by its `.border`.
         let mut border_style: Option<String> = None;
+        // `.rotation(…).anchor(.top)` (`.rotationEffect(_:anchor:)`): the turn is about the anchor.
+        let rotates = chain.mods.iter().any(|(name, _)| *name == "rotation");
+        self.rotation_anchor = chain
+            .mods
+            .iter()
+            .rev()
+            .find(|(name, _)| *name == "anchor")
+            .filter(|_| rotates)
+            .and_then(|(_, call)| call.args.first())
+            .and_then(|a| {
+                self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                    ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                        [StrPart::Text(t)] => Some(t.clone()),
+                        _ => None,
+                    },
+                    _ => None,
+                })
+            })
+            .map(|t| format!("Anchor.{}", token_name(&t)));
         for (name, call) in &chain.mods {
             match *name {
                 "borderStyle"
@@ -5471,6 +5498,8 @@ impl<'a> Emitter<'a> {
                 {
                     layout.push(format!(".bloomRole(AccessibilityRole.{})", m.name));
                 }
+                // Read with the chain's `.rotation` above.
+                "anchor" if rotates => {}
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
@@ -6083,6 +6112,39 @@ impl<'a> Emitter<'a> {
                 return format!(".bloomZIndex({n}L)");
             }
         }
+        // `.rotationEffect(.degrees(a))`, `.rotationEffect(.radians(r), anchor: .top)` (SwiftUI's, as
+        // written): the same turn, its anchor its own.
+        if name == "rotationEffect"
+            && let Some(angle) = call.args.first().filter(|a| a.label.is_none())
+        {
+            let degrees = self.angle_degrees(&angle.value);
+            let anchor = call
+                .args
+                .iter()
+                .find(|a| a.label.as_ref().is_some_and(|l| l.name == "anchor"))
+                .and_then(|a| {
+                    self.file.checked.swift_tokens.get(&a.value.id).cloned().or(match &a.value.kind {
+                        ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                        _ => None,
+                    })
+                })
+                .map(|t| format!("Anchor.{}", token_name(&t)));
+            return match anchor {
+                Some(anchor) => format!(".bloomRotation({degrees}, {anchor})"),
+                None => format!(".bloomRotation({degrees})"),
+            };
+        }
+        // `.rotation(.quarter)`, `.rotation(angle)` (`.rotationEffect(.degrees(angle))`): a turn in
+        // degrees, a token as its degrees, about the chain's `.anchor` (its centre by default).
+        if name == "rotation"
+            && let [a] = call.args.as_slice()
+        {
+            let degrees = self.rotation_degrees(&a.value);
+            return match self.rotation_anchor.clone() {
+                Some(anchor) => format!(".bloomRotation({degrees}, {anchor})"),
+                None => format!(".bloomRotation({degrees})"),
+            };
+        }
         // `.opacity(.half)`, `.opacity("55")`, `.opacity(busy ? .half : .opaque)`: each token as
         // its fraction of the opacity scale.
         if name == "opacity"
@@ -6167,6 +6229,71 @@ impl<'a> Emitter<'a> {
                 }
             }
             _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+        }
+    }
+
+    /// SwiftUI's `Angle` as written (`.degrees(a)`, `.radians(r)`, `.zero`, with or without
+    /// `Angle.`) in degrees, a Kotlin Double.
+    fn angle_degrees(&mut self, e: &Expr) -> String {
+        let unit = |callee: &Expr| -> Option<String> {
+            match &callee.kind {
+                ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+                ExprKind::Field(object, m) if matches!(&object.kind, ExprKind::Name(n) if n == "Angle") => {
+                    Some(m.name.clone())
+                }
+                _ => None,
+            }
+        };
+        match &e.kind {
+            ExprKind::Call(call)
+                if let [value] = call.args.as_slice()
+                    && let Some(unit) = unit(&call.callee) =>
+            {
+                let v = match &value.value.kind {
+                    ExprKind::Int(n) => format!("{n}.0"),
+                    ExprKind::Float(f) => format!("{f:?}"),
+                    _ => format!("({}).toDouble()", self.expr(&value.value)),
+                };
+                match unit.as_str() {
+                    "degrees" => v,
+                    "radians" => format!("Math.toDegrees({v})"),
+                    other => self.unsupported(e.span, format!("the angle `.{other}`")),
+                }
+            }
+            _ if unit(e).as_deref() == Some("zero") => "0.0".into(),
+            _ => self.unsupported(e.span, "this `Angle`"),
+        }
+    }
+
+    /// A turn in degrees as a Kotlin Double: a rotation token as its degrees (`spec.scales.rotation`),
+    /// through a ternary's branches, or the number computed.
+    fn rotation_degrees(&mut self, e: &Expr) -> String {
+        let token = self.file.checked.swift_tokens.get(&e.id).cloned().or(match &e.kind {
+            ExprKind::Str { parts, .. } => match parts.as_slice() {
+                [StrPart::Text(t)] => Some(t.clone()),
+                _ => None,
+            },
+            ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+            _ => None,
+        });
+        if let Some(token) = token {
+            return match token.as_str() {
+                "none" => "0.0".into(),
+                "quarter" => "90.0".into(),
+                "half" => "180.0".into(),
+                n => match n.parse::<f64>() {
+                    Ok(d) => format!("{d:?}"),
+                    Err(_) => self.unsupported(e.span, format!("the rotation `{n}`")),
+                },
+            };
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.rotation_degrees(inner),
+            ExprKind::Ternary(cond, a, b) => {
+                let (a, b) = (self.rotation_degrees(a), self.rotation_degrees(b));
+                format!("(if ({}) {a} else {b})", self.expr(cond))
+            }
+            _ => format!("({}).toDouble()", self.expr(e)),
         }
     }
 
