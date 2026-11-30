@@ -28,6 +28,7 @@ import {
   type OptimisticRecord,
   type PagedQueryView,
   type QueryCache,
+  type QueryDefaults,
   type QueryKey,
   queryCache,
   useKeyedQuery,
@@ -795,6 +796,24 @@ export function queryPending<A>(cache: QueryCache, key: QueryKey): A[] {
 
 export function queryInstall(cache: QueryCache, client: unknown): void {
   cache.install(client as InstalledClient);
+}
+
+/** `QueryCache.configure(…)`: the defaults given, a `retryIf` rule over a retry count. */
+export function queryConfigure(
+  cache: QueryCache,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  retryIf: ((failures: number, error: Error) => boolean) | undefined,
+  refetchOnFocus: boolean | undefined,
+): void {
+  const defaults: { -readonly [K in keyof QueryDefaults]: QueryDefaults[K] } = {};
+  if (staleMs !== undefined) defaults.staleTime = staleMs;
+  if (gcMs !== undefined) defaults.gcTime = gcMs;
+  const rule = retryIf ?? retry;
+  if (rule !== undefined) defaults.retry = rule as QueryDefaults['retry'];
+  if (refetchOnFocus !== undefined) defaults.refetchOnFocus = refetchOnFocus;
+  cache.configure(defaults);
 }
 
 export function queryMutationStarted<A>(cache: QueryCache, key: QueryKey, input: A): () => void {

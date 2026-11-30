@@ -55,6 +55,7 @@ extern module "./models" {
   private func queryPrefetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?) async throws
   private func queryPending<A>(_ cache: QueryCacheHandle, _ key: QueryKey) -> [A]
   private func queryInstall(_ cache: QueryCacheHandle, _ client: JSONValue)
+  private func queryConfigure(_ cache: QueryCacheHandle, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ retryIf: ((Int, Error) -> Bool)?, _ refetchOnFocus: Bool?)
   private func queryMutationStarted<A>(_ cache: QueryCacheHandle, _ key: QueryKey, _ input: A) -> () -> Unit
   private func queryOptimistic(_ cache: QueryCacheHandle, _ change: () -> Unit) -> QueryRecord
   private func queryRollback(_ cache: QueryCacheHandle, _ record: QueryRecord)
@@ -514,6 +515,31 @@ public final class QueryCache {
 
   /// The inputs of the mutations with key `key` in flight.
   public func pending<A>(_ key: QueryKey) -> [A] { queryPending(self.handle, key) }
+
+  /// The options every key's readers take when they name none (react-query's
+  /// `defaultOptions.queries`), set once as the app starts:
+  ///
+  ///     QueryCache.shared.configure(staleTime: .minutes(5), gcTime: .minutes(30), retry: .count(2), refetchOnFocus: false)
+  ///
+  /// `retryIf:` decides each retry by the failures so far (0 at the first) and the error, in place
+  /// of `retry:` (`{ failures, error in failures < 2 && !isClientError(error) }`). A key's own
+  /// options still win; an installed client's defaults are read under these.
+  public func configure(
+    staleTime: Duration? = none,
+    gcTime: Duration? = none,
+    retry: QueryRetry? = none,
+    retryIf: ((Int, Error) -> Bool)? = none,
+    refetchOnFocus: Bool? = none,
+  ) {
+    queryConfigure(
+      self.handle,
+      queryMilliseconds(staleTime),
+      queryMilliseconds(gcTime),
+      queryRetries(retry),
+      retryIf,
+      refetchOnFocus,
+    )
+  }
 
   /// During a port only: shares this cache with the app's react-query client (a value with
   /// `getQueryData`, `setQueryData`, `invalidateQueries`, `cancelQueries` and `getQueryCache`),
