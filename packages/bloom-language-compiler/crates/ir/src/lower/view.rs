@@ -142,28 +142,48 @@ impl<'a, 'p> Lower<'a, 'p> {
     /// A BloomUI node written as SwiftUI writes it (`List(xs) { x in … }`), which the checker
     /// saw rewritten to the language's own nodes: drawn as written, by its name, as the native
     /// backends draw it.
-    pub(super) fn written_node(&self, e: &Expr) -> Option<&'static str> {
+    pub(super) fn written_node(&self, e: &Expr) -> Option<String> {
         let ExprKind::Call(call) = &e.kind else { return None };
-        let ExprKind::Name(name) = &call.callee.kind else { return None };
-        if self.file.checked.calls.contains_key(&e.id) || self.file.checked.names.contains_key(&call.callee.id) {
+        if !matches!(call.callee.kind, ExprKind::Name(_)) {
             return None;
         }
-        bloom_language_compiler::spec::SIGNATURES.iter().find(|(n, _)| *n == name.as_str()).map(|(n, _)| *n)
+        // The checker records each form it rewrote by its written id (`CheckResult::ui_forms`).
+        let form = self.file.checked.ui_forms.get(&e.id)?;
+        form.written.starts_with(|c: char| c.is_ascii_uppercase()).then(|| form.written.clone())
+    }
+
+    /// A written modifier form (`.lineLimit(n)`, `.refreshable { … }`): the language's name for
+    /// it (`lines`), or the written one.
+    fn written_modifier(&self, e: &Expr) -> Option<String> {
+        let form = self.file.checked.ui_forms.get(&e.id)?;
+        if !form.written.starts_with(|c: char| c.is_ascii_lowercase()) || form.written == "icon" {
+            return None;
+        }
+        Some(match &form.detail {
+            Some(d) if !d.starts_with("__") => d.clone(),
+            _ => form.written.clone(),
+        })
     }
 
     /// A node, a modifier chain over a view, an embedded view: drawn, its value the result.
     pub(super) fn ui(&mut self, fx: &mut Fx, e: &Expr) -> u32 {
         // Peel the modifiers: `Text(x).padding(4).background(.red)` is the node, then two modifiers.
-        let mut mods: Vec<(&Expr, &Call, &str)> = Vec::new();
+        let mut mods: Vec<(&Expr, &Call, String)> = Vec::new();
         let mut root = e;
         loop {
+            let written = self.written_modifier(root);
             match (&root.kind, self.file.checked.calls.get(&root.id)) {
+                (ExprKind::Call(call), _) if written.is_some() && matches!(call.callee.kind, ExprKind::Field(..)) => {
+                    let ExprKind::Field(inner, _) = &call.callee.kind else { break };
+                    mods.push((root, call, written.expect("checked")));
+                    root = inner;
+                }
                 (
                     ExprKind::Call(call),
                     Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)),
                 ) => {
                     let ExprKind::Field(inner, name) = &call.callee.kind else { break };
-                    mods.push((root, call, name.name.as_str()));
+                    mods.push((root, call, name.name.clone()));
                     root = inner;
                 }
                 (ExprKind::Paren(inner), _) => root = inner,
@@ -174,7 +194,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let chain = fx.fb.reg(Kind::R);
         fx.fb.emit(op::MODS, &[chain]);
         for (_me, call, name) in &mods {
-            let heat = if FRAME_MODIFIERS.contains(name) { Heat::Frame } else { Heat::Cold };
+            let heat = if FRAME_MODIFIERS.contains(&name.as_str()) { Heat::Frame } else { Heat::Cold };
             let (args, labels) = self.ui_args(fx, call, heat, heat);
             let sym = with_labels(
                 &format!("ui.mod.{name}"),
@@ -186,9 +206,14 @@ impl<'a, 'p> Lower<'a, 'p> {
             fx.fb.emit(op::MOD, &[chain, chain, site, n, first, args.len() as u32]);
         }
         let out = fx.fb.reg(Kind::R);
-        let resolved = self.file.checked.calls.get(&root.id).cloned().or_else(|| self.written_node(root).map(CallRes::Node));
+        let written = self.written_node(root);
+        let resolved = match &written {
+            Some(_) => Some(CallRes::Node("")),
+            None => self.file.checked.calls.get(&root.id).cloned(),
+        };
         match (&root.kind, resolved) {
-            (ExprKind::Call(call), Some(CallRes::Node(name))) => {
+            (ExprKind::Call(call), Some(CallRes::Node(resolved_name))) => {
+                let name: &str = written.as_deref().unwrap_or(resolved_name);
                 let content_heat = if is_row_node(name) {
                     Heat::Row
                 } else if FRAME_NODES.contains(&name) {
