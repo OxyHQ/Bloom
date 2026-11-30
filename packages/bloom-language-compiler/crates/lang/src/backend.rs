@@ -49,6 +49,14 @@ pub fn checked(source: &str, filename: &str, options: &Options) -> Checked {
     Checked { lowered: file, result: checked, diagnostics: errors, warnings }
 }
 
+/// Lowers `file`'s property wrappers (`@Clamped(hi: 10) var level = 5`: the storage `_level`
+/// and the computed `level` through its `wrappedValue`; a wrapped local's `_level`) exactly as the
+/// checker lowered them, so a backend emitting from the parser's tree finds the checked nodes. A
+/// wrapper on a nested type's member, or on a local inside a member, is lowered by the checker only.
+pub fn lower_wrappers(file: &mut Ast) {
+    crate::extensions::lower_wrappers(file);
+}
+
 /// `ty` as Bloom writes it (`[Post]`, `LoadState`, `Int?`).
 pub fn display(ty: &Ty, result: &CheckResult) -> String {
     Display { ty, defs: &result.defs }.to_string()

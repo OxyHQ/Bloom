@@ -12,16 +12,16 @@ import so.oxy.bloom.std.*
 @Immutable
 data class Counter(
   val n: Long = 0L,
-) {
-  fun bump(by: Long) {
-    val k = by
-    n = n + k
-  }
-  fun take(): Long {
-    val was = n
-    n = 0L
-    return was
-  }
+)
+
+fun Counter_bump(self: InOut<Counter>, by: Long) {
+  val k = by
+  self.value = self.value.copy(n = self.value.n + k)
+}
+fun Counter_take(self: InOut<Counter>): Long {
+  val was = self.value.n
+  self.value = self.value.copy(n = 0L)
+  return was
 }
 
 @Immutable
@@ -32,11 +32,11 @@ data class Pair(
 
 fun m(): Long {
   var c = Counter()
-  c.bump(2L)
-  c.bump(3L)
-  val taken = c.take()
+  run { val self1 = InOut(c); Counter_bump(self1, 2L); c = self1.value }
+  run { val self2 = InOut(c); Counter_bump(self2, 3L); c = self2.value }
+  val taken = run { val self3 = InOut(c); val res3 = Counter_take(self3); c = self3.value; res3 }
   var p = Pair(Counter(), Counter())
-  p.left.bump(7L)
+  run { val self4 = InOut(p.left); Counter_bump(self4, 7L); p = p.copy(left = self4.value) }
   return taken * 100L + c.n * 10L + p.left.n
 }
 

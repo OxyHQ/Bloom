@@ -10,18 +10,22 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun sums(xs: List<Long>): Pair<Long, Map<String, Long>> {
-  val total = xs.fold(into = 0L, { acc, x -> 
+  val total = xs.fold(0L) { accIn, x ->
+    var acc = accIn
     acc = acc + x
-})
+    acc
+  }
   val empty: Map<String, Long> = mapOf<String, Long>()
-  val counts = listOf("a", "b", "a").fold(into = empty, { counts, word -> 
+  val counts = listOf("a", "b", "a").fold(empty) { countsIn, word ->
+    var counts = countsIn.toMutableMap()
     counts[word] = (counts[word] ?: 0L) + 1L
-})
+    counts
+  }
   return Pair(total, counts)
 }
 
 fun tags(): Set<String> {
-  val base: Set<String> = listOf("a", "b")
+  val base: Set<String> = setOf("a", "b")
   return base
 }
 

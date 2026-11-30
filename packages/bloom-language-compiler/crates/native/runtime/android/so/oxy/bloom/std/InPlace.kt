@@ -97,6 +97,29 @@ fun <T> MutableList<T>.bloomReverse() {
   reverse()
 }
 
+// A `Set`'s mutating members (Swift's), in place on its owned storage.
+fun <T> MutableSet<T>.bloomInsert(element: T) {
+  add(element)
+}
+
+fun <T> MutableSet<T>.bloomRemove(element: T): T? = if (remove(element)) element else null
+
+fun <T> MutableSet<T>.bloomFormUnion(other: Iterable<T>) {
+  addAll(other)
+}
+
+fun <T> MutableSet<T>.bloomFormIntersection(other: Iterable<T>) {
+  retainAll(other.toSet())
+}
+
+fun <T> MutableSet<T>.bloomSubtract(other: Iterable<T>) {
+  removeAll(other.toSet())
+}
+
+fun <T> MutableSet<T>.bloomRemoveAll() {
+  clear()
+}
+
 fun <K, V> MutableMap<K, V>.bloomRemoveAll() {
   clear()
 }

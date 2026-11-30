@@ -38,7 +38,7 @@ fun grid(): Map<Point, String> {
   cells[Point(1L, 2L)] = "a"
   val removed = cells.bloomRemoveValue(Point(0L, 0L))
   val old = cells.bloomUpdateValue("b", Point(1L, 2L))
-  return (if ((removed ?: "") == "origin" && old == "a") cells.toList() else mapOf<Point, String>())
+  return (if ((removed ?: "") == "origin" && old == "a") cells.toMap() else mapOf<Point, String>())
 }
 
 fun tabs(): Map<Tab, Long> {
@@ -51,7 +51,7 @@ fun shapes(): Long {
   for ((shape, size) in sizes) {
     total = total + size + ((if (shape == Shape.Dot) 0L else 1L))
   }
-  return total + sizes.count + sizes.keys.count + (sizes[Shape.Box(2L)] ?: 0L)
+  return total + sizes.count + sizes.keys.toList().count + (sizes[Shape.Box(2L)] ?: 0L)
 }
 
 fun same(a: Map<Point, Long>, b: Map<Point, Long>): Boolean {
@@ -59,15 +59,15 @@ fun same(a: Map<Point, Long>, b: Map<Point, Long>): Boolean {
 }
 
 fun points(ps: List<Point>): Set<Point> {
-  return Set(ps).inserting(Point(9L, 9L))
+  return ps.toSet().inserting(Point(9L, 9L))
 }
 
 fun shared(given: Map<Double, Long>): Pair<Map<Double, Long>, Map<Double, Long>> {
-  var mine: MutableMap<Double, Long> = given.toMutableList()
-  val before = mine.toList()
+  var mine: MutableMap<Double, Long> = given.toMutableMap()
+  val before = mine.toMap()
   mine[0.5] = 1L
   mine.bloomRemoveAll()
-  return Pair(before, mine.toList())
+  return Pair(before, mine.toMap())
 }
 
 class Palette() {
@@ -84,7 +84,7 @@ class Palette() {
       }
     }
     val value = (t * 2.0).toLong()
-    cache = cache.replacing(t, value)
+    cache = cache + (t to value)
     return value
   }
 }
