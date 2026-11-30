@@ -215,6 +215,7 @@ pub const SWIFT_TOKENS: &[(&str, &[(&str, &str)])] = &[
     ("scrollEdge", &[("auto", "auto"), ("always", "always"), ("none", "none")]),
     ("scrollIndicators", &[("automatic", "automatic"), ("visible", "visible"), ("hidden", "hidden")]),
     ("scrollSurfaceStyle", &[("primary", "primary"), ("secondary", "secondary"), ("full", "full")]),
+    ("scrollTargetBehavior", &[("paging", "paging")]),
     ("searchCollapse", &[("auto", "auto")]),
     ("searchModeTabsStyle", &[("tabs", "tabs"), ("segmented", "segmented")]),
     ("segmentedStyle", &[("solid", "solid"), ("plain", "plain")]),

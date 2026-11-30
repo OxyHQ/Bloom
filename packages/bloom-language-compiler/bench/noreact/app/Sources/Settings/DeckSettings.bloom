@@ -1,0 +1,109 @@
+// Mention's batch 1 (#2185), drawn by Bloom alone: Settings → Deck (`settings/pages/deck.bloom`),
+// its stores a fixture's state, with batch 1's other controls (a select, a notice, a checkbox).
+
+public enum SyncStatus {
+  case saved
+  case saving
+  case error
+}
+
+public enum SortOrder: String {
+  case best
+  case newest
+  case oldest
+}
+
+public struct DeckSettings: View {
+  @State private var homeScreen = true
+  @State private var syncEnabled = false
+  @State private var signedIn = true
+  @State private var status = SyncStatus.saved
+  @State private var sort = SortOrder.best.rawValue
+  @State private var saveCard = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .lg) {
+        SettingsSection("Deck") {
+          GroupedSection {
+            GroupedSectionItem("Use Deck as home screen")
+              .wrapControl()
+              .description("Open Mention on your Deck instead of the timeline")
+              .trailing(Toggle($homeScreen).label("Use Deck as home screen"))
+            GroupedSectionItem("Sync across devices")
+              .wrapControl()
+              .description("Save your panels, pages, navigation history and reading positions to your account.")
+              .trailing(Toggle($syncEnabled).disabled(!signedIn).label("Sync across devices"))
+          }
+          RawText(
+            !signedIn ? "Sign in to sync your Deck. Your workspace is saved on this device." :
+              status == .error ? "Changes are saved on this device. Sync could not finish and will retry automatically." :
+              !syncEnabled ? "Your workspace stays on this device. Turn sync on to share this workspace with your other devices." :
+              status == .saved ? "Your Deck is saved to your account." :
+              "Your workspace is available immediately. Saving to your account…"
+          )
+          .padding(.horizontal, .lg)
+          .foregroundStyle(.muted)
+          .font("14")
+          .leading("20px")
+          .liveRegion(.polite)
+        }
+        SettingsSection("Replies") {
+          GroupedSection(
+            GroupedSectionItem("Sort replies")
+              .wrapControl()
+              .trailing(
+                SettingsSelect(
+                  "Sort replies",
+                  $sort,
+                  [
+                    { value: "best", label: "Best" },
+                    { value: "newest", label: "Newest" },
+                    { value: "oldest", label: "Oldest" },
+                  ],
+                ),
+              ),
+          )
+        }
+        VStack {
+          Admonition(Text("External media may allow websites to collect information about you and your device."))
+            .style(.info)
+        }
+        .padding(.bottom, .xs)
+        Checkbox($saveCard, "Save this card").description("Use it again next time")
+        HStack {
+          VStack {
+            RawText("This account has moved to @ana@example.social")
+              .foregroundStyle(.foreground)
+              .font("14")
+              .leading("20px")
+              .weight(.medium)
+              .lineLimit(2)
+          }
+          .flex("1")
+          Icon(.arrowRight).size(.sm).foregroundStyle(.muted)
+        }
+        .padding(.horizontal, .md)
+        .padding(.vertical, .sm)
+        .background(.mutedFill)
+        .corner(.md)
+        .align(.center)
+        .spacing(.sm)
+        .role(.link)
+        .label("This account has moved")
+        .onPress { status = status == .saved ? .saving : .saved }
+        Button {
+          Icon(.edit)
+          Text("Continue writing")
+        }
+        .size(.lg)
+        .onPress { saveCard = !saveCard }
+        Button(Text("Load more"))
+          .style(.subtle)
+          .tint(.neutral)
+          .onPress { syncEnabled = !syncEnabled }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

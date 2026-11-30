@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -210,6 +211,8 @@ fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.(
  * (by their index among the rows; the header slot is not one) stay pinned at the list's top once
  * scrolled to it, each until the next pushes it off, as FlashList's `stickyHeaderIndices` do.
  * `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes ([PullToRefresh]).
+ * `.scrollTargetBehavior(.paging)`: a row a page ([PagingList]), with `.scrollPosition(id:)`'s
+ * binding as [position].
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -224,8 +227,14 @@ fun <T : Identifiable> VirtualList(
   stickyIndices: List<Long>? = null,
   refreshing: Boolean = false,
   onRefresh: (() -> Unit)? = null,
+  paging: Boolean = false,
+  position: so.oxy.bloom.std.Binding<String?>? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  if (paging) {
+    PagingList(items, modifier, position, onEndReached, endThreshold, row)
+    return
+  }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
       VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, row = row)
@@ -276,6 +285,81 @@ fun <T : Identifiable> VirtualList(
         val rest = belowInView + (info.totalItemsCount - 1 - last.index) * mean
         rest <= endThreshold * viewport
       }
+    }
+    LaunchedEffect(near, items.size) {
+      if (near && ranFor != items.size) {
+        ranFor = items.size
+        action()
+      }
+    }
+  }
+}
+
+/**
+ * A paging `VirtualList` (`.scrollTargetBehavior(.paging)`): [PagedList], each row a page the
+ * list's height, keyed by the items' ids, one page per fling (React Native's `pagingEnabled`,
+ * Bloom's `ScreenPager`). The pages beside the one in front are composed and laid out ahead, as
+ * `ScreenPager`'s FlatList windows them, and the pages two away are composed at rest. `.scrollPosition(id:)` ([position]) is written with
+ * the id of the page the pager settles on, and a page whose id the app writes is scrolled to.
+ * `.onEndReached` runs once the settled page is within `endThreshold` pages of the end, once for
+ * each length of the list.
+ */
+@Composable
+private fun <T : Identifiable> PagingList(
+  items: List<T>,
+  modifier: Modifier,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  // No pager until the list has a height: a host laid out at zero first (an island before React
+  // Native sizes it) would give every page no height, and the pager would settle on the last one.
+  // Bloom's ScreenPager waits for its height the same way.
+  androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
+    if (constraints.hasBoundedHeight && constraints.maxHeight > 0) {
+      SizedPagingList(items, position, onEndReached, endThreshold, row)
+    }
+  }
+}
+
+@Composable
+private fun <T : Identifiable> SizedPagingList(
+  items: List<T>,
+  position: so.oxy.bloom.std.Binding<String?>?,
+  onEndReached: (() -> Unit)?,
+  endThreshold: Double,
+  row: @Composable (VirtualListRow<T>) -> Unit,
+) {
+  val state = remember { PagingState() }
+  val latest by rememberUpdatedState(items)
+  val write by rememberUpdatedState(position)
+  // The id the list last settled on or scrolled to: a write of it back is the list's own.
+  val settled = remember { arrayOfNulls<String>(1) }
+  LaunchedEffect(state) {
+    androidx.compose.runtime.snapshotFlow { state.settledPage }.collect { page ->
+      val id = latest.getOrNull(page)?.id ?: return@collect
+      if (id != settled[0]) {
+        settled[0] = id
+        write?.set?.invoke(id)
+      }
+    }
+  }
+  val target = position?.value
+  LaunchedEffect(target, items.size) {
+    if (target == null || target == settled[0]) return@LaunchedEffect
+    val page = latest.indexOfFirst { it.id == target }
+    if (page >= 0) {
+      settled[0] = target
+      state.animateScrollToPage(page)
+    }
+  }
+  PagedList(items, state, Modifier.fillMaxSize(), row)
+  if (onEndReached != null) {
+    val action by rememberUpdatedState(onEndReached)
+    var ranFor by remember { mutableStateOf(-1) }
+    val near by remember(state, endThreshold) {
+      derivedStateOf { state.pageCount - 1 - state.settledPage <= kotlin.math.ceil(endThreshold).toInt() }
     }
     LaunchedEffect(near, items.size) {
       if (near && ranFor != items.size) {

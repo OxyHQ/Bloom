@@ -12,8 +12,17 @@
  * router); like `/router`, it holds no nodes, so the compiler reads no views
  * from it.
  *
+ * `/dom` is the DOM renderer's runtime (ADR 0004, `src/dom/index.ts`): what
+ * bloomc's `--renderer dom` output imports, the web without React. `/dom/glyphs`
+ * is its table of Bloom's glyphs, one export each, apart so a page that imports
+ * one carries only it where the bundler does not tree-shake (Metro), and
+ * `/dom/react` is the TEMPORARY React interop host (`BloomDomHost`, the one file
+ * that imports React, an optional peer). They are another renderer's names,
+ * not the language's (`/dom`'s `Text` is a DOM node): only `exports` lists
+ * them, never the names table, the compiler's modules or the suites' module.
+ *
  * This script writes, from `src/index.ts`, `src/router/index.ts`,
- * `src/screen-host.ts` and `src/entries/*.ts`:
+ * `src/screen-host.ts`, `src/entries/*.ts` and the DOM runtime's three files:
  *
  * - `package.json#exports`: one subpath per entry;
  * - `spec/entries.generated.json`: each entry's value exports, the table the
@@ -98,7 +107,7 @@ const families = readdirSync(join(packageRoot, 'src/entries'))
   .map((file) => file.slice(0, -'.ts'.length))
   .filter((entry) => !slices.includes(entry))
   .sort();
-for (const own of ['router', 'screen-host'])
+for (const own of ['router', 'screen-host', 'dom'])
   if (families.includes(own) || slices.includes(own))
     throw new Error(`src/entries/${own}.ts: \`/${own}\` is not a family`);
 
@@ -108,6 +117,13 @@ const entries = [
   ['router', 'router/index.ts'],
   ['screen-host', 'screen-host.ts'],
   ...families.map((family) => [family, `entries/${family}.ts`]),
+];
+
+/** The DOM renderer's entries (ADR 0004): subpath → its source file under `src/`. */
+const domEntries = [
+  ['dom', 'dom/index.ts'],
+  ['dom/glyphs', 'dom/glyphs.generated.ts'],
+  ['dom/react', 'dom/react.ts'],
 ];
 
 const table = { '.': rootNames };
@@ -146,6 +162,7 @@ pkg.exports = Object.fromEntries([
     entry === '.' ? '.' : `./${entry}`,
     conditions(file),
   ]),
+  ...domEntries.map(([entry, file]) => [`./${entry}`, conditions(file)]),
   ['./package.json', './package.json'],
 ]);
 

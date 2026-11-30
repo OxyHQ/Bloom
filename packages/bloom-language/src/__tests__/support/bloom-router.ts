@@ -3,7 +3,7 @@
  * router as values a test sets: what the router's hosts hand them is the
  * contract under test.
  */
-import { createElement, type ReactNode } from 'react';
+import { createElement, useImperativeHandle, type ReactNode, type Ref } from 'react';
 
 /** A host of that name that also draws the slots it is given, as the real one does. */
 function slotted(name: string, slots: readonly string[]) {
@@ -16,6 +16,12 @@ function slotted(name: string, slots: readonly string[]) {
 export const AppShell = slotted('AppShell', ['bottomBar', 'children']);
 export const Screen = slotted('Screen', ['header', 'children', 'bottomBar']);
 export const ScreenScrollView = 'ScreenScrollView';
+/** The pages each `ScreenPager` was asked to scroll to, through its handle, in order. */
+export const pagerScrolls: number[] = [];
+export function ScreenPager({ ref, ...props }: { ref?: Ref<unknown> } & Record<string, unknown>) {
+  useImperativeHandle(ref, () => ({ scrollToIndex: (index: number) => pagerScrolls.push(index) }));
+  return createElement('ScreenPager', props);
+}
 export const Dialog = slotted('Dialog', ['children']);
 export const BottomSheet = slotted('BottomSheet', ['children', 'footer']);
 export const TabPagerLayout = 'TabPagerLayout';

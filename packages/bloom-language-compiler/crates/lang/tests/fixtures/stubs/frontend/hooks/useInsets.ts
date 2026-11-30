@@ -17,3 +17,7 @@ declare class VideoPlayer {
 export function usePlayer(): VideoPlayer {
   return { loop: false, currentTime: 0, source: { uri: '' } };
 }
+// A result TS infers (an object literal, no annotation): still TS's object.
+export function useClock() {
+  return { time: 0, paused: false };
+}

@@ -191,6 +191,8 @@ struct Emitter<'a> {
     /// registers the family's drawing. A view without it throws, naming the import.
     families: BTreeSet<&'static str>,
     helpers: BTreeSet<&'static str>,
+    /// The actor read being emitted inside its queued read (`actor_reads`).
+    actor_read: Option<ExprId>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
     /// A generic view's type parameters as TS writes them (`<T extends ProfileGridEntry>`):
@@ -270,14 +272,16 @@ struct Emitter<'a> {
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
+    /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
+    /// draws it through the React host that runs them (`$hooked`).
+    hooked_views: HashSet<String>,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
     /// The view being emitted for the DOM renderer (`dom.rs`): its getters and props.
     dom: Option<dom::DomView>,
-    /// What the file imports from the DOM runtime, and where it is (`.bloom/dom/index`).
+    /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
-    dom_module: String,
 }
 
 pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
@@ -329,6 +333,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         type_imports: BTreeMap::new(),
         families: BTreeSet::new(),
         helpers: BTreeSet::new(),
+        actor_read: None,
         hoisted: Vec::new(),
         view_generics: String::new(),
         arrow_generics: None,
@@ -374,6 +379,24 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
             .collect(),
+        hooked_views: file
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let ItemKind::View(v) = &item.kind else { return None };
+                let info = ck.views.get(&index)?;
+                v.members
+                    .iter()
+                    .zip(&info.members)
+                    .any(|(member, locals)| {
+                        matches!(member, Member::Let(l)
+                            if locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
+                                || ck.hook_lets.contains(&l.span))
+                    })
+                    .then(|| v.name.name.clone())
+            })
+            .collect(),
         user_imports: file
             .imports
             .iter()
@@ -390,7 +413,6 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
-        dom_module: crate::stdlib::dom_module(std::path::Path::new(filename)),
     };
     let mut body = Frag::default();
     for import in &file.imports {
@@ -832,6 +854,21 @@ fn helper_text(name: &str) -> &'static str {
     }
 }
 
+/// The module of the icon set's glyph `name` (`@oxy.so/bloom/icons/RiTeamLine`), interned: the
+/// set is finite, so each path is made once per process.
+fn icon_module(name: &str) -> &'static str {
+    use std::sync::{Mutex, OnceLock};
+    static MODULES: OnceLock<Mutex<HashSet<&'static str>>> = OnceLock::new();
+    let path = format!("@oxy.so/bloom/icons/{name}");
+    let mut set = MODULES.get_or_init(Default::default).lock().expect("the icon modules");
+    if let Some(found) = set.get(path.as_str()) {
+        return found;
+    }
+    let leaked: &'static str = Box::leak(path.into_boxed_str());
+    set.insert(leaked);
+    leaked
+}
+
 impl<'a> Emitter<'a> {
     /// `@Environment(\.openURL)`: the built-in action, not an app's key of that name.
     fn open_url(&self, state: &StateDecl) -> bool {
@@ -883,16 +920,30 @@ impl<'a> Emitter<'a> {
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
                 self.dom_imports.iter().partition(|n| *n == "Node");
+            // The React interop host's names (`$reactView`) are `/dom/react`'s.
+            let (react, values): (Vec<&String>, Vec<&String>) =
+                values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
+            if !react.is_empty() {
+                let names: Vec<&str> = react.iter().map(|n| n.as_str()).collect();
+                out.s(&format!(
+                    "import {{ {} }} from {};\n",
+                    names.join(", "),
+                    string_literal(crate::dom_runtime::REACT)
+                ));
+            }
             if !values.is_empty() {
                 let names: Vec<&str> = values.iter().map(|n| n.as_str()).collect();
                 out.s(&format!(
                     "import {{ {} }} from {};\n",
                     names.join(", "),
-                    string_literal(&self.dom_module)
+                    string_literal(crate::dom_runtime::MODULE)
                 ));
             }
             if !types.is_empty() {
-                out.s(&format!("import type {{ Node }} from {};\n", string_literal(&self.dom_module)));
+                out.s(&format!(
+                    "import type {{ Node }} from {};\n",
+                    string_literal(crate::dom_runtime::MODULE)
+                ));
             }
         }
         for (module, names) in &self.type_imports {
@@ -917,7 +968,15 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
+        // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
+        // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
         let specifier = match import.source.as_str() {
+            source
+                if self.options.renderer == crate::Renderer::Dom
+                    && source.starts_with("@oxy.so/bloom/icons/") =>
+            {
+                crate::dom_runtime::GLYPHS
+            }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
             "bloom/motion" => LANGUAGE,
@@ -3172,7 +3231,7 @@ impl<'a> Emitter<'a> {
     fn lazy_clause(&mut self, clause: &Cond) -> Frag {
         match clause {
             Cond::Let(pattern, value) | Cond::Case(pattern, value)
-                if !(is_path(value)
+                if !(self.stable_path(value)
                     && !matches!(value.kind, ExprKind::Call(_))
                     && !self.var_rooted(value)) =>
             {
@@ -3273,7 +3332,7 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if is_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
+        if self.stable_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
             return self.expr(value).text;
         }
         let name = self.temp();
@@ -3660,11 +3719,25 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr(&mut self, expr: &Expr) -> Frag {
+        // `await counter.count` from outside the actor: the read queued after the actor's calls
+        // made before it, as one of its own calls is (`actorQueue`'s order).
+        if self.ck.actor_reads.contains(&expr.id) && self.actor_read != Some(expr.id) {
+            let outer = self.actor_read.replace(expr.id);
+            let value = self.expr(expr);
+            self.actor_read = outer;
+            return value.wrap("Promise.resolve().then(() => ", ")");
+        }
         let mut out = Frag::default();
         out.mark(expr.span);
         // `.xxl` where a token goes: the token string.
         if let Some(token) = self.ck.swift_tokens.get(&expr.id) {
             out.s(&string_literal(token));
+            return out;
+        }
+        // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file.
+        if let Some(glyph) = self.ck.glyphs.get(&expr.id).cloned() {
+            self.imports.entry(icon_module(&glyph)).or_default().insert(glyph.clone());
+            out.s(&glyph);
             return out;
         }
         // A tree of TS components alone where TS takes a React element: the TS element itself,
@@ -4041,7 +4114,7 @@ impl<'a> Emitter<'a> {
                 let ts = self.ts_type(&Ty::Adt(def, Vec::new()));
                 // A path read twice as it is; any other value once, through a parameter (a
                 // module-level cast has no statements before it to hold a temp).
-                if is_path(subject) && !matches!(subject.kind, ExprKind::Call(_)) {
+                if self.stable_path(subject) && !matches!(subject.kind, ExprKind::Call(_)) {
                     let value = self.operand(subject).text;
                     return Frag::of(format!(
                         "({value}?.w === {witness} ? {value}.self as {ts} : undefined)"
@@ -5130,6 +5203,28 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::of("({ [");
         out.f(key).s("]: ").f(self.expr(value)).s(&format!(" }} as {ts})"));
         Some(out)
+    }
+
+    /// Whether `expr` is a path read twice as written (`post.author.name`): one with a computed
+    /// property among its links (`b.known`, an extension's getter, `Box$known(b)`) runs it on
+    /// each read, and TS narrows no call's result, so its value is bound once instead (G5).
+    fn stable_path(&self, expr: &Expr) -> bool {
+        is_path(expr) && !self.reads_getter(expr)
+    }
+
+    /// Whether a path's links read a computed property: an extension's, a static one, or a
+    /// protocol requirement's through its witness.
+    fn reads_getter(&self, expr: &Expr) -> bool {
+        match &expr.kind {
+            ExprKind::Field(inner, _) => {
+                matches!(
+                    self.ck.fields.get(&expr.id),
+                    Some(FieldRes::Extension(_) | FieldRes::StaticGet(_) | FieldRes::Witness { .. })
+                ) || self.reads_getter(inner)
+            }
+            ExprKind::Paren(inner) => self.reads_getter(inner),
+            _ => false,
+        }
     }
 
     /// Whether a path reads stored fields only (`model.prefs.key`), never a computed property
@@ -6381,7 +6476,13 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::EnvironmentKey => {
-                self.import_name(LANGUAGE, "defineEnvironment");
+                // A DOM build has no React: its keys are the DOM runtime's (read by name, so a
+                // key either runtime made is the same key).
+                if self.options.renderer == crate::Renderer::Dom {
+                    self.dom_import("defineEnvironment");
+                } else {
+                    self.import_name(LANGUAGE, "defineEnvironment");
+                }
                 let name = call.args.iter().find(|a| a.label.is_none()).map(|a| self.expr(&a.value));
                 let value = call
                     .args
@@ -7425,7 +7526,7 @@ impl Emitter<'_> {
 
     /// `expr` as a path to read more than once: itself when it is one, else a temp.
     fn path_or_temp(&mut self, expr: &Expr) -> String {
-        if is_path(expr) && !matches!(expr.kind, ExprKind::Call(_)) {
+        if self.stable_path(expr) && !matches!(expr.kind, ExprKind::Call(_)) {
             return self.operand(expr).text;
         }
         let name = self.temp();

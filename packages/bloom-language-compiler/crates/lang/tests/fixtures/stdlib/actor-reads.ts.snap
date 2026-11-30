@@ -1,0 +1,28 @@
+import { actorIsolated } from "../../.bloom/std/Bloom/Concurrency.bloom";
+
+export class Counter {
+  count: number = 0;
+  name!: string;
+}
+
+export function Counter$$init(name: string): Counter {
+const self: Counter = new Counter();
+self.name = name;
+return self;
+}
+
+function Counter$increment$isolated(self: Counter): number {
+self.count = self.count + (1);
+return self.count;
+}
+
+export async function Counter$increment(self: Counter): Promise<number> {
+return await (actorIsolated(self, () => Counter$increment$isolated(self)));
+}
+
+export async function report(counter: Counter): Promise<string> {
+await (Counter$increment(counter));
+const now = await (Promise.resolve().then(() => counter.count));
+return `${counter.name}: ${now}`;
+}
+

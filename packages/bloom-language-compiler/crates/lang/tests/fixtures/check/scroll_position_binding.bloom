@@ -1,0 +1,27 @@
+// `.scrollPosition(id:)` reads and writes the id: a value that is not a binding is B0201, and so
+// is a binding of an id that is not optional (the list has none until a row settles).
+public struct Item: Identifiable, Equatable {
+  public let id: String
+}
+
+public struct Bad: View {
+  let items: [Item]
+  @State private var current: String? = none
+
+  var body: some View {
+    VirtualList(items, { row in Text(row.item.id) })
+    .scrollTargetBehavior(.paging)
+    .scrollPosition(id: current)
+  }
+}
+
+public struct NotOptional: View {
+  let items: [Item]
+  @State private var current: String = ""
+
+  var body: some View {
+    VirtualList(items, { row in Text(row.item.id) })
+    .scrollTargetBehavior(.paging)
+    .scrollPosition(id: $current)
+  }
+}

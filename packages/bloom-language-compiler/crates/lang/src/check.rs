@@ -372,6 +372,10 @@ pub struct CheckResult {
     /// `.xxl`, `.caption1`, `.primary.opacity(0.1)` where a token goes (2.0): the token string
     /// each compiles to (`"2xl"`, `"caption-1"`, `"primary/10"`).
     pub swift_tokens: HashMap<ExprId, String>,
+    /// `.teamLine` where a `Glyph` (an icon component) is expected (`NoteTip(icon: .teamLine)`):
+    /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
+    /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
+    pub glyphs: HashMap<ExprId, String>,
     pub calls: HashMap<ExprId, CallRes>,
     pub fields: HashMap<ExprId, FieldRes>,
     pub bindings: HashMap<ExprId, (LocalId, Vec<String>)>,
@@ -560,6 +564,10 @@ pub struct CheckResult {
     /// icon member), by their ids in the parser's tree: what a native backend draws as written
     /// (`backend::native_tree`'s `file`). Their arguments and closures are typed in this result.
     pub ui_forms: HashMap<ExprId, crate::bloomui::UiForm>,
+
+    /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
+    /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
+    pub actor_reads: HashSet<ExprId>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,
@@ -2309,7 +2317,9 @@ impl<'o> Checker<'o> {
                 _ => DefKind::Enum(Vec::new()),
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             };
             self.out.defs.push(Def {
@@ -4426,7 +4436,9 @@ impl<'o> Checker<'o> {
                 _ => continue,
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             };
             let def = self.out.defs.len();
@@ -5372,6 +5384,19 @@ impl<'o> Checker<'o> {
                 .help(format!("declare it `var {}`", field.name))
                 .spec("49-classes-and-observable-models"),
             );
+        } else if class.actor && !through_self {
+            // An actor's state changes only in its own methods (Swift's isolation): a write
+            // from outside would race the calls it queues.
+            self.report(
+                Diagnostic::error(
+                    "B0404",
+                    field.span,
+                    format!("`{}` is an actor's: it changes only inside `{owner}`", field.name),
+                )
+                .label("actor-isolated")
+                .help(format!("call a method of `{owner}` that changes it"))
+                .spec("8-effects-tasks-and-concurrency"),
+            );
         } else if class.sealed.contains(&field.name) && !inside {
             self.report(
                 Diagnostic::error(
@@ -5583,6 +5608,15 @@ impl<'o> Checker<'o> {
         for field in &fields {
             match self.resolve(&through) {
                 Ty::Foreign(_) => {
+                    foreign = true;
+                    break;
+                }
+                // A TS-declared type Bloom reads (a TS call's inferred result): still TS's object.
+                // A prop stays its parent's, whatever its type.
+                Ty::Adt(def, _)
+                    if info.kind != LocalKind::Prop
+                        && matches!(self.out.defs[def].origin, Origin::Ts { .. }) =>
+                {
                     foreign = true;
                     break;
                 }
@@ -8443,6 +8477,26 @@ impl<'o> Checker<'o> {
             None => Ty::Unknown,
         };
         match &target {
+            // `.teamLine` where a `Glyph` is expected (a struct's `icon: Glyph`, `Icon`'s argument):
+            // the icon set's glyph component it names.
+            Ty::Foreign(text) if is_glyph_type(text) => {
+                let component = crate::bloomui::icon_component(&name.name);
+                if !crate::bloomui::icon_exists(&component) {
+                    self.report(
+                        Diagnostic::error(
+                            "B0502",
+                            name.span,
+                            format!("`.{}` is not an icon of Bloom's set (no `{component}`)", name.name),
+                        )
+                        .label("not a glyph")
+                        .help("name a glyph of Bloom's icon set (docs/icons), or pass the component itself")
+                        .spec("7-views"),
+                    );
+                    return Ty::Unknown;
+                }
+                self.out.glyphs.insert(expr.id, component);
+                target.clone()
+            }
             // `.center` where a token set is expected (an object field's `anchor`, `dialogPlacement`):
             // the token its Swift name names, as a modifier's own argument reads one.
             Ty::Strings(set)
@@ -8956,7 +9010,15 @@ impl<'o> Checker<'o> {
                         let right = self.expr(rhs, Some(&rhs_expected));
                         let _ = right;
                         // `x ?? y` is optional only when `y` is.
-                        let right_ty = self.out.types.get(&rhs.id).cloned().unwrap_or(Ty::Unknown);
+                        // Its own type, through parentheses (`a ?? (s == "GET")` is a `Bool`):
+                        // a parenthesised value is recorded as what it was asked to be.
+                        let right_ty = self
+                            .out
+                            .types
+                            .get(&inner_rhs.id)
+                            .or_else(|| self.out.types.get(&rhs.id))
+                            .cloned()
+                            .unwrap_or(Ty::Unknown);
                         match self.resolve(&right_ty) {
                             Ty::Option(_) => Ty::Option(inner),
                             // `x ?? foreign` (`user.color ?? cached?.color`): TS's, checked where it lands.
@@ -9856,6 +9918,19 @@ impl<'o> Checker<'o> {
             Some(FieldRes::Field) => self.observe(object, Read::Field(name.name.clone())),
             Some(FieldRes::Extension(func)) => self.observe(object, Read::Member(func.to_string())),
             _ => {}
+        }
+        // An actor's stored `var` read from outside it (Swift's actor isolation): `await
+        // counter.count`, after the actor's calls queued before it. Its own members read
+        // `self.count` in place, and a `let` never changes, so it is read as it is.
+        if self.out.fields.get(&expr.id) == Some(&FieldRes::Field)
+            && !matches!(&object.kind, ExprKind::Name(n) if n == "self")
+            && let Ty::Adt(def, _) = self.resolve(&ty)
+            && let Some(class) = &self.out.defs[def].class
+            && class.actor
+            && !class.constants.contains(&name.name)
+        {
+            self.out.actor_reads.insert(expr.id);
+            return Ty::Async(Box::new(out));
         }
         out
     }
@@ -11208,7 +11283,9 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             kind,
             origin: Origin::Bloom { specifier: specifier.to_string() },
             class: match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => {
+                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
+                }
                 _ => None,
             },
             tagged: None,
@@ -11799,6 +11876,12 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
         }
         _ => None,
     }
+}
+
+/// Whether a TS type's text is an icon component's (`Glyph`, `IconComponent`): what `.name` of
+/// Bloom's icon set fills.
+pub(crate) fn is_glyph_type(text: &str) -> bool {
+    text.ends_with("IconComponent")
 }
 
 /// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are

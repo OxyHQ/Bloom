@@ -154,6 +154,10 @@ Pairs of the elements of `a` and `b`, as long as the shorter.
 - `func get() throws -> Success`: The success value, or its error thrown (Swift's `get()`).
 - `case .err(let error):`
 
+### `typealias Glyph`
+
+A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled with the icon's name (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes) and drawn with `Icon(tip.icon)`. Each name compiles to its glyph's own import, so an app carries only the glyphs it names. A TS icon component fits one too.
+
 ### `final class Ref<T>`
 
 A value a view keeps across renders without drawing again (React's `useRef`), held as `@State private var timer = Ref(0)`: the object is made once, and writing `timer.value` changes it in place, so it costs one hook and no render. A host view's instance is `ViewRef<T>()` instead (`.ref(field)`).
@@ -1047,7 +1051,7 @@ Values over time, to every subscriber: what a socket or a sensor sends.
 
 ### `func actorIsolated<A, T>(_ actor: A, _ work: () -> T) async -> T`
 
-What an `actor`'s method lowers onto: `work` runs once the actor's earlier calls have ended, one at a time (a per-instance queue).  actor Counter { var count = 0 func increment() -> Int { count += 1; return count } } let n = await counter.increment()
+What an `actor`'s method lowers onto: its calls start one at a time, in call order (a per-instance queue), and re-enter at `await`, as Swift's actors do.  actor Counter { var count = 0 func increment() -> Int { count += 1; return count } } let n = await counter.increment()
 
 ### `func actorIsolatedThrowing<A, T>(_ actor: A, _ work: () throws -> T) async throws -> T`
 
@@ -1055,7 +1059,7 @@ What an `actor`'s method lowers onto: `work` runs once the actor's earlier calls
 
 ### `func actorIsolatedAsync<A, T>(_ actor: A, _ work: () async -> T) async -> T`
 
-`actorIsolated` for an `async` method: the next call waits for its end, awaits included.
+`actorIsolated` for an `async` method: the actor is not held across its `await`s (re-entrant, Swift's), so the next call runs while it waits.
 
 ### `func actorIsolatedAsyncThrowing<A, T>(_ actor: A, _ work: () async throws -> T) async throws -> T`
 

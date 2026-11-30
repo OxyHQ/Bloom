@@ -413,6 +413,14 @@ extension Result<Success, Failure> {
 
 }
 
+// ---- Glyph ------------------------------------------------------------------------------
+
+/// A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled with the icon's
+/// name (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes) and drawn with
+/// `Icon(tip.icon)`. Each name compiles to its glyph's own import, so an app carries only the
+/// glyphs it names. A TS icon component fits one too.
+public typealias Glyph = Foreign<"import('@oxy.so/bloom-language').IconComponent">
+
 // ---- Ref --------------------------------------------------------------------------------
 
 /// A value a view keeps across renders without drawing again (React's `useRef`), held as

@@ -1,0 +1,40 @@
+// Mention's batch 1 (#2185), drawn by Bloom alone: the Deck's "Add panel" dialog
+// (`components/deck/DeckAddPanel.bloom`), presented from the start so the bench reads it open.
+
+private let SOURCES = ["explore", "following", "lists", "bookmarks"]
+
+public struct AddPanel: View {
+  @State private var open = true
+  @State private var source = "explore"
+  @State private var added = 0
+
+  var body: some View {
+    VStack(spacing: .lg) {
+      Button(Text("Add panel"))
+        .style(.outline)
+        .tint(.neutral)
+        .onPress { open = true }
+      Dialog(
+        VStack {
+          SettingsSelect(
+            "Source",
+            $source,
+            SOURCES.map { value in ({ value: value, label: value }) },
+          )
+          Button(Text("Add"))
+            .onPress {
+              added += 1
+              open = false
+            }
+        }
+          .padding(.all, .xl)
+          .spacing(.xl),
+      )
+      .label("Add panel")
+      .header({ title: "Add panel" })
+      .frame(maxWidth: "480")
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+    .padding(.all, .lg)
+  }
+}

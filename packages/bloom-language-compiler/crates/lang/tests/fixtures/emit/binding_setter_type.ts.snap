@@ -1,0 +1,29 @@
+import { inlineView } from "@oxy.so/bloom-language/core";
+import { Option, Segmented } from "@oxy.so/bloom-language/inputs";
+function $toFloat(text: string): number | undefined {
+  const value = Number(text.trim());
+  return text.trim() !== "" && !Number.isNaN(value) ? value : undefined;
+}
+
+const $view0 = Option("1", "One");
+export interface PickProps {
+  readonly days: number;
+  readonly onChange: (p0: number) => void;
+}
+export const Pick = inlineView(function Pick(props: PickProps) {
+"use no memo";
+const { days, onChange } = props;
+return Segmented([`${days}`, (value: string) => onChange((value.trim().length === 0) ? 0.0 : ($toFloat(value) ?? NaN))] as const, $view0);
+});
+
+const $view1 = Option("a", "A");
+export interface ChooseProps {
+  readonly current: string;
+  readonly onPick: (p0: string) => void;
+}
+export const Choose = inlineView(function Choose(props: ChooseProps) {
+"use no memo";
+const { current, onPick } = props;
+return Segmented([current, (value: string) => onPick(value.toUpperCase())] as const, $view1);
+});
+

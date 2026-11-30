@@ -1678,12 +1678,15 @@ in those closures throws the same way (4.5).
   as an `await` does (a `queryFn: { … }`; B0215 elsewhere); `x` is read only with `await` (B0227), and it is awaited before its
   block ends (B0227: an unread result would drop its error). Compiled to `const x = f();`, the
   promise marked handled until it is awaited.
-- **`actor Name { … }`** (2.0) is a class whose instance methods run one at a time, in call
-  order: each method `m` is `async` from outside (a call is `await counter.increment()`) and
-  runs through the actor's queue (`actorIsolated`, the standard library's Concurrency), an
-  `async` one holding it until its end. The actor's own members call each other directly
-  (`m$isolated`), so a call from inside never waits on itself. Unlike Swift's, an actor is not
-  re-entrant at its `await`s.
+- **`actor Name { … }`** (2.0) is a class whose instance methods are serialised and re-entrant
+  at `await`, as Swift's are, on every backend: each method `m` is `async` from outside (a call
+  is `await counter.increment()`) and starts through the actor's queue (`actorIsolated`, the
+  standard library's Concurrency), one at a time and in call order. No two stretches between
+  `await`s interleave. An `async` method does not hold the actor across an `await`: another
+  call runs while it waits, so state read before an `await` may have changed after it (five
+  concurrent `refresh()` calls refresh five times; one shared in-flight `Task` that later
+  callers await refreshes once, Swift's idiom). The actor's own members call each other
+  directly (`m$isolated`), so a call from inside never waits on itself.
 
 ## 9. Navigation
 
@@ -1694,6 +1697,10 @@ so a wrong path is a compile error.
 
 ## 10. Modules and interop
 
+- **An actor's state is isolated** (Swift's): outside the actor, a stored `var` is read with
+  `await` (`await counter.count`, queued after the actor's calls made before it), and written
+  only by the actor's own methods (B0404 otherwise). A `let` never changes, so it is read in
+  place (`counter.name`). Inside, its members read and write `self.count` directly.
 - **A file is a module**; items are private unless `pub`. Module-level `let` must be a constant
   expression (no calls with effects), so there is no global mutable state; shared state lives in
   bloom-data entities, lists and models, which are explicit stores.
@@ -1865,6 +1872,7 @@ and video.
 | url (`Bloom.URL`) | Foundation's shape. `URL(string: s) -> URL?` (Swift's failable initializer: `none` where `s` is not an absolute URL, where JS's `new URL(s)` throws), `URL.parse(_:)` the same, `URL.resolve(_:against:)`; `absoluteString`, `scheme`, `host`, `port`, `path` (JS's `pathname`), `query`, `fragment`, `queryItems`, `queryValue(_:)`, `appending(path:)`, `appendingQuery(_:)`; `percentEncoded(_:)`, `percentDecoded(_:)`. A view opens one with `@Environment(\.openURL)` |
 | math (`Bloom.Math`) | `sqrt`, `cbrt`, `pow`, `exp`, `exp2`, `expm1`, `log`, `log2`, `log10`, `log1p`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`, `atanh`, `hypot`, `trunc`, `fmod`, `Double.truncatingRemainder(dividingBy:)`. **The cross-backend contract:** each gives V8's double (what `Math` computes in node, never JSC's: a reference comes from node, not bun). That is V8's own algorithms, not fdlibm as such: V8's `cbrt` (not the JVM's `StrictMath.cbrt`), FreeBSD msun's `log2` and `tanh`, `exp(1)` exactly `E`, and V8's Kahan-summed `hypot`. Kotlin runs ports of that code (`crates/native/scripts/math-conformance.sh`: 520,676 calls, no difference; `pow` and `exp2` within 1 ulp), and Swift ports the same code, not Darwin's libm |
 | video (`Bloom.Video`) | AVKit's shape. `@Observable final class VideoPlayer`: `init(url: URL)`, `isMuted`, `loops`, `play()`, `pause()`, `seek(to: seconds)`, read-only `currentTime`, `duration` and `isPlaying`. `Video(player: p)` draws a player and `Video(url: u, poster: q)` builds and owns one; both are the language's `video` node, with `.poster(url)`, `.videoGravity(.fill \| .fit)`, `.controls(.hidden \| .automatic)`, and `.muted()`, `.loops()` and `.autoplay()` (play while visible, the one audible video at a time; pause off screen). The runtime pools the decoders: one decodes at a time by default (`setVideoDecoders(n)` on TS). A player that starts takes the decoder from the one before, which pauses and keeps its position. On TS the players are expo-video's (the `@oxy.so/bloom-language/video-view` entry); a `bloom build` plays them with media3 on Android |
+| glyphs (`Bloom.Core`) | `Glyph`, an icon of Bloom's set as a value: a field `let icon: Glyph` is filled with the icon's name where a `Glyph` is expected (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes; one outside the set is B0502) and drawn with `Icon(tip.icon)`. Each name compiles to its glyph component, imported one per file (`@oxy.so/bloom/icons/RiTeamLine`), so an app carries only the glyphs it names; a TS icon component fits one too. It replaces a stored `React.ComponentType` drawn as an icon |
 | tasks | `Task.signal`, `Task.cancellation`, `all`, `race`, `sleep`, `Task.isCancelled` |
 | UI | the nodes, modifiers and tokens of `spec/language.json`; `defineTokens` in a `let` |
 | data (BloomData) | `@Model` stores, `@Query`, `Source`, `Realtime`, and `Mutation.make(name, optimistic:) { … }` with `run(input)`, an optimistic change (named as Services' `run`; `Action` is BloomUI's action-bar node) |

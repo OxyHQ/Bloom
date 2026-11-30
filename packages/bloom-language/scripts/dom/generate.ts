@@ -1,0 +1,600 @@
+// Generates the DOM runtime's files from the sources every backend reads (ADR 0004):
+//
+// - `tokens.generated.ts`: the scales of `spec/language.json` the modifiers apply (space,
+//   corner, type, weight, widths, lengths, opacity), each colour role's CSS variable, and which of
+//   the DOM's node kinds take each built-in environment value (`ENVIRONMENT_TAKERS`).
+// - `styles.generated.ts`: the stylesheet (`STYLESHEET`, its CSS as a raw template literal, which
+//   the React host injects and the compiler reads for `bloom build`'s `bloom.css`). The theme's
+//   variables, light and dark, from Bloom's
+//   theme engine (`buildScopeVars`, the canonical variables the React path's `BloomProvider`
+//   sets); Bloom's one web material (`surfaceMaterialCss`, the Surface's own rules); and the
+//   paints Bloom's components compute, baked per surface depth (the page, a card on it, a card
+//   on that…) from Bloom's own functions: the surface ladder (`resolveSurfaceLayer`,
+//   `resolveSurfaceMaterial`), the button palettes (`resolveButtonPalette`), the switch's
+//   (`resolveBloomColors`, `resolveSwitchOffPaint`); then the nodes' rules (`nodes.css`).
+//   A part only some pages need is wrapped in `/*needs:a,b*/ … /*end*/`: the DOM build keeps
+//   it when every name it needs is a string the page's bundle holds (a button style, a tone).
+//
+// Bloom's modules import `react-native`; it is react-native-web here (`--preload`), as on the web.
+//
+//   bun run generate:dom [--check]   (in packages/bloom-language)
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const here = import.meta.dir;
+const bloom = join(here, '../../../..');
+// The runtime's own files, published at `@oxy.so/bloom-language/dom`.
+const out = join(here, '../../src/dom');
+const spec = JSON.parse(
+  readFileSync(join(bloom, 'packages/bloom-language/spec/language.json'), 'utf8'),
+);
+const src = (path: string) => import(join(bloom, 'src', path));
+const { buildScopeVars } = await src('theme/color-scope/style-builder.ts');
+const { buildTheme } = await src('theme/build-theme.ts');
+const { resolveSurfaceLayer } = await src('surface/use-surface-layer.ts');
+const { resolveSurfaceMaterial } = await src('surface/resolve-surface-material.ts');
+const { compositeOnto, resolveSurfaceOptics, surfaceOpticsVars, translucentTint } =
+  await src('surface/shared.ts');
+const { surfaceMaterialCss } = await src('surface/web-material.ts');
+const { resolveButtonPalette, resolveButtonGeometry, resolveButtonRamps, BUTTON_SHADOW } =
+  await src('button/shared.ts');
+const { resolveBloomColors } = await src('appearance/colors.ts');
+const { resolveSwitchOffPaint } = await src('switch/paint.ts');
+const { filterColor, parseLook } = await src('surface/filter-color.ts');
+const { resolveAccentColors } = await src('theme/accent-colors.ts');
+const { resolveMenuPalette } = await src('floating/menu-palette.ts');
+const { fontFamilies } = await src('fonts/tokens.ts');
+const { parseRgba } = await src('theme/color-utils.ts');
+
+const scale = (name: string) =>
+  // A rung named by its own value (`"6": 6`) is the number the modifier reads anyway: left out.
+  Object.fromEntries(
+    Object.entries(spec.scales[name] as Record<string, unknown>).filter(
+      ([k, v]) => k !== '$comment' && String(v) !== k,
+    ),
+  );
+const colors = Object.fromEntries(
+  Object.entries(spec.colors as Record<string, unknown>)
+    .filter(([k, v]) => k !== '$comment' && Array.isArray(v))
+    .map(([k, v]) => {
+      const web = (v as [string, string | null])[1];
+      const css =
+        web == null
+          ? 'currentColor'
+          : web.startsWith('#') || web === 'transparent'
+            ? web
+            : `var(--${web})`;
+      return [k, css];
+    }),
+);
+const tokens = {
+  space: scale('space'),
+  corner: scale('corner'),
+  fontSize: scale('fontSize'),
+  leading: scale('leading'),
+  weight: scale('weight'),
+  borderWidth: scale('borderWidth'),
+  length: scale('length'),
+  opacity: scale('opacity'),
+  shrink: scale('shrink'),
+  alignment: scale('alignment'),
+  flex: scale('flex'),
+  iconSize: scale('iconSize'),
+  colors,
+};
+// The node kinds the DOM draws (`src/dom/nodes.ts`), by their constructors in the spec.
+const DOM_CONSTRUCTORS = [
+  'VStack',
+  'HStack',
+  'ZStack',
+  'Spacer',
+  'Divider',
+  'Group',
+  'Text',
+  'RawText',
+  'Button',
+  'Toggle',
+  'ScrollView',
+  'Loading',
+  'GroupedSection',
+  'GroupedSectionItem',
+  'SettingsSection',
+  'SettingsSelect',
+  'Admonition',
+  'Checkbox',
+  'Icon',
+];
+const domKinds = new Set(
+  Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)
+    .filter(([, node]) => node.constructors?.some((c) => DOM_CONSTRUCTORS.includes(c)))
+    .map(([kind]) => kind),
+);
+const { ENVIRONMENT_TAKERS } = await import(
+  join(bloom, 'packages/bloom-language/src/generated/spec.generated.ts')
+);
+// Each built-in value: the modifier a node inside takes it as, and the DOM's kinds that take it.
+const takers = Object.fromEntries(
+  Object.entries(ENVIRONMENT_TAKERS as Record<string, { own: string; kinds: string[] }>).map(
+    ([name, { own, kinds }]) => [name, { own, kinds: kinds.filter((k) => domKinds.has(k)) }],
+  ),
+);
+const ts = `// Generated by scripts/dom/generate.ts from spec/language.json. Do not edit.\n${Object.entries(
+  tokens,
+)
+  .map(
+    ([k, v]) =>
+      `export const ${k}: Readonly<Record<string, ${k === 'colors' ? 'string' : k === 'flex' ? 'readonly [number, number | null, string | null]' : 'string | number'}>> = ${JSON.stringify(v)};\n`,
+  )
+  .join(
+    '',
+  )}/** Each built-in environment value: the modifier a node inside takes it as, and the kinds that take it. */\nexport const takers: Readonly<Record<string, { readonly own: string; readonly kinds: readonly string[] }>> = ${JSON.stringify(takers)};\n`;
+
+const vars = (mode: 'light' | 'dark') =>
+  Object.fromEntries(
+    Object.entries(buildScopeVars('oxy', mode) as Record<string, string>).filter(
+      ([k]) => k.startsWith('--') && !k.includes('chart'),
+    ),
+  ) as Record<string, string>;
+
+/** A declaration list from a record. */
+const MODES = ['light', 'dark'] as const;
+const COLOR = /rgba?\([^)]*\)|#[0-9a-fA-F]{3,8}\b|var\(--[\w-]+\)|\btransparent\b/g;
+
+/**
+ * One value for both modes: the same text, or the light and the dark colour in `light-dark()`
+ * (a shadow's colours each in their own). `undefined` when they differ in more than colours.
+ */
+function bothModes(light: string, dark: string): string | undefined {
+  if (light === dark) return light;
+  if (light.replace(COLOR, '#') !== dark.replace(COLOR, '#')) return undefined;
+  const darks = dark.match(COLOR) ?? [];
+  let i = 0;
+  return light.replace(COLOR, (c) => {
+    const d = darks[i++];
+    return c === d ? c : `light-dark(${c},${d})`;
+  });
+}
+
+/** Declarations from a record. */
+const declare = (record: Record<string, string>) =>
+  Object.entries(record)
+    .map(([k, v]) => `${k}:${v}`)
+    .join(';');
+
+/**
+ * A rule in both modes: each value in `light-dark()` where only colours differ (the page's
+ * `color-scheme` picks), and the rest in a dark rule under the system's or the page's choice.
+ */
+function moded(
+  selector: (root: string) => string,
+  body: (mode: 'light' | 'dark') => Record<string, string>,
+): string {
+  const light = body('light');
+  const dark = body('dark');
+  const shared: Record<string, string> = {};
+  const darkOnly: Record<string, string> = {};
+  for (const key of Object.keys(light)) {
+    const merged = bothModes(light[key]!, dark[key] ?? light[key]!);
+    if (merged === undefined) {
+      shared[key] = light[key]!;
+      darkOnly[key] = dark[key]!;
+    } else {
+      shared[key] = merged;
+    }
+  }
+  const rules = Object.keys(shared).length ? [`${selector(':root')}{${declare(shared)}}`] : [];
+  if (Object.keys(darkOnly).length) {
+    rules.push(
+      `@media (prefers-color-scheme:dark){${selector(':root:not([data-theme=light])')}{${declare(darkOnly)}}}`,
+    );
+    rules.push(`${selector(':root[data-theme=dark]')}{${declare(darkOnly)}}`);
+  }
+  return rules.join('\n');
+}
+/**
+ * `selector` at surface depth `depth`: the page, then each `.bl-surface` inside another. No
+ * specificity (`:where`), so a node's own rule wins over its depth's, and the deeper depth,
+ * written later, over the shallower.
+ */
+const atDepth = (depth: number) => (root: string) =>
+  depth === 0 ? root : `:where(${root} ${Array(depth).fill('.bl-surface').join(' ')})`;
+
+const BUTTON_STYLES = spec.enums.buttonStyle as string[];
+const TONES = spec.enums.tone as string[];
+const DEPTHS = [0, 1, 2, 3];
+
+type RGB = readonly [number, number, number];
+const rgba = (color: string) => {
+  const c = parseRgba(color);
+  return { rgb: [c.r / 255, c.g / 255, c.b / 255] as RGB, a: c.a as number };
+};
+const rgb = (color: string): RGB => rgba(color).rgb;
+const over = (front: { rgb: RGB; a: number }, back: RGB): RGB =>
+  [0, 1, 2].map((i) => front.rgb[i]! * front.a + back[i]! * (1 - front.a)) as unknown as RGB;
+const cssRgb = ([r, g, b]: RGB) =>
+  `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
+const looks = {
+  light: parseLook(resolveSurfaceOptics(false).filter),
+  dark: parseLook(resolveSurfaceOptics(true).filter),
+};
+
+/** What each depth paints and sits on, per mode: Bloom's ladder, as its components walk it. */
+const ladder = Object.fromEntries(
+  MODES.map((mode) => {
+    const theme = buildTheme('oxy', mode);
+    const look = parseLook(resolveSurfaceOptics(mode === 'dark').filter);
+    const steps: {
+      theme: unknown;
+      surface: string;
+      level: number;
+      fill: string;
+      paint: string;
+      solid: string;
+      body: RGB;
+    }[] = [];
+    let surface = theme.colors.background as string;
+    let level = 0;
+    for (const depth of DEPTHS) {
+      if (depth === 0) {
+        steps.push({
+          theme,
+          surface,
+          level,
+          fill: surface,
+          paint: surface,
+          solid: surface,
+          body: rgb(surface),
+        });
+        continue;
+      }
+      const layer = resolveSurfaceLayer(theme, surface, level);
+      const material = resolveSurfaceMaterial({
+        fill: layer.fill,
+        parentFill: surface,
+        parentLevel: level,
+      });
+      surface = material.publishedFill;
+      level = layer.level;
+      // Its body as Bloom bakes it in the flow (`baked-material.ts`): the tint over the backdrop
+      // filtered, the backdrop being the body of what it sits on.
+      const body = over(rgba(material.paintFill), filterColor(steps[depth - 1]!.body, look));
+      steps.push({
+        theme,
+        surface,
+        level,
+        fill: layer.fill,
+        paint: material.paintFill,
+        solid: material.solidFill,
+        body,
+      });
+    }
+    return [mode, steps];
+  }),
+) as Record<
+  'light' | 'dark',
+  {
+    theme: { colors: Record<string, string>; isDark: boolean };
+    surface: string;
+    fill: string;
+    paint: string;
+    solid: string;
+  }[]
+>;
+
+const parts: string[] = [];
+const needs = (names: string[], css: string) =>
+  parts.push(`/*needs:${names.join(',')}*/${css}/*end*/`);
+
+// The page and each surface depth: what a surface there paints (`--bl-fill`, its material's
+// tint; `--bloom-surface-solid`, its opaque body) and what its children sit on (`--bl-surface`).
+for (const depth of DEPTHS) {
+  parts.push(
+    moded(atDepth(depth), (mode) => {
+      const step = ladder[mode][depth];
+      const optics = resolveSurfaceOptics(mode === 'dark');
+      const off = resolveSwitchOffPaint({
+        surface: step.surface,
+        text: step.theme.colors.text,
+        isDark: step.theme.isDark,
+      });
+      return {
+        ...(depth === 0 ? surfaceOpticsVars(optics) : {}),
+        '--bl-fill': step.paint,
+        '--bloom-surface-solid': step.solid,
+        '--bl-surface': step.surface,
+        // The material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
+        // its backdrop filtered is a colour. A surface's own (its parent's body) and its
+        // children's (its own body), each through the material's filter.
+        '--bl-backdrop': cssRgb(filterColor(step.body, looks[mode])),
+        '--bl-own-backdrop': cssRgb(
+          filterColor(ladder[mode][Math.max(depth - 1, 0)]!.body, looks[mode]),
+        ),
+        // What the surface sits on: the gap between a grouped section's rows shows it.
+        '--bl-under': depth === 0 ? step.surface : ladder[mode][depth - 1]!.surface,
+        // The track is the material (`SurfacePaint`): its fill at the material's tint.
+        '--bl-switch-off': translucentTint(off.track),
+        '--bl-switch-off-thumb': off.thumb,
+      };
+    }),
+  );
+}
+// The switch's ON paint, per tone (it does not depend on the surface).
+for (const tone of TONES) {
+  needs(
+    ['bl-switch', tone],
+    moded(atDepth(0), (mode) => {
+      const paint = resolveBloomColors(buildTheme('oxy', mode).colors, tone, 'solid');
+      return {
+        [`--bl-switch-${tone}`]: translucentTint(paint.background),
+        [`--bl-switch-${tone}-thumb`]: paint.foreground,
+      };
+    }) +
+      `.bl-switch.bl-tone-${tone}{--bl-switch-on:var(--bl-switch-${tone});--bl-switch-on-thumb:var(--bl-switch-${tone}-thumb)}`,
+  );
+}
+// Buttons: each style and tone, on each surface depth (a button's palette reads what it sits on).
+for (const style of BUTTON_STYLES) {
+  for (const tone of TONES) {
+    const key = `${style}-${tone}`;
+    const rules = DEPTHS.map((depth) =>
+      moded(atDepth(depth), (mode) => {
+        const step = ladder[mode][depth];
+        // The glass styles are a button on glass (`render.tsx`'s `GLASS_STYLES`): `glass` the
+        // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
+        const appearance =
+          style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
+        // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
+        // reads that layer's fill.
+        const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
+        const palette = resolveButtonPalette(
+          appearance,
+          step.theme,
+          tone,
+          undefined,
+          layer.fill,
+          'surface',
+        );
+        // On glass the glass casts no button shadow of its own.
+        if (style === 'glass') palette.shadow = false;
+        return {
+          [`--bl-b-${key}`]: palette.rest.background,
+          [`--bl-b-${key}-fg`]: palette.rest.foreground,
+          [`--bl-b-${key}-bd`]: palette.rest.border,
+          [`--bl-b-${key}-bw`]: `${palette.borderWidth}px`,
+          [`--bl-b-${key}-h`]: palette.hover.background,
+          [`--bl-b-${key}-a`]: palette.active.background,
+          [`--bl-b-${key}-d`]: palette.disabled.background,
+          [`--bl-b-${key}-dfg`]: palette.disabled.foreground,
+          [`--bl-b-${key}-sh`]: palette.shadow ? BUTTON_SHADOW[mode] : 'none',
+        };
+      }),
+    ).join('\n');
+    const cls = `.bl-button.bl-button-${style}.bl-tone-${tone}`;
+    needs(
+      ['bl-button', style, tone],
+      `${rules}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg);--bl-btn-sh:var(--bl-b-${key}-sh)}`,
+    );
+  }
+}
+// Button sizes: Bloom's geometry (a pointer's; the touch target is the hit area, not the paint).
+for (const size of spec.enums.controlSize as string[]) {
+  const g = resolveButtonGeometry(size);
+  needs(
+    ['bl-button', size],
+    `.bl-button-${size}{height:${g.height}px;padding:0 ${g.paddingHorizontal}px;gap:${g.gap}px;font-size:${g.fontSize}px;line-height:${g.lineHeight}px;font-weight:${g.fontWeight};letter-spacing:${g.letterSpacing ? `${g.letterSpacing}px` : 'normal'};--bl-btn-label-pad:${g.labelPaddingHorizontal}px}`,
+  );
+}
+
+// Admonition (`admonition/Admonition.tsx`): its tone's subtle fill on the material, the solid
+// border at 30%, the icon in the subtle ink. The fill is a wash designed to read over the surface
+// it sits on (`SurfacePaint composite`): on the web it is composited onto that surface first, then
+// tinted as an opaque fill is (`translucentTint`), so the material shows the colour the token
+// reads as, not the filtered backdrop through its transparency. Per depth, as the surface differs.
+const ADMONITION_TONES: Record<string, string> = {
+  info: 'info',
+  tip: 'success',
+  warning: 'warning',
+  error: 'error',
+  apology: 'default',
+};
+for (const [type, tone] of Object.entries(ADMONITION_TONES)) {
+  needs(
+    ['bl-admonition', type],
+    moded(atDepth(0), (mode) => {
+      const colors = buildTheme('oxy', mode).colors;
+      const subtle = resolveAccentColors(colors, tone, 'subtle');
+      return {
+        [`--bl-adm-${type}-fg`]: subtle.foreground,
+        [`--bl-adm-${type}-bd`]: resolveAccentColors(colors, tone, 'solid').border,
+      };
+    }) +
+      `\n${DEPTHS.map((depth) =>
+        moded(atDepth(depth), (mode) => {
+          const step = ladder[mode][depth];
+          const subtle = resolveAccentColors(buildTheme('oxy', mode).colors, tone, 'subtle');
+          return {
+            [`--bl-adm-${type}`]: translucentTint(compositeOnto(subtle.background, step.surface)),
+          };
+        }),
+      ).join('\n')}` +
+      `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
+  );
+}
+// Dialog (`dialog/Dialog.web.tsx`): its rules (`dialog.css`), and Bloom's display face
+// (`fonts/tokens.ts`) for its titles, only on a page that draws one.
+needs(
+  ['bl-dialog'],
+  [
+    `:root{--bl-font-display:${fontFamilies.display}}`,
+    moded(atDepth(0), (mode) => {
+      const page = ladder[mode][0]!;
+      return {
+        // The panel: the floating material over the page's own fill.
+        '--bl-dialog-fill': translucentTint(page.surface),
+        // Its header's actions (`HeaderActions`' group): a surface a level up from the page.
+        '--bl-dialog-action-fill': translucentTint(
+          resolveSurfaceLayer(page.theme, page.surface, 1).fill,
+        ),
+      };
+    }),
+    minify(readFileSync(join(out, 'dialog.css'), 'utf8')),
+  ].join('\n'),
+);
+// Checkbox (`checkbox/shared.tsx`): the empty box on the material, the marked one the accent's
+// gradient with its inset highlight, the tick in the mark colour.
+needs(
+  ['bl-checkbox'],
+  moded(atDepth(0), (mode) => {
+    const theme = buildTheme('oxy', mode);
+    // `resolveCheckboxPaint` (checkbox/shared.tsx, which loads the haptics module): its fields.
+    const { accent } = resolveButtonRamps(theme);
+    const p = {
+      surface: theme.colors.card,
+      border: theme.colors.border,
+      shadow: BUTTON_SHADOW[mode],
+      gradient: [accent[500], accent[600]],
+      gradientHover: [accent[400], accent[500]],
+      markedShadow: `inset 0 2px 0 0 rgba(255, 255, 255, 0.25), inset 0 0 0 1px ${accent[500]}`,
+      mark: theme.colors.primaryForeground,
+      ring: accent[500],
+      text: theme.colors.text,
+      description: theme.colors.textSecondary,
+    };
+    return {
+      '--bl-cb-surface': translucentTint(p.surface),
+      '--bl-cb-border': p.border,
+      '--bl-cb-shadow': p.shadow,
+      '--bl-cb-marked': `linear-gradient(180deg, ${p.gradient[0]} 0%, ${p.gradient[1]} 100%)`,
+      '--bl-cb-marked-hover': `linear-gradient(180deg, ${p.gradientHover[0]} 0%, ${p.gradientHover[1]} 100%)`,
+      '--bl-cb-marked-shadow': p.markedShadow,
+      '--bl-cb-mark': p.mark,
+      '--bl-cb-ring': p.ring,
+      '--bl-cb-text': p.text,
+      '--bl-cb-description': p.description,
+    };
+  }),
+);
+// A select's trigger (`select/Select.web.tsx`): Bloom's menu palette, its fill on the material.
+needs(
+  ['bl-select'],
+  moded(atDepth(0), (mode) => {
+    const t = resolveMenuPalette(buildTheme('oxy', mode)).trigger;
+    const palette = resolveMenuPalette(buildTheme('oxy', mode));
+    return {
+      '--bl-select-bg': translucentTint(t.background),
+      '--bl-select-bg-hover': translucentTint(t.hoverBackground),
+      '--bl-select-border': t.border,
+      '--bl-select-border-hover': t.hoverBorder,
+      '--bl-select-shadow': t.shadow,
+      '--bl-select-text': palette.text,
+      '--bl-select-chevron': t.chevron ?? palette.textSecondary ?? palette.text,
+      '--bl-select-ring': t.ring,
+      '--bl-select-ring-offset': t.ringOffset,
+    };
+  }),
+);
+
+// A select's list (`SelectContent`, `FloatingPanel`): the menu palette's surface, edge shadow, row
+// highlight and inks, and its rules (`listbox.css`), only on a page that opens one.
+needs(
+  ['bl-listbox'],
+  [
+    moded(atDepth(0), (mode) => {
+      const palette = resolveMenuPalette(buildTheme('oxy', mode));
+      return {
+        '--bl-menu-surface': translucentTint(palette.surface),
+        '--bl-menu-shadow': palette.shadow,
+        '--bl-menu-row': palette.rowHighlight,
+        '--bl-menu-text': palette.text,
+        '--bl-menu-text2': palette.textSecondary,
+      };
+    }),
+    minify(readFileSync(join(out, 'listbox.css'), 'utf8')),
+  ].join('\n'),
+);
+// The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
+const GLYPHS: Record<string, string> = {
+  info: 'RiInformationLine',
+  tip: 'RiLightbulbLine',
+  warning: 'RiAlertLine',
+  error: 'RiForbidLine',
+  apology: 'RiEmotionUnhappyLine',
+};
+// Bloom's icons are one path each (`createSinglePathSVG`), read from their source.
+const glyphs: Record<string, string> = {};
+for (const [name, component] of Object.entries(GLYPHS)) {
+  const source = readFileSync(join(bloom, 'src/icons/remix', `${component}.tsx`), 'utf8');
+  const path = source.match(/path:\s*'([^']+)'/)?.[1];
+  if (!path) throw new Error(`${component}: no single path`);
+  glyphs[name] = path;
+}
+const icons = `// Generated by scripts/dom/generate.ts from Bloom's icon components. Do not edit.\n/** Each glyph's path, in a 24-unit viewBox. */\nexport const GLYPHS: Readonly<Record<string, string>> = ${JSON.stringify(glyphs)};\n`;
+
+const css = [
+  "/* Generated by scripts/dom/generate.ts from Bloom's theme engine, its surface, button and switch paints, and nodes.css. Do not edit. */",
+  // The page's scheme picks every `light-dark()` below: the system's, or the page's own.
+  ':root{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}',
+  moded((root) => root, vars),
+  // Bloom's one web material: a surface's tint over its backdrop, frosted, with its edge light.
+  minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
+  // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and
+  // the edge light the same layer brightened, with no backdrop filter to run every frame. A
+  // floating material (`bl-live`, over content that moves) keeps the live filter.
+  minify(`.bl-material:not(.bl-live)::before,.bl-material:not(.bl-live)::after{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:var(--bl-backdrop);background-image:linear-gradient(var(--bl-fill),var(--bl-fill))}
+.bl-material.bl-surface:not(.bl-live)::before,.bl-material.bl-surface:not(.bl-live)::after{background-color:var(--bl-own-backdrop)}
+.bl-material:not(.bl-live)::after{filter:var(--bloom-surface-highlight-filter)}`),
+  ...parts,
+  minify(readFileSync(join(out, 'nodes.css'), 'utf8')),
+  '',
+].join('\n');
+
+/** The nodes' rules as one line each: whitespace around punctuation dropped (no `calc()` here). */
+function minify(text: string): string {
+  return text
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s+/g, ' ')
+    .replace(/\s*([{};:,>+])\s*/g, '$1')
+    .replace(/;}/g, '}\n')
+    .trim();
+}
+
+// Every glyph of Bloom's set that is one path (`createSinglePathSVG`), one export each, so a page
+// carries the glyphs it draws: `Icon(.edit)` imports `RiEditLine` from here on the DOM.
+const glyphExports: string[] = [];
+for (const file of readdirSync(join(bloom, 'src/icons/remix')).sort()) {
+  if (!file.endsWith('.tsx')) continue;
+  const source = readFileSync(join(bloom, 'src/icons/remix', file), 'utf8');
+  const name = file.slice(0, -4);
+  const path = source.match(/createSinglePathSVG\(\{\s*path:\s*'([^']+)'/)?.[1];
+  if (path) glyphExports.push(`export const ${name} = ${JSON.stringify(path)};`);
+}
+const glyphFile = `// Generated by scripts/dom/generate.ts from Bloom's icon set (src/icons/remix). Do not edit.\n// Each glyph's path, in a 24-unit viewBox.\n${glyphExports.join('\n')}\n`;
+
+// The stylesheet as a module: `String.raw` keeps the CSS as it is, and bloomc reads it back between
+// the template's quotes, so it holds neither a backtick nor `${`.
+if (/`|\$\{/.test(css)) throw new Error('the stylesheet holds a backtick or `${`');
+const styles = `// Generated by scripts/dom/generate.ts from Bloom's theme engine, its surface, button and switch paints, and nodes.css. Do not edit.\n/** The DOM runtime's stylesheet: the theme's variables (light and dark), the material, the baked paints and the nodes' rules. A part in a needs comment is one only some pages draw. */\nexport const STYLESHEET: string = String.raw\`${css}\`;\n`;
+
+const outputs: [string, string][] = [
+  [join(out, 'glyphs.generated.ts'), glyphFile],
+  [join(out, 'tokens.generated.ts'), ts],
+  [join(out, 'icons.generated.ts'), icons],
+  [join(out, 'styles.generated.ts'), styles],
+];
+if (process.argv.includes('--check')) {
+  const stale = outputs.filter(([path, text]) => {
+    try {
+      return readFileSync(path, 'utf8') !== text;
+    } catch {
+      return true;
+    }
+  });
+  if (stale.length > 0) {
+    console.error(
+      `stale: ${stale.map(([p]) => p).join(', ')}; run bun run generate:dom in packages/bloom-language`,
+    );
+    process.exit(1);
+  }
+} else {
+  for (const [path, text] of outputs) writeFileSync(path, text);
+}

@@ -1,23 +1,64 @@
-//! The DOM renderer's runtime (ADR 0004), embedded as the standard library is: bloomc writes it to
-//! a package's `.bloom/dom/` when it builds for the DOM (`--renderer dom`), and the modules it
-//! emits import it from there (`crate::stdlib::dom_module`). No package export is involved: the
-//! runtime is the compiler's, versioned with it.
+//! The DOM renderer's runtime (ADR 0004). It is `@oxy.so/bloom-language`'s, published at
+//! [`MODULE`] (`src/dom/`), and what the modules bloomc emits with `--renderer dom` import; Bloom's
+//! glyphs are [`GLYPHS`], and the React interop host `@oxy.so/bloom-language/dom/react`.
+//!
+//! The compiler also embeds a copy, read from the language's source at build time: `bloom build
+//! web --renderer dom` writes it beside the compiled modules (`.bloom/build-dom/.bloom/dom/`) and
+//! bundles that copy, so a standalone build needs no install and always draws with the runtime of
+//! the compiler that emitted it. An app that bundles the modules itself (Metro) resolves the
+//! published package, pinned to this compiler's release (`bloomc::expo::RUNTIME`).
 
 use std::path::{Path, PathBuf};
 
-/// The runtime's files: (file name, contents).
+/// The `@oxy.so/bloom-language` release this compiler emits for, the one that publishes the runtime
+/// it imports: an app that bundles the modules itself (Metro) must resolve this version
+/// (`bloomc`'s `expo::RUNTIME` pins it, and its test keeps it equal to the language's version).
+pub const LANGUAGE_VERSION: &str = "2.7.0";
+
+/// Where emitted modules import the runtime from.
+pub const MODULE: &str = "@oxy.so/bloom-language/dom";
+
+/// Where emitted modules import Bloom's glyphs from, one export each (`Icon(.edit)`'s
+/// `RiEditLine`), never the React components `@oxy.so/bloom/icons/<Name>` are.
+pub const GLYPHS: &str = "@oxy.so/bloom-language/dom/glyphs";
+
+/// The React interop host (`BloomDomHost`), the migration's temporary bridge: what a module
+/// compiled with [`crate::Options::react_exports`] wraps its exported views with.
+pub const REACT: &str = "@oxy.so/bloom-language/dom/react";
+
+/// The names emitted modules import from [`REACT`] rather than [`MODULE`].
+pub const REACT_NAMES: &[&str] = &["$reactView"];
+
+/// The runtime's files: (file name, contents). The React host is not among them: a DOM build
+/// has no React.
 pub const SOURCES: &[(&str, &str)] = &[
-    ("index.ts", include_str!("../../../runtime/dom/index.ts")),
-    ("reactive.ts", include_str!("../../../runtime/dom/reactive.ts")),
-    ("core.ts", include_str!("../../../runtime/dom/core.ts")),
-    ("nodes.ts", include_str!("../../../runtime/dom/nodes.ts")),
-    ("modifiers.ts", include_str!("../../../runtime/dom/modifiers.ts")),
-    ("tokens.generated.ts", include_str!("../../../runtime/dom/tokens.generated.ts")),
-    ("host.ts", include_str!("../../../runtime/dom/host.ts")),
+    ("index.ts", include_str!("../../../../bloom-language/src/dom/index.ts")),
+    ("reactive.ts", include_str!("../../../../bloom-language/src/dom/reactive.ts")),
+    ("core.ts", include_str!("../../../../bloom-language/src/dom/core.ts")),
+    ("nodes.ts", include_str!("../../../../bloom-language/src/dom/nodes.ts")),
+    ("modifiers.ts", include_str!("../../../../bloom-language/src/dom/modifiers.ts")),
+    ("environment.ts", include_str!("../../../../bloom-language/src/dom/environment.ts")),
+    ("tokens.generated.ts", include_str!("../../../../bloom-language/src/dom/tokens.generated.ts")),
+    ("icons.generated.ts", include_str!("../../../../bloom-language/src/dom/icons.generated.ts")),
+    ("glyphs.generated.ts", include_str!("../../../../bloom-language/src/dom/glyphs.generated.ts")),
+    ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
+    ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
 ];
 
-/// The stylesheet: the theme's variables (light and dark) and the nodes' rules.
-pub const STYLESHEET: &str = include_str!("../../../runtime/dom/bloom.generated.css");
+/// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
+pub const SPECIFIERS: &[(&str, &str)] = &[(MODULE, "index.ts"), (GLYPHS, "glyphs.generated.ts")];
+
+/// The stylesheet's module (`STYLESHEET`, the CSS as a `String.raw` template, which the React
+/// host injects).
+const STYLES: &str = include_str!("../../../../bloom-language/src/dom/styles.generated.ts");
+
+/// The stylesheet: the theme's variables (light and dark) and the nodes' rules, read from its
+/// module between the template's quotes (the generator keeps backticks and `${` out of it).
+pub fn stylesheet() -> &'static str {
+    let start = STYLES.find("String.raw`").map_or(0, |at| at + "String.raw`".len());
+    let end = STYLES.rfind('`').filter(|&end| end >= start).unwrap_or(STYLES.len());
+    &STYLES[start..end]
+}
 
 /// Where a package's copy of the runtime is.
 pub fn dir(root: &Path) -> PathBuf {
@@ -28,7 +69,7 @@ pub fn dir(root: &Path) -> PathBuf {
 pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
     let dir = dir(root);
     std::fs::create_dir_all(&dir)?;
-    for (name, contents) in SOURCES.iter().copied().chain([("bloom.css", STYLESHEET)]) {
+    for (name, contents) in SOURCES.iter().copied().chain([("bloom.css", stylesheet())]) {
         let path = dir.join(name);
         if std::fs::read_to_string(&path).ok().as_deref() == Some(contents) {
             continue;
@@ -36,4 +77,14 @@ pub fn ensure(root: &Path) -> std::io::Result<PathBuf> {
         std::fs::write(&path, contents)?;
     }
     Ok(dir)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_stylesheet_is_the_css_of_its_module() {
+        let css = super::stylesheet();
+        assert!(css.starts_with("/* Generated by scripts/dom/generate.ts"), "{}", &css[..80]);
+        assert!(css.ends_with("}\n") && !css.contains('`'), "{}", &css[css.len() - 80..]);
+    }
 }

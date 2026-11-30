@@ -293,16 +293,31 @@ function createVideoPlayer(source) {
   return new VideoPlayer(source);
 }
 
-/** A player for `source`, made again when the source changes and released on unmount. */
+/**
+ * A player for `source`, made again when the source changes and released on unmount. Under
+ * Strict Mode, React runs the effect's cleanup and the effect again on mount: the player the
+ * cleanup released is replaced by a new one for the same source, so the one shown can play.
+ */
 function useVideoPlayer(source, setup) {
   const key = typeof source === 'object' && source !== null ? JSON.stringify(source) : source;
-  const player = React.useMemo(() => {
+  const make = () => {
     const made = new VideoPlayer(source);
     setup?.(made);
-    return made;
+    return { key, player: made };
+  };
+  const held = React.useRef(null);
+  const [, remade] = React.useReducer((n) => n + 1, 0);
+  if (held.current === null || held.current.key !== key) held.current = make();
+  React.useEffect(() => {
+    let current = held.current;
+    if (current.player._released) {
+      current = make();
+      held.current = current;
+      remade();
+    }
+    return () => current.player.release();
   }, [key]);
-  React.useEffect(() => () => player.release(), [player]);
-  return player;
+  return held.current.player;
 }
 
 let NativeView;

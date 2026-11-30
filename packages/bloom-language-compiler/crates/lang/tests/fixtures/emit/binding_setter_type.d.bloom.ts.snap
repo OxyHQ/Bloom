@@ -1,0 +1,13 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface PickProps {
+  readonly days: number;
+  readonly onChange: (p0: number) => void;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Pick())`), or from TSX as `toElement(Pick())`. */
+export declare const Pick: (props: PickProps) => ComposedView;
+export interface ChooseProps {
+  readonly current: string;
+  readonly onPick: (p0: string) => void;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Choose())`), or from TSX as `toElement(Choose())`. */
+export declare const Choose: (props: ChooseProps) => ComposedView;

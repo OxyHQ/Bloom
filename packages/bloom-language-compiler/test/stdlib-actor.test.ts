@@ -1,16 +1,17 @@
 /**
  * @jest-environment node
  *
- * An `actor`'s queue (`actorQueue`, stdlib/Bloom/runtime.ts): its calls run one at a time
- * in call order, an `async` one holding the queue until it ends, and one that throws
- * neither stops the next nor reaches another caller.
+ * An `actor`'s queue (`actorQueue`, stdlib/Bloom/runtime.ts), as Swift's actors run: its
+ * calls start one at a time in call order, re-enter at `await` (an `async` one does not hold
+ * the actor while it waits), and one that throws neither stops the next nor reaches another
+ * caller.
  */
 import { actorQueue } from '../stdlib/Bloom/runtime';
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 1));
 
 describe('actorQueue', () => {
-  it('runs calls one at a time, in call order', async () => {
+  it('starts calls in call order, and re-enters at await', async () => {
     const actor = {};
     const log: string[] = [];
     const slow = actorQueue(actor, async () => {
@@ -24,7 +25,8 @@ describe('actorQueue', () => {
       return 2;
     });
     expect(await Promise.all([slow, fast])).toEqual([1, 2]);
-    expect(log).toEqual(['slow start', 'slow end', 'fast']);
+    // Swift's re-entrancy: `fast` runs while `slow` waits.
+    expect(log).toEqual(['slow start', 'fast', 'slow end']);
   });
 
   it('keeps going after a call that throws, and keeps actors apart', async () => {

@@ -16,13 +16,30 @@ runs="${3:-10}"
 compiler="$here/../.."
 bloom_bin="$compiler/target/release/bloom"
 [ -x "$bloom_bin" ] || bloom_bin="$compiler/target/debug/bloom"
-out="${BENCH_OUT:-$(mktemp -d)}"
-mkdir -p "$out"
+# On disk, not in /tmp (RAM on the bench machine): the builds, and Chrome's profiles.
+out="${BENCH_OUT:-$HOME/.cache/bloom-noreact-bench}"
+export TMPDIR="$out/tmp"
+mkdir -p "$TMPDIR"
+
 export NODE_PATH="$bloom_checkout/node_modules"
 
 (cd "$here/app" && "$bloom_bin" build web --renderer dom --view "$view")
 rm -rf "$out/dom" && cp -r "$here/app/.bloom/dist/web" "$out/dom"
+# The bench package installs no Bloom: the face comes from the checkout, as the React path's does.
+if [ ! -f "$out/dom/InterVariable.woff2" ]; then
+  cp "$bloom_checkout/src/fonts/assets/InterVariable.woff2" "$out/dom/"
+  { echo "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
+  mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
+fi
 node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" --out "$out/react" >/dev/null
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
+node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
+# A screen with a dialog: its dismissal, focus, IME and scroll in Chrome.
+if [ "$view" = "Settings/AddPanel" ]; then node "$here/verify-dialog.mjs" --dom "$out/dom" | tail -1; fi
+# A screen with a select: its list open, against the React path, and its keys and dismissal.
+case "$view" in
+  Settings/AddPanel) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger Source | tail -1 ;;
+  Settings/DeckSettings) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger "Sort replies" | tail -1 ;;
+esac
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

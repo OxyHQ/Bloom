@@ -1,0 +1,52 @@
+// The environment (spec §7.4): an app's own value set with `.environment(key, value)` and read with
+// `@Environment`, and the built-in values a view hands everything inside it (`.disabled()`,
+// `.controlSize()`, `.buttonStyle()`), each read again when the state it is set from changes.
+
+public let density = EnvironmentKey("density", default: "regular")
+
+struct DensityLabel: View {
+  @Environment(\.density) private var density
+  @Environment(\.disabled) private var disabled
+
+  var body: some View {
+    Text(disabled ? "Density \(density), disabled" : "Density \(density)")
+  }
+}
+
+public struct Environment: View {
+  @State private var compact = false
+  @State private var locked = true
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        DensityLabel()
+        VStack { DensityLabel() }.environment(density, compact ? "compact" : "comfortable")
+        VStack(spacing: .sm) {
+          DensityLabel()
+          Button("Locked") { compact = !compact }
+          HStack {
+            Text("Compact")
+            Spacer()
+            Toggle($compact)
+          }
+          // Its own chain wins over what the stack hands it.
+          Button("Unlocked") { locked = !locked }.disabled(false)
+        }
+        .disabled(locked)
+        HStack(spacing: .sm) {
+          Button("Small") {}
+          Button("Large") {}.size(.lg)
+        }
+        .controlSize(.sm)
+        HStack(spacing: .sm) {
+          Button("Subtle") {}
+          Button("Solid") {}.style(.solid)
+        }
+        .buttonStyle(.subtle)
+        Button("Toggle compact") { compact = !compact }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}
