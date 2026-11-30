@@ -115,7 +115,7 @@ object Verify {
           error(at, "$name from a ${Kinds.letter(kinds[1])} into a ${Kinds.letter(kinds[0])} register")
         }
         Op.BOOL -> if (a[1] > 1) error(at, "BOOL takes 0 or 1")
-        Op.AWAIT -> if (!f.has(Flags.ASYNC)) error(at, "AWAIT outside an async function")
+        Op.AWAIT, Op.SPAWN_LET -> if (!f.has(Flags.ASYNC)) error(at, "${OpTable.NAMES[op]} outside an async function")
         Op.NODE, Op.VIEW, Op.EMIT, Op.HOOK -> if (!f.has(Flags.VIEW) && !f.has(Flags.BUILDER)) error(at, "$name outside a view's body or a builder")
         Op.GET, Op.SET, Op.WITH, Op.NEW, Op.ENUM, Op.CASE, Op.PAYLOAD -> layout(at, op, a)
       }

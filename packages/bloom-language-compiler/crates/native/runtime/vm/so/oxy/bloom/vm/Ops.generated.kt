@@ -3,7 +3,7 @@
 // fails when it differs.
 package so.oxy.bloom.vm
 
-/** Bloom IR 1.0's opcodes (docs/bloom-ir.mdx). */
+/** Bloom IR 1.1's opcodes (docs/bloom-ir.mdx). */
 object Op {
   const val NOP = 0x00
   const val MOV = 0x01
@@ -82,6 +82,7 @@ object Op {
   const val CLOSURE = 0x67
   const val SPAWN = 0x68
   const val AWAIT = 0x69
+  const val SPAWN_LET = 0x6A
   const val NEW = 0x70
   const val GET = 0x71
   const val SET = 0x72
@@ -154,7 +155,7 @@ object Flags {
 
 internal object OpTable {
   const val MAJOR = 1
-  const val MINOR = 0
+  const val MINOR = 1
 
   /** Each opcode's name, `null` for a byte that is no opcode. */
   @JvmField val NAMES: Array<String?> = arrayOfNulls<String>(256).also {
@@ -235,6 +236,7 @@ internal object OpTable {
     it[0x67] = "CLOSURE"
     it[0x68] = "SPAWN"
     it[0x69] = "AWAIT"
+    it[0x6A] = "SPAWN_LET"
     it[0x70] = "NEW"
     it[0x71] = "GET"
     it[0x72] = "SET"
@@ -346,6 +348,7 @@ internal object OpTable {
     it[0x67] = intArrayOf(65, 9, 4)
     it[0x68] = intArrayOf(65, 67)
     it[0x69] = intArrayOf(1, 67)
+    it[0x6A] = intArrayOf(65, 67)
     it[0x70] = intArrayOf(65, 8, 4)
     it[0x71] = intArrayOf(1, 67, 8, 10)
     it[0x72] = intArrayOf(67, 8, 10, 3)

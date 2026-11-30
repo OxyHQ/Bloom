@@ -59,7 +59,7 @@ object Async {
         if (v is VmClosure) call(fn, st, b, v.fn, a[0], a[2], a[3], v.capP, v.capR)
         else Interp.callValue(fn, st, b, v, a[0], dk(fn, a[0]), a[2], a[3])
       }
-      Op.SPAWN -> st.r[b + a[0]] = spawnHere(st.r[b + a[1]])
+      Op.SPAWN_LET -> st.r[b + a[0]] = spawnChild(st.r[b + a[1]])
       Op.AWAIT -> {
         val v = await(st.r[b + a[1]])
         Regs.store(st.p, st.r, b + a[0], fn.kinds[a[0]], v)
@@ -110,15 +110,12 @@ object Async {
   }
 
   /**
-   * `SPAWN` in an async function: the task starts on the caller's dispatcher, as the store build's
-   * `async let` starts its child (so tasks spawned in a row start in that order), and with a job of
-   * its own, as a `Task { }` outlives its caller.
+   * `SPAWN_LET` (`async let`): a child of the running task on its executor, as the store build's
+   * `bloomAsync` starts it, so children started in a row start in that order.
    */
-  private suspend fun spawnHere(v: Any?): Any {
-    val ctx = kotlinx.coroutines.currentCoroutineContext()
-    val scope = kotlinx.coroutines.CoroutineScope(ctx.minusKey(kotlinx.coroutines.Job) + kotlinx.coroutines.SupervisorJob())
-    val signal = so.oxy.bloom.std.TaskSignal()
-    return TaskHandle(signal, scope.async { start(v) })
+  private suspend fun spawnChild(v: Any?): Any {
+    val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.currentCoroutineContext())
+    return TaskHandle(so.oxy.bloom.std.TaskSignal(), scope.async { start(v) })
   }
 
   private suspend fun start(v: Any?): Any? = when (v) {
@@ -126,7 +123,7 @@ object Async {
     else -> Interp.callFunction(v, emptyArray())
   }
 
-  /** `SPAWN`: starts the function value `v` (no arguments) as a task (`Task { }`, `async let`). */
+  /** `SPAWN` (`Task { }`): starts the function value `v` (no arguments) as a task of its own. */
   fun spawn(v: Any?): Any = so.oxy.bloom.std.spawn<Any?> { _ ->
     when (v) {
       is VmClosure -> if (v.fn.async) invokeBoxed(v.fn, emptyArray(), v.capP, v.capR) else Interp.invokeBoxed(v.fn, emptyArray(), v.capP, v.capR)
