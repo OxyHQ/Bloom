@@ -1,0 +1,9 @@
+// A value of a type declared `Error` is an `Error`: thrown with `fail(_:)`, passed where an
+// `Error` is taken.
+public struct AppError: Error {
+  public let message: String
+}
+
+public func take(_ e: Error) -> Bool { true }
+
+public func fits() -> Bool { take(AppError(message: "x")) }

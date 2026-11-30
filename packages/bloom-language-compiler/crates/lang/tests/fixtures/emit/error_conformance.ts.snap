@@ -1,0 +1,13 @@
+
+export interface AppError {
+  readonly message: string;
+}
+
+export function take(e: Error): boolean {
+return true;
+}
+
+export function fits(): boolean {
+return take(({ message: "x" } as unknown as Error));
+}
+

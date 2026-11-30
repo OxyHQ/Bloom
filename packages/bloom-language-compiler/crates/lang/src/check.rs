@@ -568,6 +568,9 @@ pub struct CheckResult {
     /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
     /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
     pub actor_reads: HashSet<ExprId>,
+    /// A value of a type declared `Error` passed where an `Error` is taken: TS's `Error` there
+    /// (`x as unknown as Error`), as Bloom reads it one.
+    pub error_values: HashSet<ExprId>,
     /// `xs.sorted()`, `xs.min()`, `xs.max()` with no order given: the elements' natural order.
     pub natural_orders: HashSet<ExprId>,
     /// `.modifier(X(…))` with `X` a `struct X: ViewModifier` (2.0): the `.modifier` call's id,
@@ -1342,6 +1345,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         let def = self.out.defs.len() - 1;
@@ -1363,6 +1367,7 @@ impl<'o> Checker<'o> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         let def = self.out.defs.len() - 1;
@@ -1478,6 +1483,8 @@ impl<'o> Checker<'o> {
                 self.coerce(&shape, &e)
             }
             (Ty::Foreign(_), _) => false,
+            // A value of a type declared `Error` (`struct AppError: Error`) is an `Error`.
+            (Ty::Adt(def, _), Ty::JsError) if self.out.defs[*def].error => true,
             // A function where a callable TS object type is wanted (`{ (): S; getState(): S }`):
             // TS checks it has the members, as it checks any value passed to TS.
             (Ty::Fn(_), Ty::Adt(def, _))
@@ -2231,6 +2238,29 @@ impl<'o> Checker<'o> {
                 self.out.defs[def].hashable = true;
             }
         }
+        // `struct AppError: Error` (Swift's): a value of it is an `Error`.
+        for item in &file.items {
+            let conformances = match &item.kind {
+                ItemKind::Struct(s) => s.surface.as_ref().map(|b| &b.conformances),
+                ItemKind::Enum(e) => Some(&e.conformances),
+                ItemKind::Class(c) => Some(&c.body.conformances),
+                ItemKind::Extension(x) => Some(&x.body.conformances),
+                _ => None,
+            };
+            let name = match &item.kind {
+                ItemKind::Struct(s) => &s.name,
+                ItemKind::Enum(e) => &e.name,
+                ItemKind::Class(c) => &c.name,
+                ItemKind::Extension(x) => &x.name,
+                _ => continue,
+            };
+            let error = conformances.is_some_and(|cs| {
+                cs.iter().any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Error"))
+            });
+            if error && let Some(TypeName::Def(def)) = self.type_names.get(&name.name).cloned() {
+                self.out.defs[def].error = true;
+            }
+        }
         // `enum Size: Comparable` (Swift's synthesis for an enum of plain cases: case order).
         for item in &file.items {
             let (name, conformances) = match &item.kind {
@@ -2331,6 +2361,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                error: false,
                 js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
@@ -4451,6 +4482,7 @@ impl<'o> Checker<'o> {
                 tagged: None,
                 own_init: own_init(item),
                 hashable: false,
+                error: false,
                 js_tag: js_tag_of(item),
             });
             if is_transparent(item) {
@@ -7153,6 +7185,9 @@ impl<'o> Checker<'o> {
                 if !self.coerce(&ty, expected) {
                     self.mismatch(expr.span, &ty, expected);
                     return Ty::Unknown;
+                }
+                if let (Ty::Adt(..), Ty::JsError) = (self.resolve(&ty), self.resolve(expected)) {
+                    self.out.error_values.insert(expr.id);
                 }
                 // A struct built here and passed as a record type with fewer fields: TS would
                 // refuse the extra ones on a fresh object literal, so the emitter names it first.
@@ -11291,6 +11326,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             tagged: None,
             own_init: own_init(item),
             hashable: false,
+            error: false,
             js_tag: None,
         });
     }
