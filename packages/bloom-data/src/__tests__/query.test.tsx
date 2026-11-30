@@ -134,6 +134,25 @@ describe('the cache', () => {
     }
   });
 
+  it('joins a first read in flight on invalidate, and supersedes one once a value is held', async () => {
+    const { calls, fetch } = server();
+    const first = cache.run(['lists'], fetch('lists'));
+    const joined = cache.run(['lists'], fetch('lists'), { force: true });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.signal.aborted).toBe(false);
+    calls[0]?.resolve('a');
+    await expect(first).resolves.toBe('a');
+    await expect(joined).resolves.toBe('a');
+
+    const second = cache.run(['lists'], fetch('lists'), { force: true });
+    second.catch(() => {});
+    const third = cache.run(['lists'], fetch('lists'), { force: true });
+    expect(calls).toHaveLength(3);
+    expect(calls[1]?.signal.aborted).toBe(true);
+    calls[2]?.resolve('b');
+    await expect(third).resolves.toBe('b');
+  });
+
   it('cancel fires the fetch signal and changes nothing', async () => {
     const { calls, fetch } = server();
     cache.set(['feed'], 'held');

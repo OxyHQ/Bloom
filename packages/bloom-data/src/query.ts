@@ -292,7 +292,12 @@ export class QueryCache {
     entry.fetch = fetch as QueryFetch<unknown>;
     if (options.retry !== undefined) entry.retry = options.retry;
     if (options.gcTime !== undefined) entry.gcTime = options.gcTime;
-    if (entry.inFlight && !options.force) return entry.inFlight as Promise<R>;
+    // A refetch supersedes a read in flight only when a value is held: the
+    // first read of a key is joined, not restarted (react-query's
+    // `cancelRefetch` keeps the same rule), so an invalidation as a view
+    // appears reads the key once.
+    if (entry.inFlight && (!options.force || !entry.state.hasData))
+      return entry.inFlight as Promise<R>;
     if (entry.inFlight) this.abort(entry);
     const controller = new AbortController();
     entry.controller = controller;
