@@ -63,15 +63,15 @@ fun points(ps: List<Point>): Set<Point> {
 }
 
 fun shared(given: Map<Double, Long>): Pair<Map<Double, Long>, Map<Double, Long>> {
-  var mine: MutableMap<Double, Long> = given.toMutableMap()
-  val before = mine.toMap()
+  var mine: MutableMap<Double, Long> = given.toDoubleKeyMap()
+  val before = mine.toDoubleKeyMap()
   mine[0.5] = 1L
   mine.bloomRemoveAll()
-  return Pair(before, mine.toMap())
+  return Pair(before, mine.toDoubleKeyMap())
 }
 
 class Palette() {
-  private var cache: Map<Double, Long> = mapOf<Double, Long>()
+  private var cache: Map<Double, Long> = DoubleKeyMap<Long>()
 
   init {
   }

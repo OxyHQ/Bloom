@@ -809,6 +809,17 @@ impl<'a> Emitter<'a> {
                     format!("mutableListOf({})", items.join(", "))
                 }
             }
+            // A `[Double: V]` is the runtime's `DoubleKeyMap` (Swift's `Double` key).
+            ExprKind::Map(entries) if double_keyed(self.ty_of(value)) => {
+                let items: Vec<String> =
+                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                if items.is_empty() {
+                    let ty = self.ty_of(value).cloned().unwrap_or(Ty::Unknown);
+                    self.empty_of(&ty, true)
+                } else {
+                    format!("doubleKeyMapOf({})", items.join(", "))
+                }
+            }
             ExprKind::Map(entries) => {
                 if entries.is_empty() {
                     match self.ty_of(value).and_then(|t| self.kty(t)) {
@@ -843,13 +854,21 @@ impl<'a> Emitter<'a> {
             _ => {
                 // An owned name is copied once, here, not read as a copy and copied again.
                 let v = if self.is_owned(value) { self.place_read(value) } else { self.expr(value) };
-                format!("{v}.{}()", Coll::of(self.ty_of(value)).mutable_copy())
+                format!("{v}.{}()", copy_member(self.ty_of(value), true))
             }
         }
     }
 
     /// An empty collection of `ty` (`[Int]()`, `Set<String>()`, `[:]`), mutable storage or a value.
     fn empty_of(&self, ty: &Ty, mutable: bool) -> String {
+        if double_keyed(Some(ty))
+            && let Ty::Dict(_, v) | Ty::JsMap(_, v) = ty
+        {
+            return match self.kty(v) {
+                Some(v) => format!("DoubleKeyMap<{v}>()"),
+                None => "DoubleKeyMap()".into(),
+            };
+        }
         let pre = if mutable { "mutable" } else { "" };
         let (kind, args) = match ty {
             Ty::List(t) => ("ListOf", self.kty(t).map(|t| vec![t])),
@@ -920,7 +939,7 @@ impl<'a> Emitter<'a> {
         }
         self.fresh += 1;
         let n = self.fresh;
-        let copy = Coll::of(self.ty_of(object)).mutable_copy();
+        let copy = copy_member(self.ty_of(object), true);
         let current = self.expr(object);
         let m = format!("inPlace{n}");
         let write = self.write_back(object, m.clone());
@@ -965,7 +984,7 @@ impl<'a> Emitter<'a> {
                 let v = self.expr(place);
                 match self.ty_of(place) {
                     Some(Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_)) => {
-                        format!("{v}.{}()", Coll::of(self.ty_of(place)).mutable_copy())
+                        format!("{v}.{}()", copy_member(self.ty_of(place), true))
                     }
                     _ => v,
                 }
@@ -3711,6 +3730,8 @@ impl<'a> Emitter<'a> {
                     return (format!("{b}[{i}]"), value);
                 }
                 let rebuilt = match self.ty_of(base) {
+                    // A `DoubleKeyMap`'s copy is one too.
+                    t if double_keyed(t) => format!("{b}.setting({i}, {value})"),
                     Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {value})"),
                     _ if self.file.checked.map_writes.contains(&index.id) => {
                         format!("{b} + ({i} to {value})")
@@ -5176,9 +5197,8 @@ impl<'a> Emitter<'a> {
         }
         // `d.filter { … }`: the elements made back into the receiver's kind.
         if let Some(own) = self.file.checked.collected.get(&e.id) {
-            match Coll::of(Some(own)) {
-                Coll::List => {}
-                kind => text = format!("{}.{}()", wrap_postfix(&text), kind.copy()),
+            if Coll::of(Some(own)) != Coll::List {
+                text = format!("{}.{}()", wrap_postfix(&text), copy_member(Some(own), false));
             }
         }
         text
@@ -5228,7 +5248,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Name(_) if self.is_owned(e) || self.is_inout_param(e) => {
                 let read = self.place_read(e);
                 if self.is_owned(e) && self.cow.copies.contains(&e.id) {
-                    format!("{read}.{}()", Coll::of(self.ty_of(e)).copy())
+                    format!("{read}.{}()", copy_member(self.ty_of(e), false))
                 } else {
                     read
                 }
@@ -5337,6 +5357,16 @@ impl<'a> Emitter<'a> {
                 Some(t) if t.starts_with("List<") => format!("listOf<{}>()", &t[5..t.len() - 1]),
                 _ => "listOf()".into(),
             },
+            ExprKind::Map(entries) if double_keyed(self.ty_of(e)) => {
+                let items: Vec<String> =
+                    entries.iter().map(|(k, v)| format!("{} to {}", self.expr(k), self.expr(v))).collect();
+                if items.is_empty() {
+                    let ty = self.ty_of(e).cloned().unwrap_or(Ty::Unknown);
+                    self.empty_of(&ty, false)
+                } else {
+                    format!("doubleKeyMapOf({})", items.join(", "))
+                }
+            }
             ExprKind::Map(entries) if entries.is_empty() => match self.ty_of(e).and_then(|t| self.kty(t)) {
                 Some(t) if t.starts_with("Map<") => format!("mapOf<{}>()", &t[4..t.len() - 1]),
                 _ => "mapOf()".into(),
@@ -5868,7 +5898,7 @@ impl<'a> Emitter<'a> {
                     None => self.empty_of(&ty, false),
                     Some(a) => {
                         let v = self.expr(&a.value);
-                        format!("{}.{}()", wrap_postfix(&v), Coll::of(Some(&ty)).copy())
+                        format!("{}.{}()", wrap_postfix(&v), copy_member(Some(&ty), false))
                     }
                 };
             }
@@ -5892,7 +5922,7 @@ impl<'a> Emitter<'a> {
                 let start = match self.owned_decl(c.params[0].name.span) {
                     Some(local) => {
                         let ty = self.file.checked.locals[local].ty.clone();
-                        format!("{acc}In.{}()", Coll::of(Some(&ty)).mutable_copy())
+                        format!("{acc}In.{}()", copy_member(Some(&ty), true))
                     }
                     None => format!("{acc}In"),
                 };
@@ -6349,6 +6379,22 @@ fn mutable_ty(ty: &str) -> String {
     } else {
         ty.to_string()
     }
+}
+
+/// Whether `ty` is a dictionary keyed by `Double`: Swift's key, where `-0.0` is `0.0` and each `NaN`
+/// a key of its own no lookup finds, which Kotlin's `Map` (by `Double.equals`) is not, so it is the
+/// runtime's `DoubleKeyMap` (as the TypeScript backend's is its `KeyedMap`).
+fn double_keyed(ty: Option<&Ty>) -> bool {
+    matches!(ty, Some(Ty::Dict(k, _) | Ty::JsMap(k, _)) if matches!(k.as_ref(), Ty::Float))
+}
+
+/// The member that copies a collection of `ty` (into fresh mutable storage when `mutable`).
+fn copy_member(ty: Option<&Ty>, mutable: bool) -> &'static str {
+    if double_keyed(ty) {
+        return "toDoubleKeyMap";
+    }
+    let kind = Coll::of(ty);
+    if mutable { kind.mutable_copy() } else { kind.copy() }
 }
 
 /// The kind of a collection value, as Kotlin stores and copies it: an array is a `List`, every
