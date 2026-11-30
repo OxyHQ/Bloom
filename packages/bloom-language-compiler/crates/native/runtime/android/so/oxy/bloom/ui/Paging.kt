@@ -49,6 +49,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import so.oxy.bloom.std.Identifiable
 
@@ -223,6 +225,10 @@ internal class PagingPrefetch(private val view: View) : PrefetchScheduler, Runna
  * measured ahead in slices of a frame ([PagingPrefetch]), so the page the next swipe brings into
  * the window is ready: the work is done between swipes, never in one long run as a swipe starts.
  */
+/** How long a paging list rests before the page two away against the last swipe is composed. */
+private const val REVERSE_IDLE_MS = 1_000L
+private const val READY_POLL_MS = 50L
+
 @Composable
 internal fun <T : Identifiable> PagedList(
   items: List<T>,
@@ -270,30 +276,49 @@ internal fun <T : Identifiable> PagedList(
   // At rest: the settled page, and the pages two away composed ahead.
   LaunchedEffect(state, prefetch) {
     val handles = HashMap<Int, LazyLayoutPrefetchState.PrefetchHandle>()
+    // The pages whose prefetch has composed and measured them.
+    val ready = HashSet<Int>()
     // The way the last swipe went (down the list at first): the page two away that way is next.
-    // Both ways composed one more page at each settle and disposed one more as the window moved,
-    // and measured worse on the Pixel 8a than the one swipe in a reversal that waits for its page.
+    // Both ways at each settle composed one more page in the frames after it, and measured worse
+    // on the Pixel 8a; the other way's page waits until that one is ready and the list has rested
+    // [REVERSE_IDLE_MS], so a reversal finds its page composed without crowding the swipe after.
     var forward = true
+    var reverse: Job? = null
     snapshotFlow { state.scrollable.isScrollInProgress to state.position }.collect { (scrolling, position) ->
+      reverse?.cancel()
+      reverse = null
       if (scrolling) return@collect
       val page = position.roundToInt().coerceIn(0, (state.pageCount - 1).coerceAtLeast(0))
       if (page != state.settledPage) forward = page > state.settledPage
       state.settledPage = page
       anchor[0] = latest.getOrNull(page)?.id
-      val ahead = listOf(if (forward) page + 2 else page - 2).filter { it in 0 until state.pageCount }
+      val next = if (forward) page + 2 else page - 2
+      val back = if (forward) page - 2 else page + 2
       for ((index, handle) in handles.entries.toList()) {
-        if (index in ahead) continue
+        // The other way's page, prefetched at an earlier rest on this page, is kept.
+        if (index == next || index == back) continue
         handles.remove(index)
+        ready.remove(index)
         // A page the window took is the list's now: cancelling its handle would dispose it.
         if (abs(index - page) > 1) handle.cancel()
       }
       val w = state.pageWidth
       val h = state.pageHeight
       if (w <= 0 || h <= 0) return@collect
-      for (index in ahead) {
-        if (index !in handles) {
-          handles[index] = prefetch.schedulePrecompositionAndPremeasure(index, Constraints.fixed(w, h)) {}
+      val schedule = { index: Int ->
+        if (index in 0 until state.pageCount && index !in handles) {
+          handles[index] = prefetch.schedulePrecompositionAndPremeasure(index, Constraints.fixed(w, h)) {
+            ready.add(index)
+          }
         }
+      }
+      schedule(next)
+      if (back !in 0 until state.pageCount || back in handles) return@collect
+      reverse = launch {
+        // Ready, or nothing to prefetch that way (the list's end).
+        while (next in 0 until state.pageCount && next !in ready) delay(READY_POLL_MS)
+        delay(REVERSE_IDLE_MS)
+        if (!state.scrollable.isScrollInProgress && state.settledPage == page) schedule(back)
       }
     }
   }
