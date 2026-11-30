@@ -308,6 +308,42 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
             default_export: None,
         };
     }
+    // JS's `xs.filter(Boolean)` and `Number(s)` in Swift's forms where bloomc types them: all at
+    // once when the file still checks, else each edit that does on its own.
+    let builtins = typed::js_builtins(&bloom, &target, options);
+    if !builtins.is_empty() {
+        let apply =
+            |text: &str, edits: &[&Vec<(usize, usize, String)>]| -> Option<(String, bloom_lang::Output)> {
+                let mut parts: Vec<&(usize, usize, String)> = edits.iter().flat_map(|e| e.iter()).collect();
+                parts.sort_by_key(|(start, ..)| std::cmp::Reverse(*start));
+                parts.dedup();
+                let mut out = text.to_string();
+                for (start, end, with) in parts {
+                    out.replace_range(*start..*end, with);
+                }
+                let next = bloom_fmt::format(&stdlib::prune_js(&out), &target).ok()?;
+                let again = crate::spelling::compile(&next, &target, options);
+                again.diagnostics.is_empty().then_some((next, again))
+            };
+        let all: Vec<&Vec<(usize, usize, String)>> = builtins.iter().collect();
+        if let Some((next, again)) = apply(&bloom, &all) {
+            bloom = next;
+            compiled = again;
+        } else {
+            let mut kept: Vec<&Vec<(usize, usize, String)>> = Vec::new();
+            for edit in &builtins {
+                let mut trial = kept.clone();
+                trial.push(edit);
+                if apply(&bloom, &trial).is_some() {
+                    kept.push(edit);
+                }
+            }
+            if let Some((next, again)) = (!kept.is_empty()).then(|| apply(&bloom, &kept)).flatten() {
+                bloom = next;
+                compiled = again;
+            }
+        }
+    }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
     let passes: [Pass; 13] = [

@@ -2636,6 +2636,87 @@ fn enclosing_call(source: &str, at: usize) -> Option<&str> {
     None
 }
 
+/// JS's `xs.filter(Boolean)` and `Number(x)` in their Swift forms, where bloomc types the receiver
+/// or the argument (a TS value, `Foreign`, keeps JS's own):
+/// - `[String]` drops the empty strings, `.filter { !$0.isEmpty }`; `[String?]` the `none`s and
+///   the empty strings, `.compactMap { $0 }.filter { !$0.isEmpty }`; a list of optional objects its
+///   `none`s, `.compactMap { $0 }` (an object is never falsy).
+/// - `Number(s)` of a `String` is `s.trimmed().isEmpty ? 0 : (Float(s) ?? Double.nan)` (JS reads a
+///   blank string as 0 and text that is no number as `NaN`), of a `String?` `NaN` for `none` too
+///   (JS's `Number(undefined)`), of an `Int` `n.toFloat()`, of a `Float` itself.
+///
+/// A closure's parameter that is `Number`'s argument is annotated with the type bloomc gives it
+/// (`{ (value: String) in … }`): inside a generic's closure (`Binding(get:set:)`) its methods are
+/// looked up before it is inferred.
+///
+/// Each edit (its replacements) is returned on its own: the caller keeps those the file still
+/// checks with.
+pub fn js_builtins(
+    source: &str,
+    filename: &str,
+    options: &bloom_lang::Options,
+) -> Vec<Vec<(usize, usize, String)>> {
+    let checked = crate::spelling::check(source, filename, options);
+    let mut ends: HashMap<usize, &str> = HashMap::new();
+    let mut spans: HashMap<(usize, usize), &str> = HashMap::new();
+    for (span, ty) in &checked.types {
+        ends.entry(span.end as usize).or_insert(ty.as_str());
+        spans.insert((span.start as usize, span.end as usize), ty.as_str());
+    }
+    let primitive = |t: &str| matches!(t, "String" | "Int" | "Float" | "Bool" | "Double");
+    let mut edits = Vec::new();
+    for (at, m) in source.match_indices(".filter(Boolean)") {
+        // The receiver ends before the line break a chain is formatted with.
+        let Some(ty) = ends.get(&source[..at].trim_end().len()) else { continue };
+        let Some(element) = ty.strip_prefix('[').and_then(|t| t.strip_suffix(']')) else { continue };
+        let text = match element {
+            "String" => ".filter { !$0.isEmpty }",
+            "String?" => ".compactMap { $0 }.filter { !$0.isEmpty }",
+            e if e.ends_with('?') && !primitive(e.trim_end_matches('?')) && !e.starts_with("Foreign") => {
+                ".compactMap { $0 }"
+            }
+            _ => continue,
+        };
+        edits.push(vec![(at, at + m.len(), text.to_string())]);
+    }
+    for (at, _) in source.match_indices("Number(") {
+        if source[..at].ends_with(|c: char| c.is_alphanumeric() || c == '_' || c == '.') {
+            continue;
+        }
+        let open = at + "Number".len();
+        let Some(close) = matching_paren(source, open) else { continue };
+        let (a, b) = (open + 1, close - 1);
+        let arg = source[a..b].trim();
+        if arg.is_empty() || arg.contains('\n') {
+            continue;
+        }
+        let ty = spans.get(&(a, b));
+        let Some(ty) = ty else { continue };
+        let wrapped = if arg.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') {
+            arg.to_string()
+        } else {
+            format!("({arg})")
+        };
+        let parse = |s: &str| format!("({s}.trimmed().isEmpty ? 0.0 : (Float({s}) ?? Double.nan))");
+        let text = match *ty {
+            "String" => parse(&wrapped),
+            "String?" => format!("({wrapped} != none ? {} : Double.nan)", parse(&format!("{wrapped}!"))),
+            "Int" => format!("{wrapped}.toFloat()"),
+            "Float" => wrapped,
+            _ => continue,
+        };
+        let mut edit = vec![(at, close, text)];
+        let header = format!("{{ {arg} in");
+        if arg.chars().all(|c| c.is_alphanumeric() || c == '_')
+            && let Some(h) = source[..at].rfind(&header)
+        {
+            edit.push((h, h + header.len(), format!("{{ ({arg}: {ty}) in")));
+        }
+        edits.push(edit);
+    }
+    edits
+}
+
 #[cfg(test)]
 mod tests {
     use bloom_lang::{Diagnostic, Span};

@@ -139,3 +139,47 @@ fn a_component_function_handing_its_props_on_is_labelled() {
     assert!(bloom.contains("@jsOptions"), "{bloom}");
     assert!(bloom.contains("kind: String? = none"), "{bloom}");
 }
+
+/// A name the file binds itself, named like a JS global (`const { location } = form`), is the
+/// file's own: never an import from `"js"`.
+#[test]
+fn a_bound_name_like_a_js_global_is_the_files_own() {
+    let bloom = module(
+        "place",
+        "export function placeOf(form: { location: string }): string {\n\
+         \x20 const { location } = form;\n\
+         \x20 return location.trim();\n}\n",
+    );
+    assert!(!bloom.contains("from \"js\""), "{bloom}");
+    assert!(bloom.contains("location.trimmed()"), "{bloom}");
+}
+
+/// `xs.filter(Boolean)` of strings drops the empty ones; `Number(s)` of a string is JS's reading
+/// (a blank string 0, text that is no number `NaN`), with no `"js"` import left.
+#[test]
+fn filter_boolean_and_number_of_strings_are_swift() {
+    let bloom = module(
+        "parts",
+        "export function parts(text: string): string[] {\n\
+         \x20 return text.split('\\n').map((value) => value.trim()).filter(Boolean);\n}\n\
+         export function amount(whole: string): number {\n\
+         \x20 return Number(whole) * 100;\n}\n",
+    );
+    assert!(bloom.contains(".filter { !$0.isEmpty }"), "{bloom}");
+    assert!(bloom.contains("Float(whole) ?? Double.nan"), "{bloom}");
+    assert!(!bloom.contains("from \"js\""), "{bloom}");
+}
+
+/// `setTimeout(() => f(), ms)` whose id nothing keeps outlives the view as JS's timer does: a
+/// started task that sleeps first. (The first pass's text: the stdlib's `Task` is the app's.)
+#[test]
+fn a_kept_free_timeout_is_a_task_that_sleeps() {
+    let bloom = crate_module_src(
+        "later",
+        "export function later(back: () => void): void {\n\
+         \x20 setTimeout(() => back(), 300);\n}\n",
+    );
+    assert!(bloom.contains(".run { _ in"), "{bloom}");
+    assert!(bloom.contains("try await sleep(for: .milliseconds(300))"), "{bloom}");
+    assert!(!bloom.contains("setTimeout"), "{bloom}");
+}

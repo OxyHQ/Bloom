@@ -137,6 +137,9 @@ pub struct Tr<'s> {
     pub react_types: std::collections::BTreeSet<String>,
     /// Every imported local name (a JS global is only one when not imported).
     pub imported: HashSet<String>,
+    /// Every name the file binds itself, anywhere (`const { location } = form`, `(location) => …`):
+    /// one named like a JS global is the file's own, never the global.
+    pub bound: HashSet<String>,
     /// The file on disk (`filename` under the root): where its relative imports are read from.
     pub path: String,
     /// Each imported local name's module specifier.
@@ -455,6 +458,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         used: HashSet::new(),
         js: Default::default(),
         imported: HashSet::new(),
+        bound: HashSet::new(),
         path: filename.to_string(),
         import_sources: HashMap::new(),
         extra_imports: Vec::new(),
@@ -553,6 +557,7 @@ pub fn translate(source: &str, filename: &str, path: &str) -> Translated {
     let program = parsed.program;
     let mut tr = new_tr(source, filename, Comments::new(source, &program.comments));
     tr.path = path.to_string();
+    tr.bound = bound_names(&program);
 
     // The imports first: every later decision depends on where a name comes from.
     let mut imports = Imports::default();
@@ -3475,4 +3480,18 @@ fn rename_word(text: &str, from: &str, to: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Every name a binding of the program declares (variables, destructured fields, parameters,
+/// functions, classes, catch parameters).
+fn bound_names(program: &oxc_ast::ast::Program) -> HashSet<String> {
+    struct Bindings(HashSet<String>);
+    impl<'a> oxc_ast_visit::Visit<'a> for Bindings {
+        fn visit_binding_identifier(&mut self, id: &oxc_ast::ast::BindingIdentifier<'a>) {
+            self.0.insert(id.name.to_string());
+        }
+    }
+    let mut bindings = Bindings(HashSet::new());
+    oxc_ast_visit::Visit::visit_program(&mut bindings, program);
+    bindings.0
 }
