@@ -2675,6 +2675,10 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
   readout: (points, percent) => `Баллы: ${points} · ${percent}`,
 };
 
+const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
+  level: (level, max) => `Уровень доверия ${level} из ${max}`,
+};
+
 const translations: Translations = {
   COVER_HEADER_MESSAGES: {
     changeCover: 'Изменить обложку',
@@ -2893,6 +2897,7 @@ const translations: Translations = {
   WINDOW_MESSAGES,
   CONNECTION_STATUS_MESSAGES,
   COMPOSITION_BAR_MESSAGES,
+  TRUST_BADGE_MESSAGES,
 };
 
 export default translations;

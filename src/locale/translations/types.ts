@@ -89,6 +89,7 @@ import type { ACTIVITY_FEED_MESSAGES } from '../../activity-feed/messages';
 import type { PLACE_REVIEWS_MESSAGES } from '../../place-reviews/messages';
 import type { PLACE_LIST_MESSAGES } from '../../place-list/messages';
 import type { HOME_SEARCH_MESSAGES } from '../../home-search/messages';
+import type { TRUST_BADGE_MESSAGES } from '../../trust-badge/messages';
 import type { OFFERING_BADGE_MESSAGES } from '../../offering-badge/messages';
 import type { MAP_ATTRIBUTION_MESSAGES } from '../../map-attribution/messages';
 import type { SLIDER_MESSAGES } from '../../slider/messages';
@@ -218,6 +219,7 @@ export interface Translations {
   readonly PLACE_REVIEWS_MESSAGES: CatalogMessages<typeof PLACE_REVIEWS_MESSAGES>;
   readonly PLACE_LIST_MESSAGES: CatalogMessages<typeof PLACE_LIST_MESSAGES>;
   readonly HOME_SEARCH_MESSAGES: CatalogMessages<typeof HOME_SEARCH_MESSAGES>;
+  readonly TRUST_BADGE_MESSAGES: CatalogMessages<typeof TRUST_BADGE_MESSAGES>;
   readonly OFFERING_BADGE_MESSAGES: CatalogMessages<typeof OFFERING_BADGE_MESSAGES>;
   readonly MAP_ATTRIBUTION_MESSAGES: CatalogMessages<typeof MAP_ATTRIBUTION_MESSAGES>;
   readonly SLIDER_MESSAGES: CatalogMessages<typeof SLIDER_MESSAGES>;
