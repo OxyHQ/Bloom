@@ -74,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -1305,11 +1306,15 @@ fun FollowButton(
 ) {
   val on = following.get()
   val (rest, fg) = when (style) {
-    ButtonStyle.subtle -> subtlePair(tint)
+    // The tint composited onto the card, once (`resolveCanonicalButtonPalette`'s
+    // `resolveSurfaceFill(tint, c.card)`): an opaque body, as React Native's native button
+    // draws it, never the bare translucent tint over whatever is behind (a reel's frame).
+    ButtonStyle.subtle -> subtlePair(tint).let { (tintFill, text) -> tintFill.compositeOver(Colors.card) to text }
     ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
     else -> Colors.transparent to tint.color
   }
-  val selected = if (rest == Colors.transparent) rest else androidx.compose.ui.graphics.lerp(rest, Color.Black, 0.08f)
+  // 8% toward black per channel, in sRGB (`mixColors`); Compose's `lerp` mixes in Oklab.
+  val selected = if (rest == Colors.transparent) rest else Color.Black.copy(alpha = 0.08f).compositeOver(rest)
   val progress by androidx.compose.animation.core.animateFloatAsState(
     if (on) 1f else 0f,
     tween(180),
