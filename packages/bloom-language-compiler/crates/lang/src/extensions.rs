@@ -1555,20 +1555,24 @@ pub fn overload_display(name: &str) -> String {
     format!("{member}({labels})")
 }
 
+/// The labels a call of `f` writes (`_` for an unlabelled parameter; a member's `self` is not
+/// one): what [`overload_name`] names an overload by.
+pub fn overload_labels(f: &FnDecl) -> Vec<String> {
+    f.params
+        .iter()
+        .enumerate()
+        .filter(|(i, p)| !(*i == 0 && p.name.name == "self"))
+        .map(|(_, p)| p.label.as_ref().map_or(p.name.name.clone(), |l| l.name.clone()))
+        .collect()
+}
+
 /// Swift's overloading by argument labels: functions of one name in one file (free functions,
 /// and the members [`lower_members`] made of one type's methods) whose calls write different
 /// labels are each named by their labels ([`overload_name`]); the checker picks one by a call's
 /// labels. A name declared once keeps its name; two declarations with the same labels stay a
 /// redeclaration (B0217).
 fn overloads(file: &mut File) {
-    let labels_of = |f: &FnDecl| -> Vec<String> {
-        f.params
-            .iter()
-            .enumerate()
-            .filter(|(i, p)| !(*i == 0 && p.name.name == "self"))
-            .map(|(_, p)| p.label.as_ref().map_or(p.name.name.clone(), |l| l.name.clone()))
-            .collect()
-    };
+    let labels_of = overload_labels;
     let mut groups: std::collections::HashMap<String, Vec<Vec<String>>> = std::collections::HashMap::new();
     for item in &file.items {
         if let ItemKind::Fn(f) = &item.kind

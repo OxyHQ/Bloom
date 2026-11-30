@@ -1,3 +1,5 @@
+import { Observable } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { actorIsolatedAsync } from "../../.bloom/std/Bloom/Concurrency.bloom";
 const $jsRaw: unique symbol = Symbol("jsRaw");
 type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;
@@ -8,15 +10,15 @@ export class HttpClient {
   secret: string = "kept inside";
   constructor(...args: any[]) {
     if (args[0] === $jsRaw) return;
-    return HttpClient$$init(...(args as Parameters<typeof HttpClient$$init>));
+    return HttpClient$$init.call(this, ...(args as Parameters<typeof HttpClient$$init>));
   }
   request(...args: $Tail<typeof HttpClient$request>): ReturnType<typeof HttpClient$request> { return HttpClient$request(this, ...args); }
   get summary(): ReturnType<typeof HttpClient$summary> { return HttpClient$summary(this); }
   static local(...args: Parameters<typeof HttpClient$$local>): ReturnType<typeof HttpClient$$local> { return HttpClient$$local(...args); }
 }
 
-export function HttpClient$$init(base: string): HttpClient {
-const self: HttpClient = new HttpClient($jsRaw);
+export function HttpClient$$init(this: unknown, base: string): HttpClient {
+const self: HttpClient = this instanceof HttpClient ? this : new HttpClient($jsRaw);
 self.base = base;
 return self;
 }
@@ -38,13 +40,13 @@ export class TokenLane {
   minted: number = 0;
   constructor(...args: any[]) {
     if (args[0] === $jsRaw) return;
-    return TokenLane$$init(...(args as Parameters<typeof TokenLane$$init>));
+    return TokenLane$$init.call(this, ...(args as Parameters<typeof TokenLane$$init>));
   }
   mint(...args: $Tail<typeof TokenLane$mint>): ReturnType<typeof TokenLane$mint> { return TokenLane$mint(this, ...args); }
 }
 
-export function TokenLane$$init(): TokenLane {
-const self: TokenLane = new TokenLane($jsRaw);
+export function TokenLane$$init(this: unknown): TokenLane {
+const self: TokenLane = this instanceof TokenLane ? this : new TokenLane($jsRaw);
 return self;
 }
 
@@ -59,5 +61,83 @@ return await (actorIsolatedAsync(self, async () => await (TokenLane$mint$isolate
 
 export function requestTwice(client: HttpClient): readonly string[] {
 return [HttpClient$request(client, "/a"), HttpClient$request(client, "/b")];
+}
+
+let tickets = 0;
+
+export function nextTicket(): number {
+tickets = tickets + (1);
+return tickets;
+}
+
+export class Ticket {
+  id: number = nextTicket();
+  owner!: string;
+  constructor(...args: any[]) {
+    if (args[0] === $jsRaw) return;
+    return Ticket$$init.call(this, ...(args as Parameters<typeof Ticket$$init>));
+  }
+  static made(...args: Parameters<typeof Ticket$$made>): ReturnType<typeof Ticket$$made> { return Ticket$$made(...args); }
+}
+
+export function Ticket$$init(this: unknown, owner: string): Ticket {
+const self: Ticket = this instanceof Ticket ? this : new Ticket($jsRaw);
+self.owner = owner;
+return self;
+}
+
+export function Ticket$$made(): number {
+return tickets;
+}
+
+export class Counter extends Observable {
+  count!: number;
+  constructor(...args: any[]) {
+    super();
+    if (args[0] === $jsRaw) return;
+    return Counter$$init.call(this, ...(args as Parameters<typeof Counter$$init>));
+  }
+  bump(...args: $Tail<typeof Counter$bump>): ReturnType<typeof Counter$bump> { return Counter$bump(this, ...args); }
+}
+
+export function Counter$$init(this: unknown, start: number): Counter {
+const self: Counter = this instanceof Counter ? this : new Counter($jsRaw);
+self.count = start;
+return self;
+}
+
+export function Counter$bump(self: Counter): number {
+self.$set("count", self.count + (1));
+return self.count;
+}
+
+export class Mailer {
+  verb: string = "sent";
+  constructor(...args: any[]) {
+    if (args[0] === $jsRaw) return;
+    return Mailer$$init.call(this, ...(args as Parameters<typeof Mailer$$init>));
+  }
+  send(...args: $Tail<typeof Mailer$send$0$to>): ReturnType<typeof Mailer$send$0$to> { return Mailer$send$0$to(this, ...args); }
+}
+
+export function Mailer$$init(this: unknown): Mailer {
+const self: Mailer = this instanceof Mailer ? this : new Mailer($jsRaw);
+return self;
+}
+
+export function Mailer$send$0$to(self: Mailer, path: string): string {
+return `${self.verb} ${Mailer$send$0$_(self, $characterCount(path))}`;
+}
+
+function Mailer$send$0$_(self: Mailer, size: number): number {
+return size * 2;
+}
+
+export function makeTicket(owner: string): Ticket {
+return Ticket$$init(owner);
+}
+
+export function makeCounter(start: number): Counter {
+return Counter$$init(start);
 }
 

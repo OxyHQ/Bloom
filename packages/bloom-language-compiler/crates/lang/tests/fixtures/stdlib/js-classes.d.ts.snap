@@ -1,3 +1,4 @@
+import type { Observable } from "@oxy.so/bloom-language";
 export declare class HttpClient {
   readonly base: string;
   sent: number;
@@ -17,3 +18,27 @@ export declare class TokenLane {
 export declare function TokenLane$$init(): TokenLane;
 export declare function TokenLane$mint(self: TokenLane): Promise<number>;
 export declare function requestTwice(client: HttpClient): readonly string[];
+export declare function nextTicket(): number;
+export declare class Ticket {
+  readonly id: number;
+  readonly owner: string;
+  constructor(owner: string);
+  static made(): number;
+}
+export declare function Ticket$$init(owner: string): Ticket;
+export declare function Ticket$$made(): number;
+export declare class Counter extends Observable {
+  count: number;
+  constructor(start: number);
+  bump(): number;
+}
+export declare function Counter$$init(start: number): Counter;
+export declare function Counter$bump(self: Counter): number;
+export declare class Mailer {
+  constructor();
+  send(path: string): string;
+}
+export declare function Mailer$$init(): Mailer;
+export declare function Mailer$send$0$to(self: Mailer, path: string): string;
+export declare function makeTicket(owner: string): Ticket;
+export declare function makeCounter(start: number): Counter;

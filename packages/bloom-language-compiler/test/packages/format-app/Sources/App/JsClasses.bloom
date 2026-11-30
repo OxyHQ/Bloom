@@ -38,3 +38,55 @@ public actor TokenLane {
 public func requestTwice(_ client: HttpClient) -> [String] {
   [client.request("/a"), client.request("/b")]
 }
+
+private var tickets = 0
+
+func nextTicket() -> Int {
+  tickets += 1
+  return tickets
+}
+
+/// Its field default runs once per object, made by `new` or by Bloom.
+@jsClass
+public final class Ticket {
+  public let id = nextTicket()
+  public let owner: String
+
+  public init(owner: String) {
+    self.owner = owner
+  }
+
+  public static func made() -> Int { tickets }
+}
+
+/// An `@Observable` one: its constructor makes its base first.
+@jsClass
+@Observable
+public final class Counter {
+  public var count: Int
+
+  public init(start: Int) {
+    count = start
+  }
+
+  public func bump() -> Int {
+    count += 1
+    return count
+  }
+}
+
+/// A public method beside a private form of its name: the JS method is the public one.
+@jsClass
+public final class Mailer {
+  let verb = "sent"
+
+  public init() {}
+
+  public func send(to path: String) -> String { "\(verb) \(send(path.count))" }
+
+  private func send(_ size: Int) -> Int { size * 2 }
+}
+
+/// Bloom's own constructions.
+public func makeTicket(_ owner: String) -> Ticket { Ticket(owner: owner) }
+public func makeCounter(_ start: Int) -> Counter { Counter(start: start) }

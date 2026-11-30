@@ -3072,8 +3072,8 @@ impl<'o> Checker<'o> {
     }
 
     /// `@jsClass` (a JS interop attribute): a `class` or `actor` of no type parameters, whose
-    /// public methods have one form each, and one `init` at most: its JS class has one
-    /// constructor and one method per name.
+    /// public methods have one form each, and whose `init` does not fail: its JS class has one
+    /// constructor, giving the object, and one method per name.
     fn js_class_rules(&mut self, item: &Item) {
         let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsClass") else { return };
         let ItemKind::Class(c) = &item.kind else {
@@ -3096,6 +3096,15 @@ impl<'o> Checker<'o> {
         let mut seen: std::collections::HashMap<(&str, bool), Span> = Default::default();
         for member in &c.body.members {
             let TypeMemberKind::Func(f) = &member.kind else { continue };
+            // `new` gives an object: an `init?`'s `none` would be the half-made one.
+            if f.name.name == "init" && f.ret.is_some() {
+                self.report(
+                    Diagnostic::error("B0106", f.name.span, "a `@jsClass` class's `init` cannot fail")
+                        .label("an `init?`")
+                        .help("make it `init`, and give the failing form as a `static func` that returns an optional")
+                        .spec("47-the-foreign-boundary"),
+                );
+            }
             if member.visibility != Visibility::Public {
                 continue;
             }

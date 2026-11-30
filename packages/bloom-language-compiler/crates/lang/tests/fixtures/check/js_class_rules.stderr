@@ -1,28 +1,37 @@
 error[B0106]: `@jsClass` makes a class's JS class
- --> check/js_class_rules.bloom:2:2
+ --> check/js_class_rules.bloom:3:2
   |
-2 | @jsClass
+3 | @jsClass
   |  ^^^^^^^ not a class
   |
 help: declare it `final class` (or `actor`); a struct crosses to TS as a plain object, copied as a value
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
 
 error[B0106]: a `@jsClass` class takes no type parameters
- --> check/js_class_rules.bloom:8:20
+ --> check/js_class_rules.bloom:9:20
   |
-8 | public final class Box<T> {
+9 | public final class Box<T> {
   |                    ^^^ generic
   |
 help: make the class concrete, or keep it without `@jsClass` (TS then calls its functions)
   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
 
 error[B0106]: a `@jsClass` class's `send` has one form
-  --> check/js_class_rules.bloom:16:15
+  --> check/js_class_rules.bloom:17:15
    |
-15 |   public func send(to path: String) -> String { path }
+16 |   public func send(to path: String) -> String { path }
    |               ---- the first
-16 |   public func send(_ body: Int) -> Int { body }
+17 |   public func send(_ body: Int) -> Int { body }
    |               ^^^^ a second form
    |
 help: a JS class has one method per name: give this one a name of its own
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
+
+error[B0106]: a `@jsClass` class's `init` cannot fail
+  --> check/js_class_rules.bloom:24:10
+   |
+24 |   public init?(number: Int) {
+   |          ^^^^ an `init?`
+   |
+help: make it `init`, and give the failing form as a `static func` that returns an optional
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary
