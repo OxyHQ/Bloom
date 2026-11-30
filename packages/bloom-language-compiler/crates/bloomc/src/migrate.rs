@@ -948,6 +948,46 @@ fn rewrite_barrel_importers(
                 }
             }
         }
+        // `const load = () => import('./barrel')`, read as `load().then((m) => ({ default: m.X }))`
+        // for `lazy` (insightsScreens.ts, one chunk of several views): the default draws the view.
+        let mut wrapped = source.clone();
+        for quote in ['\'', '"'] {
+            for (at, _) in source.match_indices(&format!("import({quote}")) {
+                let start = at + "import(".len() + 1;
+                let Some(len) = source[start..].find(quote) else { continue };
+                let Some(target) = resolve(dir, &source[start..start + len]) else { continue };
+                let Some((_, views)) = barrels.iter().find(|(stem, _)| stem == &target) else { continue };
+                let before = source[..at].trim_end();
+                let Some(binding) = before
+                    .strip_suffix("=>")
+                    .map(str::trim_end)
+                    .and_then(|b| b.strip_suffix("()"))
+                    .map(str::trim_end)
+                    .and_then(|b| b.strip_suffix('='))
+                    .map(str::trim_end)
+                else {
+                    continue;
+                };
+                let Some(name) = binding.rsplit(' ').next() else { continue };
+                if !binding.ends_with(&format!("const {name}"))
+                    || name.is_empty()
+                    || !name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '$')
+                {
+                    continue;
+                }
+                if let Some(next) = wrap_loaded_views(&wrapped, name, views) {
+                    wrapped = next;
+                }
+            }
+        }
+        if wrapped != source {
+            let wrapped =
+                bloom_migrate::with_to_element(&wrapped, &file.to_string_lossy()).unwrap_or(wrapped);
+            std::fs::write(file, &wrapped).map_err(|e| format!("{}: {e}", file.display()))?;
+            let shown = file.strip_prefix(root).unwrap_or(file).display().to_string();
+            notes.push(format!("{shown}: hands `lazy` the barrel's migrated views as components"));
+            continue;
+        }
         if drawn.is_empty() {
             continue;
         }
