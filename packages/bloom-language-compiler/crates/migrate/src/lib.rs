@@ -377,10 +377,25 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         // `void Linking.openURL(s)`: the view's `@Environment(\.openURL)` action (#1155).
         &|text| open_url_environment(text),
     ];
-    for pass in passes {
+    for (index, pass) in passes.into_iter().enumerate() {
         let Some(next) = pass(&bloom) else { continue };
-        let Ok(next) = bloom_fmt::format(&next, &target) else { continue };
+        let Ok(next) = bloom_fmt::format(&next, &target) else {
+            if std::env::var_os("BLOOM_MIGRATE_TRACE_PASSES").is_some() {
+                eprintln!("pass {index} on {target}: the formatter refused its text");
+            }
+            continue;
+        };
         let again = crate::spelling::compile(&next, &target, options);
+        if std::env::var_os("BLOOM_MIGRATE_TRACE_PASSES").is_some() && !again.diagnostics.is_empty() {
+            eprintln!("pass {index} on {target}: dropped, {} diagnostics", again.diagnostics.len());
+            if let Some(dir) = std::env::var_os("BLOOM_MIGRATE_DUMP_PASSES") {
+                let name = format!("{}.pass{index}.bloom", target.replace('/', "_"));
+                let _ = std::fs::write(std::path::Path::new(&dir).join(name), &next);
+            }
+            for d in again.diagnostics.iter().take(6) {
+                eprintln!("  {} {}:{} {}", d.code, d.line, d.column, d.message);
+            }
+        }
         if again.diagnostics.is_empty() {
             bloom = next;
             compiled = again;

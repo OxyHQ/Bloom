@@ -61,6 +61,29 @@ pub fn localize(source: &str, filename: &str) -> Option<String> {
         return None;
     }
     let slice = |s: Span| &source[s.start as usize..s.end as usize];
+    // `t` among a hook's dependencies (`useCallback({ … }, [t, theme])`): no longer a value.
+    if found {
+        walk_file(&file, &mut |node| {
+            let Node::Expr(e) = node else { return };
+            let ExprKind::Call(call) = &e.kind else { return };
+            let hook = matches!(&call.callee.kind, ExprKind::Name(n)
+                if ["useCallback", "useMemo", "useEffect", "useLayoutEffect"].contains(&n.as_str()));
+            let Some(last) = call.args.last().filter(|_| hook && call.args.len() == 2) else { return };
+            let ExprKind::List(items) = &last.value.kind else { return };
+            if !items.iter().any(|x| matches!(&x.kind, ExprKind::Name(n) if n == "t")) {
+                return;
+            }
+            let kept: Vec<&str> = items
+                .iter()
+                .filter(|x| !matches!(&x.kind, ExprKind::Name(n) if n == "t"))
+                .map(|x| slice(x.span))
+                .collect();
+            edits.insert(
+                last.value.span.start as usize,
+                (last.value.span.end as usize, format!("[{}]", kept.join(", "))),
+            );
+        });
+    }
     let mut unknown = false;
     walk_file(&file, &mut |node| {
         let Node::Expr(e) = node else { return };
