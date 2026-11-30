@@ -1048,6 +1048,7 @@
       "gemies"
     ],
     "scrollbarVisibility": ["scroll", "hover", "always", "never"],
+    "scrollTargetBehavior": ["paging"],
     "scrollbarSide": ["end", "start"],
     "scrollbarSize": ["sm", "md"],
     "scrollSurfaceStyle": ["primary", "secondary", "full"],
@@ -1287,6 +1288,10 @@
         "opacity": "opacity?",
         "anchor": "anchor?"
       }
+    },
+    "scrollPosition": {
+      "$comment": "`.scrollPosition(id: $current)`: the id of the item at the list's top, as SwiftUI's: the list writes it when a scroll settles on another item (a page, with `.scrollTargetBehavior(.paging)`), and scrolls to the item whose id is written there. `none` until the first item settles.",
+      "fields": { "id": "binding" }
     },
     "placement": { "keys": ["sm", "md", "lg", "xl"], "tokens": "dialogPlacement" },
     "refreshTint": {
@@ -1924,6 +1929,8 @@
     "provider": ["value", "value?"],
     "ownScreen": ["value?"],
     "scrollbar": ["scrollbarVisibility"],
+    "scrollTargetBehavior": ["scrollTargetBehavior"],
+    "scrollPosition": ["scrollPosition"],
     "scrollbarSide": ["scrollbarSide"],
     "stickyHeader": ["value"],
     "stickyFooter": ["value"],
@@ -3831,6 +3838,8 @@
         "tuning",
         "screen",
         "scrollbar",
+        "scrollTargetBehavior",
+        "scrollPosition",
         "scrollDismissesKeyboard",
         "keyboardTaps",
         "safeAreaInset",

@@ -2,6 +2,7 @@ import {
   createElement,
   isValidElement,
   useCallback,
+  useEffect,
   useRef,
   type ReactElement,
   type ReactNode,
@@ -23,6 +24,7 @@ import {
   type VirtualListRenderItemInfo,
 } from '@oxy.so/bloom/list';
 import type { ViewStyle } from 'react-native';
+import { ScreenPager, type ScreenPagerHandle } from '@oxy.so/bloom/screen';
 import type { MailStrings } from '@oxy.so/bloom/mail-list';
 import type { SwipeRowActions, SwipeRowProps } from '@oxy.so/bloom/swipe-row';
 
@@ -37,6 +39,7 @@ import {
   type KeyboardTaps,
   type ListSeparator,
   type ScrollbarVisibility,
+  type ScrollTargetBehavior,
   type SpaceToken,
 } from '../tokens';
 import { DISMISS_MODE, containerStyle } from '../chrome/scroll-view-host';
@@ -76,6 +79,16 @@ export type VirtualListTuning = Pick<
 
 /** How a list binds to its screen, as Bloom's `VirtualList` takes its `screen` (`ScreenScrollOptions`). */
 export type VirtualListScreen = NonNullable<VirtualListProps<unknown>['screen']>;
+
+/**
+ * `.scrollPosition(id: $current)`: the id of the item at the list's top (its `itemKey`, else its
+ * `id`), SwiftUI's `scrollPosition(id:)`. The list writes it when a scroll settles on another
+ * item, and scrolls to the item whose id the app writes there; `undefined` before one settles.
+ */
+export interface VirtualListScrollPosition {
+  // biome-ignore lint/suspicious/noExplicitAny: an item's id is the app's (a string, a number).
+  readonly id: Binding<any>;
+}
 
 /**
  * How many of a grid's columns an item takes, as Bloom's `overrideItemLayout`
@@ -232,6 +245,16 @@ export interface VirtualListView<T = unknown> extends ViewModifiers<VirtualListV
   screen(options?: VirtualListScreen): VirtualListView<T>;
   /** When the native scroll indicator shows (`never` hides it); on the web the screen's scroller owns the bar. */
   scrollbar(value: ScrollbarVisibility): VirtualListView<T>;
+  /**
+   * How a scroll comes to rest: `paging`, one page (the list's height) at a time, each row a page,
+   * as SwiftUI's `.scrollTargetBehavior(.paging)` (Bloom's `ScreenPager`: Mention's reels).
+   */
+  scrollTargetBehavior(value: ScrollTargetBehavior): VirtualListView<T>;
+  /**
+   * The id of the item at the top, both ways (SwiftUI's `scrollPosition(id:)`): written when a
+   * scroll settles on another item, and scrolled to when the app writes another id.
+   */
+  scrollPosition(value: VirtualListScrollPosition): VirtualListView<T>;
   /** A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default. */
   scrollDismissesKeyboard(value: KeyboardDismiss): VirtualListView<T>;
   /** Whether a tap with the keyboard up reaches the row: `handled` by a control, `always`, or `never` (default). */
@@ -359,6 +382,84 @@ function LanguageVirtualList({ row, draw, ...props }: LanguageVirtualListProps):
   return createElement(BloomVirtualList as never, { ...props, renderItem });
 }
 
+const EMPTY: readonly unknown[] = Object.freeze([]);
+
+/** An item's id, as the engine keys it with no `.itemKey`: its `id`, else its index. */
+function itemId(item: unknown, index: number): unknown {
+  const id = (item as { id?: unknown } | null | undefined)?.id;
+  return id ?? index;
+}
+
+interface LanguagePagerProps {
+  readonly data: readonly unknown[];
+  readonly idOf: (item: never, index: number) => unknown;
+  readonly position: Binding<unknown> | undefined;
+  readonly onEndReached: (() => void) | undefined;
+  readonly onEndReachedThreshold: number | undefined;
+  readonly row: VirtualListRowFn<unknown>;
+  readonly draw: Pick<ControlDraw, 'render' | 'embed' | 'palette'>;
+  readonly [prop: string]: unknown;
+}
+
+/**
+ * A paging `VirtualList` (`.scrollTargetBehavior(.paging)`): Bloom's `ScreenPager`, a row a page.
+ * Its `.scrollPosition(id:)` is written with the id of the page it settles on, and a page whose
+ * id the app writes is scrolled to. Rows draw as `LanguageVirtualList`'s do.
+ */
+function LanguagePager({
+  data,
+  idOf,
+  position,
+  onEndReached,
+  onEndReachedThreshold,
+  row,
+  draw,
+  ...props
+}: LanguagePagerProps): ReactElement {
+  const pager = useRef<ScreenPagerHandle>(null);
+  const latest = useRef(draw);
+  latest.current = draw;
+  const id = useCallback((item: unknown, index: number) => idOf(item as never, index), [idOf]);
+  const renderItem = useCallback(
+    ({ item, index }: { item: unknown; index: number }) => {
+      const out = row({ item, index } as VirtualListRow<unknown>);
+      return isValidElement(out) ? latest.current.embed(out) : latest.current.render(out);
+    },
+    [row, draw.palette],
+  );
+  // The id the pager last settled on or scrolled to: a write of it is the pager's own.
+  const settled = useRef<unknown>(undefined);
+  const write = position?.[1];
+  const onIndexChange = useCallback(
+    (index: number) => {
+      if (index >= data.length) return;
+      const next = id(data[index], index);
+      if (Object.is(next, settled.current)) return;
+      settled.current = next;
+      write?.(next);
+    },
+    [data, id, write],
+  );
+  const target = position?.[0];
+  useEffect(() => {
+    if (target === undefined || target === null || Object.is(target, settled.current)) return;
+    const index = data.findIndex((item, at) => Object.is(id(item, at), target));
+    if (index < 0) return;
+    settled.current = target;
+    pager.current?.scrollToIndex(index);
+  }, [target, data, id]);
+  return createElement(ScreenPager as never, {
+    ...props,
+    ref: pager,
+    data,
+    keyExtractor: (item: unknown, index: number) => String(id(item, index)),
+    renderItem,
+    onIndexChange,
+    onEndReached,
+    onEndReachedThreshold,
+  });
+}
+
 /** A row: Bloom `ListItem`, titled or a recipe of its data (a mail row's star its binding). */
 const listItem: ControlRenderer = (d) => {
   const own = d.node.props as ListItemProps;
@@ -426,6 +527,19 @@ const LISTS: Record<ListKind, ControlRenderer> = {
     const end = d.own('onEndReached');
     const refresh = d.own('refreshable')?.value;
     const dismiss = d.own('scrollDismissesKeyboard')?.value;
+    // `.scrollTargetBehavior(.paging)`: one row a page, Bloom's ScreenPager.
+    if (d.own('scrollTargetBehavior')?.value === 'paging') {
+      return d.component(LanguagePager, {
+        ...d.props(),
+        data: data ?? EMPTY,
+        idOf: d.own('itemKey')?.value ?? itemId,
+        position: (d.own('scrollPosition')?.value as VirtualListScrollPosition | undefined)?.id,
+        onEndReached: end?.value,
+        onEndReachedThreshold: end?.threshold,
+        row,
+        draw: d,
+      });
+    }
     Object.assign(props, d.own('tuning')?.value, {
       data,
       keyExtractor: d.own('itemKey')?.value,

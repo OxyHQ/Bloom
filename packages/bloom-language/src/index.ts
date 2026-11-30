@@ -218,6 +218,7 @@ export type {
   KeyboardDismiss,
   KeyboardTaps,
   ScrollbarVisibility,
+  ScrollTargetBehavior,
   ScrollbarSide,
   ScrollbarSize,
   ScrollSurfaceStyle,

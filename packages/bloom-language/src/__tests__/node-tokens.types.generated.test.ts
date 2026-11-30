@@ -181,6 +181,7 @@ type S = {
   "colorScopeMode": "light" | "dark";
   "colorPreset": "teal" | "blue" | "green" | "yellow" | "red" | "purple" | "pink" | "sky" | "orange" | "mint" | "oxy" | "faircoin" | "pumpkin" | "gray" | "brown" | "peach" | "rose" | "mono" | "grove" | "ember" | "merlot" | "cobalt" | "jade" | "pine" | "olive" | "lagoon" | "navy" | "azure" | "violet" | "lavender" | "plum" | "cherry" | "chocolate" | "graphite" | "forest-fire" | "malachite-rush" | "moss-voltage" | "viridian-orbit" | "acid-canopy" | "pacific-flare" | "reef-pulse" | "electric-tide" | "arctic-signal" | "ultramarine-gold" | "midnight-citrus" | "persimmon-wave" | "solar-flux" | "paprika-current" | "crimson-spark" | "flamenco-sun" | "saffron-depth" | "clay-current" | "bronze-neon" | "copper-field" | "umber-signal" | "amethyst-current" | "ruby-current" | "orchid-flare" | "garnet-acid" | "indigo-ember" | "raspberry-gold" | "ink-orange" | "charcoal-lime" | "pewter-current" | "gemies";
   "scrollbarVisibility": "scroll" | "hover" | "always" | "never";
+  "scrollTargetBehavior": "paging";
   "scrollbarSide": "end" | "start";
   "scrollbarSize": "sm" | "md";
   "scrollSurfaceStyle": "primary" | "secondary" | "full";
@@ -1270,6 +1271,7 @@ type virtualListChecks = [
   Expect<"virtualList.spacing(space) takes AppToken<'space'>", Takes<At<View<'VirtualList'>['spacing'], '0'>, AppToken<'space'>>>,
   Expect<"virtualList.refreshable arity", Same<Lengths<View<'VirtualList'>['refreshable']>, 1>>,
   Expect<"virtualList.scrollbar(scrollbarVisibility)", Ok<At<View<'VirtualList'>['scrollbar'], '0'>, S['scrollbarVisibility']>>,
+  Expect<"virtualList.scrollTargetBehavior(scrollTargetBehavior)", Ok<At<View<'VirtualList'>['scrollTargetBehavior'], '0'>, S['scrollTargetBehavior']>>,
   Expect<"virtualList.scrollDismissesKeyboard(keyboardDismiss)", Ok<At<View<'VirtualList'>['scrollDismissesKeyboard'], '0'>, S['keyboardDismiss']>>,
   Expect<"virtualList.keyboardTaps(keyboardTaps)", Ok<At<View<'VirtualList'>['keyboardTaps'], '0'>, S['keyboardTaps']>>,
   Expect<"virtualList.safeAreaInset(insetEdge)", Ok<At<View<'VirtualList'>['safeAreaInset'], '0'>, S['insetEdge']>>,

@@ -105,6 +105,7 @@ import type {
   ListKind,
   VirtualListItemLayout,
   VirtualListScreen,
+  VirtualListScrollPosition,
   VirtualListTuning,
 } from './controls/list';
 import type { ListAction, ListProps } from '@oxy.so/bloom/list';
@@ -417,6 +418,7 @@ import {
   type KeyboardDismiss,
   type HitTesting,
   type ScrollbarVisibility,
+  type ScrollTargetBehavior,
   type ScrollbarSide,
   type ScrollbarSize,
   type ScrollSurfaceStyle,
@@ -475,6 +477,7 @@ export type {
   KeyboardDismiss,
   KeyboardTaps,
   ScrollbarVisibility,
+  ScrollTargetBehavior,
   ScrollbarSide,
   ScrollbarSize,
   ScrollSurfaceStyle,
@@ -978,6 +981,8 @@ export interface ValueModifiers {
   restorationKey: string;
   tuning: VirtualListTuning;
   screen: VirtualListScreen;
+  scrollTargetBehavior: ScrollTargetBehavior;
+  scrollPosition: VirtualListScrollPosition;
   onSelectAll: (checked: boolean) => void;
   onClear: () => void;
 
@@ -3941,6 +3946,12 @@ export class Node {
   }
   screen(value: VirtualListScreen = {}): Node {
     return this.set('screen', value);
+  }
+  scrollTargetBehavior(value: ScrollTargetBehavior): Node {
+    return this.set('scrollTargetBehavior', value);
+  }
+  scrollPosition(value: VirtualListScrollPosition): Node {
+    return this.set('scrollPosition', value);
   }
   onSelectAll(value: (checked: boolean) => void): Node {
     return this.set('onSelectAll', value);

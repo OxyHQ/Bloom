@@ -3031,11 +3031,53 @@ impl Checker<'_> {
                 ret_null: false,
             })),
             "value" => Ty::Unknown,
+            // `id: $current` (`.scrollPosition(id:)`): a binding of any value, checked as one where
+            // the object's field is read (`binding_field`).
+            "binding" => Ty::Unknown,
             // `over: 0...170`: Swift's `ClosedRange<Double>`, `{ lowerBound, upperBound }`.
             "range" => Ty::Range(Box::new(Ty::Float), true),
             set => Ty::Strings(ui::str_set(set)),
         };
         if optional && ty != Ty::Unknown { Ty::Option(Box::new(ty)) } else { ty }
+    }
+
+    /// An object's `binding` field (`.scrollPosition(id: $current)`): the node reads and writes
+    /// it, so it is a `Binding` (`$name`, `Binding(get:set:)`), as a node's `binding` argument is.
+    /// `.scrollPosition`'s holds an optional id, as SwiftUI's `Binding<(some Hashable)?>`: the
+    /// list has none until an item settles.
+    fn binding_field(&mut self, modifier: &str, field: &str, value: &Expr) {
+        let ty = self.boundary(value, None);
+        match self.resolve(&ty) {
+            Ty::Binding(inner) => {
+                if modifier == "scrollPosition"
+                    && !matches!(self.resolve(&inner), Ty::Option(_) | Ty::Unknown | Ty::Var(_))
+                {
+                    self.report(
+                        Diagnostic::error(
+                            "B0201",
+                            value.span,
+                            format!(
+                                "`.{modifier}({field}:)` holds an optional id, not {}",
+                                self.show(&inner)
+                            ),
+                        )
+                        .label("the list has none until an item settles")
+                        .help(format!(
+                            "declare it optional: `@State private var current: {}? = none`",
+                            self.show(&inner).trim_matches('`')
+                        ))
+                        .docs(ui::modifier_docs(modifier)),
+                    );
+                }
+            }
+            Ty::Foreign(_) | Ty::Unknown => {}
+            _ => self.report(
+                Diagnostic::error("B0201", value.span, format!("{} is not a binding", self.show(&ty)))
+                    .label("this modifier reads and writes the value")
+                    .help("pass a binding: `$name`, or `Binding(get: …, set: …)`")
+                    .spec("72-builders-modifiers-and-tokens"),
+            ),
+        }
     }
 
     /// The type a literal given to an object parameter is checked against (`[dialogButton]`
@@ -3527,6 +3569,10 @@ impl Checker<'_> {
                                 let kind = typed.as_ref().and_then(|fields| {
                                     fields.iter().find(|(key, _)| *key == label.name).map(|(_, kind)| *kind)
                                 });
+                                if kind.is_some_and(|kind| kind.trim_end_matches('?') == "binding") {
+                                    self.binding_field(&name.name, &label.name, &arg.value);
+                                    continue;
+                                }
                                 let expected = kind.map(|kind| self.field_type(kind));
                                 let found = self.boundary(&arg.value, expected.as_ref());
                                 if let Some(expected) = &expected

@@ -7,7 +7,7 @@ description: Every modifier of the Bloom language: its parameters and their toke
 
 # Bloom language modifiers
 
-Every modifier the language has (673). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
+Every modifier the language has (675). Each lists its parameters as the spec types them (a token set, an object of tokens, or a free value such as a string, a callback or a binding), its TypeScript signature where the package declares it, and which nodes take it. A token set links to its values in [the tokens reference](bloom-language-tokens.mdx). How modifiers combine (order is nesting, the environment, variants) is in [the tour](bloom-language-tour.mdx#modifiers-and-order).
 
 ## Universal modifiers
 
@@ -3505,6 +3505,25 @@ When its bar shows: as it scrolls (`scroll`, default), on `hover`, `always`, `ne
 - Signature: `.scrollbar(value: ScrollbarVisibility)`
 - Taken by: [scrollArea](bloom-language-nodes.mdx#scrollarea), [scrollSurface](bloom-language-nodes.mdx#scrollsurface), [virtualList](bloom-language-nodes.mdx#virtuallist)
 - `scrollbarVisibility` tokens: `'scroll'`, `'hover'`, `'always'`, `'never'`
+
+### `scrollTargetBehavior`
+
+How a scroll comes to rest: `paging`, one page (the list's height) at a time, each row a page, as SwiftUI's `.scrollTargetBehavior(.paging)` (Bloom's `ScreenPager`: Mention's reels).
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: [scrollTargetBehavior](bloom-language-tokens.mdx#scrolltargetbehavior)
+- Signature: `.scrollTargetBehavior(value: ScrollTargetBehavior)`
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
+- `scrollTargetBehavior` tokens: `'paging'`
+
+### `scrollPosition`
+
+The id of the item at the top, both ways (SwiftUI's `scrollPosition(id:)`): written when a scroll settles on another item, and scrolled to when the app writes another id.
+
+- Category: `node`, an option of the node it is chained on, read by that node's own implementation
+- Parameters: `scrollPosition` (`id`: `binding`)
+- Signature: `.scrollPosition(value: VirtualListScrollPosition)`
+- Taken by: [virtualList](bloom-language-nodes.mdx#virtuallist)
 
 ### `scrollbarSide`
 

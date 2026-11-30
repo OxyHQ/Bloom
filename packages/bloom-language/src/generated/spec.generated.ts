@@ -2225,6 +2225,9 @@ export const ENUMS = {
     "always",
     "never"
   ],
+  "scrollTargetBehavior": [
+    "paging"
+  ],
   "scrollbarSide": [
     "end",
     "start"
@@ -3142,6 +3145,16 @@ export const OBJECTS = {
       "y": "number?",
       "opacity": "opacity?",
       "anchor": "anchor?"
+    }
+  },
+  "scrollPosition": {
+    "keys": [
+      "id"
+    ],
+    "tokens": "value",
+    "$comment": "`.scrollPosition(id: $current)`: the id of the item at the list's top, as SwiftUI's: the list writes it when a scroll settles on another item (a page, with `.scrollTargetBehavior(.paging)`), and scrolls to the item whose id is written there. `none` until the first item settles.",
+    "fields": {
+      "id": "binding"
     }
   },
   "placement": {
@@ -4304,6 +4317,12 @@ export const MODIFIERS = {
   ],
   "scrollbar": [
     "scrollbarVisibility"
+  ],
+  "scrollTargetBehavior": [
+    "scrollTargetBehavior"
+  ],
+  "scrollPosition": [
+    "scrollPosition"
   ],
   "scrollbarSide": [
     "scrollbarSide"
@@ -16153,6 +16172,8 @@ export type NodeModifiers = {
     "tuning",
     "screen",
     "scrollbar",
+    "scrollTargetBehavior",
+    "scrollPosition",
     "scrollDismissesKeyboard",
     "keyboardTaps",
     "safeAreaInset",
