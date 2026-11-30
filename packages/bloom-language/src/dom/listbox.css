@@ -1,30 +1,7 @@
-/* A select's list (`select/Select.web.tsx`'s `SelectContent` in `floating/FloatingPanel.tsx`), in
+/* A select's list (`select/Select.web.tsx`'s `SelectContent`), in its panel (`floating.css`), in
    bloom.css only for a page that draws one (`needs:bl-listbox`). Its geometry is the menu
-   density's at `md` (`use-menu-density.ts`: 28px rows, 2px apart, 6px of panel padding, 8px in
-   and 36px from the end) and the listbox chrome (`MENU_PANEL_CHROME`); its colours are the menu
-   palette's (`menu-palette.ts`), baked per mode as `--bl-menu-*`. The part comes before the
-   nodes' rules, so the panel's own outrank the material's (`.bl-material`) by specificity. */
-.bl-listbox.bl-material {
-  --bl-fill: var(--bl-menu-surface);
-  --bloom-surface-corner-y: 16px;
-  position: fixed;
-  box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  padding: 6px;
-  border: 1px solid transparent;
-  border-radius: 16px;
-  max-width: calc(100vw - 32px);
-  overflow: clip;
-  overflow-clip-margin: 1px;
-  box-shadow: var(--bl-menu-shadow);
-  color: var(--bl-menu-text);
-  outline: none;
-}
-.bl-listbox-backdrop {
-  position: fixed;
-  inset: 0;
-}
+   density's at `md` (`use-menu-density.ts`: 28px rows, 2px apart, 8px in and 36px from the end);
+   its colours are the menu palette's (`--bl-menu-*`). */
 .bl-listbox-list {
   display: flex;
   flex-direction: column;
@@ -80,32 +57,4 @@
   justify-content: center;
   color: var(--bl-menu-text2);
   pointer-events: none;
-}
-/* `MENU_MOTION`: 150ms ease-out from opacity 0, scale .95, blur 2px, and back. */
-.bl-listbox-in {
-  animation: bl-listbox-in 150ms cubic-bezier(0, 0, 0.2, 1);
-}
-.bl-listbox-out {
-  animation: bl-listbox-out 150ms cubic-bezier(0, 0, 0.2, 1) forwards;
-  pointer-events: none;
-}
-@keyframes bl-listbox-in {
-  from {
-    opacity: 0;
-    transform: scale(0.95);
-    filter: blur(2px);
-  }
-}
-@keyframes bl-listbox-out {
-  to {
-    opacity: 0;
-    transform: scale(0.95);
-    filter: blur(2px);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .bl-listbox-in,
-  .bl-listbox-out {
-    animation-duration: 0s;
-  }
 }

@@ -229,6 +229,18 @@ button and a press on the backdrop write the binding false. Focus moves into the
 in it, and focus goes back to the opener on close. `.header`, `.label`, `.frame`, `.padding`,
 `.dismissOnBackdrop` and `.onDismissed` are drawn; its other modifiers are B0960 for now.
 
+**A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
+menu palette's floating material, placed under it as a select's list is (flipped above when it
+does not fit, kept 8px inside the viewport, above any surface open now, or inside an open dialog's
+layer). Its rows are `Item`s (`.icon` with a `Glyph`, `.destructive`, `.disabled`, `.checked`,
+`.keepOpen`, `.onPress`), `Divider()`s and `Section`s (`.title`, and `.selection($value)` over
+rows that are each an `Item(…).tag(value)`); a section is set apart from the rows beside it by a
+line. The keys are the ARIA menu button's: Enter, Space and ArrowDown on the trigger open it into
+the first row, ArrowUp into the last; in it the arrows move between enabled rows and wrap, Home
+and End jump, Enter and Space choose. Choosing closes it unless the row keeps it open; Escape,
+Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
+`.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

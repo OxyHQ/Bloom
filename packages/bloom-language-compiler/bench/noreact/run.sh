@@ -42,4 +42,6 @@ case "$view" in
   Settings/AddPanel) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger Source | tail -1 ;;
   Settings/DeckSettings) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger "Sort replies" | tail -1 ;;
 esac
+# A screen with a menu: its panel open, against the React path, and its keys and dismissal.
+if [ "$view" = "Settings/Menus" ]; then node "$here/verify-menu.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

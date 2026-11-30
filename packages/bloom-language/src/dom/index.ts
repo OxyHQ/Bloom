@@ -25,6 +25,7 @@ export {
   environmentValues,
 } from './environment';
 export { openURLAction } from './open-url';
+export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {
   Admonition,
