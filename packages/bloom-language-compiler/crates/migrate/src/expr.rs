@@ -95,9 +95,32 @@ impl Tr<'_> {
     /// `try await m(x)`) and `queryClient.invalidateQueries({ queryKey: k })` as
     /// `QueryCache.shared.invalidate(k)` (`exact: true` is `invalidate(exactly:)`, `refetchType:
     /// 'none'` `refetch: .never`; awaited, `await QueryCache.shared.refetch(k)`).
-    fn query_cache_call(&mut self, call: &CallExpression, awaited: bool) -> Option<String> {
+    pub fn query_cache_call(&mut self, call: &CallExpression, awaited: bool) -> Option<String> {
         // `refetch()` / `q.refetch()` of a query now `@Query`'s, whose `refetch()` throws where
         // TanStack's promise never rejected.
+        // A page's `fetchNextPage()` (named or destructured), whose promise never rejected either:
+        // `PagedQueryState.loadMore()` throws.
+        let more = match &call.callee {
+            Expression::Identifier(f) if call.arguments.is_empty() => {
+                self.scope.query_load_more.get(f.name.as_str()).cloned()
+            }
+            Expression::StaticMemberExpression(m)
+                if call.arguments.is_empty()
+                    && m.property.name == "fetchNextPage"
+                    && matches!(&m.object, Expression::Identifier(q) if self.scope.paged.contains(q.name.as_str())) =>
+            {
+                let Expression::Identifier(q) = &m.object else { unreachable!() };
+                Some(self.ident(&q.name, q.span))
+            }
+            _ => None,
+        };
+        if let Some(query) = more {
+            return Some(if awaited {
+                format!("try? await {query}.loadMore()")
+            } else {
+                format!("task {{ try? await {query}.loadMore() }}")
+            });
+        }
         let query = match &call.callee {
             Expression::Identifier(f) if call.arguments.is_empty() => {
                 self.scope.query_refetch.get(f.name.as_str()).cloned()
@@ -105,7 +128,7 @@ impl Tr<'_> {
             Expression::StaticMemberExpression(m)
                 if call.arguments.is_empty()
                     && m.property.name == "refetch"
-                    && matches!(&m.object, Expression::Identifier(q) if self.scope.queries.contains(q.name.as_str())) =>
+                    && matches!(&m.object, Expression::Identifier(q) if self.scope.queries.contains(q.name.as_str()) || self.scope.paged.contains(q.name.as_str())) =>
             {
                 let Expression::Identifier(q) = &m.object else { unreachable!() };
                 Some(self.ident(&q.name, q.span))
@@ -859,6 +882,20 @@ impl Tr<'_> {
         {
             let name = self.ident(&q.name, q.span);
             return read.replace("$q", &name);
+        }
+        // A page's: `q.hasNextPage` is `q.hasMore`, and `q.data` (TanStack's `InfiniteData`,
+        // `undefined` until the first page) the query itself until then, whose `pages` and
+        // `pageParams` it reads: `(q.isLoading ? none : q)?.pages`.
+        if let Expression::Identifier(q) = object.without_parentheses()
+            && self.scope.paged.contains(q.name.as_str())
+        {
+            let name = self.ident(&q.name, q.span);
+            if property == "data" {
+                return format!("({name}.isLoading ? none : {name})");
+            }
+            if let Some(read) = crate::view::paged_field(property) {
+                return read.replace("$q", &name);
+            }
         }
         // `new URL(s).pathname` / `.hostname`: the stdlib's `URL(string:)`, `""` where JS's `new URL`
         // throws on text that is no absolute URL (core19's spelling, #1155).

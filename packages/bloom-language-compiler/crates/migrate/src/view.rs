@@ -1206,6 +1206,8 @@ impl Tr<'_> {
                         let inner = &rest[".invalidateQueries({ queryKey: ".len()..end];
                         !inner.contains("predicate") && !inner.contains("type:")
                     })
+                // `invalidateQueries({ queryKey })`, a local key by its own name.
+                || rest.starts_with(".invalidateQueries({ queryKey })")
                 // A dependency list's element (`[queryClient, key]`).
                 || matches!(self.src[..i].trim_end().chars().next_back(), Some('[' | ','))
                     && matches!(rest.trim_start().chars().next(), Some(']' | ','))
@@ -1349,10 +1351,12 @@ impl Tr<'_> {
             || self.closures > 0
             || !crate::expr::swift_forms()
             || !self.tanstack.contains(&call.span.start)
-            || !matches!(&call.callee, Expression::Identifier(id) if id.name == "useQuery")
+            || !matches!(&call.callee, Expression::Identifier(id) if id.name == "useQuery" || id.name == "useInfiniteQuery")
         {
             return None;
         }
+        // `useInfiniteQuery`: Bloom's `@PagedQuery(key:, initialPage:, nextPage:)`.
+        let paged = matches!(&call.callee, Expression::Identifier(id) if id.name == "useInfiniteQuery");
         let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return None };
         let ty = call.type_arguments.as_ref().and_then(|a| a.params.first()).map(|t| self.ty(t));
         // The query's name, and the `let`s of a destructured result.
@@ -1367,6 +1371,9 @@ impl Tr<'_> {
         };
         let mut args = Vec::new();
         let mut fetch = None;
+        // The fetch closure's parameters: `signal`, and a page's `pageParam` first.
+        let mut fetch_params: Vec<String> = Vec::new();
+        let (mut initial_page, mut next_page) = (None, None);
         for property in &o.properties {
             let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
             let key = key_name(&p.key)?;
@@ -1374,11 +1381,50 @@ impl Tr<'_> {
                 "queryKey" => args.insert(0, format!("key: {}", self.expr(&p.value))),
                 "queryFn" => {
                     let Expression::ArrowFunctionExpression(arrow) = &p.value else { return None };
-                    if !arrow.params.items.is_empty() {
-                        return None;
-                    }
                     let propagate = std::mem::replace(&mut self.propagate, false);
                     let saved = self.scope.clone();
+                    // `({ pageParam, signal })`: the closure's own parameters, by their names.
+                    let (mut page_name, mut signal_name) = (None, None);
+                    match arrow.params.items.as_slice() {
+                        [] => {}
+                        [param] => {
+                            let BindingPattern::ObjectPattern(o) = &param.pattern else {
+                                self.scope = saved;
+                                self.propagate = propagate;
+                                return None;
+                            };
+                            for f in &o.properties {
+                                let field = key_name(&f.key);
+                                let BindingPattern::BindingIdentifier(local) = &f.value else {
+                                    self.scope = saved;
+                                    self.propagate = propagate;
+                                    return None;
+                                };
+                                match field.as_deref() {
+                                    Some("pageParam") if paged => {
+                                        page_name = Some(self.bind_param(&local.name, local.span));
+                                    }
+                                    Some("signal") => {
+                                        signal_name = Some(self.bind_param(&local.name, local.span));
+                                    }
+                                    _ => {
+                                        self.scope = saved;
+                                        self.propagate = propagate;
+                                        return None;
+                                    }
+                                }
+                            }
+                        }
+                        _ => {
+                            self.scope = saved;
+                            self.propagate = propagate;
+                            return None;
+                        }
+                    }
+                    if paged {
+                        fetch_params.push(page_name.unwrap_or_else(|| "_".into()));
+                    }
+                    fetch_params.push(signal_name.unwrap_or_else(|| "signal".into()));
                     self.closures += 1;
                     let body = match arrow.get_expression() {
                         Some(e) => {
@@ -1399,6 +1445,52 @@ impl Tr<'_> {
                     let test = self.test(&p.value, false);
                     args.push(format!("enabled: {}", crate::expr::strip_parens(&test)));
                 }
+                "initialPageParam" if paged => {
+                    let mut value = p.value.without_parentheses();
+                    while let Expression::TSAsExpression(a) = value {
+                        value = a.expression.without_parentheses();
+                    }
+                    initial_page = Some(match value {
+                        Expression::NullLiteral(_) => "none".to_string(),
+                        Expression::Identifier(id) if id.name == "undefined" => "none".to_string(),
+                        other => self.expr(other),
+                    });
+                }
+                // `(lastPage, pages) => next`: `nextPage: { lastPage, pages in next }`; `undefined`
+                // (no next page) is `none`.
+                "getNextPageParam" if paged => match &p.value {
+                    Expression::Identifier(f) => {
+                        let name = self.ident(&f.name, f.span);
+                        next_page = Some(format!("{{ last, _ in {name}(last) }}"));
+                    }
+                    Expression::ArrowFunctionExpression(arrow) => {
+                        let saved = self.scope.clone();
+                        let mut names = Vec::new();
+                        for param in &arrow.params.items {
+                            let BindingPattern::BindingIdentifier(pid) = &param.pattern else {
+                                self.scope = saved;
+                                return None;
+                            };
+                            names.push(self.bind_param(&pid.name, pid.span));
+                        }
+                        if names.is_empty() || names.len() > 2 {
+                            self.scope = saved;
+                            return None;
+                        }
+                        while names.len() < 2 {
+                            names.push("_".into());
+                        }
+                        let body = self.closure_body(arrow);
+                        self.scope = saved;
+                        next_page = Some(if body.contains('\n') {
+                            format!("{{ {} in\n{body}\n}}", names.join(", "))
+                        } else {
+                            format!("{{ {} in {body} }}", names.join(", "))
+                        });
+                    }
+                    _ => return None,
+                },
+                "refetchInterval" if paged => return None,
                 "staleTime" | "gcTime" | "refetchInterval" => {
                     let value = duration(&p.value)
                         .unwrap_or_else(|| format!(".milliseconds({})", self.expr(&p.value)));
@@ -1422,56 +1514,97 @@ impl Tr<'_> {
         if !args.first().is_some_and(|a| a.starts_with("key: ")) {
             return None;
         }
+        if paged {
+            args.insert(1, format!("initialPage: {}", initial_page?));
+            args.insert(2, format!("nextPage: {}", next_page?));
+        }
         // `q.refetch()` is TanStack's promise that never rejects; `QueryState.refetch()` throws.
         // Only calls of `q.refetch()` (TanStack's promise never rejects): `try? await q.refetch()`
-        // awaited, `task { try? await q.refetch() }` not.
+        // awaited, `task { try? await q.refetch() }` not. A page's `fetchNextPage()` likewise.
         let calls_only = |local: &str| {
             self.src.match_indices(local).all(|(i, _)| {
                 let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
                 let after = &self.src[i + local.len()..];
-                word(self.src[..i].chars().next_back())
+                let before = self.src[..i].chars().next_back();
+                word(before)
                     || word(after.chars().next())
+                    // A string's text (`'more'`) is no read.
+                    || matches!(before, Some('\'' | '"' | '`')) && matches!(after.chars().next(), Some('\'' | '"' | '`'))
                     || after.starts_with("()")
                     || after.trim_start().starts_with(['}', ','])
                     || after.trim_start().starts_with(':')
             })
         };
+        // A page's `data` is read only for its pages: `data?.pages` / `data.pages` (`pageParams`
+        // too), or as a dependency list's element.
+        let pages_only = |local: &str| {
+            self.src.match_indices(local).all(|(i, _)| {
+                let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+                let after = &self.src[i + local.len()..];
+                let field = after.strip_prefix("?.").or_else(|| after.strip_prefix('.'));
+                word(self.src[..i].chars().next_back())
+                    || word(after.chars().next())
+                    || field.is_some_and(|f| f.starts_with("pages") || f.starts_with("pageParams"))
+                    || matches!(self.src[..i].trim_end().chars().next_back(), Some('[' | ',' | '{'))
+                        && matches!(after.trim_start().chars().next(), Some(']' | ',' | '}' | ':'))
+            })
+        };
         if let Bound::Name(id) = &bound
-            && !calls_only(&format!("{}.refetch", id.name))
+            && (!calls_only(&format!("{}.refetch", id.name))
+                || paged
+                    && (!calls_only(&format!("{}.fetchNextPage", id.name))
+                        || !pages_only(&format!("{}.data", id.name))))
         {
             return None;
         }
         if let Bound::Fields(p) = &bound
             && p.properties.iter().any(|f| {
-                key_name(&f.key).as_deref() == Some("refetch")
-                    && !matches!(&f.value, BindingPattern::BindingIdentifier(l) if calls_only(&l.name))
+                let field = key_name(&f.key);
+                match field.as_deref() {
+                    Some("refetch") | Some("fetchNextPage") => {
+                        !matches!(&f.value, BindingPattern::BindingIdentifier(l) if calls_only(&l.name))
+                    }
+                    Some("data") if paged => {
+                        !matches!(&f.value, BindingPattern::BindingIdentifier(l) if pages_only(&l.name))
+                    }
+                    _ => false,
+                }
             })
         {
             return None;
         }
         crate::expr::wrote_swift_form();
         self.keyed.insert(call.span.start);
+        let params = fetch_params.join(", ");
         let closure = if fetch.contains('\n') {
-            format!("{{ signal in\n{fetch}\n}}")
+            format!("{{ {params} in\n{fetch}\n}}")
         } else {
-            format!("{{ signal in {fetch} }}")
+            format!("{{ {params} in {fetch} }}")
         };
         let annotation = ty.map(|t| format!(": {t}")).unwrap_or_default();
-        // The 0.x draft has no `@Query`: the call it lowers onto, which the 2.0 text turns into the
-        // property (`crate::keyed_query_members`).
-        let annotation = annotation.replacen(": ", ": QueryState<", 1);
+        // The 0.x draft has no `@Query`/`@PagedQuery`: the call it lowers onto, which the 2.0 text
+        // turns into the property (`crate::keyed_query_members`).
+        let state = if paged { ": PagedQueryState<" } else { ": QueryState<" };
+        let annotation = annotation.replacen(": ", state, 1);
         let annotation = if annotation.is_empty() { annotation } else { format!("{annotation}>") };
-        let head =
-            |name: &str| format!("let {name}{annotation} = {KEYED_QUERY}({closure}, {})", args.join(", "));
+        let lowered = if paged { PAGED_QUERY } else { KEYED_QUERY };
+        let head = |name: &str| format!("let {name}{annotation} = {lowered}({closure}, {})", args.join(", "));
+        let field_read = |field: &str| if paged { paged_field(field) } else { query_field(field) };
         match bound {
             Bound::Name(id) => {
                 let name = self.bind(&id.name, id.span);
-                self.scope.queries.insert(name.clone());
+                if paged {
+                    self.scope.paged.insert(name.clone());
+                } else {
+                    self.scope.queries.insert(name.clone());
+                }
                 Some(head(&name))
             }
             Bound::Fields(p) => {
                 let mut lets = Vec::new();
                 let mut refetches: Vec<String> = Vec::new();
+                let mut more: Vec<String> = Vec::new();
+                let mut data: Option<String> = None;
                 let mut first: Option<String> = None;
                 for f in &p.properties {
                     let field = key_name(&f.key)?;
@@ -1487,18 +1620,38 @@ impl Tr<'_> {
                         refetches.push(local.name.to_string());
                         continue;
                     }
+                    if paged && field == "fetchNextPage" {
+                        more.push(local.name.to_string());
+                        continue;
+                    }
+                    if paged && field == "data" {
+                        if default.is_some() {
+                            return None;
+                        }
+                        let local_name = self.bind(&local.name, local.span);
+                        first.get_or_insert_with(|| local_name.clone());
+                        data = Some(local_name);
+                        continue;
+                    }
                     let local_name = self.bind(&local.name, local.span);
                     first.get_or_insert_with(|| local_name.clone());
-                    let read = query_field(&field)?;
+                    let read = field_read(&field)?;
                     let default = default.map(|e| self.expr(e));
                     lets.push((local_name, read, default));
                 }
-                let base = first?;
+                let base = first.or_else(|| more.first().cloned()).or_else(|| refetches.first().cloned())?;
                 let name = self.name(&format!("{base}Query"), p.span);
                 for local in refetches {
                     self.scope.query_refetch.insert(local, name.clone());
                 }
+                for local in more {
+                    self.scope.query_load_more.insert(local, name.clone());
+                }
                 let mut out = vec![head(&name)];
+                // TanStack's `data`: `undefined` until the first page, then the pages.
+                if let Some(local) = data {
+                    out.push(format!("let {local} = {name}.isLoading ? none : {name}"));
+                }
                 for (local, read, default) in lets {
                     let read = read.replace("$q", &name);
                     out.push(match default {
@@ -1773,6 +1926,56 @@ impl Tr<'_> {
         }
         if let Some(text) = self.keyed_mutation(d, init) {
             return text;
+        }
+        // `const { hasNextPage, fetchNextPage } = q;` of a query now `@Query`/`@PagedQuery`: one
+        // `let` per field read, and its calls where they are made.
+        if let BindingPattern::ObjectPattern(p) = &d.id
+            && p.rest.is_none()
+            && let Expression::Identifier(q) = init.without_parentheses()
+            && (self.scope.paged.contains(q.name.as_str()) || self.scope.queries.contains(q.name.as_str()))
+        {
+            let paged = self.scope.paged.contains(q.name.as_str());
+            let fields: Option<Vec<(String, &oxc_ast::ast::BindingIdentifier)>> = p
+                .properties
+                .iter()
+                .map(|f| match (&f.value, key_name(&f.key)) {
+                    (BindingPattern::BindingIdentifier(local), Some(field))
+                        if matches!(field.as_str(), "refetch")
+                            || paged && matches!(field.as_str(), "fetchNextPage" | "data")
+                            || (if paged { paged_field(&field) } else { query_field(&field) }).is_some() =>
+                    {
+                        Some((field, &**local))
+                    }
+                    _ => None,
+                })
+                .collect();
+            if let Some(fields) = fields {
+                let name = self.ident(&q.name, q.span);
+                let mut out = Vec::new();
+                for (field, local) in fields {
+                    match field.as_str() {
+                        "refetch" => {
+                            self.scope.query_refetch.insert(local.name.to_string(), name.clone());
+                        }
+                        "fetchNextPage" => {
+                            self.scope.query_load_more.insert(local.name.to_string(), name.clone());
+                        }
+                        "data" => {
+                            let local_name = self.bind(&local.name, local.span);
+                            out.push(format!("let {local_name} = {name}.isLoading ? none : {name}"));
+                        }
+                        _ => {
+                            let read = if paged { paged_field(&field) } else { query_field(&field) };
+                            let local_name = self.bind(&local.name, local.span);
+                            out.push(format!(
+                                "let {local_name} = {}",
+                                read.unwrap_or("$q").replace("$q", &name)
+                            ));
+                        }
+                    }
+                }
+                return out.join("\n");
+            }
         }
         // `const queryClient = useQueryClient()` whose every use is now `QueryCache.shared`'s.
         if let BindingPattern::BindingIdentifier(id) = &d.id
@@ -3518,7 +3721,12 @@ impl Tr<'_> {
                 }
                 // TS's unawaited promise may reject: `try await` (unhandled, as TS's was), unless
                 // it is a local Bloom function that does not throw.
-                Expression::CallExpression(_) => {
+                Expression::CallExpression(c) => {
+                    // A query's `refetch()`/`fetchNextPage()` or a mutation's call: already a
+                    // statement of its own (`task { try? await q.loadMore() }`).
+                    if let Some(text) = self.query_cache_call(c, false) {
+                        return text;
+                    }
                     let call = self.expr(&u.argument);
                     let bloom = self.awaits_bloom(&u.argument) && !self.awaits_throwing(&u.argument);
                     if bloom {
@@ -5491,6 +5699,19 @@ fn referenced_names(statement: &Statement) -> HashSet<String> {
 
 /// What a `@Query` property lowers onto, the draft's spelling of one (`crate::keyed_query_members`).
 pub const KEYED_QUERY: &str = "useKeyedQuery";
+
+/// What a `@PagedQuery` property lowers onto (`crate::keyed_query_members`).
+pub const PAGED_QUERY: &str = "usePagedQuery";
+
+/// TanStack's `useInfiniteQuery` result field `f` as a `PagedQueryState` read (`$q` the query);
+/// `data`, `fetchNextPage` and `refetch` are read where they are used.
+pub fn paged_field(field: &str) -> Option<&'static str> {
+    Some(match field {
+        "hasNextPage" => "$q.hasMore",
+        "isFetchingNextPage" => "$q.isLoadingMore",
+        other => return query_field(other).filter(|_| other != "data"),
+    })
+}
 
 /// TanStack's result field `f` as a `QueryState` read (`$q` the query).
 pub fn query_field(field: &str) -> Option<&'static str> {

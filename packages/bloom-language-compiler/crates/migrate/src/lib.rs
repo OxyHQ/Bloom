@@ -1066,8 +1066,9 @@ fn awaited_open_url(text: &str) -> Option<String> {
 /// call a `@Query` lowers onto, as the 2.0 property it stands for: `@Query(key: k, …) private var
 /// q: T = { signal in … }` (the 0.x draft has no `@Query`).
 fn keyed_query_members(text: &str) -> Option<String> {
-    let marker = format!(" = {}(", view::KEYED_QUERY);
-    if !text.contains(&marker) {
+    let keyed = format!(" = {}(", view::KEYED_QUERY);
+    let paged = format!(" = {}(", view::PAGED_QUERY);
+    if !text.contains(&keyed) && !text.contains(&paged) {
         return None;
     }
     /// The index just past the bracket closing the one at `open` (strings skipped).
@@ -1100,13 +1101,20 @@ fn keyed_query_members(text: &str) -> Option<String> {
         None
     }
     let mut out = text.to_string();
-    while let Some(at) = out.find(&marker) {
+    loop {
+        // The next of either call: `@Query` (`QueryState<T>`) or `@PagedQuery` (`PagedQueryState<T>`).
+        let (at, marker, wrapper, attribute) = match (out.find(&keyed), out.find(&paged)) {
+            (Some(k), Some(p)) if p < k => (p, &paged, ": PagedQueryState<", "PagedQuery"),
+            (Some(k), _) => (k, &keyed, ": QueryState<", "Query"),
+            (None, Some(p)) => (p, &paged, ": PagedQueryState<", "PagedQuery"),
+            (None, None) => break,
+        };
         let line_start = out[..at].rfind('\n').map_or(0, |i| i + 1);
         let decl = out[line_start..at].trim_start();
         let indent = out[line_start..at].len() - decl.len();
         let decl = decl.strip_prefix("private ").unwrap_or(decl);
         let name_ty = decl.strip_prefix("let ")?;
-        let name_ty = match name_ty.split_once(": QueryState<") {
+        let name_ty = match name_ty.split_once(wrapper) {
             Some((name, ty)) => format!("{name}: {}", ty.strip_suffix('>')?),
             None => name_ty.to_string(),
         };
@@ -1125,7 +1133,7 @@ fn keyed_query_members(text: &str) -> Option<String> {
             .trim_end_matches(',')
             .to_string();
         let replacement = format!(
-            "{}@Query({args}) private var {name_ty} = {closure}",
+            "{}@{attribute}({args}) private var {name_ty} = {closure}",
             &out[line_start..line_start + indent]
         );
         out.replace_range(line_start..call_end, &replacement);

@@ -74,6 +74,11 @@ pub struct Scope {
     pub mutations: HashSet<String>,
     /// A destructured TanStack `refetch` (its local name) → the `@Query` it reads again.
     pub query_refetch: HashMap<String, String>,
+    /// A TanStack `useInfiniteQuery` result bound by name, now a `@PagedQuery`'s
+    /// `PagedQueryState` (`q.data?.pages` is `q.pages`, `q.hasNextPage` is `q.hasMore`).
+    pub paged: HashSet<String>,
+    /// A destructured `fetchNextPage` (its local name) → the `@PagedQuery` it reads more of.
+    pub query_load_more: HashMap<String, String>,
     /// Names bound to a `new Map`/`new Set`: their in-place changes reassign them.
     pub collections: HashMap<String, String>,
     /// Locals bound to a date (`const d = new Date(s)`), by what they may hold (`crate::dates`).
@@ -1795,6 +1800,7 @@ impl<'s> Tr<'s> {
             "isFetchingNextPage",
             "fetchNextPage",
             "refetch",
+            "error",
         ];
         let hooks: Vec<&'static str> = ["useQuery", "useInfiniteQuery"]
             .into_iter()
@@ -1829,14 +1835,18 @@ impl<'s> Tr<'s> {
         fn options_ok(call: &oxc_ast::ast::CallExpression, infinite: bool) -> bool {
             let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return false };
             let allowed = if infinite { INFINITE_OPTIONS } else { OPTIONS };
-            // Bloom's `@Query` (`crate::expr::swift_forms`) also takes `retry` and a queryFn's body.
-            let keyed = !infinite && crate::expr::swift_forms();
+            // Bloom's `@Query`/`@PagedQuery` (`crate::expr::swift_forms`) also take `retry`,
+            // `gcTime`, a queryFn's body and its `signal`, any first page, and a `getNextPageParam`
+            // of the last page and the pages.
+            let keyed = crate::expr::swift_forms();
             let mut has_fn = false;
             let mut has_cursor = !infinite;
             for p in &o.properties {
                 let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = p else { return false };
                 let Some(key) = crate::view::key_name(&p.key) else { return false };
-                if !(allowed.contains(&key.as_str()) || keyed && key == "retry") || p.computed {
+                if !(allowed.contains(&key.as_str()) || keyed && matches!(key.as_str(), "retry" | "gcTime"))
+                    || p.computed
+                {
                     return false;
                 }
                 match key.as_str() {
@@ -1847,23 +1857,28 @@ impl<'s> Tr<'s> {
                         if a.get_expression().is_none() && !keyed {
                             return false;
                         }
-                        let params_ok = if infinite {
-                            match a.params.items.as_slice() {
-                                [] => true,
-                                [param] => match &param.pattern {
-                                    BindingPattern::ObjectPattern(o) => {
-                                        o.rest.is_none()
-                                            && o.properties.iter().all(|f| {
-                                                crate::view::key_name(&f.key).as_deref() == Some("pageParam")
-                                                    && matches!(&f.value, BindingPattern::BindingIdentifier(id) if id.name == "pageParam")
+                        // `({ pageParam })` (a page), and for Bloom's queries `({ signal })` too.
+                        let fields: &[&str] = match (infinite, keyed) {
+                            (true, true) => &["pageParam", "signal"],
+                            (true, false) => &["pageParam"],
+                            (false, true) => &["signal"],
+                            (false, false) => &[],
+                        };
+                        let params_ok = match a.params.items.as_slice() {
+                            [] => true,
+                            [param] if !fields.is_empty() => match &param.pattern {
+                                BindingPattern::ObjectPattern(o) => {
+                                    o.rest.is_none()
+                                        && o.properties.iter().all(|f| {
+                                            crate::view::key_name(&f.key).is_some_and(|k| {
+                                                fields.contains(&k.as_str())
+                                                    && matches!(&f.value, BindingPattern::BindingIdentifier(id) if id.name == k.as_str())
                                             })
-                                    }
-                                    _ => false,
-                                },
+                                        })
+                                }
                                 _ => false,
-                            }
-                        } else {
-                            a.params.items.is_empty()
+                            },
+                            _ => false,
                         };
                         if !params_ok {
                             return false;
@@ -1871,16 +1886,22 @@ impl<'s> Tr<'s> {
                         has_fn = true;
                     }
                     "initialPageParam" => {
-                        if !no_cursor(&p.value) {
+                        if !keyed && !no_cursor(&p.value) {
                             return false;
                         }
                         has_cursor = true;
                     }
                     // A named function, or an arrow of the last page alone: the binding's `(T) -> String?`.
+                    // `@PagedQuery`'s `nextPage` also takes the pages (`(T, [T]) -> P?`).
                     "getNextPageParam" => match &p.value {
                         Expression::Identifier(_) => {}
                         Expression::ArrowFunctionExpression(a)
-                            if a.params.items.len() == 1 && a.params.rest.is_none() => {}
+                            if (a.params.items.len() == 1 || keyed && a.params.items.len() == 2)
+                                && a.params.rest.is_none()
+                                && a.params
+                                    .items
+                                    .iter()
+                                    .all(|i| matches!(i.pattern, BindingPattern::BindingIdentifier(_))) => {}
                         _ => return false,
                     },
                     _ => {}
@@ -1911,8 +1932,7 @@ impl<'s> Tr<'s> {
                                     key.as_deref().is_some_and(|k| result.contains(&k))
                                         && (matches!(f.value, BindingPattern::BindingIdentifier(_))
                                             // `data: xs = []`, `{ error }` for `@Query`.
-                                            || !infinite
-                                                && crate::expr::swift_forms()
+                                            || crate::expr::swift_forms()
                                                 && matches!(&f.value, BindingPattern::AssignmentPattern(a)
                                                     if matches!(a.left, BindingPattern::BindingIdentifier(_))))
                                 });
