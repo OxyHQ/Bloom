@@ -1350,6 +1350,20 @@ impl<'s, 'i> Parser<'s, 'i> {
                 (false, true) => "useSelectedQuery",
                 (false, false) => "useKeyedQuery",
             };
+            // A closure is the call's trailing closure (the last function parameter, `_ fetch`),
+            // checked after the options, so `initialPage: none` and the declared type give its
+            // parameters theirs; another value is the first argument.
+            if let ExprKind::Closure(closure) = value.kind {
+                let callee = self.expr_node(ExprKind::Name(callee.into()), attr.name.span);
+                let call = Call {
+                    callee: Box::new(callee),
+                    args: attr.args.clone(),
+                    parens: true,
+                    trailing: Some(Box::new(closure)),
+                    optional: false,
+                };
+                return Some(self.expr_node(ExprKind::Call(call), span));
+            }
             let mut args = vec![Arg { label: None, spread: false, span: value.span, value }];
             args.extend(attr.args.iter().cloned());
             (callee, args)
