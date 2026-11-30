@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.pageDown
 import androidx.compose.ui.semantics.pageUp
 import androidx.compose.ui.semantics.semantics
@@ -254,7 +255,15 @@ internal fun <T : Identifiable> PagedList(
           // change their decoders after a settle, never in a frame of the swipe.
           val warm = abs(index - state.settledPage) <= 1
           CompositionLocalProvider(LocalVideoWarm provides warm) {
-            draw(VirtualListRow(list[index], index.toLong()))
+            // A page out of sight has no semantics: with an accessibility service on, Compose
+            // walks every node at each touch event of a swipe (`getAllUncoveredSemanticsNodes…`),
+            // and the pages beside the front one were two thirds of them. React Native's pager
+            // leaves its off-screen pages out of the accessibility tree too. One Box either way,
+            // so the page keeps its composition (and its video) when it comes to rest.
+            val hidden = index != state.settledPage
+            androidx.compose.foundation.layout.Box(if (hidden) Modifier.clearAndSetSemantics {} else Modifier, propagateMinConstraints = true) {
+              draw(VirtualListRow(list[index], index.toLong()))
+            }
           }
         }
 
