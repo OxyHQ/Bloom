@@ -353,6 +353,8 @@ const BUILTIN_ATTRS: &[&str] = &[
     "Bindable",
     "Transparent",
     "Model",
+    "Query",
+    "PagedQuery",
     "CodingKey",
     "Attribute",
     "MainActor",

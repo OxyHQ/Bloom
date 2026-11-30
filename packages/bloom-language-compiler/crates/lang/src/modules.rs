@@ -783,6 +783,15 @@ fn import_uses(
             uses.push((name.clone(), *span));
             continue;
         }
+        // `like(id)` of a value whose type has a `callAsFunction`: no `.callAsFunction` is
+        // written, so any file with a call may use it (the checker keeps the ones it resolved).
+        if let Some((_, crate::check::CALL_AS_FUNCTION, false)) = crate::extensions::demangle(name)
+            && let Some(at) = source.find('(')
+        {
+            // A written span (the first call's), so an import no call resolves is dropped.
+            uses.push((name.clone(), Span::new(at as u32, at as u32 + 1)));
+            continue;
+        }
         if let Some((_, member, _)) = crate::extensions::demangle(name)
             && let Some(span) = members.get(member)
         {

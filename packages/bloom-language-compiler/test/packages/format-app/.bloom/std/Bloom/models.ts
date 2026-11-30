@@ -21,6 +21,15 @@ import {
   source,
   type ListSource,
   type Persister,
+  type InstalledClient,
+  type KeyedQueryView,
+  type OptimisticRecord,
+  type PagedQueryView,
+  type QueryCache,
+  type QueryKey,
+  queryCache,
+  useKeyedQuery,
+  usePagedQuery,
 } from '@oxy.so/bloom-data';
 
 declare const require: (id: string) => unknown;
@@ -374,11 +383,233 @@ export function actionMake<A, R>(
   return action<[A], R>({ name, optimistic, run: perform });
 }
 
-export function actionRun<A, R>(
+/** A call of the action that gives its result or throws (its rollback done): `Mutation.make`'s. */
+export async function actionCall<A, R>(
   run: (argument: A) => Promise<R | undefined>,
   argument: A,
-): Promise<R | undefined> {
-  return run(argument);
+): Promise<R> {
+  return (await run(argument)) as R;
+}
+
+// ---- keyed queries ----------------------------------------------------------------
+
+/** `QueryState<T>` as Bloom declares it. */
+type QueryStateValue<T> = {
+  readonly value: T | undefined;
+  readonly isLoading: boolean;
+  readonly isStale: boolean;
+  readonly updatedAt: Date | undefined;
+  readonly isFetching: boolean;
+  readonly isRefetching: boolean;
+  readonly error: Error | undefined;
+  readonly isPlaceholder: boolean;
+  readonly handle: unknown;
+};
+
+/** `PagedQueryState<T>` as Bloom declares it. */
+type PagedQueryStateValue<T> = Omit<QueryStateValue<T>, 'value'> & {
+  readonly pages: readonly T[];
+  readonly pageParams: readonly unknown[];
+  readonly hasMore: boolean;
+  readonly isLoadingMore: boolean;
+};
+
+function stateOf<T>(view: KeyedQueryView<T>): QueryStateValue<T> {
+  return {
+    value: view.value,
+    isLoading: view.isLoading,
+    isStale: view.isStale,
+    updatedAt: view.updatedAt,
+    isFetching: view.isFetching,
+    isRefetching: view.isRefetching,
+    error: view.error === undefined || view.error === null ? undefined : (view.error as Error),
+    isPlaceholder: view.isPlaceholder,
+    handle: view.handle,
+  };
+}
+
+const ms = (value: number | undefined): number | undefined => value;
+
+export function queryCacheShared(): QueryCache {
+  return queryCache;
+}
+
+export function useKeyedQueryState<T>(
+  key: QueryKey,
+  fetch: (signal: AbortSignal) => Promise<T>,
+  enabled: boolean,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  intervalMs: number | undefined,
+  refetchOnFocus: boolean,
+  keepsPrevious: boolean,
+  placeholder:
+    | ((previous: T | undefined, previousKey: QueryKey | undefined) => T | undefined)
+    | undefined,
+): QueryStateValue<T> {
+  return stateOf(
+    useKeyedQuery<T>({
+      key,
+      fetch,
+      enabled,
+      staleTime: ms(staleMs),
+      gcTime: ms(gcMs),
+      retry,
+      refetchInterval: ms(intervalMs),
+      refetchOnFocus,
+      keepsPrevious,
+      placeholder,
+    }),
+  );
+}
+
+export function useSelectedQueryState<R, T>(
+  key: QueryKey,
+  fetch: (signal: AbortSignal) => Promise<R>,
+  select: (raw: R) => T,
+  enabled: boolean,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  intervalMs: number | undefined,
+  refetchOnFocus: boolean,
+  keepsPrevious: boolean,
+): QueryStateValue<T> {
+  return stateOf(
+    useKeyedQuery<R, T>({
+      key,
+      fetch,
+      select,
+      enabled,
+      staleTime: ms(staleMs),
+      gcTime: ms(gcMs),
+      retry,
+      refetchInterval: ms(intervalMs),
+      refetchOnFocus,
+      keepsPrevious,
+    }),
+  );
+}
+
+export function usePagedQueryState<T, P>(
+  key: QueryKey,
+  fetch: (page: P, signal: AbortSignal) => Promise<T>,
+  initialPage: P,
+  nextPage: (last: T, pages: readonly T[]) => P | undefined,
+  enabled: boolean,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  refetchOnFocus: boolean,
+): PagedQueryStateValue<T> {
+  const view: PagedQueryView<T, P> = usePagedQuery<T, P>({
+    key,
+    fetch,
+    initialPage,
+    nextPage,
+    enabled,
+    staleTime: ms(staleMs),
+    gcTime: ms(gcMs),
+    retry,
+    refetchOnFocus,
+  });
+  const { value: _value, ...state } = stateOf(view);
+  return {
+    ...state,
+    pages: view.pages,
+    pageParams: view.pageParams,
+    hasMore: view.hasMore,
+    isLoadingMore: view.isLoadingMore,
+    handle: view.handle,
+  };
+}
+
+export async function queryRefetch(handle: unknown): Promise<void> {
+  await (handle as { refetch(): Promise<unknown> }).refetch();
+}
+
+export async function queryLoadMore(handle: unknown): Promise<void> {
+  await (handle as { loadMore(): Promise<unknown> }).loadMore();
+}
+
+export function queryGet<T>(cache: QueryCache, key: QueryKey): T | undefined {
+  return cache.get<T>(key);
+}
+
+export function querySet<T>(cache: QueryCache, key: QueryKey, value: T): void {
+  // A function value is held as it is, not called as an updater.
+  cache.set<T>(key, () => value);
+}
+
+export function queryUpdate<T>(
+  cache: QueryCache,
+  key: QueryKey,
+  change: (old: T | undefined) => T | undefined,
+): void {
+  cache.set<T>(key, change);
+}
+
+export function queryInvalidate(
+  cache: QueryCache,
+  key: QueryKey | undefined,
+  exact: boolean,
+  matches: ((key: QueryKey) => boolean) | undefined,
+  refetch: string,
+): void {
+  cache.invalidate({ key, exact, where: matches }, refetch as 'active' | 'all' | 'none');
+}
+
+export function queryRefetchKeys(cache: QueryCache, key: QueryKey): Promise<void> {
+  return cache.refetch({ key });
+}
+
+export function queryCancel(cache: QueryCache, key: QueryKey): void {
+  cache.cancel({ key });
+}
+
+export function queryRemove(cache: QueryCache, key: QueryKey): void {
+  cache.remove({ key });
+}
+
+export function queryFetch<T>(
+  cache: QueryCache,
+  key: QueryKey,
+  fetch: (signal: AbortSignal) => Promise<T>,
+  staleMs: number | undefined,
+  retry: number | undefined,
+): Promise<T> {
+  return cache.fetch({ key, fetch, staleTime: staleMs, retry });
+}
+
+export function queryPrefetch<T>(
+  cache: QueryCache,
+  key: QueryKey,
+  fetch: (signal: AbortSignal) => Promise<T>,
+  staleMs: number | undefined,
+  retry: number | undefined,
+): Promise<void> {
+  return cache.prefetch({ key, fetch, staleTime: staleMs, retry });
+}
+
+export function queryPending<A>(cache: QueryCache, key: QueryKey): A[] {
+  return cache.pending(key) as A[];
+}
+
+export function queryInstall(cache: QueryCache, client: unknown): void {
+  cache.install(client as InstalledClient);
+}
+
+export function queryMutationStarted<A>(cache: QueryCache, key: QueryKey, input: A): () => void {
+  return cache.mutationStarted(key, input);
+}
+
+export function queryOptimistic(cache: QueryCache, change: () => void): OptimisticRecord {
+  return cache.optimistic(change);
+}
+
+export function queryRollback(cache: QueryCache, record: OptimisticRecord): void {
+  cache.rollback(record);
 }
 
 // ---- realtime -----------------------------------------------------------------

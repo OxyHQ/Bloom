@@ -1446,6 +1446,11 @@ impl<'o> Checker<'o> {
         let e = self.resolve(expected);
         match (&a, &e) {
             (Ty::Never | Ty::Unknown, _) | (_, Ty::Unknown) => true,
+            // A value not yet typed (a closure's parameter) passed where TS takes anything
+            // (`unknown`, a `[JSONValue]` key's element): it fits, and the place does not fix its
+            // type, which what else reads it does (`{ cache, id in cache.update(["post", id]) … }`
+            // beside `{ (id: String) in … }`).
+            (Ty::Var(_), Ty::Foreign(text)) if matches!(&**text, "unknown" | "any") => true,
             (Ty::Var(_), _) | (_, Ty::Var(_)) => self.unify(&a, &e),
             (_, Ty::Foreign(_)) => true,
             // A value of `T: ProfileGridEntry` is a `ProfileGridEntry` (and fits what one fits).
