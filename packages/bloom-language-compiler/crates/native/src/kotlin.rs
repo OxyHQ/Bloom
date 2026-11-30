@@ -96,6 +96,7 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         for (i, file) in module.files.iter().enumerate() {
             let mut e = Emitter::new(&program.decls, file);
             e.island = island;
+            e.island_target = !program.islands.is_empty();
             let mut text = e.file(&package, &packages);
             // The module's record shapes go in its first file.
             if i == 0 && !records.is_empty() {
@@ -168,6 +169,9 @@ struct Emitter<'a> {
     /// The module being emitted is a Compose island: its view of the same name gets the entry
     /// the island host calls (`island_entry`).
     island: Option<&'a str>,
+    /// The program is emitted for islands (`bloom-native emit --module …`): its views are drawn in a
+    /// host's screen, which draws the screen's chrome.
+    island_target: bool,
     /// Copy-on-write (the checker's `copy_on_write`): the `var`s that own their array or
     /// dictionary (a `MutableList`/`MutableMap`, written in place) and the reads that copy one.
     cow: bloom_lang::backend::Cow,
@@ -341,6 +345,12 @@ fn universal(name: &str) -> bool {
         || (category(name) == "motion" && name == "scrollLinked")
 }
 
+/// Whether `node` gives the universal modifier `name` a meaning of its own, as its parameter
+/// (`GroupedSection(…).title("General")`), rather than the screen's.
+fn node_owns(node: &str, name: &str) -> bool {
+    matches!((node, name), ("GroupedSection" | "GroupedSectionItem", "title"))
+}
+
 /// The token class an implicit member is read from, by the modifier or argument it is in.
 fn token_class(node: &str, param: &str) -> &'static str {
     match (node, param) {
@@ -401,6 +411,7 @@ impl<'a> Emitter<'a> {
             hoisted: String::new(),
             static_owner: None,
             island: None,
+            island_target: false,
             cow: bloom_lang::backend::copy_on_write(&file.lowered, &file.checked),
             inout_params: Default::default(),
             inout_boxes: HashMap::new(),
@@ -4224,9 +4235,19 @@ impl<'a> Emitter<'a> {
                 n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
-                // The screen's chrome (`.title`, `.header(false)`, `.toolbar`): a Kotlin view is drawn
-                // in its host's screen (an island) until the runtime has a screen of its own.
-                n if category(n) == "screen" => {}
+                // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
+                // `.toolbar`) becomes a native title, header and toolbar there. On the island target
+                // the host's screen (React Native's) draws it, so an island's view ignores it; on any
+                // other target it is reported until that host exists.
+                // (A node that gives one its own meaning keeps it: `GroupedSection`'s `title`.)
+                n if category(n) == "screen" && !node_owns(chain.name, n) => {
+                    if !self.island_target {
+                        self.unsupported(
+                            call.callee.span,
+                            format!("`.{n}` (the screen's chrome) outside an island, until the native host (ADR 0004)"),
+                        );
+                    }
+                }
                 // A press on a view of the app (`MediaBox(…).onPress { }`): the view's modifier.
                 "onPress" if pressable => {
                     let mut press = self.layout_modifier(chain.name, "onTapGesture", call);
