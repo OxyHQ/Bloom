@@ -1,0 +1,52 @@
+// The steps both backends run against the mock server (bench/noreact/logic/server.mjs), in
+// Bloom: each answers one line, and the TypeScript and Kotlin runs must print the same lines
+// (the decode timing aside).
+
+func client(_ base: String, token: String, expiresAt: Double) -> LinkedClient {
+  let api = HTTPClient(baseURL: URL.parse("\(base)/api/") ?? URL.parse("http://invalid/")!)
+  let auth = HTTPClient(baseURL: URL.parse("\(base)/auth/") ?? URL.parse("http://invalid/")!)
+  let session = OxySession(auth: auth, accessToken: token, expiresAt: expiresAt, refreshToken: "refresh-1")
+  return LinkedClient(http: api, session: session, language: "es")
+}
+
+/// The server's count of overlapping reads.
+public struct ServerStats: Codable, Equatable {
+  public let maxInFlight: Int
+}
+
+/// The conformance lines.
+public func conformance(_ base: String) async throws -> [String] {
+  let now = Date.now.timeIntervalSince1970 * 1000.0
+  // 1. A token about to expire: refreshed ahead, then the page.
+  let ahead = client(base, token: "expired-0", expiresAt: now + 5000.0)
+  let first = try await feed(ahead)
+  let line1 = "ahead: \(first.items.count) posts, first \(first.items[0].id), refreshes \(await ahead.session.refreshCount())"
+  // 2. A token the server revoked: a 401, one refresh, the retry.
+  let revoked = client(base, token: "revoked-0", expiresAt: now + 3600000.0)
+  let second = try await feed(revoked, cursor: "c1")
+  let line2 = "401: \(second.items.count) posts, cursor \(second.nextCursor ?? "none"), refreshes \(await revoked.session.refreshCount())"
+  // 3. Five reads at once with a revoked token: they overlap at the server, and share one refresh.
+  let stats = HTTPClient(baseURL: URL.parse("\(base)/") ?? URL.parse("http://invalid/")!)
+  let _ = try await stats.get("stats", as: ServerStats.self, query: ["reset": "1"])
+  let shared = client(base, token: "revoked-1", expiresAt: now + 3600000.0)
+  async let a = feed(shared)
+  async let b = feed(shared)
+  async let c = feed(shared)
+  async let d = feed(shared)
+  async let e = feed(shared)
+  let pages = [try await a, try await b, try await c, try await d, try await e]
+  let overlap = try await stats.get("stats", as: ServerStats.self)
+  let line3 = "concurrent: \(pages.count) pages, \(overlap.maxInFlight) at once, refreshes \(await shared.session.refreshCount())"
+  return [line1, line2, line3]
+}
+
+/// The median milliseconds to decode `text` once, over `samples` runs of `rounds` (after a warm-up).
+public func decodeMedian(_ text: String, rounds: Int, samples: Int) throws -> Double {
+  let _ = try decodeRounds(text, rounds * 40)
+  var times: [Double] = []
+  while times.count < samples {
+    times.append(try decodeRounds(text, rounds) / Double(rounds))
+  }
+  let sorted = times.sorted()
+  return sorted[sorted.count / 2]
+}
