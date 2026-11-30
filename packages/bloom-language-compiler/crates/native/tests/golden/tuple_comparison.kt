@@ -35,13 +35,13 @@ fun sortedPairs(pairs: List<Pair<Long, Long>>): List<Pair<Long, Long>> {
   return pairs.sortedWith({ x, y -> if (((x.first < y.first) || !((y.first < x.first)) && ((x.second < y.second) || !((y.second < x.second)) && false))) -1 else if (((y.first < x.first) || !((x.first < y.first)) && ((y.second < x.second) || !((x.second < y.second)) && false))) 1 else 0 })
 }
 
-fun <T : Comparable<T>> largest(items: List<T>): T? {
+fun <T> largest(items: List<T>, _w_T_Comparable: (T, T) -> Boolean): T? {
   var best: T? = null
   for (item in items) {
     run if4@{
       val b = best
       if (b != null) {
-        if (!(run { val l5 = item; val r5 = b; (r5 < l5) })) {
+        if (!(run { val l5 = item; val r5 = b; _w_T_Comparable(r5, l5) })) {
           continue
         }
       }
@@ -52,6 +52,6 @@ fun <T : Comparable<T>> largest(items: List<T>): T? {
 }
 
 fun largestPair(pairs: List<Pair<Long, Long>>): Pair<Long, Long>? {
-  return largest(pairs)
+  return largest(pairs, { a, b -> ((a.first < b.first) || !((b.first < a.first)) && ((a.second < b.second) || !((b.second < a.second)) && false)) })
 }
 

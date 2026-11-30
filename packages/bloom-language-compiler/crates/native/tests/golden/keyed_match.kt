@@ -37,13 +37,13 @@ fun isOn(prefs: Prefs, key: Key): Boolean {
 fun patch(key: Key, value: Boolean): Partial<Prefs> {
   return when (val s2 = key) {
     Key.likes -> {
-      Prefs.patch(likes = value)
+      Partial<Prefs>(mapOf("likes" to value))
     }
     Key.boosts -> {
-      Prefs.patch(boosts = value)
+      Partial<Prefs>(mapOf("boosts" to value))
     }
     Key.follows -> {
-      Prefs.patch(follows = value)
+      Partial<Prefs>(mapOf("follows" to value))
     }
   }
 }

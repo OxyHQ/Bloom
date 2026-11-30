@@ -204,6 +204,9 @@ struct Emitter<'a> {
     annotate_closure: Option<Vec<String>>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
+    /// The covariant type parameters of the generic enum whose members are being emitted: a
+    /// parameter's type names them `@UnsafeVariance`.
+    unsafe_variance: Vec<String>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -405,6 +408,7 @@ impl<'a> Emitter<'a> {
             observed_stores: HashMap::new(),
             annotate_closure: None,
             ext_where: Vec::new(),
+            unsafe_variance: Vec::new(),
         }
     }
 
@@ -430,27 +434,39 @@ impl<'a> Emitter<'a> {
     /// `\.a.b` (Swift's key path, `Ty::KeyPath`): the runtime's `KeyPath`, its field's name and
     /// its read, and, for a `WritableKeyPath` (a `var` field's), its write: the root's copy with
     /// the field changed, nested along the path.
-    fn key_path(&mut self, e: &Expr, path: &[Ident]) -> String {
+    fn key_path(&mut self, e: &Expr, path: &[Ident], chained: &[bool]) -> String {
+        let names: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
+        // `\.editor?.handle`: each segment read through `?.` as written.
+        let dot = |i: usize| if chained.get(i).copied().unwrap_or(false) { "?." } else { "." };
+        let mut reads = String::from("it");
+        for (i, n) in names.iter().enumerate() {
+            reads.push_str(dot(i));
+            reads.push_str(n);
+        }
+        // `posts.map(\.title)` (`key_path_fns`): a function of the root.
+        if self.file.checked.key_path_fns.contains(&e.id) {
+            return format!("{{ {reads} }}");
+        }
         let Some(Ty::KeyPath(root, value, writable)) = self.ty_of(e).cloned() else {
             return self.unsupported(e.span, "a key path whose type the checker did not give");
         };
         let (Some(root), Some(value)) = (self.kty(&root), self.kty(&value)) else {
             return self.unsupported(e.span, "a key path of this root or value type");
         };
-        let names: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
         let name = path.iter().map(|i| i.name.as_str()).collect::<Vec<_>>().join(".");
-        let read = format!("{{ it.{} }}", names.join("."));
+        let read = format!("{{ {reads} }}");
         if !writable {
             return format!("KeyPath<{root}, {value}>(\"{name}\", {read})");
         }
         // `o.copy(a = o.a.copy(b = v))`, from the innermost field out.
         let mut write = "v".to_string();
         for depth in (0..names.len()).rev() {
-            let base = std::iter::once("o".to_string())
-                .chain(names[..depth].iter().cloned())
-                .collect::<Vec<_>>()
-                .join(".");
-            write = format!("{base}.copy({} = {write})", names[depth]);
+            let mut base = String::from("o");
+            for (i, n) in names[..depth].iter().enumerate() {
+                base.push_str(dot(i));
+                base.push_str(n);
+            }
+            write = format!("{base}{}copy({} = {write})", dot(depth), names[depth]);
         }
         format!("WritableKeyPath<{root}, {value}>(\"{name}\", {read}, {{ o, v -> {write} }})")
     }
@@ -997,6 +1013,8 @@ impl<'a> Emitter<'a> {
             // core17's `[K: V]` of a `Hashable` key: Kotlin's `Map` (a data class's `hashCode`).
             Ty::Dict(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
             Ty::Set(t) => format!("Set<{}>", self.kty(t)?),
+            // TS's `Partial<T>` (a patch of some of `T`'s fields): the runtime's, by field name.
+            Ty::Partial(t) => format!("Partial<{}>", self.kty(t)?),
             // core19a's ranges: an `Int` range is Kotlin's `LongRange` (`a..b`, `a..<b`), any other
             // bound's a `ClosedRange` (`ClosedFloatingPointRange` for `Double`) or an `OpenEndRange`.
             Ty::Range(t, _) if matches!(t.as_ref(), Ty::Int) => "LongRange".into(),
@@ -1361,6 +1379,17 @@ impl<'a> Emitter<'a> {
                     "Error" if args.is_empty() => return "Throwable".into(),
                     other => other.to_string(),
                 };
+                // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
+                if args.is_empty()
+                    && !base.contains('.')
+                    && let Some(def) = self.file.checked.defs.iter().find(|d| {
+                        d.name.ends_with(&format!(".{base}"))
+                            && !d.generics.is_empty()
+                            && self.owner_generics == d.generics
+                    })
+                {
+                    return format!("{base}<{}>", def.generics.join(", "));
+                }
                 if args.is_empty() {
                     base
                 } else {
@@ -1730,6 +1759,10 @@ impl<'a> Emitter<'a> {
 
     fn struct_decl(&mut self, vis: &str, s: &StructDecl) -> String {
         let name = &s.name.name;
+        // Its fields name its type parameters (and a nested type's, `[Page]` is `List<Page<T>>`);
+        // the outer type's are back after it (a nested type is emitted among its members).
+        let own_generics = self.decl_generics(name, &s.generics);
+        let outer_generics = std::mem::replace(&mut self.owner_generics, own_generics);
         let mut fields = Vec::new();
         for f in &s.fields {
             // A field written with a default and no type (`var count = 0`; core19c's parser
@@ -1757,15 +1790,15 @@ impl<'a> Emitter<'a> {
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let own = s.surface.as_ref().map(|b| b.members.clone()).unwrap_or_default();
         let members = self.members_of(name, &own);
-        self.owner_generics = s.generics.iter().map(|g| g.name.clone()).collect();
         let mut body = self.class_body(name, &members, 1);
         if let Some((_, member)) = compare {
             body.push_str(&member);
         }
-        self.owner_generics.clear();
+        self.owner_generics = outer_generics.clone();
         // A struct is a value: `data class` gives it structural `==`, `hashCode` and `copy`,
         // and Compose treats a class of `val`s of stable types as stable (it skips on `==`).
-        if fields.is_empty() && s.generics.is_empty() {
+        let generic_names = self.decl_generics(name, &s.generics);
+        if fields.is_empty() && generic_names.is_empty() {
             return format!("{vis}data object {name}{supers}{}", Self::braces(body));
         }
         // `@Transparent` (one field, the value is that field's): a `@JvmInline value class`,
@@ -1781,12 +1814,23 @@ impl<'a> Emitter<'a> {
             let field = fields[0].trim().trim_end_matches(',');
             return format!("@JvmInline\n{vis}value class {name}({field}){supers}{}", Self::braces(body));
         }
+        let generics =
+            if generic_names.is_empty() { String::new() } else { format!("<{}>", generic_names.join(", ")) };
         format!(
-            "@Immutable\n{vis}data class {name}{}(\n{}\n){supers}{}",
-            Self::generics(&s.generics),
+            "@Immutable\n{vis}data class {name}{generics}(\n{}\n){supers}{}",
             fields.join("\n"),
             Self::braces(body)
         )
+    }
+
+    /// A declaration's type parameters: its own, or, for a type nested in a generic one, the outer
+    /// type's it captures (Swift's: `Page` in `Paged<T>` is `Paged<T>.Page`), as the checker's def has.
+    fn decl_generics(&self, name: &str, own: &[Ident]) -> Vec<String> {
+        let qualified = self.qualified(name);
+        match self.file.checked.defs.iter().find(|d| d.name == qualified) {
+            Some(d) if d.generics.len() > own.len() => d.generics.clone(),
+            _ => own.iter().map(|g| g.name.clone()).collect(),
+        }
     }
 
     /// A struct's field type as the checker resolved it (`DefKind::Struct`), in Kotlin.
@@ -1799,7 +1843,14 @@ impl<'a> Emitter<'a> {
 
     fn enum_decl(&mut self, vis: &str, e: &EnumDecl) -> String {
         let name = &e.name.name;
-        let info = self.decls.enums.get(name).cloned().unwrap_or_default();
+        // A nested enum is the program's by its qualified name (`Paged.Step`).
+        let info = self
+            .decls
+            .enums
+            .get(&self.qualified(name))
+            .or_else(|| self.decls.enums.get(name))
+            .cloned()
+            .unwrap_or_default();
         let members = self.members_of(name, &e.members);
         let supers = self.supertypes(name);
         let mut out = String::new();
@@ -1859,16 +1910,26 @@ impl<'a> Emitter<'a> {
             }
             return out;
         }
-        let generics = Self::generics(&e.generics);
+        // A generic enum (its own parameters, or its outer type's it captures): covariant, so a case
+        // with no payload is one object of `Nothing` (`Change.Same` is every `Change<T>`'s).
+        let names = self.decl_generics(name, &e.generics);
+        let generics = if names.is_empty() { String::new() } else { format!("<{}>", names.join(", ")) };
+        let declared = if names.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", names.iter().map(|n| format!("out {n}")).collect::<Vec<_>>().join(", "))
+        };
+        let nothing = if names.is_empty() {
+            String::new()
+        } else {
+            format!("<{}>", names.iter().map(|_| "Nothing").collect::<Vec<_>>().join(", "))
+        };
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
-        let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{generics}{supers} {{");
+        let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
             let class = upper_first(&v.name.name);
             if v.payload.is_empty() {
-                if !e.generics.is_empty() {
-                    self.unsupported(v.name.span, "a case without a payload in a generic enum");
-                }
-                let _ = writeln!(out, "  data object {class} : {name}");
+                let _ = writeln!(out, "  data object {class} : {name}{nothing}");
             } else {
                 let fields: Vec<String> = v
                     .payload
@@ -1883,7 +1944,11 @@ impl<'a> Emitter<'a> {
                     writeln!(out, "  data class {class}{generics}({}) : {name}{generics}", fields.join(", "));
             }
         }
+        // Its members take its parameters in (`func isTo(_ v: T)`): Kotlin's `@UnsafeVariance`, as a
+        // value of the enum is never written through them.
+        let saved = std::mem::replace(&mut self.unsafe_variance, names.clone());
         let body = self.class_body(name, &members, 1);
+        self.unsafe_variance = saved;
         if !body.is_empty() {
             out.push('\n');
             out.push_str(&body);
@@ -2505,6 +2570,9 @@ impl<'a> Emitter<'a> {
             }
             // `inout`: the caller's place in a box; an array or a dictionary is written in place.
             let ty = if p.inout { format!("InOut<{}>", mutable_ty(&ty)) } else { ty };
+            let ty = self.unsafe_variance.iter().fold(ty, |t, g| {
+                if mentions(&t, g) { replace_ident(&t, g, &format!("@UnsafeVariance {g}")) } else { t }
+            });
             let default = match &p.default {
                 Some(d) => format!(" = {}", self.expr(d)),
                 None => String::new(),
@@ -2571,12 +2639,17 @@ impl<'a> Emitter<'a> {
         let (type_params, where_clause) = self.type_params(f);
         let mut params = self.params(&f.params, f.func);
         let saved_codecs = std::mem::take(&mut self.codecs);
-        for (name, ty) in self.codec_params(f) {
+        for (name, ty, comparable) in self.witness_params_of(f) {
             if !params.is_empty() {
                 params.push_str(", ");
             }
-            let _ = write!(params, "{name}: Codec<{ty}>");
-            self.codecs.insert(ty, name);
+            if comparable {
+                // `T: Comparable`'s `<`, which `a < b` and `sorted()` of a `T` call.
+                let _ = write!(params, "{name}: ({ty}, {ty}) -> Boolean");
+            } else {
+                let _ = write!(params, "{name}: Codec<{ty}>");
+                self.codecs.insert(ty, name);
+            }
         }
         let mut scope = HashMap::new();
         for p in &f.params {
@@ -2608,30 +2681,41 @@ impl<'a> Emitter<'a> {
         )
     }
 
-    /// A generic function's `Codable` witnesses, as the checker names them (`$w_T_Codable`):
-    /// each one's Kotlin parameter name and the type parameter it is the codec of. A call
-    /// passes them after its arguments (`witness_args`), and `T.self` reads them.
-    fn codec_params(&self, f: &FnDecl) -> Vec<(String, String)> {
+    /// A generic function's witness parameters a Kotlin call passes, in order: each one's name,
+    /// its type parameter, and whether it is a `Comparable`'s `<` (else a `Codable`'s codec, which
+    /// `T.self` reads). A call passes them after its arguments (`witness_args`).
+    fn witness_params_of(&self, f: &FnDecl) -> Vec<(String, String, bool)> {
         let Some(params) = self.file.checked.witness_params.get(&f.span) else { return Vec::new() };
         params
             .iter()
-            .filter(|(_, _, bound)| matches!(bound, bloom_lang::backend::Bound::Codable))
-            .filter_map(|(name, index, _)| {
+            .filter_map(|(name, index, bound)| {
+                let comparable = match bound {
+                    bloom_lang::backend::Bound::Codable => false,
+                    bloom_lang::backend::Bound::Comparable => true,
+                    _ => return None,
+                };
                 let ty = f.generics.get(*index as usize)?.name.clone();
-                Some((witness_name(name), ty))
+                Some((witness_name(name), ty, comparable))
             })
             .collect()
     }
 
     /// The witnesses a generic call passes after its arguments: its codecs.
-    fn witness_args(&self, call_id: bloom_lang::backend::ExprId) -> Vec<String> {
+    fn witness_args(&mut self, call_id: bloom_lang::backend::ExprId) -> Vec<String> {
         use bloom_lang::backend::WitnessArg;
         let Some(args) = self.file.checked.witness_args.get(&call_id) else { return Vec::new() };
         args.iter()
             .flatten()
             .filter_map(|w| match w {
                 WitnessArg::Codec(text) => Some(text.replace("$$", "__")),
-                WitnessArg::Param(name) if name.contains("Codable") => Some(witness_name(name)),
+                WitnessArg::Param(name) if name.contains("Codable") || name.contains("Comparable") => {
+                    Some(witness_name(name))
+                }
+                // `Comparable`'s `<` of the type the call gives (a tuple's, lexicographic).
+                WitnessArg::Lt(order) => {
+                    let order = order.clone();
+                    Some(format!("{{ a, b -> {} }}", self.lt_text(&order, "a", "b")))
+                }
                 _ => None,
             })
             .collect()
@@ -2652,6 +2736,9 @@ impl<'a> Emitter<'a> {
                 let _ = name;
                 match crate::type_name(bound).as_deref() {
                     Some("Equatable" | "Hashable" | "Sendable") => {}
+                    // Its `<` is a witness parameter (`witness_params_of`): no Kotlin bound, so a tuple
+                    // or a type ordered by its `static func <` is one.
+                    Some("Comparable") if self.file.checked.witness_params.contains_key(&f.span) => {}
                     Some("Comparable") => bounds.push(format!("Comparable<{}>", g.name)),
                     // A codec is passed as a witness parameter (`codec_params`), as the
                     // TypeScript backend passes it: no Kotlin bound.
@@ -3434,9 +3521,9 @@ impl<'a> Emitter<'a> {
         use bloom_lang::backend::Ordering;
         match order {
             Ordering::Lt(func) => format!("{}({l}, {r})", static_name(func)),
-            // A generic `T: Comparable` is Kotlin's `T : Comparable<T>`: its own `compareTo`, which a
-            // type with a `static func <` implements through it (`comparable_impl`).
-            Ordering::Native | Ordering::Cases(_) | Ordering::Witness(_) => format!("({l} < {r})"),
+            Ordering::Native | Ordering::Cases(_) => format!("({l} < {r})"),
+            // A generic `T: Comparable`: its witness, the `<` its caller passes (a tuple's too).
+            Ordering::Witness(w) => format!("{}({l}, {r})", kw(&w.replace('$', "_"))),
             Ordering::Tuple(items) => {
                 const PARTS: [&str; 8] =
                     ["first", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth"];
@@ -3458,12 +3545,7 @@ impl<'a> Emitter<'a> {
     /// `Comparator` through its `<`. `None` for Kotlin's own (natural) order.
     fn comparator(&mut self, call: &Expr) -> Option<String> {
         let order = self.file.checked.orderings.get(&call.id).cloned()?;
-        if matches!(
-            order,
-            bloom_lang::backend::Ordering::Native
-                | bloom_lang::backend::Ordering::Cases(_)
-                | bloom_lang::backend::Ordering::Witness(_)
-        ) {
+        if matches!(order, bloom_lang::backend::Ordering::Native | bloom_lang::backend::Ordering::Cases(_)) {
             return None;
         }
         let lt = self.lt_text(&order, "x", "y");
@@ -3699,6 +3781,11 @@ impl<'a> Emitter<'a> {
 
     fn enum_named(&self, ty: &str) -> Option<(String, EnumInfo)> {
         let ty = ty.trim_end_matches('?').to_string();
+        // `Change<T>`, `Paged<String>.Step`: the enum by its name, as Kotlin's pattern names it.
+        if !ty.starts_with("Result<") && ty.contains('<') {
+            let plain = strip_type_args(&ty);
+            return self.decls.enums.get(&plain).map(|info| (plain, info.clone()));
+        }
         // Bloom's `Result`: the runtime's `BloomResult.Ok(value)` / `BloomResult.Err(error)`.
         if ty.starts_with("Result<") {
             let cases = vec![
@@ -3765,16 +3852,32 @@ impl<'a> Emitter<'a> {
                 if fields.is_empty() {
                     return (format!("{ty}.{class}"), String::new());
                 }
+                // A generic enum's case is tested as `Case<*>`; each payload is read back at the type the
+                // checker gives its binding.
+                let arity = self
+                    .file
+                    .checked
+                    .defs
+                    .iter()
+                    .find(|d| d.name == *ty && matches!(d.kind, bloom_lang::backend::DefKind::Enum(_)))
+                    .map_or(0, |d| d.generics.len());
+                let stars =
+                    if arity == 0 { String::new() } else { format!("<{}>", vec!["*"; arity].join(", ")) };
                 let mut binds = String::new();
                 for (i, arg) in args.iter().flatten().enumerate() {
                     if let PatternKind::Bind(n) = &arg.kind
                         && let Some(field) = fields.get(i)
                     {
-                        let _ =
-                            writeln!(binds, "{}val {} = {subject}.{}", pad(indent), kw(&n.name), kw(field));
+                        let read = match (arity, self.binding_ty(n.span)) {
+                            (0, _) | (_, None) => format!("{subject}.{}", kw(field)),
+                            (_, Some(t)) => {
+                                format!("({subject} as {ty}.{class}{stars}).{} as {t}", kw(field))
+                            }
+                        };
+                        let _ = writeln!(binds, "{}val {} = {read}", pad(indent), kw(&n.name));
                     }
                 }
-                (format!("is {ty}.{class}"), binds)
+                (format!("is {ty}.{class}{stars}"), binds)
             }
             PatternKind::Or(ps) => {
                 let heads: Vec<String> =
@@ -4984,7 +5087,7 @@ impl<'a> Emitter<'a> {
             return format!("{}.{}", token_set_class(&set.name), token_name(&name.name));
         }
         let ty = self.ty_of(e).map(|t| self.bloom_name(t)).or_else(|| self.type_at(e.span).map(String::from));
-        match ty.map(|t| t.trim_end_matches('?').to_string()) {
+        match ty.map(|t| strip_type_args(t.trim_end_matches('?'))) {
             Some(ty) => match self.decls.enums.get(&ty) {
                 Some(info) if info.has_payload() => format!("{ty}.{}", upper_first(&name.name)),
                 _ => format!("{ty}.{}", kw(&name.name)),
@@ -5306,6 +5409,17 @@ impl<'a> Emitter<'a> {
             }
             ExprKind::Call(call) => self.call(e, call),
             ExprKind::InOut(_) if let Some(b) = self.inout_boxes.get(&e.id) => b.clone(),
+            // `{}` where a patch is expected (`Partial<Style>`): an empty one.
+            ExprKind::Closure(c)
+                if c.params.is_empty()
+                    && c.body.is_empty()
+                    && let Some(Ty::Partial(t)) = self.ty_of(e) =>
+            {
+                match self.kty(t) {
+                    Some(t) => format!("Partial<{t}>()"),
+                    None => "Partial()".into(),
+                }
+            }
             ExprKind::Closure(c) => self.closure(c),
             ExprKind::If(i) if matches!(i.cond, Cond::List(_) | Cond::Case(..)) => self.if_chain_value(i),
             ExprKind::If(i) if matches!(i.cond, Cond::Let(..)) => self.if_let_value(i),
@@ -5329,7 +5443,7 @@ impl<'a> Emitter<'a> {
                 format!("scope.launch {{\n{body}  }}")
             }
             ExprKind::Record(entries) => self.record_literal(e, entries),
-            ExprKind::KeyPath { path, .. } => self.key_path(e, path),
+            ExprKind::KeyPath { path, chained, .. } => self.key_path(e, path, chained),
             // `root[keyPath: k]`: the key path reads it.
             ExprKind::KeyPathIndex(object, key) => format!("{}.get({})", self.expr(key), self.expr(object)),
             _ => self.unsupported(e.span, "this expression"),
@@ -5637,6 +5751,19 @@ impl<'a> Emitter<'a> {
                 }
                 return format!("\"${{{v}}}\"");
             }
+            // `Prefs.patch(likes: v)`: a patch of those fields.
+            Some(bloom_lang::backend::CallRes::Partial(def)) => {
+                let name = self.file.checked.defs.get(*def).map(|d| d.name.clone()).unwrap_or_default();
+                let entries: Vec<String> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| {
+                        let label = a.label.as_ref()?.name.clone();
+                        Some(format!("{label:?} to {}", self.expr(&a.value)))
+                    })
+                    .collect();
+                return format!("Partial<{name}>(mapOf({}))", entries.join(", "));
+            }
             // `handle.with(raw: "new")` of a struct: a copy with those fields.
             Some(bloom_lang::backend::CallRes::With(def))
                 if let ExprKind::Field(object, _) = &call.callee.kind =>
@@ -5733,6 +5860,30 @@ impl<'a> Emitter<'a> {
             return format!("({}).toList()", self.expr(&a.value));
         }
         match &call.callee.kind {
+            // `Cache<String, Int>(table: …)`: the type applied, then constructed.
+            ExprKind::TypeApply { name, args: types } => {
+                let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
+                let params = self.decls.structs.get(&name.name).cloned();
+                let args = self.args_by(params.as_deref(), call);
+                format!("{}<{}>({})", name.name, types.join(", "), args.join(", "))
+            }
+            // `Paged<String>.Page(items:)`, `Change<Int>.changed(2)`: a nested type of the applied
+            // type, or its enum's payload case, constructed with those arguments.
+            ExprKind::Field(base, member) if let ExprKind::TypeApply { name, args: types } = &base.kind => {
+                let types: Vec<String> = types.iter().map(|t| self.ty(t)).collect();
+                let (callee, params) = match self.decls.enums.get(&name.name) {
+                    Some(info) if info.has_payload() => {
+                        (format!("{}.{}", name.name, upper_first(&member.name)), None)
+                    }
+                    _ => {
+                        let nested = format!("{}.{}", name.name, member.name);
+                        let params = self.decls.structs.get(&nested).cloned();
+                        (nested, params)
+                    }
+                };
+                let args = self.args_by(params.as_deref(), call);
+                format!("{callee}<{}>({})", types.join(", "), args.join(", "))
+            }
             ExprKind::Name(n) => {
                 // `stride(from: 0, through: 9)`: the overload the checker picked by its labels.
                 let overload = match self.file.checked.names.get(&call.callee.id) {
@@ -6194,6 +6345,41 @@ fn balanced_call(text: &str) -> bool {
 fn lower_first(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
+/// `text` with each whole identifier `name` replaced by `with`.
+fn replace_ident(text: &str, name: &str, with: &str) -> String {
+    let ident = |c: char| c.is_alphanumeric() || c == '_';
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(name) {
+        let before = rest[..at].chars().next_back().or_else(|| out.chars().next_back());
+        let after = rest[at + name.len()..].chars().next();
+        out.push_str(&rest[..at]);
+        if !before.is_some_and(ident) && !after.is_some_and(ident) {
+            out.push_str(with);
+        } else {
+            out.push_str(name);
+        }
+        rest = &rest[at + name.len()..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// A type's name without its arguments: `Paged<String>.Step` is `Paged.Step`.
+fn strip_type_args(ty: &str) -> String {
+    let mut out = String::new();
+    let mut depth = 0;
+    for c in ty.chars() {
+        match c {
+            '<' => depth += 1,
+            '>' => depth -= 1,
+            c if depth == 0 => out.push(c),
+            _ => {}
+        }
+    }
+    out
 }
 
 /// Whether `text` uses the identifier `name` (not as part of a longer one).
