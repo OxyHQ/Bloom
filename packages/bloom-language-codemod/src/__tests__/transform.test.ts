@@ -1331,6 +1331,21 @@ export function A({ nudge, aspect }) {
     // A transform that scales is no offset.
     expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['transform']);
   });
+  it("maps React Native's ScrollView, its content view's classes and hidden indicator", () => {
+    const result = run(`import { ScrollView } from 'react-native';
+import { Text } from '@oxy.so/bloom/typography';
+export const A = () => (
+  <ScrollView contentContainerClassName="px-4 pt-2 pb-8" showsVerticalScrollIndicator={false}>
+    <Text>a</Text>
+  </ScrollView>
+);
+`);
+    const code = flat(result.code);
+    expect(code).toContain('ScrollView(');
+    expect(code).toContain(".scrollIndicators('hidden'");
+    expect(code).toContain('.contentView(');
+    expect(result.unconverted).toEqual([]);
+  });
   it('writes a width that takes back a component’s own as the length auto, and a picker’s stacking level', () => {
     const result = run(`import { View } from 'react-native';
 export const A = () => (
