@@ -260,6 +260,52 @@ test('bloom-lang-dts writes Name.d.bloom.ts beside each .bloom file, once', () =
   }
 });
 
+// Mention's AccountInfoScreen and FeedHeader (compiler 1.16.0): a view that tests `#if os(web)` in
+// its body failed bloom-lang-dts with B0112, since the run names no platform.
+const PLATFORM_VIEW = `public struct Greeting: View {
+  let name: String
+
+  var body: some View {
+    #if os(web)
+    Text("Hello, \\(name), on the web")
+    #else
+    Text("Hello, \\(name)")
+    #endif
+  }
+}
+`;
+
+const PLATFORM_EXPORTS = `#if os(web)
+public let limit: Int = 10
+#else
+public let limit: String = "ten"
+#endif
+`;
+
+test('bloom-lang-dts writes the declarations of a view that tests #if os(…), the same on every platform', () => {
+  const { main } = require('../js/dts');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-dts-os-'));
+  fs.writeFileSync(path.join(dir, 'Greeting.bloom'), PLATFORM_VIEW);
+  const error = console.error;
+  const said = [];
+  console.error = (line) => said.push(String(line));
+  try {
+    assert.equal(main([dir]), 0, said.join('\n'));
+    const dts = fs.readFileSync(path.join(dir, 'Greeting.d.bloom.ts'), 'utf8');
+    assert.match(dts, /export declare const Greeting/);
+    assert.doesNotMatch(said.join('\n'), /B0112/);
+    // Exports that differ by platform have no one declaration file: it says so, and fails.
+    fs.writeFileSync(path.join(dir, 'Limit.bloom'), PLATFORM_EXPORTS);
+    said.length = 0;
+    assert.equal(main([path.join(dir, 'Limit.bloom')]), 1);
+    assert.match(said.join('\n'), /declarations differ between os\(web\) and os\(android\)/);
+    assert.equal(fs.existsSync(path.join(dir, 'Limit.d.bloom.ts')), false);
+  } finally {
+    console.error = error;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('under babel-jest, import(x) is a promise of require(x) where Jest cannot run import()', () => {
   const babel = {
     babelrc: false,
