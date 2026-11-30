@@ -27,6 +27,8 @@ const EXPECTED_ERRORS = new Set([
   'packages/bloom-language-compiler/crates/lang/tests/fixtures/check/recovery.bloom',
   // A tuple labelled in part (B0101): the grammar labels every element or none.
   'packages/bloom-language-compiler/crates/lang/tests/fixtures/check/labelled_tuple_syntax.bloom',
+  // `@jsNull` in a tuple type (B0106): the grammar takes an attribute in a function type's parameters only.
+  'packages/bloom-language-compiler/crates/lang/tests/fixtures/check/js_null_tuple.bloom',
 ]);
 
 const files = execFileSync('git', ['ls-files', '-z', '--', '*.bloom', '*.bloom-next'], {
