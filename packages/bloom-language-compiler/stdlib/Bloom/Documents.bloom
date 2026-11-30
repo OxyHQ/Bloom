@@ -10,18 +10,14 @@
 // Native without Bloom's native layer hands its own picker to `DocumentPicker.install(picker)`
 // from a TS module, and `pick` calls it there.
 
-/// Bloom's native document picker (Kotlin in `Native/BloomDocuments/android`, Swift in
-/// `Native/BloomDocuments/ios`). `pick` gives four strings per document, in order: its URL, its
-/// name, its size in bytes (empty when the provider does not say) and its MIME type (empty when
-/// unknown); none when the person cancels.
-extern native "BloomDocuments" {
-  @extern("pick") private func nativePick(_ types: [String], _ multiple: Bool) async throws -> [String]
-}
+// Bloom's native document picker is `extern native "BloomDocuments"` (DocumentPickerNative.bloom),
+// which only the native sidecar (`document-picker.ts`) reaches: a web build never imports its
+// TurboModule bridge (the DOM renderer's bundle has no React Native).
 
 extern module "./document-picker" {
   private func documentsPick(_ types: [String], _ multiple: Bool) async throws -> [String]
-  private func documentsNative() -> Bool
   private func documentsInstall(_ picker: JSONValue)
+  private func documentsRelease(_ url: String)
 }
 
 /// A kind of document, as Uniform Type Identifiers name them: what a picker offers.
@@ -67,6 +63,15 @@ public struct PickedDocument: Equatable {
   public let mimeType: String?
 }
 
+extension PickedDocument {
+  /// Lets go of what the platform holds for the document once the app is done with it (it was
+  /// uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the
+  /// page's memory until then. Call it only after every read of `url` (an upload, a preview) has
+  /// ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears
+  /// them.
+  public func release() { documentsRelease(self.url.absoluteString) }
+}
+
 /// The system's document picker.
 public enum DocumentPicker {
   /// Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives
@@ -74,8 +79,7 @@ public enum DocumentPicker {
   /// (a server, a test without one installed).
   public static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument] {
     let mimes = types.map { $0.preferredMIMEType }
-    let flat = documentsNative() ? try await nativePick(mimes, allowsMultiple) : try await documentsPick(mimes, allowsMultiple)
-    return pickedDocuments(flat)
+    return pickedDocuments(try await documentsPick(mimes, allowsMultiple))
   }
 
   /// During a port only: the app's own picker, a TS function `(types: string[], multiple:

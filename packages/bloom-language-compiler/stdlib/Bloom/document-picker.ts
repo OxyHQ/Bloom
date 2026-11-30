@@ -52,10 +52,25 @@ export async function documentsPick(
   types: readonly string[],
   multiple: boolean,
 ): Promise<string[]> {
+  if (documentsNative()) {
+    // The generated bridge of `extern native "BloomDocuments"` (DocumentPickerNative.bloom).
+    const bridge = require('./NativeBloomDocumentsBridge') as {
+      pick(types: readonly string[], multiple: boolean): Promise<readonly string[]>;
+    };
+    return [...(await bridge.pick(types, multiple))];
+  }
   if (!installed) {
     throw new Error(
       'Bloom: no document picker in this build (a `bloom build` links BloomDocuments; during a port, call DocumentPicker.install)',
     );
   }
   return flatten(await installed(types, multiple));
+}
+
+/** `PickedDocument.release()`: a native document needs nothing (Android's grant and iOS's
+ * temporary copy are the system's to clear); a `blob:` URL an installed picker made is revoked. */
+export function documentsRelease(url: string): void {
+  const revoke = (globalThis as { URL?: { revokeObjectURL?(url: string): void } }).URL
+    ?.revokeObjectURL;
+  if (url.startsWith('blob:') && revoke) revoke(url);
 }

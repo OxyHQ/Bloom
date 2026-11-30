@@ -8,10 +8,6 @@ type Picker = (types: readonly string[], multiple: boolean) => Promise<readonly 
 
 let installed: Picker | undefined;
 
-export function documentsNative(): boolean {
-  return false;
-}
-
 export function documentsInstall(picker: unknown): void {
   installed = picker as Picker;
 }
@@ -61,4 +57,9 @@ export async function documentsPick(
     doc.body.appendChild(input);
     input.click();
   });
+}
+
+/** `PickedDocument.release()`: the page lets go of a picked file's `blob:` URL. */
+export function documentsRelease(url: string): void {
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url);
 }

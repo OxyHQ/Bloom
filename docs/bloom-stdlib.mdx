@@ -1485,9 +1485,19 @@ A document the person picked.
 - `let size: Int?`: Its size in bytes, when the provider says.
 - `let mimeType: String?`: Its MIME type, when known.
 
+### `extension PickedDocument`
+
+- `func release()`: Lets go of what the platform holds for the document once the app is done with it (it was uploaded, replaced or discarded): on the web, its `blob:` URL, which keeps the file in the page's memory until then. Call it only after every read of `url` (an upload, a preview) has ended. Android's `content:` grant and iOS's temporary copy need nothing; the system clears them.
+
 ### `enum DocumentPicker`
 
 The system's document picker.
 
 - `static func pick(_ types: [UTType] = [.item], allowsMultiple: Bool = false) async throws -> [PickedDocument]`: Shows the picker for `types` (one document, or several with `allowsMultiple`) and gives what the person picked: none when they cancel. It throws when the platform has no picker (a server, a test without one installed).
 - `static func install(_ picker: JSONValue)`: During a port only: the app's own picker, a TS function `(types: string[], multiple: boolean) => Promise<{ uri, name, size?, mimeType? }[]>`, which `pick` calls where Bloom's native module is not in the build (React Native without Bloom's native layer).
+
+## DocumentPickerNative
+
+Bloom (I/O): the native side of `DocumentPicker` (Documents.bloom), its own file so that no
+module imports it: the native sidecar (`document-picker.ts`) calls the generated bridge itself,
+and a web build (whose sidecar is `document-picker.web.ts`) carries no TurboModule.
