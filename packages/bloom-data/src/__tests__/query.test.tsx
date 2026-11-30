@@ -164,6 +164,26 @@ describe('the cache', () => {
     expect(cache.get(['feed'])).toEqual([{ id: 1, liked: false }]);
   });
 
+  it('a rollback restores a key that was empty as empty in an installed client too', () => {
+    const data = new Map<string, unknown>();
+    const client: InstalledClient = {
+      getQueryData: (key) => data.get(hashKey(key)),
+      setQueryData: (key, value) => data.set(hashKey(key), value),
+      invalidateQueries: () => {},
+      cancelQueries: () => {},
+      removeQueries: (filters) => {
+        expect(filters).toEqual({ queryKey: ['post', 7], exact: true });
+        data.delete(hashKey(filters.queryKey as QueryKey));
+      },
+    };
+    cache.install(client);
+    const record = cache.optimistic(() => cache.set(['post', 7], { liked: true }));
+    expect(data.get(hashKey(['post', 7]))).toEqual({ liked: true });
+    cache.rollback(record);
+    expect(data.has(hashKey(['post', 7]))).toBe(false);
+    expect(cache.get(['post', 7])).toBeUndefined();
+  });
+
   it('lists the arguments of the mutations of a key in flight', () => {
     const done = cache.mutationStarted(['like'], 'p1');
     cache.mutationStarted(['like'], 'p2');
