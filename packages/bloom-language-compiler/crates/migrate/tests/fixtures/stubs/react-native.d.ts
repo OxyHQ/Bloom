@@ -23,4 +23,5 @@ export declare function FlatList<T>(props: {
   onEndReached?: () => void;
   onEndReachedThreshold?: number;
   className?: string;
+  showsVerticalScrollIndicator?: boolean;
 }): unknown;

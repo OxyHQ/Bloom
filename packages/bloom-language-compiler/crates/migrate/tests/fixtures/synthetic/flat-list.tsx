@@ -35,3 +35,21 @@ export const LanePicker = view(function LanePicker({
     ),
   );
 });
+
+// An inline row is the trailing row; an end threshold is onEndReached's, hidden scroll indicators
+// `.scrollbar(.never)`, and the list's classes the modifiers the codemod writes for them.
+export const Results = view(function Results({ lanes, onMore }: { lanes: Lane[]; onMore: () => void }) {
+  return VStack(
+    Embed(
+      <FlatList
+        data={lanes}
+        keyExtractor={keyExtractor}
+        renderItem={({ item }) => toElement(Text(item.name))}
+        className="max-h-[300px]"
+        showsVerticalScrollIndicator={false}
+        onEndReached={onMore}
+        onEndReachedThreshold={0.4}
+      />,
+    ),
+  );
+});

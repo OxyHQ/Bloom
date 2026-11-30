@@ -415,10 +415,14 @@ impl Tr<'_> {
     /// | `ListHeaderComponent`, `ListFooterComponent`, `ListEmptyComponent` | `.headerContent(…)`, `.footerContent(…)`, `.emptyState(…)` |
     /// | `onEndReached={f}` | `.onEndReached(f)` |
     ///
+    /// | `onEndReachedThreshold={0.4}` | `.onEndReached(f, 0.4)` |
+    /// | `showsVerticalScrollIndicator={false}` | `.scrollbar(.never)` |
+    /// | `className="flex-1"`, `"max-h-[300px]"` | `.flex("1")`, `.frame(maxHeight: "300")` (a length token) |
+    ///
     /// The row is a name (a row function or closure of the view), which `virtual_list_rows`
-    /// writes in Swift's form (`VirtualList(xs) { item in row(item) }`). A list with any other
-    /// prop (a style, a class, an end threshold, scroll indicators), a spread or children stays
-    /// React Native's.
+    /// writes in Swift's form (`VirtualList(xs) { item in row(item) }`), or an inline
+    /// `({ item }) => …`, the trailing row itself. A list with any other prop, another class, a
+    /// spread or children stays React Native's.
     fn virtual_list(&mut self, el: &JSXElement) -> Option<String> {
         let JSXElementName::IdentifierReference(id) = &el.opening_element.name else { return None };
         if self.import_sources.get(id.name.as_str()).map(String::as_str) != Some("react-native")
@@ -437,7 +441,11 @@ impl Tr<'_> {
         ];
         let mut data = None;
         let mut row = None;
+        let mut inline_row = None;
         let mut taps = None;
+        let mut threshold = None;
+        let mut indicators = None;
+        let mut classes: Vec<String> = Vec::new();
         let mut modifiers: Vec<(&str, &Expression)> = Vec::new();
         for attribute in &el.opening_element.attributes {
             let JSXAttributeItem::Attribute(a) = attribute else { return None };
@@ -448,6 +456,35 @@ impl Tr<'_> {
                 {
                     taps = v.value.as_str().map(str::to_string);
                 }
+                // NativeWind's classes on the list's own box: the modifiers the codemod writes.
+                ("className", Some(JSXAttributeValue::StringLiteral(v))) => {
+                    for class in v.value.as_str()?.split_whitespace() {
+                        let modifier = if class == "flex-1" {
+                            ".flex(\"1\")".to_string()
+                        } else {
+                            let px = class.strip_prefix("max-h-[")?.strip_suffix("px]")?;
+                            // A length the language has a token for (`300`; `340` has none).
+                            if !bloom_lang::is_token("length", px) {
+                                return None;
+                            }
+                            format!(".frame(maxHeight: \"{px}\")")
+                        };
+                        classes.push(modifier);
+                    }
+                }
+                ("onEndReachedThreshold", Some(JSXAttributeValue::ExpressionContainer(c))) => {
+                    let Some(Expression::NumericLiteral(n)) = c.expression.as_expression() else {
+                        return None;
+                    };
+                    threshold = Some(n.raw.as_ref().map_or_else(|| n.value.to_string(), |r| r.to_string()));
+                }
+                ("showsVerticalScrollIndicator", Some(JSXAttributeValue::ExpressionContainer(c))) => {
+                    let Some(Expression::BooleanLiteral(b)) = c.expression.as_expression() else {
+                        return None;
+                    };
+                    // Shown is the default; hidden is `.scrollbar(.never)`.
+                    indicators = (!b.value).then_some("never");
+                }
                 (name, Some(JSXAttributeValue::ExpressionContainer(c))) => {
                     let value = c.expression.as_expression()?;
                     match name {
@@ -455,6 +492,21 @@ impl Tr<'_> {
                         // A row the view names: an inline row is not proven yet.
                         "renderItem" => match value.without_parentheses() {
                             Expression::Identifier(_) => row = Some(value),
+                            // `({ item }) => …`: the trailing row.
+                            Expression::ArrowFunctionExpression(arrow) => {
+                                let [param] = arrow.params.items.as_slice() else { return None };
+                                let BindingPattern::ObjectPattern(pattern) = &param.pattern else {
+                                    return None;
+                                };
+                                let only_item = pattern.rest.is_none()
+                                    && matches!(pattern.properties.as_slice(), [p] if !p.computed
+                                        && p.shorthand
+                                        && crate::view::key_name(&p.key).as_deref() == Some("item"));
+                                if !only_item || arrow.r#async {
+                                    return None;
+                                }
+                                inline_row = Some(value);
+                            }
                             _ => return None,
                         },
                         _ => {
@@ -466,16 +518,41 @@ impl Tr<'_> {
                 _ => return None,
             }
         }
-        let (data, row) = (data?, row?);
-        let data = self.expr(data);
-        let row = self.expr(row);
-        let mut out = format!("{}({data}, {row})", self.name("VirtualList", id.span));
+        let data = data?;
+        let head = self.name("VirtualList", id.span);
+        let mut out = match (row, inline_row) {
+            (Some(row), None) => {
+                let data = self.expr(data);
+                let row = self.expr(row);
+                format!("{head}({data}, {row})")
+            }
+            (None, Some(arrow)) => {
+                let data = self.expr(data);
+                let closure = self.expr(arrow);
+                format!("{head}({data}) {}", item_row(&closure)?)
+            }
+            _ => return None,
+        };
+        if threshold.is_some() && !modifiers.iter().any(|(m, _)| *m == "onEndReached") {
+            return None;
+        }
         for (modifier, value) in modifiers {
             let value = self.prop_value(value);
-            out.push_str(&format!(".{modifier}({value})"));
+            match (&threshold, modifier) {
+                (Some(threshold), "onEndReached") => {
+                    out.push_str(&format!(".onEndReached({value}, {threshold})"))
+                }
+                _ => out.push_str(&format!(".{modifier}({value})")),
+            }
         }
         if let Some(taps) = taps {
             out.push_str(&format!(".keyboardTaps({})", crate::expr::quote(&taps)));
+        }
+        if let Some(indicators) = indicators {
+            out.push_str(&format!(".scrollbar({})", crate::expr::quote(indicators)));
+        }
+        for class in classes {
+            out.push_str(&class);
         }
         Some(out)
     }
@@ -514,4 +591,24 @@ fn is_blank(child: &JSXChild) -> bool {
         JSXChild::ExpressionContainer(c) => matches!(c.expression, JSXExpression::EmptyExpression(_)),
         _ => false,
     }
+}
+
+/// A row closure as translated (`{ arg in\n let { item } = arg\n body }`, typed or not) as
+/// Swift's trailing row, `{ item in body }`.
+fn item_row(closure: &str) -> Option<String> {
+    let inner = closure.trim().strip_prefix('{')?.strip_suffix('}')?;
+    let (head, body) = inner.split_once(" in")?;
+    let param = head.trim();
+    if !(param == "arg" || param.starts_with("arg:")) {
+        return None;
+    }
+    let body = body.trim_start();
+    let body = body.strip_prefix("let { item } = arg")?;
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    if body.match_indices("arg").any(|(i, _)| {
+        !body[..i].chars().next_back().is_some_and(word) && !body[i + 3..].chars().next().is_some_and(word)
+    }) {
+        return None;
+    }
+    Some(format!("{{ item in\n{}\n}}", body.trim()))
 }
