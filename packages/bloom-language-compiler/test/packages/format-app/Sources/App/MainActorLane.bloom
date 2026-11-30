@@ -1,0 +1,86 @@
+// `@MainActor` classes on every backend: a class whose state lives on the main thread, called in
+// place from code isolated there and with `await` from anywhere else (Swift's global actor).
+// This module's lines are the same on TS (`test/main-actor.test.ts`) and Kotlin
+// (`crates/native/tests/jvm/MainActorConformance.kt`).
+
+/// A credential lane's shape: synchronous reads and writes, and one refresh at a time that
+/// concurrent callers share, through a `Task.run` that inherits the main actor.
+@MainActor
+public final class MainLedger {
+  var count: Int = 0
+  var pending: Task<Int>? = none
+  var refreshes: Int = 0
+
+  public init() {}
+
+  public func bump() {
+    self.count += 1
+  }
+
+  public func value() -> Int {
+    self.count
+  }
+
+  /// One refresh among concurrent callers: later callers await the one in flight.
+  public func refresh() async -> Int {
+    if let inFlight = self.pending {
+      return await settledCount(inFlight)
+    }
+    self.refreshes += 1
+    let running = Task.run { _ in
+      await Task.yield()
+      self.count += 100
+      return self.count
+    }
+    self.pending = running
+    let result = await settledCount(running)
+    self.pending = none
+    return result
+  }
+
+  public func counts() -> String {
+    "count \(self.count) refreshes \(self.refreshes)"
+  }
+}
+
+func settledCount(_ running: Task<Int>) async -> Int {
+  do {
+    return try await running.value()
+  } catch {
+    return -1
+  }
+}
+
+/// Tasks started off the main actor, each hopping onto it to write: no write is lost.
+///
+///     bumped 200
+public func mainActorBumps() async -> String {
+  let ledger = MainLedger()
+  var tasks: [Task<Unit>] = []
+  for _ in 0..<200 {
+    tasks.append(Task.run { _ in await ledger.bump() })
+  }
+  for running in tasks {
+    do {
+      try await running.value()
+    } catch {}
+  }
+  let total = await ledger.value()
+  return "bumped \(total)"
+}
+
+/// Three concurrent refreshes from the main actor: one refresh, its count to every caller.
+///
+///     100 100 100, count 100 refreshes 1
+@MainActor
+public func mainActorRefreshTrace() async -> [String] {
+  let ledger = MainLedger()
+  ledger.bump()
+  ledger.bump()
+  let before = ledger.value()
+  async let a = ledger.refresh()
+  async let b = ledger.refresh()
+  async let c = ledger.refresh()
+  let (x, y, z) = await (a, b, c)
+  return ["before \(before)", "\(x) \(y) \(z)", ledger.counts()]
+}

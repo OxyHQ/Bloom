@@ -151,6 +151,11 @@ impl Checker<'_> {
                 if let Some(local) = found {
                     let declared = self.out.locals[local].name.clone();
                     self.used_value(&declared, local, call.callee.span);
+                    if matches!(self.out.locals[local].kind, LocalKind::ModuleFn)
+                        && self.main_fns.contains(&declared)
+                    {
+                        self.main_hop(call.callee.span, &format!("`{declared}`"));
+                    }
                     self.out.names.insert(call.callee.id, NameRes::Local(local));
                     let info = self.out.locals[local].clone();
                     self.out.types.insert(call.callee.id, info.ty.clone());
@@ -651,6 +656,14 @@ impl Checker<'_> {
                     && self.lookup(type_name).is_none()
                     && let Some(ty) = self.static_call_member(call, type_name, member)
                 {
+                    // `Task.run { … }` on the main actor: its work runs there too (Swift's
+                    // `Task { }` inherits its actor).
+                    if type_name == "Task"
+                        && member.name == "run"
+                        && self.frames.last().is_some_and(|f| f.main)
+                    {
+                        self.out.main_tasks.insert(call.callee.id);
+                    }
                     self.out.types.insert(call.callee.id, ty.clone());
                     return self.value_call(expr, call, &ty);
                 }
@@ -699,10 +712,13 @@ impl Checker<'_> {
                 let recv = self.expr(object, None);
                 self.task_allowed = false;
                 if let Some(inner) = self.unchain(object, &recv) {
+                    let inner = self.resolve(&inner);
+                    self.main_member(&inner, member);
                     let ret = self.member_call(expr, call, &inner, member, object.span, false, false);
                     return self.rechain(expr, ret);
                 }
                 let recv = self.resolve(&recv);
+                self.main_member(&recv, member);
                 self.member_call(expr, call, &recv, member, object.span, task_allowed, false)
             }
             ExprKind::ImplicitMember(name) => {

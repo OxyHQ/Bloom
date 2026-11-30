@@ -1517,3 +1517,66 @@ public func membershipSpec(_ id: String) -> QuerySpec<String> {
         out.code
     );
 }
+
+/// A credential lane's shape on the main actor, and a caller off it.
+const MAIN_LEDGER: &str = r#"@MainActor
+public final class MainLedger {
+  public let name: String = "ledger"
+  var count: Int = 0
+
+  public init() {}
+
+  public func bump() {
+    self.count += 1
+  }
+
+  public func value() -> Int {
+    self.count
+  }
+
+  public func settle(_ work: () async -> Int) async -> Int {
+    let result = await work()
+    self.count = result
+    return result
+  }
+}
+"#;
+
+const MAIN_LEDGER_CALLER: &str = r#"
+public func bumped(_ ledger: MainLedger) async -> String {
+  await ledger.bump()
+  let total = await ledger.value()
+  return "\(ledger.name) \(total)"
+}
+"#;
+
+/// `@MainActor` adds no TS to a class: TS runs on one thread, the main actor's, so the class (and
+/// its `@jsClass` form) is the plain class, byte for byte. A caller off the main actor `await`s
+/// it, a suspension point as Swift's hop is.
+#[test]
+fn a_main_actor_class_is_its_plain_class_on_ts() {
+    for attrs in ["", "@jsClass\n"] {
+        let isolated = MAIN_LEDGER.replace("@MainActor\n", &format!("@MainActor\n{attrs}"));
+        let plain = MAIN_LEDGER.replace("@MainActor\n", attrs);
+        let mut codes = Vec::new();
+        for (name, source) in [("isolated", &isolated), ("plain", &plain)] {
+            let root = package(&format!("main-actor-{name}"), &[("Sources/Model/MainLedger.bloom", source)]);
+            let path = root.join("Sources/Model/MainLedger.bloom");
+            let out = compile(source, &path.to_string_lossy(), &Options::default());
+            assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+            codes.push(out.code);
+        }
+        assert_eq!(codes[0], codes[1], "`@MainActor {attrs}` changed the class's TS");
+    }
+    let source = format!("{MAIN_LEDGER}{MAIN_LEDGER_CALLER}");
+    let root = package("main-actor", &[("Sources/Model/MainLedger.bloom", &source)]);
+    let path = root.join("Sources/Model/MainLedger.bloom");
+    let out = compile(&source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("await (MainLedger$bump(ledger))"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/main-actor.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
