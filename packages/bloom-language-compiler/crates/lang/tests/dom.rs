@@ -76,10 +76,71 @@ fn state_is_signals_read_where_the_body_places_them() {
         ),
         "{js}"
     );
-    assert!(
-        js.contains("$switch(() => (isSaving()) ? 0 : 1, [() => m$controlSize(Loading(), \"sm\")])"),
-        "{js}"
-    );
+    // `.controlSize` is for what is inside: a spinner holds nothing, and does not take its own.
+    assert!(js.contains("$switch(() => (isSaving()) ? 0 : 1, [() => Loading()])"), "{js}");
+}
+
+/// The bench's environment screen (spec §7.4).
+fn environment(test: &str) -> String {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Environment.bloom");
+    let root = package(test, &[("Package.bloom", MANIFEST), ("Sources/Settings/Environment.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Environment.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    out.code
+}
+
+#[test]
+fn environment_values_are_set_around_what_a_chain_holds() {
+    let js = environment("environment_values_are_set_around_what_a_chain_holds");
+    // An app's key is the DOM runtime's, not the React package's.
+    assert!(js.contains("export const density = (defineEnvironment(\"density\", \"regular\")"), "{js}");
+    assert!(!js.contains("from \"@oxy.so/bloom-language\""), "{js}");
+    // `@Environment` reads a getter: its key under another name where the member shadows it.
+    assert!(js.contains("const $env_density = density;"), "{js}");
+    assert!(js.contains("const density = $env($env_density);"), "{js}");
+    assert!(js.contains("const disabled = $env(environmentValues.disabled);"), "{js}");
+    assert!(js.contains("Density ${density()}"), "{js}");
+    // The entries, in chain order, a reactive one a getter.
+    assert!(js.contains("[[density, $r(() => compact() ? \"compact\" : \"comfortable\")]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.controlSize, \"sm\"]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.buttonStyle, \"subtle\"]] as const"), "{js}");
+    // What the stack holds is built under them; the stack is built outside, and keeps its own
+    // `.disabled`.
+    assert!(js.contains("VStack(...$provide($t0, () => [DensityLabel()] as const))"), "{js}");
+    assert!(js.contains("[[environmentValues.disabled, $r(() => locked())]] as const"), "{js}");
+    assert!(js.contains("\"sm\"), $r(() => locked()))"), "{js}");
+    // `.environment`, `.controlSize` and `.buttonStyle` leave nothing in place.
+    assert!(!js.contains("m$environment") && !js.contains("m$controlSize") && !js.contains("m$buttonStyle"));
+}
+
+#[test]
+fn a_control_keeps_its_own_disabled_from_what_it_holds() {
+    let source = r#"public struct Row: View {
+  @State private var off = true
+  var body: some View {
+    VStack {
+      Button { Text("In a control") }.disabled(off)
+      ZStack { Button("Over") {} }.disabled(off)
+      Row2().disabled(off)
+    }
+  }
+}
+
+struct Row2: View {
+  var body: some View {
+    Text("A view")
+  }
+}
+"#;
+    let root = package("keeps", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A button and a ZStack take `disabled` themselves and hand it to nothing inside.
+    assert!(js.contains("m$disabled(Button(Text(\"In a control\")), $r(() => off()))"), "{js}");
+    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
+    // A view hands it down: everything it draws is built under it.
+    assert!(js.contains("m$disabled($provide($t0, () => Row2()), $r(() => off()))"), "{js}");
 }
 
 #[test]

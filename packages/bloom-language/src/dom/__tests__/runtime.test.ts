@@ -10,6 +10,15 @@ import { createRoot } from 'react-dom/client';
 import {
   $derive,
   $each,
+  $env,
+  $provide,
+  Button,
+  defineEnvironment,
+  environmentValues,
+  HStack,
+  Loading,
+  m$disabled,
+  m$size,
   $effect,
   $onChange,
   $r,
@@ -273,6 +282,90 @@ function Greeting(props: { name: string }) {
   greetings += 1;
   return Text($r(() => `Hello ${props.name}`));
 }
+
+describe('the environment', () => {
+  test('a value set around what a chain holds reaches a view inside, and its writes', async () => {
+    const Density = defineEnvironment('density', 'regular');
+    const [compact, setCompact] = $signal(false);
+    const label = () => {
+      const density = $env(Density);
+      return Text($r(() => `density ${density()}`));
+    };
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          label(),
+          VStack(
+            ...$provide(
+              [[Density, $r(() => (compact() ? 'compact' : 'comfortable'))]] as const,
+              () => [label(), $switch(() => (compact() ? 0 : 1), [() => label(), () => null])],
+            ),
+          ),
+        ),
+      root,
+    );
+    expect(root.textContent).toBe('density regulardensity comfortable');
+    setCompact(true);
+    await flush();
+    // A branch built again later is under the same environment.
+    expect(root.textContent).toBe('density regulardensity compactdensity compact');
+  });
+
+  test('a built-in value is taken as if chained first: the chain of a node inside wins', async () => {
+    const [off, setOff] = $signal(true);
+    const entries = [
+      [environmentValues.disabled, $r(() => off())],
+      [environmentValues.controlSize, 'sm'],
+      [environmentValues.buttonStyle, 'subtle'],
+    ] as const;
+    const root = host();
+    mount(
+      () =>
+        m$disabled(
+          HStack(
+            ...$provide(entries, () => [
+              Button('taken'),
+              m$size(m$disabled(Button('own'), false), 'lg'),
+              Loading(),
+            ]),
+          ),
+          $r(() => off()),
+        ),
+      root,
+    );
+    const [taken, ownButton] = [...root.querySelectorAll('button')];
+    const stack = root.querySelector('.bl-h') as HTMLElement;
+    expect((taken as HTMLButtonElement).disabled).toBe(true);
+    expect(taken!.className).toContain('bl-button-sm');
+    expect(taken!.className).toContain('bl-button-subtle');
+    // Bloom's button draws its own disabled paint: no fade over it, nor over the stack.
+    expect(taken!.classList.contains('bl-disabled')).toBe(false);
+    expect(stack.getAttribute('aria-disabled')).toBe('true');
+    expect(stack.classList.contains('bl-disabled')).toBe(false);
+    expect((ownButton as HTMLButtonElement).disabled).toBe(false);
+    expect(ownButton!.className).toContain('bl-button-lg');
+    expect(root.querySelector('.bl-progress')!.className).toContain('bl-progress-sm');
+    setOff(false);
+    await flush();
+    expect((taken as HTMLButtonElement).disabled).toBe(false);
+    setOff(true);
+    await flush();
+    // What its own chain set stays: the value it took stopped there.
+    expect((ownButton as HTMLButtonElement).disabled).toBe(false);
+    expect((taken as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  test('outside any value, a read is the default, and a built-in name is not an app key', () => {
+    let read: unknown;
+    mount(() => {
+      read = $env(environmentValues.controlSize)();
+      return null;
+    }, host());
+    expect(read).toBeUndefined();
+    expect(() => defineEnvironment('disabled', false)).toThrow(/built-in/);
+  });
+});
 
 describe('the React interop host', () => {
   test('a DOM view mounts once inside React; a new prop is a signal write, not a remount', async () => {

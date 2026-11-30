@@ -5,6 +5,13 @@
 // page, so the two are always the same release.
 
 export { $each, $react, $slot, $switch, type Child, insert, mount, type Node } from './core';
+export {
+  $env,
+  $provide,
+  defineEnvironment,
+  type EnvironmentKey,
+  environmentValues,
+} from './environment';
 export * from './modifiers';
 export {
   Admonition,

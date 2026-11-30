@@ -32,6 +32,8 @@ interface Computation {
 export interface Context {
   /** The React host that mounted the view (`react.ts`, `/dom/react`), which draws its TS components. */
   readonly react?: ReactHost;
+  /** The environment values set above (`$provide`, `environment.ts`), by name. */
+  readonly env?: ReadonlyMap<string, Value<unknown>>;
 }
 
 /** What a React host does for the DOM views it mounted: their TS components, through portals. */

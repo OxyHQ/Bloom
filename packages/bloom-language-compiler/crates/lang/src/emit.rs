@@ -6355,7 +6355,13 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::EnvironmentKey => {
-                self.import_name(LANGUAGE, "defineEnvironment");
+                // A DOM build has no React: its keys are the DOM runtime's (read by name, so a
+                // key either runtime made is the same key).
+                if self.options.renderer == crate::Renderer::Dom {
+                    self.dom_import("defineEnvironment");
+                } else {
+                    self.import_name(LANGUAGE, "defineEnvironment");
+                }
                 let name = call.args.iter().find(|a| a.label.is_none()).map(|a| self.expr(&a.value));
                 let value = call
                     .args
