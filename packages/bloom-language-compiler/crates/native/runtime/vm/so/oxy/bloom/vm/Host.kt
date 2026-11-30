@@ -61,6 +61,9 @@ abstract class TypeTable(
   /** Sets the class instance's field `i` to register `reg`'s value, in place. */
   open fun set(o: Any, i: Int, p: LongArray, r: Array<Any?>, reg: Int): Unit = unsupported("set")
 
+  /** A Kotlin `enum class`: a case is its entry, `==` is identity and the case index its `ordinal`. */
+  open val enumClass: Boolean get() = false
+
   /** An enum value's case index. */
   open fun case(o: Any): Int = unsupported("case")
 

@@ -34,7 +34,7 @@ object Async {
       if (pc < 0) return
       val i = fn.code[pc + 1]
       try {
-        perform(fn, st, b, fn.ir.ops[i], fn.ir.args[i])
+        perform(fn, st, b, fn.ir.ops[i], fn.args[i])
         pc += 2
       } catch (e: Throwable) {
         if (!Interp.catchable(e)) throw e

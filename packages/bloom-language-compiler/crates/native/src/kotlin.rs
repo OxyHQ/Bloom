@@ -93,7 +93,29 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
         let mut records = String::new();
         for file in &module.files {
             let e = Emitter::new(&program.decls, file);
+            let before = done.clone();
             records.push_str(&e.record_classes(done));
+            if program.patchable {
+                // Each record shape this file emitted: its table, under the IR's `std.{ … }` symbol.
+                for def in &file.checked.defs {
+                    if def.origin != bloom_lang::backend::Origin::Record || !def.generics.is_empty() {
+                        continue;
+                    }
+                    let class = Emitter::record_class(&def.name);
+                    if before.contains(&class) || !done.contains(&class) {
+                        continue;
+                    }
+                    let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { continue };
+                    vm_types.push(crate::vm::TypeRecord {
+                        symbol: format!("std.{}", def.name),
+                        kotlin: format!("{package}.{class}"),
+                        layout: bloom_ir::builder::hash8(&bloom_ir::abi::layout_text(def, &file.checked)),
+                        shape: crate::vm::TypeShape::Struct(
+                            fields.iter().map(|f| (kw(&f.name), Emitter::vm_kind_ty(&f.ty))).collect(),
+                        ),
+                    });
+                }
+            }
         }
         for (i, file) in module.files.iter().enumerate() {
             let mut e = Emitter::new(&program.decls, file);
@@ -135,6 +157,7 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             &vm_types,
             &vm_std,
             &vm_globals,
+            &packages,
         );
         eprintln!(
             "bloom-native: patchable: {} guards, {} adapters, {} type tables, {} natives bound; {} functions unguarded, {} natives unbound{}",
@@ -1854,6 +1877,12 @@ impl<'a> Emitter<'a> {
                 self.static_owner = saved;
                 if let Some(r) = self.vm_fns.get_mut(recorded) {
                     r.type_args += generics.len();
+                    // The owner's type parameters are the function's too: left to inference.
+                    for t in &mut r.param_types {
+                        if generics.iter().any(|g| mentions(t, g)) {
+                            t.clear();
+                        }
+                    }
                 }
                 with_type_params(text, generics)
             }
@@ -7155,11 +7184,16 @@ impl Emitter<'_> {
         } else {
             return String::new();
         };
+        let mut param_types: Vec<String> = if args.is_empty() { Vec::new() } else { vec![String::new()] };
         for p in &f.params {
             let info = crate::param_info(p, f.func);
             let kname = kw(&info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p")));
             let k = self.vm_kind(p);
             args.push((kname, k));
+            // A type naming one of the function's type parameters is left to inference.
+            let ty = if p.inout { String::new() } else { self.ty(&p.ty) };
+            let generic = f.generics.iter().any(|g| mentions(&ty, &g.name));
+            param_types.push(if generic { String::new() } else { ty });
         }
         let ret_ty = f.ret.as_ref().map(|t| self.ty(t)).unwrap_or_default();
         let ret = if f.ret.is_some() { crate::vm::kind_of_kotlin(&ret_ty) } else { 'u' };
@@ -7182,8 +7216,10 @@ impl Emitter<'_> {
             ret,
             suspends: f.is_async,
             guard: !std,
-            callable: !vis.contains("private"),
+            // A bounded type parameter (`<T: Labeled>`) cannot take `Any?`: no adapter yet.
+            callable: !vis.contains("private") && f.constraints.is_empty(),
             type_args: f.generics.len(),
+            param_types,
         });
         if std {
             return String::new();
@@ -7208,6 +7244,7 @@ impl Emitter<'_> {
             guard: true,
             callable: true,
             type_args: 0,
+            param_types: Vec::new(),
         });
         crate::vm::guard(&symbol, &[("this".into(), 'r')], ret, rt, false, &pad(indent))
     }
@@ -7236,8 +7273,9 @@ impl Emitter<'_> {
                 ret,
                 suspends: f.is_async,
                 guard: false,
-                callable: true,
+                callable: f.constraints.is_empty(),
                 type_args: f.generics.len(),
+                param_types: Vec::new(),
             });
         }
     }
@@ -7283,6 +7321,7 @@ impl Emitter<'_> {
                 guard: false,
                 callable: true,
                 type_args: 0,
+                param_types: Vec::new(),
             });
             return;
         }

@@ -35,6 +35,27 @@ class VmStack {
   /** The highest `sp` since the outermost entry: its references are cleared when it returns. */
   @JvmField var high = 0
 
+  // VM frames below the running one, within an `exec`: each caller's function, register base and
+  // the pc of its call. A VM-to-VM call is a frame record, not a JVM call.
+  @JvmField var fns = arrayOfNulls<VmFunction>(64)
+  @JvmField var fbs = IntArray(64)
+  @JvmField var fpcs = IntArray(64)
+  @JvmField var fsp = 0
+
+  fun pushFrame(fn: VmFunction, b: Int, pc: Int) {
+    val i = fsp
+    if (i == fns.size) {
+      if (i >= MAX_FRAMES) throw VmTrap("the VM's stack overflowed ($i frames)")
+      fns = fns.copyOf(i * 2)
+      fbs = fbs.copyOf(i * 2)
+      fpcs = fpcs.copyOf(i * 2)
+    }
+    fns[i] = fn
+    fbs[i] = b
+    fpcs[i] = pc
+    fsp = i + 1
+  }
+
   // The last `RET`: its kind, and its value in `retP` (i, f, b) or `retR` (r).
   @JvmField var retKind = Kinds.R
   @JvmField var retP = 0L
@@ -94,6 +115,9 @@ class VmStack {
   companion object {
     /** 4 Mi registers (64 MiB of `p` and `r`): Swift's own stack would have overflowed by then. */
     const val MAX = 1 shl 22
+
+    /** 1 Mi frames: deeper recursion is Swift's stack overflow too. */
+    const val MAX_FRAMES = 1 shl 20
     private val local = ThreadLocal.withInitial { VmStack().also { VmStacks.register(it) } }
 
     @JvmStatic fun current(): VmStack = local.get()
@@ -139,6 +163,9 @@ class VmFunction(@JvmField val module: VmModule, @JvmField val ir: IrFunction, @
 
   /** Each IR instruction's pc in `code`, plus one past the end. */
   @JvmField var pcs = IntArray(0)
+
+  /** Each IR instruction's operands as quickening planned them (a driver performs a `YIELD` with these). */
+  @JvmField var args: Array<IntArray> = ir.args
 
   override fun toString(): String = symbol
 }
@@ -283,8 +310,16 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       return true
     }
 
+    // The plan: instructions dropped, operands rewritten, immediates folded, moves fused.
+    private val ops = fi.ops
+    private val args = Array(fi.args.size) { fi.args[it].copyOf() }
+    private val skip = BooleanArray(ops.size)
+    private val imm = arrayOfNulls<Int>(ops.size)
+    private val movn = arrayOfNulls<IntArray>(ops.size)
+
     fun run() {
-      val n = fi.ops.size
+      plan()
+      val n = ops.size
       // Two passes: each instruction's quickened size first (labels need every pc), then the code.
       val pcs = IntArray(n + 1)
       var at = 0
@@ -296,11 +331,12 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       for (i in 0 until n) {
         val before = out.size
         emit(i, pcs)
-        check(out.size - before == size(i)) { "quickening ${OpTable.NAMES[fi.ops[i]]} in ${f.symbol}" }
+        check(out.size - before == size(i)) { "quickening ${OpTable.NAMES[ops[i]]} in ${f.symbol}" }
       }
       f.code = out.toArray()
       f.pool = pool.toTypedArray()
       f.pcs = pcs
+      f.args = args
       f.handlers = IntArray(fi.handlers.size * 4).also { h ->
         fi.handlers.forEachIndexed { k, x ->
           h[4 * k] = pcs[x[0]]
@@ -311,17 +347,117 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       }
     }
 
+    /** Each register instruction `i` reads. */
+    private inline fun reads(i: Int, each: (Int) -> Unit) {
+      val layout = OpTable.OPERANDS[ops[i]]!!
+      val a = fi.args[i]
+      var j = 0
+      for (o in layout) {
+        when (o and 0xf) {
+          Opd.SRC -> each(a[j++])
+          Opd.RANGE -> {
+            val first = a[j++]
+            val count = a[j++]
+            for (r in first until first + count) each(r)
+          }
+          Opd.TABLE -> j += 1 + a[j]
+          else -> j++
+        }
+      }
+    }
+
+    /** The position of instruction `op`'s destination among its operands, or -1. */
+    private fun destPos(op: Int): Int {
+      val first = OpTable.OPERANDS[op]!!.firstOrNull() ?: return -1
+      return if ((first and 0xf) == Opd.DST || (first and 0xf) == Opd.DST_OR_VOID) 0 else -1
+    }
+
+    /**
+     * Peepholes that keep the IR's meaning, each only where no jump lands inside the pattern and
+     * the temporary is read nowhere else (the lowering's temporaries):
+     * - `INT %t, k` then `OP %d, %a, %t` (arithmetic, a compare before its `JF`): the immediate;
+     * - `OP %t, …` then `MOV %d, %t`: `OP` writes `%d`;
+     * - a run of `MOV`s: one `MOVN`.
+     */
+    private fun plan() {
+      val n = ops.size
+      val target = BooleanArray(n + 1)
+      for (i in 0 until n) {
+        val a = fi.args[i]
+        when (ops[i]) {
+          Op.JMP -> target[a[0]] = true
+          Op.JT, Op.JF, Op.JNONE, Op.JSOME -> target[a[1]] = true
+          Op.SWITCH -> {
+            target[a[1]] = true
+            for (k in 0 until a[2]) target[a[3 + k]] = true
+          }
+        }
+      }
+      for (h in fi.handlers) {
+        target[h[0]] = true
+        target[h[1]] = true
+        target[h[2]] = true
+      }
+      val readCount = IntArray(fi.kinds.size)
+      for (i in 0 until n) reads(i) { readCount[it]++ }
+      for (h in fi.handlers) readCount[h[3]] += 2
+      for (i in 0 until n - 1) {
+        if (ops[i] != Op.INT || target[i + 1]) continue
+        val t = args[i][0]
+        val o = ops[i + 1]
+        val a = args[i + 1]
+        val folds = o in Op.ADD_I..Op.REM_I || (o in Op.EQ_I..Op.GE_I && fusesWithJf(i + 1))
+        if (folds && a[2] == t && a[1] != t && readCount[t] == 1) {
+          skip[i] = true
+          imm[i + 1] = args[i][1]
+        }
+      }
+      for (i in 0 until n - 1) {
+        if (skip[i] || skip[i + 1] || ops[i + 1] != Op.MOV || target[i + 1]) continue
+        val dpos = destPos(ops[i])
+        if (dpos < 0) continue
+        val t = args[i][dpos]
+        if (t == VOID || args[i + 1][1] != t || readCount[t] != 1) continue
+        if (ops[i] in Op.EQ_I..Op.GE_I && fusesWithJf(i)) continue
+        args[i][dpos] = args[i + 1][0]
+        skip[i + 1] = true
+      }
+      var i = 0
+      while (i < n) {
+        if (ops[i] != Op.MOV || skip[i]) {
+          i++
+          continue
+        }
+        val pairs = ArrayList<Int>()
+        var j = i
+        while (j < n && ops[j] == Op.MOV && !skip[j] && (j == i || !target[j])) {
+          pairs += args[j][0]
+          pairs += args[j][1]
+          j++
+        }
+        if (j - i >= 2) {
+          movn[i] = pairs.toIntArray()
+          for (k in i + 1 until j) skip[k] = true
+        }
+        i = j
+      }
+    }
+
     /** Whether instruction `i` (a compare into `d`) fuses with the `JF d` after it. */
     private fun fusesWithJf(i: Int): Boolean {
-      val op = fi.ops[i]
+      val op = ops[i]
       if (op !in Op.EQ_I..Op.GE_I) return false
-      if (i + 1 >= fi.ops.size || fi.ops[i + 1] != Op.JF) return false
+      if (i + 1 >= ops.size || ops[i + 1] != Op.JF) return false
       return fi.args[i + 1][0] == fi.args[i][0]
     }
 
     private fun size(i: Int): Int {
-      val a = fi.args[i]
-      return when (fi.ops[i]) {
+      if (skip[i]) return 0
+      movn[i]?.let { return 2 + it.size }
+      val a = args[i]
+      val op = ops[i]
+      if (imm[i] != null) return if (op in Op.EQ_I..Op.GE_I) 5 else 4
+      return when (op) {
         Op.NOP -> 1
         Op.MOV -> 3
         Op.CONST -> if (ir.consts[a[1]].tag == 2) 3 else 4
@@ -363,14 +499,14 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
     }
 
     private fun isUiNative(i: Int): Boolean =
-      fi.ops[i] == Op.NATIVE && callee(fi.args[i][1]) is UiNative
+      ops[i] == Op.NATIVE && callee(args[i][1]) is UiNative
 
     private fun fnSuspends(g: IrFunction): Boolean = g.flags and Flags.ASYNC != 0
 
     /** A call that suspends: an `async` callee, from an `async` function (the suspend driver's). */
     private fun suspends(i: Int): Boolean {
       if (!fi.has(Flags.ASYNC)) return false
-      return when (val c = callee(fi.args[i][1])) {
+      return when (val c = callee(args[i][1])) {
         is VmFunction -> c.async
         is Callee -> c.suspends
         else -> false
@@ -381,9 +517,24 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
     private fun enumConst(type: Int, case: Int): Any? = m.types[type]?.caseValue(case)
 
     private fun emit(i: Int, pcs: IntArray) {
-      val a = fi.args[i]
+      if (skip[i]) return
+      val a = args[i]
       val o = out
-      when (val op = fi.ops[i]) {
+      movn[i]?.let { pairs ->
+        o.add(Q.MOVN, pairs.size / 2)
+        for (x in pairs) o.add(x)
+        return
+      }
+      imm[i]?.let { k ->
+        val op = ops[i]
+        if (op in Op.EQ_I..Op.GE_I) {
+          o.add(Q.EQ_IK_JF + (op - Op.EQ_I), a[0], a[1], k, pcs[args[i + 1][1]])
+        } else {
+          o.add(Q.ADD_IK + (op - Op.ADD_I), a[0], a[1], k)
+        }
+        return
+      }
+      when (val op = ops[i]) {
         Op.NOP -> o.add(Q.NOP)
         Op.MOV -> o.add(if (kind(a[0]) == Kinds.R) Q.MOV_R else Q.MOV_P, a[0], a[1])
         Op.CONST -> {
@@ -407,7 +558,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         }
         in Op.EQ_I..Op.GE_I -> {
           if (fusesWithJf(i)) {
-            o.add(Q.LT_I_JF + (op - Op.LT_I).let { if (op < Op.LT_I) 4 + (op - Op.EQ_I) else it }, a[0], a[1], a[2], pcs[fi.args[i + 1][1]])
+            o.add(Q.EQ_I_JF + (op - Op.EQ_I), a[0], a[1], a[2], pcs[args[i + 1][1]])
           } else {
             o.add(qOf(op), a[0], a[1], a[2])
           }
@@ -456,7 +607,10 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
           if (k != null) o.add(Q.LDR, a[0], poolOf(k))
           else o.add(Q.ENUM, a[0], poolOf(table(a[1])), a[2], a[3], a[4])
         }
-        Op.CASE -> o.add(Q.CASE, a[0], a[1], poolOf(table(a[2])))
+        Op.CASE -> {
+          val t = table(a[2])
+          if (t.enumClass) o.add(Q.CASE_ENUM, a[0], a[1], 0) else o.add(Q.CASE, a[0], a[1], poolOf(t))
+        }
         Op.PAYLOAD -> o.add(Q.PAYLOAD, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3], a[4])
         Op.TUPLE -> o.add(Q.TUPLE, a[0], a[1], a[2])
         Op.ELEM -> o.add(Q.ELEM, a[0], kind(a[0]), a[1], a[2])
@@ -590,13 +744,38 @@ object Q {
   /** Back to the driver at this instruction (a UI op, a suspension): operand, its IR index. */
   const val YIELD = 91
 
-  // A compare fused with the `JF` on its result: `d a b label`; the `JF` stays for jumps to it.
-  const val LT_I_JF = 92
-  const val LE_I_JF = 93
-  const val GT_I_JF = 94
-  const val GE_I_JF = 95
-  const val EQ_I_JF = 96
-  const val NE_I_JF = 97
+  // A compare fused with the `JF` on its result: `d a b label`, in `EQ_I`..`GE_I`'s order; the
+  // `JF` stays after it for jumps to it, and the compare falls through past it.
+  const val EQ_I_JF = 92
+  const val NE_I_JF = 93
+  const val LT_I_JF = 94
+  const val LE_I_JF = 95
+  const val GT_I_JF = 96
+  const val GE_I_JF = 97
+
+  /** A run of moves: `n`, then `n` (destination, source) pairs. */
+  const val MOVN = 98
+
+  // `ADD_I`..`REM_I` with an immediate second operand: `d a k`.
+  const val ADD_IK = 99
+  const val SUB_IK = 100
+  const val MUL_IK = 101
+  const val DIV_IK = 102
+  const val REM_IK = 103
+
+  // A compare with an immediate, fused with its `JF`: `d a k label`.
+  const val EQ_IK_JF = 104
+  const val NE_IK_JF = 105
+  const val LT_IK_JF = 106
+  const val LE_IK_JF = 107
+  const val GT_IK_JF = 108
+  const val GE_IK_JF = 109
+
+  /** `CASE` of an `enum class` value: its `ordinal`. `d a _`. */
+  const val CASE_ENUM = 110
+
+  /** `a !== b`: `NE_R` against an `enum class` case. */
+  const val NID_R = 111
 }
 
 /** The quickened opcode of an IR one that keeps its operands. */

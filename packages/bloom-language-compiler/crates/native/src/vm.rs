@@ -133,6 +133,9 @@ pub(crate) struct FnRecord {
     pub callable: bool,
     /// Its Kotlin type parameters: the bindings pass `Any?` for each (values are erased).
     pub type_args: usize,
+    /// Each parameter's Kotlin type, as the emitted file names it (empty: inferred), so an
+    /// argument is cast to it and an overload is picked as the AOT code picks it.
+    pub param_types: Vec<String>,
 }
 
 /// A module constant, a file's `private var` or a static stored property, as the backend emitted it.
@@ -229,12 +232,18 @@ pub(crate) fn kind_of_kotlin(ty: &str) -> char {
 
 /// An argument read from the registers at `at + k`, by its kind.
 fn arg(k: usize, kind: char) -> String {
+    typed_arg(k, kind, "")
+}
+
+/// An argument read from the registers at `at + k`, cast to the Kotlin type `ty` when it is given.
+fn typed_arg(k: usize, kind: char, ty: &str) -> String {
     let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
     match kind {
         'i' => format!("p[{at}]"),
         'f' => format!("Double.fromBits(p[{at}])"),
         'b' => format!("(p[{at}] != 0L)"),
-        _ => format!("cast(r[{at}])"),
+        _ if ty.is_empty() => format!("cast(r[{at}])"),
+        _ => format!("cast<{ty}>(r[{at}])"),
     }
 }
 
@@ -305,13 +314,15 @@ fn type_args(n: usize) -> String {
 /// The Kotlin expression that calls a function record through the registers.
 fn record_call(f: &FnRecord) -> String {
     let kinds: Vec<char> = f.kinds.chars().collect();
+    let ty = |k: usize| f.param_types.get(k).map_or("", String::as_str);
     match &f.form {
         CallForm::Free(path) => {
-            let args: Vec<String> = kinds.iter().enumerate().map(|(k, c)| arg(k, *c)).collect();
+            let args: Vec<String> = kinds.iter().enumerate().map(|(k, c)| typed_arg(k, *c, ty(k))).collect();
             format!("{path}{}({})", type_args(f.type_args), args.join(", "))
         }
         CallForm::Method { owner, name } => {
-            let args: Vec<String> = kinds.iter().enumerate().skip(1).map(|(k, c)| arg(k, *c)).collect();
+            let args: Vec<String> =
+                kinds.iter().enumerate().skip(1).map(|(k, c)| typed_arg(k, *c, ty(k))).collect();
             format!("cast<{owner}>(r[at]).{name}({})", args.join(", "))
         }
         CallForm::Getter { owner, name } => format!("cast<{owner}>(r[at]).{name}"),
@@ -377,6 +388,7 @@ fn type_table(t: &TypeRecord) -> String {
                 hex8(t.layout)
             );
             let _ = writeln!(s, "      private val cases = {k}.entries");
+            let _ = writeln!(s, "      override val enumClass: Boolean get() = true");
             let _ = writeln!(s, "      override fun case(o: Any): Int = (o as {k}).ordinal");
             let _ =
                 writeln!(s, "      override fun caseValue(c: Int): Any? = if (c < {n}) cases[c] else null");
@@ -466,6 +478,7 @@ pub(crate) fn finish(
     types: &[TypeRecord],
     std_fns: &[FnRecord],
     globals: &[GlobalRecord],
+    packages: &[String],
 ) -> (crate::Emitted, Coverage) {
     let mut cov = Coverage::default();
     let mut guarded: Vec<&str> = fns.iter().filter(|f| f.guard).map(|f| f.symbol.as_str()).collect();
@@ -502,6 +515,13 @@ pub(crate) fn finish(
          import so.oxy.bloom.std.*\nimport so.oxy.bloom.vm.BloomHost\nimport so.oxy.bloom.vm.Callee\nimport so.oxy.bloom.vm.GlobalRef\nimport so.oxy.bloom.vm.TypeTable\nimport so.oxy.bloom.vm.VmTrap\n\n\
          @Suppress(\"NOTHING_TO_INLINE\")\nprivate inline fun <T> cast(v: Any?): T = v as T\n\n\
          private fun field(i: Int): Nothing = throw VmTrap(\"no field or case $i\")\n"
+    );
+    // The app's packages, as its emitted files import each other's: a parameter's type is named as they name it.
+    let imports: String = packages.iter().map(|p| format!("import {p}.*\n")).collect();
+    s = s.replacen(
+        "import so.oxy.bloom.std.*\n",
+        &format!("{imports}import so.oxy.bloom.std.*\nimport so.oxy.bloom.ui.*\n"),
+        1,
     );
     let _ = writeln!(s, "object BloomVmBindings : BloomHost {{");
     if let Some(abi) = abi {
@@ -565,6 +585,9 @@ pub(crate) fn finish(
             // `std.String$$decode` with no labels: the function as a value (`NATIVE_REF`).
             cov.natives += 1;
             let _ = writeln!(s, "    put({}, {})", kstr(sym), value_object(sym, base));
+        } else if let Some(text) = record_init(sym, types) {
+            cov.natives += 1;
+            let _ = writeln!(s, "    put({}, {text})", kstr(sym));
         } else if let Some(text) = builtin(sym) {
             cov.natives += 1;
             let _ = writeln!(s, "    put({}, {text})", kstr(sym));
@@ -636,17 +659,88 @@ fn value_object(symbol: &str, f: &FnRecord) -> String {
     )
 }
 
+/// A record shape's `init(<labels>)` (`std.{ x: Int, y: Int }.init(x:y:)`): its class, the fields
+/// the call gives by name, the others their defaults (an optional field's `null`).
+fn record_init(symbol: &str, types: &[TypeRecord]) -> Option<String> {
+    let (ty, labels) = symbol.rsplit_once(".init(")?;
+    let t = types.iter().find(|t| t.symbol == ty)?;
+    let TypeShape::Struct(fields) = &t.shape else { return None };
+    let labels: Vec<&str> = labels.trim_end_matches(')').split(':').filter(|l| !l.is_empty()).collect();
+    let mut kinds = String::new();
+    let mut args = Vec::new();
+    for (k, l) in labels.iter().enumerate() {
+        let (name, kind) = fields.iter().find(|f| f.0.trim_matches('`') == *l)?;
+        kinds.push(*kind);
+        args.push(format!("{name} = {}", arg(k, *kind)));
+    }
+    Some(callee_object(symbol, &kinds, 'r', &format!("{}({})", t.kotlin, args.join(", ")), false))
+}
+
 /// The standard library's built-in members (Kotlin's own types, the runtime's extensions), by
-/// the IR's symbols for them: what the Kotlin backend writes for each.
+/// the IR's symbols for them: what the Kotlin backend writes for each. A mutating member
+/// (`$mutating`) gives the receiver's new value (or the pair of it and its result): the VM works
+/// on a copy with the runtime's own in-place helper, so the two behave alike; a copy is always
+/// right, as the IR does not say yet which arrays nothing else holds.
 fn builtin(symbol: &str) -> Option<String> {
     let call = |kinds: &str, ret: char, expr: &str| Some(callee_object(symbol, kinds, ret, expr, false));
+    let list = "ArrayList(cast<List<Any?>>(r[at]))";
+    let map = "LinkedHashMap(cast<Map<Any?, Any?>>(r[at]))";
+    let mutate = |kinds: &str, body: &str| call(kinds, 'r', &format!("{list}.also {{ v -> {body} }}"));
+    let mutate_result = |kinds: &str, body: &str| {
+        call(kinds, 'r', &format!("{list}.let {{ v -> val out = {body}; Pair(v, out) }}"))
+    };
     match symbol {
         "std.String.count" => call("r", 'i', "cast<String>(r[at]).count"),
-        // `xs.append(x)` gives the receiver's new value: a copy, unless the VM made the array
-        // (`LIST`) and nothing else holds it, which the IR cannot say yet (a copy is always right).
-        "std.Array.append$mutating(_:)" => {
-            call("rr", 'r', "ArrayList(cast<List<Any?>>(r[at])).apply { add(r[at + 1]) }")
+        "std.Array.count" => call("r", 'i', "cast<Collection<Any?>>(r[at]).count"),
+        "std.Dictionary.count" => call("r", 'i', "cast<Map<Any?, Any?>>(r[at]).count"),
+        "std.Array.isEmpty" => call("r", 'b', "cast<Collection<Any?>>(r[at]).isEmpty()"),
+        "std.Dictionary.isEmpty" => call("r", 'b', "cast<Map<Any?, Any?>>(r[at]).isEmpty()"),
+        "std.String.isEmpty" => call("r", 'b', "cast<String>(r[at]).isEmpty()"),
+        "std.Array.append$mutating(_:)" => mutate("rr", "v.bloomAppend(r[at + 1])"),
+        "std.Array.appendContentsOf$mutating(contentsOf:)" => {
+            mutate("rr", "v.bloomAppendContentsOf(cast<Collection<Any?>>(r[at + 1]))")
         }
+        "std.Array.insert$mutating(_:at:)" => mutate("rri", "v.bloomInsert(r[at + 1], p[at + 2])"),
+        "std.Array.removeAll$mutating()" => mutate("r", "v.bloomRemoveAll()"),
+        "std.Array.removeAllWhere$mutating(_:)" => {
+            mutate("rr", "v.bloomRemoveAllWhere(cast<(Any?) -> Boolean>(r[at + 1]))")
+        }
+        "std.Array.removeLastN$mutating(_:)" => mutate("ri", "v.bloomRemoveLastN(p[at + 1])"),
+        "std.Array.removeFirstN$mutating(_:)" => mutate("ri", "v.bloomRemoveFirstN(p[at + 1])"),
+        "std.Array.reverse$mutating()" => mutate("r", "v.bloomReverse()"),
+        "std.Array.swapAt$mutating(_:_:)" => mutate("rii", "v.bloomSwapAt(p[at + 1], p[at + 2])"),
+        "std.Array.sortBy$mutating(_:)" => {
+            mutate("rr", "v.bloomSortBy(cast<(Any?, Any?) -> Boolean>(r[at + 1]))")
+        }
+        "std.Array.sort$mutating()" => mutate("r", "(v as MutableList<Comparable<Any?>>).bloomSort()"),
+        "std.Array.popLast$mutating()" => mutate_result("r", "v.bloomPopLast()"),
+        "std.Array.removeAt$mutating(at:)" => mutate_result("ri", "v.bloomRemoveAt(p[at + 1])"),
+        "std.Array.removeFirst$mutating()" => mutate_result("r", "v.bloomRemoveFirst()"),
+        "std.Array.removeLast$mutating()" => mutate_result("r", "v.bloomRemoveLast()"),
+        "std.Dictionary.removeValue$mutating(forKey:)" => call(
+            "rr",
+            'r',
+            &format!("{map}.let {{ v -> val out = v.bloomRemoveValue(r[at + 1]); Pair(v, out) }}"),
+        ),
+        "std.Dictionary.updateValue$mutating(_:forKey:)" => call(
+            "rrr",
+            'r',
+            &format!("{map}.let {{ v -> val out = v.bloomUpdateValue(r[at + 1], r[at + 2]); Pair(v, out) }}"),
+        ),
+        "std.Dictionary.removeAll$mutating()" => {
+            call("r", 'r', &format!("{map}.also {{ v -> v.bloomRemoveAll() }}"))
+        }
+        "std.Dictionary.subscript(_:)" => call("rr", 'r', "cast<Map<Any?, Any?>>(r[at])[r[at + 1]]"),
+        "std.Array.subscript(_:)" => call("ri", 'r', "cast<List<Any?>>(r[at])[p[at + 1]]"),
+        // `xs[i] = v` on a value: its copy with the element changed (the IR's `[container, new, index]`).
+        "std.Array.replacing(_:at:)" => call(
+            "rri",
+            'r',
+            "ArrayList(cast<List<Any?>>(r[at])).also { v -> val i = p[at + 2]; if (i < 0 || i >= v.size) throw VmTrap(\"index $i out of range\"); v[i.toInt()] = r[at + 1] }",
+        ),
+        "std.Array.joined(_:_:)" => call("rr", 'r', "cast<List<Any?>>(r[at]) + cast<List<Any?>>(r[at + 1])"),
+        "std.Array.init(repeating:count:)" => call("ri", 'r', "arrayRepeating(r[at], p[at + 1])"),
+        "std.KeyPath.init(path:get:)" => call("rr", 'r', "KeyPath<Any?, Any?>(cast(r[at]), cast(r[at + 1]))"),
         _ => None,
     }
 }

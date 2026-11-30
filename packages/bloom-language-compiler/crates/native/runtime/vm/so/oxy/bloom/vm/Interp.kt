@@ -45,6 +45,11 @@ object Interp {
     System.arraycopy(capR!!, 0, st.r, b + fn.params, n)
   }
 
+  /** Drops the VM frames above `fbase` (a trap or a cancellation leaving `exec`). */
+  @JvmStatic fun unwind(st: VmStack, fbase: Int) {
+    while (st.fsp > fbase) st.fns[--st.fsp] = null
+  }
+
   /** A trap no handler sees: Swift's runtime failure. */
   @JvmStatic fun trap(why: String): Nothing = throw VmTrap(why)
 
@@ -67,11 +72,14 @@ object Interp {
    * Runs `fn`'s frame at `b` from `start`. -1 when it returned (the value in `st.ret*`), else the
    * pc of a `YIELD` its driver performs.
    */
-  @JvmStatic fun exec(fn: VmFunction, st: VmStack, b: Int, start: Int): Int {
-    val code = fn.code
-    val pool = fn.pool
-    val top = b + fn.nregs
+  @JvmStatic fun exec(fn0: VmFunction, st: VmStack, b0: Int, start: Int): Int {
+    var fn = fn0
+    var code = fn.code
+    var pool = fn.pool
+    var b = b0
     var pc = start
+    // Frames below this depth are another exec's: a return or a throw at it leaves this one.
+    val fbase = st.fsp
     while (true) {
       var p = st.p
       var r = st.r
@@ -84,12 +92,7 @@ object Interp {
             Q.LDP -> { p[b + code[pc + 1]] = (code[pc + 2].toLong() and 0xffffffffL) or (code[pc + 3].toLong() shl 32); pc += 4 }
             Q.LDR -> { r[b + code[pc + 1]] = pool[code[pc + 2]]; pc += 3 }
             Q.BOX_I -> { r[b + code[pc + 1]] = p[b + code[pc + 2]]; pc += 3 }
-            Q.BOX_F -> { r[b + code[pc + 1]] = Double.fromBits(p[b + code[pc + 2]]); pc += 3 }
-            Q.BOX_B -> { r[b + code[pc + 1]] = p[b + code[pc + 2]] != 0L; pc += 3 }
             Q.UNBOX_I -> { p[b + code[pc + 1]] = Regs.unboxI(r[b + code[pc + 2]]); pc += 3 }
-            Q.UNBOX_F -> { p[b + code[pc + 1]] = Regs.unboxF(r[b + code[pc + 2]]).toRawBits(); pc += 3 }
-            Q.UNBOX_B -> { p[b + code[pc + 1]] = if (Regs.unboxB(r[b + code[pc + 2]])) 1L else 0L; pc += 3 }
-
             Q.ADD_I -> {
               val x = p[b + code[pc + 2]]
               val y = p[b + code[pc + 3]]
@@ -106,71 +109,23 @@ object Interp {
               p[b + code[pc + 1]] = s
               pc += 4
             }
-            Q.MUL_I -> {
-              val x = p[b + code[pc + 2]]
-              val y = p[b + code[pc + 3]]
-              val hi = Math.multiplyHigh(x, y)
-              val lo = x * y
-              if ((hi != 0L || lo < 0) && (hi != -1L || lo >= 0)) trap("arithmetic overflow in `*`")
-              p[b + code[pc + 1]] = lo
-              pc += 4
-            }
-            Q.DIV_I -> {
-              val x = p[b + code[pc + 2]]
-              val y = p[b + code[pc + 3]]
-              if (y == 0L) trap("division by zero")
-              if (y == -1L && x == Long.MIN_VALUE) trap("arithmetic overflow in `/`")
-              p[b + code[pc + 1]] = x / y
-              pc += 4
-            }
-            Q.REM_I -> {
-              val y = p[b + code[pc + 3]]
-              if (y == 0L) trap("division by zero in `%`")
-              p[b + code[pc + 1]] = if (y == -1L) 0L else p[b + code[pc + 2]] % y
-              pc += 4
-            }
-            Q.NEG_I -> {
-              val x = p[b + code[pc + 2]]
-              if (x == Long.MIN_VALUE) trap("arithmetic overflow in `-`")
-              p[b + code[pc + 1]] = -x
-              pc += 3
-            }
-            Q.WADD_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] + p[b + code[pc + 3]]; pc += 4 }
-            Q.WSUB_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] - p[b + code[pc + 3]]; pc += 4 }
-            Q.WMUL_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] * p[b + code[pc + 3]]; pc += 4 }
-            Q.AND_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] and p[b + code[pc + 3]]; pc += 4 }
-            Q.OR_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] or p[b + code[pc + 3]]; pc += 4 }
-            Q.XOR_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] xor p[b + code[pc + 3]]; pc += 4 }
-            Q.SHL_I -> { p[b + code[pc + 1]] = shl(p[b + code[pc + 2]], p[b + code[pc + 3]]); pc += 4 }
-            Q.SHR_I -> { p[b + code[pc + 1]] = shr(p[b + code[pc + 2]], p[b + code[pc + 3]]); pc += 4 }
-            Q.BNOT_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]].inv(); pc += 3 }
-
-            Q.ADD_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) + f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
-            Q.SUB_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) - f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
-            Q.MUL_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) * f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
-            Q.DIV_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) / f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
-            Q.REM_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) % f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
-            Q.NEG_F -> { p[b + code[pc + 1]] = (-f(p, b, code[pc + 2])).toRawBits(); pc += 3 }
-            Q.I2F -> { p[b + code[pc + 1]] = p[b + code[pc + 2]].toDouble().toRawBits(); pc += 3 }
-            Q.F2I -> { p[b + code[pc + 1]] = f2i(f(p, b, code[pc + 2])); pc += 3 }
-
             Q.EQ_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] == p[b + code[pc + 3]]); pc += 4 }
             Q.NE_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] != p[b + code[pc + 3]]); pc += 4 }
             Q.LT_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] < p[b + code[pc + 3]]); pc += 4 }
             Q.LE_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] <= p[b + code[pc + 3]]); pc += 4 }
             Q.GT_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] > p[b + code[pc + 3]]); pc += 4 }
             Q.GE_I -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] >= p[b + code[pc + 3]]); pc += 4 }
-            Q.EQ_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) == f(p, b, code[pc + 3])); pc += 4 }
-            Q.NE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) != f(p, b, code[pc + 3])); pc += 4 }
-            Q.LT_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) < f(p, b, code[pc + 3])); pc += 4 }
-            Q.LE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) <= f(p, b, code[pc + 3])); pc += 4 }
-            Q.GT_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) > f(p, b, code[pc + 3])); pc += 4 }
-            Q.GE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) >= f(p, b, code[pc + 3])); pc += 4 }
             Q.EQ_B -> { p[b + code[pc + 1]] = bit(p[b + code[pc + 2]] == p[b + code[pc + 3]]); pc += 4 }
             Q.EQ_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] == r[b + code[pc + 3]]); pc += 4 }
             Q.NE_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] != r[b + code[pc + 3]]); pc += 4 }
-            Q.ID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] === r[b + code[pc + 3]]); pc += 4 }
             Q.NOT -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] xor 1L; pc += 3 }
+            Q.ID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] === r[b + code[pc + 3]]); pc += 4 }
+            Q.NID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] !== r[b + code[pc + 3]]); pc += 4 }
+            Q.CASE_ENUM -> {
+              val o = r[b + code[pc + 2]] ?: trap("the case of none")
+              p[b + code[pc + 1]] = (o as Enum<*>).ordinal.toLong()
+              pc += 4
+            }
 
             Q.LT_I_JF -> {
               val c = p[b + code[pc + 2]] < p[b + code[pc + 3]]
@@ -203,11 +158,6 @@ object Interp {
               pc = if (c) pc + 8 else code[pc + 4]
             }
 
-            Q.STR_I -> { r[b + code[pc + 1]] = p[b + code[pc + 2]].toString(); pc += 3 }
-            Q.STR_F -> { r[b + code[pc + 1]] = jsNumber(f(p, b, code[pc + 2])); pc += 3 }
-            Q.STR_B -> { r[b + code[pc + 1]] = if (p[b + code[pc + 2]] != 0L) "true" else "false"; pc += 3 }
-            Q.CONCAT -> { r[b + code[pc + 1]] = concat(r, b + code[pc + 2], code[pc + 3]); pc += 4 }
-
             Q.JMP -> pc = code[pc + 1]
             Q.JT -> pc = if (p[b + code[pc + 1]] != 0L) code[pc + 2] else pc + 3
             Q.JF -> pc = if (p[b + code[pc + 1]] == 0L) code[pc + 2] else pc + 3
@@ -219,19 +169,53 @@ object Interp {
               pc = if (v >= 0 && v < n) code[pc + 4 + v.toInt()] else code[pc + 2]
             }
             Q.RET_P -> {
-              st.retP = p[b + code[pc + 1]]
-              st.retKind = code[pc + 2]
-              return -1
+              val v = p[b + code[pc + 1]]
+              val k = code[pc + 2]
+              if (st.fsp == fbase) {
+                st.retP = v
+                st.retKind = k
+                return -1
+              }
+              st.sp = b
+              val f = --st.fsp
+              fn = st.fns[f]!!
+              st.fns[f] = null
+              b = st.fbs[f]
+              pc = st.fpcs[f]
+              code = fn.code
+              pool = fn.pool
+              val d = b + code[pc + 1]
+              when (val dk = code[pc + 2]) {
+                DK_VOID -> {}
+                Kinds.R -> r[d] = when (k) { Kinds.I -> v; Kinds.F -> Double.fromBits(v); else -> v != 0L }
+                else -> p[d] = v
+              }
+              pc += 6
             }
-            Q.RET_R -> {
-              st.retR = r[b + code[pc + 1]]
-              st.retKind = Kinds.R
-              return -1
-            }
-            Q.RET_UNIT -> {
-              st.retR = Unit
-              st.retKind = Kinds.R
-              return -1
+            Q.RET_R, Q.RET_UNIT -> {
+              val v = if (code[pc] == Q.RET_R) r[b + code[pc + 1]] else Unit
+              if (st.fsp == fbase) {
+                st.retR = v
+                st.retKind = Kinds.R
+                return -1
+              }
+              st.sp = b
+              val f = --st.fsp
+              fn = st.fns[f]!!
+              st.fns[f] = null
+              b = st.fbs[f]
+              pc = st.fpcs[f]
+              code = fn.code
+              pool = fn.pool
+              val d = b + code[pc + 1]
+              when (code[pc + 2]) {
+                DK_VOID -> {}
+                Kinds.R -> r[d] = v
+                Kinds.I -> p[d] = Regs.unboxI(v)
+                Kinds.F -> p[d] = Regs.unboxF(v).toRawBits()
+                else -> p[d] = bit(Regs.unboxB(v))
+              }
+              pc += 6
             }
             Q.TRAP -> trap(pool[code[pc + 1]] as String)
             Q.THROW -> {
@@ -250,12 +234,12 @@ object Interp {
                 p[nb + k] = p[first + k]
                 r[nb + k] = r[first + k]
               }
-              if (exec(g, st, nb, 0) >= 0) yielded(g)
-              st.sp = nb
-              p = st.p
-              r = st.r
-              result(st, p, r, b + code[pc + 1], code[pc + 2])
-              pc += 6
+              st.pushFrame(fn, b, pc)
+              fn = g
+              code = g.code
+              pool = g.pool
+              b = nb
+              pc = 0
             }
             Q.CALL_VM_CONV -> {
               val g = pool[code[pc + 3]] as VmFunction
@@ -263,12 +247,14 @@ object Interp {
               val first = code[pc + 4]
               val count = code[pc + 5]
               for (k in 0 until count) Regs.move(st.p, st.r, b + first + k, fn.kinds[first + k], nb + k, g.kinds[k])
-              run(g, st, nb)
-              st.pop(nb)
               p = st.p
               r = st.r
-              result(st, p, r, b + code[pc + 1], code[pc + 2])
-              pc += 6
+              st.pushFrame(fn, b, pc)
+              fn = g
+              code = g.code
+              pool = g.pool
+              b = nb
+              pc = 0
             }
             Q.CALL_C -> {
               val c = pool[code[pc + 3]] as Callee
@@ -283,25 +269,31 @@ object Interp {
               }
               pc += 6
             }
-            Q.CALL_C_CONV -> {
-              callConverted(fn, st, b, pool[code[pc + 3]] as Callee, code[pc + 1], code[pc + 2], code[pc + 4], code[pc + 5])
-              p = st.p
-              r = st.r
-              pc += 6
-            }
             Q.CALL_VALUE -> {
-              callValue(fn, st, b, r[b + code[pc + 3]], code[pc + 1], code[pc + 2], code[pc + 4], code[pc + 5])
-              p = st.p
-              r = st.r
-              pc += 6
+              val v = r[b + code[pc + 3]]
+              if (v is VmClosure) {
+                val g = v.fn
+                val first = code[pc + 4]
+                val count = code[pc + 5]
+                if (g.params != count) trap("${g.symbol} takes ${g.params} arguments, given $count")
+                val nb = st.push(g.nregs)
+                for (k in 0 until count) Regs.move(st.p, st.r, b + first + k, fn.kinds[first + k], nb + k, g.kinds[k])
+                captures(st, nb, g, v.capP, v.capR)
+                p = st.p
+                r = st.r
+                st.pushFrame(fn, b, pc)
+                fn = g
+                code = g.code
+                pool = g.pool
+                b = nb
+                pc = 0
+              } else {
+                callValue(fn, st, b, v, code[pc + 1], code[pc + 2], code[pc + 4], code[pc + 5])
+                p = st.p
+                r = st.r
+                pc += 6
+              }
             }
-            Q.CLOSURE -> {
-              val g = pool[code[pc + 2]] as VmFunction
-              r[b + code[pc + 1]] = closure(fn, g, p, r, b, code[pc + 3], code[pc + 4])
-              pc += 5
-            }
-            Q.SPAWN -> { r[b + code[pc + 1]] = Async.spawn(r[b + code[pc + 2]]); pc += 3 }
-
             Q.NEW -> { r[b + code[pc + 1]] = (pool[code[pc + 2]] as TypeTable).make(p, r, b + code[pc + 3]); pc += 5 }
             Q.GET -> {
               val o = r[b + code[pc + 3]] ?: trap("a field of none")
@@ -316,43 +308,6 @@ object Interp {
               }
               pc += 6
             }
-            Q.SET -> {
-              val o = r[b + code[pc + 1]] ?: trap("a field of none")
-              (pool[code[pc + 2]] as TypeTable).set(o, code[pc + 3], p, r, b + code[pc + 4])
-              pc += 5
-            }
-            Q.WITH -> {
-              val o = r[b + code[pc + 2]] ?: trap("a field of none")
-              r[b + code[pc + 1]] = (pool[code[pc + 3]] as TypeTable).with(o, code[pc + 4], p, r, b + code[pc + 5])
-              pc += 6
-            }
-            Q.ENUM -> {
-              r[b + code[pc + 1]] = (pool[code[pc + 2]] as TypeTable).makeCase(code[pc + 3], p, r, b + code[pc + 4])
-              pc += 6
-            }
-            Q.CASE -> {
-              val o = r[b + code[pc + 2]] ?: trap("the case of none")
-              p[b + code[pc + 1]] = (pool[code[pc + 3]] as TypeTable).case(o).toLong()
-              pc += 4
-            }
-            Q.PAYLOAD -> {
-              val o = r[b + code[pc + 3]] ?: trap("a payload of none")
-              val t = pool[code[pc + 4]] as TypeTable
-              val c = code[pc + 5]
-              val i = code[pc + 6]
-              val d = b + code[pc + 1]
-              when (code[pc + 2]) {
-                Kinds.I -> p[d] = t.payloadI(o, c, i)
-                Kinds.F -> p[d] = t.payloadF(o, c, i).toRawBits()
-                Kinds.B -> p[d] = bit(t.payloadB(o, c, i))
-                else -> r[d] = t.payload(o, c, i)
-              }
-              pc += 7
-            }
-            Q.TUPLE -> { r[b + code[pc + 1]] = tuple(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
-            Q.ELEM -> { Regs.store(p, r, b + code[pc + 1], code[pc + 2], elem(r[b + code[pc + 3]], code[pc + 4])); pc += 5 }
-            Q.LIST -> { r[b + code[pc + 1]] = list(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
-            Q.DICT -> { r[b + code[pc + 1]] = dict(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
             Q.INDEX -> {
               val v = index(r[b + code[pc + 3]], p[b + code[pc + 4]])
               val d = b + code[pc + 1]
@@ -364,44 +319,252 @@ object Interp {
               pc += 5
             }
             Q.LEN -> { p[b + code[pc + 1]] = len(r[b + code[pc + 2]]); pc += 3 }
-            Q.CELL -> { r[b + code[pc + 1]] = Cell(Regs.box(p, r, b + code[pc + 2], code[pc + 3])); pc += 4 }
-            Q.CELL_GET -> {
-              @Suppress("UNCHECKED_CAST")
-              val cell = r[b + code[pc + 3]] as Cell
-              Regs.store(p, r, b + code[pc + 1], code[pc + 2], cell.value)
+            Q.YIELD -> {
+              if (st.fsp != fbase) yielded(fn)
+              return pc
+            }
+            Q.MOVN -> {
+              val n = code[pc + 1]
+              var k = pc + 2
+              val end = k + 2 * n
+              while (k < end) {
+                val d = b + code[k]
+                val a = b + code[k + 1]
+                p[d] = p[a]
+                r[d] = r[a]
+                k += 2
+              }
+              pc = end
+            }
+            Q.ADD_IK -> {
+              val x = p[b + code[pc + 2]]
+              val y = code[pc + 3].toLong()
+              val s = x + y
+              if (((x xor s) and (y xor s)) < 0) trap("arithmetic overflow in `+`")
+              p[b + code[pc + 1]] = s
               pc += 4
             }
-            Q.CELL_SET -> {
-              @Suppress("UNCHECKED_CAST")
-              val cell = r[b + code[pc + 1]] as Cell
-              cell.value = Regs.box(p, r, b + code[pc + 2], code[pc + 3])
+            Q.SUB_IK -> {
+              val x = p[b + code[pc + 2]]
+              val y = code[pc + 3].toLong()
+              val s = x - y
+              if (((x xor y) and (x xor s)) < 0) trap("arithmetic overflow in `-`")
+              p[b + code[pc + 1]] = s
               pc += 4
             }
-            Q.GLOBAL -> {
-              val v = (pool[code[pc + 3]] as GlobalRef).get()
+            Q.REM_IK -> {
+              val y = code[pc + 3].toLong()
+              if (y == 0L) trap("division by zero in `%`")
+              p[b + code[pc + 1]] = if (y == -1L) 0L else p[b + code[pc + 2]] % y
+              pc += 4
+            }
+            Q.EQ_IK_JF -> { val c = p[b + code[pc + 2]] == code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.NE_IK_JF -> { val c = p[b + code[pc + 2]] != code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.LT_IK_JF -> { val c = p[b + code[pc + 2]] < code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.LE_IK_JF -> { val c = p[b + code[pc + 2]] <= code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.GT_IK_JF -> { val c = p[b + code[pc + 2]] > code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.GE_IK_JF -> { val c = p[b + code[pc + 2]] >= code[pc + 3].toLong(); p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+
+            else -> {
+              pc = slow(fn, st, b, pc)
               p = st.p
               r = st.r
-              Regs.store(p, r, b + code[pc + 1], code[pc + 2], v)
-              pc += 4
             }
-            Q.GLOBAL_SET -> { (pool[code[pc + 1]] as GlobalRef).set(Regs.box(p, r, b + code[pc + 2], code[pc + 3])); pc += 4 }
-            Q.YIELD -> return pc
-            else -> trap("bad quickened opcode ${code[pc]} at $pc in ${fn.symbol}")
           }
         }
       } catch (e: Throwable) {
-        if (!catchable(e) || fn.handlers.isEmpty()) throw e
-        val h = handler(fn, pc)
-        if (h < 0) throw e
-        // Frames the throw left above this one are gone.
-        st.sp = top
-        st.r[b + fn.handlers[h + 3]] = bloomThrown(e)
-        pc = fn.handlers[h + 2]
+        if (!catchable(e)) {
+          unwind(st, fbase)
+          throw e
+        }
+        // The innermost frame with a handler covering its pc catches it; the frames above it end.
+        while (true) {
+          val h = if (fn.handlers.isEmpty()) -1 else handler(fn, pc)
+          if (h >= 0) {
+            st.sp = b + fn.nregs
+            st.r[b + fn.handlers[h + 3]] = bloomThrown(e)
+            pc = fn.handlers[h + 2]
+            break
+          }
+          if (st.fsp == fbase) throw e
+          st.sp = b
+          val f = --st.fsp
+          fn = st.fns[f]!!
+          st.fns[f] = null
+          b = st.fbs[f]
+          pc = st.fpcs[f]
+          code = fn.code
+          pool = fn.pool
+        }
       }
     }
   }
 
+  /** The instructions that are not on the hot path, kept out of `exec` so the JIT compiles it whole; the next pc. */
+  @JvmStatic private fun slow(fn: VmFunction, st: VmStack, b: Int, pc0: Int): Int {
+    val code = fn.code
+    val pool = fn.pool
+    var p = st.p
+    var r = st.r
+    var pc = pc0
+    when (code[pc]) {
+        Q.BOX_F -> { r[b + code[pc + 1]] = Double.fromBits(p[b + code[pc + 2]]); pc += 3 }
+        Q.BOX_B -> { r[b + code[pc + 1]] = p[b + code[pc + 2]] != 0L; pc += 3 }
+        Q.UNBOX_F -> { p[b + code[pc + 1]] = Regs.unboxF(r[b + code[pc + 2]]).toRawBits(); pc += 3 }
+        Q.UNBOX_B -> { p[b + code[pc + 1]] = if (Regs.unboxB(r[b + code[pc + 2]])) 1L else 0L; pc += 3 }
+
+        Q.MUL_I -> {
+          p[b + code[pc + 1]] = mulExact(p[b + code[pc + 2]], p[b + code[pc + 3]])
+          pc += 4
+        }
+        Q.DIV_I -> {
+          val x = p[b + code[pc + 2]]
+          val y = p[b + code[pc + 3]]
+          if (y == 0L) trap("division by zero")
+          if (y == -1L && x == Long.MIN_VALUE) trap("arithmetic overflow in `/`")
+          p[b + code[pc + 1]] = x / y
+          pc += 4
+        }
+        Q.REM_I -> {
+          val y = p[b + code[pc + 3]]
+          if (y == 0L) trap("division by zero in `%`")
+          p[b + code[pc + 1]] = if (y == -1L) 0L else p[b + code[pc + 2]] % y
+          pc += 4
+        }
+        Q.NEG_I -> {
+          val x = p[b + code[pc + 2]]
+          if (x == Long.MIN_VALUE) trap("arithmetic overflow in `-`")
+          p[b + code[pc + 1]] = -x
+          pc += 3
+        }
+        Q.WADD_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] + p[b + code[pc + 3]]; pc += 4 }
+        Q.WSUB_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] - p[b + code[pc + 3]]; pc += 4 }
+        Q.WMUL_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] * p[b + code[pc + 3]]; pc += 4 }
+        Q.AND_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] and p[b + code[pc + 3]]; pc += 4 }
+        Q.OR_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] or p[b + code[pc + 3]]; pc += 4 }
+        Q.XOR_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] xor p[b + code[pc + 3]]; pc += 4 }
+        Q.SHL_I -> { p[b + code[pc + 1]] = shl(p[b + code[pc + 2]], p[b + code[pc + 3]]); pc += 4 }
+        Q.SHR_I -> { p[b + code[pc + 1]] = shr(p[b + code[pc + 2]], p[b + code[pc + 3]]); pc += 4 }
+        Q.BNOT_I -> { p[b + code[pc + 1]] = p[b + code[pc + 2]].inv(); pc += 3 }
+
+        Q.ADD_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) + f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
+        Q.SUB_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) - f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
+        Q.MUL_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) * f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
+        Q.DIV_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) / f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
+        Q.REM_F -> { p[b + code[pc + 1]] = (f(p, b, code[pc + 2]) % f(p, b, code[pc + 3])).toRawBits(); pc += 4 }
+        Q.NEG_F -> { p[b + code[pc + 1]] = (-f(p, b, code[pc + 2])).toRawBits(); pc += 3 }
+        Q.I2F -> { p[b + code[pc + 1]] = p[b + code[pc + 2]].toDouble().toRawBits(); pc += 3 }
+        Q.F2I -> { p[b + code[pc + 1]] = f2i(f(p, b, code[pc + 2])); pc += 3 }
+
+        Q.EQ_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) == f(p, b, code[pc + 3])); pc += 4 }
+        Q.NE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) != f(p, b, code[pc + 3])); pc += 4 }
+        Q.LT_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) < f(p, b, code[pc + 3])); pc += 4 }
+        Q.LE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) <= f(p, b, code[pc + 3])); pc += 4 }
+        Q.GT_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) > f(p, b, code[pc + 3])); pc += 4 }
+        Q.GE_F -> { p[b + code[pc + 1]] = bit(f(p, b, code[pc + 2]) >= f(p, b, code[pc + 3])); pc += 4 }
+        Q.ID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] === r[b + code[pc + 3]]); pc += 4 }
+        Q.STR_I -> { r[b + code[pc + 1]] = p[b + code[pc + 2]].toString(); pc += 3 }
+        Q.STR_F -> { r[b + code[pc + 1]] = jsNumber(f(p, b, code[pc + 2])); pc += 3 }
+        Q.STR_B -> { r[b + code[pc + 1]] = if (p[b + code[pc + 2]] != 0L) "true" else "false"; pc += 3 }
+        Q.CONCAT -> { r[b + code[pc + 1]] = concat(r, b + code[pc + 2], code[pc + 3]); pc += 4 }
+
+        Q.CALL_C_CONV -> {
+          callConverted(fn, st, b, pool[code[pc + 3]] as Callee, code[pc + 1], code[pc + 2], code[pc + 4], code[pc + 5])
+          p = st.p
+          r = st.r
+          pc += 6
+        }
+        Q.CLOSURE -> {
+          val g = pool[code[pc + 2]] as VmFunction
+          r[b + code[pc + 1]] = closure(fn, g, p, r, b, code[pc + 3], code[pc + 4])
+          pc += 5
+        }
+        Q.SPAWN -> { r[b + code[pc + 1]] = Async.spawn(r[b + code[pc + 2]]); pc += 3 }
+
+        Q.SET -> {
+          val o = r[b + code[pc + 1]] ?: trap("a field of none")
+          (pool[code[pc + 2]] as TypeTable).set(o, code[pc + 3], p, r, b + code[pc + 4])
+          pc += 5
+        }
+        Q.WITH -> {
+          val o = r[b + code[pc + 2]] ?: trap("a field of none")
+          r[b + code[pc + 1]] = (pool[code[pc + 3]] as TypeTable).with(o, code[pc + 4], p, r, b + code[pc + 5])
+          pc += 6
+        }
+        Q.ENUM -> {
+          r[b + code[pc + 1]] = (pool[code[pc + 2]] as TypeTable).makeCase(code[pc + 3], p, r, b + code[pc + 4])
+          pc += 6
+        }
+        Q.CASE -> {
+          val o = r[b + code[pc + 2]] ?: trap("the case of none")
+          p[b + code[pc + 1]] = (pool[code[pc + 3]] as TypeTable).case(o).toLong()
+          pc += 4
+        }
+        Q.PAYLOAD -> {
+          val o = r[b + code[pc + 3]] ?: trap("a payload of none")
+          val t = pool[code[pc + 4]] as TypeTable
+          val c = code[pc + 5]
+          val i = code[pc + 6]
+          val d = b + code[pc + 1]
+          when (code[pc + 2]) {
+            Kinds.I -> p[d] = t.payloadI(o, c, i)
+            Kinds.F -> p[d] = t.payloadF(o, c, i).toRawBits()
+            Kinds.B -> p[d] = bit(t.payloadB(o, c, i))
+            else -> r[d] = t.payload(o, c, i)
+          }
+          pc += 7
+        }
+        Q.TUPLE -> { r[b + code[pc + 1]] = tuple(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
+        Q.ELEM -> { Regs.store(p, r, b + code[pc + 1], code[pc + 2], elem(r[b + code[pc + 3]], code[pc + 4])); pc += 5 }
+        Q.LIST -> { r[b + code[pc + 1]] = list(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
+        Q.DICT -> { r[b + code[pc + 1]] = dict(fn, p, r, b, code[pc + 2], code[pc + 3]); pc += 4 }
+        Q.CELL -> { r[b + code[pc + 1]] = Cell(Regs.box(p, r, b + code[pc + 2], code[pc + 3])); pc += 4 }
+        Q.CELL_GET -> {
+          @Suppress("UNCHECKED_CAST")
+          val cell = r[b + code[pc + 3]] as Cell
+          Regs.store(p, r, b + code[pc + 1], code[pc + 2], cell.value)
+          pc += 4
+        }
+        Q.CELL_SET -> {
+          @Suppress("UNCHECKED_CAST")
+          val cell = r[b + code[pc + 1]] as Cell
+          cell.value = Regs.box(p, r, b + code[pc + 2], code[pc + 3])
+          pc += 4
+        }
+        Q.GLOBAL -> {
+          val v = (pool[code[pc + 3]] as GlobalRef).get()
+          p = st.p
+          r = st.r
+          Regs.store(p, r, b + code[pc + 1], code[pc + 2], v)
+          pc += 4
+        }
+        Q.GLOBAL_SET -> { (pool[code[pc + 1]] as GlobalRef).set(Regs.box(p, r, b + code[pc + 2], code[pc + 3])); pc += 4 }
+        Q.MUL_IK -> {
+          p[b + code[pc + 1]] = mulExact(p[b + code[pc + 2]], code[pc + 3].toLong())
+          pc += 4
+        }
+        Q.DIV_IK -> {
+          val y = code[pc + 3].toLong()
+          val x = p[b + code[pc + 2]]
+          if (y == 0L) trap("division by zero")
+          if (y == -1L && x == Long.MIN_VALUE) trap("arithmetic overflow in `/`")
+          p[b + code[pc + 1]] = x / y
+          pc += 4
+        }
+      else -> trap("bad quickened opcode ${code[pc]} at $pc in ${fn.symbol}")
+    }
+    return pc
+  }
+
   @JvmStatic private fun f(p: LongArray, b: Int, reg: Int): Double = Double.fromBits(p[b + reg])
+
+  /** Swift's `*` on `Int`: overflow traps. */
+  @JvmStatic fun mulExact(x: Long, y: Long): Long {
+    val hi = Math.multiplyHigh(x, y)
+    val lo = x * y
+    if ((hi != 0L || lo < 0) && (hi != -1L || lo >= 0)) trap("arithmetic overflow in `*`")
+    return lo
+  }
 
   @JvmStatic private fun bit(c: Boolean): Long = if (c) 1L else 0L
 
