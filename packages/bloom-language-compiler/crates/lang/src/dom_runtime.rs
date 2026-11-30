@@ -44,6 +44,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
     ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
     ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
+    ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.

@@ -24,6 +24,7 @@ export {
   type EnvironmentKey,
   environmentValues,
 } from './environment';
+export { openURLAction } from './open-url';
 export * from './modifiers';
 export {
   Admonition,
