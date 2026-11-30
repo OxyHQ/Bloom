@@ -10941,11 +10941,11 @@ impl Drop for Reading {
 thread_local! {
     /// Imported `.bloom` modules, by path and the specifier their types are imported by.
     /// Never dropped: see [`ts::ThreadCache`].
-    static MODULES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
+    static MODULES: ts::ThreadCache<HashMap<(PathBuf, String, crate::conditions::Mode), Rc<Signatures>>> =
         ts::thread_cache(HashMap::default());
     /// The same, read inside an import cycle (its own types whole, its imports' as names): what
     /// another read in a cycle is given. Deterministic for the files it read, so kept as they are.
-    static CYCLES: ts::ThreadCache<HashMap<(PathBuf, String), Rc<Signatures>>> =
+    static CYCLES: ts::ThreadCache<HashMap<(PathBuf, String, crate::conditions::Mode), Rc<Signatures>>> =
         ts::thread_cache(HashMap::default());
 }
 
@@ -10985,7 +10985,8 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
     // One file is one module however it is reached (`a/../b.bloom` is `b.bloom`): read once.
     let normal = normalized(path);
     let path = normal.as_path();
-    let key = (path.to_path_buf(), specifier.to_string());
+    // Its conditionals read as this build reads them (`#if os(web)`): one entry per build.
+    let key = (path.to_path_buf(), specifier.to_string(), crate::conditions::mode());
     let epoch = ts::epoch();
     let cached = MODULES.with(|m| m.borrow().get(&key).cloned());
     if let Some(sig) = cached

@@ -995,3 +995,36 @@ A file sees its own module's declarations; another module's are imported, and on
 ones are visible. The standard library needs no import. The spec's
 [modules and interop](bloom-lang-spec.mdx#10-modules-and-interop) section has the rules,
 including how a module reads TypeScript.
+
+## Compile-time conditionals
+
+Code for one platform or one configuration goes in a conditional, as in Swift. A build keeps the
+branch its conditions select and drops the others. An import inside a dropped branch is never
+read:
+
+```bloom
+#if os(web)
+let platformName = "web"
+#elseif os(iOS)
+let platformName = "iOS"
+#else
+let platformName = "Android"
+#endif
+
+public struct HashtagScreen: View {
+  let tag: String
+  var body: some View {
+    VStack {
+      Text("#\(tag) on \(platformName)")
+      #if DEBUG
+      Text("debug build")
+      #endif
+    }
+  }
+}
+```
+
+The conditions are `DEBUG`, `os(web)`, `os(iOS)` and `os(Android)`, combined with `!`, `&&` and
+`||`. A branch makes no scope, so `#if DEBUG` / `let n = 1` / `#else` / `let n = 2` / `#endif`
+declares `n` for the code after it. `bloom check` checks every platform's branches. The spec's
+[lexical structure](bloom-lang-spec.mdx#2-lexical-structure) section has the rules.

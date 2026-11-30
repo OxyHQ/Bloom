@@ -9886,6 +9886,17 @@
         ]
       }
     },
+    "directive": {
+      "type": "TOKEN",
+      "content": {
+        "type": "PREC",
+        "value": 1,
+        "content": {
+          "type": "PATTERN",
+          "value": "#(if|elseif|else|endif)([ \\t][^\\n]*)?"
+        }
+      }
+    },
     "_type": {
       "type": "CHOICE",
       "members": [
@@ -11217,6 +11228,10 @@
     {
       "type": "SYMBOL",
       "name": "block_comment"
+    },
+    {
+      "type": "SYMBOL",
+      "name": "directive"
     }
   ],
   "conflicts": [

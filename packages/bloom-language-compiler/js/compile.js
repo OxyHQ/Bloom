@@ -51,7 +51,10 @@ const isBloomFile = (filename) => filename.endsWith(BLOOM_EXTENSION);
  *
  * @param {string} source
  * @param {string} filename
- * @param {{ root?: string, dev?: boolean, paths?: Record<string, string[]>, app?: string, allowTsImports?: boolean }} [options]
+ * `platform` (`web`, `android`, `ios`) and `debug` are what its `#if os(…)` and `#if DEBUG`
+ * test: a host that builds for one platform names it, and its cache keys on both.
+ *
+ * @param {{ root?: string, dev?: boolean, paths?: Record<string, string[]>, app?: string, allowTsImports?: boolean, platform?: string, debug?: boolean }} [options]
  * @returns {{ code: string, map: string | null, dependencies: string[] }}
  */
 function compileBloomModule(source, filename, options = {}) {

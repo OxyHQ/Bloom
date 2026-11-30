@@ -33,18 +33,21 @@ function upstream(config) {
  * path with the project as its root, where its TS imports resolve (the
  * tsconfig's `paths`, `node_modules`).
  */
-function compiled(config, projectRoot, filename, data) {
+function compiled(config, projectRoot, filename, data, options) {
   if (isBloomFile(filename)) {
+    // The bundle's platform and configuration, what `#if os(…)` and `#if DEBUG` test. Metro
+    // keys its cache on both: a module is transformed once per platform and mode.
+    const conditions = { platform: options?.platform ?? undefined, debug: Boolean(options?.dev) };
     const { code, map, dependencies } = compileBloomModule(
       data.toString('utf8'),
       path.resolve(projectRoot, filename),
       config.bloomLanguage.allowTsImports
-        ? { root: projectRoot, allowTsImports: true }
-        : { root: projectRoot },
+        ? { root: projectRoot, allowTsImports: true, ...conditions }
+        : { root: projectRoot, ...conditions },
     );
     return { filename: hostFilename(filename), code, map, dependencies };
   }
-  // The output is the same on every platform: the runtime resolves tokens.
+  // A TS module's output is the same on every platform: the runtime resolves tokens.
   const output = /\.[cm]?[jt]sx?$/.test(filename)
     ? compileModule(data.toString('utf8'), filename)
     : null;
@@ -52,7 +55,7 @@ function compiled(config, projectRoot, filename, data) {
 }
 
 async function transform(config, projectRoot, filename, data, options) {
-  const module = compiled(config, projectRoot, filename, data);
+  const module = compiled(config, projectRoot, filename, data, options);
   if (!module) return upstream(config).transform(config, projectRoot, filename, data, options);
 
   // Its host file (`<file>.bloom.ts`, not on disk) reads as the compiled code meanwhile
