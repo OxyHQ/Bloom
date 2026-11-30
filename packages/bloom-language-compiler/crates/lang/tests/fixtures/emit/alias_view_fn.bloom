@@ -1,0 +1,14 @@
+// A declared function alias TS builds and calls (PostItem's `NestedPostRenderer`): in its
+// declaration the view result takes a React element too, as a record's view field does, and its
+// trailing optional parameters are TS's optional ones (a test calls `renderPost(post, depth)`).
+
+public typealias RowRenderer = (String, Float, String?) -> View
+
+public struct Nested: View {
+  let title: String
+  let renderRow: RowRenderer
+
+  var body: some View {
+    VStack { renderRow(title, 1, none) }
+  }
+}

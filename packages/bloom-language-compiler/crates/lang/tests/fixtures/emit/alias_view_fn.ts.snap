@@ -1,0 +1,15 @@
+import { VStack, inlineView } from "@oxy.so/bloom-language/core";
+import type { Child } from "@oxy.so/bloom-language";
+
+export type RowRenderer = (p0: string, p1: number, p2: string | undefined) => Child;
+
+export interface NestedProps {
+  readonly title: string;
+  readonly renderRow: (p0: string, p1: number, p2: string | undefined) => Child;
+}
+export const Nested = inlineView(function Nested(props: NestedProps) {
+"use no memo";
+const { title, renderRow } = props;
+return VStack(renderRow(title, 1, undefined));
+});
+
