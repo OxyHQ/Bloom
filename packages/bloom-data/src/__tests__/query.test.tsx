@@ -193,6 +193,26 @@ describe('the cache', () => {
 });
 
 describe('useKeyedQuery', () => {
+  it('stops loading when the first read fails, and keeps the error while it reads again', async () => {
+    const { calls, fetch } = server();
+    const out: { view?: KeyedQueryView<unknown> } = {};
+    render(
+      createElement(Reader, {
+        queryKey: ['blocked'],
+        fetch: fetch('blocked'),
+        out,
+        options: { retry: 0 },
+      }),
+    );
+    expect(out.view).toMatchObject({ isLoading: true, isFetching: true });
+    await settle(() => calls[0]?.reject(new Error('down')));
+    expect(out.view).toMatchObject({ value: undefined, isLoading: false, isFetching: false });
+    expect(out.view?.error).toBeInstanceOf(Error);
+    update(() => void out.view?.handle.refetch().catch(() => {}));
+    expect(out.view).toMatchObject({ isLoading: false, isFetching: true });
+    await settle(() => calls[1]?.resolve(['ok']));
+    expect(out.view).toMatchObject({ value: ['ok'], isLoading: false, error: undefined });
+  });
   it('reads once, shows the value, and refetches on invalidate', async () => {
     const { calls, fetch } = server();
     const out: { view?: KeyedQueryView<unknown> } = {};
