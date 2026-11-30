@@ -470,6 +470,32 @@ export function resolveClassName(
           `a style a variant of the className sets too (.${mod.name}()): inline, the style wins`,
         );
   }
+  // A safe-area padding writes the measured inset inline (`SafeAreaPadded`), so no variant's
+  // padding of its side replaces it as a breakpoint's class replaces `pt-safe` (`pt-safe md:pt-0`).
+  for (const safe of unconditional?.mods.filter((m) => m.name === 'safeAreaPadding') ?? []) {
+    const edge = (safe.args[0] as string | undefined) ?? 'all';
+    for (const [key, g] of groups) {
+      if (!key) continue;
+      const other = g.mods.find(
+        (m) =>
+          (m.name === 'padding' || m.name === 'safeAreaPadding') &&
+          edgesMeet(
+            m.name === 'safeAreaPadding'
+              ? ((m.args[0] as string | undefined) ?? 'all')
+              : m.args.length === 2
+                ? (m.args[0] as string)
+                : 'all',
+            edge,
+          ),
+      );
+      if (other)
+        fail(
+          `${unconditional?.subjects.get(safe) ?? ''} ${g.subjects.get(other) ?? ''}`,
+          'padding-overlap',
+          'a safe-area padding a variant pads too: the inset is inline, so the variant adds to it',
+        );
+    }
+  }
   if (reasons.length > 0) return { ok: false, reasons };
   const base = resolved.find((v) => v.conditions.length === 0)?.mods ?? [];
   const variants = resolved
@@ -581,7 +607,12 @@ function finish(
       m.name === name || (name === 'padding' && m.name === 'safeAreaPadding');
     for (const mod of mods.filter(sided)) {
       const edge = edgeOf(mod);
-      const prior = seen.find((p) => subject(p) !== subject(mod) && edgesMeet(edgeOf(p), edge));
+      // Only a safe-area padding and the space beyond it of one class (`pt-safe-offset-6`) are one
+      // padding; any other two of one side, a class and a style writing the same value too, are two.
+      const oneClass = (p: Mod) =>
+        subject(p) === subject(mod) &&
+        (p.name === 'safeAreaPadding') !== (mod.name === 'safeAreaPadding');
+      const prior = seen.find((p) => !oneClass(p) && edgesMeet(edgeOf(p), edge));
       if (prior)
         fail(`${subject(prior)} ${subject(mod)}`, `${name}-overlap`, `two ${name}s of one side`);
       seen.push(mod);

@@ -135,6 +135,20 @@ export function Account({ save }: { save: () => void }) {
   );
 }
 
+// Mention's screens: a content view styled by its content style (`contentView`).
+export function JobForm({ save }: { save: () => void }) {
+  return (
+    <ScreenScrollView
+      contentView
+      contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 64, paddingTop: 8 }}
+      keyboardShouldPersistTaps="handled"
+    >
+      <Muted>{t('account.intro')}</Muted>
+      <Button onPress={save}>{t('account.save')}</Button>
+    </ScreenScrollView>
+  );
+}
+
 export function Empty() {
   return (
     <ScreenScrollView contentContainerClassName="flex-1 items-center justify-center gap-3 px-8">

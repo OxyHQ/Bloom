@@ -2477,13 +2477,16 @@ export function transformSource(source: string, options: TransformOptions): File
     if (kind === 'icon') {
       if (className || other) fail('className', 'icon-className', 'a className on an icon');
       const mods: Mod[] = [];
-      // A width and a height of one number are the glyph's side, as `size` is.
+      // A Bloom glyph's side is its `size`, else its `width` (`useCommonSVGProps`: `size ??
+      // width || md`), drawn square on every platform: its `height` never sizes it (the SVG's
+      // `height={size}` comes after the spread props, the native view is `box(size)`). So a static
+      // width is the glyph's side, with or without a height; a height alone is a reason.
       const width = iconProps.get('width');
       const height = iconProps.get('height');
       if (width !== undefined || height !== undefined) {
         const side = staticNumber(width);
-        if (size !== undefined || side === undefined || staticNumber(height) !== side)
-          fail('width', 'icon-size', 'a width and a height that are not one static side');
+        if (size !== undefined || side === undefined)
+          fail('width', 'icon-size', 'an icon height with no static width, or beside a size');
         else size = width;
       }
       if (size !== undefined) {
@@ -2886,6 +2889,23 @@ export function transformSource(source: string, options: TransformOptions): File
     return { ir };
   }
 
+  /** A style object whose every key is set to `undefined` and is none of `own` (`ComponentRule.ownStyleKeys`). */
+  function unsetOnly(style: AnyNode, own: readonly string[]): boolean {
+    return (
+      n.ObjectExpression.check(style) &&
+      style.properties.length > 0 &&
+      style.properties.every(
+        (property: AnyNode) =>
+          (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+          !property.computed &&
+          n.Identifier.check(property.key) &&
+          !own.includes(property.key.name) &&
+          n.Identifier.check(property.value) &&
+          property.value.name === 'undefined',
+      )
+    );
+  }
+
   /** A Bloom component the language draws as a node of its own, by its rule (`components.ts`). */
   function convertComponent(
     node: AnyNode,
@@ -2922,6 +2942,13 @@ export function transformSource(source: string, options: TransformOptions): File
       const name = attribute.name.name as string;
       if (name === 'key' && attribute.value)
         key = { node: attributeExpression(attribute.value), hole: 'key', attribute };
+      else if (
+        name === 'style' &&
+        rule.ownStyleKeys &&
+        attribute.value &&
+        unsetOnly(attributeExpression(attribute.value), rule.ownStyleKeys)
+      )
+        continue;
       else given.set(name, attribute.value ?? null);
     }
 
@@ -3055,6 +3082,22 @@ export function transformSource(source: string, options: TransformOptions): File
       if (prop.closedBy && given.has(prop.closedBy)) consumed.add(prop.closedBy);
       for (const option of Object.keys(prop.options ?? {}))
         if (given.has(option)) consumed.add(option);
+    }
+    // Bloom's `ScreenScrollView contentView` lays its content out in a view of its own styled
+    // by `contentContainerStyle` (`ScreenScrollViewBase`), as the language's `.contentView(build)`
+    // draws its build's stack (`drawScrollContent`): the style's declarations are that view's.
+    if (rule.node === 'ScrollView' && given.has('contentView')) {
+      consumed.add('contentView');
+      const flag = given.get('contentView');
+      const style = given.get('contentContainerStyle');
+      if (flag !== null && staticBoolean(flag) !== true) unmapped('contentView');
+      else if (given.has('contentContainerClassName') || !style) unmapped('contentView');
+      else {
+        consumed.add('contentContainerStyle');
+        const view = contentViewOfStyle(attributeExpression(style));
+        if ('reasons' in view) reasons.push(...view.reasons);
+        else props.push({ name: 'contentView', args: [view] });
+      }
     }
     /** Its `style`, the node's box: chained after its own modifiers. */
     const styled: PropMod[] = [];
@@ -3760,6 +3803,49 @@ export function transformSource(source: string, options: TransformOptions): File
     if (refresh) mods.push({ name: 'onReselect', args: [refresh] });
     if (isAtTop && scrollToTop) mods.push({ name: 'reselectTop', args: [isAtTop, scrollToTop] });
     return mods.length ? mods : undefined;
+  }
+
+  /**
+   * A static style as a scroll view's content view's build function (Bloom's `contentView`
+   * prop, styled by `contentContainerStyle`): each declaration through the className table as a
+   * View's, and every modifier one the content view takes.
+   */
+  function contentViewOfStyle(
+    expression: AnyNode,
+  ): { readonly $: 'build'; readonly mods: Mod[] } | { reasons: Reason[] } {
+    const subject = 'contentContainerStyle';
+    const style = staticStyle(expression, () => undefined);
+    if (!style.ok)
+      return { reasons: [{ subject: style.subject, code: 'contentView:style', why: style.why }] };
+    if (style.mods.some((mod) => mod.conditions !== undefined))
+      return {
+        reasons: [
+          { subject, code: 'contentView:style', why: 'a style that holds on one platform only' },
+        ],
+      };
+    const resolution = resolveClassName(style.classes.join(' '), 'view', options.table, {
+      overridden: options.overridden,
+    });
+    if (!resolution.ok) return { reasons: [...resolution.reasons] };
+    if (resolution.value.variants.length)
+      return { reasons: [{ subject, code: 'contentView:variant', why: 'a style with a variant' }] };
+    const all: Mod[] = [
+      ...(resolution.value.axis === 'row' ? [{ name: 'axis', args: ['horizontal'] }] : []),
+      ...resolution.value.mods,
+      ...style.mods.map(({ mod }) => mod),
+    ];
+    const outside = all.find((mod) => !CONTENT_VIEW.has(mod.name));
+    if (outside)
+      return {
+        reasons: [
+          {
+            subject,
+            code: `contentView:${outside.name}`,
+            why: `the content view takes the layout of one view (the spec's \`contentView.modifiers\`), not \`.${outside.name}()\``,
+          },
+        ],
+      };
+    return { $: 'build', mods: all };
   }
 
   /**
@@ -4470,6 +4556,14 @@ export function transformSource(source: string, options: TransformOptions): File
       if (leading !== null || handed !== undefined)
         fail('icon', 'button:icon', 'an icon beside a leading icon or a render function');
       leading = glyph;
+      // Bloom's Button is square when its children are nothing at run time (`label ?? null`), the
+      // chain's only when it has no run: a label the view computes may be either, so it stays JSX.
+      if (runs.some((run) => run.type === 'expr'))
+        fail(
+          'children',
+          'button:icon',
+          'an icon beside a label set at runtime, which may be nothing (Bloom then draws the button square)',
+        );
       // No label: Bloom draws it square, as `iconOnly`.
       if (runs.length === 0) flags.add('iconOnly');
       if (runs.length === 0 && trailing !== null)

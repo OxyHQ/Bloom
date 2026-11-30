@@ -161,6 +161,71 @@ export function A({ add }) {
       "LButton(Icon(RiAddLine)).shape('circle').onPress(add).label('Add')",
     );
   });
+  it('keeps a safe-area padding a variant pads, and a padding a class and a style both write, JSX', () => {
+    const { code, unconverted } = run(`import { View, Text } from 'react-native';
+export function A() {
+  return (
+    <View>
+      <View className="pt-safe md:pt-0"><Text>a</Text></View>
+      <View className="pt-safe md:px-4"><Text>b</Text></View>
+      <View className="p-4" style={{ padding: 16 }}><Text>c</Text></View>
+    </View>
+  );
+}
+`);
+    expect(flat(code)).toContain('className="pt-safe md:pt-0"');
+    expect(flat(code)).toContain('className="p-4"');
+    expect(flat(code)).toContain(".safeAreaPadding('top')");
+    expect(unconverted.map((u) => u.reasons[0]?.code)).toEqual([
+      'padding-overlap',
+      'padding-overlap',
+    ]);
+  });
+  it('keeps an icon Button whose label is set at runtime JSX (Bloom draws it square when the label is nothing)', () => {
+    const { code, unconverted } = run(`import { Button } from '@oxy.so/bloom/button';
+import { RiAddLine } from '@oxy.so/bloom/icons/RiAddLine';
+export function A({ add, label }) {
+  return <Button icon={RiAddLine} onPress={add} accessibilityLabel="Add">{label}</Button>;
+}
+`);
+    expect(flat(code)).toContain('<Button icon={RiAddLine}');
+    expect(unconverted.flatMap((u) => u.reasons.map((r) => r.code))).toContain('button:icon');
+  });
+  it('reads a Bloom glyph’s side from its width, which a height beside it never changes', () => {
+    const { code, unconverted } = run(`import { View } from 'react-native';
+import { RiGroupFill } from '@oxy.so/bloom/icons/RiGroupFill';
+import { RiArrowRightSLine } from '@oxy.so/bloom/icons/RiArrowRightSLine';
+export function A() {
+  return (
+    <View>
+      <RiGroupFill width={20} fill="currentColor" color="#536471" />
+      <RiArrowRightSLine width={20} height={24} />
+      <RiArrowRightSLine height={20} />
+    </View>
+  );
+}
+`);
+    expect(flat(code)).toContain("Icon(RiGroupFill).size('md')");
+    expect(flat(code)).toContain("Icon(RiArrowRightSLine).size('md')");
+    expect(flat(code)).toContain('<RiArrowRightSLine height={20} />');
+    expect(unconverted.flatMap((u) => u.reasons.map((r) => r.code))).toContain('icon-size');
+  });
+  it('drops a Loading style that only unsets keys Loading never writes', () => {
+    const { code, unconverted } = run(`import { Loading } from '@oxy.so/bloom/loading';
+import { View } from 'react-native';
+export function A() {
+  return (
+    <View>
+      <Loading variant="inline" size="sm" style={{ flex: undefined }} />
+      <Loading variant="inline" size="sm" style={{ padding: undefined }} />
+    </View>
+  );
+}
+`);
+    expect(flat(code)).toContain("Loading().style('inline').size('sm')");
+    expect(flat(code)).toContain('style={{ padding: undefined }}');
+    expect(unconverted.flatMap((u) => u.reasons.map((r) => r.code))).toContain('Loading:style');
+  });
   it('maps a border width with no colour as the platform default colour, and keeps one beside a colour JSX', () => {
     const { code } = run(`import { View, Text } from 'react-native';
 export function A() {
@@ -630,6 +695,20 @@ export const F = () => <ScreenScrollView contentContainerClassName={cls} />;
       'contentView:background',
       'contentView:variant',
       'ScrollView:contentContainerClassName',
+    ]);
+  });
+  it('lays a content view’s content style out as the scroll view’s content view', () => {
+    const result = run(`import { ScreenScrollView } from '@oxy.so/bloom/screen';
+export const A = () => <ScreenScrollView contentView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 64, paddingTop: 8 }} keyboardShouldPersistTaps="handled" />;
+export const B = () => <ScreenScrollView contentView contentContainerStyle={{ backgroundColor: 'red' }} />;
+export const C = () => <ScreenScrollView contentView />;
+`);
+    expect(result.code).toContain(
+      "toElement(ScrollView().contentView((v) => v.padding('horizontal', 'lg').padding('bottom', '64').padding('top', 'sm')).keyboardTaps('handled'))",
+    );
+    expect(result.unconverted.map((u) => u.reasons[0]?.code)).toEqual([
+      'contentView:style',
+      'ScrollView:contentView',
     ]);
   });
   it('chooses a value by a className’s condition, and proves both branches', () => {
