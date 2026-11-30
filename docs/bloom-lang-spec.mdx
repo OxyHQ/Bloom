@@ -1647,8 +1647,10 @@ in those closures throws the same way (4.5).
   `await race(…)`; `sleep(ms)`. A task's children are cancelled with it.
 - **`async let x = f()`** (2.0) starts the async call `f()` where it is declared, and `await x`
   reads its result; `try await (a, b)` reads several together (`Promise.all`). A throwing call
-  is written without `try` in the declaration, and its error surfaces at `try await x`. Only in
-  an async function (B0215); `x` is read only with `await` (B0227), and it is awaited before its
+  is written without `try` in the declaration, and its error surfaces at `try await x`. A TS
+  call's promise is one too (`async let rooms = roomsService.getRooms()`), and since it may
+  reject, it is awaited with `try`. Only in an async function or a closure, which it makes async
+  as an `await` does (a `queryFn: { … }`; B0215 elsewhere); `x` is read only with `await` (B0227), and it is awaited before its
   block ends (B0227: an unread result would drop its error). Compiled to `const x = f();`, the
   promise marked handled until it is awaited.
 - **`actor Name { … }`** (2.0) is a class whose instance methods run one at a time, in call
