@@ -24,3 +24,49 @@ struct Draft {
           (type_identifier))
         (string_literal))
       (comment))))
+
+===================================
+Compile-time conditionals
+===================================
+
+#if os(web)
+import { a } from "./a"
+#else
+import { b } from "./b"
+#endif
+
+func f() -> Int {
+  #if DEBUG
+  return 1
+  #endif
+  return 2
+}
+
+---
+
+(source_file
+  (directive)
+  (import_declaration
+    (import_specifier
+      name: (identifier))
+    source: (string_literal
+      (string_content)))
+  (directive)
+  (import_declaration
+    (import_specifier
+      name: (identifier))
+    source: (string_literal
+      (string_content)))
+  (directive)
+  (function_declaration
+    name: (identifier)
+    parameters: (parameters)
+    return_type: (user_type
+      name: (type_identifier))
+    body: (block
+      (directive)
+      (return_statement
+        value: (integer_literal))
+      (directive)
+      (return_statement
+        value: (integer_literal)))))

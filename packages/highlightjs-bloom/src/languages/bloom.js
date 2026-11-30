@@ -238,6 +238,8 @@ export default function bloom(hljs) {
     scope: 'meta',
     match: /@[A-Za-z_][A-Za-z0-9_]*/,
   };
+  // A compile-time conditional (Swift's): `#if os(web)`, `#elseif DEBUG`, `#else`, `#endif`.
+  const DIRECTIVE = { scope: 'keyword', match: /#(?:if|elseif|else|endif)\b/ };
   const MACRO = { scope: 'meta', match: /#[A-Za-z_][A-Za-z0-9_]*/ };
   const KEY_PATH = {
     variants: [
@@ -284,6 +286,7 @@ export default function bloom(hljs) {
     ...COMMENTS,
     STRING,
     ATTRIBUTE,
+    DIRECTIVE,
     MACRO,
     KEY_PATH,
     ...DECLARATIONS,

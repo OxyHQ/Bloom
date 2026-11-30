@@ -88,6 +88,30 @@ pub view Composer(maxLength: Int = 500, onSend: async (Draft) -> Result<Unit, St
   raw multi-line strings `"""…"""` (interpolation kept, indentation stripped to the closing
   delimiter).
 - **Binding projection:** `$name` (a binding to `@state name`, see 7.2).
+- **Compile-time conditionals** (Swift's): `#if condition`, then any `#elseif condition`, an
+  `#else`, and `#endif`, each on its own line. They go around imports, items, members,
+  statements, a builder's children and a chain's modifiers (`Text(t)` / `#if os(web)` /
+  `.padding(.sm)` / `#endif`). Each branch is whole: every one encloses complete imports,
+  declarations, statements or links. A condition is `DEBUG`, `os(web)`, `os(iOS)`,
+  `os(Android)`, `true` or `false`, combined with `!`, `&&`, `||` and parentheses.
+  - A build keeps the tokens of the branch its conditions select and drops the others, as
+    Swift's does. Only that branch is checked and emitted, so two branches may declare the same
+    name, and an import in a dropped branch is never read. A branch makes no scope:
+    `#if DEBUG` / `let n = 1` / `#else` / `let n = 2` / `#endif` declares `n` for what follows.
+  - `DEBUG` is the build's configuration: Metro's `dev`, a Jest run (a debug build, as
+    `swift test`'s, unless its transformer says `debug: false`), else `dev`.
+  - The platform is Metro's bundle platform, Jest's `haste.defaultPlatform`, or
+    `bloomc build --platform`.
+  - `bloom check` and the editor check a file that tests `os(…)` once for each platform, and
+    one that tests `DEBUG` both ways, reporting each finding once. An editor's definitions read
+    the web's branches.
+  - A compile that names no platform reports an `os(…)` test (B0112). Malformed conditionals
+    are errors (B0111): `#endif` without its `#if`, an `#if` without its `#endif`, a branch
+    after the `#else`, `canImport(…)` and the other Swift conditions Bloom does not read.
+  - `os(ios)` warns with Swift's spelling as the fix-it (B0111). An unknown flag is never set,
+    so its branch is never built (a B0111 warning).
+  - The formatter keeps every branch, and prints each directive at the indentation of what it
+    encloses. Imports inside a conditional keep their order.
 
 ## 3. Grammar (EBNF)
 

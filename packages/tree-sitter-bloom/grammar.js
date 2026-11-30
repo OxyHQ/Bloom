@@ -145,7 +145,7 @@ export default grammar({
     $._error_sentinel,
   ],
 
-  extras: ($) => [/\s/, $.comment, $.block_comment],
+  extras: ($) => [/\s/, $.comment, $.block_comment, $.directive],
 
   supertypes: ($) => [$._expression, $._statement, $._type, $._pattern, $._declaration],
 
@@ -1081,6 +1081,11 @@ export default grammar({
       ),
 
     comment: (_) => token(seq('//', /[^\n]*/)),
+
+    // A compile-time conditional's line (Swift's, spec 2.4): `#if os(web)`, `#elseif DEBUG`,
+    // `#else`, `#endif`. Read as an extra, as a comment is: every branch is parsed, as the
+    // formatter keeps them. Over the identifier `#if` (a macro's spelling), the longer match.
+    directive: (_) => token(prec(1, /#(if|elseif|else|endif)([ \t][^\n]*)?/)),
 
     // ---- types --------------------------------------------------------------------------
 

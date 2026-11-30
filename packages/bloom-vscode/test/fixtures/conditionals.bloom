@@ -1,0 +1,28 @@
+// Compile-time conditionals (Swift's): each directive's line is one preprocessor line.
+#if os(web)
+// <--- keyword.control.directive.conditional.bloom
+//  ^^ support.function.directive.bloom
+//     ^^^ support.constant.platform.bloom
+import { webOnly } from "./web-only"
+#endif
+// <------ keyword.control.directive.conditional.bloom
+
+public func total() -> Int {
+  var n = 1
+  #if DEBUG && !os(Android)
+//^^^ keyword.control.directive.conditional.bloom
+//    ^^^^^ support.constant.condition.bloom
+//          ^^ keyword.operator.logical.bloom
+//                 ^^^^^^^ support.constant.platform.bloom
+  n += 10
+  #elseif true
+//^^^^^^^ keyword.control.directive.conditional.bloom
+//        ^^^^ constant.language.boolean.bloom
+  n += 20
+  #else // a note
+//^^^^^ keyword.control.directive.conditional.bloom
+//      ^^^^^^^^^ comment.line.double-slash.bloom
+  n += 100
+  #endif
+  return n
+}

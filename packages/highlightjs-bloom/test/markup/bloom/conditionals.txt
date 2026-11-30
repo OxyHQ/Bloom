@@ -1,0 +1,7 @@
+#if os(web)
+import { webOnly } from "./web-only"
+#elseif DEBUG && !os(Android)
+public let verbose = true
+#else
+public let verbose = false
+#endif

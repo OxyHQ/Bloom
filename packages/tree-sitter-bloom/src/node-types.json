@@ -5599,6 +5599,11 @@
     "named": false
   },
   {
+    "type": "directive",
+    "named": true,
+    "extra": true
+  },
+  {
     "type": "do",
     "named": false
   },

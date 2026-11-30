@@ -242,6 +242,7 @@ var hljsGrammar = (() => {
       scope: "meta",
       match: /@[A-Za-z_][A-Za-z0-9_]*/
     };
+    const DIRECTIVE = { scope: "keyword", match: /#(?:if|elseif|else|endif)\b/ };
     const MACRO = { scope: "meta", match: /#[A-Za-z_][A-Za-z0-9_]*/ };
     const KEY_PATH = {
       variants: [
@@ -285,6 +286,7 @@ var hljsGrammar = (() => {
       ...COMMENTS,
       STRING,
       ATTRIBUTE,
+      DIRECTIVE,
       MACRO,
       KEY_PATH,
       ...DECLARATIONS,

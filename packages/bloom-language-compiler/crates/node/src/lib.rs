@@ -106,6 +106,11 @@ pub struct BloomOptions {
     /// The migration mode (`--allow-ts-imports`, ADR 0002 section 4): an app module may import
     /// TS by path, as `bloom migrate` checks its output. For an app part-way through a port.
     pub allow_ts_imports: Option<bool>,
+    /// The platform the build is for (`web`, `android`, `ios`), what `#if os(…)` tests: Metro's
+    /// and Jest's. Another name is no platform.
+    pub platform: Option<String>,
+    /// What `#if DEBUG` tests (Metro's `dev`); without it, `dev`.
+    pub debug: Option<bool>,
 }
 
 fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
@@ -116,6 +121,8 @@ fn lang_options(options: Option<BloomOptions>) -> bloom_lang::Options {
         dev: options.dev.unwrap_or(false),
         app: options.app.map(Into::into),
         allow_ts_imports: options.allow_ts_imports.unwrap_or(false),
+        platform: options.platform.as_deref().and_then(bloom_lang::Platform::from_host),
+        debug: options.debug,
         ..bloom_lang::Options::default()
     }
 }

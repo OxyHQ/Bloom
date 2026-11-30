@@ -13,7 +13,7 @@
 //! bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
 //! bloom lsp
-//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev]
+//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]
 //! ```
 //!
 //! Inside a package (a directory with `Package.bloom`, or below one), `check`,
@@ -59,7 +59,7 @@ const USAGE: &str = "usage:
   bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom lsp
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -75,6 +75,8 @@ struct Args {
     fix_only: bool,
     no_cache: bool,
     dev: bool,
+    /// `bloomc build <dir> --platform web`: what `#if os(…)` tests.
+    platform: Option<bloom_lang::Platform>,
     release: bool,
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
@@ -116,6 +118,13 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--print" => args.print = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
+            "--platform" => {
+                let name = value(&mut raw, "--platform", "web, android or ios")?;
+                args.platform = Some(
+                    bloom_lang::Platform::from_host(&name)
+                        .ok_or(format!("--platform {name}: not web, android or ios"))?,
+                );
+            }
             "--release" => args.release = true,
             "--with-expo" => args.with_expo = true,
             "--generate" => args.generate = true,
@@ -217,9 +226,11 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         },
         "build" => match (args.paths.as_slice(), &args.out) {
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
-            ([dir], Some(out)) => {
-                build::build(dir, out, &build::BuildOptions { jobs, cache: !args.no_cache, dev: args.dev })
-            }
+            ([dir], Some(out)) => build::build(
+                dir,
+                out,
+                &build::BuildOptions { jobs, cache: !args.no_cache, dev: args.dev, platform: args.platform },
+            ),
             ([platform], None) => {
                 let package = project::require(&[])?;
                 expo::build(&package, &platform.to_string_lossy(), &expo::Mode::new(args, &check_options))

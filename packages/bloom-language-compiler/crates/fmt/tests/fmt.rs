@@ -56,7 +56,17 @@ fn parsed(source: &str) -> bloom_lang::Ast {
 
 fn comment_texts(source: &str) -> Vec<String> {
     let (_, comments, _) = bloom_lang::parse(source, "x.bloom");
-    comments.comments.iter().map(|c| c.text.trim_end().to_string()).collect()
+    // A directive's words are spaced as the formatter spaces them (`#if   os(web)` is `#if os(web)`).
+    comments
+        .comments
+        .iter()
+        .map(|c| match c.kind {
+            bloom_lang::ast::CommentKind::Directive => {
+                c.text.split_whitespace().collect::<Vec<_>>().join(" ")
+            }
+            _ => c.text.trim_end().to_string(),
+        })
+        .collect()
 }
 
 fn format(path: &Path) -> (String, String) {
