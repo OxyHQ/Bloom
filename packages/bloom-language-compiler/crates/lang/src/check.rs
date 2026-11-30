@@ -927,6 +927,9 @@ pub struct Checker<'o> {
     hop_await: Option<ExprId>,
     /// The functions declared `@MainActor`, by name.
     main_fns: HashSet<String>,
+    /// `Task.run`'s work, by its span: it runs where it is started, so it keeps the main actor
+    /// even though it is async (it may be checked more than once, for inference).
+    task_work: Option<Span>,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
     /// index and protocol, by its def. A type naming it with arguments is checked against them.
     type_bounds: HashMap<DefId, Vec<(usize, String)>>,
@@ -1070,6 +1073,7 @@ impl<'o> Checker<'o> {
             covering: 0,
             hop_await: None,
             main_fns: HashSet::default(),
+            task_work: None,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
             expected: None,
@@ -11138,6 +11142,7 @@ impl<'o> Checker<'o> {
 
     /// `closure`'s work.
     fn closure_body(&mut self, c: &Closure, expected: Option<&Ty>, boundary: bool) -> Ty {
+        let task_work = self.task_work == Some(c.span);
         let expected_fn = match expected.map(|e| self.resolve(e)) {
             Some(Ty::Fn(f)) => Some(f),
             // A closure where an optional function is expected (`filter: ((T) -> Bool)?`).
@@ -11319,8 +11324,12 @@ impl<'o> Checker<'o> {
             ret = inner;
         }
         let task = self.frames.last().is_some_and(|f| f.task);
-        // A closure runs where it is written: on the main actor in a main-isolated frame.
-        let main = self.frames.last().is_some_and(|f| f.main);
+        // A closure runs where it is written: on the main actor in a main-isolated frame. An
+        // async one may be run elsewhere (an actor's method awaits it on the actor's thread), so
+        // it is not isolated, and reaches main-actor state with `await`; `Task.run`'s work
+        // starts where it is written, and keeps the actor (Swift's `Task { }`).
+        let handed_off = expected_fn.as_ref().is_some_and(|f| f.is_async) && !task_work;
+        let main = self.frames.last().is_some_and(|f| f.main) && !handed_off;
         self.frames.push(Frame {
             ret: ret.clone(),
             is_async: false,

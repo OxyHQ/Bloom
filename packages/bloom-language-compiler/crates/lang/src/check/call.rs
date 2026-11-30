@@ -651,6 +651,18 @@ impl Checker<'_> {
                         return self.component_call(expr, call, &props);
                     }
                 }
+                // `Task.run { … }`: its work keeps the main actor (`task_work`).
+                let outer_work = self.task_work;
+                if matches!(&object.kind, ExprKind::Name(t) if t == "Task")
+                    && member.name == "run"
+                    && self.lookup("Task").is_none()
+                {
+                    let work = call.trailing.as_deref().map(|c| c.span).or_else(|| match call.args.first() {
+                        Some(Arg { value: Expr { kind: ExprKind::Closure(c), .. }, .. }) => Some(c.span),
+                        _ => None,
+                    });
+                    self.task_work = work.or(outer_work);
+                }
                 // `Type.m(…)`: an extension's static function.
                 if let ExprKind::Name(type_name) = &object.kind
                     && self.lookup(type_name).is_none()
@@ -665,8 +677,11 @@ impl Checker<'_> {
                         self.out.main_tasks.insert(call.callee.id);
                     }
                     self.out.types.insert(call.callee.id, ty.clone());
-                    return self.value_call(expr, call, &ty);
+                    let ty = self.value_call(expr, call, &ty);
+                    self.task_work = outer_work;
+                    return ty;
                 }
+                self.task_work = outer_work;
                 // `Result.success(v)` / `Result.failure(e)` (Swift's), `Result.ok(v)`: the constructor.
                 if let ExprKind::Name(type_name) = &object.kind
                     && type_name == "Result"

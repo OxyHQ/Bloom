@@ -53,6 +53,28 @@ func inClosure(_ lane: Lane) -> () async -> String? {
   { await lane.current() }
 }
 
+// An async closure may run elsewhere (an actor, or a function off the main actor, awaits it on
+// its own thread): written on the main actor, it still reaches the class with `await`. A
+// synchronous one runs where it is called.
+func relay(_ work: () async -> String?) async -> String? {
+  await work()
+}
+
+@MainActor
+func handsOff(_ lane: Lane) async -> String? {
+  await relay({ lane.current() })
+}
+
+@MainActor
+func handsOffAwaited(_ lane: Lane) async -> String? {
+  await relay({ await lane.current() })
+}
+
+@MainActor
+func syncClosure(_ lane: Lane, _ names: [String]) -> [String] {
+  names.map { name in "\(name) \(lane.current() ?? "")" }
+}
+
 @MainActor
 actor Ledger {
   var count: Int = 0
