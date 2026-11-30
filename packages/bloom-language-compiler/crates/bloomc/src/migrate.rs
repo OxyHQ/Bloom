@@ -785,6 +785,7 @@ pub(crate) fn rewrite_importers(
                 out
             };
             let out = props_types(&out, dir, root, &drawn).unwrap_or(out);
+            let out = found_by_type(&out, &drawn).unwrap_or(out);
             std::fs::write(&file, &out).map_err(|e| format!("{}: {e}", file.display()))?;
             let shown = file.strip_prefix(root).unwrap_or(&file).display().to_string();
             notes.push(format!("{shown}: imports the .bloom module(s)"));
@@ -806,6 +807,23 @@ pub(crate) fn rewrite_importers(
     }
     notes.extend(rewrite_barrel_importers(root, migrated, &stems)?);
     Ok(notes)
+}
+
+/// A test finding a migrated view `X` among what React drew (`root.findByType(X)`,
+/// `findAllByType(X)`): react-test-renderer takes an `ElementType`, and a view is a node factory
+/// (`(props) => ComposedView`). The test's mock draws each view as its own element type
+/// (`mock_views`), so the search finds it as it did; only its type is not React's, `X as never`.
+fn found_by_type(source: &str, views: &[String]) -> Option<String> {
+    let mut out = source.to_string();
+    for name in views {
+        for call in ["findByType", "findAllByType", "queryByType", "queryAllByType"] {
+            let from = format!(".{call}({name})");
+            if out.contains(&from) {
+                out = out.replace(&from, &format!(".{call}({name} as never)"));
+            }
+        }
+    }
+    (out != source).then_some(out)
 }
 
 /// `React.ComponentProps<typeof X>` of a migrated view `X`: a view is a node factory, not a
@@ -1477,6 +1495,23 @@ mod tests {
         named_default_import(&mut out, "PostInsightsSheet");
         named_default_export(&mut out, "PostInsightsSheet");
         assert_eq!(out, format!("{comment}export {{ PostInsightsSheet as PostInsightsSheet }} from "));
+    }
+
+    #[test]
+    fn a_test_finds_a_migrated_view_by_its_type() {
+        let views = vec!["PostActions".to_string()];
+        let source = "const a = root.findByType(PostActions).props;\n\
+                      expect(root.findAllByType(PostActions)).toHaveLength(1);\n\
+                      root.findByType(PostActionsBar);\nroot.findByType(Other);\n";
+        assert_eq!(
+            found_by_type(source, &views).as_deref(),
+            Some(
+                "const a = root.findByType(PostActions as never).props;\n\
+                 expect(root.findAllByType(PostActions as never)).toHaveLength(1);\n\
+                 root.findByType(PostActionsBar);\nroot.findByType(Other);\n"
+            )
+        );
+        assert_eq!(found_by_type("root.findByType(Other);\n", &views), None);
     }
 
     #[test]
