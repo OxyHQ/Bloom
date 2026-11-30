@@ -546,9 +546,10 @@ build's artifacts. It holds:
     instantiation of a generic member). A call site inside a generic function of the app is
     typed at that function's own calls (`greatest<T>`'s `([T]) -> [T]` is `([Int]) -> [Int]`
     and `([SemVersion]) -> [SemVersion]`, through generic callers too), as IR values carry no
-    type arguments; a generic function the build never calls adds none. These are
-    informational, for generating or checking a VM's adapters; compatibility is the symbol and
-    its arity;
+    type arguments; a generic function the build never calls adds none. A VM's adapters are
+    generated from them. The loader checks only the symbol and its arity, but the patch compiler
+    also refuses a call at any other signature (P012), unless the store build's VM binds that
+    native by hand (`abi::vm_any_signature`);
   - every `extern native` function, by its declared signature;
   - BloomUI's whole catalog of nodes and modifiers, plus the runtime's UI entries;
 - `capabilities`: `appId`, `permissions` as the platform names them, `schemes`, `nativeModules`,
@@ -583,6 +584,7 @@ A comment or a reformat changes no IR, so it changes no body hash and makes no p
 | P001 | an ABI record of another app or platform, another compiler, or another IR major version | the patch would not be built against what the device has |
 | P010 | a native the store build does not have: an `extern native` function, or a standard library member its code never called and so does not keep | new native code ships through the store |
 | P011 | an `extern native` function with a changed signature | the same |
+| P012 | a standard library native called at a signature the store build's code never calls it with (`[Double].sorted()` when the build sorts only `[Int]` and `[String]`), including a patched generic function's natives at a new type | the Kotlin VM binds such a native through one Bloom wrapper per signature in the record's `typed`, and tells them apart by their arguments. At another signature it would find no wrapper (a trap on the device) or take another signature's. Natives the VM binds by hand over erased values take any signature (`abi::KOTLIN_VM_BY_HAND`). A native the store build calls with no typed signature has no wrappers, so the check skips it. An unchanged generic function that a patched caller calls at a new type stays AOT, so it is not refused. |
 | P020 | a new permission, URL scheme, native module or linked package | it changes what the app may do; its review covers it |
 | P030 | a model's changed layout (stored fields, cases), without `--cold-start` | values on the device have the old layout |
 | P031 | a view's changed states, without `--cold-start` | its AOT entry holds the old slots |
