@@ -34,13 +34,21 @@ for name in $BEHAVIOUR; do
   cp "$C/test/packages/format-app/Sources/App/$name.bloom" "$OUT/behaviour-pkg/Sources/Behaviour/"
 done
 cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance; do
+# actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
+# library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
+# serialised and re-entrant at `await`, as Swift's is.
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
-  "$BLOOM_NATIVE" emit --target kotlin-compose "$src" --out "$OUT/$dir/src"
+  std=(); extra=()
+  if [ "$dir" = actor-reentrancy ]; then
+    rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
+    std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
+  fi
+  "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
-    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" \
+    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
 done

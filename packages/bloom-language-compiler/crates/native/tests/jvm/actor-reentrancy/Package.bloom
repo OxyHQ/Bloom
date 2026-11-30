@@ -1,0 +1,5 @@
+let package = Package(
+  name: "ActorReentrancyJvm",
+  platforms: [.android(26)],
+  targets: [.module("ActorReentrancy")]
+)
