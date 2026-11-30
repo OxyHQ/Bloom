@@ -398,6 +398,14 @@ impl Lowering<'_> {
                 }
             }
             ExprKind::Task(b) => self.block(b),
+            // `"\(String(localized: "common.remove")) \(name)"`: an interpolation's localized string.
+            ExprKind::Str { parts, .. } => {
+                for part in parts {
+                    if let StrPart::Interp(x) = part {
+                        self.expr(x);
+                    }
+                }
+            }
             _ => {}
         }
     }
