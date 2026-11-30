@@ -1,0 +1,431 @@
+// BloomUI's universal modifiers for Compose: `.padding`, `.frame`, `.background`, `.corner`…
+// as `Modifier` extensions. Bloom's chain wraps outward and Compose's runs inward, so the
+// emitter writes them in reverse order.
+package so.oxy.bloom.ui
+
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.runtime.remember
+import androidx.compose.ui.composed
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+// On React Native's pixel grid (`Grid.kt`): each side where Yoga would round the content's edge.
+fun Modifier.bloomPadding(edge: Edge, value: Dp): Modifier = when (edge) {
+  Edge.all -> gridPadding(value, value, value, value)
+  Edge.horizontal -> gridPadding(value, 0.dp, value, 0.dp)
+  Edge.vertical -> gridPadding(0.dp, value, 0.dp, value)
+  Edge.top -> gridPadding(0.dp, value, 0.dp, 0.dp)
+  Edge.bottom -> gridPadding(0.dp, 0.dp, 0.dp, value)
+  Edge.leading -> gridPadding(value, 0.dp, 0.dp, 0.dp)
+  Edge.trailing -> gridPadding(0.dp, 0.dp, value, 0.dp)
+}
+
+fun Modifier.bloomPadding(value: Dp): Modifier = gridPadding(value, value, value, value)
+
+/** Points the view computes as it renders (`.padding(.top, inset)`). */
+fun Modifier.bloomPadding(edge: Edge, value: Double): Modifier = bloomPadding(edge, value.dp)
+
+fun Modifier.bloomPadding(value: Double): Modifier = bloomPadding(value.dp)
+
+/** A length: a token (`Dp`, `Length.full`) or points computed as the view renders. */
+private fun length(value: Any?): Dp? = when (value) {
+  null -> null
+  is Dp -> value
+  is Double -> value.dp
+  is Long -> value.toInt().dp
+  is Int -> value.dp
+  is Float -> value.dp
+  else -> null
+}
+
+/**
+ * `.frame(width:height:minWidth:maxWidth:minHeight:maxHeight:)`: each a token or points.
+ * `Length.full` fills the parent; `Length.auto` is the content's own.
+ */
+fun Modifier.bloomFrame(
+  width: Any? = null,
+  height: Any? = null,
+  minWidth: Any? = null,
+  maxWidth: Any? = null,
+  minHeight: Any? = null,
+  maxHeight: Any? = null,
+): Modifier {
+  var m = this
+  val w = length(width)
+  val h = length(height)
+  // `Length.full` fills; the rest are points on React Native's pixel grid (`Grid.kt`).
+  if (w == Dp.Infinity) m = m.fillMaxWidth()
+  if (h == Dp.Infinity) m = m.fillMaxHeight()
+  fun side(d: Dp?) = if (d == null || d == Dp.Infinity) Dp.Unspecified else d
+  val gw = side(w)
+  val gh = side(h)
+  val minW = length(minWidth) ?: Dp.Unspecified
+  val maxW = length(maxWidth) ?: Dp.Unspecified
+  val minH = length(minHeight) ?: Dp.Unspecified
+  val maxH = length(maxHeight) ?: Dp.Unspecified
+  if (listOf(gw, gh, minW, maxW, minH, maxH).any { it != Dp.Unspecified }) {
+    m = m.gridFrame(gw, gh, minW, maxW, minH, maxH)
+  }
+  return m
+}
+
+/** `.offset(x:y:)`: drawn shifted, its siblings keep their places. */
+fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
+  offset(x = length(x) ?: 0.dp, y = length(y) ?: 0.dp)
+
+/** A border's edge: every side, or one. */
+enum class BorderEdge { all, top, bottom, leading, trailing, left, right }
+
+/** The corners `.corner(_, side)` rounds: every one, a side's two, or one. */
+enum class CornerSide {
+  all, top, bottom, leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing,
+  left, right, topLeft, topRight, bottomLeft, bottomRight,
+}
+
+/** The corners a side rounds, on the screen: top-left, top-right, bottom-right, bottom-left. */
+private fun CornerSide.rounds(rtl: Boolean): BooleanArray {
+  val start = if (rtl) 1 else 0
+  val end = 1 - start
+  val r = BooleanArray(4)
+  fun top(i: Int) { r[i] = true }
+  fun bottom(i: Int) { r[3 - i] = true }
+  when (this) {
+    CornerSide.all -> r.fill(true)
+    CornerSide.top -> { top(0); top(1) }
+    CornerSide.bottom -> { bottom(0); bottom(1) }
+    CornerSide.leading -> { top(start); bottom(start) }
+    CornerSide.trailing -> { top(end); bottom(end) }
+    CornerSide.topLeading -> top(start)
+    CornerSide.topTrailing -> top(end)
+    CornerSide.bottomLeading -> bottom(start)
+    CornerSide.bottomTrailing -> bottom(end)
+    CornerSide.left -> { top(0); bottom(0) }
+    CornerSide.right -> { top(1); bottom(1) }
+    CornerSide.topLeft -> top(0)
+    CornerSide.topRight -> top(1)
+    CornerSide.bottomLeft -> bottom(0)
+    CornerSide.bottomRight -> bottom(1)
+  }
+  return r
+}
+
+/** The shape of a box rounded `radius` at `side`'s corners. */
+fun cornerShape(radius: Dp, side: CornerSide = CornerSide.all): Shape = when (side) {
+  CornerSide.all -> RoundedCornerShape(radius)
+  CornerSide.top -> RoundedCornerShape(topStart = radius, topEnd = radius)
+  CornerSide.bottom -> RoundedCornerShape(bottomStart = radius, bottomEnd = radius)
+  CornerSide.leading -> RoundedCornerShape(topStart = radius, bottomStart = radius)
+  CornerSide.trailing -> RoundedCornerShape(topEnd = radius, bottomEnd = radius)
+  CornerSide.topLeading -> RoundedCornerShape(topStart = radius)
+  CornerSide.topTrailing -> RoundedCornerShape(topEnd = radius)
+  CornerSide.bottomLeading -> RoundedCornerShape(bottomStart = radius)
+  CornerSide.bottomTrailing -> RoundedCornerShape(bottomEnd = radius)
+  CornerSide.left -> AbsoluteRoundedCornerShape(topLeft = radius, bottomLeft = radius)
+  CornerSide.right -> AbsoluteRoundedCornerShape(topRight = radius, bottomRight = radius)
+  CornerSide.topLeft -> AbsoluteRoundedCornerShape(topLeft = radius)
+  CornerSide.topRight -> AbsoluteRoundedCornerShape(topRight = radius)
+  CornerSide.bottomLeft -> AbsoluteRoundedCornerShape(bottomLeft = radius)
+  CornerSide.bottomRight -> AbsoluteRoundedCornerShape(bottomRight = radius)
+}
+
+/**
+ * `.border(color, width, edge)`: on every side, rounded as the view's `.corner` (`corner` and
+ * `cornerSide`, which the emitter passes when the view has one), or a line along one side, drawn
+ * behind the content. A line along one side stops short of a rounded corner at its ends, and a
+ * side's line (left or right) draws that corner's quarter arc, so two edges' borders meet in one
+ * curve, as React Native draws `borderLeftWidth` and `borderBottomWidth` under a
+ * `borderBottomLeftRadius`.
+ */
+fun Modifier.bloomBorder(
+  color: Color,
+  width: Dp = Dp.Hairline,
+  edge: BorderEdge = BorderEdge.all,
+  corner: Dp = 0.dp,
+  cornerSide: CornerSide = CornerSide.all,
+): Modifier {
+  if (edge == BorderEdge.all) return border(width, color, cornerShape(corner, cornerSide))
+  // Over what the view draws, as the whole border (`border`) is: a background chained after it
+  // (`.background(…).border(…, .bottom)`, a row's rule under its fill) would cover a line drawn
+  // behind.
+  return drawWithContent {
+    drawContent()
+    val stroke = if (width == Dp.Hairline) 1f else width.toPx()
+    val half = stroke / 2
+    val rtl = layoutDirection == LayoutDirection.Rtl
+    val w = size.width
+    val h = size.height
+    // The corners rounded (top-left, top-right, bottom-right, bottom-left), each at most half the
+    // box's shorter side, as a shape's radius is.
+    val rounded = cornerSide.rounds(rtl)
+    val r = if (corner > 0.dp) minOf(corner.toPx(), w / 2, h / 2) else 0f
+    fun at(i: Int) = if (rounded[i]) r else 0f
+    // The quarter arc at corner i, on the stroke's centre line, inside the box.
+    fun arc(i: Int) {
+      val rad = at(i)
+      if (rad <= half) return
+      val d = 2 * (rad - half)
+      val (x, y) = when (i) {
+        0 -> half to half
+        1 -> (w - half - d) to half
+        2 -> (w - half - d) to (h - half - d)
+        else -> half to (h - half - d)
+      }
+      val start = floatArrayOf(180f, 270f, 0f, 90f)[i]
+      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke))
+    }
+    val physical = when (edge) {
+      BorderEdge.leading -> if (rtl) BorderEdge.right else BorderEdge.left
+      BorderEdge.trailing -> if (rtl) BorderEdge.left else BorderEdge.right
+      else -> edge
+    }
+    when (physical) {
+      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke)
+      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke)
+      BorderEdge.left -> {
+        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke)
+        arc(0); arc(3)
+      }
+      BorderEdge.right -> {
+        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke)
+        arc(1); arc(2)
+      }
+      else -> Unit
+    }
+  }
+}
+
+fun Modifier.bloomBackground(color: Color): Modifier = background(color)
+
+/** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
+fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))
+
+fun Modifier.bloomOpacity(value: Double): Modifier = alpha(value.toFloat())
+
+fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFloat())
+
+/**
+ * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
+ * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
+ * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
+ * host presents a menu from.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null): Modifier = composed {
+  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
+  val tick = rememberLongPressTick()
+  if (onLongPress == null) {
+    onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
+      anchor()
+      action()
+    }
+  } else {
+    onPlaced { placed[0] = it }.combinedClickable(
+      interactionSource = null,
+      indication = null,
+      onLongClick = {
+        anchor()
+        // React Native's Pressable gives a long press Android's own haptic (the material's).
+        tick()
+        onLongPress()
+      },
+    ) {
+      anchor()
+      action()
+    }
+  }
+}
+
+/** `.onLongPress { }` on a view with no `.onPress`: the hold alone; a tap passes through. */
+fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
+  val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+  val tick = rememberLongPressTick()
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  onPlaced { placed[0] = it }.pointerInput(Unit) {
+    detectTapGestures(onLongPress = {
+      placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) }
+      tick()
+      run()
+    })
+  }
+}
+
+/** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */
+fun Modifier.bloomZIndex(value: Long): Modifier = zIndex(value.toFloat())
+fun Modifier.bloomZIndex(value: Double): Modifier = zIndex(value.toFloat())
+
+/**
+ * Where the view last pressed through `.onPress` is in its window (px), and when: what a host
+ * presents from it (an island's "…" menu grows out of the glyph that was pressed).
+ */
+object PressAnchor {
+  var left = 0f
+    private set
+  var top = 0f
+    private set
+  var width = 0f
+    private set
+  var height = 0f
+    private set
+  var at = 0L
+    private set
+
+  fun record(bounds: androidx.compose.ui.geometry.Rect) {
+    left = bounds.left
+    top = bounds.top
+    width = bounds.width
+    height = bounds.height
+    at = android.os.SystemClock.uptimeMillis()
+  }
+
+  /** The last press's bounds if it was within [withinMs], else none. */
+  fun recent(withinMs: Long = 1000L): androidx.compose.ui.geometry.Rect? =
+    if (at != 0L && android.os.SystemClock.uptimeMillis() - at <= withinMs) {
+      androidx.compose.ui.geometry.Rect(left, top, left + width, top + height)
+    } else {
+      null
+    }
+}
+
+/** Bloom's inherited `.disabled()`: a subtree's controls stop taking input. */
+val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
+
+/** The built-in environment values (`@Environment(\.disabled)`). */
+object Environment {
+  val disabled: Boolean
+    @androidx.compose.runtime.Composable get() = LocalDisabled.current
+
+  /**
+   * `@Environment(\.locale)`'s identifier (BCP 47): the app's preferred locale, else the device's
+   * (the Localization runtime's, snapshot state). The configuration is read too, so a change of
+   * the device's locale draws the view again.
+   */
+  val localeIdentifier: String
+    @androidx.compose.runtime.Composable get() {
+      androidx.compose.ui.platform.LocalConfiguration.current
+      return so.oxy.bloom.std.useLocaleIdentifier()
+    }
+}
+
+/** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */
+fun interface ScrollOffset {
+  fun px(): Float?
+}
+
+/** The nearest enclosing scroll's offset (a VirtualList's), for `.scrollLinked`. */
+val LocalScrollOffset = androidx.compose.runtime.staticCompositionLocalOf<ScrollOffset> { ScrollOffset { null } }
+
+/**
+ * A lazy list's offset from its top: exact while its first item is in view, and past any range a
+ * header's transition spans once it is not (its rows' heights above are not known).
+ */
+fun listScrollOffset(state: androidx.compose.foundation.lazy.LazyListState): Float =
+  if (state.firstVisibleItemIndex == 0) state.firstVisibleItemScrollOffset.toFloat() else Float.MAX_VALUE
+
+/** Where a view scales about (`.scrollLinked(anchor:)`, the spec's `anchor`): leading is left. */
+enum class Anchor(val origin: androidx.compose.ui.graphics.TransformOrigin) {
+  center(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0.5f)),
+  top(androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)),
+  bottom(androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)),
+  leading(androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)),
+  trailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)),
+  topLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 0f)),
+  topTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 0f)),
+  bottomLeading(androidx.compose.ui.graphics.TransformOrigin(0f, 1f)),
+  bottomTrailing(androidx.compose.ui.graphics.TransformOrigin(1f, 1f)),
+}
+
+/**
+ * `.scrollLinked(over: 0...170, scale: 0.45, y: 16)`: the view drawn scaled, moved and faded as
+ * its scroll goes through `over` (points), linearly from the identity at the range's start to these
+ * values at its end, clamped outside it (an empty range is a step); the identity outside a
+ * scroll. Its own layer, so a scale or opacity the chain also sets multiplies with it. Read in the view's draw
+ * layer, so a scroll redraws it without composing or laying out anything (Reanimated's
+ * `interpolate(…, CLAMP)` over Bloom's `useScrollOffset` on React Native).
+ */
+fun Modifier.bloomScrollLinked(
+  over: ClosedRange<*>,
+  scale: Double? = null,
+  x: Double? = null,
+  y: Double? = null,
+  opacity: Double? = null,
+  anchor: Anchor = Anchor.center,
+): Modifier = composed {
+  val scroll = LocalScrollOffset.current
+  val from = (over.start as Number).toFloat()
+  val to = (over.endInclusive as Number).toFloat()
+  graphicsLayer {
+    val px = scroll.px()
+    // Progress through the range; an empty range is a step at its bound.
+    val t = when {
+      px == null -> 0f
+      to <= from -> if (px / density >= from) 1f else 0f
+      else -> ((px / density - from) / (to - from)).coerceIn(0f, 1f)
+    }
+    if (scale != null) {
+      val s = 1f + (scale.toFloat() - 1f) * t
+      scaleX = s
+      scaleY = s
+    }
+    if (x != null) translationX = x.toFloat() * t * density
+    if (y != null) translationY = y.toFloat() * t * density
+    if (opacity != null) alpha = 1f + (opacity.toFloat() - 1f) * t
+    transformOrigin = anchor.origin
+  }
+}
+
+/**
+ * `.disabled(v)`: the view takes no input and is drawn at Bloom's disabled opacity
+ * (`DISABLED_OPACITY`, 0.5); its semantics say disabled.
+ */
+fun Modifier.bloomDisabled(disabled: Boolean): Modifier =
+  if (!disabled) {
+    this
+  } else {
+    this.alpha(0.5f)
+      .semantics { this.disabled() }
+      .pointerInput(Unit) {
+        awaitPointerEventScope {
+          while (true) {
+            awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+          }
+        }
+      }
+  }
+
+/** `.padding(n)` of an `Int` the view computes as it renders: points. */
+fun Modifier.bloomPadding(value: Long): Modifier = bloomPadding(value.toInt().dp)

@@ -6,16 +6,22 @@
 // a damage of the whole window, so the page was drawn again and the glass's blur and material ran over the whole of
 // the menu's capture on every frame. These gates keep each fix in the engine's source, with comments stripped, and as
 // an added line of the patch (the engine changes only through patches/bloom.patch and sync-from-upstream.sh).
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const lens = join(__dirname, '../../packages/bloom-lens');
-const engine = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+// Since the split the engine is its own Gradle project (android-engine), and the Expo adapter
+// (android/) keeps the menu and the chrome: a file is read from whichever holds it.
+const engineDir = join(lens, 'android-engine/src/main/java/so/oxy/bloom/glassmenu');
+const adapterDir = join(lens, 'android/src/main/java/so/oxy/bloom/glassmenu');
+function source(file: string): string {
+  return join(existsSync(join(engineDir, file)) ? engineDir : adapterDir, file);
+}
 const patch = readFileSync(join(lens, 'patches/bloom.patch'), 'utf8');
 
 // Kotlin without its comments: a comment that names a fix must not satisfy the gate.
 function code(file: string): string {
-  return readFileSync(join(engine, file), 'utf8')
+  return readFileSync(source(file), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .split('\n')
     .map((line) => line.replace(/\/\/.*$/, ''))

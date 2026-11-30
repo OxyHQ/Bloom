@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# The TypeScript backend's runtime tests, on the Kotlin backend: each program of tests/jvm/<name>
+# (format-app's InPlace.bloom and IntBits.bloom, the key_paths fixture; the behaviour program is
+# format-app's own files, below) is emitted, compiled with the runtime's std files it
+# calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
+# (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
+# BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
+# Uses the Kotlin compiler from the native backend's Gradle cache (GRADLE_USER_HOME_DIR).
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+C=$(cd "$HERE/../.." && pwd)
+if [ -z "${BLOOM_NATIVE:-}" ]; then
+  cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
+  BLOOM_NATIVE="${CARGO_TARGET_DIR:-$C/target}/debug/bloom-native"
+fi
+G=${GRADLE_USER_HOME_DIR:-$HOME/.local/share/bloom-lang/nativebackend/gradle-home}/caches/modules-2/files-2.1
+jar() { find "$G/$1" -name "*.jar" ! -name "*sources*" | sort | tail -1; }
+STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
+COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
+CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.2.10):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.2.10):$(jar org.jetbrains.intellij.deps/trove4j):$COROUTINES:$(jar org.jetbrains/annotations/13.0)"
+OUT=$(mktemp -d)
+trap 'rm -rf "$OUT"' EXIT
+STD="$HERE/runtime/android/so/oxy/bloom/std"
+status=0
+# The TypeScript tests' own programs (test/packages/format-app/Sources/App/<Name>.bloom, run by
+# test/<name>.test.ts), copied into one package, so both backends are held to the same source and
+# the harness (tests/jvm/BehaviourConformance.kt) to the TypeScript test's values.
+BEHAVIOUR="Observers PropertyWrappers Mutating Setters Subscripts AssociatedTypes Collections Dictionaries
+  CatchPatterns Comparables LazyVars Operators Overloads OverloadsUse ProtocolExtensions Ranges Slices
+  Statics StaticVars ThrowingFunctions Tuples NumberConversions"
+mkdir -p "$OUT/behaviour-pkg/Sources/Behaviour"
+printf 'let package = Package(\n  name: "BehaviourJvm",\n  platforms: [.android(26)],\n  targets: [.module("Behaviour")]\n)\n' > "$OUT/behaviour-pkg/Package.bloom"
+for name in $BEHAVIOUR; do
+  cp "$C/test/packages/format-app/Sources/App/$name.bloom" "$OUT/behaviour-pkg/Sources/Behaviour/"
+done
+cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
+# actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
+# library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
+# serialised and re-entrant at `await`, as Swift's is.
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance; do
+  dir=${program%%:*}; harness=${program##*:}
+  src="$HERE/tests/jvm/$dir"
+  [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
+  std=(); extra=()
+  if [ "$dir" = actor-reentrancy ]; then
+    rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
+    std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
+  fi
+  "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
+  java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
+    $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
+    "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
+  java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
+done
+exit $status
