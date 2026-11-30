@@ -50,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -353,13 +354,22 @@ private fun <T : Identifiable> SizedPagingList(
       state.animateScrollToPage(page)
     }
   }
+  // While it is on screen the video pool lends up to three decoders: the front page's and its
+  // neighbours', each prepared paused (warm), so a page change only plays and pauses.
+  DisposableEffect(Unit) {
+    VideoPool.pagerShown()
+    onDispose { VideoPool.pagerGone() }
+  }
   androidx.compose.foundation.pager.VerticalPager(
     state = state,
     modifier = Modifier.fillMaxSize(),
     beyondViewportPageCount = 1,
     key = { page -> items[page].id },
   ) { page ->
-    row(VirtualListRow(items[page], page.toLong()))
+    val warm = kotlin.math.abs(page - state.currentPage) <= 1
+    CompositionLocalProvider(LocalVideoWarm provides warm) {
+      row(VirtualListRow(items[page], page.toLong()))
+    }
   }
   if (onEndReached != null) {
     val action by rememberUpdatedState(onEndReached)
