@@ -3264,6 +3264,9 @@ impl<'a> Emitter<'a> {
                     && !self.file.checked.elements_of.contains_key(&f.iter.id)
                 {
                     format!("{}.toList()", wrap_postfix(&iter))
+                } else if matches!(self.ty_of(&f.iter), Some(Ty::Str)) {
+                    // `for ch in text`: its characters (grapheme clusters, Swift's), not Kotlin's `Char`s.
+                    format!("{}.characters()", wrap_postfix(&iter))
                 } else {
                     iter
                 };
