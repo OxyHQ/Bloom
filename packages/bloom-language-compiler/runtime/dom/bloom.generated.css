@@ -320,7 +320,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-spacer{flex:1 1 0;min-width:0;min-height:0}
 .bl-divider{align-self:stretch;flex:none;height:1px;background:var(--border)}
 .bl-h>.bl-divider{height:auto;width:1px}
-.bl-group-contents{display:contents}
+.bl-group-contents,.bl-react{display:contents}
 .bl-scroll{display:flex;flex-direction:column;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
 .bl-text{font-size:15px;line-height:20px}
 .bl-h>.bl-text,.bl-h>.bl-surface>.bl-text{font-size:13px;line-height:normal}

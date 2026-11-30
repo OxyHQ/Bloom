@@ -2,7 +2,7 @@
 // to the package's `.bloom/dom/` (as the standard library is to `.bloom/std/`). Each node and
 // modifier is its own export, so an app pays only for what it draws.
 
-export { $each, $switch, type Child, insert, mount, type Node } from './core';
+export { $each, $react, $slot, $switch, type Child, insert, mount, type Node } from './core';
 export * from './modifiers';
 export {
   Button,
