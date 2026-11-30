@@ -5,7 +5,9 @@
 export { $each, $react, $slot, $switch, type Child, insert, mount, type Node } from './core';
 export * from './modifiers';
 export {
+  Admonition,
   Button,
+  Checkbox,
   Divider,
   Group,
   GroupedSection,
@@ -14,6 +16,8 @@ export {
   Loading,
   RawText,
   ScrollView,
+  SettingsSection,
+  SettingsSelect,
   Spacer,
   Text,
   Toggle,

@@ -30,11 +30,13 @@ const { resolveSurfaceLayer } = await src('surface/use-surface-layer.ts');
 const { resolveSurfaceMaterial } = await src('surface/resolve-surface-material.ts');
 const { resolveSurfaceOptics, surfaceOpticsVars, translucentTint } = await src('surface/shared.ts');
 const { surfaceMaterialCss } = await src('surface/web-material.ts');
-const { resolveButtonPalette, resolveButtonGeometry, BUTTON_SHADOW } =
+const { resolveButtonPalette, resolveButtonGeometry, resolveButtonRamps, BUTTON_SHADOW } =
   await src('button/shared.ts');
 const { resolveBloomColors } = await src('appearance/colors.ts');
 const { resolveSwitchOffPaint } = await src('switch/paint.ts');
 const { filterColor, parseLook } = await src('surface/filter-color.ts');
+const { resolveAccentColors } = await src('theme/accent-colors.ts');
+const { resolveMenuPalette } = await src('floating/menu-palette.ts');
 const { parseRgba } = await src('theme/color-utils.ts');
 
 const scale = (name: string) =>
@@ -295,12 +297,15 @@ for (const style of BUTTON_STYLES) {
         // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
         const appearance =
           style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
+        // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
+        // reads that layer's fill.
+        const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
         const palette = resolveButtonPalette(
           appearance,
           step.theme,
           tone,
           undefined,
-          step.surface,
+          layer.fill,
           'surface',
         );
         // On glass the glass casts no button shadow of its own.
@@ -334,6 +339,100 @@ for (const size of spec.enums.controlSize as string[]) {
   );
 }
 
+// Admonition (`admonition/Admonition.tsx`): its tone's subtle fill on the material, the solid
+// border at 30%, the icon in the subtle ink.
+const ADMONITION_TONES: Record<string, string> = {
+  info: 'info',
+  tip: 'success',
+  warning: 'warning',
+  error: 'error',
+  apology: 'default',
+};
+for (const [type, tone] of Object.entries(ADMONITION_TONES)) {
+  needs(
+    ['bl-admonition', type],
+    moded(atDepth(0), (mode) => {
+      const colors = buildTheme('oxy', mode).colors;
+      const subtle = resolveAccentColors(colors, tone, 'subtle');
+      return {
+        [`--bl-adm-${type}`]: subtle.background,
+        [`--bl-adm-${type}-fg`]: subtle.foreground,
+        [`--bl-adm-${type}-bd`]: resolveAccentColors(colors, tone, 'solid').border,
+      };
+    }) +
+      `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
+  );
+}
+// Checkbox (`checkbox/shared.tsx`): the empty box on the material, the marked one the accent's
+// gradient with its inset highlight, the tick in the mark colour.
+needs(
+  ['bl-checkbox'],
+  moded(atDepth(0), (mode) => {
+    const theme = buildTheme('oxy', mode);
+    // `resolveCheckboxPaint` (checkbox/shared.tsx, which loads the haptics module): its fields.
+    const { accent } = resolveButtonRamps(theme);
+    const p = {
+      surface: theme.colors.card,
+      border: theme.colors.border,
+      shadow: BUTTON_SHADOW[mode],
+      gradient: [accent[500], accent[600]],
+      gradientHover: [accent[400], accent[500]],
+      markedShadow: `inset 0 2px 0 0 rgba(255, 255, 255, 0.25), inset 0 0 0 1px ${accent[500]}`,
+      mark: theme.colors.primaryForeground,
+      ring: accent[500],
+      text: theme.colors.text,
+      description: theme.colors.textSecondary,
+    };
+    return {
+      '--bl-cb-surface': translucentTint(p.surface),
+      '--bl-cb-border': p.border,
+      '--bl-cb-shadow': p.shadow,
+      '--bl-cb-marked': `linear-gradient(180deg, ${p.gradient[0]} 0%, ${p.gradient[1]} 100%)`,
+      '--bl-cb-marked-hover': `linear-gradient(180deg, ${p.gradientHover[0]} 0%, ${p.gradientHover[1]} 100%)`,
+      '--bl-cb-marked-shadow': p.markedShadow,
+      '--bl-cb-mark': p.mark,
+      '--bl-cb-ring': p.ring,
+      '--bl-cb-text': p.text,
+      '--bl-cb-description': p.description,
+    };
+  }),
+);
+// A select's trigger (`select/Select.web.tsx`): Bloom's menu palette, its fill on the material.
+needs(
+  ['bl-select'],
+  moded(atDepth(0), (mode) => {
+    const t = resolveMenuPalette(buildTheme('oxy', mode)).trigger;
+    const palette = resolveMenuPalette(buildTheme('oxy', mode));
+    return {
+      '--bl-select-bg': translucentTint(t.background),
+      '--bl-select-bg-hover': translucentTint(t.hoverBackground),
+      '--bl-select-border': t.border,
+      '--bl-select-border-hover': t.hoverBorder,
+      '--bl-select-shadow': t.shadow,
+      '--bl-select-text': palette.text,
+      '--bl-select-chevron': t.chevron ?? palette.textSecondary ?? palette.text,
+    };
+  }),
+);
+
+// The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
+const GLYPHS: Record<string, string> = {
+  info: 'RiInformationLine',
+  tip: 'RiLightbulbLine',
+  warning: 'RiAlertLine',
+  error: 'RiForbidLine',
+  apology: 'RiEmotionUnhappyLine',
+};
+// Bloom's icons are one path each (`createSinglePathSVG`), read from their source.
+const glyphs: Record<string, string> = {};
+for (const [name, component] of Object.entries(GLYPHS)) {
+  const source = readFileSync(join(bloom, 'src/icons/remix', `${component}.tsx`), 'utf8');
+  const path = source.match(/path:\s*'([^']+)'/)?.[1];
+  if (!path) throw new Error(`${component}: no single path`);
+  glyphs[name] = path;
+}
+const icons = `// Generated by runtime/dom/generate.ts from Bloom's icon components. Do not edit.\n/** Each glyph's path, in a 24-unit viewBox. */\nexport const GLYPHS: Readonly<Record<string, string>> = ${JSON.stringify(glyphs)};\n`;
+
 const css = [
   "/* Generated by runtime/dom/generate.ts from Bloom's theme engine, its surface, button and switch paints, and nodes.css. Do not edit. */",
   // The page's scheme picks every `light-dark()` below: the system's, or the page's own.
@@ -364,6 +463,7 @@ function minify(text: string): string {
 
 const outputs: [string, string][] = [
   [join(here, 'tokens.generated.ts'), ts],
+  [join(here, 'icons.generated.ts'), icons],
   [join(here, 'bloom.generated.css'), css],
 ];
 if (process.argv.includes('--check')) {

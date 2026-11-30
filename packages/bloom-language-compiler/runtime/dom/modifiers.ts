@@ -406,6 +406,7 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 
 export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
+  if (ownCall(e, 'disabled', [v])) return e;
   bind(v, (d) => {
     if ('disabled' in e) (e as HTMLButtonElement).disabled = !!d;
     e.setAttribute('aria-disabled', d ? 'true' : 'false');
@@ -481,3 +482,5 @@ export const m$style = ownModifier('style');
 export const m$tint = ownModifier('tint');
 export const m$shape = ownModifier('shape');
 export const m$loading = ownModifier('loading');
+export const m$readOnly = ownModifier('readOnly');
+export const m$indeterminate = ownModifier('indeterminate');
