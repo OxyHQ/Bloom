@@ -24,7 +24,7 @@ const GOLDEN = join(
 const argb = (h: string): number => Number.parseInt(h, 16);
 const hex = (n: number): string => n.toString(16).padStart(8, '0');
 
-export function imageGolden() {
+function imageGolden() {
   return readFileSync(GOLDEN, 'utf8')
     .split('\n')
     .filter((line) => line.trim() !== '')

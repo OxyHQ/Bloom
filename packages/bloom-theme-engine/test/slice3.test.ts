@@ -12,7 +12,7 @@ const THEME_TESTS = join(__dirname, '..', '..', '..', 'src', 'theme', '__tests__
 
 type Options = Parameters<typeof seedTokens>[0];
 
-export function seedGolden() {
+function seedGolden() {
   const [tokenHeader, colorHeader, ...rest] = readFileSync(
     join(THEME_TESTS, 'fixtures', 'seed-tokens-golden.txt'),
     'utf8',
