@@ -90,6 +90,10 @@ pub struct Scope {
     /// `const { isNested = false } = props` of written-out props: the stored property's own
     /// default (`var isNested: Bool = false`), which is TS's destructure default exactly.
     pub field_defaults: Vec<(String, String)>,
+    /// A defaulted optional prop a caller may pass `undefined` (main's ruling): the stored
+    /// property is `T? = none` and the view's first member resolves it
+    /// (`let durationDaysOrDefault = durationDays ?? 7`), TS's destructure default exactly.
+    pub resolved_defaults: Vec<String>,
     /// A JSON member a kind test narrowed, by its TS text (`l.title`), and the name bound to the
     /// read (`if let title = l["title"]?.string { … }`).
     pub narrowed_members: HashMap<String, String>,
