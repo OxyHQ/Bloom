@@ -5292,26 +5292,37 @@ impl<'a> Emitter<'a> {
             let children = self.children(&c.body);
             return Frag::join(children, ", ").wrap(&format!("(): {child} => ["), "]");
         }
+        // `{ _, _ in … }`: each wildcard a parameter of its own (TS refuses a name twice).
+        let param_name = |i: usize, name: &str| {
+            if name == "_" && i > 0 { format!("_{i}") } else { js_name(name) }
+        };
         let params: Vec<String> = c
             .params
             .iter()
             .zip(&info.params)
-            .map(|(p, local)| {
+            .enumerate()
+            .map(|(i, (p, local))| {
                 let ty = self.ck.locals[*local].ty.clone();
+                let name = param_name(i, &p.name.name);
                 match ty {
-                    Ty::Foreign(ref path) if path.is_empty() => js_name(&p.name.name),
+                    Ty::Foreign(ref path) if path.is_empty() => name,
                     // A view: where it is passed says which (TS's `V extends ViewModifiers<V>`).
-                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => js_name(&p.name.name),
+                    Ty::Var(_) | Ty::Unknown | Ty::View(None) => name,
                     // `reduce(into:)`'s result, written in place (`crate::cow`): TS's mutable type.
                     _ if self.owned_local(p.name.span).is_some() => {
-                        format!("{}: {}", js_name(&p.name.name), self.ts_mutable(&ty))
+                        format!("{name}: {}", self.ts_mutable(&ty))
                     }
-                    _ => format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty)),
+                    _ => format!("{name}: {}", self.ts_type(&ty)),
                 }
             })
             .collect();
         // A parameter without a TS type takes its type from where the closure is passed.
-        let contextual = c.params.iter().zip(&params).any(|(p, text)| *text == js_name(&p.name.name));
+        let contextual = c
+            .params
+            .iter()
+            .zip(&params)
+            .enumerate()
+            .any(|(i, (p, text))| *text == param_name(i, &p.name.name));
         let row = self.ck.row_closures.get(&c.span).copied();
         let params: Vec<String> = if let Some(enumerated) = row {
             // A `VirtualList`'s trailing row: FlashList hands it `{ item, index }`.

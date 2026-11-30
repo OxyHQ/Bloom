@@ -1,0 +1,13 @@
+
+export function pair(f: (p0: string, p1: number) => void): void {
+f("a", 1);
+}
+
+export function run(): number {
+let calls = 0;
+pair((_: string, _1: number) => {
+calls = calls + (1);
+});
+return calls;
+}
+
