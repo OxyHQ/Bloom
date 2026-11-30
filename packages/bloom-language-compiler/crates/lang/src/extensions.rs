@@ -1397,6 +1397,22 @@ pub fn member_names(file: &File) -> Vec<(String, Vec<String>)> {
 /// Lowers `file`'s extensions, and the members of its structs, enums and classes, in place;
 /// then names each overload by its labels ([`overloads`]).
 /// Its nested types are hoisted first (`crate::nested`): their errors are what it returns.
+/// The lowerings [`lower`] makes that keep a type's members in its body, in the same order
+/// and from the same id bases, so each member expression keeps the id the checker typed:
+/// nested types hoisted, property wrappers and lazy properties lowered, wrapped locals.
+pub fn lower_in_place(file: &mut File) {
+    let mut diagnostics = crate::nested::hoist(file);
+    wrapped_members(file, &mut diagnostics);
+    lazy_members(file, &mut diagnostics);
+    wrapped_locals(file);
+    for item in &mut file.items {
+        if let ItemKind::Fn(f) = &mut item.kind {
+            fixed_generics(f);
+        }
+    }
+    overloads(file);
+}
+
 pub fn lower(file: &mut File) -> Vec<crate::diagnostic::Diagnostic> {
     let mut diagnostics = crate::nested::hoist(file);
     wrapped_members(file, &mut diagnostics);

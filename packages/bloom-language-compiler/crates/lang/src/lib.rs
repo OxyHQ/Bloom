@@ -199,7 +199,7 @@ fn configurations(source: &str, options: &Options) -> Vec<Options> {
 }
 
 /// What a compile's `#if`s test (`crate::conditions`): `DEBUG` is `dev` unless set.
-fn build_conditions(options: &Options) -> conditions::Conditions {
+pub(crate) fn build_conditions(options: &Options) -> conditions::Conditions {
     conditions::Conditions { platform: options.platform, debug: Some(options.debug.unwrap_or(options.dev)) }
 }
 
@@ -433,6 +433,17 @@ fn lowered(source: &str) -> (Ast, Vec<Diagnostic>, Vec<Diagnostic>) {
     memo::lower(&mut file);
     composition::lower(&mut file);
     (file, syntax, lowering)
+}
+
+/// The tree [`lowered`] checks, its type members kept in their bodies
+/// (`backend::native_tree`'s `file`): the same lowerings but `lower_members`, so each member
+/// expression keeps the id the checker typed.
+pub(crate) fn lowered_in_place(source: &str) -> Ast {
+    let (mut file, _, _) = parser::parse(source);
+    extensions::lower_in_place(&mut file);
+    memo::lower(&mut file);
+    composition::lower(&mut file);
+    file
 }
 
 /// The chain rules (glass, toolbars, labels, choices), once the module checks:

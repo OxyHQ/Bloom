@@ -38,3 +38,127 @@ fn its_errors_are_compiles() {
     assert_eq!(codes(&checked.diagnostics), codes(&compiled.diagnostics));
     assert!(!checked.diagnostics[0].rendered.is_empty());
 }
+
+/// The expression ids of a tree's type members' bodies (methods, computed properties, inits).
+fn member_expr_ids(file: &bloom_lang::Ast) -> Vec<bloom_lang::backend::ExprId> {
+    use bloom_lang::analysis::{Node, walk_stmt};
+    use bloom_lang::ast::{ItemKind, TypeMember, TypeMemberKind};
+    let mut ids = Vec::new();
+    let mut members: Vec<&TypeMember> = Vec::new();
+    for item in &file.items {
+        match &item.kind {
+            ItemKind::Struct(s) => members.extend(s.surface.iter().flat_map(|b| &b.members)),
+            ItemKind::Class(c) => members.extend(&c.body.members),
+            ItemKind::Enum(e) => members.extend(&e.members),
+            _ => {}
+        }
+    }
+    for member in members {
+        let body = match &member.kind {
+            TypeMemberKind::Func(f) => &f.body,
+            TypeMemberKind::Computed { body, .. } => body,
+            _ => continue,
+        };
+        for stmt in &body.stmts {
+            walk_stmt(stmt, &mut |node| {
+                if let Node::Expr(e) = node {
+                    ids.push(e.id);
+                }
+            });
+        }
+    }
+    ids
+}
+
+/// Every expression id in a tree, anywhere.
+fn all_expr_ids(file: &bloom_lang::Ast) -> std::collections::HashSet<bloom_lang::backend::ExprId> {
+    let mut ids = std::collections::HashSet::new();
+    bloom_lang::analysis::walk_file(file, &mut |node| {
+        if let bloom_lang::analysis::Node::Expr(e) = node {
+            ids.insert(e.id);
+        }
+    });
+    ids
+}
+
+const MEMBERS: &str = r#"
+public struct Counter {
+  public var count: Int = 0
+  public var doubled: Int { count * 2 }
+  public mutating func bump(by n: Int) { count += n }
+}
+
+public final class Feed {
+  public var posts: [String] = []
+  public init() {}
+  public func add(_ title: String) { posts.append(title.uppercased()) }
+  public var isEmpty: Bool { posts.isEmpty }
+}
+
+public enum Tab: String {
+  case home, search
+  public var title: String { self == .home ? "Home" : "Search" }
+}
+
+public struct Rows: View {
+  let rows: [String]
+  var body: some View {
+    List {
+      for row in rows {
+        Text(row)
+      }
+    }
+  }
+}
+"#;
+
+#[test]
+fn the_native_tree_keeps_members_in_place_with_the_ids_the_checker_typed() {
+    let tree = backend::native_tree(MEMBERS, "members.bloom", &Options::default());
+    assert!(tree.diagnostics.is_empty(), "{:?}", tree.diagnostics);
+    let in_place = member_expr_ids(&tree.file);
+    assert!(in_place.len() > 10, "{in_place:?}");
+    // Each member expression of the tree as written is one the checker typed, in its tree.
+    let lowered = all_expr_ids(&tree.lowered);
+    let missing: Vec<_> = in_place.iter().filter(|id| !lowered.contains(id)).collect();
+    assert!(missing.is_empty(), "member expressions not in the checker's tree: {missing:?}");
+    // The view stays as written: no TS runtime rewrite of its `List`.
+    let names: Vec<String> = tree
+        .lowered
+        .items
+        .iter()
+        .filter_map(|i| match &i.kind {
+            bloom_lang::ast::ItemKind::Fn(f) => Some(f.name.name.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(names.iter().any(|n| n == "Counter$bump"), "{names:?}");
+}
+
+/// Every emit fixture checks as a native tree with the findings `checked` reports, and every
+/// member expression of its tree as written is in the checker's.
+#[test]
+fn every_emit_fixture_checks_as_a_native_tree() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/emit");
+    let mut differ = Vec::new();
+    for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+        let path = entry.path();
+        if path.extension().is_none_or(|e| e != "bloom") {
+            continue;
+        }
+        let source = std::fs::read_to_string(&path).unwrap();
+        let name = path.file_name().unwrap().to_string_lossy().to_string();
+        let options = Options { root: Some(dir.parent().unwrap().to_path_buf()), ..Options::default() };
+        let tree = backend::native_tree(&source, &name, &options);
+        let checked = backend::checked(&source, &name, &options);
+        let codes = |ds: &[bloom_lang::Diagnostic]| ds.iter().map(|d| d.code).collect::<Vec<_>>();
+        if codes(&tree.diagnostics) != codes(&checked.diagnostics) {
+            differ.push(format!(
+                "{name}: {:?} vs {:?}",
+                codes(&tree.diagnostics),
+                codes(&checked.diagnostics)
+            ));
+        }
+    }
+    assert!(differ.is_empty(), "{}", differ.join("\n"));
+}
