@@ -85,10 +85,9 @@ fn a_new_function_and_a_changed_signature_take_their_callers() {
     let p = compile(&store, &dir, false);
     assert_eq!(p.functions["Shop.label"].0, Change::Signature);
     assert_eq!(p.functions["Shop.shipping"].0, Change::New);
-    // `CartView`'s body calls `label` the new way (its import's signature changed): it comes
-    // along, and a view's body waits for the native tree.
+    // `CartView`'s body calls `label` the new way (its import's signature changed): it comes along.
     assert!(matches!(p.functions["Shop.CartView$body"].0, Change::Caller | Change::Body));
-    assert_eq!(codes(&p), ["P042"], "{}", p.report());
+    assert!(p.ok(), "{}", p.report());
 }
 
 #[test]
@@ -214,10 +213,10 @@ fn a_view_s_states_or_a_constant_change_only_at_a_cold_start() {
     common::edit(&dir, "Sources/Shop/Cart.bloom", "freeShippingFrom = 5000", "freeShippingFrom = 4000");
     let p = compile(&store, &dir, false);
     assert_eq!(codes(&p), ["P031", "P032"], "{}", p.report());
-    // At a cold start both apply: the view's body comes along to host the new states (and waits
-    // for the native tree).
+    // At a cold start both apply: the view's body comes along to host the new states.
     let p = compile(&store, &dir, true);
-    assert_eq!(codes(&p), ["P042"], "{}", p.report());
+    assert!(p.ok(), "{}", p.report());
+    assert_eq!(p.functions["Shop.CartView$body"].0, Change::Layout);
     assert!(p.functions.contains_key("Shop.freeShippingFrom$init"));
 }
 

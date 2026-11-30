@@ -83,8 +83,6 @@ pub enum Refusal {
     Uncovered { symbol: String, problems: Vec<String> },
     /// P041: a signature changed and a caller cannot come along.
     Caller { callee: String, caller: String },
-    /// P042: a view's body changed; bodies wait for the tree the native backends compile.
-    ViewBody { view: String },
     /// P050: the patch names something the store build does not have (an internal check).
     Missing { symbol: String, problem: String },
     /// P060: a function that runs in a loop while the app starts (`crate::startup`) changed.
@@ -103,7 +101,6 @@ impl Refusal {
             Refusal::Global { .. } => "P032",
             Refusal::Uncovered { .. } => "P040",
             Refusal::Caller { .. } => "P041",
-            Refusal::ViewBody { .. } => "P042",
             Refusal::Missing { .. } => "P050",
             Refusal::StartupLoop { .. } => "P060",
         }
@@ -153,10 +150,6 @@ impl std::fmt::Display for Refusal {
             Refusal::StartupLoop { symbol } => write!(
                 f,
                 "{code}: `{symbol}` runs in a loop while the app starts; in the Bloom VM it would slow the cold start the patch gates hold to the store build's, so it changes in a store release"
-            ),
-            Refusal::ViewBody { view } => write!(
-                f,
-                "{code}: `{view}` changed; a view's body is patched once its IR is lowered from the tree the native backends compile (`backend::native_tree`), so that an unchanged body draws what the AOT one draws; until then it ships in a store release"
             ),
             Refusal::Missing { symbol, problem } => write!(f, "{code}: `{symbol}`: {problem}"),
         }
@@ -227,10 +220,6 @@ impl Patch {
         out
     }
 }
-
-/// Whether a changed view body is refused (P042) until the view lowering reads
-/// `backend::native_tree`.
-pub const VIEW_BODIES_WAIT: bool = true;
 
 /// Compiles `program` (lowered, and its own ABI `now`) as a patch of the store build `store`.
 pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, options: &Options) -> Patch {
@@ -380,13 +369,6 @@ pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, opt
             if f.types.iter().any(|t| changed_types.contains(t)) && !functions.contains_key(sym) {
                 functions.insert(sym.clone(), (Change::Layout, f.heat));
             }
-        }
-    }
-    // View bodies: until the native backends' tree (`backend::native_tree`), a body lowered here
-    // would not be the AOT one (the TypeScript lowering's `List` is a `ScrollView`).
-    for (sym, f) in &now.functions {
-        if f.kind == UnitKind::View && functions.contains_key(sym) && VIEW_BODIES_WAIT {
-            refusals.push(Refusal::ViewBody { view: sym.trim_end_matches("$body").to_string() });
         }
     }
     // A startup loop stays AOT: interpreted, it would slow the cold start the gates measure.

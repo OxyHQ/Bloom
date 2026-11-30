@@ -212,6 +212,13 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
             typed: BTreeSet::new(),
         });
     }
+    for name in UI_FORMS {
+        natives.entry(format!("ui.node.{name}")).or_insert(NativeEntry {
+            kind: "ui".into(),
+            sig: "catalog".into(),
+            typed: BTreeSet::new(),
+        });
+    }
     for name in UI_RUNTIME {
         natives.entry((*name).to_string()).or_insert(NativeEntry {
             kind: "ui".into(),
@@ -343,6 +350,10 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
     abi
 }
 
+/// BloomUI's SwiftUI forms (`List`, `ForEach`, …), drawn as written by the native runtimes.
+pub const UI_FORMS: &[&str] =
+    &["List", "ForEach", "Label", "Toggle", "Button", "VStack", "HStack", "Text", "ProgressView"];
+
 /// The runtime's own UI entries a body reaches besides nodes and modifiers (each of
 /// `ui.component.*`, its icons, and `ui.env.*`, its environment values, are the runtime's too).
 pub const UI_RUNTIME: &[&str] =
@@ -381,6 +392,8 @@ fn view_states(f: &crate::program::SourceFile, v: &ViewDecl, item: usize) -> Vec
     let mut out = Vec::new();
     for (mi, m) in v.members.iter().enumerate() {
         match m {
+            // A state the lowering added (`.refreshable`'s) is no slot of the view's entry.
+            Member::State(s) if s.name.name.starts_with("__") => {}
             Member::State(s) => {
                 let ty = s.ty.as_ref().map_or("_".into(), lower::type_text);
                 out.push(format!("@{} {}: {} = {}", s.attr.word(), s.name.name, ty, text(&s.value)));
