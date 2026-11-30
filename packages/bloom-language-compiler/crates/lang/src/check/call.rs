@@ -469,7 +469,8 @@ impl Checker<'_> {
                         // trailing closure (`QuerySpec(key: k) { signal in … }`): the memberwise
                         // one takes neither a positional argument nor a trailing closure.
                         let fitting = || {
-                            let positional = call.trailing.is_some() || call.args.iter().any(|a| a.label.is_none());
+                            let positional =
+                                call.trailing.is_some() || call.args.iter().any(|a| a.label.is_none());
                             positional.then(|| self.fitting_init(name, call)).flatten()
                         };
                         if !call.args.iter().any(|a| a.spread)
@@ -1587,8 +1588,12 @@ impl Checker<'_> {
     fn fitting_init(&self, name: &str, call: &Call) -> Option<LocalId> {
         let base = crate::extensions::mangle(name, "init", true);
         let prefix = format!("{base}$");
-        let mut names: Vec<&String> =
-            self.scopes.iter().flat_map(|s| s.keys()).filter(|k| **k == base || k.starts_with(&prefix)).collect();
+        let mut names: Vec<&String> = self
+            .scopes
+            .iter()
+            .flat_map(|s| s.keys())
+            .filter(|k| **k == base || k.starts_with(&prefix))
+            .collect();
         names.sort();
         names.dedup();
         let mut fitting: Vec<(usize, LocalId)> = names

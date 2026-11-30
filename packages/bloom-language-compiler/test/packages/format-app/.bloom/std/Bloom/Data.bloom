@@ -1,5 +1,6 @@
 // Bloom (data): `@Model` types held by key, read by `@Query`, filled by a `Source`,
-// changed optimistically by a `Mutation`, and fed by `Realtime` events.
+// changed optimistically by a `Mutation`, and fed by `Realtime` events; and keyed queries
+// (`@Query(key:)`, `@PagedQuery`, `QueryCache`), server values held by key.
 //
 //     @Model public struct Post: Codable {
 //       @Attribute(.unique) public let id: String
@@ -36,7 +37,27 @@ extern module "./models" {
   private func sourceMore<T>(_ source: SourceHandle<T>) async throws
   private func useSourceQuery<T>(_ source: SourceHandle<T>) -> [T]
   private func actionMake<A, R>(_ name: String, _ optimistic: ((A) -> Unit)?, _ perform: (A) async throws -> R) -> MutationHandle<A, R>
-  private func actionRun<A, R>(_ mutation: MutationHandle<A, R>, _ argument: A) async throws -> R?
+  private func actionCall<A, R>(_ mutation: MutationHandle<A, R>, _ argument: A) async throws -> R
+  private func queryCacheShared() -> QueryCacheHandle
+  private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?) -> QueryState<T>
+  private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool) -> QueryState<T>
+  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool) -> PagedQueryState<T>
+  private func queryRefetch(_ handle: QueryHandle) async throws
+  private func queryLoadMore(_ handle: QueryHandle) async throws
+  private func queryGet<T>(_ cache: QueryCacheHandle, _ key: QueryKey) -> T?
+  private func querySet<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ value: T)
+  private func queryUpdate<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ change: (T?) -> T?)
+  private func queryInvalidate(_ cache: QueryCacheHandle, _ key: QueryKey?, _ exact: Bool, _ matches: ((QueryKey) -> Bool)?, _ refetch: String)
+  private func queryRefetchKeys(_ cache: QueryCacheHandle, _ key: QueryKey) async throws
+  private func queryCancel(_ cache: QueryCacheHandle, _ key: QueryKey)
+  private func queryRemove(_ cache: QueryCacheHandle, _ key: QueryKey)
+  private func queryFetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?) async throws -> T
+  private func queryPrefetch<T>(_ cache: QueryCacheHandle, _ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ staleMs: Double?, _ retry: Double?) async throws
+  private func queryPending<A>(_ cache: QueryCacheHandle, _ key: QueryKey) -> [A]
+  private func queryInstall(_ cache: QueryCacheHandle, _ client: JSONValue)
+  private func queryMutationStarted<A>(_ cache: QueryCacheHandle, _ key: QueryKey, _ input: A) -> () -> Unit
+  private func queryOptimistic(_ cache: QueryCacheHandle, _ change: () -> Unit) -> QueryRecord
+  private func queryRollback(_ cache: QueryCacheHandle, _ record: QueryRecord)
   private func keyName<T, V>(_ path: KeyPath<T, V>?) -> String?
   private func realtimeListen(_ socket: EventSocket, _ handlers: [String: (JSONValue) -> Unit]) -> () -> Unit
 }
@@ -153,35 +174,425 @@ extension Source {
 /// What `@Query(source)` lowers onto: the source's records, in its order.
 public func useSource<T>(_ source: Source<T>) -> [T] { useSourceQuery(source.handle) }
 
-/// A change shown at once (`optimistic`, on `@Model` stores) and settled by `perform`: when
-/// it throws, the optimistic change is rolled back. (Named as Services' `run`; BloomUI's
-/// `Action` is the action bar's node.)
-///
-///     let like = Mutation.make("like", optimistic: { (post: Post) in
-///       _ = Post.store.update(post.id) { $0.liked(!post.isLiked) }
-///     }) { post in try await api.post("posts/\(post.id)/like") }
-///     await like.run(post)
-public struct Mutation<Input, Output> {
-  public let name: String
-  let handle: MutationHandle<Input, Output>
+// ---- keyed queries ------------------------------------------------------------------
+//
+// A view reads a server value by key and Bloom keeps it: one fetch per key however many views
+// read it, fresh for `staleTime`, read again when stale, retried, cancelled when its last
+// reader leaves (spec section 12, "keyed queries"):
+//
+//     @Query(key: ["feed", feedId], enabled: !feedId.isEmpty, staleTime: .seconds(30))
+//     private var feed: Feed = { signal in try await api.feed(feedId, cancellation: signal) }
+//
+//     if let feed = feed.value { FeedList(feed) } else if feed.isLoading { ProgressView() }
+//
+// A key shared by several views is a `QuerySpec` (`@Query private var pinned: Post = pinnedPost(id)`),
+// pages are `@PagedQuery`, and a change is a `Mutation`, whose `optimistic:` edits the cache and
+// is rolled back when it throws. `QueryCache.shared` reads and writes the cache by key.
+
+/// A query's key: strings, numbers and Booleans, compared by value (`["feed", feedId]`).
+public typealias QueryKey = [JSONValue]
+
+/// The runtime's handle of a query's reads.
+public typealias QueryHandle = Foreign<"any">
+
+/// The runtime's cache.
+public typealias QueryCacheHandle = Foreign<"any">
+
+/// What an optimistic change replaced, for a failed mutation to put back.
+public typealias QueryRecord = Foreign<"any">
+
+/// How often a failed fetch is tried again (default three times, with backoff).
+public enum QueryRetry {
+  case never
+  case count(Int)
+  case always
 }
 
-extension Mutation {
-  public static func make(
-    _ name: String,
-    optimistic: ((Input) -> Unit)? = none,
+/// Which matching keys `invalidate` reads again now: those a view reads (the default), all, or
+/// none (each is read when next read).
+public enum QueryRefetch {
+  case active
+  case all
+  case never
+}
+
+/// A `@Query`'s value: the data, and the state of its reads.
+public struct QueryState<T> {
+  /// The data, or `none` before the first answer.
+  public let value: T?
+  /// No data yet (and no placeholder): the first read is due or in flight.
+  public let isLoading: Bool
+  /// The data is older than `staleTime`, was invalidated, or is missing.
+  public let isStale: Bool
+  /// When the data was read (`none` before the first answer).
+  public let updatedAt: Date?
+  /// A read is in flight.
+  public let isFetching: Bool
+  /// A read is in flight while data is shown.
+  public let isRefetching: Bool
+  /// The last read's error, after its retries (`none` once a read succeeds).
+  public let error: Error?
+  /// `value` is the placeholder (`keepsPrevious:`, `placeholder:`), not this key's data.
+  public let isPlaceholder: Bool
+  let handle: QueryHandle
+}
+
+extension QueryState {
+  /// Reads the key again now, superseding a read in flight.
+  public func refetch() async throws { try await queryRefetch(self.handle) }
+}
+
+/// A key and its fetch, shared by every reader (react-query's `queryOptions`):
+///
+///     public func pinnedPost(_ id: String) -> QuerySpec<Post> {
+///       QuerySpec(key: ["pinned", id], staleTime: .minutes(5)) { signal in try await api.pinned(id, cancellation: signal) }
+///     }
+public struct QuerySpec<T> {
+  public let key: QueryKey
+  public let enabled: Bool
+  public let staleTime: Duration?
+  public let gcTime: Duration?
+  public let retry: QueryRetry?
+  let fetch: (TaskSignal) async throws -> T
+}
+
+extension QuerySpec {
+  public init(
+    key: QueryKey,
+    enabled: Bool = true,
+    staleTime: Duration? = none,
+    gcTime: Duration? = none,
+    retry: QueryRetry? = none,
+    _ fetch: (TaskSignal) async throws -> T,
+  ) {
+    self = QuerySpec(key: key, enabled: enabled, staleTime: staleTime, gcTime: gcTime, retry: retry, fetch: fetch)
+  }
+}
+
+/// Pages read one after another, as `@PagedQuery` keeps them: TanStack Query's `InfiniteData`.
+public struct Paged<T> {
+  public let pages: [T]
+  /// The page parameter each page was read with.
+  public let pageParams: [JSONValue]
+}
+
+extension Paged {
+  /// The same pages, each changed by `change` (an optimistic edit of a paged key).
+  public func mapPages(_ change: (T) -> T) -> Paged<T> {
+    Paged(pages: self.pages.map(change), pageParams: self.pageParams)
+  }
+}
+
+/// A `@PagedQuery`'s value: its pages, and the state of its reads.
+public struct PagedQueryState<T> {
+  public let pages: [T]
+  public let pageParams: [JSONValue]
+  /// `nextPage` gave a page after the last one.
+  public let hasMore: Bool
+  /// `loadMore()` is reading the next page.
+  public let isLoadingMore: Bool
+  public let isLoading: Bool
+  public let isStale: Bool
+  public let updatedAt: Date?
+  public let isFetching: Bool
+  public let isRefetching: Bool
+  public let error: Error?
+  public let isPlaceholder: Bool
+  let handle: QueryHandle
+}
+
+extension PagedQueryState {
+  /// Reads the next page and appends it (nothing when there is none).
+  public func loadMore() async throws { try await queryLoadMore(self.handle) }
+
+  /// Reads every page held again, in order.
+  public func refetch() async throws { try await queryRefetch(self.handle) }
+}
+
+func queryMilliseconds(_ duration: Duration?) -> Double? {
+  if let duration { return duration.milliseconds }
+  return none
+}
+
+func queryRetries(_ retry: QueryRetry?) -> Double? {
+  guard let retry else { return none }
+  switch retry {
+  case .never: return 0.0
+  case .count(let n): return Double(n)
+  case .always: return Double.infinity
+  }
+}
+
+/// What `@Query(key:, …) var x: T = { signal in … }` lowers onto (the fetch first, as the
+/// lowering passes it).
+public func useKeyedQuery<T>(
+  _ fetch: (TaskSignal) async throws -> T,
+  key: QueryKey,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchInterval: Duration? = none,
+  refetchOnFocus: Bool = true,
+  keepsPrevious: Bool = false,
+  placeholder: ((T?, QueryKey?) -> T?)? = none,
+) -> QueryState<T> {
+  useKeyedQueryState(
+    key,
+    fetch,
+    enabled,
+    queryMilliseconds(staleTime),
+    queryMilliseconds(gcTime),
+    queryRetries(retry),
+    queryMilliseconds(refetchInterval),
+    refetchOnFocus,
+    keepsPrevious,
+    placeholder,
+  )
+}
+
+/// What `@Query(key:, select:, …) var x: T = { signal in … }` lowers onto: the fetch gives `Raw`,
+/// the cache keeps it, and the view reads `select` of it.
+public func useSelectedQuery<Raw, T>(
+  _ fetch: (TaskSignal) async throws -> Raw,
+  key: QueryKey,
+  select: (Raw) -> T,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchInterval: Duration? = none,
+  refetchOnFocus: Bool = true,
+  keepsPrevious: Bool = false,
+) -> QueryState<T> {
+  useSelectedQueryState(
+    key,
+    fetch,
+    select,
+    enabled,
+    queryMilliseconds(staleTime),
+    queryMilliseconds(gcTime),
+    queryRetries(retry),
+    queryMilliseconds(refetchInterval),
+    refetchOnFocus,
+    keepsPrevious,
+  )
+}
+
+/// What `@Query private var x: T = spec` lowers onto: a shared `QuerySpec`'s key and fetch.
+public func useQuerySpec<T>(_ spec: QuerySpec<T>) -> QueryState<T> {
+  useKeyedQuery(
+    spec.fetch,
+    key: spec.key,
+    enabled: spec.enabled,
+    staleTime: spec.staleTime,
+    gcTime: spec.gcTime,
+    retry: spec.retry,
+  )
+}
+
+/// What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers
+/// onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last
+/// (`none`: it was the last).
+public func usePagedQuery<T, P>(
+  _ fetch: (P, TaskSignal) async throws -> T,
+  key: QueryKey,
+  initialPage: P,
+  nextPage: (T, [T]) -> P?,
+  enabled: Bool = true,
+  staleTime: Duration? = none,
+  gcTime: Duration? = none,
+  retry: QueryRetry? = none,
+  refetchOnFocus: Bool = true,
+) -> PagedQueryState<T> {
+  usePagedQueryState(
+    key,
+    fetch,
+    initialPage,
+    nextPage,
+    enabled,
+    queryMilliseconds(staleTime),
+    queryMilliseconds(gcTime),
+    queryRetries(retry),
+    refetchOnFocus,
+  )
+}
+
+/// The app's cache of keyed queries: what `@Query` reads, by key.
+///
+///     QueryCache.shared.invalidate(["feed"])           // every key starting with "feed"
+///     QueryCache.shared.update(["post", id]) { (post: Post?) in post?.with(liked: true) }
+///     let me: Account? = QueryCache.shared.get(["me"])
+public final class QueryCache {
+  let handle: QueryCacheHandle
+
+  init(handle: QueryCacheHandle) { self.handle = handle }
+
+  /// The app's one cache.
+  public static let shared: QueryCache = QueryCache(handle: queryCacheShared())
+
+  /// The value held for `key`, or `none`.
+  public func get<T>(_ key: QueryKey) -> T? { queryGet(self.handle, key) }
+
+  /// Holds `value` for `key`.
+  public func set<T>(_ key: QueryKey, _ value: T) { querySet(self.handle, key, value) }
+
+  /// Holds `change` of the value held for `key` (`none` from it changes nothing). In a
+  /// `Mutation`'s `optimistic:`, it is rolled back when the mutation throws.
+  public func update<T>(_ key: QueryKey, _ change: (T?) -> T?) { queryUpdate(self.handle, key, change) }
+
+  /// Marks every key starting with `key` stale; the ones a view reads are read again now.
+  public func invalidate(_ key: QueryKey, refetch: QueryRefetch = .active) {
+    queryInvalidate(self.handle, key, false, none, queryScope(refetch))
+  }
+
+  /// Marks exactly `key` stale.
+  public func invalidate(exactly key: QueryKey, refetch: QueryRefetch = .active) {
+    queryInvalidate(self.handle, key, true, none, queryScope(refetch))
+  }
+
+  /// Marks the keys `matches` takes stale.
+  public func invalidate(where matches: (QueryKey) -> Bool, refetch: QueryRefetch = .active) {
+    queryInvalidate(self.handle, none, false, matches, queryScope(refetch))
+  }
+
+  /// Reads every key starting with `key` that a view reads again now, and waits for them.
+  public func refetch(_ key: QueryKey) async {
+    do { try await queryRefetchKeys(self.handle, key) } catch {}
+  }
+
+  /// Stops the fetches in flight of every key starting with `key`; the values stay.
+  public func cancel(_ key: QueryKey) { queryCancel(self.handle, key) }
+
+  /// Forgets every key starting with `key`: a view reading one reads it again from the start.
+  public func remove(_ key: QueryKey) { queryRemove(self.handle, key) }
+
+  /// The spec's value: the value held when it is fresh, else read now.
+  public func fetch<T>(_ spec: QuerySpec<T>) async throws -> T {
+    try await queryFetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry))
+  }
+
+  /// Reads the spec's key ahead of a view that will (a failure is the view's to see).
+  public func prefetch<T>(_ spec: QuerySpec<T>) async {
+    do {
+      try await queryPrefetch(self.handle, spec.key, spec.fetch, queryMilliseconds(spec.staleTime), queryRetries(spec.retry))
+    } catch {}
+  }
+
+  /// The inputs of the mutations with key `key` in flight.
+  public func pending<A>(_ key: QueryKey) -> [A] { queryPending(self.handle, key) }
+
+  /// During a port only: shares this cache with the app's react-query client (a value with
+  /// `getQueryData`, `setQueryData`, `invalidateQueries`, `cancelQueries` and `getQueryCache`),
+  /// so a `.bloom` `@Query` and a TS `useQuery` of one key read one value.
+  public static func install(_ client: JSONValue) { queryInstall(QueryCache.shared.handle, client) }
+}
+
+func queryScope(_ refetch: QueryRefetch) -> String {
+  switch refetch {
+  case .active: return "active"
+  case .all: return "all"
+  case .never: return "none"
+  }
+}
+
+/// A change sent to the server: `isPending` while it runs, `error` when it failed, and an
+/// optimistic edit of the cache (`optimistic:`) that is rolled back when it throws.
+///
+///     @State private var like = Mutation(key: ["post-like"]) { (id: String) in try await api.like(id) }
+///       optimistic: { cache, id in cache.update(["post", id]) { (post: Post?) in post?.with(liked: true) } }
+///
+///     try await like(id)     // its result, or what it threw
+///     like.start(id)         // started, not awaited
+///
+/// `Mutation.make(name, optimistic:) { … }` is the `@Model` stores' form: its optimistic change
+/// edits the stores and is rolled back by them.
+@Observable
+public final class Mutation<Input, Output> {
+  /// The key `QueryCache.shared.pending(key)` lists its calls under.
+  public let key: QueryKey
+  /// A call is running.
+  public private(set) var isPending: Bool = false
+  /// The last call's error (`none` once a call succeeds).
+  public private(set) var error: Error? = none
+  @ObservationIgnored let perform: (Input) async throws -> Output
+  @ObservationIgnored let optimistic: ((QueryCache, Input) -> Unit)?
+  @ObservationIgnored let onSuccess: ((Output, Input) -> Unit)?
+  @ObservationIgnored let onError: ((Error, Input) -> Unit)?
+  @ObservationIgnored let onSettled: (() -> Unit)?
+
+  public init(
+    key: QueryKey = [],
+    optimistic: ((QueryCache, Input) -> Unit)? = none,
+    onSuccess: ((Output, Input) -> Unit)? = none,
+    onError: ((Error, Input) -> Unit)? = none,
+    onSettled: (() -> Unit)? = none,
     _ perform: (Input) async throws -> Output,
-  ) -> Mutation<Input, Output> {
-    Mutation(name: name, handle: actionMake(name, optimistic, perform))
+  ) {
+    self.key = key
+    self.perform = perform
+    self.optimistic = optimistic
+    self.onSuccess = onSuccess
+    self.onError = onError
+    self.onSettled = onSettled
+  }
+
+  /// Runs the mutation: its result, or what it threw (after the optimistic edit is rolled back).
+  public func callAsFunction(_ input: Input) async throws -> Output {
+    let cache = QueryCache.shared
+    self.isPending = true
+    self.error = none
+    let done = queryMutationStarted(cache.handle, self.key, input)
+    var record: QueryRecord? = none
+    if let change = self.optimistic {
+      record = queryOptimistic(cache.handle) { change(cache, input) }
+    }
+    do {
+      let output = try await self.perform(input)
+      done()
+      self.isPending = false
+      if let handler = self.onSuccess { handler(output, input) }
+      if let handler = self.onSettled { handler() }
+      return output
+    } catch {
+      if let record { queryRollback(cache.handle, record) }
+      done()
+      self.isPending = false
+      self.error = error
+      if let handler = self.onError { handler(error, input) }
+      if let handler = self.onSettled { handler() }
+      throw error
+    }
+  }
+
+  /// Starts the mutation without waiting for it (its handlers see the outcome).
+  public func start(_ input: Input) {
+    _ = Task.run { _ in try await self.callAsFunction(input) }
   }
 
   /// Runs the mutation: its result, or `none` when it failed (and was rolled back).
   public func run(_ input: Input) async -> Output? {
     do {
-      return try await actionRun(self.handle, input)
+      return try await self.callAsFunction(input)
     } catch {
       return none
     }
+  }
+
+  /// The `@Model` stores' mutation: `optimistic` edits the stores, and the stores roll it back
+  /// when `perform` throws. (Named as Services' `run`; BloomUI's `Action` is the action bar's node.)
+  ///
+  ///     let like = Mutation.make("like", optimistic: { (post: Post) in
+  ///       _ = Post.store.update(post.id) { $0.liked(!post.isLiked) }
+  ///     }) { post in try await api.post("posts/\(post.id)/like") }
+  ///     await like.run(post)
+  public static func make(
+    _ name: String,
+    optimistic: ((Input) -> Unit)? = none,
+    _ perform: (Input) async throws -> Output,
+  ) -> Mutation<Input, Output> {
+    let handle = actionMake(name, optimistic, perform)
+    return Mutation(key: [name]) { input in try await actionCall(handle, input) }
   }
 }
 

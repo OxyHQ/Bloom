@@ -988,6 +988,71 @@ The nodes, modifiers and tokens a view uses are listed in the generated referenc
 [nodes](bloom-language-nodes.mdx), [modifiers](bloom-language-modifiers.mdx) and
 [tokens](bloom-language-tokens.mdx).
 
+## Server data
+
+A view reads a server value by key with `@Query`: Bloom keeps one copy per key however many views
+read it, reads it when it is missing or stale, retries a failure, and cancels the read when the
+key's last reader leaves (the closure's `signal`). The property is the query's state: `value`, and
+`isLoading`, `isFetching`, `error` and `refetch()`.
+
+```bloom
+public struct Post: Codable {
+  public let id: String
+  public let title: String
+}
+
+func loadFeed(_ id: String, cancellation: TaskSignal?) async throws -> [Post] { [] }
+
+public struct FeedScreen: View {
+  let feedId: String
+  @Query(key: ["feed", feedId], staleTime: .seconds(30))
+  private var feed: [Post] = { signal in try await loadFeed(feedId, cancellation: signal) }
+
+  var body: some View {
+    if let posts = feed.value {
+      VStack {
+        for post in posts {
+          Text(post.title)
+        }
+      }
+    } else if feed.isLoading {
+      Text("Loading").foreground("muted")
+    }
+  }
+}
+```
+
+A change is a `Mutation`: calling it runs it (`try await like(id)`), `start(id)` runs it without
+waiting, and `isPending` and `error` follow it. Its `optimistic:` edits the cache by key, and the
+edit is rolled back when the mutation throws. `QueryCache.shared` reads and writes the cache:
+`invalidate(["feed"])` marks every key starting with `"feed"` stale, and the ones a view reads are
+read again.
+
+```bloom
+public struct Liked: Codable {
+  public let id: String
+  public let liked: Bool
+}
+
+func sendLike(_ id: String) async throws -> Liked { Liked(id: id, liked: true) }
+
+public struct LikeButton: View {
+  let id: String
+  @State private var like = Mutation(key: ["like"], optimistic: { cache, id in
+    cache.update(["post", id]) { (post: Liked?) in Liked(id: id, liked: true) }
+  }) { (id: String) in try await sendLike(id) }
+
+  var body: some View {
+    Button("Like") { tap() }.disabled(like.isPending)
+  }
+
+  func tap() {
+    like.start(id)
+    QueryCache.shared.invalidate(["feed"])
+  }
+}
+```
+
 ## Modules and packages
 
 A package's `Package.bloom` lists its targets, and each target is a folder of `.bloom` files.
