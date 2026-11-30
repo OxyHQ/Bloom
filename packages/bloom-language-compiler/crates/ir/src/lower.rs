@@ -57,6 +57,9 @@ pub enum Heat {
     Row,
     /// A gesture's, a scroll's or an animation's callback: every frame while it runs.
     Frame,
+    /// A loop while the app draws its first frames, or what it calls (`crate::startup`): in the
+    /// VM it would slow the cold start, so a patch leaves it AOT.
+    Startup,
 }
 
 impl Heat {
@@ -66,6 +69,7 @@ impl Heat {
             Heat::Render => "render",
             Heat::Row => "row",
             Heat::Frame => "frame",
+            Heat::Startup => "startup",
         }
     }
 
@@ -75,6 +79,7 @@ impl Heat {
             "render" => Heat::Render,
             "row" => Heat::Row,
             "frame" => Heat::Frame,
+            "startup" => Heat::Startup,
             _ => return None,
         })
     }

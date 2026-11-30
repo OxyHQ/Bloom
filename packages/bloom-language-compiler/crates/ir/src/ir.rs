@@ -18,7 +18,7 @@ use std::fmt;
 
 /// The IR's version. A VM runs a module of its own major version and a minor at most its own.
 pub const MAJOR: u16 = 1;
-pub const MINOR: u16 = 0;
+pub const MINOR: u16 = 1;
 
 /// A register's kind.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -472,8 +472,9 @@ ops! {
         0x65 FUNC_LOCAL [DR, Opd::Func] "`d` = this module's function as a value.";
         0x66 NATIVE_REF [DR, NATIVE] "`d` = the native as a value.";
         0x67 CLOSURE [DR, Opd::Func, RANGE] "`d` = a closure of this module's function over the range's values (its captures).";
-        0x68 SPAWN [DR, AR] "Starts the function value `a` (no arguments) as a task, and goes on; `d` = its handle (`Task { … }`, `async let`).";
+        0x68 SPAWN [DR, AR] "Starts the function value `a` (no arguments) as a task of its own, on the platform's default executor, and goes on; `d` = its handle (`Task { … }`).";
         0x69 AWAIT [D, AR] "Suspends until the task `a` ends; `d` = its result (its error is thrown).";
+        0x6A SPAWN_LET [DR, AR] "Starts the function value `a` (no arguments) as a child task, on the running task's executor, so children started in a row start in that order, and goes on; `d` = its handle (`async let`; only in an `async` function).";
     }
     "Values" {
         0x70 NEW [DR, Opd::Type, RANGE] "`d` = a value of the struct or class, its stored fields the range's values in declaration order.";

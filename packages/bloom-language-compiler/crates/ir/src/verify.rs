@@ -233,8 +233,8 @@ impl Checker<'_> {
                 }
             }
             op::BOOL if i.args[1] > 1 => self.error(Some(at), "BOOL takes 0 or 1".into()),
-            op::AWAIT if !self.f.has(flags::ASYNC) => {
-                self.error(Some(at), "AWAIT outside an async function".into())
+            op::AWAIT | op::SPAWN_LET if !self.f.has(flags::ASYNC) => {
+                self.error(Some(at), format!("{} outside an async function", info.name))
             }
             op::NODE | op::VIEW | op::EMIT | op::HOOK
                 if !(self.f.has(flags::VIEW) || self.f.has(flags::BUILDER)) =>

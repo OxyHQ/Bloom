@@ -943,7 +943,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         let closure =
             self.thunk(fx, &[Stmt { kind: StmtKind::Expr(l.value.clone()), span: l.span }], true, l.span);
         let task = fx.fb.reg(Kind::R);
-        fx.fb.emit(op::SPAWN, &[task, closure]);
+        fx.fb.emit(op::SPAWN_LET, &[task, closure]);
         let local = self.decl(name.span);
         // The local holds the task; `await x` awaits it.
         let r = fx.fb.reg(Kind::R);

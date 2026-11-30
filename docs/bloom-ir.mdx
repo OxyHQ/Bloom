@@ -1,6 +1,6 @@
 ---
 title: Bloom IR
-description: The Bloom IR (v1.0), a store build's ABI record, the patch compiler and the patch packages behind Bloom Updates (ADR 0004, D4).
+description: The Bloom IR (v1.1), a store build's ABI record, the patch compiler and the patch packages behind Bloom Updates (ADR 0004, D4).
 ---
 
 # Bloom IR
@@ -20,7 +20,7 @@ This document is the contract between the compiler (`bloom ir`, `bloom abi`, `bl
 VMs (Kotlin on ART, Swift on iOS) and the update service. The compiler's half is in
 `packages/bloom-language-compiler/crates/ir`.
 
-- **Version:** IR **1.0**, ABI record format 1, patch manifest format 1.
+- **Version:** IR **1.1** (1.1 adds `SPAWN_LET`), ABI record format 1, patch manifest format 1.
 - **Status:** the format, the verifier, the ABI record, the patch compiler and the packages are
   implemented and tested. The VMs are the lang-vm-android-1 and lang-vm-ios-1 lanes; signing and
   delivery are the update service's lane.
@@ -297,8 +297,9 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | `0x65` | `FUNC_LOCAL` | `d:r local` | `d` = this module's function as a value. |
 | `0x66` | `NATIVE_REF` | `d:r native` | `d` = the native as a value. |
 | `0x67` | `CLOSURE` | `d:r local first count` | `d` = a closure of this module's function over the range's values (its captures). |
-| `0x68` | `SPAWN` | `d:r a:r` | Starts the function value `a` (no arguments) as a task, and goes on; `d` = its handle (`Task { … }`, `async let`). |
+| `0x68` | `SPAWN` | `d:r a:r` | Starts the function value `a` (no arguments) as a task of its own, on the platform's default executor, and goes on; `d` = its handle (`Task { … }`). |
 | `0x69` | `AWAIT` | `d a:r` | Suspends until the task `a` ends; `d` = its result (its error is thrown). |
+| `0x6A` | `SPAWN_LET` | `d:r a:r` | Starts the function value `a` (no arguments) as a child task, on the running task's executor, so children started in a row start in that order, and goes on; `d` = its handle (`async let`; only in an `async` function). |
 
 #### Values
 
@@ -385,7 +386,9 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
     also run from a handler that executes them and then rethrows.
 - **Async.**
   - A `CALL` of an `async` callee suspends the calling function, which must be `async`.
-  - `SPAWN` starts a function value as a task (`Task { }`, `async let`), and `AWAIT` waits for it.
+  - `SPAWN` starts a function value as a task of its own (`Task { }`, on the platform's default
+    executor); `SPAWN_LET` starts it as a child on the running task's executor (`async let`: children
+    started in a row start in that order, as the AOT code's do). `AWAIT` waits for either.
   - The Kotlin VM's interpreter loop is a `suspend` function; the Swift VM's is `async`.
   - An `actor` function runs on its instance's executor, entered by the VM before the function's
     first instruction.
@@ -448,7 +451,7 @@ implementation). Every function must meet these rules:
 - every constant, string, type, import and function index exists, and each import is of the kind
   its instruction takes;
 - `CLOSURE` gives exactly its function's captures, and `CALL_LOCAL` exactly its parameters;
-- `AWAIT` appears only in an `async` function, and `NODE`, `VIEW` and `EMIT` only in a builder or
+- `AWAIT` and `SPAWN_LET` appear only in an `async` function, and `NODE`, `VIEW` and `EMIT` only in a builder or
   a view's body;
 - `NEW`, `ENUM` and `PAYLOAD` fit the layout of a type the module defines;
 - two functions never bind the same symbol.
@@ -481,7 +484,7 @@ of its units (`lower::merge`).
 | optionals: `!`, `?.`, `?[ ]`, `??` | `JNONE`, `JSOME`, `UNBOX_*`, `TRAP` |
 | arrays, dictionaries, sets, spreads, `Array(repeating:count:)`, ranges as values | `LIST`, `DICT`, `INDEX`, `LEN`; natives |
 | standard library members, `Int(s)`, `Double(x)`, `Int(exactly:)`, `Math`, `Result`, `Task.sleep`, `Task.yield`, `catching`, `all`, `race` | natives |
-| `async`, `await`, `async let`, `Task { }`, `task { }`, actors | `async` and `actor` flags, `SPAWN`, `AWAIT` |
+| `async`, `await`, `async let`, `Task { }`, `task { }`, actors | `async` and `actor` flags, `SPAWN`, `SPAWN_LET`, `AWAIT` |
 | `inout` and `&x`, `mutating func`, mutating standard library members | cells and write-backs |
 | an app's `extern native` functions | `NATIVE @native.<Module>.<name>` |
 | a view: props, `@State`, `@Binding`, `$x`, `@Environment`, derived `let`s, `fn` members, nodes, modifiers, `.task`, `.onChange`, embedded views, `if`/`switch`/`for` in a body | `PROP`, `STATE`, `STATE_SET`, `BINDING`, `ENV`, `MODS`, `MOD`, `NODE`, `VIEW`, `EMIT` |
@@ -511,8 +514,11 @@ heat, and every caller passes its heat on to what it calls:
 | `render` | a view's body, and what it calls: each time its state changes |
 | `row` | the content of a list node (`List`, `ForEach`, `LazyVStack`, `*Grid`, `*Feed`, `Table`, `Carousel`), a `for` in a builder, and what they call: once per row |
 | `frame` | the closures given to a gesture, scroll or animation modifier (`drag`, `swipe`, `pinch`, `scrollLinked`, `keyframes`, `animation`, …) or to `Canvas` or `TimelineView`, and what they call: every frame |
+| `startup` | a function called in a loop while the app draws its first frames, and what it calls (`crates/ir/src/startup.rs`): a loop (`for`, `while`, a closure given to `map`, `filter`, `forEach`, `reduce`…) in what the app target's views run at startup (their state and `let` initializers, their effects, what their bodies call), outside a closure handed on as an action. Read from the source, by name, so a body the IR does not cover counts too |
 
-The patch compiler **flags** each patched function that is `render` or hotter. CI runs the patch
+The patch compiler **flags** each patched function that is `render` or hotter, and **refuses**
+one that is `startup` (P060): on the Pixel 8a, a patch of the feed's `makePost` (500 calls from a
+state initializer) made the cold start 5% slower than the store build's. CI runs the patch
 gates (Pixel 8a: cold start, PSS, frames, tap latency, against the store build) on a flagged
 patch before any rollout.
 
@@ -580,6 +586,7 @@ A comment or a reformat changes no IR, so it changes no body hash and makes no p
 | P041 | a changed signature whose caller cannot be patched | |
 | P042 | a changed view body, **until the view lowering reads `backend::native_tree`** | the body lowered today comes from a tree that already has TypeScript's view rewrites (`List` as `ScrollView`/`VStack`/`for`), and a patched body has to draw what the AOT one draws |
 | P050 | anything else the merged module names that the store build lacks; the compiler's own check | |
+| P060 | a changed function with the heat `startup` | interpreted, it would slow the cold start the patch gates hold to the store build's; it changes in a store release |
 
 ## Packages
 
