@@ -74,6 +74,7 @@ pub fn wrappers(
                 })
                 .collect();
             let ret = bloom_type(&ret, foreign);
+            let call = dictionary_closures(&call, &params, &ps);
             let call = match (effects.contains("throws"), effects.contains("async")) {
                 (true, true) => format!("try await {call}"),
                 (true, false) => format!("try {call}"),
@@ -92,6 +93,75 @@ pub fn wrappers(
         }
     }
     Wrappers { source, lines }
+}
+
+/// `call` with a dictionary's two-parameter closures given as Swift's destructuring closure
+/// (`d.filter { k, v in … }`): the record types the call site's closure `(Int, Int) -> Bool`,
+/// which the member's `((key: Int, value: Int)) -> Bool` takes only as a closure literal.
+/// `params` are the record's types, `written` the wrapper's parameters (`_ a1: (Int, Int) throws
+/// -> Bool`).
+fn dictionary_closures(call: &str, params: &[String], written: &[String]) -> String {
+    let dictionary = params.first().is_some_and(|t| {
+        let t = t.trim();
+        t.starts_with('[') && matching(t, 0) == Some(t.len() - 1) && top_colon(&t[1..t.len() - 1])
+    });
+    if !dictionary {
+        return call.to_string();
+    }
+    let mut out = call.to_string();
+    for (k, t) in params.iter().enumerate().skip(1) {
+        let t = t.trim();
+        let Some(close) = t.starts_with('(').then(|| matching(t, 0)).flatten() else { continue };
+        if !t[close + 1..].trim_start().starts_with("->") || split_top(&t[1..close]).len() != 2 {
+            continue;
+        }
+        let w = written.get(k).map_or("", String::as_str);
+        let w = w.split_once(':').map_or(w, |(_, ty)| ty);
+        let arrow = w.find("->").unwrap_or(w.len());
+        let effects = &w[..arrow];
+        let inner = format!("a{k}(p0, p1)");
+        let inner = match (effects.contains("throws"), effects.contains("async")) {
+            (true, true) => format!("try await {inner}"),
+            (true, false) => format!("try {inner}"),
+            (false, true) => format!("await {inner}"),
+            _ => inner,
+        };
+        out = replace_word(&out, &format!("a{k}"), &format!("{{ p0, p1 in {inner} }}"));
+    }
+    out
+}
+
+/// Whether `s` has a `:` outside brackets (a dictionary's `K: V`).
+fn top_colon(s: &str) -> bool {
+    let mut depth = 0i32;
+    let mut prev = ' ';
+    for c in s.chars() {
+        match c {
+            '(' | '[' | '<' => depth += 1,
+            ')' | ']' => depth -= 1,
+            '>' if prev != '-' => depth -= 1,
+            ':' if depth == 0 => return true,
+            _ => {}
+        }
+        prev = c;
+    }
+    false
+}
+
+/// `s` with the word `word` (not part of a longer one) replaced by `with`.
+fn replace_word(s: &str, word: &str, with: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(i) = rest.find(word) {
+        let before = rest[..i].chars().next_back();
+        let after = rest[i + word.len()..].chars().next();
+        let boundary = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric() && c != '_');
+        out.push_str(&rest[..i]);
+        out.push_str(if boundary(before) && boundary(after) { with } else { word });
+        rest = &rest[i + word.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The standard library's aliases of host types (`public typealias TaskSignal =
@@ -436,6 +506,22 @@ mod tests {
         let aliases: BTreeMap<String, String> =
             [("AbortSignal".to_string(), "TaskSignal".to_string())].into();
         assert_eq!(bloom_type("(Foreign(AbortSignal)) -> String", &aliases), "(TaskSignal) -> String");
+    }
+
+    #[test]
+    fn a_dictionarys_two_parameter_closure_is_destructured() {
+        let params = vec!["[Int: Int]".to_string(), "(Int, Int) -> Bool".to_string()];
+        let written = vec!["_ a0: [Int: Int]".to_string(), "_ a1: (Int, Int) throws -> Bool".to_string()];
+        assert_eq!(
+            dictionary_closures("a0.filter(a1)", &params, &written),
+            "a0.filter({ p0, p1 in try a1(p0, p1) })"
+        );
+        // A tuple closure, or an array's, is passed as it is.
+        let tuple = vec!["[String: Int]".to_string(), "((key: String, value: Int)) -> Bool".to_string()];
+        assert_eq!(dictionary_closures("a0.filter(a1)", &tuple, &written), "a0.filter(a1)");
+        let array = vec!["[Int]".to_string(), "(Int, Int) -> Bool".to_string()];
+        assert_eq!(dictionary_closures("a0.sorted(by: a1)", &array, &written), "a0.sorted(by: a1)");
+        assert_eq!(replace_word("a1 + a10", "a1", "x"), "x + a10");
     }
 
     #[test]

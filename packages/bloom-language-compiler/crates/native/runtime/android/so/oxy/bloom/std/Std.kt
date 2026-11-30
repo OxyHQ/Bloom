@@ -153,6 +153,15 @@ class BloomLazy<T>(private val initial: () -> T) {
     value = newValue
     set = true
   }
+
+  /** The value once read or set, else none: the IR's `lazy$name` field (a patchable build's VM). */
+  fun peek(): Any? = if (set) value else null
+
+  /** Sets it (the IR's `lazy$name` field, set on the first read or by the setter). */
+  fun put(newValue: Any?) {
+    value = newValue
+    set = true
+  }
 }
 
 /** TS's `Partial<T>` (`T.patch(field: v)`): some of `T`'s fields, by name. */

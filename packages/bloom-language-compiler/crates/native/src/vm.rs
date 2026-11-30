@@ -189,6 +189,9 @@ pub(crate) struct ClassField {
     pub writable: bool,
     /// An observed field's store, which a `SET` writes (the IR runs the observers).
     pub store: Option<String>,
+    /// A `lazy var`'s delegate (`bloomLazy_total`): the IR's field `lazy$total` is its value
+    /// once computed, else none (`peek`), and setting it sets the delegate (`put`).
+    pub lazy: Option<String>,
 }
 
 /// The placeholder a guard's slot index stands as until every slot is numbered.
@@ -465,7 +468,7 @@ fn type_table(t: &TypeRecord) -> String {
                 let sets: Vec<String> = fields
                     .iter()
                     .enumerate()
-                    .filter(|(_, f)| f.writable)
+                    .filter(|(_, f)| f.writable && f.lazy.is_none())
                     .map(|(i, f)| format!("v.{} = {}", f.store.as_ref().unwrap_or(&f.name), arg(i, f.kind)))
                     .collect();
                 let _ = writeln!(
@@ -482,13 +485,27 @@ fn type_table(t: &TypeRecord) -> String {
                     "      override fun get(o: Any, i: Int): Any? {{\n        val v = o as {k}\n        return when (i) {{"
                 );
                 for (i, f) in &readable {
-                    let _ = writeln!(s, "          {i} -> v.{}", f.name);
+                    match &f.lazy {
+                        Some(d) => {
+                            let _ = writeln!(s, "          {i} -> v.{d}.peek()");
+                        }
+                        None => {
+                            let _ = writeln!(s, "          {i} -> v.{}", f.name);
+                        }
+                    }
                 }
                 let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
                 let _ = writeln!(s, "      private val readers = arrayOf<FieldRead?>(");
                 for f in fields {
                     if !f.readable {
                         let _ = writeln!(s, "        null,");
+                        continue;
+                    }
+                    if let Some(d) = &f.lazy {
+                        let _ = writeln!(
+                            s,
+                            "        object : FieldRead() {{ override fun r(o: Any): Any? = (o as {k}).{d}.peek() }},"
+                        );
                         continue;
                     }
                     let typed = match f.kind {
@@ -515,6 +532,10 @@ fn type_table(t: &TypeRecord) -> String {
                 );
                 for (i, f) in &writable {
                     let value = arg(0, f.kind).replace("[at]", "[reg]");
+                    if let Some(d) = &f.lazy {
+                        let _ = writeln!(s, "          {i} -> v.{d}.put({value})");
+                        continue;
+                    }
                     let _ =
                         writeln!(s, "          {i} -> v.{} = {value}", f.store.as_ref().unwrap_or(&f.name));
                 }
@@ -687,6 +708,20 @@ pub(crate) fn finish(
            is ClosedRange<*> -> cast<ClosedRange<Comparable<Any?>>>(range).contains(cast<Comparable<Any?>>(v))\n\
            is OpenEndRange<*> -> cast<OpenEndRange<Comparable<Any?>>>(range).contains(cast<Comparable<Any?>>(v))\n\
            else -> throw VmTrap(\"no range: $range\")\n\
+         }}\n\n\
+         /** `xs[i]` or `xs[range]`, as the AOT code's `xs[i]` and `bloomSlice`; a partial range's open
+          * end (`bloomVmEnd`) is the array's start or end. */\n\
+         private fun bloomVmSubscript(xs: Any?, i: Any?): Any? {{\n\
+           val list = cast<List<Any?>>(xs)\n\
+           return when (i) {{\n\
+             is Long -> list[i.toInt()]\n\
+             is LongRange -> {{\n\
+               val lo = if (i.first == Long.MIN_VALUE) 0L else i.first\n\
+               val hi = if (i.last == Long.MAX_VALUE) list.size.toLong() - 1 else i.last\n\
+               list.bloomSlice(lo..hi)\n\
+             }}\n\
+             else -> throw VmTrap(\"no index: $i\")\n\
+           }}\n\
          }}\n\n\
          /** The end of a partial range's type: its other bound's type's lowest (`low`) or highest value. */\n\
          private fun bloomVmEnd(other: Any?, low: Boolean): Any = when (other) {{\n\
@@ -900,10 +935,21 @@ fn wrapped(symbol: &str, wrappers: &[(String, Vec<String>)], fns: &[FnRecord]) -
     let mut expr = record_call(last);
     if !last_tests.is_empty() {
         // No fallback: the last wrapper is tested too, and an argument of none of them traps.
+        // The trap names the arguments' classes: which call site's types the build lacks.
+        let classes: Vec<String> = kinds
+            .iter()
+            .enumerate()
+            .filter(|(_, k)| **k == 'r')
+            .map(|(k, _)| {
+                let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
+                format!("${{r[{at}]?.javaClass?.name}}")
+            })
+            .collect();
         expr = format!(
-            "if ({}) {expr} else throw VmTrap(\"{}: no wrapper for these arguments\")",
+            "if ({}) {expr} else throw VmTrap(\"{}: no wrapper for these arguments ({})\")",
             last_tests.join(" && "),
-            symbol.replace('$', "\\$")
+            symbol.replace('$', "\\$"),
+            classes.join(", ")
         );
     }
     for (tests, f) in tested.iter().rev() {
@@ -1016,7 +1062,9 @@ fn builtin(symbol: &str) -> Option<String> {
             "bloomVmCopy(r[at], r[at + 2]).also { v -> val x = r[at + 1]; if (x == null) v.remove(r[at + 2]) else v[r[at + 2]] = x }",
         ),
         "std.Dictionary.subscript(_:)" => call("rr", 'r', "cast<Map<Any?, Any?>>(r[at])[r[at + 1]]"),
-        "std.Array.subscript(_:)" => call("ri", 'r', "cast<List<Any?>>(r[at])[p[at + 1]]"),
+        // `xs[i]`, and `xs[a..<b]`, `xs[a...]`, `xs[..<b]` (a slice: a partial range's open end is
+        // the array's own).
+        "std.Array.subscript(_:)" => call("rr", 'r', "bloomVmSubscript(r[at], r[at + 1])"),
         // `xs[i] = v` on a value: its copy with the element changed (the IR's `[container, new, index]`).
         "std.Array.replacing(_:at:)" => call(
             "rri",

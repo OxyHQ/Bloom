@@ -2300,6 +2300,15 @@ impl<'a> Emitter<'a> {
                 }
             };
             let v = self.expr(v);
+            // A patchable build names the delegate: the VM's type table reads and sets the IR's
+            // `lazy$name` field through it.
+            if self.patchable {
+                let typed = annotated.strip_prefix(": ").map(|t| format!("<{t}>")).unwrap_or_default();
+                return format!(
+                    "  internal val bloomLazy_{} = BloomLazy{typed} {{ {v} }}\n  {over}{vis}var {name}{annotated} by bloomLazy_{}\n",
+                    field.name, field.name
+                );
+            }
             return format!("  {over}{vis}var {name}{annotated} by BloomLazy {{ {v} }}\n");
         }
         // `var cursor: String?` starts as none, as Swift's optional does.
@@ -7591,6 +7600,22 @@ impl Emitter<'_> {
         let fields: Vec<crate::vm::ClassField> = fields
             .iter()
             .map(|f| {
+                // `lazy$total`, the checker's field of `lazy var total`: the delegate's value.
+                if let Some(lazy) = f.name.strip_prefix("lazy$")
+                    && members.iter().any(|m| {
+                        m.modifiers.is_lazy
+                            && matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == lazy)
+                    })
+                {
+                    return crate::vm::ClassField {
+                        name: kw(lazy),
+                        kind: 'r',
+                        readable: true,
+                        writable: true,
+                        store: None,
+                        lazy: Some(format!("bloomLazy_{lazy}")),
+                    };
+                }
                 let member = members.iter().find(|m| {
                     !m.modifiers.is_static
                         && matches!(&m.kind, TypeMemberKind::Stored { name, .. } if name.name == f.name)
@@ -7616,6 +7641,7 @@ impl Emitter<'_> {
                     readable,
                     writable,
                     store,
+                    lazy: None,
                 }
             })
             .collect();

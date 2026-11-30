@@ -42,7 +42,9 @@ internal object Regs {
 /**
  * A closure of a VM function over its captures (`CLOSURE`, `FUNC_LOCAL`, a patched function as a
  * value). It is a platform function value of every arity, so a closure that crosses into AOT code
- * is called as any Kotlin lambda is; the VM calls it directly.
+ * is called as any Kotlin lambda is; the VM calls it directly. Its `arity` is its function's (an
+ * async one's continuation counted, as a `suspend` lambda's is): Kotlin's `is Function2<*, *, *>`
+ * reads it, so an adapter tells a two-parameter closure from a one-parameter one.
  */
 class VmClosure private constructor(
   @JvmField val fn: VmFunction,
@@ -50,7 +52,9 @@ class VmClosure private constructor(
   @JvmField val capR: Array<Any?>?,
 ) : Function0<Any?>, Function1<Any?, Any?>, Function2<Any?, Any?, Any?>, Function3<Any?, Any?, Any?, Any?>,
   Function4<Any?, Any?, Any?, Any?, Any?>, Function5<Any?, Any?, Any?, Any?, Any?, Any?>,
-  Function6<Any?, Any?, Any?, Any?, Any?, Any?, Any?> {
+  Function6<Any?, Any?, Any?, Any?, Any?, Any?, Any?>, kotlin.jvm.internal.FunctionBase<Any?> {
+  override val arity: Int get() = if (fn.async) fn.params + 1 else fn.params
+
   override fun invoke(): Any? = call(arrayOf())
 
   override fun invoke(p1: Any?): Any? = call(arrayOf(p1))
