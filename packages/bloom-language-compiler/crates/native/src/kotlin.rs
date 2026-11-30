@@ -159,6 +159,9 @@ struct Emitter<'a> {
     codecs: HashMap<String, String>,
     /// The view's `@Binding` props: a read is `.value`, a write `.set(…)`, `$x` the binding.
     binding_props: std::collections::HashSet<String>,
+    /// A view's `@State` holding an instance of a class (`@State var player = VideoPlayer(…)`):
+    /// a reference, so a write to its field is the field's (`player.isMuted = m`), not a copy.
+    class_states: std::collections::HashSet<String>,
     /// Static members of the item being emitted: top-level declarations (`Post__decode`),
     /// written after it. A static member has no companion object, so a call site, a derived
     /// coder and a witness all name it one way, as the TypeScript backend's `Post$$decode`.
@@ -416,6 +419,7 @@ impl<'a> Emitter<'a> {
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
+            class_states: Default::default(),
             package: String::new(),
             private_names: Vec::new(),
             codecs: HashMap::new(),
@@ -2897,9 +2901,13 @@ impl<'a> Emitter<'a> {
         let outer_content = std::mem::replace(&mut self.modifier_content, content);
         self.locals.push(scope);
         let mut body = String::new();
+        self.class_states.clear();
         for m in &v.members {
             match m {
                 Member::State(s) if s.attr == StateAttr::State => {
+                    if self.constructs_class(&s.value) {
+                        self.class_states.insert(s.name.name.clone());
+                    }
                     let value = self.expr(&s.value);
                     let ty = s.ty.as_ref().map(|t| format!("<{}>", self.ty(t))).unwrap_or_default();
                     let _ = writeln!(
@@ -3957,7 +3965,21 @@ impl<'a> Emitter<'a> {
 
     /// Whether `e` is a class instance (a reference: its fields are written in place) or
     /// `self` in a class's own members, rather than a value.
+    /// Whether `value` builds a class's instance: a class of the program, or one the runtime
+    /// gives the standard library (`VideoPlayer`, an `@Observable final class`).
+    fn constructs_class(&self, value: &Expr) -> bool {
+        const RUNTIME_CLASSES: &[&str] = &["VideoPlayer"];
+        matches!(&value.kind, ExprKind::Call(call)
+            if matches!(&call.callee.kind, ExprKind::Name(c)
+                if self.decls.classes.contains(c.as_str()) || RUNTIME_CLASSES.contains(&c.as_str())))
+    }
+
     fn is_reference(&self, e: &Expr) -> bool {
+        if let ExprKind::Name(n) = &e.kind
+            && self.class_states.contains(n.as_str())
+        {
+            return true;
+        }
         if let ExprKind::Name(n) = &e.kind
             && n == "self"
             && !self.lowered_fn
