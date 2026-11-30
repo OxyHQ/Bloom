@@ -42,8 +42,6 @@ node "$OUT/harness.mjs" "$BASE" | tee "$OUT/ts.txt"
 echo "== Kotlin backend"
 mkdir -p "$OUT/pkg-kt" && cp -r "$PKG/Package.bloom" "$PKG/Sources" "$OUT/pkg-kt/"
 "$BLOOM_NATIVE" emit --target kotlin-compose "$OUT/pkg-kt" --std HTTP,JSON,Concurrency,Time,URL,Core --out "$OUT/kt" 2>&1 | tail -1
-# Concurrency's Task and Channel are not in the Kotlin runtime yet: the part this program reaches, by hand.
-rm "$OUT/kt/so/oxy/bloom/std/Concurrency.kt"
 STD=$NATIVE/runtime/android/so/oxy/bloom/std
 mkdir -p "$OUT/shim"
 for f in TimeExterns LocalizationExterns; do
@@ -55,7 +53,7 @@ STDLIB=$(jar org.jetbrains.kotlin/kotlin-stdlib/2.2.10)
 COROUTINES=$(jar org.jetbrains.kotlinx/kotlinx-coroutines-core-jvm)
 CP="$(jar org.jetbrains.kotlin/kotlin-compiler-embeddable/2.2.10):$STDLIB:$(jar org.jetbrains.kotlin/kotlin-script-runtime/2.2.10):$(jar org.jetbrains.kotlin/kotlin-reflect/1.6.10):$(jar org.jetbrains.kotlin/kotlin-daemon-embeddable/2.2.10):$(jar org.jetbrains.intellij.deps/trove4j):$COROUTINES:$(jar org.jetbrains/annotations/13.0)"
 java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES:$ICU4J" -d "$OUT/classes" \
-  $(find "$OUT/kt" -name '*.kt') "$STD"/{Std,Builtins,Externs,InPlace,KeyPaths,Tuples,HttpExterns}.kt "$OUT"/shim/*.kt \
+  $(find "$OUT/kt" -name '*.kt') "$STD"/{Std,Builtins,Externs,InPlace,KeyPaths,Tuples,HttpExterns,ConcurrencyExterns}.kt "$OUT"/shim/*.kt \
   "$PKG"/jvm/*.kt "$NATIVE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs}.kt "$HERE/StateStubs.kt" 2>&1 | grep -v "^warning" || true
 java -cp "$OUT/classes:$STDLIB:$COROUTINES:$ICU4J" LinkedClientConformanceKt "$BASE" | tee "$OUT/kt.txt"
 echo "class bytes: the program $(du -sb "$OUT/classes/bloom" | cut -f1), the std it compiled with $(du -sb "$OUT/classes/so" | cut -f1) (JVM .class, before R8/dex)"
