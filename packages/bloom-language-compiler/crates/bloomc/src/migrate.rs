@@ -1252,8 +1252,12 @@ fn call_end(text: &str) -> Option<usize> {
 /// The `import` statement `out` ends inside (at its specifier's opening quote), with its
 /// default import `X` (`import X from`, `import X, { … } from`) as `{ name as X }`.
 fn named_default_import(out: &mut String, name: &str) {
-    let Some(start) = out.rfind("import") else { return };
+    let Some(start) = last_statement(out, "import") else { return };
     let Some(from) = out[start..].rfind("from").map(|i| start + i) else { return };
+    // The `from` belongs to a later statement (`export { default as X } from`).
+    if last_statement(out, "export").is_some_and(|export| export > start) {
+        return;
+    }
     let clause = out[start + "import".len()..from].trim().to_string();
     if clause.starts_with('{') || clause.starts_with('*') || clause.starts_with("type ") {
         return;
@@ -1293,10 +1297,20 @@ fn platform_fork(path: &Path) -> Option<PathBuf> {
     candidates.map(|c| dir.join(c)).find(|c| c.is_file())
 }
 
+/// Where the last statement `keyword` (`import`, `export`) starts in `out`: the word at a line's
+/// start, never one in a comment or a string (`(its one \`import()\`)` in a doc comment).
+fn last_statement(out: &str, keyword: &str) -> Option<usize> {
+    out.rmatch_indices(keyword).map(|(at, _)| at).find(|&at| {
+        let line = out[..at].rfind('\n').map_or(0, |i| i + 1);
+        out[line..at].trim().is_empty()
+            && out[at + keyword.len()..].chars().next().is_some_and(|c| c == ' ' || c == '{' || c == '\n')
+    })
+}
+
 /// `export { default } from` (a route re-exporting its page) as `export { Name as default } from`;
 /// `export { default as X }` as `export { Name as X }`.
 fn named_default_export(out: &mut String, name: &str) {
-    let Some(start) = out.rfind("export") else { return };
+    let Some(start) = last_statement(out, "export") else { return };
     let Some(from) = out[start..].rfind("from").map(|i| start + i) else { return };
     if out[start..from].contains("import") {
         return;
@@ -1372,6 +1386,12 @@ mod tests {
         let mut out = "export const a = 1;\nimport X from ".to_string();
         named_default_export(&mut out, "CameraPage");
         assert_eq!(out, "export const a = 1;\nimport X from ");
+        // A comment's `import()` is no import statement (insightsScreens.ts's doc comment).
+        let comment = "/**\n * Reach it only through `loadInsightsScreens` (its one `import()`).\n */\n";
+        let mut out = format!("{comment}export {{ default as PostInsightsSheet }} from ");
+        named_default_import(&mut out, "PostInsightsSheet");
+        named_default_export(&mut out, "PostInsightsSheet");
+        assert_eq!(out, format!("{comment}export {{ PostInsightsSheet as PostInsightsSheet }} from "));
     }
 
     #[test]
