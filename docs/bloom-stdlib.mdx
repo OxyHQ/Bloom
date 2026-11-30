@@ -519,7 +519,7 @@ The device's calendar: dates from their fields, and the start of a day.
 Bloom (I/O): `URL` and its query items.
 
 ```swift
-guard let api = URL.parse("https://api.mention.org") else { return }
+guard let api = URL(string: "https://api.mention.org") else { return }
 let feed = api.appending(path: "feeds/home").appendingQuery(["cursor": cursor])
 ```
 
@@ -556,6 +556,7 @@ One `name=value` of a query.
 
 ### `extension URL`
 
+- `init?(string: String)`: The URL `string` writes (Swift's failable `URL(string:)`), or `none` when it is not an absolute one (`https://…`, `mailto:…`), where JS's `new URL(s)` throws.
 - `static func parse(_ text: String) -> URL?`: `text` as an absolute URL, or `none` when it is not one.
 - `static func resolve(_ text: String, against base: URL) -> URL?`: `text` resolved against `base` (`"../a"`, `"/b"`, `"?c=1"`), or `none`.
 - `var queryItems: [URLQueryItem]`: The query's items, in order, decoded.
