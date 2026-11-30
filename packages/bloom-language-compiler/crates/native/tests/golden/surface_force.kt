@@ -24,7 +24,7 @@ fun title(event: Event): String {
 }
 
 fun sum(a: Long?, b: Long?): Long {
-  return a!! + b!!
+  return Math.addExact(a!!, b!!)
 }
 
 fun not(flag: Boolean?): Boolean {

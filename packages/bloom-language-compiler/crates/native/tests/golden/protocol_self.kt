@@ -15,7 +15,7 @@ interface Scaled<Self : Scaled<Self>> {
 }
 
 fun <Self : Scaled<Self>> Self.doubled(): Self {
-  return with(factor = factor * 2L)
+  return with(factor = Math.multiplyExact(factor, 2L))
 }
 fun <Self : Scaled<Self>> Self.same(other: Self): Boolean {
   return factor == other.factor
@@ -33,6 +33,6 @@ data class Size(
 fun use(): Long {
   val s = Size(2L).doubled()
   val t: Size = s
-  return t.factor + ((if (s.same(t)) 1L else 0L))
+  return Math.addExact(t.factor, ((if (s.same(t)) 1L else 0L)))
 }
 

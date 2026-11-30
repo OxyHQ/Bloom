@@ -42,7 +42,7 @@ class FeedModel(source: String) {
     for ((i, p) in posts.enumerated()) {
       if (p.id == post.id) {
         posts = posts.replacing(i, posts[i].copy(isLiked = true))
-        posts = posts.replacing(i, posts[i].copy(likes = posts[i].likes + 1L))
+        posts = posts.replacing(i, posts[i].copy(likes = Math.addExact(posts[i].likes, 1L)))
       }
     }
   }
@@ -52,7 +52,7 @@ class Counter {
   var count = 0L
 
   fun bump() {
-    count = count + 1L
+    count = Math.addExact(count, 1L)
   }
 }
 

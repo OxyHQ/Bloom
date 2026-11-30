@@ -19,6 +19,34 @@ class BloomError(val value: Any?) : Exception(value.toString())
 /** What was thrown: a non-`Error` value its `BloomError` holds, any other `Throwable` itself. */
 fun bloomThrown(caught: Throwable): Any? = if (caught is BloomError) caught.value else caught
 
+/**
+ * A caught `Throwable` that no Bloom `catch` or `try?` sees, thrown on (docs/bloom-ir.mdx,
+ * "Semantics"): a trap (a failed `!` is Kotlin's `NullPointerException`, an index out of range
+ * `IndexOutOfBoundsException`, `Int` overflow `Math.addExact`'s `ArithmeticException`, a failed
+ * cast, the JVM's own `Error`s) and a coroutine's cancellation, which must reach its scope. What
+ * `throw` raised and an extern's platform failure (I/O, a decode) are caught.
+ */
+fun bloomUncatchable(caught: Throwable) {
+  if (caught is Error ||
+    caught is kotlin.coroutines.cancellation.CancellationException ||
+    caught is NullPointerException ||
+    caught is IndexOutOfBoundsException ||
+    caught is ArithmeticException ||
+    caught is ClassCastException
+  ) {
+    throw caught
+  }
+}
+
+/** `try? f()`: its value, or `none` when it throws (a trap goes on, [bloomUncatchable]). */
+inline fun <T> bloomTry(block: () -> T): T? =
+  try {
+    block()
+  } catch (caught: Throwable) {
+    bloomUncatchable(caught)
+    null
+  }
+
 /** `print(_:)`: a log line (logcat tag `Bloom`), as the TypeScript runtime's `console.log`. */
 fun print(message: String) {
   Log.i("Bloom", message)

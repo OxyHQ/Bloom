@@ -23,6 +23,6 @@ fun <T> pair(a: T, b: T): List<T> {
 
 fun use(): Long {
   val words = listOf("a", "b")
-  return words.shout().count + listOf(1L, 2L, 1L).countOf(1L) + pair(1L, 2L).count
+  return Math.addExact(Math.addExact(words.shout().count, listOf(1L, 2L, 1L).countOf(1L)), pair(1L, 2L).count)
 }
 

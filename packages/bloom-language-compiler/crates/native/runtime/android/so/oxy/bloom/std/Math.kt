@@ -31,7 +31,7 @@ val Double.isInfinite: Boolean
     return !isFiniteNumber(this) && !isNaNNumber(this)
   }
 fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, currency: String? = null, locale: String = ""): String {
-  val unset = 0L - 1L
+  val unset = Math.subtractExact(0L, 1L)
   var lo = unset
   var hi = unset
   run {
@@ -73,7 +73,7 @@ fun Long.formatted(currency: String? = null, locale: String = ""): String {
   run {
     val code = currency
     if (code != null) {
-      return formatCurrency(this.toDouble(), locale, code, 0L - 1L, 0L - 1L)
+      return formatCurrency(this.toDouble(), locale, code, Math.subtractExact(0L, 1L), Math.subtractExact(0L, 1L))
     }
   }
   return formatNumber(this.toDouble(), locale, 0L, 0L)

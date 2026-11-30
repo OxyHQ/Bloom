@@ -13,7 +13,7 @@ fun characterCount(text: String): Pair<Long, List<String>> {
   var n = 0L
   var seen: MutableList<String> = mutableListOf<String>()
   for (ch in text.characters()) {
-    n = n + 1L
+    n = Math.addExact(n, 1L)
     seen.bloomAppend("${ch}")
   }
   return Pair(n, seen.toList())

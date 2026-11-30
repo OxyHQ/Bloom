@@ -13,7 +13,7 @@ import so.oxy.bloom.std.*
 fun Badge(c: Boolean, d: Boolean, page: Long, modifier: Modifier = Modifier) {
   val label = (if (c) "x" else (if (d) "y" else null))
   val size = (if (c) 1L else (if (d) 2.5 else null))
-  val next = (if (c) null else (if (d) page + 1L else page))
+  val next = (if (c) null else (if (d) Math.addExact(page, 1L) else page))
   val named: String? = (if (c) "a" else (if (d) "b" else null))
   VStack(modifier = modifier) {
     Text(label ?: "")

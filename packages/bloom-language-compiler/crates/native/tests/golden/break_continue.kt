@@ -47,11 +47,11 @@ fun countdown(n: Long): Long {
   var i = n
   var seen = 0L
   while (i > 0L) {
-    i = i - 1L
+    i = Math.subtractExact(i, 1L)
     if (i % 2L == 0L) {
       continue
     }
-    seen = seen + 1L
+    seen = Math.addExact(seen, 1L)
   }
   return seen
 }
@@ -64,13 +64,13 @@ fun kept(kinds: List<Kind>): Long {
         if (index > 0L) {
           break
         }
-        count = count + 100L
+        count = Math.addExact(count, 100L)
       }
       Kind.stop -> {
-        count = count + 1000L
+        count = Math.addExact(count, 1000L)
       }
       Kind.keep -> {
-        count = count + 1L
+        count = Math.addExact(count, 1L)
       }
     }
   }

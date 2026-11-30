@@ -13,8 +13,8 @@ class Report(rows: List<Long>) {
   val rows: List<Long>
   var computed = 0L
   var total: Long by BloomLazy { (f1@{ 
-    computed = computed + 1L
-    return@f1 rows.fold(0L, { p0, p1 -> p0 + p1 })
+    computed = Math.addExact(computed, 1L)
+    return@f1 rows.fold(0L, { p0, p1 -> Math.addExact(p0, p1) })
 })() }
   var label by BloomLazy { "rows: ${rows.count}" }
 

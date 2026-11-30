@@ -28,14 +28,14 @@ inline fun NumberedPeople(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row__ ->
     val i = row__.index
     val person = row__.item
-    Text("${i + 1L}. ${person.name}")
+    Text("${Math.addExact(i, 1L)}. ${person.name}")
   }, modifier = modifier)
 }
 
 @Composable
 inline fun RowPeople(people: List<Person>, modifier: Modifier = Modifier) {
   VirtualList(people, row = { row ->
-    Text("${row.index + 1L}. ${row.item.name}")
+    Text("${Math.addExact(row.index, 1L)}. ${row.item.name}")
   }, modifier = modifier)
 }
 

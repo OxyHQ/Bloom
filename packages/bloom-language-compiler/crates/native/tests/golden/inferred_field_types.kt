@@ -16,13 +16,13 @@ fun base(): Long {
 @Immutable
 data class Draft(
   val title: String = "untitled".uppercase(),
-  val size: Long = base() + 2L,
+  val size: Long = Math.addExact(base(), 2L),
   val tags: List<String> = listOf("a", "b").map({ it.uppercase() }),
   val ratio: Double = 3L / 2.0,
 )
 
 fun describe(): String {
   val d = Draft()
-  return "${d.title} ${d.size + 1L} ${d.tags.count} ${jsNumber((d.ratio).toDouble())}"
+  return "${d.title} ${Math.addExact(d.size, 1L)} ${d.tags.count} ${jsNumber((d.ratio).toDouble())}"
 }
 

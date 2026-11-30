@@ -25,6 +25,6 @@ data class Draft(
 
 fun blank(): Long {
   val d = Draft()
-  return d.tags.count + d.counts.count + d.seen.count + (d.size).toLong() + d.note.text.count
+  return Math.addExact(Math.addExact(Math.addExact(Math.addExact(d.tags.count, d.counts.count), d.seen.count), (d.size).toLong()), d.note.text.count)
 }
 

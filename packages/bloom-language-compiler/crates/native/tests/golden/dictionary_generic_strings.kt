@@ -32,12 +32,12 @@ fun use(names: Map<String, Long>, other: Map<String, Long>?): Map<String, Long> 
   val a = lookup(names, "a") ?: 0L
   val b = kept(names, "b")
   val c: Map<String, Long> = kept(names, "c")
-  val n = maybe(other) + maybe(names)
-  return (if (a + n + (b["b"] ?: 0L) > 0L) kept(names, "a") else c)
+  val n = Math.addExact(maybe(other), maybe(names))
+  return (if (Math.addExact(Math.addExact(a, n), (b["b"] ?: 0L)) > 0L) kept(names, "a") else c)
 }
 
 fun <K> bump(table: InOut<MutableMap<K, Long>>, key: K) {
-  table.value[key] = (table.value[key] ?: 0L) + 1L
+  table.value[key] = Math.addExact((table.value[key] ?: 0L), 1L)
 }
 
 fun counted(names: Map<String, Long>): Map<String, Long> {

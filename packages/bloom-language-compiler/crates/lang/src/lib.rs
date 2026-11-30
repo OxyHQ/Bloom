@@ -232,7 +232,7 @@ fn configurations(source: &str, options: &Options) -> Vec<Options> {
 }
 
 /// What a compile's `#if`s test (`crate::conditions`): `DEBUG` is `dev` unless set.
-fn build_conditions(options: &Options) -> conditions::Conditions {
+pub(crate) fn build_conditions(options: &Options) -> conditions::Conditions {
     conditions::Conditions { platform: options.platform, debug: Some(options.debug.unwrap_or(options.dev)) }
 }
 
@@ -414,7 +414,7 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
     let t0 = std::time::Instant::now();
     let (mut file, syntax, lowering) = lowered(source);
     let t1 = std::time::Instant::now();
-    let resolution = modules::prepare(&mut file, source, filename, options);
+    let mut resolution = modules::prepare(&mut file, source, filename, options);
     let t2 = std::time::Instant::now();
     let module_options = for_module(&resolution, options);
     let effective = module_options.as_ref().unwrap_or(options);
@@ -437,6 +437,7 @@ pub(crate) fn check_source(source: &str, filename: &str, options: &Options, span
         );
     }
     checked.diagnostics.extend(lowering);
+    checked.ui_forms = resolution.ui_forms.drain(..).collect();
     rules(&file, source, &mut checked);
     let (mut errors, mut warnings) = merge(syntax, std::mem::take(&mut checked.diagnostics));
     resolved(resolution, &mut errors, &mut warnings, &mut checked.dependencies, effective);
@@ -466,6 +467,17 @@ fn lowered(source: &str) -> (Ast, Vec<Diagnostic>, Vec<Diagnostic>) {
     memo::lower(&mut file);
     composition::lower(&mut file);
     (file, syntax, lowering)
+}
+
+/// The tree [`lowered`] checks, its type members kept in their bodies
+/// (`backend::native_tree`'s `file`): the same lowerings but `lower_members`, so each member
+/// expression keeps the id the checker typed.
+pub(crate) fn lowered_in_place(source: &str) -> Ast {
+    let (mut file, _, _) = parser::parse(source);
+    extensions::lower_in_place(&mut file);
+    memo::lower(&mut file);
+    composition::lower(&mut file);
+    file
 }
 
 /// The chain rules (glass, toolbars, labels, choices), once the module checks:

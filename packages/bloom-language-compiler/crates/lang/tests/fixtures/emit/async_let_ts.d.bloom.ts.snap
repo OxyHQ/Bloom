@@ -1,0 +1,2 @@
+export declare function load(): Promise<number>;
+export declare function prefetch(): void;

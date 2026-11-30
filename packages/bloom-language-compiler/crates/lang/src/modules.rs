@@ -275,6 +275,8 @@ pub struct Resolution {
     pub reads: Vec<PathBuf>,
     /// The file is one of a package's modules: compile it as a directory module.
     pub in_module: bool,
+    /// The BloomUI forms its lowering rewrote, by their written ids (`bloomui::UiForm`).
+    pub ui_forms: Vec<(crate::ast::ExprId, crate::bloomui::UiForm)>,
 }
 
 #[derive(Debug, Clone)]
@@ -360,7 +362,9 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
         return out;
     };
     out.in_module = true;
-    derived.extend(crate::bloomui::lower(file, &mut out.diagnostics));
+    let (names, forms) = crate::bloomui::lower(file, &mut out.diagnostics);
+    derived.extend(names);
+    out.ui_forms = forms;
     derived.extend(
         crate::i18n::lower(file, &absolute(&root), &mut out.diagnostics).into_iter().map(String::from),
     );
@@ -740,6 +744,10 @@ fn import_uses(
     // The names the file uses, at their first use; an extension's member (`T$m`, `T$$m`)
     // where `.m` is written.
     let mut uses = free_names(source);
+    // The instance members of the file's own types (`exp` of a `TokenClaims`, `log` of an actor):
+    // `exp` in its methods is `self.exp`, never the standard library's `exp(_:)`.
+    let local_members: BTreeSet<String> =
+        crate::extensions::member_names(file).into_iter().flat_map(|(_, names)| names).collect();
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -871,6 +879,9 @@ fn import_uses(
         let mut chosen: Vec<&Offer> = if mine.is_empty() { offers.iter().collect() } else { mine };
         if chosen.iter().any(|o| !o.is_std()) {
             chosen.retain(|o| !o.is_std());
+        }
+        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) {
+            continue;
         }
         if chosen.len() > 1 {
             let modules: Vec<String> = chosen.iter().map(|o| format!("`{}`", o.module())).collect();
@@ -1230,6 +1241,16 @@ fn names_in(
         if matches!(previous, Some(Tok::Kw(kw)) if kw.word() == "import") {
             continue;
         }
+        // A name a declaration binds (`let href: String`, a field; `var log`), or an argument's
+        // label or a parameter's name (`(href: p, …)`, `, log: …`): no use of another module's
+        // `href` or `log`, which would import it (and what it imports) for nothing.
+        if matches!(previous, Some(Tok::Kw(kw)) if matches!(kw.word(), "let" | "var")) {
+            continue;
+        }
+        let next = tokens.get(i + 1).map(|t| &t.tok);
+        if matches!(previous, Some(Tok::P(P::LParen | P::Comma))) && matches!(next, Some(Tok::P(P::Colon))) {
+            continue;
+        }
         if seen.insert(name.clone()) {
             out.push((name.clone(), token.span));
         }
@@ -1380,5 +1401,15 @@ mod tests {
             .map(|(n, _)| n)
             .collect();
         assert_eq!(names, ["A", "Text", "post"]);
+    }
+
+    #[test]
+    fn free_names_skip_binders_and_labels() {
+        let names: Vec<String> =
+            free_names("struct P {\n  let href: String\n}\nfunc f(log: Int) -> P { P(href: g(log)) }")
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect();
+        assert_eq!(names, ["P", "String", "func", "f", "Int", "g", "log"]);
     }
 }

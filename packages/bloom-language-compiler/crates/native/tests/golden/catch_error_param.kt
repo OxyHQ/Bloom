@@ -29,6 +29,7 @@ fun count(s: String): Long {
   try {
     return parse(s)
   } catch (error: Throwable) {
+    bloomUncatchable(error)
     return (if (isRetryable(error)) 1L else 0L)
   }
 }
@@ -38,6 +39,7 @@ fun named(s: String): Boolean {
     parse(s)
     return true
   } catch (failure: Throwable) {
+    bloomUncatchable(failure)
     return isRetryable(failure)
   }
 }

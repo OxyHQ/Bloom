@@ -603,6 +603,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("move", "@oxy.so/bloom-language/motion"),
     ("navigate", "@oxy.so/bloom-language/router"),
     ("opacity", "@oxy.so/bloom-language/motion"),
+    ("openURLAction", "@oxy.so/bloom-language/core"),
     ("provideVideoPlayers", "@oxy.so/bloom-language/video-view"),
     ("regular", "@oxy.so/bloom-language/core"),
     ("scale", "@oxy.so/bloom-language/motion"),

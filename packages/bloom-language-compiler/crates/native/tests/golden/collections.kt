@@ -35,12 +35,12 @@ fun name(seen: Seen, n: Long): String {
 fun total(seen: Seen): Long {
   var sum = 0L
   for ((key, value) in seen.counts.toList()) {
-    sum = sum + key + value.count
+    sum = Math.addExact(sum, Math.addExact(key, value.count))
   }
   for (id in seen.ids) {
-    sum = sum + id.count
+    sum = Math.addExact(sum, id.count)
   }
-  return sum + seen.counts.keys.toList().count + ((if (seen.ids.isEmpty()) 0L else 1L))
+  return Math.addExact(Math.addExact(sum, seen.counts.keys.toList().count), ((if (seen.ids.isEmpty()) 0L else 1L)))
 }
 
 @Composable

@@ -32,9 +32,15 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("Regex.bloom", include_str!("../../../stdlib/Bloom/Regex.bloom")),
     ("Logger.bloom", include_str!("../../../stdlib/Bloom/Logger.bloom")),
     ("Localization.bloom", include_str!("../../../stdlib/Bloom/Localization.bloom")),
+    ("LocalizationHook.bloom", include_str!("../../../stdlib/Bloom/LocalizationHook.bloom")),
     ("Navigation.bloom", include_str!("../../../stdlib/Bloom/Navigation.bloom")),
     ("Data.bloom", include_str!("../../../stdlib/Bloom/Data.bloom")),
+    // Pure: no React, React Native or Expo (a library that draws no view runs on Node).
     ("runtime.ts", include_str!("../../../stdlib/Bloom/runtime.ts")),
+    // What reaches React or the native modules, each its own file, imported by the one
+    // standard library file that needs it.
+    ("locale-hook.ts", include_str!("../../../stdlib/Bloom/locale-hook.ts")),
+    ("stores.ts", include_str!("../../../stdlib/Bloom/stores.ts")),
     // Its native store modules, a file of their own so that the web's (`.web.ts`) requires none.
     ("native-storage.ts", include_str!("../../../stdlib/Bloom/native-storage.ts")),
     ("native-storage.web.ts", include_str!("../../../stdlib/Bloom/native-storage.web.ts")),

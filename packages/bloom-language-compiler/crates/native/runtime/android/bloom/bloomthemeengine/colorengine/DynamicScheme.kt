@@ -55,14 +55,14 @@ fun getRotatedHue(sourceColor: Hct, hues: List<Double>, rotations: List<Double>)
   }
   val size = hues.count
   var i = 0L
-  while (i <= size - 2L) {
+  while (i <= Math.subtractExact(size, 2L)) {
     val thisHue = hues[i]
-    val nextHue = hues[i + 1L]
+    val nextHue = hues[Math.addExact(i, 1L)]
     val rotation = rotations[i]
     if (thisHue < sourceHue && sourceHue < nextHue) {
       return sanitizeDegreesDouble(sourceHue + rotation)
     }
-    i = i + 1L
+    i = Math.addExact(i, 1L)
   }
   return sourceHue
 }

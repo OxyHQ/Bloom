@@ -43,7 +43,7 @@ data class Counts(
 
 fun bumped(c: Counts, key: WritableKeyPath<Counts, Long>): Counts {
   var next = c
-  next = key.set(next, key.get(next) + 1L)
+  next = key.set(next, Math.addExact(key.get(next), 1L))
   next = WritableKeyPath<Counts, String>("title", { it.title }, { o, v -> o.copy(title = v) }).set(next, WritableKeyPath<Counts, String>("title", { it.title }, { o, v -> o.copy(title = v) }).get(next) + "!")
   return next
 }
@@ -60,7 +60,7 @@ fun PrivacyToggles(modifier: Modifier = Modifier) {
     prefs = key.set(prefs, !key.get(prefs))
   }
   fun bump(key: WritableKeyPath<Counts, Long>) {
-    counts = key.set(counts, key.get(counts) + 2L)
+    counts = key.set(counts, Math.addExact(key.get(counts), 2L))
   }
   Button({
     Text("Likes")

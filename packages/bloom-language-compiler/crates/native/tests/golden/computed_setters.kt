@@ -54,7 +54,7 @@ fun rename(name: Name): Name {
 
 fun bump(counter: Counter): Long {
   counter.count = 5L
-  counter.count = counter.count + 1L
+  counter.count = Math.addExact(counter.count, 1L)
   return counter.count
 }
 

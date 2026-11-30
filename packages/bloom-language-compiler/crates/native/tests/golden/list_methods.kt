@@ -25,7 +25,7 @@ fun liked(posts: List<Post>): Boolean {
 }
 
 fun page(posts: List<Post>, at: Long): List<Post> {
-  return posts.bloomSlice(at ..< at + 10L)
+  return posts.bloomSlice(at ..< Math.addExact(at, 10L))
 }
 
 fun place(ids: List<String>, id: String): Long {
@@ -33,7 +33,7 @@ fun place(ids: List<String>, id: String): Long {
 }
 
 fun numbered(ids: List<String>): List<String> {
-  return ids.enumerated().map({ (i, id) -> "${i + 1L}. ${id}" })
+  return ids.enumerated().map({ (i, id) -> "${Math.addExact(i, 1L)}. ${id}" })
 }
 
 fun pairs(ids: List<String>): List<Pair<Long, String>> {

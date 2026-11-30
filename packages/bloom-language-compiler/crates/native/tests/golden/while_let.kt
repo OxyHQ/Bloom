@@ -34,12 +34,12 @@ fun drain(queue: Queue): Long {
     if (item == 3L) {
       continue
     }
-    total = total + item
+    total = Math.addExact(total, item)
   }
   var n = 0L
   while (n < 3L) {
-    n = n + 1L
+    n = Math.addExact(n, 1L)
   }
-  return total + n
+  return Math.addExact(total, n)
 }
 

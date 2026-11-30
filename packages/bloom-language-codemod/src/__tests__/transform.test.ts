@@ -226,6 +226,45 @@ export function A() {
     expect(flat(code)).toContain('style={{ padding: undefined }}');
     expect(unconverted.flatMap((u) => u.reasons.map((r) => r.code))).toContain('Loading:style');
   });
+  it('maps one border colour on every edge beside widths on some edges', () => {
+    const { code, unconverted } = run(`import { View } from 'react-native';
+import { useTheme } from '@oxy.so/bloom/theme';
+export function A() {
+  const theme = useTheme();
+  return (
+    <View style={{ borderLeftWidth: 2, borderBottomWidth: 2, borderBottomLeftRadius: 8, borderColor: theme.colors.border }} />
+  );
+}
+`);
+    expect(unconverted).toEqual([]);
+    expect(flat(code)).toContain(
+      ".border(undefined, 'thick', 'left').border(undefined, 'thick', 'bottom').borderColor('border').corner('sm', 'bottom-left')",
+    );
+  });
+  it('keeps a whole border width beside an edge width, and a class border colour beside a style one, JSX', () => {
+    const { code, unconverted } = run(`import { View, Text } from 'react-native';
+import { useTheme } from '@oxy.so/bloom/theme';
+export function A() {
+  const theme = useTheme();
+  return (
+    <View>
+      <View style={{ borderWidth: 1, borderBottomWidth: 2, borderColor: theme.colors.border }}><Text>a</Text></View>
+      <View style={{ borderWidth: 1, borderBottomWidth: 2 }}><Text>b</Text></View>
+      <View className="border border-border" style={{ borderColor: theme.colors.primary }}><Text>c</Text></View>
+    </View>
+  );
+}
+`);
+    expect(flat(code)).toContain(
+      'borderWidth: 1, borderBottomWidth: 2, borderColor: theme.colors.border',
+    );
+    expect(flat(code)).toContain('<View style={{ borderWidth: 1, borderBottomWidth: 2 }}>');
+    expect(flat(code)).toContain('className="border border-border"');
+    expect(unconverted).toHaveLength(3);
+    expect(unconverted.flatMap((u) => u.reasons.map((r) => r.code))).toContain(
+      'border-color-overlap',
+    );
+  });
   it('maps a border width with no colour as the platform default colour, and keeps one beside a colour JSX', () => {
     const { code } = run(`import { View, Text } from 'react-native';
 export function A() {
