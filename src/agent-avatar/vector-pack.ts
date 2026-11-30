@@ -1,7 +1,7 @@
+import { VECTOR_ACTIONS } from './vector-actions';
 import type { VectorAction, VectorData } from './vector-types';
 
-/** Every clip an asset carries; what an asset import loads when it is not told otherwise. */
-export const VECTOR_ACTIONS: readonly VectorAction[] = ['idle', 'reaction', 'work'];
+export { VECTOR_ACTIONS } from './vector-actions';
 
 /**
  * One lazily loaded vector asset: resolves to the data of a shape, eyes, eyewear, accessory or
