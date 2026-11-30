@@ -20,7 +20,7 @@ public struct Items: View {
     initialPage: none,
     nextPage: { lastPage, _ in lastPage.nextCursor },
     enabled: id.utf16.count > 0,
-    staleTime: .seconds(30)) private var itemsQuery: Page = {
+    staleTime: .seconds(30)) private var itemsQuery = {
     pageParam, signal in
     try await list(id, pageParam)
   }
@@ -30,7 +30,7 @@ public struct Items: View {
   let isFetchingNextPage = itemsQuery.isLoadingMore
   @PagedQuery(key: ["other", id],
     initialPage: none,
-    nextPage: { lastPage, pages in (pages.count < 3 ? lastPage.nextCursor : none) }) private var dataQuery: Page = { pageParam, signal in
+    nextPage: { lastPage, pages in (pages.count < 3 ? lastPage.nextCursor : none) }) private var dataQuery = { pageParam, signal in
     let page = await list(id, pageParam, signal)
     page
   }

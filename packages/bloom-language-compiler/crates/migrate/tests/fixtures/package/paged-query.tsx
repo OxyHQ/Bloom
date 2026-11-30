@@ -15,7 +15,7 @@ async function list(id: string, cursor: string | undefined, signal?: AbortSignal
 }
 
 export const Items = view(function Items({ id }: { id: string }) {
-  const itemsQuery = useInfiniteQuery<Page>({
+  const itemsQuery = useInfiniteQuery({
     queryKey: ['items', id],
     queryFn: ({ pageParam }) => list(id, pageParam),
     initialPageParam: undefined as string | undefined,
@@ -29,7 +29,7 @@ export const Items = view(function Items({ id }: { id: string }) {
     data,
     isPending,
     fetchNextPage: more,
-  } = useInfiniteQuery<Page>({
+  } = useInfiniteQuery({
     queryKey: ['other', id],
     queryFn: async ({ pageParam, signal }) => {
       const page = await list(id, pageParam, signal);
