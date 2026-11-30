@@ -454,6 +454,21 @@ dependencies {{
             "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
+    if program.patchable {
+        // The VM's interpreter, entries and bindings in the app's baseline profile, compiled ahead
+        // of time as the libraries' own profiles compile theirs: otherwise a patch's code runs in
+        // an interpreted interpreter until the JIT reaches it. On the Pixel 8a a toggle tap's
+        // state write and patched `setting()` took 170 µs without it and 121 µs with it (45 µs
+        // AOT).
+        let app = program.name.to_lowercase();
+        write(
+            &dir.join("app/src/main/baseline-prof.txt"),
+            &format!(
+                "HSPLso/oxy/bloom/vm/**;->**(**)**\nHSPLbloom/{app}/vm/**;->**(**)**\nHSPLbloom/{app}/{}/**;->**(**)**\n",
+                crate::natives::MODULE.to_lowercase()
+            ),
+        )?;
+    }
     for (path, text) in RUNTIME
         .iter()
         .chain(ENGINE)
