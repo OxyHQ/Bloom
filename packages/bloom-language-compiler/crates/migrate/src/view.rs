@@ -1494,6 +1494,12 @@ impl Tr<'_> {
                     _ => return None,
                 },
                 "refetchInterval" if paged => return None,
+                "placeholderData" if !paged => match &p.value {
+                    Expression::Identifier(id) if id.name == "keepPreviousData" => {
+                        args.push("keepsPrevious: true".into());
+                    }
+                    _ => return None,
+                },
                 "staleTime" | "gcTime" | "refetchInterval" => {
                     let value = duration(&p.value)
                         .unwrap_or_else(|| format!(".milliseconds({})", self.expr(&p.value)));

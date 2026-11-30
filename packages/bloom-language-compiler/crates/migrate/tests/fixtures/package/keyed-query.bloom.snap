@@ -15,7 +15,11 @@ public struct Names: View {
   }
   let list = listQuery.value ?? []
   let isLoading = (listQuery.isLoading && listQuery.isFetching)
-  @Query(key: ["other", id]) private var other = { signal in try await names(id) }
+  @Query(key: ["other", id],
+    keepsPrevious: true) private var other = {
+    signal in
+    try await names(id)
+  }
 
   var body: some View {
     VStack {

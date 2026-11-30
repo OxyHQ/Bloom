@@ -1844,7 +1844,14 @@ impl<'s> Tr<'s> {
             for p in &o.properties {
                 let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = p else { return false };
                 let Some(key) = crate::view::key_name(&p.key) else { return false };
-                if !(allowed.contains(&key.as_str()) || keyed && matches!(key.as_str(), "retry" | "gcTime"))
+                // `placeholderData: keepPreviousData`: `@Query`'s `keepsPrevious: true`.
+                let keeps = keyed
+                    && !infinite
+                    && key == "placeholderData"
+                    && matches!(&p.value, Expression::Identifier(id) if id.name == "keepPreviousData");
+                if !(allowed.contains(&key.as_str())
+                    || keyed && matches!(key.as_str(), "retry" | "gcTime")
+                    || keeps)
                     || p.computed
                 {
                     return false;
