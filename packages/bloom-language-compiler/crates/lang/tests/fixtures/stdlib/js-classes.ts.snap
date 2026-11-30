@@ -1,0 +1,63 @@
+import { actorIsolatedAsync } from "../../.bloom/std/Bloom/Concurrency.bloom";
+const $jsRaw: unique symbol = Symbol("jsRaw");
+type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;
+
+export class HttpClient {
+  base!: string;
+  sent: number = 0;
+  secret: string = "kept inside";
+  constructor(...args: any[]) {
+    if (args[0] === $jsRaw) return;
+    return HttpClient$$init(...(args as Parameters<typeof HttpClient$$init>));
+  }
+  request(...args: $Tail<typeof HttpClient$request>): ReturnType<typeof HttpClient$request> { return HttpClient$request(this, ...args); }
+  get summary(): ReturnType<typeof HttpClient$summary> { return HttpClient$summary(this); }
+  static local(...args: Parameters<typeof HttpClient$$local>): ReturnType<typeof HttpClient$$local> { return HttpClient$$local(...args); }
+}
+
+export function HttpClient$$init(base: string): HttpClient {
+const self: HttpClient = new HttpClient($jsRaw);
+self.base = base;
+return self;
+}
+
+export function HttpClient$request(self: HttpClient, path: string): string {
+self.sent = self.sent + (1);
+return `${self.base}${path}`;
+}
+
+export function HttpClient$summary(self: HttpClient): string {
+return `${self.base} sent ${self.sent}`;
+}
+
+export function HttpClient$$local(): HttpClient {
+return HttpClient$$init("http://localhost");
+}
+
+export class TokenLane {
+  minted: number = 0;
+  constructor(...args: any[]) {
+    if (args[0] === $jsRaw) return;
+    return TokenLane$$init(...(args as Parameters<typeof TokenLane$$init>));
+  }
+  mint(...args: $Tail<typeof TokenLane$mint>): ReturnType<typeof TokenLane$mint> { return TokenLane$mint(this, ...args); }
+}
+
+export function TokenLane$$init(): TokenLane {
+const self: TokenLane = new TokenLane($jsRaw);
+return self;
+}
+
+async function TokenLane$mint$isolated(self: TokenLane): Promise<number> {
+self.minted = self.minted + (1);
+return self.minted;
+}
+
+export async function TokenLane$mint(self: TokenLane): Promise<number> {
+return await (actorIsolatedAsync(self, async () => await (TokenLane$mint$isolated(self))));
+}
+
+export function requestTwice(client: HttpClient): readonly string[] {
+return [HttpClient$request(client, "/a"), HttpClient$request(client, "/b")];
+}
+

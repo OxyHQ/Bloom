@@ -1,0 +1,40 @@
+// `@jsClass` (ADR 0004 G3): a class TS constructs and calls as a JS class (`new HttpClient(base)`,
+// `client.request(path)`), its constructor running `init`, its public members on the
+// prototype. Bloom calls it as before. The runtime test is `test/js-class.test.ts`.
+
+@jsClass
+public final class HttpClient {
+  public let base: String
+  public var sent = 0
+  var secret = "kept inside"
+
+  public init(base: String) {
+    self.base = base
+  }
+
+  public func request(_ path: String) -> String {
+    sent += 1
+    return "\(base)\(path)"
+  }
+
+  public var summary: String { "\(base) sent \(sent)" }
+
+  public static func local() -> HttpClient { HttpClient(base: "http://localhost") }
+}
+
+@jsClass
+public actor TokenLane {
+  var minted = 0
+
+  public init() {}
+
+  public func mint() async -> Int {
+    minted += 1
+    return minted
+  }
+}
+
+/// Bloom's own call, unchanged.
+public func requestTwice(_ client: HttpClient) -> [String] {
+  [client.request("/a"), client.request("/b")]
+}

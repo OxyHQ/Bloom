@@ -1,0 +1,19 @@
+export declare class HttpClient {
+  readonly base: string;
+  sent: number;
+  constructor(base: string);
+  request(path: string): string;
+  get summary(): string;
+  static local(): HttpClient;
+}
+export declare function HttpClient$$init(base: string): HttpClient;
+export declare function HttpClient$request(self: HttpClient, path: string): string;
+export declare function HttpClient$summary(self: HttpClient): string;
+export declare function HttpClient$$local(): HttpClient;
+export declare class TokenLane {
+  constructor();
+  mint(): Promise<number>;
+}
+export declare function TokenLane$$init(): TokenLane;
+export declare function TokenLane$mint(self: TokenLane): Promise<number>;
+export declare function requestTwice(client: HttpClient): readonly string[];
