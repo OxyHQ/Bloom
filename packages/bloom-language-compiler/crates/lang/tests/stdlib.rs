@@ -320,6 +320,26 @@ fn a_plural_count_is_a_double() {
     assert!(out.code.contains("String$$localized(\"feed.count\", undefined, n)"), "{}", out.code);
 }
 
+/// A localized string inside an interpolation (`"\(String(localized: "k")) \(name)"`, what migrate
+/// writes for i18next's `` `${t('k')} ${name}` ``) lowers and is checked as one outside it.
+#[test]
+fn a_localized_string_in_an_interpolation() {
+    let source = "public func label(_ name: String) -> String {\n  \"\\(String(localized: \"common.remove\")) \\(name)\"\n}\n\npublic func missing() -> String {\n  \"\\(String(localized: \"common.nope\"))\"\n}\n";
+    let en = r#"{ "common.remove": "Remove" }"#;
+    let root = package(
+        "i18n-interp",
+        &[("Resources/Localizable/en.json", en), ("Sources/Model/Label.bloom", source)],
+    );
+    let path = root.join("Sources/Model/Label.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0840"], "{}", rendered(&out));
+    let fixed = source.replace("common.nope", "common.remove");
+    let out = compile(&fixed, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("String$$localized(\"common.remove\")"), "{}", out.code);
+}
+
 /// Swift's `String(localized:defaultValue:)` (i18next's `defaultValue`): a key no catalog has
 /// shows the default, so its absence warns (B0843) rather than fails; a known key is checked as
 /// any is.
