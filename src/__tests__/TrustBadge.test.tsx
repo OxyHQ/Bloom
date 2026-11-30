@@ -1,8 +1,8 @@
 /**
  * @jest-environment jsdom
  *
- * `TrustBadge` through the REAL react-native-web: level 0 draws nothing, the
- * level clamps, the name is localised, and the mark is inert unless `onPress`.
+ * `TrustBadge` through the REAL react-native-web: score 0 draws nothing, the
+ * score clamps, the name is localised, and the mark is inert unless `onPress`.
  */
 import type React from 'react';
 import { act } from 'react';
@@ -16,7 +16,7 @@ import { BloomThemeProvider } from '../theme/BloomThemeProvider';
 import type { Theme } from '../theme/types';
 import { useTheme } from '../theme/use-theme';
 import { TrustBadge } from '../trust-badge';
-import { clampTrustLevel, TRUST_BLUE, trustBadgeColor } from '../trust-badge/shared';
+import { clampTrustScore, TRUST_BLUE, trustBadgeColor } from '../trust-badge/shared';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,41 +54,42 @@ afterEach(() => {
 const mark = () => container.querySelector('[data-testid="trust"]') as HTMLElement | null;
 
 describe('TrustBadge', () => {
-  it('renders nothing at level 0, below 0 and for a non-number', () => {
-    for (const level of [0, -3, Number.NaN]) {
-      mount(<TrustBadge level={level} testID="trust" />);
+  it('renders nothing at score 0, below 0 and for a non-finite number', () => {
+    for (const score of [0, -3, Number.NaN, Number.NEGATIVE_INFINITY]) {
+      mount(<TrustBadge score={score} testID="trust" />);
       expect(mark()).toBeNull();
     }
   });
 
-  it('clamps the level to 1..4 and names it', () => {
-    expect(clampTrustLevel(9)).toBe(4);
-    expect(clampTrustLevel(2.4)).toBe(2);
-    mount(<TrustBadge level={9} testID="trust" />);
-    expect(mark()?.getAttribute('aria-label')).toBe('Trust level 4 of 4');
-    mount(<TrustBadge level={2} testID="trust" />);
-    expect(mark()?.getAttribute('aria-label')).toBe('Trust level 2 of 4');
+  it('clamps the score to 0..100 and names it', () => {
+    expect(clampTrustScore(900)).toBe(100);
+    expect(clampTrustScore(-1)).toBe(0);
+    expect(clampTrustScore(Number.NaN)).toBe(0);
+    mount(<TrustBadge score={900} testID="trust" />);
+    expect(mark()?.getAttribute('aria-label')).toBe('Trust level 100 of 100');
+    mount(<TrustBadge score={72.4} testID="trust" />);
+    expect(mark()?.getAttribute('aria-label')).toBe('Trust level 72 of 100');
   });
 
   it('lets accessibilityLabel replace the name', () => {
-    mount(<TrustBadge level={3} accessibilityLabel="Reliable" testID="trust" />);
+    mount(<TrustBadge score={60} accessibilityLabel="Reliable" testID="trust" />);
     expect(mark()?.getAttribute('aria-label')).toBe('Reliable');
   });
 
   it('speaks the resolved locale', async () => {
     mount(
       <LocaleProvider locale="es">
-        <TrustBadge level={2} testID="trust" />
+        <TrustBadge score={50} testID="trust" />
       </LocaleProvider>,
     );
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    expect(mark()?.getAttribute('aria-label')).toBe('Nivel de confianza 2 de 4');
+    expect(mark()?.getAttribute('aria-label')).toBe('Nivel de confianza 50 de 100');
   });
 
   it('is an inert image without onPress', () => {
-    mount(<TrustBadge level={2} testID="trust" />);
+    mount(<TrustBadge score={50} testID="trust" />);
     expect(mark()?.getAttribute('role')).toBe('img');
     expect(mark()?.getAttribute('tabindex')).toBeNull();
   });
@@ -99,7 +100,7 @@ describe('TrustBadge', () => {
     mount(
       // biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: a stand-in for the pressable row around the mark
       <div onClick={onRow}>
-        <TrustBadge level={2} onPress={onPress} testID="trust" />
+        <TrustBadge score={50} onPress={onPress} testID="trust" />
       </div>,
     );
     expect(mark()?.getAttribute('role')).toBe('button');
@@ -111,29 +112,39 @@ describe('TrustBadge', () => {
   });
 
   it('is 18 wide by default, follows the scope and lets an explicit size win', () => {
-    mount(<TrustBadge level={2} testID="trust" />);
+    mount(<TrustBadge score={50} testID="trust" />);
     expect(mark()?.style.width).toBe('18px');
     mount(
       <BloomScope size="lg">
-        <TrustBadge level={2} testID="trust" />
+        <TrustBadge score={50} testID="trust" />
       </BloomScope>,
     );
     expect(mark()?.style.width).toBe('22px');
     mount(
       <BloomScope size="lg">
-        <TrustBadge level={2} size="xs" testID="trust" />
+        <TrustBadge score={50} size="xs" testID="trust" />
       </BloomScope>,
     );
     expect(mark()?.style.width).toBe('14px');
   });
 
-  it('steps the colour from the theme grey to exactly the verified blue, in both modes', () => {
+  it('blends the colour from the theme grey at 1 to exactly the verified blue at 100, in both modes', () => {
     for (const mode of ['light', 'dark'] as const) {
-      mount(<TrustBadge level={1} testID="trust" />, mode);
-      const colors = [1, 2, 3, 4].map((level) => trustBadgeColor(level, theme));
-      expect(new Set(colors).size).toBe(4);
-      expect(colors[3]).toBe(TRUST_BLUE);
+      mount(<TrustBadge score={1} testID="trust" />, mode);
+      const low = trustBadgeColor(1, theme);
+      const mid = trustBadgeColor(50, theme);
+      const high = trustBadgeColor(100, theme);
+      expect(new Set([low, mid, high]).size).toBe(3);
+      expect(high).toBe(TRUST_BLUE);
       expect(TRUST_BLUE).toBe('#0095F6');
+      expect(trustBadgeColor(1, theme)).toBe(trustBadgeColor(0, theme));
+      expect(trustBadgeColor(1000, theme)).toBe(TRUST_BLUE);
+      // monotone toward the blue: the red channel only falls, the blue one only rises
+      const rgb = (c: string) => (c.match(/\d+/g) ?? []).map(Number);
+      const [r1 = 0, , b1 = 0] = rgb(low);
+      const [r2 = 0, , b2 = 0] = rgb(mid);
+      expect(r2).toBeLessThanOrEqual(r1);
+      expect(b2).toBeGreaterThanOrEqual(b1);
     }
   });
 });
