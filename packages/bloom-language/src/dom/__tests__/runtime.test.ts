@@ -1012,7 +1012,7 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
   });
 });
 
-describe('@Environment(\\.openURL): openURLAction, as react-native-web\'s Linking opens a link', () => {
+describe("@Environment(\\.openURL): openURLAction, as react-native-web's Linking opens a link", () => {
   test('a link opens in a new tab, resolved against the page; the completion is told after', async () => {
     const open = jest.spyOn(window, 'open').mockReturnValue(null);
     const told: boolean[] = [];
