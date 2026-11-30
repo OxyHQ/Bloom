@@ -2687,6 +2687,14 @@ impl Tr<'_> {
                     };
                     return self.arrow_builds_ui(arrow);
                 }
+                // `bans.map(renderBan)`: a row function of the view's, mapped.
+                if let Expression::StaticMemberExpression(m) = &call.callee
+                    && m.property.name == "map"
+                    && let [Argument::Identifier(id)] = call.arguments.as_slice()
+                {
+                    return self.view_fns.contains(id.name.as_str())
+                        || self.scope.row_fns.contains(id.name.as_str());
+                }
                 match &call.callee {
                     Expression::Identifier(id) => {
                         let name = id.name.as_str();

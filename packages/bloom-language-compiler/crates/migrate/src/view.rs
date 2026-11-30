@@ -1373,6 +1373,9 @@ impl Tr<'_> {
                     typed
                 } else if hook == "useCallback" {
                     self.scope.member_fns.insert(name.clone());
+                    if self.arrow_builds_ui(arrow) {
+                        self.scope.row_fns.insert(name.clone());
+                    }
                     self.arrow_fn(&name, "", arrow)
                 } else {
                     let value = match arrow.get_expression() {
