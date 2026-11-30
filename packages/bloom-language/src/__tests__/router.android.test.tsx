@@ -19,6 +19,7 @@ import {
   ScrollView,
   Sidebar,
   Text,
+  toElement,
   VStack,
 } from '../index';
 import {
@@ -472,6 +473,52 @@ describe('screen() on Android', () => {
     expect(
       Object.keys(only(mount(createElement(screen(() => ScrollView()))), 'ScreenScrollView').props),
     ).toEqual(['children']);
+  });
+
+  it('a ScrollView outside a Screen (a sheet’s content) is Bloom’s ScrollArea, with the same modifiers', () => {
+    const more = jest.fn();
+    const sheet = () =>
+      ScrollView(Text('a'), Text('b'))
+        .contentMargins('horizontal', 'lg')
+        .scrollIndicators('hidden')
+        .keyboardTaps('handled')
+        .onEndReached(more, 1);
+    const r = mount(toElement(sheet()));
+    expect(hosts(r, 'ScreenScrollView')).toHaveLength(0);
+    const area = only(r, 'ScrollArea');
+    expect(area.props).toMatchObject({
+      contentContainerStyle: { paddingHorizontal: 16 },
+      showsVerticalScrollIndicator: false,
+      keyboardShouldPersistTaps: 'handled',
+      scrollbar: 'never',
+    });
+    // Its end is told once per content size, as the screen's scroller tells it.
+    const at = (y: number, height: number) =>
+      area.props.onScroll({
+        nativeEvent: {
+          contentOffset: { x: 0, y },
+          contentSize: { width: 300, height },
+          layoutMeasurement: { width: 300, height: 400 },
+        },
+      });
+    at(0, 2000);
+    expect(more).not.toHaveBeenCalled();
+    at(1300, 2000);
+    at(1400, 2000);
+    expect(more).toHaveBeenCalledTimes(1);
+    at(2300, 3000);
+    expect(more).toHaveBeenCalledTimes(2);
+    // A content view is laid out in a view of its own, as the screen's scroller lays it out.
+    const laid = only(
+      mount(toElement(ScrollView(Text('a')).contentView((v) => v.padding('lg')))),
+      'ScrollArea',
+    );
+    expect(laid.props.contentContainerStyle).toBeUndefined();
+    const content = laid.findAll((i) => (i.type as unknown) === 'View')[0];
+    expect(content).toBeDefined();
+    expect(content?.findAll((i) => i.props.children === 'a').length).toBeGreaterThan(0);
+    // Inside a Screen it stays the screen's scroller.
+    expect(hosts(mount(createElement(screen(sheet))), 'ScreenScrollView')).toHaveLength(1);
   });
 
   it('pull to refresh is the app’s refreshing state, a binding a pull writes true', () => {
