@@ -597,7 +597,10 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             for d in &checked.diagnostics {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });
             }
-            let (ast, _, syntax) = bloom_lang::parse(&source, &shown);
+            let (mut ast, _, syntax) = bloom_lang::parse(&source, &shown);
+            // Property wrappers are lowered before checking: the same nodes here, so the
+            // backend emits the storage and the computed property the checker typed.
+            bloom_lang::backend::lower_wrappers(&mut ast);
             for d in &syntax {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });
             }

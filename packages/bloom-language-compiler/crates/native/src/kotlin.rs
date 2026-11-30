@@ -186,6 +186,19 @@ struct Emitter<'a> {
     /// Objects of Swift's optional chain bound non-null while the member or method read through
     /// them is emitted (`through_chain`): each expression's id to its binding's name.
     chained: HashMap<bloom_lang::backend::ExprId, String>,
+    /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
+    /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
+    lowered_fn: bool,
+    /// `extension Array where Element == Int`: each type parameter the extension fixes, to its
+    /// Kotlin type (`Element` is `Long` in its members).
+    type_subst: HashMap<String, String>,
+    /// The function being emitted's implicit type parameters (`C.Item` of a `C: Container`,
+    /// `assoc_generics`), each Kotlin's own (`C_Item`).
+    assoc_scope: Vec<String>,
+    /// The observed fields of the class being emitted (`var count = 0 { didSet { … } }`), each to
+    /// its store: a write that bypasses the observers (the class's own `init`, the observers' own
+    /// writes; the checker's raw `Place`) writes the store.
+    observed_stores: HashMap<String, String>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -197,6 +210,16 @@ struct InitMode {
     whole: bool,
     /// The stored fields, in the constructor's order.
     fields: Vec<String>,
+    /// The fields a parameter shares a name with (`init(hi: Int) { self.hi = hi }`): their locals
+    /// are `hi_`, so the parameter stays readable.
+    clash: HashSet<String>,
+}
+
+impl InitMode {
+    /// The local that holds field `name` while the `init` builds the value.
+    fn local(&self, name: &str) -> String {
+        if self.clash.contains(name) { format!("{name}_") } else { kw(name) }
+    }
 }
 
 /// A view expression unwound: the node or view call at its base, and the modifiers on it
@@ -370,6 +393,10 @@ impl<'a> Emitter<'a> {
             init_mode: None,
             nest: Vec::new(),
             chained: HashMap::new(),
+            lowered_fn: false,
+            type_subst: HashMap::new(),
+            assoc_scope: Vec::new(),
+            observed_stores: HashMap::new(),
         }
     }
 
@@ -600,7 +627,8 @@ impl<'a> Emitter<'a> {
         if mode.whole {
             "self".into()
         } else {
-            let args: Vec<String> = mode.fields.iter().map(|f| format!("{} = {}", kw(f), kw(f))).collect();
+            let args: Vec<String> =
+                mode.fields.iter().map(|f| format!("{} = {}", kw(f), mode.local(f))).collect();
             format!("{}({})", mode.owner, args.join(", "))
         }
     }
@@ -643,6 +671,13 @@ impl<'a> Emitter<'a> {
             .unwrap_or_default();
         let p = pad(indent + 1);
         let mut head = String::new();
+        let clash: HashSet<String> = f
+            .params
+            .iter()
+            .flat_map(|q| [Some(q.name.name.clone()), q.label.as_ref().map(|l| l.name.clone())])
+            .flatten()
+            .filter(|n| fields.iter().any(|f| f.name == *n))
+            .collect();
         if whole {
             let _ = writeln!(head, "{p}var self: {owner}");
         } else {
@@ -657,7 +692,9 @@ impl<'a> Emitter<'a> {
                     (None, bloom_lang::backend::FieldDefault::Literal(text)) => format!(" = {text}"),
                     _ => String::new(),
                 };
-                let _ = writeln!(head, "{p}var {}: {ty}{default}", kw(&field.name));
+                let local =
+                    if clash.contains(&field.name) { format!("{}_", field.name) } else { kw(&field.name) };
+                let _ = writeln!(head, "{p}var {local}: {ty}{default}");
             }
         }
         let params = self.params(&f.params, true);
@@ -665,6 +702,7 @@ impl<'a> Emitter<'a> {
             owner: owner.to_string(),
             whole,
             fields: fields.iter().map(|f| f.name.clone()).collect(),
+            clash,
         });
         self.locals.push(HashMap::new());
         let mut body = self.rebinds(&f.params, true, indent + 1);
@@ -717,6 +755,16 @@ impl<'a> Emitter<'a> {
     /// `value` as a fresh `MutableList`/`MutableMap` an owned `var` holds: a literal is built
     /// mutable, `Array(repeating:count:)` already is, anything else is copied.
     fn mutable_value(&mut self, value: &Expr) -> String {
+        // `Set<String>()`, `[Int]()`: empty storage of the type.
+        if let Some(ty) = self.file.checked.empty_inits.get(&value.id).cloned() {
+            return self.empty_of(&ty, true);
+        }
+        // `["a", "b"]` where a `Set<String>` goes: a set of the items.
+        if let ExprKind::List(items) = &value.kind
+            && self.file.checked.set_literals.contains(&value.id)
+        {
+            return self.set_literal(value, items, true);
+        }
         match &value.kind {
             ExprKind::List(items) if !items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) => {
                 if items.is_empty() {
@@ -753,16 +801,71 @@ impl<'a> Emitter<'a> {
             {
                 self.expr(value)
             }
+            // `Set<Int>()`: empty storage of its own.
+            ExprKind::Call(call)
+                if call.args.is_empty()
+                    && let Some(bloom_lang::backend::CallRes::Collection(ty)) =
+                        self.file.checked.calls.get(&value.id) =>
+            {
+                let ty = ty.clone();
+                self.empty_of(&ty, true)
+            }
             _ => {
                 // An owned name is copied once, here, not read as a copy and copied again.
                 let v = if self.is_owned(value) { self.place_read(value) } else { self.expr(value) };
-                if matches!(self.ty_of(value), Some(Ty::Map(_) | Ty::JsMap(..))) {
-                    format!("{v}.toMutableMap()")
-                } else {
-                    format!("{v}.toMutableList()")
-                }
+                format!("{v}.{}()", Coll::of(self.ty_of(value)).mutable_copy())
             }
         }
+    }
+
+    /// An empty collection of `ty` (`[Int]()`, `Set<String>()`, `[:]`), mutable storage or a value.
+    fn empty_of(&self, ty: &Ty, mutable: bool) -> String {
+        let pre = if mutable { "mutable" } else { "" };
+        let (kind, args) = match ty {
+            Ty::List(t) => ("ListOf", self.kty(t).map(|t| vec![t])),
+            Ty::Set(t) => ("SetOf", self.kty(t).map(|t| vec![t])),
+            Ty::Map(v) => ("MapOf", self.kty(v).map(|v| vec!["String".to_string(), v])),
+            Ty::JsMap(k, v) | Ty::Dict(k, v) => {
+                ("MapOf", self.kty(k).zip(self.kty(v)).map(|(k, v)| vec![k, v]))
+            }
+            _ => ("ListOf", None),
+        };
+        let name = if mutable { kind.to_string() } else { lower_first(kind) };
+        match args {
+            Some(args) => format!("{pre}{name}<{}>()", args.join(", ")),
+            None => format!("{pre}{name}()"),
+        }
+    }
+
+    /// A call of a type's lowered subscript `func` (`Grid$subscript$0$_$_`, `Board$set$subscript`)
+    /// on `base` with the indices of `index` (several are a tuple), then `value` for a setter: a
+    /// struct's is a top-level function taking the value first, a class's a member.
+    fn subscript_call(&mut self, func: &str, base: &Expr, index: &Expr, value: Option<String>) -> String {
+        let items: Vec<&Expr> = match &index.kind {
+            ExprKind::Tuple(items, _) => items.iter().collect(),
+            _ => vec![index],
+        };
+        let mut args: Vec<String> = items.into_iter().map(|i| self.expr(i)).collect();
+        args.extend(value);
+        let b = self.expr(base);
+        let owner = bloom_lang::backend::demangle(func).map(|(o, _, _)| o.to_string()).unwrap_or_default();
+        if self.decls.classes.contains(&owner) {
+            format!("{}.{}({})", wrap_postfix(&b), static_name(func), args.join(", "))
+        } else {
+            args.insert(0, b);
+            format!("{}({})", static_name(func), args.join(", "))
+        }
+    }
+
+    /// `["a", "b"]` where a `Set<T>` is expected (`set_literals`): a set of the items.
+    fn set_literal(&mut self, e: &Expr, items: &[Expr], mutable: bool) -> String {
+        if items.is_empty() {
+            let ty = self.ty_of(e).cloned().unwrap_or(Ty::Set(Box::new(Ty::Unknown)));
+            return self.empty_of(&ty, mutable);
+        }
+        let items: Vec<String> = items.iter().map(|i| self.expr(i)).collect();
+        let f = if mutable { "mutableSetOf" } else { "setOf" };
+        format!("{f}({})", items.join(", "))
     }
 
     /// An owned or `inout` name read in place (its storage itself, never a copy).
@@ -787,17 +890,13 @@ impl<'a> Emitter<'a> {
         }
         self.fresh += 1;
         let n = self.fresh;
-        let copy = if matches!(self.ty_of(object), Some(Ty::Map(_) | Ty::JsMap(..))) {
-            "toMutableMap"
-        } else {
-            "toMutableList"
-        };
+        let copy = Coll::of(self.ty_of(object)).mutable_copy();
         let current = self.expr(object);
         let m = format!("inPlace{n}");
         let write = self.write_back(object, m.clone());
         let gives = matches!(
             name,
-            "removeAt" | "removeFirst" | "removeLast" | "popLast" | "removeValue" | "updateValue"
+            "removeAt" | "removeFirst" | "removeLast" | "popLast" | "removeValue" | "updateValue" | "remove"
         );
         if gives {
             format!("run {{ val {m} = {current}.{copy}(); val r{n} = {m}.{member}({args}); {write}; r{n} }}")
@@ -835,8 +934,9 @@ impl<'a> Emitter<'a> {
             } else {
                 let v = self.expr(place);
                 match self.ty_of(place) {
-                    Some(Ty::List(_)) => format!("{v}.toMutableList()"),
-                    Some(Ty::Map(_) | Ty::JsMap(..)) => format!("{v}.toMutableMap()"),
+                    Some(Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_)) => {
+                        format!("{v}.{}()", Coll::of(self.ty_of(place)).mutable_copy())
+                    }
                     _ => v,
                 }
             };
@@ -924,7 +1024,8 @@ impl<'a> Emitter<'a> {
             }
             // A TS literal union (`"a" | "b"`): its values are strings.
             Ty::Strings(set) if !set.token => "String".into(),
-            Ty::Param(_, name) => name.to_string(),
+            // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
+            Ty::Param(_, name) => name.replace('.', "_"),
             Ty::Foreign(_) => "Any?".into(),
             Ty::Adt(id, _) if self.is_record(*id) => {
                 Self::record_class(&self.file.checked.defs.get(*id)?.name)
@@ -1170,6 +1271,18 @@ impl<'a> Emitter<'a> {
 
     fn ty(&mut self, t: &TypeExpr) -> String {
         match &t.kind {
+            TypeKind::Named { name, args, .. }
+                if args.is_empty()
+                    && let Some(t) = self.type_subst.get(&name.name) =>
+            {
+                t.clone()
+            }
+            // `C.Item` of a `C: Container` (an associated type): the function's own `C_Item`.
+            TypeKind::Named { name, args, .. }
+                if args.is_empty() && self.assoc_scope.contains(&name.name) =>
+            {
+                name.name.replace('.', "_")
+            }
             TypeKind::Named { name, args, .. } => {
                 let base = match name.name.as_str() {
                     "Bool" => "Boolean".to_string(),
@@ -1192,6 +1305,20 @@ impl<'a> Emitter<'a> {
                     // `any P`: a value of a type conforming to `P` is a `P` (an interface).
                     "any" if args.len() == 1 => return self.ty(&args[0]),
                     "Set" if args.len() == 1 => return format!("Set<{}>", self.ty(&args[0])),
+                    // A property wrapper's storage (`$wrapper$Clamped<Int>`, lowered before checking):
+                    // the wrapper, of the wrapped value's type when it is generic.
+                    w if let Some(wrapper) = w.strip_prefix("$wrapper$") => {
+                        let generic = self
+                            .file
+                            .checked
+                            .defs
+                            .iter()
+                            .any(|d| d.name == wrapper && !d.generics.is_empty());
+                        return match args.first() {
+                            Some(a) if generic => format!("{wrapper}<{}>", self.ty(a)),
+                            _ => wrapper.to_string(),
+                        };
+                    }
                     // core19a's ranges, as `kty` maps `Ty::Range`.
                     "Range" | "ClosedRange" if args.len() == 1 => {
                         let bound = self.ty(&args[0]);
@@ -1306,8 +1433,33 @@ impl<'a> Emitter<'a> {
             .into_iter()
             .flatten()
             .filter(|p| p.as_str() == "Identifiable" || self.decls.protocols.contains_key(p.as_str()))
-            .cloned()
+            .map(|p| {
+                // A protocol with associated types: as this type gives them (`Container<Long>`).
+                let conformance = self.file.checked.conformances.iter().find(|c| {
+                    self.file.checked.defs.get(c.def).is_some_and(|d| d.name == ty)
+                        && self.file.checked.defs.get(c.protocol).is_some_and(|d| d.name == *p)
+                });
+                match conformance {
+                    Some(c) if !c.assoc.is_empty() => {
+                        let args: Vec<String> =
+                            c.assoc.iter().map(|t| self.kty(t).unwrap_or_else(|| "Any?".into())).collect();
+                        format!("{p}<{}>", args.join(", "))
+                    }
+                    _ => p.clone(),
+                }
+            })
             .collect()
+    }
+
+    /// A protocol's associated types, in order (`Container`'s `Item`).
+    fn assoc_names(&self, protocol: &str) -> Vec<String> {
+        self.file
+            .checked
+            .defs
+            .iter()
+            .find(|d| d.name == protocol && matches!(d.kind, bloom_lang::backend::DefKind::Protocol(_)))
+            .map(|d| d.requirements().iter().filter(|r| r.assoc).map(|r| r.name.clone()).collect())
+            .unwrap_or_default()
     }
 
     /// A type's members: its own, then every extension's in the program, in file order.
@@ -1333,7 +1485,70 @@ impl<'a> Emitter<'a> {
 
     /// A class body's members at `indent`; the static ones are top-level (`hoisted`).
     fn class_body(&mut self, ty: &str, members: &[TypeMember], indent: usize) -> String {
+        let saved_subst = self.type_subst.clone();
+        // `typealias Item = String` in a type (an associated type it gives): Kotlin has no nested
+        // alias, so the name is the type itself in the members.
+        for m in members {
+            if let TypeMemberKind::Type(item) = &m.kind
+                && let ItemKind::Alias(a) = &item.kind
+                && a.generics.is_empty()
+            {
+                let t = self.ty(&a.ty);
+                self.type_subst.insert(a.name.name.clone(), t);
+            }
+        }
+        let body = self.class_body_members(ty, members, indent);
+        self.type_subst = saved_subst;
+        body
+    }
+
+    fn class_body_members(&mut self, ty: &str, members: &[TypeMember], indent: usize) -> String {
         let mut body = String::new();
+        let class = self.decls.classes.contains(ty);
+        // The members that change a value (a struct's `mutating func`, computed `set`, observed
+        // `var`) and every `subscript`: the checker's lowered functions, which take `self` (Swift's
+        // `inout self`, or a copy given back), emitted beside the type (a class's inside it).
+        let owner = self.qualified(ty);
+        let mut lowered: Vec<String> = Vec::new();
+        for m in members.iter().filter(|m| !m.modifiers.is_static) {
+            match &m.kind {
+                TypeMemberKind::Func(f) if !class && m.modifiers.is_mutating => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &f.name.name, false));
+                }
+                TypeMemberKind::Computed { name, setter: Some(_), .. } if !class => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &format!("set${}", name.name), false));
+                }
+                TypeMemberKind::Stored { name, observers: Some(_), .. } if !class => {
+                    lowered.push(bloom_lang::backend::mangle(&owner, &format!("set${}", name.name), false));
+                }
+                TypeMemberKind::Subscript { .. } => {
+                    for member in ["subscript", "set$subscript"] {
+                        let name = bloom_lang::backend::mangle(&owner, member, false);
+                        if !lowered.contains(&name) {
+                            lowered.push(name);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        for name in &lowered {
+            for f in self.lowered_fns(name) {
+                if class {
+                    // A class's: a member, its `self` the instance (`this`), so it reads private fields.
+                    let mut f = f.clone();
+                    if f.params.first().is_some_and(|p| p.name.name == "self") {
+                        f.params.remove(0);
+                    }
+                    body.push_str(&self.func("", &f, None, indent));
+                } else {
+                    let saved = std::mem::replace(&mut self.lowered_fn, true);
+                    let text = self.func("", &f, None, 0);
+                    self.lowered_fn = saved;
+                    self.hoisted.push_str(&text);
+                }
+            }
+        }
         for m in members {
             if let TypeMemberKind::Func(f) = &m.kind
                 && f.name.name == "init"
@@ -1353,6 +1568,23 @@ impl<'a> Emitter<'a> {
             }
         }
         body
+    }
+
+    /// The checker's lowered functions of a member (`Grid$subscript`, and its overloads told
+    /// apart by their labels, `Grid$subscript$0$_$_`), in the file's lowered tree.
+    fn lowered_fns(&self, name: &str) -> Vec<FnDecl> {
+        let overloads = format!("{name}{}", bloom_lang::backend::OVERLOAD);
+        self.file
+            .lowered
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Fn(f) if f.name.name == name || f.name.name.starts_with(&overloads) => {
+                    Some(f.clone())
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     /// A static member of `owner` as a top-level declaration named as the checker lowers it
@@ -1565,6 +1797,16 @@ impl<'a> Emitter<'a> {
         }
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
         let mut body = String::new();
+        let saved_stores = std::mem::take(&mut self.observed_stores);
+        for m in &members {
+            if let TypeMemberKind::Stored { name: field, observers: Some(_), .. } = &m.kind
+                && !m.modifiers.is_static
+            {
+                let store =
+                    if c.observable { format!("{}_store", field.name) } else { format!("{}Raw", field.name) };
+                self.observed_stores.insert(field.name.clone(), store);
+            }
+        }
         for m in &members {
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
@@ -1598,6 +1840,7 @@ impl<'a> Emitter<'a> {
         self.actor = c.actor;
         let methods = self.class_body(name, &rest, 1);
         self.actor = false;
+        self.observed_stores = saved_stores;
         if !methods.is_empty() {
             body.push('\n');
             body.push_str(&methods);
@@ -1608,6 +1851,13 @@ impl<'a> Emitter<'a> {
             Self::generics(&c.generics),
             Self::braces(body)
         )
+    }
+
+    /// A class's field type as the checker resolved it, in Kotlin.
+    fn class_field_kty(&self, owner: &str, field: &str) -> Option<String> {
+        let def = self.file.checked.defs.iter().find(|d| d.name == *owner)?;
+        let f = def.fields().iter().find(|f| f.name == field)?;
+        self.kty(&f.ty)
     }
 
     /// A class's stored property.
@@ -1659,7 +1909,20 @@ impl<'a> Emitter<'a> {
                     ),
                 )
             } else {
-                ("field".to_string(), format!("  {over}{vis}var {name}{annotated} = {v}\n"))
+                // A store of its own, so a write that bypasses the observers can reach it.
+                let store = format!("{}Raw", field.name);
+                let annotated = match &written {
+                    Some(t) => format!(": {t}"),
+                    None => {
+                        self.class_field_kty(owner, &field.name).map(|t| format!(": {t}")).unwrap_or_default()
+                    }
+                };
+                (
+                    store.clone(),
+                    format!(
+                        "  private var {store}{annotated} = {v}\n  {over}{vis}var {name}{annotated}\n    get() = {store}\n"
+                    ),
+                )
             };
             let mut set = String::from("    set(bloomNew) {\n");
             if let Some(w) = &o.will_set {
@@ -1720,9 +1983,8 @@ impl<'a> Emitter<'a> {
                 Requirement::Func { decl, is_static: true } => {
                     self.unsupported(decl.span, "a static requirement (a type's witness)");
                 }
-                Requirement::AssociatedType { span, .. } => {
-                    self.unsupported(*span, "an `associatedtype`");
-                }
+                // `associatedtype Item`: the interface's type parameter (`interface Container<Item>`).
+                Requirement::AssociatedType { .. } => {}
                 Requirement::Property { name, ty, settable, .. } => {
                     let kind = if *settable { "var" } else { "val" };
                     let _ = writeln!(body, "  {kind} {}: {}", kw(&name.name), self.ty(ty));
@@ -1738,7 +2000,29 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        format!("{vis}interface {}{supers}{}", p.name.name, Self::braces(body))
+        // Its associated types are its type parameters, in order, each bounded as declared.
+        let assoc: Vec<String> = p
+            .requirements
+            .iter()
+            .filter_map(|r| match r {
+                Requirement::AssociatedType { name, bound, .. } => {
+                    let bound = bound.as_ref().and_then(|b| match crate::type_name(b).as_deref() {
+                        Some(
+                            "Equatable" | "Hashable" | "Sendable" | "Codable" | "Encodable" | "Decodable",
+                        ) => None,
+                        Some("Comparable") => Some(format!("Comparable<{}>", name.name)),
+                        _ => Some(self.ty(b)),
+                    });
+                    Some(match bound {
+                        Some(b) => format!("{} : {b}", name.name),
+                        None => name.name.clone(),
+                    })
+                }
+                _ => None,
+            })
+            .collect();
+        let generics = if assoc.is_empty() { String::new() } else { format!("<{}>", assoc.join(", ")) };
+        format!("{vis}interface {}{generics}{supers}{}", p.name.name, Self::braces(body))
     }
 
     fn extension(&mut self, x: &ExtensionDecl) -> String {
@@ -1751,16 +2035,32 @@ impl<'a> Emitter<'a> {
             };
             self.unsupported(x.name.span, format!("a conformance added to `{}`, {why}", x.name.name));
         }
+        let saved = std::mem::take(&mut self.type_subst);
+        for (name, ty) in &x.same_types {
+            let t = self.ty(ty);
+            self.type_subst.insert(name.name.clone(), t);
+        }
         for m in &x.body.members {
             out.push_str(&self.extension_member(&x.name.name, m));
         }
+        self.type_subst = saved;
         out
     }
 
     /// A member of a type the program does not declare (`String`, `[T]`): a Kotlin extension.
     fn extension_member(&mut self, ty: &str, m: &TypeMember) -> String {
         let vis = Self::visibility(m.visibility);
-        let (receiver, params) = builtin_receiver(ty);
+        let (mut receiver, all_params) = builtin_receiver(ty);
+        // `where Element == Int`: the receiver of that argument, `Element` no parameter of it.
+        let params: Vec<&str> =
+            all_params.iter().copied().filter(|p| !self.type_subst.contains_key(*p)).collect();
+        for (name, t) in &self.type_subst {
+            receiver = receiver
+                .replace(&format!("<{name}>"), &format!("<{t}>"))
+                .replace(&format!("{name}?"), &format!("{t}?"));
+            receiver = receiver.replace(&format!(", {name}>"), &format!(", {t}>"));
+        }
+        let params = params.as_slice();
         let generic = if params.is_empty() { String::new() } else { format!("<{}> ", params.join(", ")) };
         let generic = generic.as_str();
         // `init(…)` of a built-in type (`Date(timeIntervalSince1970:)`): a function of its labels
@@ -1837,6 +2137,10 @@ impl<'a> Emitter<'a> {
             TypeMemberKind::Func(f) if self.actor && !m.modifiers.is_static => {
                 self.actor_method(&vis, f, indent)
             }
+            // A struct's `mutating func`: its lowered function (`class_body`).
+            TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
+                String::new()
+            }
             TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
             // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
             // which `x.area = v` calls. A struct's runs on a copy written back (`T$set$name`): not yet.
@@ -1854,10 +2158,9 @@ impl<'a> Emitter<'a> {
                     kw(&name.name)
                 )
             }
-            TypeMemberKind::Computed { name, ty: rty, body, setter } => {
-                if let Some(st) = setter {
-                    self.unsupported(st.span, "a struct's computed `set`");
-                }
+            // A struct's: the getter here, its `set` the lowered `T$set$name` (`class_body`), which a
+            // write calls on a copy and writes back.
+            TypeMemberKind::Computed { name, ty: rty, body, .. } => {
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
                 let text = match body.stmts.as_slice() {
@@ -1880,6 +2183,9 @@ impl<'a> Emitter<'a> {
             }
             // A nested type (Swift's): a Kotlin nested class, so `Locale.HourCycle` names it as
             // written. Its statics are hoisted under its qualified name (`Locale_HourCycle__…`).
+            TypeMemberKind::Type(item) if matches!(&item.kind, ItemKind::Alias(a) if a.generics.is_empty()) => {
+                String::new()
+            }
             TypeMemberKind::Type(item) => {
                 let outer = self.qualified(ty);
                 self.nest.push(outer);
@@ -1896,17 +2202,11 @@ impl<'a> Emitter<'a> {
                 let v = self.expr(v);
                 format!("{p}{vis}{kind} {}{t} = {v}\n", kw(&name.name))
             }
-            // A struct's stored properties are its constructor's fields (`struct_decl`). Its
-            // observers run in its lowered setter (`T$set$name`), a copy written back: not yet.
-            TypeMemberKind::Stored { observers: Some(o), .. } => {
-                self.unsupported(o.span, "a struct property's `willSet`/`didSet`");
-                String::new()
-            }
+            // A struct's stored properties are its constructor's fields (`struct_decl`); its
+            // observers run in its lowered setter (`T$set$name`, `class_body`), which a write calls.
             TypeMemberKind::Stored { .. } => String::new(),
-            TypeMemberKind::Subscript { span, .. } => {
-                self.unsupported(*span, "a `subscript`");
-                String::new()
-            }
+            // `class_body` emits the lowered getter and setter.
+            TypeMemberKind::Subscript { .. } => String::new(),
         }
     }
 
@@ -1944,7 +2244,7 @@ impl<'a> Emitter<'a> {
             let info = crate::param_info(p, func);
             // The label is what call sites write, so it is the Kotlin name; the body's name
             // for it is bound below when they differ.
-            let name = info.label.clone().unwrap_or_else(|| p.name.name.clone());
+            let name = info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p"));
             let ty = self.ty(&p.ty);
             // `inout`: the caller's place in a box; an array or a dictionary is written in place.
             let ty = if p.inout { format!("InOut<{}>", mutable_ty(&ty)) } else { ty };
@@ -1972,6 +2272,14 @@ impl<'a> Emitter<'a> {
     }
 
     fn func(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
+        let implicit = self.file.checked.assoc_generics.get(&f.span).cloned().unwrap_or_default();
+        let saved = std::mem::replace(&mut self.assoc_scope, implicit);
+        let text = self.func_text(vis, f, receiver, indent);
+        self.assoc_scope = saved;
+        text
+    }
+
+    fn func_text(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
         let returns_view = f.ret.as_ref().is_some_and(Self::is_view_type);
         let ret = match &f.ret {
             Some(t) if returns_view => {
@@ -2075,6 +2383,13 @@ impl<'a> Emitter<'a> {
                     // A codec is passed as a witness parameter (`codec_params`), as the
                     // TypeScript backend passes it: no Kotlin bound.
                     Some("Codable" | "Encodable" | "Decodable") => {}
+                    // `C: Container` with `associatedtype Item`: `Container<C_Item>`, `C_Item` the
+                    // function's own type parameter (below).
+                    Some(p) if !self.assoc_names(p).is_empty() => {
+                        let args: Vec<String> =
+                            self.assoc_names(p).iter().map(|a| format!("{}_{a}", g.name)).collect();
+                        bounds.push(format!("{p}<{}>", args.join(", ")));
+                    }
                     _ => bounds.push(self.ty(bound)),
                 }
             }
@@ -2086,6 +2401,9 @@ impl<'a> Emitter<'a> {
                     wheres.extend(bounds.into_iter().map(|b| format!("{} : {b}", g.name)));
                 }
             }
+        }
+        for implicit in self.file.checked.assoc_generics.get(&f.span).into_iter().flatten() {
+            heads.push(implicit.replace('.', "_"));
         }
         let where_clause =
             if wheres.is_empty() { String::new() } else { format!(" where {}", wheres.join(", ")) };
@@ -2321,6 +2639,46 @@ impl<'a> Emitter<'a> {
                     format!("{p}{target}.addAll({value})\n")
                 }
             }
+            // `g.level = 2` through a value type's setter (a computed `set`, an observed `var`) and
+            // `grid[r, c] = v` through a `subscript`'s (`AssignRes::Setter`): the lowered setter on
+            // the object (`T$set$name(x, v)`), a struct's copy written back to its place; `+=` reads
+            // the getter first. A class's computed property is Kotlin's own `set` (the arm below).
+            StmtKind::Assign(a)
+                if let Some(bloom_lang::backend::AssignRes::Setter { func, getter, place }) =
+                    self.file.checked.assigns.get(&a.span).cloned()
+                    && (place.is_some() || matches!(a.target.kind, ExprKind::Index(..))) =>
+            {
+                let value = self.expr(&a.value);
+                let (base, index) = match &a.target.kind {
+                    ExprKind::Field(base, _) => (base.as_ref(), None),
+                    ExprKind::Index(base, index) => (base.as_ref(), Some(index.as_ref())),
+                    _ => return format!("{p}{}\n", self.unsupported(a.span, "this setter's place")),
+                };
+                let value = match a.op {
+                    AssignOp::Set => value,
+                    op => {
+                        let read = match index {
+                            Some(index) => self.subscript_call(&getter, base, index, None),
+                            None => self.expr(&a.target),
+                        };
+                        match op.binary() {
+                            Some(bin) => binary(bin, read, value, literal_int(&a.value)),
+                            None => format!("{read} {} {value}", op.text().trim_end_matches('=')),
+                        }
+                    }
+                };
+                let call = match index {
+                    Some(index) => self.subscript_call(&func, base, index, Some(value)),
+                    None => {
+                        let b = self.expr(base);
+                        format!("{}({b}, {value})", static_name(&func))
+                    }
+                };
+                if place.is_none() {
+                    return format!("{p}{call}\n");
+                }
+                format!("{p}{}\n", self.write_back(base, call))
+            }
             // `p += q` of a type with operator functions: its `static func +=` (whose `inout`
             // writes `p`), or its `+` (`p = T__add(p, q)`).
             StmtKind::Assign(a)
@@ -2338,6 +2696,24 @@ impl<'a> Emitter<'a> {
                     let (place, rebuilt) = self.place(&a.target, format!("{f}({target}, {value})"));
                     format!("{p}{place} = {rebuilt}\n")
                 }
+            }
+            // A write to an observed field that bypasses its observers (the class's `init`, the
+            // observers' own writes): its store.
+            StmtKind::Assign(a)
+                if matches!(
+                    self.file.checked.assigns.get(&a.span),
+                    Some(bloom_lang::backend::AssignRes::Place { raw: true, .. })
+                ) && let Some(store) = self.observed_store(&a.target) =>
+            {
+                let value = self.expr(&a.value);
+                let value = match a.op {
+                    AssignOp::Set => value,
+                    op => match op.binary() {
+                        Some(bin) => binary(bin, store.clone(), value, literal_int(&a.value)),
+                        None => format!("{store} {} {value}", op.text().trim_end_matches('=')),
+                    },
+                };
+                format!("{p}{store} = {value}\n")
             }
             StmtKind::Assign(a) => {
                 let saved = self.boxed_target.take();
@@ -2386,7 +2762,11 @@ impl<'a> Emitter<'a> {
             StmtKind::Defer(_) => unreachable!("handled by block"),
             // A nested `func`: Kotlin's local function, which sees the names around it and itself.
             StmtKind::Func(f) => self.func("", f, None, indent),
-            StmtKind::Fallthrough => format!("{p}{}\n", self.unsupported(stmt.span, "`fallthrough`")),
+            // `fallthrough` is the `switch`'s (`arm_body`); anywhere else the checker refuses it.
+            StmtKind::Fallthrough => format!(
+                "{p}{}\n",
+                self.unsupported(stmt.span, "a `fallthrough` outside a `switch` arm's end")
+            ),
             // `break` / `continue`, and a labelled loop's (`outer: for …`, `break outer`):
             // Kotlin's `break@outer` on a loop written `outer@ for …`.
             StmtKind::Break(label) => match label {
@@ -2790,13 +3170,13 @@ impl<'a> Emitter<'a> {
                         && !mode.whole
                         && mode.fields.contains(&field.name) =>
                 {
-                    return (kw(&field.name), value);
+                    return (mode.local(&field.name), value);
                 }
                 ExprKind::Name(n) if !self.is_local(target) && mode.fields.contains(n) => {
                     return if mode.whole {
                         ("self".into(), format!("self.copy({} = {value})", kw(n)))
                     } else {
-                        (kw(n), value)
+                        (mode.local(n), value)
                     };
                 }
                 _ => {}
@@ -2823,7 +3203,10 @@ impl<'a> Emitter<'a> {
                     return (format!("{b}[{i}]"), value);
                 }
                 let rebuilt = match self.ty_of(base) {
-                    Some(Ty::Map(_) | Ty::JsMap(..)) => format!("{b} + ({i} to {value})"),
+                    Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => format!("{b} + ({i} to {value})"),
+                    _ if self.file.checked.map_writes.contains(&index.id) => {
+                        format!("{b} + ({i} to {value})")
+                    }
                     // A local whose type the checker keeps by its declaration, not this span:
                     // a string key is a dictionary's (`out[k] = v` on `[String: String]`).
                     None if matches!(self.ty_of(index), Some(Ty::Str | Ty::Strings(_))) => {
@@ -2840,6 +3223,19 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// The store of the observed field `target` names in its class's own members (`count`,
+    /// `self.count`).
+    fn observed_store(&self, target: &Expr) -> Option<String> {
+        let name = match &target.kind {
+            ExprKind::Name(n) if !self.is_local(target) => n,
+            ExprKind::Field(base, field) if matches!(&base.kind, ExprKind::Name(n) if n == "self") => {
+                &field.name
+            }
+            _ => return None,
+        };
+        self.observed_stores.get(name).cloned()
+    }
+
     /// The name a place starts from (`posts` in `posts[i].likes`).
     fn place_root(target: &Expr) -> Option<&str> {
         match &target.kind {
@@ -2854,6 +3250,7 @@ impl<'a> Emitter<'a> {
     fn is_reference(&self, e: &Expr) -> bool {
         if let ExprKind::Name(n) = &e.kind
             && n == "self"
+            && !self.lowered_fn
         {
             return self.def_of(e).is_none_or(|d| d.class.is_some());
         }
@@ -3000,7 +3397,7 @@ impl<'a> Emitter<'a> {
         let subject = format!("s{}", self.fresh);
         let mut out = format!("{p}when (val {subject} = {scrutinee}) {{\n");
         let mut has_else = false;
-        for arm in &m.arms {
+        for (i, arm) in m.arms.iter().enumerate() {
             let (head, binds) = self.arm_head(&arm.pattern, enum_ty.as_ref(), &subject, indent + 2);
             has_else |= head == "else" && arm.guard.is_none();
             // `case .image(let url, _) where url.isEmpty`: Kotlin 2.2's guard condition, the
@@ -3019,15 +3416,7 @@ impl<'a> Emitter<'a> {
                 ("else", false) => format!("is Any?{guard}"),
                 _ => format!("{head}{guard}"),
             };
-            let stmts: Vec<Stmt> = match &arm.body {
-                ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
-                ArmBody::Block(b) => b.stmts.clone(),
-            };
-            let body = if mode == Mode::View {
-                self.view_block(&stmts, indent + 2, modifier)
-            } else {
-                self.block(&stmts, indent + 2, mode)
-            };
+            let body = self.arm_body(&m.arms, i, indent + 2, mode, modifier);
             let _ = write!(out, "{p}  {head} -> {{\n{binds}{body}{p}  }}\n");
         }
         if !has_else && enum_ty.is_none() {
@@ -3035,6 +3424,54 @@ impl<'a> Emitter<'a> {
         }
         let _ = writeln!(out, "{p}}}");
         out
+    }
+
+    /// The statements of a `switch`'s arm `i`.
+    fn arm_stmts(arm: &Arm) -> Vec<Stmt> {
+        match &arm.body {
+            ArmBody::Expr(e) => vec![Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }],
+            ArmBody::Block(b) => b.stmts.clone(),
+        }
+    }
+
+    /// Arm `i`'s body. One that ends in `fallthrough` (Swift's) runs on into the next arm's body
+    /// without testing its pattern (which binds nothing, the checker's rule): Kotlin's `when` has no
+    /// fallthrough, so the next body follows it here, in a `run { }` of its own when it declares
+    /// names (two arms may both declare `x`).
+    fn arm_body(
+        &mut self,
+        arms: &[Arm],
+        i: usize,
+        indent: usize,
+        mode: Mode,
+        modifier: Option<&str>,
+    ) -> String {
+        let stmts = Self::arm_stmts(&arms[i]);
+        if let [own @ .., Stmt { kind: StmtKind::Fallthrough, .. }] = stmts.as_slice()
+            && i + 1 < arms.len()
+        {
+            let mut text = self.block(own, indent, Mode::Unit);
+            let next = Self::arm_stmts(&arms[i + 1]);
+            let declares = next.iter().any(|s| {
+                matches!(
+                    s.kind,
+                    StmtKind::Let(_) | StmtKind::Var(_) | StmtKind::Deferred(_) | StmtKind::Func(_)
+                )
+            });
+            if declares {
+                let inner = self.arm_body(arms, i + 1, indent + 1, mode, modifier);
+                let p = pad(indent);
+                let _ = write!(text, "{p}run {{\n{inner}{p}}}\n");
+            } else {
+                text.push_str(&self.arm_body(arms, i + 1, indent, mode, modifier));
+            }
+            return text;
+        }
+        if mode == Mode::View {
+            self.view_block(&stmts, indent, modifier)
+        } else {
+            self.block(&stmts, indent, mode)
+        }
     }
 
     // ---- views ---------------------------------------------------------------------
@@ -3948,7 +4385,7 @@ impl<'a> Emitter<'a> {
         let params: Vec<String> = c.params.iter().map(|q| kw(&q.name.name.replace('$', "p"))).collect();
         let head = if shorthand || params.is_empty() {
             String::new()
-        } else if c.tuple {
+        } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
             // `{ (i, x) in … }`: one tuple (a `Pair`, `xs.enumerated()`'s), destructured.
             format!("({}) -> ", params.join(", "))
         } else {
@@ -4034,6 +4471,26 @@ impl<'a> Emitter<'a> {
         if let Some(bound) = self.chained.get(&e.id) {
             return bound.clone();
         }
+        let mut text = self.expr_kind(e);
+        // `d.map { … }`, `s.filter { … }`: a dictionary's or a set's elements, a list
+        // (`elements_of`; a dictionary's are `Pair`s, Swift's `(key:, value:)`). A range is
+        // Kotlin's `Iterable` already.
+        if let Some(own) = self.file.checked.elements_of.get(&e.id)
+            && matches!(own, Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_))
+        {
+            text = format!("{}.toList()", wrap_postfix(&text));
+        }
+        // `d.filter { … }`: the elements made back into the receiver's kind.
+        if let Some(own) = self.file.checked.collected.get(&e.id) {
+            match Coll::of(Some(own)) {
+                Coll::List => {}
+                kind => text = format!("{}.{}()", wrap_postfix(&text), kind.copy()),
+            }
+        }
+        text
+    }
+
+    fn expr_kind(&mut self, e: &Expr) -> String {
         match &e.kind {
             // An integer literal is a `Long` (`Int` is 64-bit), or a `Double` where one is expected.
             ExprKind::Int(n) => match self.ty_of(e) {
@@ -4064,7 +4521,7 @@ impl<'a> Emitter<'a> {
             {
                 format!("self.{}", kw(n))
             }
-            ExprKind::Name(n) if n == "self" => "this".into(),
+            ExprKind::Name(n) if n == "self" && !self.lowered_fn => "this".into(),
             ExprKind::Name(n) if n == "$0" && self.shorthand_it => "it".into(),
             ExprKind::Name(n) if self.binding_props.contains(n) => format!("{}.value", kw(n)),
             // A lowered static (`String$$decode` in derived code): a function as a value is a
@@ -4077,11 +4534,7 @@ impl<'a> Emitter<'a> {
             ExprKind::Name(_) if self.is_owned(e) || self.is_inout_param(e) => {
                 let read = self.place_read(e);
                 if self.is_owned(e) && self.cow.copies.contains(&e.id) {
-                    if matches!(self.ty_of(e), Some(Ty::Map(_) | Ty::JsMap(..))) {
-                        format!("{read}.toMap()")
-                    } else {
-                        format!("{read}.toList()")
-                    }
+                    format!("{read}.{}()", Coll::of(self.ty_of(e)).copy())
                 } else {
                     read
                 }
@@ -4152,6 +4605,12 @@ impl<'a> Emitter<'a> {
                     (None, true) => format!("({v} as {})", self.ty(ty)),
                     (None, false) => format!("({v} as? {})", self.ty(ty)),
                 }
+            }
+            ExprKind::List(items) if self.file.checked.set_literals.contains(&e.id) => {
+                self.set_literal(e, items, false)
+            }
+            ExprKind::Call(_) if let Some(ty) = self.file.checked.empty_inits.get(&e.id).cloned() => {
+                self.empty_of(&ty, false)
             }
             // `[..a, x]`: a list built from its parts.
             ExprKind::List(items) if items.iter().any(|i| matches!(i.kind, ExprKind::Spread(_))) => {
@@ -4245,14 +4704,16 @@ impl<'a> Emitter<'a> {
                         .as_ref()
                         .is_some_and(|m| !m.whole && m.fields.contains(&field.name)) =>
             {
-                kw(&field.name)
+                self.init_mode.as_ref().map(|m| m.local(&field.name)).unwrap_or_default()
             }
             ExprKind::Field(base, field) => self.field(e, base, field),
             // `r?.count`: a built-in member (a range's `count()`) written against `r` bound non-null.
             ExprKind::OptField(base, field)
                 if matches!(
                     self.file.checked.fields.get(&e.id),
-                    Some(bloom_lang::backend::FieldRes::Prop { .. } | bloom_lang::backend::FieldRes::Index(_))
+                    Some(
+                        bloom_lang::backend::FieldRes::Prop { .. } | bloom_lang::backend::FieldRes::Index(_)
+                    )
                 ) =>
             {
                 self.bound_non_null(base, |s| s.field(e, base, field))
@@ -4274,6 +4735,13 @@ impl<'a> Emitter<'a> {
                     "run {{ val {r} = {b}; when ({i}) {{ {}; else -> error(\"no field \" + {i}) }} }}",
                     arms.join("; ")
                 )
+            }
+            // `grid[r, c]` of a type with a `subscript`: its lowered getter (`Grid$subscript`).
+            ExprKind::Index(base, index)
+                if let Some(bloom_lang::backend::CallRes::Extension { func, .. }) =
+                    self.file.checked.calls.get(&e.id).cloned() =>
+            {
+                self.subscript_call(&func, base, index, None)
             }
             // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` (core19a's `slices`): a new list.
             ExprKind::Index(base, index) if self.file.checked.slices.contains(&e.id) => {
@@ -4359,11 +4827,7 @@ impl<'a> Emitter<'a> {
     /// call, a range's `count()`) is emitted against the object bound non-null:
     /// `box?.range?.let { c1 -> c1.contains(2L) }`. `None` when `object` is not such a link, or is
     /// already bound.
-    fn through_chain(
-        &mut self,
-        object: &Expr,
-        emit: impl FnOnce(&mut Self) -> String,
-    ) -> Option<String> {
+    fn through_chain(&mut self, object: &Expr, emit: impl FnOnce(&mut Self) -> String) -> Option<String> {
         if !self.file.checked.chain_links.contains(&object.id) || self.chained.contains_key(&object.id) {
             return None;
         }
@@ -4388,10 +4852,8 @@ impl<'a> Emitter<'a> {
     fn field(&mut self, e: &Expr, base: &Expr, field: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
         // A built-in member read through the chain (`box?.range.count`): against the bound object.
-        if matches!(
-            self.file.checked.fields.get(&e.id),
-            Some(FieldRes::Prop { .. } | FieldRes::Index(_))
-        ) && let Some(chained) = self.through_chain(base, |s| s.field(e, base, field))
+        if matches!(self.file.checked.fields.get(&e.id), Some(FieldRes::Prop { .. } | FieldRes::Index(_)))
+            && let Some(chained) = self.through_chain(base, |s| s.field(e, base, field))
         {
             return chained;
         }
@@ -4421,13 +4883,29 @@ impl<'a> Emitter<'a> {
             Some(FieldRes::TaskCancelled) => return "(kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == false)".into(),
             // A dictionary's `keys`, `values` and `entries` are lists (of pairs, for `entries`).
             Some(FieldRes::Prop {
-                recv: bloom_lang::backend::Recv::Map | bloom_lang::backend::Recv::JsMap,
+                recv: bloom_lang::backend::Recv::Map | bloom_lang::backend::Recv::JsMap | bloom_lang::backend::Recv::Dict,
                 name,
             }) if matches!(*name, "keys" | "values" | "entries") => {
                 let b = self.expr(base);
                 return match *name {
                     "entries" => format!("{b}.toList()"),
                     other => format!("{b}.{other}.toList()"),
+                };
+            }
+            // A set's or a dictionary's `count`, `isEmpty`, `first`.
+            Some(FieldRes::Prop {
+                recv:
+                    bloom_lang::backend::Recv::Set
+                    | bloom_lang::backend::Recv::Dict
+                    | bloom_lang::backend::Recv::Map
+                    | bloom_lang::backend::Recv::JsMap,
+                name,
+            }) if matches!(*name, "count" | "isEmpty" | "first") => {
+                let b = self.expr(base);
+                return match *name {
+                    "count" => format!("{b}.count"),
+                    "isEmpty" => format!("{b}.isEmpty()"),
+                    _ => format!("{b}.firstOrNull()"),
                 };
             }
             // A range's bounds and counts (Swift's `Range`/`ClosedRange`). An `Int` range is a
@@ -4520,6 +4998,25 @@ impl<'a> Emitter<'a> {
             let object = object.as_ref().clone();
             return self.bound_non_null(&object, |s| s.call(_e, &plain));
         }
+        // `reduce(0, +)` in an extension of a built-in type (Swift's implicit `self`): the member
+        // on `this`, as `self.reduce(0, +)` is written.
+        if let ExprKind::Name(n) = &call.callee.kind
+            && !self.is_local(&call.callee)
+            && matches!(
+                self.file.checked.calls.get(&_e.id),
+                Some(bloom_lang::backend::CallRes::Method { .. })
+            )
+        {
+            let mut on_self = call.clone();
+            let this = Expr {
+                id: bloom_lang::backend::ExprId(u32::MAX),
+                kind: ExprKind::Name("self".into()),
+                span: call.callee.span,
+            };
+            on_self.callee.kind =
+                ExprKind::Field(Box::new(this), Ident { name: n.clone(), span: call.callee.span });
+            return self.call(_e, &on_self);
+        }
         match self.file.checked.calls.get(&_e.id) {
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
@@ -4536,6 +5033,81 @@ impl<'a> Emitter<'a> {
                 if let ExprKind::Field(object, _) = &call.callee.kind =>
             {
                 return self.mutating(object, name, call);
+            }
+            // `c.bump(by: 2)` of a struct's `mutating func` (`mutating_receivers`): its lowered
+            // function on the receiver's place in an `InOut` box, written back after.
+            Some(bloom_lang::backend::CallRes::Extension { func, .. })
+                if self.file.checked.mutating_receivers.contains_key(&_e.id)
+                    && let ExprKind::Field(object, method) = &call.callee.kind =>
+            {
+                let func = func.clone();
+                let recv_ty = self.receiver_type(object).unwrap_or_default();
+                let recv_ty = recv_ty.trim_end_matches('?').to_string();
+                let params = self.decls.methods.get(&(recv_ty, method.name.clone())).cloned();
+                let mut args = self.args_by(params.as_deref(), call);
+                args.extend(self.witness_args(_e.id));
+                let f = static_name(&func);
+                // An `inout` parameter (`self` of another mutating member) passes its own box.
+                if self.is_inout_param(object)
+                    && let ExprKind::Name(n) = &object.kind
+                {
+                    args.insert(0, kw(n));
+                    return format!("{f}({})", args.join(", "));
+                }
+                let current = self.expr(object);
+                self.fresh += 1;
+                let n = self.fresh;
+                let r = format!("self{n}");
+                args.insert(0, r.clone());
+                let back = self.write_back(object, format!("{r}.value"));
+                return if matches!(self.ty_of(_e), None | Some(Ty::Unit)) {
+                    format!("run {{ val {r} = InOut({current}); {f}({}); {back} }}", args.join(", "))
+                } else {
+                    format!(
+                        "run {{ val {r} = InOut({current}); val res{n} = {f}({}); {back}; res{n} }}",
+                        args.join(", ")
+                    )
+                };
+            }
+            // `Set(xs)`, `Map(pairs)`, `Set<Int>()`: a collection of the elements, or an empty one.
+            Some(bloom_lang::backend::CallRes::Collection(ty)) => {
+                let ty = ty.clone();
+                return match call.args.first() {
+                    None => self.empty_of(&ty, false),
+                    Some(a) => {
+                        let v = self.expr(&a.value);
+                        format!("{}.{}()", wrap_postfix(&v), Coll::of(Some(&ty)).copy())
+                    }
+                };
+            }
+            // `xs.reduce(into: r) { acc, x in … }`: the closure changes its first parameter, a
+            // `var` here, and gives it back for the next element.
+            Some(bloom_lang::backend::CallRes::Method { name: "reduceInto", .. })
+                if let ExprKind::Field(object, _) = &call.callee.kind
+                    && let [first] = call.args.as_slice()
+                    && let Some(c) = call.trailing.as_deref()
+                    && c.params.len() == 2 =>
+            {
+                let list = self.expr(object);
+                let initial = self.expr(&first.value);
+                let acc = kw(&c.params[0].name.name.replace('$', "p"));
+                let x = kw(&c.params[1].name.name.replace('$', "p"));
+                let saved = self.shorthand_it;
+                self.shorthand_it = false;
+                let body = self.block(&c.body, 2, Mode::Unit);
+                self.shorthand_it = saved;
+                // An accumulator written in place (`counts[word] = n`) is its own mutable copy.
+                let start = match self.owned_decl(c.params[0].name.span) {
+                    Some(local) => {
+                        let ty = self.file.checked.locals[local].ty.clone();
+                        format!("{acc}In.{}()", Coll::of(Some(&ty)).mutable_copy())
+                    }
+                    None => format!("{acc}In"),
+                };
+                return format!(
+                    "{}.fold({initial}) {{ {acc}In, {x} ->\n    var {acc} = {start}\n{body}    {acc}\n  }}",
+                    wrap_postfix(&list)
+                );
             }
             // `.ok(v)`/`.success(v)`, `.err(e)`/`.failure(e)`, `Result.success(v)`: Bloom's Result.
             Some(bloom_lang::backend::CallRes::Ok | bloom_lang::backend::CallRes::Err)
@@ -4729,6 +5301,15 @@ impl<'a> Emitter<'a> {
                         (Recv::Str, "toInt") => return format!("{b}.toLongOrNull()"),
                         (Recv::Str, "toFloat") => return format!("{b}.toDoubleOrNull()"),
                         (Recv::List, "indexOf") => return format!("{b}.bloomIndexOf({joined})"),
+                        // `contains(where:)` and `allSatisfy`: Kotlin's `any` and `all`.
+                        (Recv::List, "any" | "all") => {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let f = self.args_by(None, &plain).join(", ");
+                            return format!("{b}.{name}({f})");
+                        }
                         (Recv::List, "find") => return format!("{b}.firstOrNull({joined})"),
                         (Recv::List, "compactMap") => return format!("{b}.mapNotNull({joined})"),
                         (Recv::Option, "map" | "flatMap") => return format!("{b}?.let({joined})"),
@@ -4906,15 +5487,97 @@ fn ident(name: &str) -> String {
     if plain { kw(name) } else { format!("`{name}`") }
 }
 
-/// A Kotlin list or map type as its mutable form (`List<Long>` is `MutableList<Long>`).
+/// A Kotlin list, map or set type as its mutable form (`List<Long>` is `MutableList<Long>`).
 fn mutable_ty(ty: &str) -> String {
     if let Some(rest) = ty.strip_prefix("List<") {
         format!("MutableList<{rest}")
     } else if let Some(rest) = ty.strip_prefix("Map<") {
         format!("MutableMap<{rest}")
+    } else if let Some(rest) = ty.strip_prefix("Set<") {
+        format!("MutableSet<{rest}")
     } else {
         ty.to_string()
     }
+}
+
+/// The kind of a collection value, as Kotlin stores and copies it: an array is a `List`, every
+/// dictionary (`[String: V]`, a TS `Map`, a `[K: V]` of a `Hashable` key) a `Map`, a `Set` a `Set`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Coll {
+    List,
+    Map,
+    Set,
+}
+
+impl Coll {
+    fn of(ty: Option<&Ty>) -> Coll {
+        match ty {
+            Some(Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..)) => Coll::Map,
+            Some(Ty::Set(_)) => Coll::Set,
+            _ => Coll::List,
+        }
+    }
+
+    /// The member that copies a value of this kind (`toList`, `toMap`, `toSet`).
+    fn copy(self) -> &'static str {
+        match self {
+            Coll::List => "toList",
+            Coll::Map => "toMap",
+            Coll::Set => "toSet",
+        }
+    }
+
+    /// The member that copies it into fresh mutable storage.
+    fn mutable_copy(self) -> &'static str {
+        match self {
+            Coll::List => "toMutableList",
+            Coll::Map => "toMutableMap",
+            Coll::Set => "toMutableSet",
+        }
+    }
+}
+
+/// `text` where a postfix member follows it (`.toList()`): parenthesized unless it is a path,
+/// a call or already parenthesized.
+fn wrap_postfix(text: &str) -> String {
+    let simple = text.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+        || (text.ends_with(')') && balanced_call(text))
+        || (text.ends_with(']') && !text.contains(' '));
+    if simple { text.to_string() } else { format!("({text})") }
+}
+
+/// Whether `text` is one postfix chain ending in a call (`a.b(c).d(e)`), with no operator at
+/// its top level.
+fn balanced_call(text: &str) -> bool {
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut prev = ' ';
+    for c in text.chars() {
+        if in_str {
+            if c == '"' && prev != '\\' {
+                in_str = false;
+            }
+        } else {
+            match c {
+                '"' => in_str = true,
+                '(' | '[' | '{' => depth += 1,
+                ')' | ']' | '}' => depth -= 1,
+                ' ' | '?' | ':' | '+' | '-' | '*' | '/' | '%' | '<' | '>' | '=' | '!' | '&' | '|'
+                    if depth == 0 =>
+                {
+                    return false;
+                }
+                _ => {}
+            }
+        }
+        prev = c;
+    }
+    depth == 0
+}
+
+fn lower_first(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_lowercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
 /// Whether `text` uses the identifier `name` (not as part of a longer one).

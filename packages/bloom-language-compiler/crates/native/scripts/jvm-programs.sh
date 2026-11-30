@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The TypeScript backend's runtime tests, on the Kotlin backend: each program of tests/jvm/<name>
-# (format-app's InPlace.bloom and IntBits.bloom, the key_paths fixture) is emitted, compiled with the runtime's std files it
+# (format-app's InPlace.bloom and IntBits.bloom, the key_paths fixture; the behaviour program is
+# format-app's own files, below) is emitted, compiled with the runtime's std files it
 # calls (Std.kt, Builtins.kt, InPlace.kt) and the JVM stubs, and run by its harness
 # (tests/jvm/<Name>Conformance.kt) against the TypeScript test's values.
 # BLOOM_NATIVE: the bloom-native binary (default: built from this checkout, in CARGO_TARGET_DIR).
@@ -21,12 +22,24 @@ OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 STD="$HERE/runtime/android/so/oxy/bloom/std"
 status=0
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance; do
+# The TypeScript tests' own programs (test/packages/format-app/Sources/App/<Name>.bloom, run by
+# test/<name>.test.ts), copied into one package, so both backends are held to the same source and
+# the harness (tests/jvm/BehaviourConformance.kt) to the TypeScript test's values.
+BEHAVIOUR="Observers PropertyWrappers Mutating Setters Subscripts AssociatedTypes Collections Dictionaries"
+mkdir -p "$OUT/behaviour-pkg/Sources/Behaviour"
+printf 'let package = Package(\n  name: "BehaviourJvm",\n  platforms: [.android(26)],\n  targets: [.module("Behaviour")]\n)\n' > "$OUT/behaviour-pkg/Package.bloom"
+for name in $BEHAVIOUR; do
+  cp "$C/test/packages/format-app/Sources/App/$name.bloom" "$OUT/behaviour-pkg/Sources/Behaviour/"
+done
+cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance; do
   dir=${program%%:*}; harness=${program##*:}
-  "$BLOOM_NATIVE" emit --target kotlin-compose "$HERE/tests/jvm/$dir" --out "$OUT/$dir/src"
+  src="$HERE/tests/jvm/$dir"
+  [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
+  "$BLOOM_NATIVE" emit --target kotlin-compose "$src" --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" \
-    "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
+    "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
 done
 exit $status

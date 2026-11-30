@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-fun <Element> List<Element>.shout(): String {
+fun List<String>.shout(): String {
   return this.joined(separator = "!")
 }
 
