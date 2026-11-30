@@ -1,3 +1,5 @@
+const { createHash } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 
 const { compileBloomModule, compileModule, hostFilename, isBloomFile } = require('./compile');
@@ -132,11 +134,23 @@ async function transform(config, projectRoot, filename, data, options) {
   return result;
 }
 
+/**
+ * The wrapped worker's cache key. A worker with no `getCacheKey` of its own (NativeWind's
+ * `react-native-css` transformer exports only `transform`) is keyed by its file's content, as Metro
+ * keys such a transformer.
+ */
+function upstreamCacheKey(config) {
+  const worker = upstream(config);
+  if (typeof worker.getCacheKey === 'function') return worker.getCacheKey(config);
+  const file = require.resolve(config.bloomLanguage.upstreamTransformerPath);
+  return createHash('sha1').update(readFileSync(file)).digest('hex');
+}
+
 function getCacheKey(config) {
   // The migration mode changes what a `.bloom` module compiles to (B0806 or a module), so a
   // transform cached in one mode is never read in the other.
   const mode = config.bloomLanguage.allowTsImports ? 'allow-ts-imports' : '';
-  const key = [upstream(config).getCacheKey(config), 'bloom-language', digest, mode];
+  const key = [upstreamCacheKey(config), 'bloom-language', digest, mode];
   // The DOM files (`dom`, ADR 0004) change what each of them compiles to on the web. Without
   // any, the key is what it was.
   if (config.bloomLanguage.dom?.length) key.push(`dom:${config.bloomLanguage.dom.join(',')}`);
