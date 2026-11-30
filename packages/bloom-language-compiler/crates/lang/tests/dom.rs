@@ -410,4 +410,41 @@ public struct Page: View {
     // Without the option the module is the DOM build's, unchanged.
     let plain = build(&root, "Sources/Settings/Page.bloom", &dom()).code;
     assert!(plain.contains("export function Page(") && !plain.contains("$reactView"), "{plain}");
+
+#[test]
+fn every_slot_of_a_chain_is_built_under_its_values() {
+    let source = r#"public let density = EnvironmentKey("density", default: "regular")
+
+struct Label: View {
+  @Environment(\.density) private var density
+  var body: some View {
+    Text(density)
+  }
+}
+
+public struct Review: View {
+  @State private var show = true
+  var body: some View {
+    let label = Label()
+    VStack {
+      VStack([Button("Save") {}]).disabled()
+      VStack(show ? Label() : nil).environment(density, "compact")
+      (ZStack { Button("Over") {} }).disabled()
+      VStack { label }.environment(density, "comfortable")
+    }
+  }
+}
+"#;
+    let root = package("slots", &[("Package.bloom", MANIFEST), ("Sources/Settings/Review.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Review.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A list of views, and an optional one, are what the stack holds.
+    assert!(js.contains("VStack(...$provide($t0, () => [m$onPress(Button(Text(\"Save\")), "), "{js}");
+    assert!(js.contains("VStack($provide($t1, () => $r(() => show() ? Label() : undefined)))"), "{js}");
+    // Parentheses are transparent: a ZStack keeps its `disabled`.
+    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
+    // A view bound to a name is built where it is placed, under the values there.
+    assert!(js.contains("const label = () => Label();"), "{js}");
+    assert!(js.contains("VStack(...$provide($t2, () => [label()] as const))"), "{js}");
 }

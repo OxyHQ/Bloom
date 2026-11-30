@@ -16,6 +16,10 @@ section: Added
   - A control inside takes a built-in value as if its chain named it first, so its own
     `.disabled`, `.size` or `.style` wins. The kinds that take each value are generated from
     `ENVIRONMENT_TAKERS` (`takers` in `tokens.generated.ts`).
+  - What a chain holds is every view slot: a view, a list of views, an optional one (a getter,
+    drawn under the values again when it changes), through parentheses. A view bound to a name
+    in a body (`let label = Label()`) is built where it is placed, as React draws a node.
+  - A control's own `.disabled`, `.size` or `.style` reaches it through a padding after a paint.
   - `\.locale` is still B0960.
 - On the DOM, a disabled `Button` or `Toggle` draws Bloom's own disabled paint and no longer
   fades as a whole: the button's palette, and the switch's track and thumb at the one fade. A
