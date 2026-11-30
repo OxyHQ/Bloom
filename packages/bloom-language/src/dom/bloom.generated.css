@@ -335,9 +335,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-group-contents,.bl-react{display:contents}
 .bl-scroll{display:flex;flex-direction:column;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
-.bl-text{font-size:15px;line-height:20px}
+.bl-text{font-size:13px;line-height:normal}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
-.bl-h>.bl-text,.bl-h>.bl-surface>.bl-text{font-size:13px;line-height:normal}
 .bl-pressable{cursor:pointer}
 .bl-pressable:focus-visible,.bl-switch:focus-visible,.bl-button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .bl-disabled{opacity:0.5;pointer-events:none}

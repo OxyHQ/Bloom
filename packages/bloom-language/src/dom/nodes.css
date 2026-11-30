@@ -70,7 +70,9 @@ button {
   height: 100%;
   -webkit-overflow-scrolling: touch;
 }
-/* Text: the language's default run (Bloom `Text`, body); a text in a row is its caption step. */
+/* Text: the language's default run, Bloom's `Text` with no variant (`typography/Typography.tsx`,
+   `DEFAULT_TEXT_TYPOGRAPHY`; the spec's `environment.defaults.fontSize`): 13px, the face's own
+   line height, in a row or out of one. */
 .bl-text,
 .bl-raw,
 .bl-item-title,
@@ -87,17 +89,12 @@ button {
   overflow-wrap: break-word;
 }
 .bl-text {
-  font-size: 15px;
-  line-height: 20px;
+  font-size: 13px;
+  line-height: normal;
 }
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-}
-.bl-h > .bl-text,
-.bl-h > .bl-surface > .bl-text {
-  font-size: 13px;
-  line-height: normal;
 }
 .bl-pressable {
   cursor: pointer;
