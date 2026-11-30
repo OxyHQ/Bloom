@@ -135,6 +135,21 @@ fn the_standard_librarys_view_free_modules_reach_no_react_or_expo() {
     assert!(offenders.is_empty(), "a view-free module reaches the UI:\n{}", offenders.join("\n"));
 }
 
+/// A type's own member named as a standard library function (`exp`, `log`) is `self.exp` in its
+/// methods: the file imports no `Math.bloom` for it, whose functions it never calls (G6).
+#[test]
+fn a_member_named_as_a_std_function_imports_nothing() {
+    let source = "public struct TokenClaims: Codable, Equatable {\n  public let exp: Double\n  public var log: [String] = []\n  public func expired(at now: Double) -> Bool { exp < now }\n  public mutating func note(_ line: String) { log.append(line) }\n}\n";
+    let root = package("member-names", &[("Sources/Model/TokenClaims.bloom", source)]);
+    let path = root.join("Sources/Model/TokenClaims.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    let dts = out.dts.unwrap_or_default();
+    for text in [&out.code, &dts] {
+        assert!(!text.contains("Math.bloom"), "{text}");
+    }
+}
+
 #[test]
 fn a_package_file_uses_the_standard_library_without_importing_it() {
     let root = package(

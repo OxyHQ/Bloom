@@ -16,3 +16,5 @@ section: Changed
   imports another standard library file's function of that name. `URL.bloom` imported
   `Navigation`'s `href`, and with it the router. A struct field named `exp` imported Math's
   `exp`.
+- A type's own member named as a standard library function (a field `exp`, an actor's `log`)
+  is `self.exp` in its methods: the file no longer imports `Math.bloom` for it.

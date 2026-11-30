@@ -740,6 +740,10 @@ fn import_uses(
     // The names the file uses, at their first use; an extension's member (`T$m`, `T$$m`)
     // where `.m` is written.
     let mut uses = free_names(source);
+    // The instance members of the file's own types (`exp` of a `TokenClaims`, `log` of an actor):
+    // `exp` in its methods is `self.exp`, never the standard library's `exp(_:)`.
+    let local_members: BTreeSet<String> =
+        crate::extensions::member_names(file).into_iter().flat_map(|(_, names)| names).collect();
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -871,6 +875,9 @@ fn import_uses(
         let mut chosen: Vec<&Offer> = if mine.is_empty() { offers.iter().collect() } else { mine };
         if chosen.iter().any(|o| !o.is_std()) {
             chosen.retain(|o| !o.is_std());
+        }
+        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) {
+            continue;
         }
         if chosen.len() > 1 {
             let modules: Vec<String> = chosen.iter().map(|o| format!("`{}`", o.module())).collect();
