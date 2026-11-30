@@ -59,7 +59,8 @@ button {
   height: auto;
   width: 1px;
 }
-.bl-group-contents {
+.bl-group-contents,
+.bl-react {
   display: contents;
 }
 .bl-scroll {

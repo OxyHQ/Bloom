@@ -211,3 +211,49 @@ public enum Tab: String {
     assert_eq!(react.code, dom.code);
     assert_eq!(react.dts, dom.dts);
 }
+
+#[test]
+fn ts_hooks_run_in_the_host_and_ts_components_through_it() {
+    let root = package(
+        "hooks",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number; label: string } { return { count: step, label: '' }; }\nexport function Badge(props: { title: string; children?: unknown }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Counter.bloom",
+                r#"import { Badge, useCount } from "./store"
+
+public struct Counter: View {
+  let step: Int
+  let { count, label } = useCount(step)
+  let doubled = count * 2
+  @State private var open = false
+
+  var body: some View {
+    VStack {
+      Text("\(doubled) \(label)")
+      Badge(title: open ? "open" : "closed") { Text("inside") }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Counter.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // The hooks run in the host, with the props and the lets before them; the view reads them.
+    assert!(js.contains("export function Counter$hooks(props: Omit<CounterProps, \"$hooks\">) {"), "{js}");
+    assert!(js.contains("const { step } = props;"), "{js}");
+    assert!(js.contains("const { count, label } = useCount(step);"), "{js}");
+    assert!(js.contains("return { count, label };"), "{js}");
+    assert!(js.contains("Counter.$hooks = Counter$hooks;"), "{js}");
+    assert!(js.contains("const doubled = $derive(() => props.$hooks!().count * 2);"), "{js}");
+    // A TS component through the host, its props read again, its children a DOM slot.
+    assert!(js.contains("$react(Badge, () => ({ title: open() ? \"open\" : \"closed\", children: $slot(() => Text(\"inside\")) }))"), "{js}");
+}

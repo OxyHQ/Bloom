@@ -3,7 +3,7 @@
  */
 // The DOM renderer's runtime (ADR 0004, `runtime/dom/`): signals and their timing, branches and
 // keyed lists, mounting and disposal, the first nodes and modifiers, and the React interop host.
-import { act, createElement } from 'react';
+import { act, createContext, createElement, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import {
@@ -12,6 +12,8 @@ import {
   $effect,
   $onChange,
   $r,
+  $react,
+  $slot,
   $signal,
   $switch,
   $task,
@@ -290,6 +292,62 @@ describe('the React interop host', () => {
     await flush();
     expect(container.textContent).toBe('Hello Luis');
     expect(greetings).toBe(1);
+    await act(async () => root.unmount());
+    expect(container.textContent).toBe('');
+  });
+});
+
+// A view as bloomc compiles one with a TS hook and a TS component (`emit/dom.rs`).
+const Theme = createContext('light');
+let bump: (n: number) => void = () => {};
+function useClicks(step: number) {
+  const [n, setN] = useState(0);
+  bump = setN;
+  return { clicks: n * step };
+}
+function Badge(props: { title: string; children?: unknown }) {
+  const theme = useContext(Theme);
+  return createElement('b', null, `${props.title}:${theme}`, props.children as never);
+}
+type CounterProps = { step: number; $hooks?: () => { clicks: number } };
+let counterCalls = 0;
+function Counter(props: CounterProps) {
+  counterCalls += 1;
+  const [open, setOpen] = $signal(false);
+  openCounter = setOpen;
+  return VStack(
+    Text($r(() => `clicks ${props.$hooks?.().clicks}`)),
+    $react(Badge, () => ({
+      title: open() ? 'open' : 'closed',
+      children: $slot(() => Text('inside')),
+    })),
+  );
+}
+let openCounter: (v: boolean) => void = () => {};
+Counter.$hooks = (props: { step: number }) => useClicks(props.step);
+
+describe("the React host runs a view's TS hooks and draws its TS components", () => {
+  test('hooks are signals the view reads; components are portals that keep the providers', async () => {
+    counterCalls = 0;
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(
+          Theme.Provider,
+          { value: 'dark' },
+          createElement(BloomDomHost<CounterProps>, { view: Counter, props: { step: 2 } }),
+        ),
+      );
+    });
+    expect(container.textContent).toBe('clicks 0closed:darkinside');
+    await act(async () => bump(3));
+    await flush();
+    expect(container.textContent).toBe('clicks 6closed:darkinside');
+    await act(async () => openCounter(true));
+    await act(async () => flush());
+    expect(container.textContent).toBe('clicks 6open:darkinside');
+    expect(counterCalls).toBe(1);
     await act(async () => root.unmount());
     expect(container.textContent).toBe('');
   });
