@@ -24,7 +24,15 @@ export type ComposedView = unknown;
 export type IconComponent = unknown;
 ";
 
-pub fn build(dir: &Path, out: &Path, options: &BuildOptions) -> Result<bool, String> {
+/// What `--lib` writes: JavaScript beside its declarations, or TypeScript (`--emit ts`) with the
+/// same `.js` specifiers, for a package whose own tsc builds it (its CommonJS and ES builds).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emit {
+    Js,
+    Ts,
+}
+
+pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Result<bool, String> {
     let started = Instant::now();
     let dir = std::path::absolute(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let out = std::path::absolute(out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -47,14 +55,27 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions) -> Result<bool, Str
     for (name, source) in bloom_lang::stdlib::LANGUAGE_TEXT {
         let target = text_dir.join(name.strip_suffix(".ts").unwrap_or(name));
         let mut map = |specifier: &str| js_extension(specifier);
-        let js = bloom_language_compiler::strip_types_mapping(source, name, &mut map)?;
-        write(&with_suffix(&target, ".js"), &js)?;
-        write(&with_suffix(&target, ".d.ts"), &runtime_declarations(source, name, &mut map))?;
+        match emit {
+            Emit::Js => {
+                let js = bloom_language_compiler::strip_types_mapping(source, name, &mut map)?;
+                write(&with_suffix(&target, ".js"), &js)?;
+                write(&with_suffix(&target, ".d.ts"), &runtime_declarations(source, name, &mut map))?;
+            }
+            Emit::Ts => {
+                let ts = bloom_language_compiler::strip::rewrite_typescript(source, name, &mut map)?;
+                write(&with_suffix(&target, ".ts"), &ts)?;
+            }
+        }
     }
     // The language's types a standard library declaration names (`Binding`): the library's own
     // declarations of them, so a TS consumer needs no `@oxy.so/bloom-language` either.
-    write(&text_dir.join("types.d.ts"), LANGUAGE_TYPES)?;
-    write(&text_dir.join("types.js"), "export {};\n")?;
+    match emit {
+        Emit::Js => {
+            write(&text_dir.join("types.d.ts"), LANGUAGE_TYPES)?;
+            write(&text_dir.join("types.js"), "export {};\n")?;
+        }
+        Emit::Ts => write(&text_dir.join("types.ts"), LANGUAGE_TYPES)?,
+    }
     let mut seen: BTreeSet<PathBuf> = BTreeSet::new();
     let mut written: BTreeMap<PathBuf, ()> = BTreeMap::new();
     let (mut errors, mut warnings, mut modules) = (0, 0, 0);
@@ -83,9 +104,27 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions) -> Result<bool, Str
         };
         let mut reached = Vec::new();
         let mut missing = Vec::new();
+        // TypeScript keeps its type imports: the language's types are the library's own there.
+        let ts = emit == Emit::Ts;
         let mut map = |specifier: &str| {
-            mapped(specifier, &file, &dir, &std_dir, &out, &target, &mut reached, &mut missing, false)
+            mapped(specifier, &file, &dir, &std_dir, &out, &target, &mut reached, &mut missing, ts)
         };
+        if emit == Emit::Ts {
+            // TypeScript as it is, its specifiers the output's (`./Session.js`): the package's
+            // own tsc reads `./Session.ts` for it and writes the declarations.
+            let ts = bloom_language_compiler::strip::rewrite_typescript(
+                &code,
+                &format!("{}.ts", target.display()),
+                &mut map,
+            )?;
+            if let Some(missing) = missing.first() {
+                return Err(format!("{}: cannot find the module {missing}", file.display()));
+            }
+            write(&with_suffix(&target, ".ts"), &ts)?;
+            written.insert(target, ());
+            queue.extend(reached);
+            continue;
+        }
         let js = bloom_language_compiler::strip_types_mapping(
             &code,
             &format!("{}.ts", target.display()),

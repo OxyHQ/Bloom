@@ -15,7 +15,7 @@
 //! bloom ir [--platform android|ios] [--text] [--out <dir>]
 //! bloom abi [--platform android|ios] [--out <file>]
 //! bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
-//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib]
+//! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--lib [--emit js|ts]]
 //! ```
 //!
 //! Inside a package (a directory with `Package.bloom`, or below one), `check`,
@@ -65,7 +65,7 @@ const USAGE: &str = "usage:
   bloom ir [--platform android|ios] [--text] [--out <dir>]
   bloom abi [--platform android|ios] [--out <file>]
   bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
-  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib]";
+  bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom] [--lib [--emit js|ts]]";
 
 /// The command line, read by hand (the workspace takes no new crates).
 #[derive(Debug, Default)]
@@ -89,6 +89,8 @@ struct Args {
     view: Option<String>,
     /// `bloomc build <package> --out <dir> --lib`: a plain npm library (`.js` + `.d.ts`).
     lib: bool,
+    /// `--lib --emit ts`: TypeScript sources with `.js` specifiers, for a package's own tsc.
+    emit_ts: bool,
     release: bool,
     /// `build`/`run android --with-expo`: Expo's prebuild and modules underneath (the
     /// fallback while phase F replaces them, ADR 0002 section 7).
@@ -137,6 +139,14 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
             "--lib" => args.lib = true,
+            "--emit" => {
+                let what = value(&mut raw, "--emit", "js or ts")?;
+                args.emit_ts = match what.as_str() {
+                    "ts" => true,
+                    "js" => false,
+                    other => return Err(format!("--emit {other}: not js or ts")),
+                };
+            }
             "--platform" => {
                 let name = value(&mut raw, "--platform", "web, android or ios")?;
                 args.platform = Some(
@@ -274,6 +284,7 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
                 dir,
                 out,
                 &build::BuildOptions { jobs, cache: false, dev: args.dev, platform: args.platform },
+                if args.emit_ts { library::Emit::Ts } else { library::Emit::Js },
             ),
             // `bloomc build <dir> --out <dir>`: the 0.x file build.
             ([dir], Some(out)) => build::build(

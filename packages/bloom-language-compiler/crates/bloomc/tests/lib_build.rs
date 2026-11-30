@@ -8,6 +8,39 @@
 use std::path::Path;
 use std::process::Command;
 
+/// `tests/lib-package` copied under the target's temporary directory as `name`.
+fn copy_package(name: &str) -> std::path::PathBuf {
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lib-package");
+    let to = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&to);
+    let mut dirs = vec![from.clone()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+            let path = entry.path();
+            let rel = path.strip_prefix(&from).unwrap();
+            if rel.starts_with(".bloom") {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let target = to.join(rel);
+                std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+                std::fs::copy(&path, target).unwrap();
+            }
+        }
+    }
+    to
+}
+
+/// The repository's TypeScript compiler.
+fn tsc() -> Option<std::path::PathBuf> {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .map(|d| d.join("node_modules/typescript/bin/tsc"))
+        .find(|p| p.is_file())
+}
+
 fn has(program: &str) -> bool {
     Command::new(program).arg("--version").output().is_ok_and(|o| o.status.success())
 }
@@ -18,7 +51,8 @@ fn a_view_free_package_builds_as_a_library_node_and_tsc_consume() {
         eprintln!("skipped: no node");
         return;
     }
-    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/lib-package");
+    // A copy: the build writes the package's standard library beside its sources.
+    let package = copy_package("lib-package-js");
     let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-out");
     let _ = std::fs::remove_dir_all(&out);
     let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
@@ -87,9 +121,7 @@ console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a
     );
 
     // tsc reads the declarations as a package's.
-    let Some(tsc) =
-        package.ancestors().map(|d| d.join("node_modules/typescript/bin/tsc")).find(|p| p.is_file())
-    else {
+    let Some(tsc) = tsc() else {
         eprintln!("skipped the tsc check: no node_modules/typescript");
         return;
     };
@@ -123,4 +155,70 @@ console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a
         String::from_utf8_lossy(&check.stdout),
         String::from_utf8_lossy(&check.stderr)
     );
+}
+
+/// `--lib --emit ts`: TypeScript with `.js` specifiers, the standard library as TypeScript too,
+/// which a package's own tsc builds (core's CommonJS and ES builds) and Node then runs.
+#[test]
+fn a_view_free_package_builds_as_typescript_a_packages_tsc_compiles() {
+    let Some(tsc) = tsc() else {
+        eprintln!("skipped: no node_modules/typescript");
+        return;
+    };
+    if !has("node") {
+        eprintln!("skipped: no node");
+        return;
+    }
+    let package = copy_package("lib-package-ts");
+    let src = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-src");
+    let built = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-package-ts-built");
+    let _ = std::fs::remove_dir_all(&src);
+    let _ = std::fs::remove_dir_all(&built);
+    let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+        .args(["build", &package.to_string_lossy(), "--out", &src.to_string_lossy(), "--lib", "--emit", "ts"])
+        .output()
+        .expect("bloomc runs");
+    assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stderr));
+    assert!(src.join("Sources/Lib/Gate.ts").is_file());
+    assert!(src.join("std/Bloom/Concurrency.ts").is_file());
+    let session = std::fs::read_to_string(src.join("Sources/Lib/Session.ts")).unwrap();
+    assert!(session.contains("\"./Gate.js\""), "{session}");
+    // The package's own tsc: strict, ES modules with declarations.
+    let compile = Command::new("node")
+        .arg(&tsc)
+        .args([
+            "--strict",
+            "--module",
+            "nodenext",
+            "--moduleResolution",
+            "nodenext",
+            "--target",
+            "es2022",
+            "--declaration",
+            "--skipLibCheck",
+            "false",
+            "--outDir",
+        ])
+        .arg(&built)
+        .arg(src.join("Sources/Lib/Session.ts"))
+        .current_dir(&src)
+        .output()
+        .expect("tsc runs");
+    assert!(
+        compile.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&compile.stdout),
+        String::from_utf8_lossy(&compile.stderr)
+    );
+    std::fs::copy(src.join("package.json"), built.join("package.json")).unwrap();
+    let session = built.join("Sources/Lib/Session.js");
+    let gate = built.join("Sources/Lib/Gate.js");
+    let script = format!(
+        "const gate = await import('file://{}');\nconst session = await import('file://{}');\nconsole.log((await session.twice(gate.Gate$$init())).join(','));\n",
+        gate.display(),
+        session.display()
+    );
+    let node = Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
+    assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
+    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "token,token,refreshes 2");
 }
