@@ -1054,7 +1054,8 @@ fn wrap_loaded_views(source: &str, loader: &str, views: &[String]) -> Option<Str
         );
         match read {
             Some((m, view)) if before_ok => {
-                out.push_str(&rest[..at + call.len()]);
+                out.push_str(&without_loaded_annotation(&rest[..at]));
+                out.push_str(&call);
                 out.push_str(&format!(
                     ".then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[0]>) => toElement({m}.{view}(props as never)) }}))"
                 ));
@@ -1069,6 +1070,36 @@ fn wrap_loaded_views(source: &str, loader: &str, views: &[String]) -> Option<Str
     }
     out.push_str(rest);
     changed.then_some(out)
+}
+
+/// `before` (the text up to a wrapped `loader()` call) without the arrow's declared result when the
+/// call is its body: `(): Promise<{ default: Screens['X'] }> =>` typed the default as the module's
+/// export, which is now the view (a node factory), not the component the wrapper gives `lazy`.
+fn without_loaded_annotation(before: &str) -> String {
+    let trimmed = before.trim_end();
+    let Some(head) = trimmed.strip_suffix("=>").map(str::trim_end) else { return before.to_string() };
+    let Some(at) = head.rfind("(): Promise<") else { return before.to_string() };
+    let annotation = &head[at + "()".len()..];
+    // One balanced `Promise<{ default: … }>`, nothing after it.
+    let mut depth = 0i32;
+    let mut closed_at = None;
+    for (i, c) in annotation.char_indices() {
+        match c {
+            '<' | '{' | '(' | '[' => depth += 1,
+            '>' | '}' | ')' | ']' => {
+                depth -= 1;
+                if depth == 0 && c == '>' {
+                    closed_at = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    if closed_at != Some(annotation.len() - 1) || !annotation.contains("default") {
+        return before.to_string();
+    }
+    format!("{}() =>{}", &head[..at], &before[trimmed.len()..])
 }
 
 /// `call` is the text after the specifier (`, () => …`); none when it mocks no view.
@@ -1489,6 +1520,18 @@ mod tests {
              /* drags ESM in at import time */\n\
              jest.mock('@/Post/LaneChip.bloom', () => ({ __esModule: true, LaneChip: () => null }));\n"
         );
+    }
+
+    #[test]
+    fn a_barrel_loader_drops_the_result_it_declared_for_the_view() {
+        let source = "export const loadRecap = (): Promise<{\n  default: Screens['Recap'];\n}> =>\n  load().then((module) => ({ default: module.Recap }));\n\
+                      export const loadOther = () => load().then((m) => ({ default: m.Other }));\n";
+        let out = wrap_loaded_views(source, "load", &["Recap".to_string()]).unwrap();
+        assert!(
+            out.starts_with("export const loadRecap = () =>\n  load().then((module) => ({ default: (props: "),
+            "{out}"
+        );
+        assert!(out.contains("loadOther = () => load().then((m) => ({ default: m.Other }))"), "{out}");
     }
 
     #[test]
