@@ -45,6 +45,36 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// `@jsClass` (ADR 0004 G3): a class TS constructs and calls as a JS class. The runtime test is
+/// `test/js-class.test.ts`.
+const JS_CLASSES: &str = include_str!("../../../test/packages/format-app/Sources/App/JsClasses.bloom");
+
+#[test]
+fn a_js_class_is_a_class_ts_constructs_and_calls() {
+    let root = package("js-classes", &[("Sources/Model/JsClasses.bloom", JS_CLASSES)]);
+    let path = root.join("Sources/Model/JsClasses.bloom");
+    let out = compile(JS_CLASSES, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("request(...args: $Tail<typeof HttpClient$request>)"), "{}", out.code);
+    let dts = out.dts.clone().unwrap_or_default();
+    assert!(dts.contains("export declare class HttpClient {"), "{dts}");
+    // Each member's types spelled out: the API an editor shows and a review diffs.
+    assert!(dts.contains("constructor(base: string);"), "{dts}");
+    assert!(dts.contains("request(path: string): string;"), "{dts}");
+    assert!(dts.contains("mint(): Promise<number>;"), "{dts}");
+    assert!(!dts.contains("$Tail"), "{dts}");
+    // Its own state stays out of TS's view.
+    assert!(!dts.contains("secret"), "{dts}");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.ts.snap");
+    let golden_dts = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.d.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+        std::fs::write(&golden_dts, &dts).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+    assert_eq!(std::fs::read_to_string(&golden_dts).unwrap_or_default(), dts);
+}
+
 /// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the
 /// read is queued after the actor's calls made before it. A `let` is read in place.
 const ACTOR_READS: &str = r#"// An actor's stored `var` read from outside it is awaited (Swift's isolation): the read is

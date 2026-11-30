@@ -1,0 +1,92 @@
+// `@jsClass` (ADR 0004 G3): a class TS constructs and calls as a JS class (`new HttpClient(base)`,
+// `client.request(path)`), its constructor running `init`, its public members on the
+// prototype. Bloom calls it as before. The runtime test is `test/js-class.test.ts`.
+
+@jsClass
+public final class HttpClient {
+  public let base: String
+  public var sent = 0
+  var secret = "kept inside"
+
+  public init(base: String) {
+    self.base = base
+  }
+
+  public func request(_ path: String) -> String {
+    sent += 1
+    return "\(base)\(path)"
+  }
+
+  public var summary: String { "\(base) sent \(sent)" }
+
+  public static func local() -> HttpClient { HttpClient(base: "http://localhost") }
+}
+
+@jsClass
+public actor TokenLane {
+  var minted = 0
+
+  public init() {}
+
+  public func mint() async -> Int {
+    minted += 1
+    return minted
+  }
+}
+
+/// Bloom's own call, unchanged.
+public func requestTwice(_ client: HttpClient) -> [String] {
+  [client.request("/a"), client.request("/b")]
+}
+
+private var tickets = 0
+
+func nextJsTicket() -> Int {
+  tickets += 1
+  return tickets
+}
+
+/// Its field default runs once per object, made by `new` or by Bloom.
+@jsClass
+public final class JsTicket {
+  public let id = nextJsTicket()
+  public let owner: String
+
+  public init(owner: String) {
+    self.owner = owner
+  }
+
+  public static func made() -> Int { tickets }
+}
+
+/// An `@Observable` one: its constructor makes its base first.
+@jsClass
+@Observable
+public final class JsCounter {
+  public var count: Int
+
+  public init(start: Int) {
+    count = start
+  }
+
+  public func bump() -> Int {
+    count += 1
+    return count
+  }
+}
+
+/// A public method beside a private form of its name: the JS method is the public one.
+@jsClass
+public final class Mailer {
+  let verb = "sent"
+
+  public init() {}
+
+  public func send(to path: String) -> String { "\(verb) \(send(path.count))" }
+
+  private func send(_ size: Int) -> Int { size * 2 }
+}
+
+/// Bloom's own constructions.
+public func makeTicket(_ owner: String) -> JsTicket { JsTicket(owner: owner) }
+public func makeCounter(_ start: Int) -> JsCounter { JsCounter(start: start) }

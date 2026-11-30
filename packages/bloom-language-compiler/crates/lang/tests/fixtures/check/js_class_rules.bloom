@@ -1,0 +1,30 @@
+// `@jsClass` is a class's (or an actor's) of no type parameters, one form per public method,
+// and an `init` that does not fail.
+@jsClass
+public struct Claims {
+  public let subject: String
+}
+
+@jsClass
+public final class Box<T> {
+  public var value: T
+  public init(value: T) { self.value = value }
+}
+
+@jsClass
+public final class Client {
+  public func send(to path: String) -> String { path }
+  public func send(_ body: Int) -> Int { body }
+}
+
+@jsClass
+public final class Port {
+  public let number: Int
+
+  public init?(number: Int) {
+    if number < 0 {
+      return none
+    }
+    self.number = number
+  }
+}
