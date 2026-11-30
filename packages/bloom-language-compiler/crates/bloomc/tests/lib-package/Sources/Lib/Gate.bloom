@@ -1,0 +1,59 @@
+// A view-free library, as `@oxy.so/core` is: an actor, JSON, a URL, strings and a regex, built
+// with `bloomc build --lib` and run on plain Node (tests/lib_build.rs).
+
+/// One refresh shared by concurrent callers (Swift's in-flight `Task`).
+public actor Gate {
+  var pending: Task<String>? = none
+  var refreshes = 0
+
+  public init() {}
+
+  public func refresh(_ work: () async throws -> String) async throws -> String {
+    if let inFlight = self.pending {
+      return try await inFlight.value()
+    }
+    let running = Task.run { _ in try await work() }
+    self.pending = running
+    self.refreshes += 1
+    defer { self.pending = none }
+    return try await running.value()
+  }
+
+  public func count() -> Int { refreshes }
+}
+
+public struct Claims: Codable, Equatable {
+  public let subject: String
+  public let scopes: [String]
+}
+
+/// A token's claims, read from its JSON.
+public func claims(_ json: String) -> Claims? {
+  try? JSON.decode(Claims.self, from: json)
+}
+
+/// The path of a URL, or "".
+public func pathOf(_ text: String) -> String {
+  URL.parse(text)?.path ?? ""
+}
+
+/// Characters, counted as Swift counts them.
+public func initials(_ name: String) -> String {
+  name.components(separatedBy: " ").map { $0.prefix(1) }.joined("").uppercased()
+}
+
+public func isHandle(_ text: String) -> Bool {
+  (try? Regex("^@[a-z0-9_]+$"))?.firstMatch(in: text) != none
+}
+
+/// Any number of counts, summed (a variadic parameter: `...xs` in the output).
+public func total(_ xs: Int...) -> Int {
+  var sum = 0
+  for x in xs { sum += x }
+  return sum
+}
+
+/// A string of the package's catalog (`Resources/Localizable/en.json`).
+public func posts(_ count: Int) -> String {
+  String(localized: "feed.count", count: count)
+}

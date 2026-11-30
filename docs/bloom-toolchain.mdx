@@ -126,6 +126,26 @@ nothing published in the last week resolves, except first-party packages.
 `bloomc` is the same program, kept as an alias while apps migrate; its 0.x
 `bloomc build <dir> --out <dir>` still works.
 
+`bloomc build <package> --out <dir> --lib` builds a package that draws no view as a plain npm
+library, as `@oxy.so/core` is (ADR 0004):
+- Each module becomes `X.js` (its TypeScript with the types erased) and `X.d.ts`.
+- The standard library files it reaches are compiled into `<dir>/std/Bloom/`, along with the
+  language's string helpers and the few types its declarations name. The library needs no
+  `@oxy.so/bloom-language`, React, React Native or Expo installed.
+- Every relative specifier names a `.js` file.
+- A `package.json` with `"type": "module"` is written when the output has none. One already
+  there must declare `"type": "module"`, or the build stops before writing anything.
+- A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+- The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
+  library's own runtime, so `String(localized:)` finds them.
+
+Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
+(`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
+`.js` specifiers and the standard library as TypeScript too. A package whose own tsc builds its
+CommonJS and ES outputs takes it as its sources. A module that draws a view still imports the language,
+so build a library of view-free modules.
+
 | Command | Does |
 |---|---|
 | `bloom new <Name> [--template app\|module]` | a package with `Package.bloom`, `Sources/`, `Tests/` and a `.gitignore` |
