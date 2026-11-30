@@ -136,7 +136,9 @@ library, as `@oxy.so/core` is (ADR 0004):
 - A `package.json` with `"type": "module"` is written when the output has none.
 
 Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
-(`crates/bloomc/tests/lib_build.rs`). A module that draws a view still imports the language,
+(`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
+`.js` specifiers and the standard library as TypeScript too. A package whose own tsc builds its
+CommonJS and ES outputs takes it as its sources. A module that draws a view still imports the language,
 so build a library of view-free modules.
 
 | Command | Does |

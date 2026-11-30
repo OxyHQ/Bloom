@@ -28,6 +28,15 @@ pub fn strip_types_mapping(
     print(source, filename, SourceType::ts(), true, map)
 }
 
+/// TypeScript with its module specifiers mapped, its types kept (`bloomc build --lib --emit ts`).
+pub fn rewrite_typescript(
+    source: &str,
+    filename: &str,
+    map: &mut dyn FnMut(&str) -> Option<String>,
+) -> Result<String, String> {
+    print(source, filename, SourceType::ts(), false, map)
+}
+
 /// A declaration file (`.d.ts`) with its module specifiers mapped, its types kept.
 pub fn rewrite_declarations(
     source: &str,
