@@ -2200,6 +2200,8 @@ export function transformSource(source: string, options: TransformOptions): File
       const value = attribute.value;
       if (value === null || value === undefined) {
         if (kind === 'pressable' && name === 'disabled') props.push({ name: 'disabled', args: [] });
+        else if ((kind === 'bloomText' || kind === 'rnText') && name === 'selectable')
+          props.push({ name: 'selectable', args: [] });
         else fail(name, `prop:${name}`, 'a boolean prop the codemod does not map');
         continue;
       }
@@ -2475,13 +2477,16 @@ export function transformSource(source: string, options: TransformOptions): File
     if (kind === 'icon') {
       if (className || other) fail('className', 'icon-className', 'a className on an icon');
       const mods: Mod[] = [];
-      // A width and a height of one number are the glyph's side, as `size` is.
+      // A Bloom glyph's side is its `size`, else its `width` (`useCommonSVGProps`: `size ??
+      // width || md`), drawn square on every platform: its `height` never sizes it (the SVG's
+      // `height={size}` comes after the spread props, the native view is `box(size)`). So a static
+      // width is the glyph's side, with or without a height; a height alone is a reason.
       const width = iconProps.get('width');
       const height = iconProps.get('height');
       if (width !== undefined || height !== undefined) {
         const side = staticNumber(width);
-        if (size !== undefined || side === undefined || staticNumber(height) !== side)
-          fail('width', 'icon-size', 'a width and a height that are not one static side');
+        if (size !== undefined || side === undefined)
+          fail('width', 'icon-size', 'an icon height with no static width, or beside a size');
         else size = width;
       }
       if (size !== undefined) {
@@ -2884,6 +2889,23 @@ export function transformSource(source: string, options: TransformOptions): File
     return { ir };
   }
 
+  /** A style object whose every key is set to `undefined` and is none of `own` (`ComponentRule.ownStyleKeys`). */
+  function unsetOnly(style: AnyNode, own: readonly string[]): boolean {
+    return (
+      n.ObjectExpression.check(style) &&
+      style.properties.length > 0 &&
+      style.properties.every(
+        (property: AnyNode) =>
+          (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+          !property.computed &&
+          n.Identifier.check(property.key) &&
+          !own.includes(property.key.name) &&
+          n.Identifier.check(property.value) &&
+          property.value.name === 'undefined',
+      )
+    );
+  }
+
   /** A Bloom component the language draws as a node of its own, by its rule (`components.ts`). */
   function convertComponent(
     node: AnyNode,
@@ -2920,6 +2942,13 @@ export function transformSource(source: string, options: TransformOptions): File
       const name = attribute.name.name as string;
       if (name === 'key' && attribute.value)
         key = { node: attributeExpression(attribute.value), hole: 'key', attribute };
+      else if (
+        name === 'style' &&
+        rule.ownStyleKeys &&
+        attribute.value &&
+        unsetOnly(attributeExpression(attribute.value), rule.ownStyleKeys)
+      )
+        continue;
       else given.set(name, attribute.value ?? null);
     }
 
@@ -3053,6 +3082,22 @@ export function transformSource(source: string, options: TransformOptions): File
       if (prop.closedBy && given.has(prop.closedBy)) consumed.add(prop.closedBy);
       for (const option of Object.keys(prop.options ?? {}))
         if (given.has(option)) consumed.add(option);
+    }
+    // Bloom's `ScreenScrollView contentView` lays its content out in a view of its own styled
+    // by `contentContainerStyle` (`ScreenScrollViewBase`), as the language's `.contentView(build)`
+    // draws its build's stack (`drawScrollContent`): the style's declarations are that view's.
+    if (rule.node === 'ScrollView' && given.has('contentView')) {
+      consumed.add('contentView');
+      const flag = given.get('contentView');
+      const style = given.get('contentContainerStyle');
+      if (flag !== null && staticBoolean(flag) !== true) unmapped('contentView');
+      else if (given.has('contentContainerClassName') || !style) unmapped('contentView');
+      else {
+        consumed.add('contentContainerStyle');
+        const view = contentViewOfStyle(attributeExpression(style));
+        if ('reasons' in view) reasons.push(...view.reasons);
+        else props.push({ name: 'contentView', args: [view] });
+      }
     }
     /** Its `style`, the node's box: chained after its own modifiers. */
     const styled: PropMod[] = [];
@@ -3761,6 +3806,49 @@ export function transformSource(source: string, options: TransformOptions): File
   }
 
   /**
+   * A static style as a scroll view's content view's build function (Bloom's `contentView`
+   * prop, styled by `contentContainerStyle`): each declaration through the className table as a
+   * View's, and every modifier one the content view takes.
+   */
+  function contentViewOfStyle(
+    expression: AnyNode,
+  ): { readonly $: 'build'; readonly mods: Mod[] } | { reasons: Reason[] } {
+    const subject = 'contentContainerStyle';
+    const style = staticStyle(expression, () => undefined);
+    if (!style.ok)
+      return { reasons: [{ subject: style.subject, code: 'contentView:style', why: style.why }] };
+    if (style.mods.some((mod) => mod.conditions !== undefined))
+      return {
+        reasons: [
+          { subject, code: 'contentView:style', why: 'a style that holds on one platform only' },
+        ],
+      };
+    const resolution = resolveClassName(style.classes.join(' '), 'view', options.table, {
+      overridden: options.overridden,
+    });
+    if (!resolution.ok) return { reasons: [...resolution.reasons] };
+    if (resolution.value.variants.length)
+      return { reasons: [{ subject, code: 'contentView:variant', why: 'a style with a variant' }] };
+    const all: Mod[] = [
+      ...(resolution.value.axis === 'row' ? [{ name: 'axis', args: ['horizontal'] }] : []),
+      ...resolution.value.mods,
+      ...style.mods.map(({ mod }) => mod),
+    ];
+    const outside = all.find((mod) => !CONTENT_VIEW.has(mod.name));
+    if (outside)
+      return {
+        reasons: [
+          {
+            subject,
+            code: `contentView:${outside.name}`,
+            why: `the content view takes the layout of one view (the spec's \`contentView.modifiers\`), not \`.${outside.name}()\``,
+          },
+        ],
+      };
+    return { $: 'build', mods: all };
+  }
+
+  /**
    * A scroll view's content class as its content view's build function: each
    * class through the className table, as a View's, and every modifier one the
    * content view takes (the spec's `contentView.modifiers`: the layout of one view).
@@ -4330,6 +4418,7 @@ export function transformSource(source: string, options: TransformOptions): File
     let key: Carried | null = null;
     let leading: string | null = null;
     let trailing: string | null = null;
+    let glyph: string | null = null;
     const flags = new Set<string>();
     const ENUM: Record<string, string> = {
       appearance: 'style',
@@ -4409,6 +4498,8 @@ export function transformSource(source: string, options: TransformOptions): File
           args: [roleOf(expression) as Value],
         });
       else if (name === 'leadingIcon' && icon(value)) leading = icon(value) as string;
+      // An icon component is the leading glyph Bloom sizes and colours as `leadingIcon`; alone, the button is square.
+      else if (name === 'icon' && icon(value)) glyph = icon(value) as string;
       else if (name === 'trailingIcon' && icon(value)) trailing = icon(value) as string;
       else if (name === 'accessibilityLabel' && value)
         props.push({
@@ -4429,18 +4520,6 @@ export function transformSource(source: string, options: TransformOptions): File
       } else fail(name, `button:${name}`, `Button's \`${name}\` (or its form here) has no mapping`);
     }
     props.push(...styled);
-    const shape = flags.has('iconOnly')
-      ? flags.has('wide')
-        ? 'pill'
-        : 'circle'
-      : flags.has('grow')
-        ? 'fit'
-        : null;
-    if (flags.has('wide') && !flags.has('iconOnly'))
-      fail('wide', 'button:wide', 'wide without iconOnly');
-    if (flags.has('grow') && flags.has('iconOnly'))
-      fail('grow', 'button:grow', 'grow with iconOnly');
-    if (shape) props.unshift({ name: 'shape', args: [shape] });
     const runs: TextRun[] = [];
     let handed: Handed | undefined;
     for (const child of node.children) {
@@ -4473,6 +4552,39 @@ export function transformSource(source: string, options: TransformOptions): File
     }
     if (handed !== undefined && (leading || trailing || runs.length))
       fail('children', 'render-children', 'a render function beside a glyph or a label');
+    if (glyph !== null) {
+      if (leading !== null || handed !== undefined)
+        fail('icon', 'button:icon', 'an icon beside a leading icon or a render function');
+      leading = glyph;
+      // Bloom's Button is square when its children are nothing at run time (`label ?? null`), the
+      // chain's only when it has no run: a label the view computes may be either, so it stays JSX.
+      if (runs.some((run) => run.type === 'expr'))
+        fail(
+          'children',
+          'button:icon',
+          'an icon beside a label set at runtime, which may be nothing (Bloom then draws the button square)',
+        );
+      // No label: Bloom draws it square, as `iconOnly`.
+      if (runs.length === 0) flags.add('iconOnly');
+      if (runs.length === 0 && trailing !== null)
+        fail(
+          'trailingIcon',
+          'button:trailingIcon',
+          'a trailing icon on a square button (Bloom hides it)',
+        );
+    }
+    const shape = flags.has('iconOnly')
+      ? flags.has('wide')
+        ? 'pill'
+        : 'circle'
+      : flags.has('grow')
+        ? 'fit'
+        : null;
+    if (flags.has('wide') && !flags.has('iconOnly'))
+      fail('wide', 'button:wide', 'wide without iconOnly');
+    if (flags.has('grow') && flags.has('iconOnly'))
+      fail('grow', 'button:grow', 'grow with iconOnly');
+    if (shape) props.unshift({ name: 'shape', args: [shape] });
     if (reasons.length) return { reasons };
     return { ir: { type: 'button', leading, trailing, handed, runs, props, key } };
   }
