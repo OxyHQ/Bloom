@@ -24,8 +24,8 @@ pub use crate::check::{
 pub use crate::cow::{Cow, analyze as copy_on_write};
 pub use crate::extensions::{OVERLOAD, demangle, mangle, operator_name, overload_name};
 pub use crate::types::{
-    ClassDef, Def, DefId, DefKind, Display, FieldDef, FieldDefault, FnTy, Origin, ParamTy, RequirementDef,
-    StrSet, Ty, VariantDef,
+    ClassDef, Def, DefId, DefKind, Display, FieldDef, FieldDefault, FnTy, Origin, ParamTy, RawValue,
+    RequirementDef, StrSet, Ty, VariantDef,
 };
 use crate::{Ast, Diagnostic, Options};
 

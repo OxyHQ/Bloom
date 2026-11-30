@@ -120,9 +120,9 @@ fun Basket(modifier: Modifier = Modifier) {
   Button({
     Text("Add")
   }, onPress = { 
-    run { val inPlace5 = items.toMutableList(); inPlace5.bloomAppend(items.count); items = inPlace5 }
-    run { val inPlace6 = items.toMutableList(); inPlace6.bloomSwapAt(0L, 1L); items = inPlace6 }
-    run { val inPlace7 = counts.toMutableMap(); inPlace7.bloomRemoveAll(); counts = inPlace7 }
+    run { val inPlace6 = items.toMutableList(); inPlace6.bloomAppend(items.count); items = inPlace6 }
+    run { val inPlace7 = items.toMutableList(); inPlace7.bloomSwapAt(0L, 1L); items = inPlace7 }
+    run { val inPlace8 = counts.toMutableMap(); inPlace8.bloomRemoveAll(); counts = inPlace8 }
 }, modifier = modifier)
 }
 
@@ -167,18 +167,18 @@ fun echo(xs: InOut<MutableList<Long>>): List<Long> {
 
 fun inouts(): Tuple6<List<Long>, Long, Long, Long, List<Long>, List<Long>> {
   var xs: MutableList<Long> = mutableListOf(1L, 2L, 3L)
-  run { val inOut8 = InOut(xs); fill(inOut8, 7L); xs = inOut8.value }
-  val last = run { val inOut9 = InOut(xs); val res10 = takeLast(inOut9); xs = inOut9.value; res10 }
+  run { val inOut9 = InOut(xs); fill(inOut9, 7L); xs = inOut9.value }
+  val last = run { val inOut10 = InOut(xs); val res11 = takeLast(inOut10); xs = inOut10.value; res11 }
   var n = 1L
-  run { val inOut11 = InOut(n); bump(inOut11); n = inOut11.value }
   run { val inOut12 = InOut(n); bump(inOut12); n = inOut12.value }
+  run { val inOut13 = InOut(n); bump(inOut13); n = inOut13.value }
   var a = 1L
   var b = 2L
-  run { val inOut13 = InOut(a); val inOut14 = InOut(b); swapped(inOut13, inOut14); a = inOut13.value; b = inOut14.value }
+  run { val inOut14 = InOut(a); val inOut15 = InOut(b); swapped(inOut14, inOut15); a = inOut14.value; b = inOut15.value }
   var bag = Bag(listOf(5L))
-  run { val inOut15 = InOut(bag.items.toMutableList()); fill(inOut15, 9L); bag = bag.copy(items = inOut15.value) }
+  run { val inOut16 = InOut(bag.items.toMutableList()); fill(inOut16, 9L); bag = bag.copy(items = inOut16.value) }
   var ys: MutableList<Long> = mutableListOf(4L)
-  val echoed = run { val inOut16 = InOut(ys); val res17 = echo(inOut16); ys = inOut16.value; res17 }
+  val echoed = run { val inOut17 = InOut(ys); val res18 = echo(inOut17); ys = inOut17.value; res18 }
   ys.bloomAppend(1L)
   return Tuple6(xs.toList(), last, n, a * 10L + b, bag.items, echoed + ys)
 }

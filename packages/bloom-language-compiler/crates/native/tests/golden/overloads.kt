@@ -38,10 +38,10 @@ data class Temp(
   }
 }
 
-fun Temp__make(celsius: Double): Temp {
+fun Temp__make_0_celsius(celsius: Double): Temp {
   return Temp(celsius)
 }
-fun Temp__make(fahrenheit: Double): Temp {
+fun Temp__make_0_fahrenheit(fahrenheit: Double): Temp {
   return Temp((fahrenheit - 32.0) / 1.8)
 }
 

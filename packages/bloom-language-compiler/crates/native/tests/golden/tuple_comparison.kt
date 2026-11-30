@@ -41,7 +41,7 @@ fun <T : Comparable<T>> largest(items: List<T>): T? {
     run if4@{
       val b = best
       if (b != null) {
-        if (!(run { val l5 = item; val r5 = b; _w_T_Comparable(r5, l5) })) {
+        if (!(run { val l5 = item; val r5 = b; (r5 < l5) })) {
           continue
         }
       }

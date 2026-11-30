@@ -15,7 +15,7 @@ fun count(): Long {
 
 val one: suspend () -> Long = { 1L }
 
-val two: suspend () -> Long = count
+val two: suspend () -> Long = ::count
 
 suspend fun run(work: suspend () -> Long): Long {
   return work()
@@ -23,7 +23,7 @@ suspend fun run(work: suspend () -> Long): Long {
 
 suspend fun both(): Long {
   val a = run({ 3L })
-  val b = run(count)
+  val b = run(::count)
   return a + b
 }
 

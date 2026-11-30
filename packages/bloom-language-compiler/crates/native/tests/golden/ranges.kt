@@ -17,7 +17,7 @@ fun total(n: Long): Long {
   for (i in 1L..n) {
     sum = sum + i
   }
-  for (_ in 0L ..< 3L) {
+  for (unused1 in 0L ..< 3L) {
     sum = sum + 1L
   }
   return sum
@@ -39,7 +39,7 @@ fun window(xs: List<Long>, from: Long): List<Long> {
 fun countdown(n: Long): Long {
   var left = n
   var turns = 0L
-  for (_ in 0L ..< left) {
+  for (unused2 in 0L ..< left) {
     left = left - 1L
     turns = turns + 1L
   }
@@ -58,7 +58,7 @@ inline fun Dots(count: Long, modifier: Modifier = Modifier) {
 @Composable
 inline fun Stars(rating: Long, modifier: Modifier = Modifier) {
   HStack(modifier = modifier) {
-    for (_ in 1L..rating) {
+    for (unused3 in 1L..rating) {
       Text("*")
     }
   }

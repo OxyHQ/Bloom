@@ -9,7 +9,8 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-fun sum(xs: List<Long>): Long {
+fun sum(vararg xs: Long): Long {
+  val xs = xs.toList()
   var total = 0L
   for (x in xs) {
     total = total + x
@@ -17,7 +18,8 @@ fun sum(xs: List<Long>): Long {
   return total
 }
 
-fun label(prefix: String, parts: List<String>): String {
+fun label(prefix: String, vararg parts: String): String {
+  val parts = parts.toList()
   return prefix + parts.joined(separator = ",")
 }
 

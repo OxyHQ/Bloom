@@ -34,7 +34,7 @@ inline fun Row(id: String?, mode: Mode, modifier: Modifier = Modifier) {
     Button({
       Text("b")
     }, onPress = { 
-    when (val s1 = mode) {
+    when (val s3 = mode) {
     Mode.on -> {
       note("on")
     }

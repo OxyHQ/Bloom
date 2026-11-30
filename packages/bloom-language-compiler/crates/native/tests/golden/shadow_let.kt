@@ -20,10 +20,10 @@ fun g(items: List<Long>, limit: Long): List<Long> {
   if (limit > items.count) {
     limit = items.count
   }
-  return items.map({ item -> 
+  return items.map((f1@{ item -> 
     val item = item * 2L
-    return item
-}).prefix(limit)
+    return@f1 item
+})).prefix(limit)
 }
 
 fun pair(point: Pair<Long, Long>?): Long {

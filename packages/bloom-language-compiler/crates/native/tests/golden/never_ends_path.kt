@@ -51,17 +51,17 @@ fun checked(s: String): Long {
 }
 
 fun loader(retry: Boolean): suspend () -> List<Long> {
-  return { 
+  return (f1@{ 
     try {
       val n = fetchCount()
-      return listOf(n)
+      return@f1 listOf(n)
     } catch (error: Throwable) {
       if (retry) {
-        return listOf<Long>()
+        return@f1 listOf<Long>()
       }
       fail("offline")
     }
-}
+})
 }
 
 suspend fun fetchCount(): Long {

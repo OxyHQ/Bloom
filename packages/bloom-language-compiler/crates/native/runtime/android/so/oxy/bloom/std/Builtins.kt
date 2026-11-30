@@ -128,3 +128,16 @@ fun bloomShr(x: Long, n: Long): Long = when {
   n <= -64 -> 0L
   else -> x shl (-n).toInt()
 }
+
+/** JavaScript's truthiness, which `a || b` of a non-`Bool` optional reads (spec 4.7). */
+fun jsTruthy(value: Any?): Boolean = when (value) {
+  null -> false
+  is Boolean -> value
+  is String -> value.isNotEmpty()
+  is Long -> value != 0L
+  is Double -> value != 0.0 && !value.isNaN()
+  else -> true
+}
+
+/** `a || b` of a non-`Bool` optional: `a` when it is truthy, else `b` (evaluated only then). */
+inline fun <T> bloomOr(a: T?, b: () -> T): T = if (jsTruthy(a)) a as T else b()
