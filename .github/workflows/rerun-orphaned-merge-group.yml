@@ -1,0 +1,45 @@
+name: Re-run orphaned merge group
+
+# A merge-queue entry whose `Validate Bloom` run ended `cancelled` on attempt 1
+# never gets a `CI complete` verdict when the cancel was a force-cancel (it
+# skips `always()` jobs), so it sits in AWAITING_CHECKS and blocks every entry
+# behind it (2026-11-30: Bloom #1221, #1226, #1229, #1240). This re-runs such a
+# run once, on attempt 2, which runs hosted. Decision rules and the incident:
+# scripts/rerun-orphaned-merge-group.mjs (fixtures:
+# scripts/test-rerun-orphaned-merge-group.mjs, run by validate.yml). Never
+# re-runs a failure, a pull_request or push run, or attempt 2.
+#
+# `workflow_run` fires for every conclusion, cancelled included, and runs the
+# default branch's copy of this file.
+
+on:
+  workflow_run:
+    workflows: ['Validate Bloom']
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+# One sweep at a time: the script re-reads each run before re-running it.
+concurrency:
+  group: rerun-orphaned-merge-group
+  cancel-in-progress: false
+
+jobs:
+  rerun:
+    name: Re-run cancelled merge-group run
+    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.workflow_run.event == 'merge_group' && github.event.workflow_run.conclusion == 'cancelled' && github.event.workflow_run.run_attempt == 1) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: scripts/rerun-orphaned-merge-group.mjs
+          persist-credentials: false
+      - name: Re-run what is still queued
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/rerun-orphaned-merge-group.mjs "$GITHUB_REPOSITORY"

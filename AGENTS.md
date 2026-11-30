@@ -50,6 +50,7 @@ Ask first before changing a published subpath, a peer dependency range or the `e
 
 - One topic per PR, branched from `main`. Merging a version bump to `main` publishes the package once CI passes on that commit ([npm releases](https://github.com/OxyHQ/oxy/blob/main/docs/npm-releases.md)).
 - A change adds a changelog fragment, `changes/<topic>.md` ([format](changes/README.md)), and never edits a `CHANGELOG.md` or bumps a version; the release PR compiles the fragments ([releasing](docs/releasing.mdx)). Why: every PR editing `## Unreleased` made the merge queue's PRs conflict; CI fails a CHANGELOG edit outside a release.
+- A merge-queue run of `Validate Bloom` that ends `cancelled` on attempt 1 (the Seldon watchdog's force-cancel skips `CI complete`) leaves its entry in `AWAITING_CHECKS`, blocking every entry behind it; `.github/workflows/rerun-orphaned-merge-group.yml` re-runs it once (attempt 2 runs hosted) while the entry is still queued at that commit, never a failure, a `pull_request` or `push` run, or attempt 2. Rules and fixtures: `scripts/rerun-orphaned-merge-group.mjs`, `scripts/test-rerun-orphaned-merge-group.mjs`.
 - Lint and format with Biome ([lint and format](https://github.com/OxyHQ/oxy/blob/main/docs/engineering/lint-and-format.md)).
 
 ## Secrets

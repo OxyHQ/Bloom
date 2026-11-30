@@ -172,6 +172,9 @@ jobs:
         run: |
           node --test scripts/test-check-release-age-excludes.mjs
           node scripts/check-release-age-excludes.mjs
+      # Which cancelled merge-group runs rerun-orphaned-merge-group.yml re-runs.
+      - name: Orphaned merge-group re-run decision fixtures
+        run: node scripts/test-rerun-orphaned-merge-group.mjs
       - name: Offline avatar extraction source units
         run: |
           mkdir -p .local
