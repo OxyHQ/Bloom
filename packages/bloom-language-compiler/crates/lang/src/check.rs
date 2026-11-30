@@ -9132,6 +9132,10 @@ impl<'o> Checker<'o> {
     }
 
     pub(super) fn element(&mut self, expr: &Expr) {
+        // `(Text("paren"))` (`bloom migrate` keeps TS's `control: (<Switch …/>)`): the view inside.
+        if let ExprKind::Paren(inner) = &expr.kind {
+            return self.element(inner);
+        }
         if matches!(expr.kind, ExprKind::None) {
             return;
         }
