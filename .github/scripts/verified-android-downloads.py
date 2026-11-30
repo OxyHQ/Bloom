@@ -66,33 +66,13 @@ def download(url, destination, sleep=time.sleep, clock=time.monotonic):
     # Integrity is still checked by the caller, on every route.
     # No credentials, signed redirect URLs or response bodies enter the logs.
     deadline = clock() + RETRY_BUDGET_SECONDS
-    # The GitHub API (the Kotlin compiler jar's fallback, a JetBrains release
-    # asset) allows an unauthenticated runner 60 calls an hour per address, and
-    # a shared hosted address is often past that: 403 with a Retry-After for the
-    # whole budget (Bloom #1156, job 141775298828). With the job's token it is
-    # the repository's own limit. The token goes to curl in a header file, never
-    # on its command line or in a log, and only for api.github.com; curl does
-    # not carry a custom Authorization header across the redirect to the asset
-    # host.
-    token = os.environ.get('GITHUB_TOKEN', '')
-    with tempfile.TemporaryDirectory(prefix='bloom-curl-') as private:
-        auth = []
-        if token and url.startswith('https://api.github.com/'):
-            header = Path(private) / 'authorization'
-            header.touch(mode=0o600)
-            header.write_text(f'Authorization: Bearer {token}\n')
-            auth = ['--header', f'@{header}']
-        return _download(url, destination, auth, deadline, sleep, clock)
-
-
-def _download(url, destination, auth, deadline, sleep, clock):
     for attempt in range(1, ATTEMPTS + 1):
         destination.unlink(missing_ok=True)
         result = subprocess.run([
             'curl', '--fail', '--location', '--silent', '--show-error',
             '--connect-timeout', '15', '--max-time', '90',
             '--proto', '=https', '--proto-redir', '=https',
-            '--header', 'Accept: application/octet-stream', *auth,
+            '--header', 'Accept: application/octet-stream',
             '--output', str(destination), '--write-out',
             '%{http_code}\n%header{retry-after}\n%header{x-ratelimit-remaining}\n%header{x-ratelimit-reset}', url,
         ], capture_output=True, text=True)
@@ -209,59 +189,16 @@ def install_gradle(version, directory, transport=download):
     return executable.parent, route
 
 
-KOTLIN_PINS = [f'{key}-{version}' for version in KOTLIN_VERSIONS for key in ('kotlin-compiler-embeddable', 'kotlin-pom')]
-
-
-def kotlin_cache_key():
-    """The Actions cache key of the verified Kotlin compiler artifacts: their versions and pins."""
-    pins = '\n'.join(f'{name} {MANIFEST[name]["sha256"]} {MANIFEST[name]["size"]}' for name in KOTLIN_PINS)
-    return 'kotlin-compiler-' + '_'.join(KOTLIN_VERSIONS) + '-' + hashlib.sha256(pins.encode()).hexdigest()[:16]
-
-
-def fill_kotlin_cache(cache, transport=download):
-    """Every pinned Kotlin compiler jar and POM, verified, into the Actions cache
-    directory (the Warm Android caches job, on main, which every pull request's
-    run can read). Primary first, then the official fallback; integrity always."""
-    for name in KOTLIN_PINS:
-        fetch(MANIFEST[name], cache, transport)
-
-
-def cached_kotlin(cache, version):
-    """The jar and POM of `version` in the restored cache, verified again, or None
-    when either is absent. A cached file that fails its pin is an error, never a
-    reason to download: entries are saved only after verification."""
-    if cache is None:
-        return None
-    paths = []
-    for name in (f'kotlin-compiler-embeddable-{version}', f'kotlin-pom-{version}'):
-        path = cache / MANIFEST[name]['filename']
-        if not path.is_file():
-            return None
-        verify(path, MANIFEST[name])
-        paths.append(path)
-    return paths
-
-
-def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primary_available, version='2.2.0', cache=None):
+def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primary_available, version='2.2.0'):
     if version not in KOTLIN_VERSIONS:
         raise ValueError('Only the existing Kotlin compiler 2.2.0, 2.2.10 and 2.2.21 artifacts are supported')
     init = gradle_user_home / 'init.d' / f'bloom-verified-kotlin-{version}.init.gradle'
-    # A verified copy from the Actions cache needs no network at all: Maven
-    # Central answering the probe with 429, then the fallback rate-limiting too,
-    # failed Bloom #1156 and #1183 (2026-11-30). The same exact-GAV repository
-    # as the fallback route below, from the same pinned bytes.
-    cached = cached_kotlin(cache, version)
-    if cached is not None:
-        jar, pom = cached
-        route = 'cache'
-        print(f'Kotlin {version}: verified copy from the Actions cache, SHA256 verified', flush=True)
-    else:
-        if probe(MANIFEST[f'kotlin-compiler-embeddable-{version}']['primary']):
-            init.unlink(missing_ok=True)
-            print(f'Kotlin {version}: canonical transport available; normal Gradle resolution retained', flush=True)
-            return 'primary-available'
-        jar, route = fetch(MANIFEST[f'kotlin-compiler-embeddable-{version}'], directory / 'downloads', after_failed_probe(transport))
-        pom, _ = fetch(MANIFEST[f'kotlin-pom-{version}'], directory / 'downloads', transport)
+    if probe(MANIFEST[f'kotlin-compiler-embeddable-{version}']['primary']):
+        init.unlink(missing_ok=True)
+        print(f'Kotlin {version}: canonical transport available; normal Gradle resolution retained', flush=True)
+        return 'primary-available'
+    jar, route = fetch(MANIFEST[f'kotlin-compiler-embeddable-{version}'], directory / 'downloads', after_failed_probe(transport))
+    pom, _ = fetch(MANIFEST[f'kotlin-pom-{version}'], directory / 'downloads', transport)
     repository = directory / 'maven'
     module = repository / f'org/jetbrains/kotlin/kotlin-compiler-embeddable/{version}'
     module.mkdir(parents=True, exist_ok=True)
@@ -273,7 +210,7 @@ def prepare_kotlin(directory, gradle_user_home, transport=download, probe=primar
     if "'" in uri:
         raise ValueError('Unexpected quote in temporary repository URI')
     init.parent.mkdir(parents=True, exist_ok=True)
-    init.write_text(f'''// Generated only from verified bytes: the Actions cache or the official transport fallback.
+    init.write_text(f'''// Generated only after a verified official transport fallback.
 allprojects {{ project ->
     project.repositories.exclusiveContent {{
         forRepository {{
@@ -350,19 +287,11 @@ def prepare_robolectric(repository, transport=download):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('kind', choices=['gradle', 'kotlin', 'kotlin-key', 'kotlin-cache', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes'])
+    parser.add_argument('kind', choices=['gradle', 'kotlin', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes'])
     parser.add_argument('--version')
     parser.add_argument('--react-native', type=Path)
     parser.add_argument('--directory', type=Path, required=True)
-    # kotlin: the restored Actions cache of verified artifacts (kotlin-cache fills it).
-    parser.add_argument('--cache', type=Path)
     args = parser.parse_args()
-    if args.kind == 'kotlin-key':
-        print(kotlin_cache_key())
-        return
-    if args.kind == 'kotlin-cache':
-        fill_kotlin_cache(args.directory)
-        return
     if args.kind == 'robolectric':
         prepare_robolectric(args.directory)
         return
@@ -401,7 +330,7 @@ def main():
     else:
         if args.version not in KOTLIN_VERSIONS:
             raise ValueError('Only the existing Kotlin compiler 2.2.0, 2.2.10 and 2.2.21 artifacts are supported')
-        prepare_kotlin(args.directory, Path(os.environ['GRADLE_USER_HOME']), version=args.version, cache=args.cache)
+        prepare_kotlin(args.directory, Path(os.environ['GRADLE_USER_HOME']), version=args.version)
 
 
 if __name__ == '__main__':
