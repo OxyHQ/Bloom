@@ -172,6 +172,11 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
         );
     }
     propagate_heat(&mut functions, lowered);
+    for s in crate::startup::loops(program) {
+        if let Some(f) = functions.get_mut(&s) {
+            f.heat = f.heat.max(Heat::Startup);
+        }
+    }
     let mut types = BTreeMap::new();
     let mut views = BTreeMap::new();
     let mut globals = BTreeMap::new();

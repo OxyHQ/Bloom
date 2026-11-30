@@ -36,7 +36,7 @@ fn every_unit_of_the_corpora_lowers_verifies_and_round_trips() {
             assert_eq!(verify(&m), Vec::new(), "{rel}: module {name}");
             assert_eq!(decode(&encode(&m)).unwrap(), m, "{rel}: module {name}");
             let text = bloom_ir::text::disassemble(&m);
-            assert!(text.starts_with("; Bloom IR 1.0\nmodule "), "{text}");
+            assert!(text.starts_with("; Bloom IR 1.1\nmodule "), "{text}");
         }
     }
 }
@@ -183,7 +183,7 @@ fn the_decoder_refuses_what_is_not_a_module() {
     assert!(err(&bad).contains("magic"));
     let mut newer = bytes.clone();
     newer[4] = 2;
-    assert!(err(&newer).contains("version 2.0"));
+    assert!(err(&newer).contains("version 2."), "{}", err(&newer));
     let mut extra = bytes.clone();
     extra.push(0);
     assert!(err(&extra).contains("after the module"));
