@@ -103,3 +103,38 @@ fn a_text_of_runs_is_one_annotated_text_and_a_row_shrinks_by_factor() {
     // The bench's name line: the handle gives way before the name, as React Native's flex-shrink.
     assert!(kt.contains(".flexShrink(1f)") && kt.contains(".flexShrink(10f)"), "{kt}");
 }
+
+/// The screen's chrome (`.title`, `.header`) is the host's on the island target, so an island's view
+/// ignores it; on any other target it is reported until the fully native host (ADR 0004) draws it.
+#[test]
+fn screen_modifiers_are_ignored_only_on_the_island_target() {
+    let root = std::env::temp_dir().join(format!("bloom-native-screen-{}", std::process::id()));
+    let module = root.join("Sources/FeedIsland");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Screens\",\n  platforms: [.android(26)],\n  targets: [.module(\"FeedIsland\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("FeedIsland.bloom"),
+        "public struct FeedIsland: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").header(false)\n  }\n}\n",
+    )
+    .expect("source");
+    let only = vec!["FeedIsland".to_string()];
+    let island =
+        bloom_native::load_modules(&root, &[], Some(&only)).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&island);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(!text.contains("title") && !text.contains("header"), "{text}");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (_, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
+    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert!(
+        messages.iter().all(|m| m.contains("the screen's chrome") && m.contains("ADR 0004")),
+        "{messages:?}"
+    );
+}
