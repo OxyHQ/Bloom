@@ -1,0 +1,14 @@
+// A view prop callback's list parameter is a fresh array in its declaration (`rows: string[]`), so
+// a TS importer's callback typed `(rows: string[]) => void` fits; the list a view's own prop or a
+// result holds stays `readonly`.
+
+public struct Picker: View {
+  let options: [String]
+  let onPick: ([String]) -> Void
+
+  var body: some View {
+    Button(Text("Pick")).onPress { onPick(options) }
+  }
+}
+
+public func firstTwo(_ xs: [String]) -> [String] { Array(xs.prefix(2)) }

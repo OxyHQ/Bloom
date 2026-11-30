@@ -232,6 +232,16 @@ struct Emitter<'a> {
     /// Writing an alias's own body: a `Foreign` alias's text, never its name.
     alias_body: bool,
     uses_key_path: bool,
+    /// Writing a view's declared props (`.d.bloom.ts`): a view slot there also takes a React
+    /// element, which the runtime draws as an `Embed` of it (`embedded` in render.tsx), so a TS
+    /// importer may hand one (`renderRow={(i) => <Row />}`). Not in a callback's parameters.
+    slot_inputs: bool,
+    /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
+    /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
+    fresh_lists: bool,
+    /// The declaration file's own item names: a view's props interface never takes one
+    /// (`struct ProfileMoreMenuProps` beside `view ProfileMoreMenu`, which TS would merge).
+    dts_items: HashSet<String>,
     /// A pattern's bindings: each name is the path it binds (`post`, `$t0.value`), never a copy.
     aliases: HashMap<LocalId, String>,
     /// An awaited TS promise matched as a `Result`: its error temp → its value temp (none for `Unit`).
@@ -360,6 +370,9 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_result: false,
         alias_body: false,
         uses_key_path: false,
+        slot_inputs: false,
+        fresh_lists: false,
+        dts_items: HashSet::default(),
         aliases: HashMap::default(),
         splits: HashMap::default(),
         eq_helpers: Vec::new(),
@@ -1186,6 +1199,7 @@ impl<'a> Emitter<'a> {
             Ty::Never => "never".into(),
             Ty::JsError => "Error".into(),
             Ty::Date => "Date".into(),
+            Ty::List(t) if self.fresh_lists => format!("{}[]", self.ts_operand(t)),
             Ty::List(t) => format!("readonly {}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Readonly<Record<string, {}>>", self.ts_type(v)),
             Ty::JsMap(k, v) | Ty::Dict(k, v) => {
@@ -1264,6 +1278,10 @@ impl<'a> Emitter<'a> {
                 format!("$KeyPath<{}, {}>", self.ts_type(root), self.ts_type(value))
             }
             Ty::Fn(f) => {
+                // A callback's parameters are what Bloom hands it: nodes, never an element.
+                let slots = std::mem::replace(&mut self.slot_inputs, false);
+                // A declared prop's callback is handed fresh lists (its parameters only).
+                let fresh = std::mem::replace(&mut self.fresh_lists, slots);
                 let params: Vec<String> = f
                     .params
                     .iter()
@@ -1277,7 +1295,10 @@ impl<'a> Emitter<'a> {
                         format!("{name}{optional}: {}", self.ts_type(&p.ty))
                     })
                     .collect();
+                self.slot_inputs = slots;
+                self.fresh_lists = false;
                 let ret = self.ts_return(&f.ret, f.is_async);
+                self.fresh_lists = fresh;
                 format!("({}) => {ret}", params.join(", "))
             }
             Ty::Async(t) | Ty::Promise(t) => format!("Promise<{}>", self.ts_return(t, false)),
@@ -1297,6 +1318,11 @@ impl<'a> Emitter<'a> {
                     self.type_imports.entry(LANGUAGE.into()).or_default().insert("ScrollViewNode".into());
                 }
                 "ScrollViewNode".into()
+            }
+            Ty::View(_) if self.slot_inputs => {
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
+                self.type_imports.entry("react".into()).or_default().insert("ReactElement".into());
+                "Child | ReactElement".into()
             }
             Ty::View(_) => {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
@@ -9890,14 +9916,18 @@ impl<'a> Emitter<'a> {
         let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { return };
         let mut props_name = format!("{}Props", v.name.name);
         let spreads = self.ck.views.get(&index).map(|i| i.spreads.clone()).unwrap_or_default();
-        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name) {
-            // `view PostCard(..PostCardProps)`: its own name is taken.
+        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name)
+            || self.dts_items.contains(&props_name)
+        {
+            // `view PostCard(..PostCardProps)`, or a `PostCardProps` the module declares: its own
+            // name is taken.
             props_name = format!("{}ViewProps", v.name.name);
         }
         let witness_props = self.witness_params(v.span, &v.generics);
         let generics = self.shaped_generics(&v.generics, v.span);
         let has_props = !fn_ty.params.is_empty() || !witness_props.is_empty();
         if has_props {
+            self.slot_inputs = true;
             let mut fields: Vec<String> = fn_ty
                 .params
                 .iter()
@@ -9910,6 +9940,7 @@ impl<'a> Emitter<'a> {
                     )
                 })
                 .collect();
+            self.slot_inputs = false;
             fields.extend(witness_props.iter().map(|w| format!("  readonly {w};")));
             out.push_str(&format!(
                 "{export}interface {props_name}{generics} {{\n{}\n}}\n",
@@ -10125,6 +10156,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn dts(&mut self, file: &File) -> String {
+        self.dts_items = file.items.iter().map(|item| item.kind.name().name.clone()).collect();
         let mut out = String::new();
         let mut uses_composed = false;
         for (index, item) in file.items.iter().enumerate() {
