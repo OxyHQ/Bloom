@@ -3098,6 +3098,34 @@ impl<'o> Checker<'o> {
                 Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
                 _ => Ty::Foreign("import(\"@oxy.so/bloom-language\").BloomLocale".into()),
             }),
+            // The action a view opens a link with (SwiftUI's `OpenURLAction`): `openURL(url)`.
+            "openURL" => {
+                let url = match self.type_names.get("URL").cloned() {
+                    Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                    _ => Ty::Foreign("{ readonly absoluteString: string }".into()),
+                };
+                Some(Ty::Fn(Rc::new(FnTy {
+                    params: vec![ParamTy {
+                        labelled: false,
+                        positional: true,
+                        name: None,
+                        ty: url,
+                        optional: false,
+                        rest: false,
+                        inout: false,
+                        null: false,
+                    }],
+                    ret: Ty::Unit,
+                    is_async: false,
+                    generics: 0,
+                    ts: false,
+                    options: false,
+                    throws: false,
+                    bounds: Vec::new(),
+                    shapes: Vec::new(),
+                    ret_null: false,
+                })))
+            }
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",
