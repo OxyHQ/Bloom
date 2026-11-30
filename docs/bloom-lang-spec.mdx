@@ -1832,6 +1832,18 @@ and `.fullScreenCover` bring `/overlays`, and `.confirmationDialog` brings
 `/confirmation-dialog`. The import registers what the family draws; a view drawn without it
 throws, naming the import, so no build drops an animation or a presentation in silence.
 
+### 11.1 Bloom IR (native builds)
+
+A native store build is ahead-of-time Kotlin and Swift (ADR 0003). The same checked program also
+lowers to **Bloom IR** (v1.1): a register bytecode whose registers each have one kind (`i`, `f`,
+`b`, `r`), and which reaches the runtime, BloomUI and the standard library only as natives.
+`bloom abi` records what a store build has (its functions, types, views, natives and
+capabilities). `bloom patch` compiles what changed since then into a signed, interpreted patch
+that the Bloom VM binds over the AOT functions, and refuses what needs a store release: new
+natives, permissions or entitlements, and new layouts outside a cold start. The IR, its encoding,
+its instructions, the ABI record, the refusals and the packages are specified in
+[Bloom IR](./bloom-ir.mdx) (ADR 0004, D4: Bloom Updates).
+
 ## 12. Standard library surface (draft)
 
 The standard library is pure and platform-agnostic where it draws nothing. Its strings,

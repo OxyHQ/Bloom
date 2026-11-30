@@ -12,6 +12,9 @@
 //! bloom bind <npm-package>[@version] [--name <Name>]
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
 //! bloom lsp
+//! bloom ir [--platform android|ios] [--text] [--out <dir>]
+//! bloom abi [--platform android|ios] [--out <file>]
+//! bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
 //! bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios]
 //! ```
 //!
@@ -41,6 +44,7 @@ mod scaffold;
 mod testing;
 mod text;
 mod tsc;
+mod updates;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -57,6 +61,9 @@ const USAGE: &str = "usage:
   bloom bind <npm-package>[@version] [--name <Name>]
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom lsp
+  bloom ir [--platform android|ios] [--text] [--out <dir>]
+  bloom abi [--platform android|ios] [--out <file>]
+  bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]
   bloomc build <dir> --out <dir> [--jobs N] [--no-cache] [--dev] [--platform web|android|ios] [--renderer react|dom]";
 
 /// The command line, read by hand (the workspace takes no new crates).
@@ -99,6 +106,18 @@ struct Args {
     from: Option<String>,
     npm: Option<String>,
     name: Option<String>,
+    /// `patch --abi <record>`: the store build's ABI record the patch is compiled against.
+    abi: Option<PathBuf>,
+    /// `patch --cold-start`: the patch applies at the next cold start (new layouts allowed).
+    cold_start: bool,
+    /// `patch --channel <name>`: the update channel (`production` by default).
+    channel: Option<String>,
+    /// `patch --number N`: the patch's number on its store build.
+    number: Option<u64>,
+    /// `patch --base <dir>`: the previous patch's package, for deltas.
+    base: Option<PathBuf>,
+    /// `ir --text`: the IR as text.
+    text: bool,
 }
 
 fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
@@ -144,6 +163,17 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--from" => args.from = Some(value(&mut raw, "--from", "a version")?),
             "--npm" => args.npm = Some(value(&mut raw, "--npm", "an npm package")?),
             "--name" => args.name = Some(value(&mut raw, "--name", "a module name")?),
+            "--abi" => args.abi = Some(value(&mut raw, "--abi", "an ABI record")?.into()),
+            "--cold-start" => args.cold_start = true,
+            "--channel" => args.channel = Some(value(&mut raw, "--channel", "a channel name")?),
+            "--number" => {
+                let n = value(&mut raw, "--number", "a patch number")?;
+                args.number = Some(
+                    n.parse().ok().filter(|&n| n > 0).ok_or(format!("--number {n}: not a patch number"))?,
+                );
+            }
+            "--base" => args.base = Some(value(&mut raw, "--base", "a patch package")?.into()),
+            "--text" => args.text = true,
             "--jobs" | "-j" => {
                 let n = value(&mut raw, "--jobs", "a number")?;
                 args.jobs =
@@ -287,6 +317,19 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
             None => Err("migrate needs --from 0.x".to_string()),
         },
         "lsp" => lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()),
+        "ir" => updates::ir(&project::require(&[])?, args.platform, args.text, args.out.as_deref()),
+        "abi" => updates::abi(&project::require(&[])?, args.platform, args.out.as_deref()),
+        "patch" => updates::patch(
+            &project::require(&[])?,
+            &updates::PatchArgs {
+                abi: args.abi.clone().ok_or("patch needs --abi <record>: the store build's ABI record")?,
+                cold_start: args.cold_start,
+                channel: args.channel.clone().unwrap_or_else(|| "production".into()),
+                number: args.number.unwrap_or(1),
+                base: args.base.clone(),
+                out: args.out.clone(),
+            },
+        ),
         "help" | "--help" | "-h" => {
             println!("{USAGE}");
             Ok(true)
@@ -301,6 +344,21 @@ mod tests {
 
     fn args(line: &str) -> Result<Args, String> {
         parse_args(line.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn reads_the_patch_flags() {
+        let a =
+            args("patch --abi store.json --cold-start --number 3 --channel beta --base p2 --out p3").unwrap();
+        assert_eq!(a.command, "patch");
+        assert_eq!(a.abi, Some(PathBuf::from("store.json")));
+        assert!(a.cold_start);
+        assert_eq!(a.number, Some(3));
+        assert_eq!(a.channel.as_deref(), Some("beta"));
+        assert_eq!(a.base, Some(PathBuf::from("p2")));
+        assert_eq!(a.out, Some(PathBuf::from("p3")));
+        assert!(args("ir --text --platform ios").unwrap().text);
+        assert!(args("patch --number 0").is_err());
     }
 
     #[test]
