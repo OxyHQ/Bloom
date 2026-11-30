@@ -18,14 +18,18 @@ suspend fun two(): Long {
 }
 
 suspend fun sum(): Long {
-  val a = one()
-  val b = one()
-  return a + b
+  return kotlinx.coroutines.coroutineScope scope1@{
+    val a = bloomAsync { one() }
+    val b = bloomAsync { one() }
+    return@scope1 a.await() + b.await()
+  }
 }
 
 suspend fun sumTry(): Long {
-  val a = one()
-  val b = two()
-  return a * 2L + b
+  return kotlinx.coroutines.coroutineScope scope2@{
+    val a = bloomAsync { one() }
+    val b = bloomAsync { two() }
+    return@scope2 a.await() * 2L + b.await()
+  }
 }
 

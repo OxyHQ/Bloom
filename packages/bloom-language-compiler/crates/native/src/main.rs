@@ -103,7 +103,7 @@ fn main() -> ExitCode {
     }
     let mut emitted = emitted;
     if runtime {
-        emitted.extend(bloom_native::android::runtime_sources());
+        emitted.extend(bloom_native::android::runtime_sources(&program));
     }
     for file in &emitted {
         let path = root.join(&file.path);
