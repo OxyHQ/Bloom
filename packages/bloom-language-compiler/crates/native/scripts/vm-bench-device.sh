@@ -2,7 +2,8 @@
 # The Bloom VM's bench APK on a leased hangar device (ADR 0004 D4), by the device lane's rules:
 # only `so.oxy.bloom.vmbench`, absent before and verified gone after (package, `pm path`, its data);
 # `org.mention*` packages recorded before and after and left as they were; no setting changed;
-# each arm started below 35 °C; each round a cold launch.
+# each arm started below COOL tenths of a °C (default 350, the lane's 35 °C; its start temperature
+# recorded in temps.txt); each round a cold launch.
 #   scripts/vm-bench-device.sh <device> <apk> <out dir> [logic rounds] [view rounds] [frames]
 # The device must already be leased (`hangar lock <device>`).
 set -euo pipefail
@@ -15,12 +16,13 @@ if H shell pm list packages "$ID" | grep -q "$ID"; then echo "$ID is already ins
 cool() {
   while true; do
     t=$(H shell dumpsys battery | awk '/temperature/ {print $2}' | tr -d '\r')
-    [ "${t:-999}" -lt 350 ] && { echo "battery ${t} (tenths °C)"; return; }
+    [ "${t:-999}" -lt "${COOL:-350}" ] && { echo "$ARM battery ${t}" >> "$OUT/temps.txt"; echo "$ARM: battery ${t} (tenths °C)"; return; }
     echo "battery ${t}: waiting to cool"; sleep 30
   done
 }
 run() { # <name> <extras…>: one cold launch, its log until `done` (or a failure)
   local name=$1; shift
+  ARM=$name
   cool
   H logcat -c
   H shell am start -S -W -n "$ID/.MainActivity" "$@" > /dev/null

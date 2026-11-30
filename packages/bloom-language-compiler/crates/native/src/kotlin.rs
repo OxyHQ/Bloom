@@ -153,10 +153,7 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             &program.name,
             abi.as_ref(),
             &mut out,
-            &vm_fns,
-            &vm_types,
-            &vm_std,
-            &vm_globals,
+            crate::vm::Records { fns: &vm_fns, types: &vm_types, std_fns: &vm_std, globals: &vm_globals },
             &packages,
         );
         eprintln!(

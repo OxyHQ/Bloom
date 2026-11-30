@@ -480,17 +480,25 @@ pub struct Coverage {
     pub unbound_natives: Vec<String>,
 }
 
+/// What the backend recorded while it emitted a patchable build.
+pub(crate) struct Records<'a> {
+    /// The app's functions.
+    pub fns: &'a [FnRecord],
+    pub types: &'a [TypeRecord],
+    /// The standard library's functions, externs and inits: natives.
+    pub std_fns: &'a [FnRecord],
+    pub globals: &'a [GlobalRecord],
+}
+
 /// The bindings file of a patchable build, and the guards' slots filled in `files`.
 pub(crate) fn finish(
     app: &str,
     abi: Option<&bloom_ir::abi::Abi>,
     files: &mut [crate::Emitted],
-    fns: &[FnRecord],
-    types: &[TypeRecord],
-    std_fns: &[FnRecord],
-    globals: &[GlobalRecord],
+    records: Records<'_>,
     packages: &[String],
 ) -> (crate::Emitted, Coverage) {
+    let Records { fns, types, std_fns, globals } = records;
     let mut cov = Coverage::default();
     let mut guarded: Vec<&str> = fns.iter().filter(|f| f.guard).map(|f| f.symbol.as_str()).collect();
     guarded.sort_unstable();

@@ -9,9 +9,16 @@ import { sumLoop, callLoop, fieldLoop, makeLoop } from './Sources/Micro/Micro';
 declare const PAGE: string;
 declare function print(...args: unknown[]): void;
 const now: () => number =
-  typeof performance !== 'undefined' && performance.now ? () => performance.now() : () => Date.now();
+  typeof performance !== 'undefined' && performance.now
+    ? () => performance.now()
+    : () => Date.now();
 
-function median(warm: number, samples: number, units: number, work: () => number): [number, number] {
+function median(
+  warm: number,
+  samples: number,
+  units: number,
+  work: () => number,
+): [number, number] {
   let check = 0;
   for (let i = 0; i < warm; i++) check = work();
   const times: number[] = [];

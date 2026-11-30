@@ -15,7 +15,8 @@ const post = (i) => ({
     verified: i % 5 === 0,
   },
   stats: { likes: i * 7, reposts: i * 2, replies: i % 9 },
-  media: i % 4 === 0 ? [{ id: `m${i}`, type: 'image', url: `https://cloud.oxy.so/m/${i}.jpg` }] : [],
+  media:
+    i % 4 === 0 ? [{ id: `m${i}`, type: 'image', url: `https://cloud.oxy.so/m/${i}.jpg` }] : [],
   isLiked: i % 2 === 0,
 });
 const page = (n, cursor) => ({
