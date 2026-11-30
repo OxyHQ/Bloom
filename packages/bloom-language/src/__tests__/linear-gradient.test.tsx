@@ -4,6 +4,8 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { LIGHT, PaintContext } from './support/bloom-theme';
 import { gradientStops, linearGradientImage } from '../gradient';
 import { LinearGradient, Text, VStack, ZStack } from '../primitives';
+// `.pressScale()` is drawn by the motion family, which the root loads (an app's module imports it).
+import '../motion/feature';
 import { toElement } from '../render';
 import type { InkToken } from '../tokens';
 
