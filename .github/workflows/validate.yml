@@ -2,6 +2,9 @@ name: Validate Bloom
 
 on:
   pull_request:
+    # ready_for_review: a draft skips the heavy jobs (below), so marking it
+    # ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
   push:
@@ -21,9 +24,12 @@ env:
   ANDROID_SDK_CURRENT: platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0
   ANDROID_SDK_MINIMUM: platforms;android-34 build-tools;33.0.1 build-tools;34.0.0
 
+# A new push to a pull request cancels its stale run. Never a push to main
+# (each is its own release candidate) or a merge group (each has its own ref,
+# and cancelling one drops its pull request from the queue).
 concurrency:
   group: bloom-validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Has the full suite already run on this exact tree? On a push to main that
@@ -87,7 +93,7 @@ jobs:
     # dependency on a SKIPPED job (every pull_request, merge_group and
     # dispatch run) would otherwise skip the dependent too; it runs unless
     # provenance positively answered verified.
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     # The jobs on this lane peak at 5.2-9.8 GB on Seldon (measured 2026-11-29/30;
     # Android legacy at 2.1 GB, kept with its matrix because Gradle sizes its
     # JVMs from RAM), so they ask for `seldon-ci-heavy` as well: a heavy 10 GiB
@@ -202,7 +208,7 @@ jobs:
   language:
     name: Language packages
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 45
     permissions: *lane-permissions
@@ -324,7 +330,7 @@ jobs:
   language-parity:
     name: Language parity (${{ matrix.shard }}/2)
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 35
     permissions: *lane-permissions
@@ -368,7 +374,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.shard }}/5)
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 20
     permissions: *lane-permissions
@@ -424,7 +430,7 @@ jobs:
   android:
     name: Android (${{ matrix.variant }})
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): legacy 6 min, default
     # 5 min, predictive 12 min, against 1, 3 and 8 to 9 hosted. Slower, so the
     # router sends them here only while Seldon is the sooner start.
@@ -636,9 +642,18 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
           set -euo pipefail
           failures=()
+
+          # A draft pull request skips the heavy jobs, to spare the shared
+          # runners; the gate never passes it. Marking it ready for review
+          # starts a full run, and the merge group always runs everything.
+          if [ "$IS_DRAFT" = true ]; then
+            echo "::error::Draft pull request: build, language, parity, tests and Android are skipped. Mark it ready for review to run them."
+            exit 1
+          fi
 
           # Provenance runs on push and nowhere else. On push it must SUCCEED:
           # its step is continue-on-error, so even an unanswerable API call
