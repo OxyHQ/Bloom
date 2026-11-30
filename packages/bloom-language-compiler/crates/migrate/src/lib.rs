@@ -392,6 +392,13 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     Migration { status, bloom: Some(bloom), reasons: Vec::new(), reviews, dts: compiled.dts, default_export }
 }
 
+/// [`bloom_lang::compile`] as migrate checks a written module: a file that tests `#if os(…)` with
+/// no platform given is compiled for each platform and has every platform's diagnostics (a
+/// compile with none is B0112). `bloom migrate --write`'s own checks read it.
+pub fn compile_checked(source: &str, filename: &str, options: &bloom_lang::Options) -> bloom_lang::Output {
+    spelling::compile(source, filename, options)
+}
+
 /// A default-exported view or function (`pub default view X`, or a closure `let`) as a named one: 2.0 has no
 /// default exports but a route's screen or layout. Returns its name.
 pub fn named_default(text: &mut String) -> Option<String> {

@@ -172,7 +172,9 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
             .filter(|path| {
                 let target = bloom_path(path);
                 std::fs::read_to_string(&target).is_ok_and(|text| {
-                    !bloom_lang::compile(&text, &target.to_string_lossy(), &lang).diagnostics.is_empty()
+                    !bloom_migrate::compile_checked(&text, &target.to_string_lossy(), &lang)
+                        .diagnostics
+                        .is_empty()
                 })
             })
             .collect();
@@ -188,7 +190,8 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
             std::fs::write(&target, bloom).map_err(|e| format!("{}: {e}", target.display()))?;
             let _ = module_imports(root, &target, &lang)?;
             let text = std::fs::read_to_string(&target).unwrap_or_default();
-            if bloom_lang::compile(&text, &target.to_string_lossy(), &lang).diagnostics.is_empty() {
+            if bloom_migrate::compile_checked(&text, &target.to_string_lossy(), &lang).diagnostics.is_empty()
+            {
                 if let Some(dts) = &again.dts {
                     std::fs::write(target.with_extension("d.bloom.ts"), dts)
                         .map_err(|e| format!("{}: {e}", target.display()))?;
@@ -207,7 +210,7 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
             }
             let target = bloom_path(path);
             let Ok(text) = std::fs::read_to_string(&target) else { continue };
-            let compiled = bloom_lang::compile(&text, &target.to_string_lossy(), &lang);
+            let compiled = bloom_migrate::compile_checked(&text, &target.to_string_lossy(), &lang);
             let Some(first) = compiled.diagnostics.first() else { continue };
             let detail = format!(
                 "the written module does not check against the batch's .bloom modules: {}",
@@ -441,7 +444,7 @@ fn module_imports(root: &Path, file: &Path, lang: &bloom_lang::Options) -> Resul
     }
     out.push_str(&source[at..]);
     let Ok(formatted) = bloom_fmt::format(&out, &shown) else { return Ok(None) };
-    let compiled = bloom_lang::compile(&formatted, &absolute.to_string_lossy(), lang);
+    let compiled = bloom_migrate::compile_checked(&formatted, &absolute.to_string_lossy(), lang);
     if !compiled.diagnostics.is_empty() {
         return Ok(Some(format!("{shown}: keeps its path imports ({})", compiled.diagnostics[0].message)));
     }
