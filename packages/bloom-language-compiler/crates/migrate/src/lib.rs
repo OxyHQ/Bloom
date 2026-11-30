@@ -361,6 +361,21 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
             }
         }
     }
+    // `hasPoll != none` of a `let hasPoll = (…)` that is a `Bool` (JS's truthiness spelled for
+    // the type the draft had; `Bool != none` is always true): the `Bool` itself, each name kept
+    // only when the file still checks (an optional one does not: B0201).
+    for name in bool_none_candidates(&bloom) {
+        let next = bool_none_dropped(&bloom, &name);
+        if next == bloom {
+            continue;
+        }
+        let Ok(next) = bloom_fmt::format(&next, &target) else { continue };
+        let again = crate::spelling::compile(&next, &target, options);
+        if again.diagnostics.is_empty() {
+            bloom = next;
+            compiled = again;
+        }
+    }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
     let passes: [Pass; 16] = [
@@ -424,6 +439,47 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     let reviews = bloom.matches(REVIEW_MARKER).count();
     let status = if reviews > 0 { Status::NeedsReview } else { Status::Migrated };
     Migration { status, bloom: Some(bloom), reasons: Vec::new(), reviews, dts: compiled.dts, default_export }
+}
+
+/// The names a condition compares with `none` (`hasPoll != none`) that the file binds with `let`.
+fn bool_none_candidates(text: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for (at, _) in text.match_indices(" != none") {
+        let name: String =
+            text[..at].chars().rev().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+        let name: String = name.chars().rev().collect();
+        if name.is_empty() || name.starts_with(|c: char| c.is_ascii_digit()) {
+            continue;
+        }
+        let before = text[..at - name.len()].trim_end();
+        let in_condition = ["if", "||", "&&", "(", "!("].iter().any(|k| before.ends_with(k));
+        let bound = text.contains(&format!("let {name} = ("));
+        if in_condition && bound && !out.contains(&name) {
+            out.push(name);
+        }
+    }
+    out
+}
+
+/// `text` with each condition's `name != none` as `name`.
+fn bool_none_dropped(text: &str, name: &str) -> String {
+    let needle = format!("{name} != none");
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find(&needle) {
+        let whole =
+            !rest[..at].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '.');
+        let after = rest[at + needle.len()..].trim_start();
+        let ends = after.starts_with('{')
+            || after.starts_with("||")
+            || after.starts_with("&&")
+            || after.starts_with(')');
+        out.push_str(&rest[..at]);
+        out.push_str(if whole && ends { name } else { &needle });
+        rest = &rest[at + needle.len()..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// [`bloom_lang::compile`] as migrate checks a written module: a file that tests `#if os(…)` with
