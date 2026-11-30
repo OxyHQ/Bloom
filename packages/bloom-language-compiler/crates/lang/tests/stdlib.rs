@@ -99,6 +99,10 @@ fn the_standard_librarys_view_free_modules_reach_no_react_or_expo() {
             continue;
         }
         for specifier in value_imports(&emitted(&name)) {
+            // The language's strings (`/text`): its own entry, which loads no UI (checked below).
+            if specifier == "@oxy.so/bloom-language/text" {
+                continue;
+            }
             let Some(local) = specifier.strip_prefix("./") else {
                 // A package: none may be React's, React Native's, Expo's or the UI language's.
                 let ui = ["react", "react-native", "@oxy.so/bloom-language", "@oxy.so/bloom"]
@@ -119,6 +123,15 @@ fn the_standard_librarys_view_free_modules_reach_no_react_or_expo() {
         }
     }
     assert!(seen.contains("runtime.ts"), "{seen:?}");
+    // `@oxy.so/bloom-language/text` imports nothing but its own break table.
+    let language = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../bloom-language/src");
+    for file in ["entries/text.ts", "text.ts"] {
+        let text = std::fs::read_to_string(language.join(file)).unwrap();
+        for line in text.lines().filter(|l| l.starts_with("import ") || l.starts_with("} from ")) {
+            let relative = line.contains("from '.") || line.contains("from \".");
+            assert!(relative, "{file} imports a package: {line}");
+        }
+    }
     assert!(offenders.is_empty(), "a view-free module reaches the UI:\n{}", offenders.join("\n"));
 }
 
