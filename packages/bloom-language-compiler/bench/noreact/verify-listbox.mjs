@@ -17,11 +17,11 @@
 //   node verify-listbox.mjs --react <dir> --dom <dir> [--trigger "Sort replies"] [--px 1]
 //   (exit 1 on any failure)
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { extname, join, resolve, sep } from 'node:path';
+import { join, resolve } from 'node:path';
+import { serve } from './serve.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (name, fallback) => {
@@ -45,29 +45,6 @@ const chrome =
   process.env.CHROME_PATH ??
   join(chromeRoot, readdirSync(chromeRoot).sort().at(-1), 'chrome-linux64/chrome');
 
-const TYPES = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-};
-function serve(dir) {
-  const server = createServer((req, res) => {
-    const path = req.url.split('?')[0];
-    let body;
-    try {
-      // Only files inside the build: a request's path never leaves it (`..`, an absolute path).
-      const file = resolve(dir, `.${path === '/' ? '/index.html' : path}`);
-      if (file !== dir && !file.startsWith(dir + sep)) return res.writeHead(404).end();
-      body = readFileSync(file);
-    } catch {
-      return res.writeHead(404).end();
-    }
-    res.writeHead(200, { 'content-type': TYPES[extname(path)] ?? 'text/html' }).end(body);
-  });
-  return new Promise((r) => server.listen(0, '127.0.0.1', () => r(server)));
-}
-
 const failures = [];
 const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${detail ? `: ${detail}` : ''}`);
@@ -81,7 +58,7 @@ const browser = await puppeteer.launch({
 });
 
 async function open(which, scheme) {
-  const server = await serve(builds[which]);
+  const server = await serve({ '': builds[which] });
   const page = await browser.newPage();
   await page.setViewport({ width: 412, height: 915 });
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);

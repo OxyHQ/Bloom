@@ -17,11 +17,11 @@
 // A difference past the tolerance (`--px`, default 1) is printed; `--gate` exits 1 on any.
 //
 //   node parity.mjs --react <dir> --dom <dir> [--width 412] [--height 915] [--px 1] [--gate] [--json out.json]
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { createServer } from 'node:http';
+import { readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
+import { serve } from './serve.mjs';
 
 const require = createRequire(import.meta.url);
 const arg = (name, fallback) => {
@@ -47,26 +47,7 @@ function findChrome() {
   return join(root, readdirSync(root).sort().at(-1), 'chrome-linux64/chrome');
 }
 
-const TYPES = {
-  '.html': 'text/html',
-  '.js': 'text/javascript',
-  '.css': 'text/css',
-  '.woff2': 'font/woff2',
-};
-const server = createServer((req, res) => {
-  const [, which, ...rest] = req.url.split('?')[0].split('/');
-  const root = builds[which];
-  let body;
-  try {
-    body = readFileSync(join(root, rest.join('/') || 'index.html'));
-  } catch {
-    return res.writeHead(404).end();
-  }
-  res
-    .writeHead(200, { 'content-type': TYPES[extname(req.url.split('?')[0])] ?? 'text/html' })
-    .end(body);
-});
-await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const server = await serve(builds);
 const port = server.address().port;
 
 /** What the person sees, read in the page. */
