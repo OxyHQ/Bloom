@@ -207,7 +207,8 @@ export class KeyedQueryObserver<R, T = R> {
     }
     return {
       value,
-      isLoading: !state.hasData && !isPlaceholder,
+      // The first read is due or in flight: not once it failed for good (until read again).
+      isLoading: !state.hasData && !isPlaceholder && (state.fetching || state.error === undefined),
       isStale: !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime,
       updatedAt: state.hasData ? new Date(state.updatedAt) : undefined,
       isFetching: state.fetching,

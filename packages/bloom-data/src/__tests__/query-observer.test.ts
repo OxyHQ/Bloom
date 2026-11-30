@@ -116,3 +116,42 @@ it('reads pages and the next one with no renderer', async () => {
   stop();
   observer.dispose();
 });
+
+/** A fetch per call, answered by hand; `calls` lists each with the key it was made for. */
+function server<R>() {
+  const calls: {
+    key: string;
+    signal: AbortSignal;
+    resolve: (v: R) => void;
+    reject: (e: unknown) => void;
+  }[] = [];
+  const fetch = (key: string) => (signal: AbortSignal) =>
+    new Promise<R>((resolve, reject) => calls.push({ key, signal, resolve, reject }));
+  return { calls, fetch };
+}
+
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+it('a first read that failed is not loading; reading again is', async () => {
+  const { calls, fetch } = server<string>();
+  const observer = new KeyedQueryObserver({
+    key: ['broken'],
+    fetch: fetch('broken'),
+    retry: 0,
+    cache,
+  });
+  const stop = observer.subscribe(() => {});
+  observer.sync();
+  expect(observer.view()).toMatchObject({ isLoading: true, isFetching: true });
+  const failure = new Error('down');
+  calls[0]?.reject(failure);
+  await flush();
+  expect(observer.view()).toMatchObject({ isLoading: false, isFetching: false, error: failure });
+  const again = observer.view().handle.refetch();
+  expect(observer.view()).toMatchObject({ isLoading: true, isFetching: true });
+  calls[1]?.resolve('ok');
+  await again;
+  expect(observer.view()).toMatchObject({ isLoading: false, value: 'ok', error: undefined });
+  stop();
+  observer.dispose();
+});
