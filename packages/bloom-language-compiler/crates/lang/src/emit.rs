@@ -543,7 +543,7 @@ fn key_path_names(path: &[Ident], chained: &[bool]) -> String {
     }
 }
 
-fn js_name(name: &str) -> String {
+pub(crate) fn js_name(name: &str) -> String {
     if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
 
