@@ -4088,6 +4088,10 @@
         "labels"
       ]
     },
+    "linearGradient": {
+      "constructors": ["LinearGradient"],
+      "modifiers": []
+    },
     "video": {
       "constructors": ["Video"],
       "modifiers": [
@@ -5417,6 +5421,7 @@
     "ActivityHeatmap": ["value"],
     "TagField": ["binding", "string?"],
     "FileUpload": [],
+    "LinearGradient": ["value", "value", "value"],
     "Video": ["value", "value?"],
     "InputOtp": ["binding"],
     "ColorSwatchPicker": ["string", "binding", "value"],

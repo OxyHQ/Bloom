@@ -1,0 +1,61 @@
+error[B0207]: `LinearGradient` takes `colors:` or `stops:`, then `startPoint:` and `endPoint:`
+  --> check/linear_gradient_args.bloom:10:22
+   |
+10 |       LinearGradient(gradient: [.clear], startPoint: .top, endPoint: .bottom)
+   |                      ^^^^^^^^^^^^^^^^^^ SwiftUI's labels, in this order
+   |
+help: write `LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#lineargradient
+
+error[B0207]: `LinearGradient`'s colors are written in the list
+  --> check/linear_gradient_args.bloom:11:30
+   |
+11 |       LinearGradient(colors: fade, startPoint: .top, endPoint: .bottom)
+   |                              ^^^^ a list literal goes here
+   |
+help: write `[.clear, .black.opacity(0.6)]`: a colour is a token
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#lineargradient
+
+error[B0502]: `LinearGradient`'s `colors:` takes color tokens, and `.blak` is not one
+  --> check/linear_gradient_args.bloom:12:40
+   |
+12 |       LinearGradient(colors: [.clear, .blak], startPoint: .top, endPoint: .bottom)
+   |                                        ^^^^ not a token of this set
+   |
+help: did you mean `.black`?
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
+
+error[B0207]: a gradient's stop is `Gradient.Stop(color:location:)`
+  --> check/linear_gradient_args.bloom:13:30
+   |
+13 |       LinearGradient(stops: [.clear], startPoint: .top, endPoint: .bottom)
+   |                              ^^^^^^ not a stop
+   |
+help: write `Gradient.Stop(color: .black.opacity(0.6), location: 0.4)`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#lineargradient
+
+error[B0201]: expected `Double`, found `String`
+  --> check/linear_gradient_args.bloom:14:69
+   |
+14 |       LinearGradient(stops: [Gradient.Stop(color: .black, location: "half")], startPoint: .top, endPoint: .bottom)
+   |                                                                     ^^^^^^ this is `String`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0502]: `LinearGradient`'s `startPoint:` takes anchor tokens, and `.up` is not one
+  --> check/linear_gradient_args.bloom:15:53
+   |
+15 |       LinearGradient(colors: [.black], startPoint: .up, endPoint: 1)
+   |                                                     ^^ not a token of this set
+   |
+help: write one of the anchor tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#anchor
+
+error[B0502]: `LinearGradient`'s `endPoint:` takes a unit point (`.top`, `.bottomTrailing`, …)
+  --> check/linear_gradient_args.bloom:15:67
+   |
+15 |       LinearGradient(colors: [.black], startPoint: .up, endPoint: 1)
+   |                                                                   ^ not one of the anchor tokens
+   |
+help: write one of the anchor tokens by its Swift name (`.center`)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#anchor

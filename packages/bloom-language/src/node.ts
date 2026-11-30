@@ -1858,6 +1858,7 @@ export type NodeKind =
   | 'skeleton'
   | 'skeletonGroup'
   | 'fill'
+  | 'linearGradient'
   | 'ratio'
   | 'grid'
   | 'menuContent'
@@ -5588,6 +5589,11 @@ export interface DividerView extends ViewModifiers<DividerView> {
 }
 /** Bloom `Fill`: its children over the whole of the view it is in (an absolute inset). */
 export type FillView = ViewModifiers<FillView>;
+/**
+ * `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:…)` (SwiftUI's): its
+ * colours from one unit point of its box to another, over the space it is given.
+ */
+export type LinearGradientView = ViewModifiers<LinearGradientView>;
 /** Bloom `AspectRatio`: the width of its parent, the height its ratio gives. */
 export type AspectRatioView = ViewModifiers<AspectRatioView>;
 /**
