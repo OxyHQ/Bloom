@@ -3187,7 +3187,8 @@ impl<'o> Checker<'o> {
     }
 
     /// `@Environment(\.k)`: the built-in value `k` (`disabled`, `controlSize`,
-    /// `buttonStyle`, `locale`), or the environment key named `k` in scope (an app's own value).
+    /// `buttonStyle`, `locale`, `safeAreaInsets`), or the environment key named `k` in scope (an
+    /// app's own value).
     fn environment_key(&mut self, state: &StateDecl, key: &Ident, declared: Option<Ty>) -> Ty {
         let builtin = match key.name.as_str() {
             "disabled" => Some(Ty::Bool),
@@ -3260,6 +3261,15 @@ impl<'o> Checker<'o> {
                     ret_null: false,
                 })))
             }
+            // The device's safe-area insets as the view is drawn (`top`, `leading`, `bottom`,
+            // `trailing`), the standard library's `EdgeInsets`: drawn again when they change.
+            "safeAreaInsets" => Some(match self.type_names.get("EdgeInsets").cloned() {
+                Some(TypeName::Def(def)) => Ty::Adt(def, Vec::new()),
+                _ => Ty::Foreign(
+                    "{ readonly top: number; readonly leading: number; readonly bottom: number; readonly trailing: number }"
+                        .into(),
+                ),
+            }),
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",

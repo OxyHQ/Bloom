@@ -422,6 +422,17 @@ extension Result<Success, Failure> {
 /// glyphs it names. A TS icon component fits one too.
 public typealias Glyph = Foreign<"import('@oxy.so/bloom-language').IconComponent">
 
+// ---- EdgeInsets -------------------------------------------------------------------------
+
+/// Insets on each side, in points (SwiftUI's `EdgeInsets`): what `@Environment(\.safeAreaInsets)`
+/// reads, the device's safe area as the view is drawn.
+public struct EdgeInsets: Equatable {
+  public let top: Double
+  public let leading: Double
+  public let bottom: Double
+  public let trailing: Double
+}
+
 // ---- Ref --------------------------------------------------------------------------------
 
 /// A value a view keeps across renders without drawing again (React's `useRef`), held as

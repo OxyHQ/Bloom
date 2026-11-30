@@ -56,6 +56,7 @@ export {
 export { asComponent, lazyLoader } from '../lazy';
 export { type BloomLocale, useLocale } from '../locale';
 export { openURLAction } from '../open-url';
+export { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from '../safe-area-insets';
 export { inlineView, isViewFactory, view } from '../view';
 export { Observable, useObserved } from '../observable';
 export { clear, identity, regular, GlassValue } from '../glass';

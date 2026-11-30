@@ -1,0 +1,10 @@
+// `@Environment(\.safeAreaInsets)`: the device's insets as `EdgeInsets`. The runtime test is
+// `test/safe-area-insets.test.tsx`.
+
+public struct InsetBadge: View {
+  @Environment(\.safeAreaInsets) private var safeAreaInsets
+
+  var body: some View {
+    Text("top \(safeAreaInsets.top + 8.0) trailing \(safeAreaInsets.trailing)")
+  }
+}

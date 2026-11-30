@@ -107,6 +107,7 @@
       "useMotionValue",
       "useNamespace",
       "useObserved",
+      "useSafeAreaEdgeInsets",
       "utf16Offset",
       "view"
     ],
@@ -792,6 +793,7 @@
       "useEnvironment",
       "useLocale",
       "useObserved",
+      "useSafeAreaEdgeInsets",
       "view"
     ],
     "text": [
