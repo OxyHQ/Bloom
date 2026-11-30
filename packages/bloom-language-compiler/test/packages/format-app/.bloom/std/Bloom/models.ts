@@ -742,6 +742,40 @@ export function pagedQueryObserve<T, P>(
   );
 }
 
+/** `observeKeyedQuery(…, reusing:)`: the observation reads the new arguments. */
+export function keyedQueryReobserve<T>(
+  observation: QueryObservation<QueryStateValue<T>, KeyedArgs<T>>,
+  ...args: KeyedArgs<T>
+): void {
+  observation.update(...args);
+}
+
+/** `observeSelectedQuery(…, reusing:)`: the observation reads the new arguments. */
+export function selectedQueryReobserve<R, T>(
+  observation: QueryObservation<QueryStateValue<T>, SelectedArgs<R, T>>,
+  ...args: SelectedArgs<R, T>
+): void {
+  observation.update(...args);
+}
+
+/** `observePagedQuery(…, reusing:)`: the observation reads the new arguments. */
+export function pagedQueryReobserve<T, P>(
+  observation: QueryObservation<PagedQueryStateValue<T>, PagedArgs<T, P>>,
+  ...args: PagedArgs<T, P>
+): void {
+  observation.update(...args);
+}
+
+/** `QueryObservation.state()`. */
+export function queryObservationState<S>(observation: QueryObservation<S, never[]>): S {
+  return observation.view();
+}
+
+/** `QueryObservation.dispose()`. */
+export function queryObservationDispose(observation: QueryObservation<unknown, never[]>): void {
+  observation.dispose();
+}
+
 export async function queryRefetch(handle: unknown): Promise<void> {
   await (handle as { refetch(): Promise<unknown> }).refetch();
 }

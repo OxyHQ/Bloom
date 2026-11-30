@@ -21,7 +21,33 @@ const q = require('./packages/format-app/Sources/App/KeyedQueries.bloom') as {
   rename: (m: Mutation, name: string) => Promise<string>;
   renamePending: (m: Mutation) => boolean;
   fetchSpec: (id: string, load: (id: string) => Promise<string[]>) => Promise<string[]>;
+  observeFeed: (
+    id: string,
+    load: (id: string) => Promise<string[]>,
+    onChange: () => void,
+    reusing: Observation | undefined,
+  ) => Observation;
+  observeSpec: (
+    id: string,
+    load: (id: string) => Promise<string[]>,
+    onChange: () => void,
+  ) => Observation;
+  observeCount: (
+    id: string,
+    load: (id: string) => Promise<string[]>,
+    onChange: () => void,
+  ) => Observation;
+  observePages: (onChange: () => void) => Observation;
+  observedText: (o: Observation) => string;
+  observedPages: (o: Observation) => string;
+  loadMorePages: (o: Observation) => Promise<void>;
+  setObservedFeed: (id: string, items: string[]) => void;
 };
+
+/** `QueryObservation<S>` as the DOM renderer's `$observe` reads it. */
+type Observation = { state(): { value?: unknown }; dispose(): void };
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function text(r: TestRenderer.ReactTestRenderer): string {
   return r.root
@@ -77,4 +103,58 @@ it('gives a fresh value from the cache without reading', async () => {
   await expect(q.fetchSpec('spec', load)).resolves.toEqual(['spec']);
   await expect(q.fetchSpec('spec', load)).resolves.toEqual(['spec']);
   expect(calls).toBe(1);
+});
+
+describe("the DOM renderer's reads (observe…Query)", () => {
+  it('reads with no renderer, tells each change, and is told nothing once disposed', async () => {
+    const load = async (id: string) => [`${id}1`, `${id}2`];
+    let changes = 0;
+    const feed = q.observeFeed('a', load, () => changes++, undefined);
+    expect(q.observedText(feed)).toBe('loading');
+    await settle();
+    expect(q.observedText(feed)).toBe('a1, a2');
+    expect(changes).toBeGreaterThan(0);
+    const before = changes;
+    q.setObservedFeed('a', ['set']);
+    expect(changes).toBeGreaterThan(before);
+    expect(q.observedText(feed)).toBe('set');
+    feed.dispose();
+    const told = changes;
+    q.setObservedFeed('a', ['after']);
+    await settle();
+    expect(changes).toBe(told);
+  });
+
+  it('reuses an observation with new arguments: the same object, the new key read', async () => {
+    const load = async (id: string) => [id];
+    let changes = 0;
+    const first = q.observeFeed('x', load, () => changes++, undefined);
+    await settle();
+    expect(q.observedText(first)).toBe('x');
+    const second = q.observeFeed('y', load, () => changes++, first);
+    expect(second).toBe(first);
+    await settle();
+    expect(q.observedText(second)).toBe('y');
+    second.dispose();
+  });
+
+  it('reads a QuerySpec and a select', async () => {
+    const load = async (id: string) => [id, id];
+    const spec = q.observeSpec('s', load, () => {});
+    const count = q.observeCount('c', load, () => {});
+    await settle();
+    expect(q.observedText(spec)).toBe('s, s');
+    expect(count.state().value).toBe(2);
+    spec.dispose();
+    count.dispose();
+  });
+
+  it('reads pages, the next one from nextPage with the page params', async () => {
+    const pages = q.observePages(() => {});
+    await settle();
+    expect(q.observedPages(pages)).toBe('p1 more true');
+    await q.loadMorePages(pages);
+    expect(q.observedPages(pages)).toBe('p1 p2 more false');
+    pages.dispose();
+  });
 });

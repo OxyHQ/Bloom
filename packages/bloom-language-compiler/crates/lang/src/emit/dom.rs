@@ -578,6 +578,8 @@ impl Emitter<'_> {
                     }
                 }
             }
+            // A keyed query: the std's reader with no renderer, a getter of its state.
+            Member::Let(l) if let Some(observe) = self.dom_query(l) => self.dom_observe(l, locals, observe),
             // A hook runs in the host (`dom_hooks_fn`); the view reads what it gave.
             Member::Let(l) if self.is_hook_let(l, locals) => {}
             Member::Let(l) => self.dom_let(l),
@@ -676,8 +678,63 @@ impl Emitter<'_> {
     }
 
     fn is_hook_let(&self, l: &LetStmt, locals: &[LocalId]) -> bool {
+        if self.dom_query(l).is_some() {
+            return false;
+        }
         locals.first().is_some_and(|l| self.ck.locals[*l].kind == LocalKind::Hook)
             || self.ck.hook_lets.contains(&l.span)
+    }
+
+    /// The std's reader with no renderer (`observeKeyedQuery`) for a keyed query member: what
+    /// `@Query(key:)`, `@Query var x = spec` and `@PagedQuery` lowered onto (the std's
+    /// `useKeyedQuery`, `useQuerySpec`, `usePagedQuery`), its twin taking the same arguments.
+    fn dom_query(&self, l: &LetStmt) -> Option<&'static str> {
+        let ExprKind::Call(call) = &l.value.kind else { return None };
+        let ExprKind::Name(name) = &call.callee.kind else { return None };
+        let observe = crate::model::query_observer(name)?;
+        matches!(self.ck.calls.get(&l.value.id), Some(CallRes::Bloom { .. })).then_some(observe)
+    }
+
+    /// A keyed query member on the DOM (ADR 0004; lang-dom-5's `$observe`, the std's
+    /// `QueryObservation`): `const feed = $observe(($prev, $onChange) => observeKeyedQuery(…,
+    /// $onChange, $prev))`, read `feed()`. The arguments are the hook's, in its parameters' order,
+    /// each left out given as `undefined` (its default), then the twin's `onChange:` and
+    /// `reusing:`. `$observe` runs it again when what the arguments read changes, with the
+    /// observation it gave (`reusing:` reads the new arguments into it), and ends it with the view.
+    fn dom_observe(&mut self, l: &LetStmt, locals: &[LocalId], observe: &str) {
+        let ExprKind::Call(call) = &l.value.kind else { return };
+        let Some(CallRes::Bloom { order, rest, .. }) = self.ck.calls.get(&l.value.id).cloned() else {
+            return;
+        };
+        let (Some(local), PatternKind::Bind(name)) = (locals.first(), &l.pattern.kind) else {
+            self.dom_unsupported(l.pattern.span, "a query member bound to a pattern");
+            return;
+        };
+        let local = *local;
+        let name = self.bound_name(name);
+        let (prelude, args) = self.dom_with_prelude(|this| {
+            let mut values = this.ordered_args(call, &order, &rest);
+            while values.len() < order.len() {
+                values.push(Frag::of("undefined"));
+            }
+            values.push(Frag::of("$onChange"));
+            values.push(Frag::of("$prev"));
+            Frag::of(format!("{observe}(")).f(Frag::join(values, ", ")).s(")").clone()
+        });
+        let function = self.dom_import("$observe");
+        let mut line = Frag::at(l.span, format!("const {name} = {function}(($prev, $onChange) => "));
+        if prelude.is_empty() {
+            line.f(args);
+        } else {
+            line.s("{\n");
+            for stmt in prelude {
+                line.f(stmt).s("\n");
+            }
+            line.s("return ").f(args).s(";\n}");
+        }
+        line.s(");");
+        self.push_stmt(line);
+        self.dom.as_mut().expect("the view").getters.insert(local);
     }
 
     /// A local's name as its declaration writes it (`x`, or `x$1` where it shadows).

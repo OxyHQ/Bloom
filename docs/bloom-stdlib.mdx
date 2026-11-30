@@ -1343,6 +1343,10 @@ its records changes, and only then. Records persist across launches: Android and
 copy them to SQLite in the background (`@oxy.so/bloom-data/sqlite` on `expo-sqlite`);
 the web and tests keep them in memory.
 
+### `typealias QueryObservationHandle<S>`
+
+A query read with no renderer (`keyedQueryObserve`'s): what `QueryObservation` holds.
+
 ### `typealias ModelHandle<T>`
 
 The data layer's records of one `@Model` type.
@@ -1539,6 +1543,29 @@ What `@Query private var x: T = spec` lowers onto: a shared `QuerySpec`'s key an
 ### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T], P, [P]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true, persists: Bool = true) -> PagedQueryState<T>`
 
 What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last (`none`: it was the last). `nextPage` gets TanStack Query's `getNextPageParam` arguments: the last page, every page, the last page's param and every page's param (a cursor already visited is in `pageParams`); a closure may take only the first ones (`{ last, _ in last.next }`).
+
+### `struct QueryObservation<S>`
+
+A query read with no renderer, as the DOM renderer reads a view's `@Query`: its state now (`state()`), told to `onChange` as it changes, until `dispose()`. Each `observe…Query` takes its hook's arguments; given `reusing:`, it reads the new arguments into that observation (its value and placeholder kept, as a re-render keeps the hook's) and returns it.  let feed = observeKeyedQuery({ signal in try await api.feed(signal) }, key: ["feed"], onChange: { redraw() }) Text("\(feed.state().value?.count ?? 0)") feed.dispose()
+
+- `let state: () -> S`: The query's state now.
+- `let dispose: () -> Unit`: Ends the read: `onChange` is told nothing more, and the key may be collected.
+
+### `func observeKeyedQuery<T>(_ fetch: (TaskSignal) async throws -> T, key: QueryKey, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, placeholder: ((T?, QueryKey?) -> T?)? = none, persists: Bool = true, onChange: () -> Unit, reusing: QueryObservation<QueryState<T>>? = none) -> QueryObservation<QueryState<T>>`
+
+`useKeyedQuery` with no renderer: see `QueryObservation`.
+
+### `func observeSelectedQuery<Raw, T>(_ fetch: (TaskSignal) async throws -> Raw, key: QueryKey, select: (Raw) -> T, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchInterval: Duration? = none, refetchOnFocus: Bool = true, keepsPrevious: Bool = false, persists: Bool = true, onChange: () -> Unit, reusing: QueryObservation<QueryState<T>>? = none) -> QueryObservation<QueryState<T>>`
+
+`useSelectedQuery` with no renderer: see `QueryObservation`.
+
+### `func observeQuerySpec<T>(_ spec: QuerySpec<T>, onChange: () -> Unit, reusing: QueryObservation<QueryState<T>>? = none) -> QueryObservation<QueryState<T>>`
+
+`useQuerySpec` with no renderer: see `QueryObservation`.
+
+### `func observePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T], P, [P]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true, persists: Bool = true, onChange: () -> Unit, reusing: QueryObservation<PagedQueryState<T>>? = none) -> QueryObservation<PagedQueryState<T>>`
+
+`usePagedQuery` with no renderer: see `QueryObservation`.
 
 ### `final class QueryCache`
 
