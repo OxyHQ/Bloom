@@ -3,9 +3,20 @@
  * screen's scroller, which binds the header's fade, the bottom bar's fold, the
  * screen's reselect and, with a footer that follows the keyboard, keeps the
  * focused input above it. Its modifiers are the scroll view's own props.
+ * Outside a `Screen` (a sheet's content), SwiftUI's `ScrollView` still
+ * scrolls: there it is Bloom's plain `ScrollArea`, with the same modifiers.
  */
-import type { ComponentType, ReactNode } from 'react';
-import { RefreshControl, type StyleProp, type ViewStyle } from 'react-native';
+import { type ComponentType, type ReactNode, useRef } from 'react';
+import {
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+  RefreshControl,
+  type StyleProp,
+  View,
+  type ViewStyle,
+} from 'react-native';
+import { ScrollArea, type ScrollAreaProps } from '@oxy.so/bloom/layout';
+import * as bloomScreen from '@oxy.so/bloom/screen';
 import { ScreenScrollView, type ScreenScrollViewProps } from '@oxy.so/bloom/screen';
 
 import { refreshing, type RefreshTint } from '../binding';
@@ -118,6 +129,57 @@ interface RefreshProps {
 }
 
 /**
+ * Bloom's `Screen` around this point, or `null` (`useScreenContext`, which
+ * Bloom's screen subpath exports from 24.1). A Bloom before it has no way to
+ * ask, so a `ScrollView` stays the screen's scroller there, as it always was.
+ */
+const useScreenAround: () => unknown =
+  (Reflect.get(bloomScreen, 'useScreenContext') as (() => unknown) | undefined) ?? (() => true);
+
+/**
+ * A `ScrollView` outside a `Screen` (a sheet's content): Bloom's `ScrollArea`,
+ * taking what `ScreenScrollView` takes. Its content is laid out in a view of
+ * its own (`contentView`) as the screen's scroller does, its hidden indicators
+ * hide the web's bar too, and its end is told once per content size
+ * (`onEndReached`), again once the content grows.
+ */
+function PlainScrollView({
+  contentView,
+  contentContainerStyle,
+  onEndReached,
+  onEndReachedThreshold,
+  children,
+  ...props
+}: ScreenScrollViewProps) {
+  const toldAt = useRef(-1);
+  const hidden =
+    props.showsVerticalScrollIndicator === false && props.showsHorizontalScrollIndicator !== true;
+  const threshold = onEndReachedThreshold ?? 2;
+  const onScroll = onEndReached
+    ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+        const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent;
+        const [offset, size, viewport] = props.horizontal
+          ? [contentOffset.x, contentSize.width, layoutMeasurement.width]
+          : [contentOffset.y, contentSize.height, layoutMeasurement.height];
+        if (size - offset - viewport > threshold * viewport) return;
+        if (toldAt.current === size) return;
+        toldAt.current = size;
+        onEndReached();
+      }
+    : undefined;
+  const area: ScrollAreaProps = {
+    ...props,
+    ...(hidden ? { scrollbar: 'never' } : {}),
+    ...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {}),
+  };
+  return (
+    <ScrollArea {...area} contentContainerStyle={contentView ? undefined : contentContainerStyle}>
+      {contentView ? <View style={contentContainerStyle}>{children}</View> : children}
+    </ScrollArea>
+  );
+}
+
+/**
  * A scroll view whose refresh control takes the tint painted from its tree's
  * palette, around the scroll view, since the control is a prop.
  */
@@ -126,10 +188,11 @@ function TintedScrollView({
   onRefresh,
   tintColor,
   colors,
+  scroller: Scroller = ScreenScrollView,
   ...props
-}: ScreenScrollViewProps & RefreshProps) {
+}: ScreenScrollViewProps & RefreshProps & { scroller?: ComponentType<ScreenScrollViewProps> }) {
   return (
-    <ScreenScrollView
+    <Scroller
       {...props}
       refreshControl={
         <RefreshControl
@@ -165,6 +228,7 @@ export function ScrollViewHost({
   style,
 }: ScrollViewHostProps) {
   const values = valuesOf(node);
+  const Scroller = useScreenAround() === null ? PlainScrollView : ScreenScrollView;
   // Only what the chain sets: an explicit undefined would replace the scroll view's own defaults.
   const props: { -readonly [K in keyof ScreenScrollViewProps]: ScreenScrollViewProps[K] } = {};
   const container = withRoom(containerStyle(node, values.spacing as SpaceToken | undefined), room);
@@ -204,6 +268,7 @@ export function ScrollViewHost({
       paintedLeaf(palette, {
         ...props,
         ...refreshing(refresh.value),
+        ...(Scroller === ScreenScrollView ? {} : { scroller: Scroller }),
         host: TINTED_HOST,
         paint: refreshPaint(refresh.tint),
         children,
@@ -211,5 +276,5 @@ export function ScrollViewHost({
     );
   }
   if (refresh) props.refreshControl = <RefreshControl {...refreshing(refresh.value)} />;
-  return <ScreenScrollView {...props}>{children}</ScreenScrollView>;
+  return <Scroller {...props}>{children}</Scroller>;
 }
