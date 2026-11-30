@@ -989,10 +989,112 @@ export function transformSource(source: string, options: TransformOptions): File
       this.traverse(path);
     },
   });
+  /**
+   * Each identifier read whose binding says it may be something other than a
+   * number: a default that is not one (`width = '100%'`), a `const` of a string,
+   * or a prop the component's own props type declares other than `number`
+   * (`width?: DimensionValue`). React Native takes such a value as a style length
+   * (`'100%'`, `'auto'`); the language's points are a number, so it is no points.
+   */
+  const notNumberReads = new Set<AnyNode>();
+  /** Whether a type annotation is a number (or a number that may be missing). */
+  const numberType = (type: AnyNode): boolean => {
+    if (n.TSNumberKeyword.check(type)) return true;
+    if (n.TSLiteralType.check(type)) return n.NumericLiteral.check(type.literal);
+    if (n.TSParenthesizedType?.check(type)) return numberType(type.typeAnnotation);
+    if (n.TSUnionType.check(type))
+      return type.types.every(
+        (member: AnyNode) =>
+          n.TSUndefinedKeyword.check(member) || n.TSNullKeyword.check(member) || numberType(member),
+      );
+    return false;
+  };
+  /** The members of a props type this file declares (`interface P {…}`, `type P = {…}`), by name. */
+  const declaredMembers = (name: string): AnyNode[] | undefined => {
+    for (const statement of ast.program.body) {
+      const declaration = n.ExportNamedDeclaration.check(statement)
+        ? statement.declaration
+        : statement;
+      if (
+        n.TSInterfaceDeclaration.check(declaration) &&
+        n.Identifier.check(declaration.id) &&
+        declaration.id.name === name
+      )
+        return declaration.body.body;
+      if (
+        n.TSTypeAliasDeclaration.check(declaration) &&
+        declaration.id.name === name &&
+        n.TSTypeLiteral.check(declaration.typeAnnotation)
+      )
+        return declaration.typeAnnotation.members;
+    }
+    return undefined;
+  };
+  /** The declared type of a destructured prop (`{ width }: Props`), when the file declares it. */
+  const propType = (pattern: AnyNode, key: string): AnyNode | undefined => {
+    const annotation = pattern.typeAnnotation?.typeAnnotation;
+    const members = n.TSTypeLiteral.check(annotation)
+      ? annotation.members
+      : n.TSTypeReference.check(annotation) && n.Identifier.check(annotation.typeName)
+        ? declaredMembers(annotation.typeName.name)
+        : undefined;
+    const member = members?.find(
+      (m: AnyNode) =>
+        n.TSPropertySignature.check(m) &&
+        !m.computed &&
+        ((n.Identifier.check(m.key) && m.key.name === key) ||
+          (n.StringLiteral.check(m.key) && m.key.value === key)),
+    );
+    return member?.typeAnnotation?.typeAnnotation;
+  };
+  const notNumberBinding = (path: AnyNode, name: string): boolean => {
+    const bindings = scopeOf(path, name)?.getBindings()[name];
+    if (bindings?.length !== 1) return false;
+    const binding = bindings[0];
+    const parent = binding.parent?.node;
+    // `{ width = '100%' }` or `(width = '100%')`: a default that is no number.
+    if (n.AssignmentPattern.check(parent) && parent.left === binding.node) {
+      const right = parent.right;
+      if (
+        n.StringLiteral.check(right) ||
+        n.TemplateLiteral.check(right) ||
+        n.BooleanLiteral.check(right) ||
+        n.ObjectExpression.check(right) ||
+        n.ArrayExpression.check(right)
+      )
+        return true;
+    }
+    // `const width = '100%'`.
+    if (n.VariableDeclarator.check(parent) && parent.id === binding.node) {
+      const init = parent.init;
+      if (n.StringLiteral.check(init) || n.TemplateLiteral.check(init)) return true;
+    }
+    // A prop of the component's declared props type: `{ width }: Props`.
+    let property = binding.parent;
+    if (n.AssignmentPattern.check(property?.node)) property = property.parent;
+    const pattern = property?.parent?.node;
+    if (
+      (n.ObjectProperty.check(property?.node) || n.Property.check(property?.node)) &&
+      !property.node.computed &&
+      n.Identifier.check(property.node.key) &&
+      n.ObjectPattern.check(pattern)
+    ) {
+      const type = propType(pattern, property.node.key.name);
+      if (type !== undefined && !numberType(type)) return true;
+    }
+    return false;
+  };
+  recast.visit(ast, {
+    visitIdentifier(path) {
+      if (renderReads.has(path.node) && notNumberBinding(path, path.node.name))
+        notNumberReads.add(path.node);
+      this.traverse(path);
+    },
+  });
   /** An expression of numbers alone: reads, arithmetic, `Math`'s functions, a plain choice between two. */
   const numberForm = (node: AnyNode): boolean => {
     if (n.NumericLiteral.check(node)) return true;
-    if (n.Identifier.check(node)) return node.name !== 'undefined';
+    if (n.Identifier.check(node)) return node.name !== 'undefined' && !notNumberReads.has(node);
     if (n.MemberExpression.check(node))
       return (
         (n.Identifier.check(node.object) || n.MemberExpression.check(node.object)) &&
@@ -2474,6 +2576,10 @@ export function transformSource(source: string, options: TransformOptions): File
             fail('{/* */}', 'comment', 'a JSX comment (kept only in JSX)');
           else if (n.StringLiteral.check(child.expression))
             runs.push({ type: 'string', value: child.expression.value });
+          // An expression that draws elements (`authors.map((a) => <Link …/>)`) is no run of text
+          // (a string or number): it is drawn as it is inside the text, as an element child is.
+          else if (hasJsx(child.expression))
+            runs.push({ type: 'embed', content: { node: child.expression, hole: 'element' } });
           else runs.push({ type: 'expr', value: { node: child.expression, hole: 'text' } });
         } else if (n.JSXElement.check(child)) {
           const inner = convert(child);
@@ -4360,6 +4466,8 @@ export function transformSource(source: string, options: TransformOptions): File
       ) {
         if (n.StringLiteral.check(child.expression))
           runs.push({ type: 'string', value: child.expression.value });
+        else if (hasJsx(child.expression))
+          fail('child', 'button-child', 'a Button child that draws elements, not text');
         else runs.push({ type: 'expr', value: { node: child.expression, hole: 'text' } });
       } else fail('child', 'button-child', 'a Button child that is no text');
     }
