@@ -16,6 +16,6 @@ section: Added
 - The patch compiler keeps startup loops AOT: a function that runs in a loop while the app draws
   its first frames (a state initializer's `map`, a constant's, an effect's, and what they call) has
   the heat `startup`, and a patch that changes one is refused (P060), since in the Bloom VM it would
-  slow the cold start the patch gates hold to the store build's. IR 1.1 adds `SPAWN_LET`: an
+  slow the cold start the patch gates hold to the store build's. IR 1.1 adds `IS` (a `catch` of a type's errors tests the error's type first) and `SPAWN_LET`: an
   `async let` child starts on the running task's executor, in order, and `SPAWN` stays a
   `Task { }`'s task of its own.

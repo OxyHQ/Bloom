@@ -319,6 +319,7 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | `0x7B` | `INDEX` | `d a:r a:i` | `d = a[b]`; out of range traps. |
 | `0x7C` | `LEN` | `d:i a:r` | `d` = the count of the array or string `a`. |
 | `0x7D` | `TOKEN` | `d:r s` | `d` = the design token named (`"2xl"`, `"primary/10"`), as the runtime's typed token. |
+| `0x7E` | `IS` | `d:b a:r type` | `d` = whether `a` is a value of the type (a `catch` pattern's test of the error's type). |
 
 #### Cells and globals
 
