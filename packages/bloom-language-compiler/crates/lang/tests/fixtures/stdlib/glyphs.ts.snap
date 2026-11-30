@@ -1,0 +1,17 @@
+import { HStack, Icon, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { RiHeartLine } from "@oxy.so/bloom/icons/RiHeartLine";
+import { RiTeamLine } from "@oxy.so/bloom/icons/RiTeamLine";
+import { type Glyph } from "../../.bloom/std/Bloom/Core.bloom";
+
+export interface NoteTip {
+  readonly icon: import('@oxy.so/bloom-language').IconComponent;
+  readonly title: string;
+}
+
+export const tips: readonly NoteTip[] = [{ icon: RiTeamLine, title: "Write with others" }, { icon: RiHeartLine, title: "Like" }];
+
+export const NoteTipList = inlineView(function NoteTipList() {
+"use no memo";
+return VStack(...tips.map((tip) => HStack(Icon(tip.icon).size("md"), Text(tip.title))));
+});
+

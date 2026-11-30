@@ -1307,3 +1307,51 @@ fn the_native_store_modules_are_a_platform_file_of_their_own() {
     assert!(!runtime.contains("native-storage"), "{runtime}");
     assert!(!runtime.contains("require('expo-"), "{runtime}");
 }
+
+const NOTE_TIPS: &str = r#"public struct NoteTip {
+  public let icon: Glyph
+  public let title: String
+}
+
+public let tips: [NoteTip] = [
+  NoteTip(icon: .teamLine, title: "Write with others"),
+  NoteTip(icon: .heart, title: "Like"),
+]
+
+public struct NoteTipList: View {
+  var body: some View {
+    VStack {
+      for tip in tips {
+        HStack {
+          Icon(tip.icon).size("md")
+          Text(tip.title)
+        }
+      }
+    }
+  }
+}
+"#;
+
+/// `Glyph`, an icon of Bloom's set as a value (lang-mention-27's NoteTipList, which stored a
+/// `React.ComponentType`): `.teamLine` where one is expected is its glyph component, imported
+/// one per file, and `Icon(tip.icon)` draws it. A name outside the set is B0502.
+#[test]
+fn a_glyph_is_an_icon_of_the_set_as_a_value() {
+    let root = package("glyphs", &[("Sources/App/NoteTips.bloom", NOTE_TIPS)]);
+    let path = root.join("Sources/App/NoteTips.bloom");
+    let out = compile(NOTE_TIPS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(
+        out.code.contains("import { RiTeamLine } from \"@oxy.so/bloom/icons/RiTeamLine\";"),
+        "{}",
+        out.code
+    );
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/glyphs.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+    let bad = "public let bad: Glyph = .noSuchGlyphAnywhere\n";
+    let out = compile(bad, &root.join("Sources/App/Bad.bloom").to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.iter().any(|d| d.code == "B0502"), "{}", rendered(&out));
+}
