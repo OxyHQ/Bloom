@@ -1,0 +1,21 @@
+// Swift's failable `URL(string:)` and `@Environment(\.openURL)`. The runtime test is
+// `test/links.test.ts`.
+
+/// The path of `text`, or "" when it is not an absolute URL (JS's `new URL(text)` throws there).
+public func pathOf(_ text: String) -> String {
+  URL(string: text)?.path ?? ""
+}
+
+/// A link a press opens with the system.
+public struct HelpLink: View {
+  let link: String
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    Button(Text("Help")).onPress {
+      if let url = URL(string: link) {
+        openURL(url)
+      }
+    }
+  }
+}
