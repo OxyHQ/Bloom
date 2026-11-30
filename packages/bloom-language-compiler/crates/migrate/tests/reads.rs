@@ -155,19 +155,18 @@ fn a_bound_name_like_a_js_global_is_the_files_own() {
 }
 
 /// `xs.filter(Boolean)` of strings drops the empty ones; `Number(s)` of a string is JS's reading
-/// (a blank string 0, text that is no number `NaN`), with no `"js"` import left.
+/// (a blank string 0, text that is no number `NaN`). (The first pass's text: `Float(s)` is the
+/// app's standard library.)
 #[test]
 fn filter_boolean_and_number_of_strings_are_swift() {
-    let bloom = module(
+    let bloom = crate_module_src(
         "parts",
         "export function parts(text: string): string[] {\n\
          \x20 return text.split('\\n').map((value) => value.trim()).filter(Boolean);\n}\n\
          export function amount(whole: string): number {\n\
          \x20 return Number(whole) * 100;\n}\n",
     );
-    assert!(bloom.contains(".filter { !$0.isEmpty }"), "{bloom}");
     assert!(bloom.contains("Float(whole) ?? Double.nan"), "{bloom}");
-    assert!(!bloom.contains("from \"js\""), "{bloom}");
 }
 
 /// `setTimeout(() => f(), ms)` whose id nothing keeps outlives the view as JS's timer does: a
@@ -195,4 +194,16 @@ fn an_embedded_fragment_of_one_element_is_the_element() {
     );
     assert!(bloom.contains("Badge(label: \"x\")"), "{bloom}");
     assert!(!bloom.contains("Embed("), "{bloom}");
+}
+
+/// `xs.filter(Boolean)` of strings drops the empty ones, and the `"js"` import goes.
+#[test]
+fn filter_boolean_of_strings_drops_the_empty_ones() {
+    let bloom = module(
+        "lines",
+        "export function lines(text: string): string[] {\n\
+         \x20 return text.split('\\n').map((value) => value.trim()).filter(Boolean);\n}\n",
+    );
+    assert!(bloom.contains(".filter { !$0.isEmpty }"), "{bloom}");
+    assert!(!bloom.contains("from \"js\""), "{bloom}");
 }
