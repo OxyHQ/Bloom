@@ -568,7 +568,13 @@ pub(crate) fn rewrite_importers(
                     named_default_export(&mut out, name);
                 }
                 out.push_str(bare);
-                if !forked[index] {
+                // A platform fork read as `./X` stays so (Metro and Jest pick the platform's file);
+                // one named by its platform (`./X.web`, a barrel or a test of one fork) is that file,
+                // `./X.web.bloom`, which TS reads through `X.web.d.bloom.ts`.
+                let names_platform = ["web", "native", "ios", "android"]
+                    .iter()
+                    .any(|p| bare.rsplit_once('.').is_some_and(|(_, ext)| ext == *p));
+                if !forked[index] || names_platform {
                     out.push_str(".bloom");
                 }
                 changed = true;
@@ -661,7 +667,7 @@ pub(crate) fn rewrite_importers(
                     if let Some((m, view)) = read {
                         out.push(quote);
                         out.push_str(&format!(
-                            ").then(({m}) => ({{ default: (props: object) => toElement({m}.{view}(props as never)) }}))"
+                            ").then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[0]>) => toElement({m}.{view}(props as never)) }}))"
                         ));
                         rest = &after[taken..];
                         needs_to_element = true;
@@ -693,7 +699,7 @@ pub(crate) fn rewrite_importers(
                     // A view is a node factory, and `lazy` takes a component: one drawing it.
                     if views.iter().any(|v| v == name) {
                         out.push_str(&format!(
-                            ").then((m) => ({{ default: (props: object) => toElement(m.{name}(props as never)) }}))"
+                            ").then((m) => ({{ default: (props: Parameters<typeof m.{name}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.{name}>[0]>) => toElement(m.{name}(props as never)) }}))"
                         ));
                         needs_to_element = true;
                     } else {
@@ -1050,7 +1056,7 @@ fn wrap_loaded_views(source: &str, loader: &str, views: &[String]) -> Option<Str
             Some((m, view)) if before_ok => {
                 out.push_str(&rest[..at + call.len()]);
                 out.push_str(&format!(
-                    ".then(({m}) => ({{ default: (props: object) => toElement({m}.{view}(props as never)) }}))"
+                    ".then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[0]>) => toElement({m}.{view}(props as never)) }}))"
                 ));
                 rest = &after[taken..];
                 changed = true;
@@ -1508,7 +1514,7 @@ mod tests {
         let out = std::fs::read_to_string(&caller).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert!(
-            out.contains("import('./InsightsView.bloom').then((m) => ({ default: (props: object) => toElement(m.InsightsView(props as never)) }))"),
+            out.contains("import('./InsightsView.bloom').then((m) => ({ default: (props: Parameters<typeof m.InsightsView> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.InsightsView>[0]>) => toElement(m.InsightsView(props as never)) }))"),
             "{out}"
         );
         assert!(out.contains("toElement"), "{out}");
@@ -1533,7 +1539,7 @@ mod tests {
         let out = std::fs::read_to_string(&caller).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert!(
-            out.contains("default: (props: object) => toElement(module.Settings(props as never))"),
+            out.contains("default: (props: Parameters<typeof module.Settings> extends [] ? Record<string, never> : NonNullable<Parameters<typeof module.Settings>[0]>) => toElement(module.Settings(props as never))"),
             "{out}"
         );
     }

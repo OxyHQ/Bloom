@@ -40,6 +40,8 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
         edits: Vec<(Span, String)>,
         /// A JSX child: the node is written in braces.
         in_children: bool,
+        /// A value was written as `Embed(…)`: the module imports `Embed` too.
+        embeds: bool,
     }
     impl Finder<'_, '_> {
         /// Whether a migrated view is drawn among `children`, at any depth.
@@ -64,7 +66,25 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
         fn text(&self, span: Span) -> &str {
             &self.source[span.start as usize..span.end as usize]
         }
-        fn node(&self, e: &JSXElement) -> Option<String> {
+        /// A value handed to a view's node slot (its children, a node prop): TS's element is a
+        /// React element, the view takes a node. `toElement(x)` is `x`; JSX is `Embed(<…/>)`.
+        fn slot(&mut self, e: &oxc_ast::ast::Expression) -> String {
+            match e.without_parentheses() {
+                oxc_ast::ast::Expression::CallExpression(call)
+                    if matches!(&call.callee, oxc_ast::ast::Expression::Identifier(id) if id.name == "toElement")
+                        && call.arguments.len() == 1
+                        && call.arguments[0].as_expression().is_some() =>
+                {
+                    self.text(call.arguments[0].span()).to_string()
+                }
+                oxc_ast::ast::Expression::JSXElement(_) | oxc_ast::ast::Expression::JSXFragment(_) => {
+                    self.embeds = true;
+                    format!("Embed({})", self.text(e.span()))
+                }
+                _ => self.text(e.span()).to_string(),
+            }
+        }
+        fn node(&mut self, e: &JSXElement) -> Option<String> {
             let JSXElementName::IdentifierReference(id) = &e.opening_element.name else { return None };
             if !self.names.iter().any(|n| n == id.name.as_str()) {
                 return None;
@@ -82,14 +102,16 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
                     return None;
                 }
                 let children = match drawn.as_slice() {
-                    [JSXChild::ExpressionContainer(c)] => {
-                        self.text(c.expression.as_expression()?.span()).to_string()
+                    [JSXChild::ExpressionContainer(c)] => self.slot(c.expression.as_expression()?),
+                    [JSXChild::Element(child)] => {
+                        self.embeds = true;
+                        format!("Embed({})", self.text(child.span))
                     }
-                    [JSXChild::Element(child)] => self.text(child.span).to_string(),
                     _ => {
                         let inner = &self.source[e.opening_element.span.end as usize
                             ..e.closing_element.as_ref()?.span.start as usize];
-                        format!("<>{inner}</>")
+                        self.embeds = true;
+                        format!("Embed(<>{inner}</>)")
                     }
                 };
                 fields.push(format!("children: {children}"));
@@ -107,7 +129,7 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
                             Some(JSXAttributeValue::StringLiteral(s)) => self.text(s.span).to_string(),
                             Some(JSXAttributeValue::ExpressionContainer(c)) => {
                                 let e = c.expression.as_expression()?;
-                                self.text(e.span()).to_string()
+                                self.slot(e)
                             }
                             Some(_) => return None,
                         };
@@ -150,7 +172,7 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
             self.in_children = in_children;
         }
     }
-    let mut finder = Finder { source, names, edits: Vec::new(), in_children: false };
+    let mut finder = Finder { source, names, edits: Vec::new(), in_children: false, embeds: false };
     finder.visit_program(&parsed.program);
     if finder.edits.is_empty() {
         return None;
@@ -161,7 +183,17 @@ fn draw_pass(source: &str, filename: &str, names: &[String]) -> Option<String> {
     for (span, text) in edits {
         out.replace_range(span.start as usize..span.end as usize, &text);
     }
-    Some(import_to_element(&out, &parsed.program))
+    let out = import_to_element(&out, &parsed.program);
+    if !finder.embeds {
+        return Some(out);
+    }
+    // `Embed` beside `toElement`, from the module the file reads the language from.
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &out, source_type).parse();
+    if parsed.diagnostics.has_errors() {
+        return Some(out);
+    }
+    Some(import_language_name(&out, &parsed.program, "Embed"))
 }
 
 /// `source` (a TS module at `filename`) importing `toElement` from the language, if it does not.
@@ -175,16 +207,26 @@ pub fn with_to_element(source: &str, filename: &str) -> Option<String> {
     Some(import_to_element(source, &parsed.program))
 }
 
+/// The language's module or its `/core` entry, which both export `toElement`.
+fn is_language(source: Option<&str>) -> bool {
+    source.is_some_and(|s| s == LANGUAGE || s == concat!("@oxy.so/bloom-language", "/core"))
+}
+
 /// `source` importing `toElement` from the language (beside its other names when it already
 /// imports from it). `program` is the module before the edits, whose imports come first.
 fn import_to_element(source: &str, program: &oxc_ast::ast::Program) -> String {
+    import_language_name(source, program, "toElement")
+}
+
+/// `source` importing the language's `name` (`toElement`, `Embed`) beside its other names.
+fn import_language_name(source: &str, program: &oxc_ast::ast::Program, name: &str) -> String {
     // Any of the module's imports may name it already (PostDetailScreen imports the language twice).
     let imports_it = program.body.iter().any(|statement| {
         let oxc_ast::ast::Statement::ImportDeclaration(import) = statement else { return false };
-        import.source.value.as_str() == Some(LANGUAGE)
+        is_language(import.source.value.as_str())
             && !import.import_kind.is_type()
             && import.specifiers.iter().flatten().any(|s| {
-                matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == "toElement")
+                matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == name)
             })
     });
     if imports_it {
@@ -194,6 +236,7 @@ fn import_to_element(source: &str, program: &oxc_ast::ast::Program) -> String {
     for statement in &program.body {
         let oxc_ast::ast::Statement::ImportDeclaration(import) = statement else { continue };
         last_import_end = import.span.end as usize;
+        // `toElement` beside the language's other names, from the module itself; `/core` holds it too.
         if import.source.value.as_str() != Some(LANGUAGE) || import.import_kind.is_type() {
             continue;
         }
@@ -204,7 +247,7 @@ fn import_to_element(source: &str, program: &oxc_ast::ast::Program) -> String {
         let named = |n: &str| {
             specifiers.iter().any(|s| matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == n))
         };
-        if named("toElement") {
+        if named(name) {
             return source.to_string();
         }
         // `import { a, b } from '…'`: `toElement` after the last name.
@@ -213,11 +256,11 @@ fn import_to_element(source: &str, program: &oxc_ast::ast::Program) -> String {
         {
             let at = last.span().end as usize;
             let mut out = source.to_string();
-            out.insert_str(at, ", toElement");
+            out.insert_str(at, &format!(", {name}"));
             return out;
         }
     }
     let mut out = source.to_string();
-    out.insert_str(last_import_end, &format!("\nimport {{ toElement }} from '{LANGUAGE}';"));
+    out.insert_str(last_import_end, &format!("\nimport {{ {name} }} from '{LANGUAGE}';"));
     out
 }
