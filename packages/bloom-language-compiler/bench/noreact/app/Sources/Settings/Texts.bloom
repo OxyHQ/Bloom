@@ -1,0 +1,30 @@
+// Plain text, the language's default run (Bloom's `Text` with no variant): in a column, in a
+// scroll, nested, beside a control, in a row, and with its own traits. A text outside a row is
+// what batch 1's screens draw most, so both paths must draw it the same before they are measured.
+
+public struct Texts: View {
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text("A plain text in a column")
+        Text(
+          "A long plain text that wraps onto a second line at the bench's width, as a description under a heading does on a settings screen.",
+        )
+        Text("An outer text with ") {
+          Text("a nested run").weight(.semibold)
+          Text(" and the rest")
+        }
+        VStack { Text("A text in a nested column") }.padding(.md)
+        HStack(spacing: .sm) {
+          Text("A text in a row")
+          Spacer()
+          Button("Action") {}.size(.sm)
+        }
+        Text("A text with a size of its own").font(.lg)
+        Text("A text with a leading of its own").leading(.relaxed)
+        Text("A muted text").foreground(.muted)
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

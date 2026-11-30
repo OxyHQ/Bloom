@@ -44,12 +44,12 @@ const constructors = Object.entries(spec.nodes)
   .flatMap(([, node]) => node.constructors);
 const wanted = new Set(constructors);
 
-/** The package's sources, but tests, stories, generated tables and platform files. */
+/** The package's sources, but tests, stories, generated tables, platform files and the DOM runtime (`src/dom`, its own renderer's nodes). */
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      return ['__tests__', 'stories', 'generated'].includes(entry.name) ? [] : sources(path);
+      return ['__tests__', 'stories', 'generated', 'dom'].includes(entry.name) ? [] : sources(path);
     }
     return /\.tsx?$/.test(entry.name) &&
       !entry.name.endsWith('.d.ts') &&

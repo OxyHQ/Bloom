@@ -56,8 +56,8 @@ fn the_bench_screen_draws_with_nothing_from_react() {
     );
     assert!(!js.contains("\"react") && !js.contains("@oxy.so/bloom-language\""), "{js}");
     assert!(!js.contains("$c(") && !js.contains("useState"), "{js}");
-    // The runtime is the package's copy, as the standard library is.
-    assert!(js.contains("from \"../../.bloom/dom/index\";"), "{js}");
+    // The runtime is the language's published entry (the DOM build bundles the compiler's copy).
+    assert!(js.contains("from \"@oxy.so/bloom-language/dom\";"), "{js}");
 }
 
 #[test]
@@ -76,10 +76,17 @@ fn state_is_signals_read_where_the_body_places_them() {
         ),
         "{js}"
     );
-    assert!(
-        js.contains("$switch(() => (isSaving()) ? 0 : 1, [() => m$controlSize(Loading(), \"sm\")])"),
-        "{js}"
-    );
+    // `.controlSize` is for what is inside: a spinner holds nothing, and does not take its own.
+    assert!(js.contains("$switch(() => (isSaving()) ? 0 : 1, [() => Loading()])"), "{js}");
+}
+
+/// The bench's environment screen (spec §7.4).
+fn environment(test: &str) -> String {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Environment.bloom");
+    let root = package(test, &[("Package.bloom", MANIFEST), ("Sources/Settings/Environment.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Environment.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    out.code
 }
 
 #[test]
@@ -210,4 +217,471 @@ public enum Tab: String {
     assert!(react.diagnostics.is_empty() && dom.diagnostics.is_empty());
     assert_eq!(react.code, dom.code);
     assert_eq!(react.dts, dom.dts);
+}
+
+#[test]
+fn ts_hooks_run_in_the_host_and_ts_components_through_it() {
+    let root = package(
+        "hooks",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number; label: string } { return { count: step, label: '' }; }\nexport function Badge(props: { title: string; children?: unknown }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Counter.bloom",
+                r#"import { Badge, useCount } from "./store"
+
+public struct Counter: View {
+  let step: Int
+  let { count, label } = useCount(step)
+  let doubled = count * 2
+  @State private var open = false
+
+  var body: some View {
+    VStack {
+      Text("\(doubled) \(label)")
+      Badge(title: open ? "open" : "closed") { Text("inside") }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Counter.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // The hooks run in the host, with the props and the lets before them; the view reads them.
+    assert!(js.contains("export function Counter$hooks(props: Omit<CounterProps, \"$hooks\">) {"), "{js}");
+    assert!(js.contains("const { step } = props;"), "{js}");
+    assert!(js.contains("const { count, label } = useCount(step);"), "{js}");
+    assert!(js.contains("return { count, label };"), "{js}");
+    assert!(js.contains("Counter.$hooks = Counter$hooks;"), "{js}");
+    assert!(js.contains("const doubled = $derive(() => props.$hooks!().count * 2);"), "{js}");
+    // A TS component through the host, its props read again, its children a DOM slot.
+    assert!(js.contains("$react(Badge, () => ({ title: open() ? \"open\" : \"closed\", children: $slot(() => Text(\"inside\")) }))"), "{js}");
+}
+
+/// A TS component's text children (`Label(tone: …) { "…" }`, VideoFeedTabs' `Text`): the slot's
+/// value as React takes it, a string, read with the other props.
+#[test]
+fn a_ts_components_text_children_are_its_string_prop() {
+    let root = package(
+        "text-children",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/label.ts",
+                "export function Label(props: { tone: string; children?: string }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Tabs.bloom",
+                r#"import { Label } from "./label"
+
+public struct Tabs: View {
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      Label(tone: "plain") {
+        on ? "on" : "off"
+      }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Tabs.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("$react(Label, () => ({ tone: \"plain\", children: on() ? \"on\" : \"off\" }))"),
+        "{js}"
+    );
+    assert!(!js.contains("$slot"), "{js}");
+}
+
+#[test]
+fn mention_batch_ones_controls_draw() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/DeckSettings.bloom");
+    let root =
+        package("deck", &[("Package.bloom", MANIFEST), ("Sources/Settings/DeckSettings.bloom", source)]);
+    let out = build(&root, "Sources/Settings/DeckSettings.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    // A glyph is the DOM's own table's, never Bloom's React component.
+    assert!(
+        out.code.contains("import { RiArrowRightLine } from \"@oxy.so/bloom-language/dom/glyphs\";"),
+        "{}",
+        out.code
+    );
+    for node in [
+        "SettingsSection(",
+        "SettingsSelect(",
+        "Admonition(",
+        "Checkbox(",
+        "m$liveRegion(",
+        "Icon(RiArrowRightLine)",
+    ] {
+        assert!(out.code.contains(node), "{node}: {}", out.code);
+    }
+}
+
+/// Mention batch 1's DeckAddPanel: a Dialog presented by a binding, with its header, label and
+/// frame, over a select and a button. Its own modifiers are the node's (`m$presented`, …).
+#[test]
+fn deck_add_panels_dialog_draws() {
+    let root = package(
+        "dialog",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/AddPanel.bloom",
+                r#"private let SOURCES = ["explore", "following"]
+
+public struct AddPanel: View {
+  @State private var open = false
+  @State private var source = "explore"
+
+  var body: some View {
+    Group {
+      Button(Icon(.insertColumnRight))
+        .shape(.circle)
+        .style(.outline)
+        .tint(.neutral)
+        .label("Add panel")
+        .onPress { open = true }
+      Dialog(
+        VStack {
+          SettingsSelect("Source", $source, SOURCES.map { value in ({ value: value, label: value }) })
+          Button(Text("Add")).onPress { open = false }
+        }
+          .padding(.all, .xl)
+          .spacing(.xl),
+      )
+      .label("Add panel")
+      .header({ title: "Add panel" })
+      .frame(maxWidth: "480")
+      .dismissOnBackdrop(true)
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/AddPanel.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$presented(m$dismissOnBackdrop(m$frame(m$header(m$label(Dialog("), "{js}");
+    assert!(js.contains("{ title: \"Add panel\" }"), "{js}");
+    assert!(js.contains("[$r(() => open()), (_: boolean) => {"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// Inside a React app (`react_exports`, the Metro adapter's per-module renderer): each exported
+/// view is exported as a React component over its DOM function, so the module's TS importers do
+/// not change, and a view of another module is called through `$dom`.
+#[test]
+fn inside_a_react_app_a_view_is_exported_as_a_react_component() {
+    let root = package(
+        "react-exports",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Card.bloom",
+                r#"public struct Card: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+  }
+}
+"#,
+            ),
+            (
+                "Sources/Settings/Page.bloom",
+                r#"struct Line: View {
+  let text: String
+
+  var body: some View {
+    Text(text)
+  }
+}
+
+public struct Page: View {
+  @State private var count = 0
+
+  var body: some View {
+    VStack {
+      Card(title: "Count \(count)")
+      Line(text: "local")
+      Button("Add") { count += 1 }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Page.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    if std::env::var_os("BLOOM_DOM_PRINT").is_some() {
+        println!("{js}");
+    }
+    assert!(js.contains("import { $reactView } from \"@oxy.so/bloom-language/dom/react\";"), "{js}");
+    // The function stays the module's; what it exports is the React component and `Page$dom`.
+    assert!(js.contains("\nfunction Page("), "{js}");
+    assert!(js.contains("const Page$react = $reactView(Page);"), "{js}");
+    assert!(js.contains("export { Page$react as Page, Page as Page$dom };"), "{js}");
+    // Another module's view through `$dom`; the module's own view called as it is.
+    assert!(js.contains("$dom(Card)({"), "{js}");
+    assert!(js.contains("Line({"), "{js}");
+    assert!(!js.contains("$dom(Line)"), "{js}");
+    // An internal view is exported for the module's other files, so it is wrapped too.
+    assert!(js.contains("export { Line$react as Line, Line as Line$dom };"), "{js}");
+    // Without the option the module is the DOM build's, unchanged.
+    let plain = build(&root, "Sources/Settings/Page.bloom", &dom()).code;
+    assert!(plain.contains("export function Page(") && !plain.contains("$reactView"), "{plain}");
+}
+
+#[test]
+fn environment_values_are_set_around_what_a_chain_holds() {
+    let js = environment("environment_values_are_set_around_what_a_chain_holds");
+    // An app's key is the DOM runtime's, not the React package's.
+    assert!(js.contains("export const density = (defineEnvironment(\"density\", \"regular\")"), "{js}");
+    assert!(!js.contains("from \"@oxy.so/bloom-language\""), "{js}");
+    // `@Environment` reads a getter: its key under another name where the member shadows it.
+    assert!(js.contains("const $env_density = density;"), "{js}");
+    assert!(js.contains("const density = $env($env_density);"), "{js}");
+    assert!(js.contains("const disabled = $env(environmentValues.disabled);"), "{js}");
+    assert!(js.contains("Density ${density()}"), "{js}");
+    // The entries, in chain order, a reactive one a getter.
+    assert!(js.contains("[[density, $r(() => compact() ? \"compact\" : \"comfortable\")]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.controlSize, \"sm\"]] as const"), "{js}");
+    assert!(js.contains("[[environmentValues.buttonStyle, \"subtle\"]] as const"), "{js}");
+    // What the stack holds is built under them; the stack is built outside, and keeps its own
+    // `.disabled`.
+    assert!(js.contains("VStack(...$provide($t0, () => [DensityLabel()] as const))"), "{js}");
+    assert!(js.contains("[[environmentValues.disabled, $r(() => locked())]] as const"), "{js}");
+    assert!(js.contains("\"sm\"), $r(() => locked()))"), "{js}");
+    // `.environment`, `.controlSize` and `.buttonStyle` leave nothing in place.
+    assert!(!js.contains("m$environment") && !js.contains("m$controlSize") && !js.contains("m$buttonStyle"));
+}
+
+#[test]
+fn a_control_keeps_its_own_disabled_from_what_it_holds() {
+    let source = r#"public struct Row: View {
+  @State private var off = true
+  var body: some View {
+    VStack {
+      Button { Text("In a control") }.disabled(off)
+      ZStack { Button("Over") {} }.disabled(off)
+      Row2().disabled(off)
+    }
+  }
+}
+
+struct Row2: View {
+  var body: some View {
+    Text("A view")
+  }
+}
+"#;
+    let root = package("keeps", &[("Package.bloom", MANIFEST), ("Sources/Settings/Row.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Row.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A button and a ZStack take `disabled` themselves and hand it to nothing inside.
+    assert!(js.contains("m$disabled(Button(Text(\"In a control\")), $r(() => off()))"), "{js}");
+    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
+    // A view hands it down: everything it draws is built under it.
+    assert!(js.contains("m$disabled($provide($t0, () => Row2()), $r(() => off()))"), "{js}");
+}
+
+#[test]
+fn every_slot_of_a_chain_is_built_under_its_values() {
+    let source = r#"public let density = EnvironmentKey("density", default: "regular")
+
+struct Label: View {
+  @Environment(\.density) private var density
+  var body: some View {
+    Text(density)
+  }
+}
+
+public struct Review: View {
+  @State private var show = true
+  var body: some View {
+    let label = Label()
+    VStack {
+      VStack([Button("Save") {}]).disabled()
+      VStack(show ? Label() : nil).environment(density, "compact")
+      (ZStack { Button("Over") {} }).disabled()
+      VStack { label }.environment(density, "comfortable")
+    }
+  }
+}
+"#;
+    let root = package("slots", &[("Package.bloom", MANIFEST), ("Sources/Settings/Review.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Review.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // A list of views, and an optional one, are what the stack holds.
+    assert!(js.contains("VStack(...$provide($t0, () => [m$onPress(Button(Text(\"Save\")), "), "{js}");
+    assert!(js.contains("VStack($provide($t1, () => $r(() => show() ? Label() : undefined)))"), "{js}");
+    // Parentheses are transparent: a ZStack keeps its `disabled`.
+    assert!(js.contains("m$disabled(ZStack(m$onPress(Button(Text(\"Over\")), "), "{js}");
+    // A view bound to a name is built where it is placed, under the values there.
+    assert!(js.contains("const label = () => Label();"), "{js}");
+    assert!(js.contains("VStack(...$provide($t2, () => [label()] as const))"), "{js}");
+}
+
+/// A TS component given a view that may be nothing (`View?`, the optional-view fixture's
+/// `header: content`): `null` to React, else a slot holding the node, never a raw DOM element.
+#[test]
+fn an_optional_view_given_to_a_ts_component_is_null_or_a_slot() {
+    let root = package(
+        "optional-view",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/rows.ts",
+                "export function Rows(props: { header?: unknown }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Profile.bloom",
+                r#"import { Rows } from "./rows"
+
+public struct Profile: View {
+  var content: View? = none
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      Rows(header: content)
+      Rows(header: on ? Text("a") : none)
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Profile.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("$react(Rows, () => ({ header: $optionalSlot(() => (props.content ?? undefined)) }))"),
+        "{js}"
+    );
+    assert!(
+        js.contains("$react(Rows, () => ({ header: $optionalSlot(() => on() ? Text(\"a\") : undefined) }))"),
+        "{js}"
+    );
+}
+
+/// A page without React (`bloom build web --renderer dom`, no `react_exports`) has no host to draw
+/// a TS component or run a TS hook: each is B0961 at compile time, never a throw at mount.
+#[test]
+fn a_page_without_react_rejects_ts_components_and_hooks() {
+    let root = package(
+        "standalone-ts",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number } { return { count: step }; }\nexport function Badge(props: { title: string }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Counter.bloom",
+                r#"import { Badge, useCount } from "./store"
+
+public struct Counter: View {
+  let { count } = useCount(1)
+
+  var body: some View {
+    VStack {
+      Text("\(count)")
+      Badge(title: "plain")
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Counter.bloom", &options);
+    let found: Vec<(&str, &str)> = out.diagnostics.iter().map(|d| (d.code, d.message.as_str())).collect();
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found.iter().all(|(code, _)| *code == "B0961"), "{found:#?}");
+    assert!(found.iter().any(|(_, m)| m.contains("a TS hook on a page without React")), "{found:#?}");
+    assert!(
+        found.iter().any(|(_, m)| m.contains("a TS component (`Badge`) on a page without React")),
+        "{found:#?}"
+    );
+}
+
+/// A view of the same file with TS hooks, drawn by another: through the React host, which runs its
+/// hooks (`$hooked`), never a direct call that would read a `$hooks` it was not given.
+#[test]
+fn a_view_with_ts_hooks_drawn_by_another_goes_through_the_host() {
+    let root = package(
+        "nested-hooks",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number } { return { count: step }; }\n",
+            ),
+            (
+                "Sources/Settings/Panel.bloom",
+                r#"import { useCount } from "./store"
+
+struct Count: View {
+  let step: Int
+  let { count } = useCount(step)
+
+  var body: some View {
+    Text("\(count)")
+  }
+}
+
+struct Plain: View {
+  var body: some View {
+    Text("plain")
+  }
+}
+
+public struct Panel: View {
+  @State private var step = 1
+
+  var body: some View {
+    VStack {
+      Count(step: step)
+      Plain()
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Panel.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("$hooked(Count, { get step() {"), "{js}");
+    assert!(js.contains("Plain()"), "{js}");
+    assert!(!js.contains("$hooked(Plain"), "{js}");
 }

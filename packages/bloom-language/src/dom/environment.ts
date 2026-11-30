@@ -1,0 +1,155 @@
+// The environment on the DOM (ADR 0004; spec §7.4): the values a view sets on everything inside it
+// (`.environment(key, v)`, and the built-in `.disabled()`, `.controlSize()`, `.buttonStyle()`), and
+// `@Environment(\.k)`, which reads them.
+//
+// A DOM view builds its children before its chain's modifiers run, so a value cannot be a modifier
+// here: the compiler wraps the whole chain in `$provide(entries, () => chain)`, and everything built
+// inside it (its children, a branch or a row drawn again later, a view it calls) is made under a
+// computation whose context carries the values. A value that reads state is a getter, read where it
+// is used, so a write reaches only what reads it.
+
+import { bind, insert, type Region } from './core';
+import type { BloomElement } from './nodes';
+import { $r, $v, type Context, context, type Getter, isGetter, root, type Value } from './reactive';
+import { takers } from './tokens.generated';
+
+/**
+ * A value a view sets on everything inside it (the React runtime's `EnvironmentKey`): its name, the
+ * value's identity, and what it is where nothing sets it. A key the React runtime made is the same
+ * key here: both are read by `name`.
+ */
+export interface EnvironmentKey<T> {
+  readonly name: string;
+  readonly defaultValue: T;
+}
+
+/** The built-in values, set by `.disabled()`, `.controlSize()` and `.buttonStyle()`. */
+export const environmentValues = Object.freeze({
+  disabled: Object.freeze({ name: 'disabled', defaultValue: false }) as EnvironmentKey<boolean>,
+  controlSize: Object.freeze({ name: 'controlSize', defaultValue: undefined }) as EnvironmentKey<
+    string | undefined
+  >,
+  buttonStyle: Object.freeze({ name: 'buttonStyle', defaultValue: undefined }) as EnvironmentKey<
+    string | undefined
+  >,
+});
+
+/** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */
+export function defineEnvironment<T>(name: string, defaultValue: T): EnvironmentKey<T> {
+  if (name in environmentValues)
+    throw new Error(`[Bloom language] '${name}' is a built-in environment value: use .${name}().`);
+  return Object.freeze({ name, defaultValue });
+}
+
+/** The environment where the current computation was made: the values set above it, by name. */
+export type Environment = ReadonlyMap<string, Value<unknown>>;
+
+/**
+ * `build()` under `entries` set over the environment around it, in order (a later one wins, as a
+ * later modifier of a chain does). What it builds keeps that environment for its life.
+ */
+export function $provide<T>(
+  entries: readonly (readonly [EnvironmentKey<unknown>, Value<unknown>])[],
+  build: () => T,
+): T {
+  const parent = context();
+  const env = new Map(parent?.env);
+  for (const [key, value] of entries) env.set(key.name, value);
+  const given: Context = { ...parent, env };
+  return under(
+    root(() => build(), false, given),
+    given,
+  ) as T;
+}
+
+/**
+ * What `$provide` built, with each region (a branch, a list) and each getter child drawn under its
+ * environment too: a region builds its nodes where it is inserted (in the node that holds it, made
+ * outside the values), and again later.
+ */
+function under(built: unknown, given: Context): unknown {
+  if (Array.isArray(built)) return built.map((child) => under(child, given));
+  const region = typeof built === 'object' && built !== null && '$region' in built;
+  if (!region && !isGetter(built as Value<unknown>)) return built;
+  const drawn: Region = {
+    $region: (parent, before) => root(() => insert(parent, built as Region, before), false, given),
+  };
+  return drawn;
+}
+
+/** `@Environment(\.k)`: the value set above, read where it is used; else the key's default. */
+export function $env<T>(key: EnvironmentKey<T>): Getter<T> {
+  const env = context()?.env;
+  if (env === undefined || !env.has(key.name)) return $r(() => key.defaultValue);
+  const value = env.get(key.name) as Value<T>;
+  return $r(() => $v(value));
+}
+
+// ---- the nodes that take a built-in value ----------------------------------------------------
+
+/** What a value taken as an own modifier is where it reads `undefined`: the node's own default. */
+const UNSET: Record<string, unknown> = { size: 'md', style: 'solid' };
+
+/** Calls the node's own handler for `name`, if it has one. */
+export function ownCall(e: BloomElement, name: string, args: unknown[]): boolean {
+  const handler = e.$own?.[name] as ((...a: unknown[]) => void) | undefined;
+  if (!handler) return false;
+  handler(...args);
+  return true;
+}
+
+/**
+ * A node of `kind` takes the built-in values set above it (`disabled`, `controlSize` as its
+ * `size`, `buttonStyle` as its `style`: the spec's `environment.values`, `takers`) as if its chain
+ * named them first: the one its own chain names stops the one it took (`stopInherited`).
+ */
+export function taker(e: BloomElement, kind: string): BloomElement {
+  e.$kind = kind;
+  const env = context()?.env;
+  if (env === undefined) return e;
+  for (const [name, { own, kinds }] of Object.entries(takers)) {
+    if (!kinds.includes(kind) || !env.has(name)) continue;
+    const value = env.get(name);
+    if (value === undefined) continue;
+    const taken: Value<unknown> = isGetter(value) ? $r(() => $v(value) ?? UNSET[own]) : value;
+    root((stop) => {
+      if (e.$inherited === undefined) e.$inherited = {};
+      e.$inherited[own] = stop;
+      if (own === 'disabled') disable(e, taken as Value<boolean>);
+      else ownCall(e, own, [taken]);
+    });
+  }
+  return e;
+}
+
+/** Stops what `e` took from the environment as `name`: its own chain names its own. */
+export function stopInherited(e: BloomElement, name: string): void {
+  e.$inherited?.[name]?.();
+}
+
+/** The kinds whose disabled paint is their own rules (`:disabled`), not the one fade. */
+const OWN_DISABLED_PAINT: ReadonlySet<string | undefined> = new Set([
+  undefined,
+  'stack',
+  'zstack',
+  // `button/shared.ts`: `disabledOpacity: 1`, the palette's disabled fill and ink.
+  'button',
+  // `switch/Switch.tsx`: the track's paint and the thumb faded, not the control.
+  'toggle',
+]);
+
+/**
+ * A node's `disabled`: its own handler, else the element's. A control without a disabled paint of
+ * its own fades (`bl-disabled`, Bloom's `DISABLED_OPACITY`); a stack, and a node that takes no
+ * `disabled` of its own (a text, a view), only stops taking presses, as on the React path, where
+ * what it holds draws its own disabled paint.
+ */
+export function disable(e: BloomElement, v: Value<boolean>): void {
+  if (ownCall(e, 'disabled', [v])) return;
+  const dims = !OWN_DISABLED_PAINT.has(e.$kind);
+  bind(v, (d) => {
+    if ('disabled' in e) (e as HTMLButtonElement).disabled = !!d;
+    e.setAttribute('aria-disabled', d ? 'true' : 'false');
+    if (dims) e.classList.toggle('bl-disabled', !!d);
+  });
+}

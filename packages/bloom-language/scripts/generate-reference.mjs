@@ -81,12 +81,12 @@ const GENERATED =
 
 // ── Reading the declarations ─────────────────────────────────────
 
-/** Every source file of the package that declares API: no tests, stories or generated tables. */
+/** Every source file of the package that declares API: no tests, stories, generated tables, or the DOM runtime (`src/dom`, its own renderer's nodes). */
 function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      return ['__tests__', 'stories', 'generated'].includes(entry.name) ? [] : sources(path);
+      return ['__tests__', 'stories', 'generated', 'dom'].includes(entry.name) ? [] : sources(path);
     }
     return /\.tsx?$/.test(entry.name) && !/\.(test|stories)\.tsx?$/.test(entry.name) ? [path] : [];
   });

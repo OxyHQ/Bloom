@@ -7,6 +7,7 @@
 
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
+import { disable, ownCall, stopInherited } from './environment';
 import { $v, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
@@ -18,14 +19,6 @@ function element(node: Node): BloomElement {
   const e: BloomElement = el('div', 'bl-v');
   insert(e, node);
   return e;
-}
-
-/** Calls the node's own handler for `name`, if it has one. */
-function ownCall(e: BloomElement, name: string, args: unknown[]): boolean {
-  const handler = e.$own?.[name] as ((...a: unknown[]) => void) | undefined;
-  if (!handler) return false;
-  handler(...args);
-  return true;
 }
 
 function style(e: HTMLElement, css: Css): void {
@@ -99,10 +92,13 @@ function edged(
 
 export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknown>): BloomElement {
   let e = element(node);
+  // A node that pads its own content (a dialog's panel) takes it.
+  if (b === undefined && ownCall(e, 'padding', [a])) return e;
   // A padding after a paint is outside it: the painted element is wrapped.
   if (e.$painted) {
     const outer: BloomElement = el('div', 'bl-v');
     outer.appendChild(e);
+    outer.$control = e.$control ?? e;
     e = outer;
   }
   edged('padding', a, b)(e);
@@ -179,6 +175,8 @@ export function m$frame(
   b?: Value<string | number>,
 ): BloomElement {
   const e = element(node);
+  // A node whose frame is its own panel's (a dialog's width and ceiling) takes it.
+  if (ownCall(e, 'frame', b === undefined ? [a] : [a, b])) return e;
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
       const css: Css = { width: length(f) };
@@ -306,14 +304,14 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
-  e.classList.add('bl-glass');
+  e.classList.add('bl-surface', 'bl-material', 'bl-glass');
   return e;
 }
 
 export function m$blur(node: Node): BloomElement {
   const e = element(node);
   e.$painted = true;
-  e.classList.add('bl-blur');
+  e.classList.add('bl-surface', 'bl-material', 'bl-blur');
   return e;
 }
 
@@ -406,11 +404,10 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
 
 export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
-  bind(v, (d) => {
-    if ('disabled' in e) (e as HTMLButtonElement).disabled = !!d;
-    e.setAttribute('aria-disabled', d ? 'true' : 'false');
-    e.classList.toggle('bl-disabled', !!d);
-  });
+  // Through a layout wrapper, to the control it holds.
+  const control = e.$control ?? e;
+  stopInherited(control, 'disabled');
+  disable(control, v);
   return e;
 }
 
@@ -464,7 +461,9 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
 function ownModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
-    if (!ownCall(e, name, args) && globalThis.console) {
+    const control = e.$control ?? e;
+    stopInherited(control, name);
+    if (!ownCall(control, name, args) && globalThis.console) {
       console.warn(`Bloom DOM: .${name}() does nothing on this node`);
     }
     return e;
@@ -476,8 +475,21 @@ export const m$description = ownModifier('description');
 export const m$trailing = ownModifier('trailing');
 export const m$wrapControl = ownModifier('wrapControl');
 export const m$size = ownModifier('size');
-export const m$controlSize = ownModifier('controlSize');
+/**
+ * `.controlSize()` sets the size every control inside takes when it names none: the compiler
+ * lowers it to the environment around the chain (`$provide`), and the node itself does not take it,
+ * as on the React path (`.size()` is its own).
+ */
+export function m$controlSize(node: Node, _size?: unknown): BloomElement {
+  return element(node);
+}
 export const m$style = ownModifier('style');
 export const m$tint = ownModifier('tint');
 export const m$shape = ownModifier('shape');
 export const m$loading = ownModifier('loading');
+export const m$readOnly = ownModifier('readOnly');
+export const m$indeterminate = ownModifier('indeterminate');
+export const m$presented = ownModifier('presented');
+export const m$header = ownModifier('header');
+export const m$dismissOnBackdrop = ownModifier('dismissOnBackdrop');
+export const m$onDismissed = ownModifier('onDismissed');

@@ -270,14 +270,16 @@ struct Emitter<'a> {
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
+    /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
+    /// draws it through the React host that runs them (`$hooked`).
+    hooked_views: HashSet<String>,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
     /// The view being emitted for the DOM renderer (`dom.rs`): its getters and props.
     dom: Option<dom::DomView>,
-    /// What the file imports from the DOM runtime, and where it is (`.bloom/dom/index`).
+    /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
-    dom_module: String,
 }
 
 pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
@@ -374,6 +376,24 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
             .collect(),
+        hooked_views: file
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let ItemKind::View(v) = &item.kind else { return None };
+                let info = ck.views.get(&index)?;
+                v.members
+                    .iter()
+                    .zip(&info.members)
+                    .any(|(member, locals)| {
+                        matches!(member, Member::Let(l)
+                            if locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
+                                || ck.hook_lets.contains(&l.span))
+                    })
+                    .then(|| v.name.name.clone())
+            })
+            .collect(),
         user_imports: file
             .imports
             .iter()
@@ -390,7 +410,6 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
-        dom_module: crate::stdlib::dom_module(std::path::Path::new(filename)),
     };
     let mut body = Frag::default();
     for import in &file.imports {
@@ -898,16 +917,30 @@ impl<'a> Emitter<'a> {
         if !self.dom_imports.is_empty() {
             let (types, values): (Vec<&String>, Vec<&String>) =
                 self.dom_imports.iter().partition(|n| *n == "Node");
+            // The React interop host's names (`$reactView`) are `/dom/react`'s.
+            let (react, values): (Vec<&String>, Vec<&String>) =
+                values.into_iter().partition(|n| crate::dom_runtime::REACT_NAMES.contains(&n.as_str()));
+            if !react.is_empty() {
+                let names: Vec<&str> = react.iter().map(|n| n.as_str()).collect();
+                out.s(&format!(
+                    "import {{ {} }} from {};\n",
+                    names.join(", "),
+                    string_literal(crate::dom_runtime::REACT)
+                ));
+            }
             if !values.is_empty() {
                 let names: Vec<&str> = values.iter().map(|n| n.as_str()).collect();
                 out.s(&format!(
                     "import {{ {} }} from {};\n",
                     names.join(", "),
-                    string_literal(&self.dom_module)
+                    string_literal(crate::dom_runtime::MODULE)
                 ));
             }
             if !types.is_empty() {
-                out.s(&format!("import type {{ Node }} from {};\n", string_literal(&self.dom_module)));
+                out.s(&format!(
+                    "import type {{ Node }} from {};\n",
+                    string_literal(crate::dom_runtime::MODULE)
+                ));
             }
         }
         for (module, names) in &self.type_imports {
@@ -932,7 +965,15 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
+        // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
+        // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
         let specifier = match import.source.as_str() {
+            source
+                if self.options.renderer == crate::Renderer::Dom
+                    && source.starts_with("@oxy.so/bloom/icons/") =>
+            {
+                crate::dom_runtime::GLYPHS
+            }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,
             "bloom/motion" => LANGUAGE,
@@ -6424,7 +6465,13 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::EnvironmentKey => {
-                self.import_name(LANGUAGE, "defineEnvironment");
+                // A DOM build has no React: its keys are the DOM runtime's (read by name, so a
+                // key either runtime made is the same key).
+                if self.options.renderer == crate::Renderer::Dom {
+                    self.dom_import("defineEnvironment");
+                } else {
+                    self.import_name(LANGUAGE, "defineEnvironment");
+                }
                 let name = call.args.iter().find(|a| a.label.is_none()).map(|a| self.expr(&a.value));
                 let value = call
                     .args

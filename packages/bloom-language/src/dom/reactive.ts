@@ -24,6 +24,33 @@ interface Computation {
   readonly sources: Set<SignalState>;
   readonly owned: Computation[];
   readonly cleanups: (() => void)[];
+  /** What the mount gave everything under it (the React host), inherited from the owner. */
+  context: Context | null;
+}
+
+/** What a mount gives every node under it. */
+export interface Context {
+  /** The React host that mounted the view (`react.ts`, `/dom/react`), which draws its TS components. */
+  readonly react?: ReactHost;
+  /** The environment values set above (`$provide`, `environment.ts`), by name. */
+  readonly env?: ReadonlyMap<string, Value<unknown>>;
+}
+
+/** What a React host does for the DOM views it mounted: their TS components, through portals. */
+export interface ReactHost {
+  /** Draws `component` with `props` into `target`; returns its update and its removal. */
+  portal(
+    target: Element,
+    component: unknown,
+    props: Record<string, unknown>,
+  ): {
+    update(props: Record<string, unknown>): void;
+    remove(): void;
+  };
+  /** A React element that holds DOM nodes (a Bloom view given to a TS component). */
+  slot(build: () => unknown): unknown;
+  /** The React component that mounts a DOM view with TS hooks, which it runs (`$hooked`). */
+  view(view: (props: never) => unknown): unknown;
 }
 
 interface SignalState {
@@ -108,9 +135,15 @@ function computation(fn: () => void, user: boolean): Computation {
     sources: new Set(),
     owned: [],
     cleanups: [],
+    context: owner?.context ?? null,
   };
   if (owner) owner.owned.push(c);
   return c;
+}
+
+/** The context the current computation was made under. */
+export function context(): Context | null {
+  return owner?.context ?? null;
 }
 
 /** Marks `fn` as a getter the runtime binds (the compiler's `$r(() => …)`). */
@@ -178,10 +211,16 @@ export function onCleanup(fn: () => void): void {
  * the computation around it (a list's row outlives the run of the list that built it); its
  * creator disposes it.
  */
-export function root<T>(fn: (dispose: () => void) => T, detached = false): T {
+export function root<T>(
+  fn: (dispose: () => void) => T,
+  detached = false,
+  given?: Context | null,
+): T {
   const parent = owner;
   if (detached) owner = null;
   const c = computation(() => {}, false);
+  // A detached root keeps the context it was made in; a mount gives its own.
+  c.context = given ?? parent?.context ?? null;
   owner = parent;
   const prevOwner = owner;
   const prevListener = listener;

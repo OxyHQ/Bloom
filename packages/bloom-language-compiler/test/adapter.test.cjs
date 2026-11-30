@@ -437,3 +437,86 @@ test('a .bloom module host file reads as its compiled code while it is transform
   // Any other file reads as itself.
   assert.ok(fs.readFileSync(__filename, 'utf8').includes('host file reads'));
 });
+
+/** An app with one view, `Card.bloom`, and the language release `version` installed. */
+function domApp(version) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-dom-'));
+  fs.writeFileSync(
+    path.join(dir, 'Package.bloom'),
+    'let package = Package(\n  name: "Shop",\n  platforms: [.android(26), .web],\n  targets: [\n    .app("Shop", path: "."),\n  ]\n)\n',
+  );
+  const card = path.join(dir, 'components/Card.bloom');
+  fs.mkdirSync(path.dirname(card));
+  fs.writeFileSync(
+    card,
+    'public struct Card: View {\n  let title: String\n\n  var body: some View {\n    Text(title)\n  }\n}\n',
+  );
+  const language = path.join(dir, 'node_modules/@oxy.so/bloom-language');
+  fs.mkdirSync(language, { recursive: true });
+  fs.writeFileSync(
+    path.join(language, 'package.json'),
+    JSON.stringify({ name: '@oxy.so/bloom-language', version }),
+  );
+  return { dir, card, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('the per-module renderer: a `dom` file draws on the DOM in the web bundle, and exports React components', async () => {
+  const { languageVersion } = require('../js/native');
+  const { transform, getCacheKey } = require('../js/metro-transformer');
+  const app = domApp(languageVersion());
+  const worker = require.resolve('./support/echo-worker.cjs');
+  try {
+    const plain = withBloomLanguage({ transformerPath: worker }).transformer;
+    const dom = withBloomLanguage(
+      { transformerPath: worker },
+      { dom: ['./components/Card.bloom'] },
+    ).transformer;
+    assert.deepEqual(dom.bloomLanguage.dom, ['components/Card.bloom']);
+    assert.equal(plain.bloomLanguage.dom, undefined);
+    // The list is part of the cache key; without one, the key is what it was.
+    assert.notEqual(getCacheKey(dom), getCacheKey(plain));
+    assert.doesNotMatch(getCacheKey(plain), /dom:/);
+
+    const relative = path.relative(app.dir, app.card);
+    const source = fs.readFileSync(app.card);
+    const web = (await transform(dom, app.dir, relative, source, { platform: 'web' })).output[0]
+      .data.code;
+    assert.match(web, /from "@oxy\.so\/bloom-language\/dom"/);
+    assert.match(web, /import \{ \$reactView \} from "@oxy\.so\/bloom-language\/dom\/react"/);
+    assert.match(web, /export \{ Card\$react as Card, Card as Card\$dom \}/);
+    assert.doesNotMatch(web, /useState|from "react"/);
+    // Android draws it through React as before, and so does the web without the option.
+    for (const [config, platform] of [
+      [dom, 'android'],
+      [plain, 'web'],
+    ]) {
+      const code = (await transform(config, app.dir, relative, source, { platform })).output[0].data
+        .code;
+      assert.doesNotMatch(code, /bloom-language\/dom/, `${platform}`);
+    }
+  } finally {
+    app.remove();
+  }
+});
+
+test('the per-module renderer: another language release than the one the compiler emits for fails the transform', async () => {
+  const { transform } = require('../js/metro-transformer');
+  const app = domApp('0.0.1');
+  try {
+    const config = withBloomLanguage(
+      { transformerPath: require.resolve('./support/echo-worker.cjs') },
+      { dom: ['components/Card.bloom'] },
+    ).transformer;
+    const relative = path.relative(app.dir, app.card);
+    await assert.rejects(
+      () => transform(config, app.dir, relative, fs.readFileSync(app.card), { platform: 'web' }),
+      /resolves 0\.0\.1\. Pin @oxy\.so\/bloom-language to /,
+    );
+    assert.throws(
+      () => withBloomLanguage({}, { dom: ['../Other.bloom'] }),
+      /under the project root/,
+    );
+  } finally {
+    app.remove();
+  }
+});
