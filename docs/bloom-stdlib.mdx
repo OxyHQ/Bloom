@@ -1536,9 +1536,9 @@ What `@Query(key:, select:, …) var x: T = { signal in … }` lowers onto: the 
 
 What `@Query private var x: T = spec` lowers onto: a shared `QuerySpec`'s key and fetch.
 
-### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true, persists: Bool = true) -> PagedQueryState<T>`
+### `func usePagedQuery<T, P>(_ fetch: (P, TaskSignal) async throws -> T, key: QueryKey, initialPage: P, nextPage: (T, [T], P, [P]) -> P?, enabled: Bool = true, staleTime: Duration? = none, gcTime: Duration? = none, retry: QueryRetry? = none, refetchOnFocus: Bool = true, persists: Bool = true) -> PagedQueryState<T>`
 
-What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last (`none`: it was the last).
+What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last (`none`: it was the last). `nextPage` gets TanStack Query's `getNextPageParam` arguments: the last page, every page, the last page's param and every page's param (a cursor already visited is in `pageParams`); a closure may take only the first ones (`{ last, _ in last.next }`).
 
 ### `final class QueryCache`
 

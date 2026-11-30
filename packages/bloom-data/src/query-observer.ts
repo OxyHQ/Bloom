@@ -304,8 +304,17 @@ export interface PagedQueryOptions<T, P> {
   readonly key: QueryKey;
   readonly fetch: (page: P, signal: AbortSignal) => Promise<T>;
   readonly initialPage: P;
-  /** The page after `last`, or `undefined` when `last` is the last. */
-  readonly nextPage: (last: T, pages: readonly T[]) => P | undefined;
+  /**
+   * The page after `last`, or `undefined` when `last` is the last: TanStack
+   * Query's `getNextPageParam` (the last page, every page, the last page's
+   * param, every page's param).
+   */
+  readonly nextPage: (
+    last: T,
+    pages: readonly T[],
+    lastParam: P,
+    params: readonly P[],
+  ) => P | undefined;
   readonly enabled?: boolean;
   readonly staleTime?: number;
   readonly gcTime?: number;
@@ -370,12 +379,16 @@ export class PagedQueryObserver<T, P> {
   view(): PagedQueryView<T, P> {
     const query = this.keyed.view();
     const pages = query.value?.pages ?? [];
+    const pageParams = query.value?.pageParams ?? [];
     const last = pages[pages.length - 1];
-    const next = last === undefined ? undefined : this.options.nextPage(last, pages);
+    const next =
+      last === undefined
+        ? undefined
+        : this.options.nextPage(last, pages, pageParams[pageParams.length - 1] as P, pageParams);
     return {
       ...query,
       pages,
-      pageParams: query.value?.pageParams ?? [],
+      pageParams,
       hasMore: next !== undefined,
       isLoadingMore: this.loading(),
       handle: this.handle,
@@ -409,7 +422,7 @@ export class PagedQueryObserver<T, P> {
       const page = await fetch(param as P, signal);
       pages.push(page);
       pageParams.push(param as P);
-      param = nextPage(page, pages);
+      param = nextPage(page, pages, param as P, pageParams);
     }
     return { pages, pageParams };
   }
@@ -427,7 +440,12 @@ export class PagedQueryObserver<T, P> {
     const held = cache.get<PagedValue<T, P>>(key);
     const tail = held?.pages[held.pages.length - 1];
     if (!held || tail === undefined) return Promise.resolve(undefined);
-    const param = nextPage(tail, held.pages);
+    const param = nextPage(
+      tail,
+      held.pages,
+      held.pageParams[held.pageParams.length - 1] as P,
+      held.pageParams,
+    );
     if (param === undefined) return Promise.resolve(undefined);
     return cache.runBeside(
       key,
