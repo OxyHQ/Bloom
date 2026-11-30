@@ -1,0 +1,17 @@
+// An extension's `init` the call fits with a default left out or a trailing closure
+// (`Spec(a: 1) { 2 }`), beside the memberwise one, which takes neither.
+
+public struct Spec {
+  public let a: Int
+  public let enabled: Bool
+  let f: () -> Int
+}
+
+extension Spec {
+  public init(a: Int, enabled: Bool = true, _ f: () -> Int) {
+    self = Spec(a: a, enabled: enabled, f: f)
+  }
+}
+
+public func trailing() -> Spec { Spec(a: 1) { 2 } }
+public func memberwise() -> Spec { Spec(a: 1, enabled: false, f: { 3 }) }

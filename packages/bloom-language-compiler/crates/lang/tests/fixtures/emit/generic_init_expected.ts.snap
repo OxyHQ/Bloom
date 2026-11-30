@@ -1,0 +1,20 @@
+
+export class Box<T> {
+  value!: T;
+}
+
+export function Box$$init<T>(make: () => T): Box<T> {
+const self: Box<T> = new Box();
+self.value = make();
+return self;
+}
+
+export function boxed(s: string): Box<string | undefined> {
+return Box$$init(() => s);
+}
+
+export function plain(n: number): Box<number> {
+const box = Box$$init(() => n + 1);
+return box;
+}
+
