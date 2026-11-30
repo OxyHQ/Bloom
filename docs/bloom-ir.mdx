@@ -358,10 +358,9 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
   the program: no handler catches them, as in Swift. `try?` and `do`/`catch` see only what
   `THROW` threw, plus what a native throws: a native's failure (an HTTP request's I/O error, a
   JSON decode, a storage error) crosses into Bloom as a Bloom error at the native's boundary, so
-  handlers see it. Only programming errors trap. (Today the Kotlin backend still wraps `Int`
-  overflow and catches `Throwable`;
-  it moves to `Math.*Exact` and to catching Bloom's thrown errors only. Until it does, the two
-  differ only for a program already in error, and the conformance suite leaves those cases out.)
+  handlers see it. Only programming errors trap. (The Kotlin backend does the same from #1200: `Math.*Exact` for `+`, `-`, `*` and unary `-`,
+  and `do`/`catch` and `try?` rethrowing traps. `fatal()` is written `throw RuntimeError(…)` in
+  the standard library, so it is a `THROW` that a handler sees, on every backend.)
 - **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it on
   every backend. `STR_F` is JS's `Number#toString`: `1.0` is `"1"` and `1e21` is `"1e+21"`, which is
   what the TypeScript and Kotlin backends print (`jsNumber`), so the Swift backend and VM print it
