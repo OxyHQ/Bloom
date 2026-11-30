@@ -126,6 +126,12 @@ What the run found, all of it the backends' and none of it the approach's:
 The conformance run is the tool that found them: one Bloom program, every backend, the same
 lines. It belongs in CI for every backend (Swift's on the Mac).
 
+**Since (2026-11-30):** lang-kotlin-1 closed all four in #1160 (structured `async let`, the
+Concurrency and HTTP runtime on Kotlin, catch casts), and D3 settled the actors as Swift's. The
+session now holds its refresh as an in-flight `Task` that concurrent callers await, which is
+correct under reentrancy. Rerun on #1160: the TypeScript and Kotlin backends print the same lines,
+five reads in flight at once and one refresh, including when the host starts the five reads.
+
 ### B. Port each library by hand, once per platform
 
 Kotlin and Swift copies of core's client, react-query's cache and i18next's lookup. Each is a
@@ -180,6 +186,32 @@ runtime in Kotlin and Swift). Four phases per platform; each one ships only thro
 | **N-P1 Screen by screen** | more of Mention's screens become islands, route by route; their TypeScript dependencies move to Bloom first (A) | the screens a cold start and the tab bar reach are all native |
 | **N-P2 Host swap** | the host becomes the Compose / SwiftUI app; the screens still in React Native are hosted inside it (`ReactRootView` / `RCTRootView`, ADR 0003 N4), React Native loaded only when one opens (**D6**) | no route needs React Native |
 | **N-P3 React Native removed** | Hermes, React Native, Reanimated and the bundle leave the build | — |
+
+**Islands alone never unload React Native** (lang-native-android-12, from Mention's five islands:
+Feed, Post detail, Profile, Notifications, Videos). An island renders React Native's state: its
+props arrive as JSON through `BloomIslands.setProps` and its actions leave as intents, while React
+Native keeps the shell (AppShell, the bottom bar and tab pager, headers, the composer's button),
+navigation (expo-router's 138 route files, deep links, the panel router's sheets, Back), the data
+(react-query's feeds and cache, the zustand stores, the optimistic like, repost, save and follow),
+auth and network (`useAuth`, the linked client, `useFollow`, sockets), every other screen and
+sheet, and the platform (push, OTA, the share intent, PiP, camera, LiveKit). So N-P1 leaves, and
+N-P2 can start, only when two things exist:
+
+1. **Native screens own their data:** BloomData models and queries, and `@oxy.so/core`'s client in
+   Bloom (oxy-core-bloom-1), so a native screen reads and writes the API itself instead of being
+   fed props.
+2. **Native navigation in the runtime:** Navigation Compose behind `NavigationStack` and
+   `Routable`, and the tab bar, pager and sheets in Compose. Gate: a native screen pushes another
+   native screen with nothing of React Native in between.
+
+Then routes move in traffic order (Home, Videos, Notifications, Post detail and Profile are islands
+already; compose, search, settings and the rest next), each deleting its React Native file; and at
+N-P3 push, the share intent, PiP and LiveKit become `extern native`. Each screen has found one or
+two language or runtime gaps so far (Videos alone: the paging list, #1163 and #1164; a linear
+gradient; `.allowsHitTesting` and the scrubber's progress bar on Kotlin; a view method passed as a
+function value; a class held in `@State` written as a struct), which is what the conformance suite
+is for. Measured so far on the Pixel 8a, Notifications' island (Mention #2171): 34 MB less PSS, and
+0.16–0.22% janky frames against React Native's 0.36–0.70%.
 
 Gates, measured on the Pixel 8a with ADR 0003's method (release builds, R8, `speed-profile`,
 5 runs; this lane installs and launches only, the device lane measures with the owner's approval),
@@ -409,7 +441,7 @@ What runs in parallel now, and the lanes to add:
 
 | Lane | Does | Depends on | Estimate (agent-weeks) |
 |---|---|---|---|
-| lang-kotlin-1 (running) | the Kotlin backend (#1067), plus the four gaps above | — | as planned |
+| lang-kotlin-1 (running) | the Kotlin backend (#1067; the four gaps above closed in #1160) | — | as planned |
 | android-11 (running) | video on Compose | — | as planned |
 | lang-mention-24 (running) | Mention's `.bloom` port | — | as planned |
 | lang-runtime-split-1, mention-diet-1 (running) | the React path's size, while it ships | — | until the DOM backend replaces it on the web |
@@ -417,7 +449,7 @@ What runs in parallel now, and the lanes to add:
 | **lang-conformance-1** (new) | one conformance suite run by every backend in CI; the concurrency semantics (**D3**): actors, `async let`, `Task` handles | **D3** | 2–3 |
 | **oxy-core-bloom-1** (new, oxy repo) | `@oxy.so/core`'s client lane in Bloom (`OxyCore`), compiled to TS (the published package) and Kotlin; then the namespaces Mention calls | **D2**, **D5** | 6–8 |
 | **oxy-services-bloom-1** (new, oxy repo) | `@oxy.so/services`' sign-in and account UI as BloomUI screens, its hooks as models | oxy-core-bloom-1, **D5** | 6–10 |
-| **lang-native-host-1** (new) | N-P2 on Android: the Compose host, React Native hosted inside it for the screens left | #1067, **D6** | 4–6 |
+| **lang-native-host-1** (new) | native navigation in the runtime (Navigation Compose behind `NavigationStack`/`Routable`; the tab bar, pager and sheets in Compose), then N-P2 on Android: the Compose host, React Native hosted inside it for the routes left, started lazily | #1067, oxy-core-bloom-1 and BloomData for the screens' data, **D6** | 4–6 |
 | **lang-ir-1** (new) | Bloom IR as a specification and in bloomc (every construct, views' bodies, the ABI record of a store build, the patch compiler and its checks) | — | 6–8 |
 | **lang-vm-android-1** (new) | the Bloom VM on ART: unboxed values, quickening, AOT type tables, rebinding at safe points; the VM conformance suite; recomposition through the VM measured on the Pixel 8a | lang-ir-1 | 6–8 |
 | **lang-vm-ios-1** (Mac lane) | the Bloom VM in Swift, the same suite, measured on an iPhone | lang-ir-1, **the MacBook in hangar** | 5–7 |
