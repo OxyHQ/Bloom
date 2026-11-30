@@ -13,6 +13,7 @@ public struct Shades: View {
       LinearGradient(stops: [.clear], startPoint: .top, endPoint: .bottom)
       LinearGradient(stops: [Gradient.Stop(color: .black, location: "half")], startPoint: .top, endPoint: .bottom)
       LinearGradient(colors: [.black], startPoint: .up, endPoint: 1)
+      LinearGradient(colors: [.clear, .surfaceFill], startPoint: .top, endPoint: .bottom)
     }
   }
 }

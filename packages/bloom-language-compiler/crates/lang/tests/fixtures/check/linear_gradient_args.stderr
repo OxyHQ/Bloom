@@ -59,3 +59,12 @@ error[B0502]: `LinearGradient`'s `endPoint:` takes a unit point (`.top`, `.botto
    |
 help: write one of the anchor tokens by its Swift name (`.center`)
    = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#anchor
+
+error[B0502]: a gradient's colour is not the surface's own fill
+  --> check/linear_gradient_args.bloom:16:39
+   |
+16 |       LinearGradient(colors: [.clear, .surfaceFill], startPoint: .top, endPoint: .bottom)
+   |                                       ^^^^^^^^^^^^ `.surfaceFill` is the fill of the surface it is drawn on
+   |
+help: name the colour: `.background`, `.card`, or a colour token at an opacity
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#color
