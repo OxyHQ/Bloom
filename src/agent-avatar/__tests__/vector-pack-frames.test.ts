@@ -19,7 +19,7 @@ import { VECTOR_AVATAR_VIEWBOX } from '../vector-viewbox';
 import type { VectorAction, VectorData, VectorDrawPath, VectorFrame } from '../vector-types';
 
 /**
- * Pack format 3 stores the vectors as integers in base64, and must give back exactly what the JSON
+ * Pack formats 3 and 4 store the vectors as integers, and must give back exactly what the JSON
  * pack (format 2) held. This reads every asset from both packs and compares the data, then draws
  * characters from both, through the real composition and projection, and compares every path: the
  * same paths with the same vertices, each within 0.04 units (the avatar's 216-unit viewBox: under
