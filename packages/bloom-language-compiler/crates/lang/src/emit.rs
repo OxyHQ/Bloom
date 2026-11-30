@@ -7281,7 +7281,12 @@ impl Emitter<'_> {
             ("count", false) => format!("({hi} - {lo})"),
             // A closed range always holds its bounds (Swift's).
             ("isEmpty", true) => "false".into(),
-            ("isEmpty", false) => format!("({hi} <= {lo})"),
+            // A `Comparable` type's bounds: not `lo < hi` by its order (an enum's case order is
+            // not its values' JS order).
+            ("isEmpty", false) => match self.ck.orderings.get(&expr.id).cloned() {
+                Some(order) => format!("(!{})", self.ordered_lt(&order, &lo, &hi)),
+                None => format!("({hi} <= {lo})"),
+            },
             ("first", true) => lo,
             ("first", false) => format!("({lo} < {hi} ? {lo} : undefined)"),
             ("last", true) => hi,
