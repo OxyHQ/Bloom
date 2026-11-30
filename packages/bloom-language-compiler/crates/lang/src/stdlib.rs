@@ -191,6 +191,8 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
     (
         "Native/BloomDocuments/ios/BloomDocuments.swift",
         include_str!("../../../stdlib/Bloom/Native/BloomDocuments/ios/BloomDocuments.swift"),
+    ),
+    (
         "Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardModule.kt",
         include_str!(
             "../../../stdlib/Bloom/Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardModule.kt"

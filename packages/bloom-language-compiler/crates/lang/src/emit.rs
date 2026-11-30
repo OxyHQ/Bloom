@@ -3309,8 +3309,7 @@ impl<'a> Emitter<'a> {
             self.splits.insert(error.clone(), ok);
             return error;
         }
-        if self.stable_path(value) && !matches!(value.kind, ExprKind::Call(_)) && !self.var_rooted(value) {
-        if is_path(value)
+        if self.stable_path(value)
             && !matches!(value.kind, ExprKind::Call(_))
             && !self.var_rooted(value)
             && !self.through_class(value)

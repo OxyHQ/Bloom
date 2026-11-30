@@ -18,7 +18,6 @@ let package = Package(
     // `extern native "BloomDocuments"` in Bloom/DocumentPickerNative.bloom: the document picker, the
     // Storage Access Framework on Android (Swift's UIDocumentPickerViewController in ios/).
     .native("BloomDocuments", path: "Bloom/Native/BloomDocuments"),
-    // `extern native "BloomPasteboard"` in Bloom/Pasteboard.bloom: the system pasteboard,
     // `extern native "BloomPasteboard"` in Bloom/PasteboardNative.bloom: the system pasteboard,
     // Android's ClipboardManager (Swift's UIPasteboard in ios/).
     .native("BloomPasteboard", path: "Bloom/Native/BloomPasteboard"),

@@ -1,0 +1,23 @@
+// i18next's `t()` as the standard library's localized strings, where TS wrote it inside a
+// template literal (`${t('k')} ${name}`: an interpolation's `String(localized:)`) and where a
+// hook listed `t` among its dependencies (no longer a value, so the list drops it).
+
+import { useCallback } from "react"
+
+public func useRemoveLabel(_ count: Float) -> (String) -> String {
+  useCallback(
+    { name: String in "\(String(localized: "common.remove")) \(name) (\(count))" },
+    [count],
+  )
+}
+
+public struct RemoveRow: View {
+  let name: String
+
+  var body: some View {
+    VStack {
+      Text("\(String(localized: "common.remove")) \(name)")
+      Text(String(localized: "common.cancel"))
+    }
+  }
+}

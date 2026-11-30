@@ -11891,6 +11891,8 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
 /// Bloom's icon set fills.
 pub(crate) fn is_glyph_type(text: &str) -> bool {
     text.ends_with("IconComponent")
+}
+
 /// The member a value is called by (Swift's): `f(x)` of a value `f` whose type declares it.
 pub(crate) const CALL_AS_FUNCTION: &str = "callAsFunction";
 
