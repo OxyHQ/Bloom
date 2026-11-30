@@ -275,9 +275,8 @@ struct Emitter<'a> {
     user_imports: HashSet<(String, String)>,
     /// The view being emitted for the DOM renderer (`dom.rs`): its getters and props.
     dom: Option<dom::DomView>,
-    /// What the file imports from the DOM runtime, and where it is (`.bloom/dom/index`).
+    /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
-    dom_module: String,
 }
 
 pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
@@ -390,7 +389,6 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
-        dom_module: crate::stdlib::dom_module(std::path::Path::new(filename)),
     };
     let mut body = Frag::default();
     for import in &file.imports {
@@ -880,11 +878,14 @@ impl<'a> Emitter<'a> {
                 out.s(&format!(
                     "import {{ {} }} from {};\n",
                     names.join(", "),
-                    string_literal(&self.dom_module)
+                    string_literal(crate::dom_runtime::MODULE)
                 ));
             }
             if !types.is_empty() {
-                out.s(&format!("import type {{ Node }} from {};\n", string_literal(&self.dom_module)));
+                out.s(&format!(
+                    "import type {{ Node }} from {};\n",
+                    string_literal(crate::dom_runtime::MODULE)
+                ));
             }
         }
         for (module, names) in &self.type_imports {
@@ -909,16 +910,14 @@ impl<'a> Emitter<'a> {
         if matches!(import.kind, ImportKind::Module(_)) {
             return Frag::default();
         }
-        // The DOM renderer draws Bloom's glyphs from its own table (`runtime/dom/glyphs`), one
+        // The DOM renderer draws Bloom's glyphs from its own table (`/dom/glyphs`), one
         // export each, never the React components `@oxy.so/bloom/icons/<Name>` are.
-        let glyphs;
         let specifier = match import.source.as_str() {
             source
                 if self.options.renderer == crate::Renderer::Dom
                     && source.starts_with("@oxy.so/bloom/icons/") =>
             {
-                glyphs = format!("{}glyphs", self.dom_module.trim_end_matches("index"));
-                glyphs.as_str()
+                crate::dom_runtime::GLYPHS
             }
             "bloom/data" => DATA,
             "bloom/router" => ROUTER,

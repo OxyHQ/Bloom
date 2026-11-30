@@ -56,8 +56,8 @@ fn the_bench_screen_draws_with_nothing_from_react() {
     );
     assert!(!js.contains("\"react") && !js.contains("@oxy.so/bloom-language\""), "{js}");
     assert!(!js.contains("$c(") && !js.contains("useState"), "{js}");
-    // The runtime is the package's copy, as the standard library is.
-    assert!(js.contains("from \"../../.bloom/dom/index\";"), "{js}");
+    // The runtime is the language's published entry (the DOM build bundles the compiler's copy).
+    assert!(js.contains("from \"@oxy.so/bloom-language/dom\";"), "{js}");
 }
 
 #[test]
@@ -267,7 +267,7 @@ fn mention_batch_ones_controls_draw() {
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     // A glyph is the DOM's own table's, never Bloom's React component.
     assert!(
-        out.code.contains("import { RiArrowRightLine } from \"../../.bloom/dom/glyphs\";"),
+        out.code.contains("import { RiArrowRightLine } from \"@oxy.so/bloom-language/dom/glyphs\";"),
         "{}",
         out.code
     );

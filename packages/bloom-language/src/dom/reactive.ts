@@ -30,7 +30,7 @@ interface Computation {
 
 /** What a mount gives every node under it. */
 export interface Context {
-  /** The React host that mounted the view (`host.ts`), which draws its TS components. */
+  /** The React host that mounted the view (`react.ts`, `/dom/react`), which draws its TS components. */
   readonly react?: ReactHost;
 }
 

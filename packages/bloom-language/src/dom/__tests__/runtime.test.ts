@@ -1,8 +1,9 @@
 /**
  * @jest-environment jsdom
  */
-// The DOM renderer's runtime (ADR 0004, `runtime/dom/`): signals and their timing, branches and
-// keyed lists, mounting and disposal, the first nodes and modifiers, and the React interop host.
+// The DOM renderer's runtime (ADR 0004, `@oxy.so/bloom-language/dom`): signals and their timing,
+// branches and keyed lists, mounting and disposal, the first nodes and modifiers, and the React
+// interop host (`/dom/react`).
 import { act, createContext, createElement, useContext, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 
@@ -27,8 +28,8 @@ import {
   Text,
   Toggle,
   VStack,
-} from '../runtime/dom/index';
-import { BloomDomHost } from '../runtime/dom/host';
+} from '../index';
+import { BloomDomHost } from '../react';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

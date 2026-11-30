@@ -1,6 +1,7 @@
-// The React interop host (ADR 0004): a view built for the DOM, mounted inside a React tree, so an
-// app moves to the DOM screen by screen. A TEMPORARY bridge for the migration: it goes when the
-// app's React shell does.
+// The React interop host (ADR 0004), `@oxy.so/bloom-language/dom/react`: a view built for the DOM,
+// mounted inside a React tree, so an app moves to the DOM screen by screen. The DOM runtime's one
+// module that imports React (an optional peer of the package). A TEMPORARY bridge for the
+// migration: it goes when the app's React shell does.
 //
 //   <BloomDomHost view={NotificationSettings} props={{ … }} />
 //
