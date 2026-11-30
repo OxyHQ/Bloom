@@ -346,13 +346,16 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 14] = [
+    let passes: [Pass; 15] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
         },
         &|text| swiftui::private_items(text, &target),
         &|text| i18n::localize(text, &target),
+        // JS's `Error("…")` as the stdlib's `RuntimeError(message: "…")`, a JS `Error` on TS
+        // (#1159), where the file sees the standard library.
+        &|text| runtime_errors(text),
         &|text| stdlib::globals(text, &target),
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
@@ -542,6 +545,34 @@ fn locale_environment(text: &str) -> Option<String> {
             + "\n";
     }
     Some(out)
+}
+
+/// `Error(m)` of the `"js"` import (`throw new Error(m)`, `fail(Error(m))`) as the stdlib's
+/// `RuntimeError(message: m)`, which is a JS `Error` on TS (`instanceof Error`, `.message`). The
+/// `"js"` import of `Error` goes once nothing reads it (`stdlib::prune_js`).
+fn runtime_errors(text: &str) -> Option<String> {
+    let imports_error =
+        text.lines().any(|l| l.starts_with("import {") && l.ends_with("from \"js\"") && l.contains("Error"));
+    if !imports_error {
+        return None;
+    }
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '.';
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    let mut changed = false;
+    while let Some(at) = rest.find("Error(") {
+        if rest[..at].ends_with(word) || rest[..at].trim_end().ends_with("import {") {
+            out.push_str(&rest[..at + "Error(".len()]);
+            rest = &rest[at + "Error(".len()..];
+            continue;
+        }
+        out.push_str(&rest[..at]);
+        out.push_str("RuntimeError(message: ");
+        rest = &rest[at + "Error(".len()..];
+        changed = true;
+    }
+    out.push_str(rest);
+    changed.then(|| stdlib::prune_js(&out))
 }
 
 /// React Native's `void Linking.openURL(s)` in a view (a link opened and nothing awaited: written
@@ -897,5 +928,19 @@ mod open_url_tests {
         assert!(out.contains("if let url = URL(string: href) { openURL(url) }"), "{out}");
         assert!(out.contains("if let url = URL(string: link(\"b\")) { openURL(url) }"), "{out}");
         assert!(out.starts_with("import { View } from \"react-native\""), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod runtime_error_tests {
+    use super::runtime_errors;
+
+    #[test]
+    fn a_js_error_is_a_runtime_error() {
+        let text = "import { Error } from \"js\"\n\nfunc f() { fail(Error(\"No track\")) }\nlet e = JSError.cast(x)\n";
+        let out = runtime_errors(text).unwrap();
+        assert!(out.contains("fail(RuntimeError(message: \"No track\"))"), "{out}");
+        assert!(out.contains("JSError.cast(x)"), "{out}");
+        assert!(!out.contains("from \"js\""), "{out}");
     }
 }
