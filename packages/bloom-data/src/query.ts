@@ -495,7 +495,10 @@ export class QueryCache {
     for (const { key, state } of record.snapshots.values()) {
       const entry = this.entry(key);
       this.write(entry, { ...state, fetching: entry.state.fetching });
-      this.toClient(key, state.data);
+      if (state.hasData) this.toClient(key, state.data);
+      // The key was empty: an installed client must not keep the optimistic value either.
+      else if (this.client?.removeQueries && !this.writingClient)
+        this.intoClient(() => this.client?.removeQueries?.({ queryKey: key, exact: true }));
     }
   }
 
