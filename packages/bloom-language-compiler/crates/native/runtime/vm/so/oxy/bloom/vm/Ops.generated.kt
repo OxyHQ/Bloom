@@ -111,6 +111,7 @@ object Op {
   const val NODE = 0x97
   const val VIEW = 0x98
   const val EMIT = 0x99
+  const val HOOK = 0x9A
 }
 
 /** Operand roles (low 4 bits); a register's kind + 1 or an import's kind in bits 4..7. */
@@ -263,6 +264,7 @@ internal object OpTable {
     it[0x97] = "NODE"
     it[0x98] = "VIEW"
     it[0x99] = "EMIT"
+    it[0x9A] = "HOOK"
   }
 
   /** Each opcode's operands, in order (`Opd` codes). */
@@ -373,6 +375,7 @@ internal object OpTable {
     it[0x97] = intArrayOf(2, 13, 39, 67, 4)
     it[0x98] = intArrayOf(2, 13, 71, 67, 4)
     it[0x99] = intArrayOf(67)
+    it[0x9A] = intArrayOf(2, 13, 39, 4)
   }
 
   /** Control does not reach the next instruction. */

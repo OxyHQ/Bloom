@@ -329,7 +329,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       val gi = g.ir
       if (g === f || g.module !== f.module || gi.handlers.isNotEmpty() || gi.captures != 0 || gi.ops.size > MAX) return null
       if (gi.flags and (Flags.ASYNC or Flags.VIEW or Flags.BUILDER or Flags.ACTOR) != 0) return null
-      if (gi.ops.any { it in Op.STATE..Op.EMIT || it == Op.AWAIT }) return null
+      if (gi.ops.any { it in Op.STATE..Op.HOOK || it == Op.AWAIT }) return null
       if (a[3] != gi.params) return null
       for (k in 0 until a[3]) if (fi.kinds[a[2] + k] != gi.kinds[k]) return null
       val d = a[0]
@@ -350,7 +350,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
 
     fun run(): IrFunction {
       if (fi.flags and (Flags.ASYNC or Flags.VIEW or Flags.BUILDER) != 0) return fi
-      if (fi.ops.any { it in Op.STATE..Op.EMIT || it == Op.AWAIT }) return fi
+      if (fi.ops.any { it in Op.STATE..Op.HOOK || it == Op.AWAIT }) return fi
       val n = fi.ops.size
       val inl = arrayOfNulls<IrFunction>(n)
       var any = false
@@ -675,7 +675,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.GLOBAL -> 4
         Op.GLOBAL_SET -> 4
         Op.CONCAT -> 4
-        in Op.STATE..Op.EMIT -> 2
+        in Op.STATE..Op.HOOK -> 2
         else -> 1 + a.size
       }
     }
@@ -809,7 +809,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.CELL_SET -> o.add(Q.CELL_SET, a[0], a[1], kind(a[1]))
         Op.GLOBAL -> o.add(Q.GLOBAL, a[0], kind(a[0]), poolOf(callee(a[1])))
         Op.GLOBAL_SET -> o.add(Q.GLOBAL_SET, poolOf(callee(a[0])), a[1], kind(a[1]))
-        in Op.STATE..Op.EMIT -> o.add(Q.YIELD, i)
+        in Op.STATE..Op.HOOK -> o.add(Q.YIELD, i)
         else -> throw VmLoadError("${f.symbol}: opcode 0x%02X".format(op))
       }
     }

@@ -116,7 +116,7 @@ object Verify {
         }
         Op.BOOL -> if (a[1] > 1) error(at, "BOOL takes 0 or 1")
         Op.AWAIT -> if (!f.has(Flags.ASYNC)) error(at, "AWAIT outside an async function")
-        Op.NODE, Op.VIEW, Op.EMIT -> if (!f.has(Flags.VIEW) && !f.has(Flags.BUILDER)) error(at, "$name outside a view's body or a builder")
+        Op.NODE, Op.VIEW, Op.EMIT, Op.HOOK -> if (!f.has(Flags.VIEW) && !f.has(Flags.BUILDER)) error(at, "$name outside a view's body or a builder")
         Op.GET, Op.SET, Op.WITH, Op.NEW, Op.ENUM, Op.CASE, Op.PAYLOAD -> layout(at, op, a)
       }
     }

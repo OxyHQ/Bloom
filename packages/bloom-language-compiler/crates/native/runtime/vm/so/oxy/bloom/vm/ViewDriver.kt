@@ -91,6 +91,10 @@ object ViewDriver {
           root = null
           if (a[0] != VOID) st.r[b + a[0]] = Unit
         }
+        // A hook (`@Query`…): a native that keeps state across renders, in a replace group of its
+        // site so its remembered state keeps its place. Hooks are composable natives the bindings
+        // do not adapt yet: one traps with its name.
+        Op.HOOK -> throw VmTrap("${fn.symbol}: the hook ${symbol(fn, a[2])} is not dispatched yet")
         else -> perform(fn, st, b, fn.body.ops[i], a)
       }
       pc += 2
