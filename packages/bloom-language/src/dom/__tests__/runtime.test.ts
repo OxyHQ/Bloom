@@ -25,6 +25,8 @@ import {
   m$background,
   m$border,
   m$disabled,
+  m$font,
+  m$leading,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -483,6 +485,25 @@ describe('@Observable on the DOM: $observed', () => {
       Observable: unknown;
     };
     expect(ReactObservable).toBe(Observable);
+  });
+});
+
+describe("a stack's text traits", () => {
+  test('.font and .leading on a stack hand their texts the size and leading (--bl-text-*)', async () => {
+    const [size, setSize] = $signal<string | number>(17);
+    const root = host();
+    const dispose = mount(() => m$leading(m$font(VStack(Text('a')), size), 'relaxed'), root);
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.style.getPropertyValue('--bl-text-size')).toBe('17px');
+    expect(stack.style.getPropertyValue('font-size')).toBe('17px');
+    expect(stack.style.getPropertyValue('--bl-text-leading')).toBe(
+      stack.style.getPropertyValue('line-height'),
+    );
+    expect(stack.style.getPropertyValue('--bl-text-leading')).not.toBe('');
+    setSize('not a size');
+    await flush();
+    expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
   });
 });
 
