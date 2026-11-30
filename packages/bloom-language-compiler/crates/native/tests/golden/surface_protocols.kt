@@ -56,7 +56,7 @@ fun <T> firstIndex(items: List<T>, of: T): Long? {
     if (candidate == item) {
       return index
     }
-    index = index + 1L
+    index = Math.addExact(index, 1L)
   }
   return null
 }

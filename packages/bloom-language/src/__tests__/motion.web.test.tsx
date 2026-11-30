@@ -16,6 +16,8 @@ import type { Child } from '../node';
 import { transitionNamespace } from '../motion/namespace';
 import { useMappedValue, useMotionValue } from '../motion/values';
 import { getMotionValue, setMotionValue, type MotionValue } from './support/bloom-motion.web';
+// The motion layer, as `@oxy.so/bloom-language/motion` loads it (the suite draws through render.tsx).
+import '../motion/feature';
 
 jest.mock('react-native', () => ({
   ...jest.requireActual('react-native'),

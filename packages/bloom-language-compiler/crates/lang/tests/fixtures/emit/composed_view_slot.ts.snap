@@ -1,4 +1,4 @@
-import { Text, inlineView } from "@oxy.so/bloom-language";
+import { Text, inlineView } from "@oxy.so/bloom-language/core";
 import type { Child } from "@oxy.so/bloom-language";
 import { drawName } from "@/name-view";
 

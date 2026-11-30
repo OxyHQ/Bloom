@@ -41,7 +41,7 @@ fun assignToRepresentatives(representatives: List<Long>, counts: Map<Long, Long>
         best = i
       }
     }
-    populations[best] = populations[best] + count
+    populations[best] = Math.addExact(populations[best], count)
   }
   var result: Map<Long, Long> = mapOf<Long, Long>()
   for (i in 0L ..< representatives.count) {
@@ -86,13 +86,13 @@ fun score(colorsToPopulation: Map<Long, Long>, options: ScoreOptions = ScoreOpti
     val hct = hctFromInt(argb)
     colorsHct = colorsHct.appending(hct)
     val hueIndex = (hct.hue.floor()).toLong()
-    huePopulation[hueIndex] = huePopulation[hueIndex] + population
-    populationSum = populationSum + population
+    huePopulation[hueIndex] = Math.addExact(huePopulation[hueIndex], population)
+    populationSum = Math.addExact(populationSum, population)
   }
   var hueExcitedProportions: MutableList<Double> = (0L ..< 360L).map({ _ -> 0.0 }).toMutableList()
   for (hue in 0L ..< 360L) {
     val proportion = huePopulation[hue].toDouble() / populationSum.toDouble()
-    for (i in (hue - 14L) ..< (hue + 16L)) {
+    for (i in (Math.subtractExact(hue, 14L)) ..< (Math.addExact(hue, 16L))) {
       val index = sanitizeDegreesInt(i)
       hueExcitedProportions[index] = hueExcitedProportions[index] + proportion
     }
@@ -127,7 +127,7 @@ fun score(colorsToPopulation: Map<Long, Long>, options: ScoreOptions = ScoreOpti
     if (chosenColors.count >= desired) {
       break
     }
-    differenceLimit = differenceLimit - 1L
+    differenceLimit = Math.subtractExact(differenceLimit, 1L)
   }
   var colors: List<Long> = listOf<Long>()
   if (chosenColors.isEmpty()) {

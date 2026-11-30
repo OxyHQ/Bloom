@@ -24,7 +24,7 @@ value class UTF16View(val string: String) {
   }
   fun suffix(n: Long): String {
     val all = utf16Length(this.string)
-    return (if (n <= 0L) "" else utf16Slice(this.string, (if (n >= all) 0L else all - n), all))
+    return (if (n <= 0L) "" else utf16Slice(this.string, (if (n >= all) 0L else Math.subtractExact(all, n)), all))
   }
   fun firstIndex(of: String, from: Long = 0L): Long? {
     val sub = of
@@ -110,7 +110,7 @@ fun String.droppingPrefix(prefix: String): String {
   return (if (this.startsWith(prefix)) this.utf16.slice(prefix.utf16.count, this.utf16.count) else this)
 }
 fun String.droppingSuffix(suffix: String): String {
-  return (if (this.endsWith(suffix)) this.utf16.slice(0L, this.utf16.count - suffix.utf16.count) else this)
+  return (if (this.endsWith(suffix)) this.utf16.slice(0L, Math.subtractExact(this.utf16.count, suffix.utf16.count)) else this)
 }
 fun String.prefix(n: Long): String {
   return graphemes(this).prefix(n).joined("")
@@ -169,12 +169,12 @@ fun String__repeating(s: String, count: Long): String {
 
 fun <Element> List<Element>.lastIndex(where: (Element) -> Boolean): Long? {
   val predicate = where
-  var i = this.count - 1L
+  var i = Math.subtractExact(this.count, 1L)
   while (i >= 0L) {
     if (predicate(this[i])) {
       return i
     }
-    i = i - 1L
+    i = Math.subtractExact(i, 1L)
   }
   return null
 }
@@ -213,7 +213,7 @@ fun <Element> List<Element>.max(by: (Element, Element) -> Boolean): Element? {
 }
 fun <Element> List<Element>.chunked(into: Long): List<List<Element>> {
   val size = into
-  return arrayOfRange(0L, this.count, (if (size < 1L) 1L else size)).map({ this.slice(it, it + size) })
+  return arrayOfRange(0L, this.count, (if (size < 1L) 1L else size)).map({ this.slice(it, Math.addExact(it, size)) })
 }
 fun <Element> List<Element>.grouped(by: (Element) -> String): Map<String, List<Element>> {
   val key = by
@@ -253,7 +253,7 @@ fun <Element> List<Element>.appendingAll(other: List<Element>): List<Element> {
 }
 fun <Element> List<Element>.windows(of: Long): List<List<Element>> {
   val n = of
-  return (if (n < 1L || n > this.count) listOf<List<Element>>() else arrayOfRange(0L, this.count - n + 1L, 1L).map({ this.slice(it, it + n) }))
+  return (if (n < 1L || n > this.count) listOf<List<Element>>() else arrayOfRange(0L, Math.addExact(Math.subtractExact(this.count, n), 1L), 1L).map({ this.slice(it, Math.addExact(it, n)) }))
 }
 
 fun uniqued(xs: List<String>): List<String> {
@@ -269,7 +269,7 @@ fun stride_0_from_to_by(from: Long, to: Long, by: Long = 1L): List<Long> {
 }
 
 fun stride_0_from_through_by(from: Long, through: Long, by: Long = 1L): List<Long> {
-  return arrayOfRange(from, (if (by > 0L) through + 1L else through - 1L), by)
+  return arrayOfRange(from, (if (by > 0L) Math.addExact(through, 1L) else Math.subtractExact(through, 1L)), by)
 }
 
 fun range(n: Long): List<Long> {

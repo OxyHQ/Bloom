@@ -29,6 +29,7 @@ fun count(s: String, retry: Boolean): Long {
   try {
     return parse(s)
   } catch (error: Throwable) {
+    bloomUncatchable(error)
     if (retry) {
       return 0L
     }
@@ -56,6 +57,7 @@ fun loader(retry: Boolean): suspend () -> List<Long> {
       val n = fetchCount()
       return@f1 listOf(n)
     } catch (error: Throwable) {
+      bloomUncatchable(error)
       if (retry) {
         return@f1 listOf<Long>()
       }

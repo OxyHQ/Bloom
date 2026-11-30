@@ -10,6 +10,6 @@ import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
 fun sums(pairs: List<Pair<Long, Long>>): List<Long> {
-  return pairs.map({ it.first + it.second })
+  return pairs.map({ Math.addExact(it.first, it.second) })
 }
 

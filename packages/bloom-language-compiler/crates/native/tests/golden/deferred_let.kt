@@ -41,14 +41,14 @@ fun parsed(text: String): Long {
     return 0L
   }
   n = value
-  return n * 2L
+  return Math.multiplyExact(n, 2L)
 }
 
 fun total(xs: List<Long>): Long {
   var sum: Long
   sum = 0L
   for (x in xs) {
-    sum = sum + x
+    sum = Math.addExact(sum, x)
   }
   return sum
 }
@@ -69,6 +69,7 @@ fun parsedOrZero(text: String): Long {
   try {
     result = load(text)
   } catch (error: Throwable) {
+    bloomUncatchable(error)
     result = 0L
   }
   return result

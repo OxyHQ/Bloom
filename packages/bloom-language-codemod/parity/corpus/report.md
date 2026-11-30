@@ -1,8 +1,8 @@
 # Bloom language codemod: parity/sample-app
 
 - Files: 22 read, 22 changed
-- Elements considered (React Native View, Pressable, Text, Image; Bloom Text, Button, icons and mapped components): 251
-- Converted: 250 (99.6%), in 97 regions
+- Elements considered (React Native View, Pressable, Text, Image; Bloom Text, Button, icons and mapped components): 254
+- Converted: 253 (99.6%), in 99 regions
 - Classes the app's theme draws differently from Bloom's: 0
 
 ## Why elements stayed JSX

@@ -78,11 +78,11 @@ class KeyColor(hue: Double, requestedChroma: Double) {
     var lowerTone = 0L
     var upperTone = 100L
     while (lowerTone < upperTone) {
-      val midTone = (lowerTone + upperTone) / 2L
-      val isAscending = maxChroma(midTone) < maxChroma(midTone + toneStepSize)
+      val midTone = (Math.addExact(lowerTone, upperTone)) / 2L
+      val isAscending = maxChroma(midTone) < maxChroma(Math.addExact(midTone, toneStepSize))
       val sufficientChroma = maxChroma(midTone) >= requestedChroma - epsilon
       if (sufficientChroma) {
-        if (kotlin.math.abs(lowerTone - pivotTone) < kotlin.math.abs(upperTone - pivotTone)) {
+        if (kotlin.math.abs(Math.subtractExact(lowerTone, pivotTone)) < kotlin.math.abs(Math.subtractExact(upperTone, pivotTone))) {
           upperTone = midTone
         } else {
           if (lowerTone == midTone) {
@@ -91,7 +91,7 @@ class KeyColor(hue: Double, requestedChroma: Double) {
           lowerTone = midTone
         }
       } else if (isAscending) {
-        lowerTone = midTone + toneStepSize
+        lowerTone = Math.addExact(midTone, toneStepSize)
       } else {
         upperTone = midTone
       }

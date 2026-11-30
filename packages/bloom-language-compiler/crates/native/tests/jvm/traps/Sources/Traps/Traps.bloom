@@ -1,0 +1,60 @@
+// Traps on the Kotlin backend (docs/bloom-ir.mdx, "Semantics"): `Int` overflow traps as Swift's
+// does, `&+` wraps, and no `catch` or `try?` sees a trap (an index out of range, a failed `!`),
+// while what `throw` raised is caught.
+
+public func sum(_ a: Int, _ b: Int) -> Int { a + b }
+public func difference(_ a: Int, _ b: Int) -> Int { a - b }
+public func product(_ a: Int, _ b: Int) -> Int { a * b }
+public func negated(_ a: Int) -> Int { -a }
+public func doubled(_ a: Int) -> Int {
+  var x = a
+  x *= 2
+  return x
+}
+public func wrapped(_ a: Int, _ b: Int) -> Int { a &+ b }
+
+enum Oops {
+  case far
+  case zero
+}
+
+func element(_ xs: [Int], _ i: Int) throws -> Int {
+  if i < -100 { throw Oops.far }
+  return xs[i]
+}
+
+func unwrapped(_ x: Int?) throws -> Int {
+  if x == 0 { throw Oops.zero }
+  return x!
+}
+
+public func caughtThrow() -> String {
+  do {
+    let _ = try element([1], -200)
+    return "read"
+  } catch {
+    return "caught"
+  }
+}
+
+public func optionalThrow() -> Int? { try? element([1], -200) }
+
+public func outOfRange(_ xs: [Int], _ i: Int) -> String {
+  do {
+    let _ = try element(xs, i)
+    return "read"
+  } catch {
+    return "caught"
+  }
+}
+
+public func optionalOutOfRange(_ xs: [Int], _ i: Int) -> Int? { try? element(xs, i) }
+
+public func forced(_ x: Int?) -> String {
+  do {
+    let _ = try unwrapped(x)
+    return "read"
+  } catch {
+    return "caught"
+  }
+}

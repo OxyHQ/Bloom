@@ -44,7 +44,7 @@ data class WuCut(
 )
 
 fun wuIndex(r: Long, g: Long, b: Long): Long {
-  return r * 1024L + r * 64L + r + g * 32L + g + b
+  return Math.addExact(Math.addExact(Math.addExact(Math.addExact(Math.addExact(Math.multiplyExact(r, 1024L), Math.multiplyExact(r, 64L)), r), Math.multiplyExact(g, 32L)), g), b)
 }
 
 fun wuMoments(pixels: List<Long>): WuMoments {
@@ -60,12 +60,12 @@ fun wuMoments(pixels: List<Long>): WuMoments {
     val red = redFromArgb(pixel)
     val green = greenFromArgb(pixel)
     val blue = blueFromArgb(pixel)
-    val index = wuIndex(red / 8L + 1L, green / 8L + 1L, blue / 8L + 1L)
+    val index = wuIndex(Math.addExact(red / 8L, 1L), Math.addExact(green / 8L, 1L), Math.addExact(blue / 8L, 1L))
     weights[index] = weights[index] + 1.0
     momentsR[index] = momentsR[index] + (red).toDouble()
     momentsG[index] = momentsG[index] + (green).toDouble()
     momentsB[index] = momentsB[index] + (blue).toDouble()
-    moments[index] = moments[index] + (red * red + green * green + blue * blue).toDouble()
+    moments[index] = moments[index] + (Math.addExact(Math.addExact(Math.multiplyExact(red, red), Math.multiplyExact(green, green)), Math.multiplyExact(blue, blue))).toDouble()
   }
   for (r in 1L ..< WU_SIDE_LENGTH) {
     var area: MutableList<Double> = arrayRepeating(0.0, WU_SIDE_LENGTH)
@@ -91,7 +91,7 @@ fun wuMoments(pixels: List<Long>): WuMoments {
         areaG[b] = areaG[b] + lineG
         areaB[b] = areaB[b] + lineB
         area2[b] = area2[b] + line2
-        val prev = wuIndex(r - 1L, g, b)
+        val prev = wuIndex(Math.subtractExact(r, 1L), g, b)
         weights[index] = weights[prev] + area[b]
         momentsR[index] = momentsR[prev] + areaR[b]
         momentsG[index] = momentsG[prev] + areaG[b]
@@ -150,7 +150,7 @@ fun wuMaximize(cube: WuBox, direction: WuDirection, first: Long, last: Long, who
   val bottomB = wuBottom(cube, direction, m.b)
   val bottomW = wuBottom(cube, direction, m.weights)
   var max = 0.0
-  var cut = 0L - 1L
+  var cut = Math.subtractExact(0L, 1L)
   var i = first
   while (i < last) {
     var halfR = bottomR + wuTop(cube, direction, i, m.r)
@@ -171,16 +171,16 @@ fun wuMaximize(cube: WuBox, direction: WuDirection, first: Long, last: Long, who
         }
       }
     }
-    i = i + 1L
+    i = Math.addExact(i, 1L)
   }
   return WuCut(cut, max)
 }
 
 fun wuCut(one: WuBox, m: WuMoments): Pair<WuBox, WuBox>? {
   val whole = listOf(wuVolume(one, m.r), wuVolume(one, m.g), wuVolume(one, m.b), wuVolume(one, m.weights))
-  val maxR = wuMaximize(one, WuDirection.red, one.r0 + 1L, one.r1, whole, m)
-  val maxG = wuMaximize(one, WuDirection.green, one.g0 + 1L, one.g1, whole, m)
-  val maxB = wuMaximize(one, WuDirection.blue, one.b0 + 1L, one.b1, whole, m)
+  val maxR = wuMaximize(one, WuDirection.red, Math.addExact(one.r0, 1L), one.r1, whole, m)
+  val maxG = wuMaximize(one, WuDirection.green, Math.addExact(one.g0, 1L), one.g1, whole, m)
+  val maxB = wuMaximize(one, WuDirection.blue, Math.addExact(one.b0, 1L), one.b1, whole, m)
   var direction = WuDirection.blue
   if (maxR.maximum >= maxG.maximum && maxR.maximum >= maxB.maximum) {
     if (maxR.location < 0L) {
@@ -212,8 +212,8 @@ fun wuCut(one: WuBox, m: WuMoments): Pair<WuBox, WuBox>? {
       b = b.copy(b0 = a.b1)
     }
   }
-  a = a.copy(vol = (a.r1 - a.r0) * (a.g1 - a.g0) * (a.b1 - a.b0))
-  b = b.copy(vol = (b.r1 - b.r0) * (b.g1 - b.g0) * (b.b1 - b.b0))
+  a = a.copy(vol = Math.multiplyExact(Math.multiplyExact((Math.subtractExact(a.r1, a.r0)), (Math.subtractExact(a.g1, a.g0))), (Math.subtractExact(a.b1, a.b0))))
+  b = b.copy(vol = Math.multiplyExact(Math.multiplyExact((Math.subtractExact(b.r1, b.r0)), (Math.subtractExact(b.g1, b.g0))), (Math.subtractExact(b.b1, b.b0))))
   return Pair(a, b)
 }
 
@@ -221,7 +221,7 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
   val m = wuMoments(pixels)
   var cubes: MutableList<WuBox> = arrayRepeating(WuBox(), maxColors)
   var volumeVariance: MutableList<Double> = arrayRepeating(0.0, maxColors)
-  cubes[0L] = WuBox(r1 = WU_SIDE_LENGTH - 1L, g1 = WU_SIDE_LENGTH - 1L, b1 = WU_SIDE_LENGTH - 1L)
+  cubes[0L] = WuBox(r1 = Math.subtractExact(WU_SIDE_LENGTH, 1L), g1 = Math.subtractExact(WU_SIDE_LENGTH, 1L), b1 = Math.subtractExact(WU_SIDE_LENGTH, 1L))
   var generatedColorCount = maxColors
   var next = 0L
   var i = 1L
@@ -237,7 +237,7 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
         volumeVariance[i] = (if (b.vol > 1L) wuVariance(b, m) else 0.0)
       } else {
         volumeVariance[next] = 0.0
-        i = i - 1L
+        i = Math.subtractExact(i, 1L)
       }
     }
     next = 0L
@@ -248,13 +248,13 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
         temp = volumeVariance[j]
         next = j
       }
-      j = j + 1L
+      j = Math.addExact(j, 1L)
     }
     if (temp <= 0.0) {
-      generatedColorCount = i + 1L
+      generatedColorCount = Math.addExact(i, 1L)
       break
     }
-    i = i + 1L
+    i = Math.addExact(i, 1L)
   }
   var colors: MutableList<Long> = mutableListOf<Long>()
   for (k in 0L ..< generatedColorCount) {
@@ -264,7 +264,7 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
       val r = (kotlin.math.floor((wuVolume(cube, m.r) / weight).toDouble() + 0.5).toLong()).toLong()
       val g = (kotlin.math.floor((wuVolume(cube, m.g) / weight).toDouble() + 0.5).toLong()).toLong()
       val b = (kotlin.math.floor((wuVolume(cube, m.b) / weight).toDouble() + 0.5).toLong()).toLong()
-      colors.bloomAppend(4278190080L + (r % 256L) * 65536L + (g % 256L) * 256L + b % 256L)
+      colors.bloomAppend(Math.addExact(Math.addExact(Math.addExact(4278190080L, Math.multiplyExact((r % 256L), 65536L)), Math.multiplyExact((g % 256L), 256L)), b % 256L))
     }
   }
   return colors

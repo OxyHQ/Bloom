@@ -28,7 +28,7 @@ sealed interface Shape {
 fun counts(words: List<Long>): Map<Long, Long> {
   var table: MutableMap<Long, Long> = mutableMapOf<Long, Long>()
   for (w in words) {
-    table[w] = (table[w] ?: 0L) + 1L
+    table[w] = Math.addExact((table[w] ?: 0L), 1L)
   }
   return table
 }
@@ -49,9 +49,9 @@ fun shapes(): Long {
   val sizes: Map<Shape, Long> = mapOf(Shape.Dot to 1L, Shape.Box(2L) to 4L)
   var total = 0L
   for ((shape, size) in sizes.toList()) {
-    total = total + size + ((if (shape == Shape.Dot) 0L else 1L))
+    total = Math.addExact(total, Math.addExact(size, ((if (shape == Shape.Dot) 0L else 1L))))
   }
-  return total + sizes.count + sizes.keys.toList().count + (sizes[Shape.Box(2L)] ?: 0L)
+  return Math.addExact(Math.addExact(Math.addExact(total, sizes.count), sizes.keys.toList().count), (sizes[Shape.Box(2L)] ?: 0L))
 }
 
 fun same(a: Map<Point, Long>, b: Map<Point, Long>): Boolean {

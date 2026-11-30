@@ -19,7 +19,7 @@ data class Labelled(
 )
 
 fun extent(p: Point): Long {
-  return p.x + p.y
+  return Math.addExact(p.x, p.y)
 }
 
 fun describe(item: Record_title_subtitle_44ab87): String {
@@ -31,7 +31,7 @@ fun uses(): Long {
   val b = extent(run { val wide1 = Labelled(3L, 4L, "c"); Record_x_y_0e6468(x = wide1.x, y = wide1.y) })
   val c: Record_x_y_0e6468 = Record_x_y_0e6468(x = 5L, y = 6L)
   val t = describe(Record_title_subtitle_44ab87(title = "t"))
-  return a + b + extent(c) + t.count
+  return Math.addExact(Math.addExact(Math.addExact(a, b), extent(c)), t.count)
 }
 
 

@@ -22,7 +22,7 @@ fun lastName(users: List<User>): String {
   if (users.isEmpty()) {
     return ""
   }
-  return users[users.count - 1L].name
+  return users[Math.subtractExact(users.count, 1L)].name
 }
 
 fun maybe(xs: List<String>, i: Long): String {

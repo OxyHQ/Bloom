@@ -37,6 +37,7 @@ fun describe(s: String): String {
     val n = parse(s)
     return "${n}"
   } catch (caught1: Throwable) {
+    bloomUncatchable(caught1)
     val thrown1 = bloomThrown(caught1)
     when {
       thrown1 is ParseError.NotANumber -> {

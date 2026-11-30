@@ -135,6 +135,15 @@ function applyTrait(text: Partial<TextTraits>, modifier: EnvModifier): void {
 }
 
 /**
+ * A modifier's part of an environment's key. A `disabled` modifier's own key is its kind alone
+ * (`Node.set`), so its value is added: the environments under `.disabled(true)` and
+ * `.disabled(false)` are interned apart, and a stack's children follow its state.
+ */
+function envKey(modifier: Modifier): string {
+  return modifier.kind === 'disabled' ? `disabled:${String(modifier.value)}` : modifier.key;
+}
+
+/**
  * The environment under `modifiers`, and under `variants` (the traits a
  * `when()` changes: one that holds is a trait like any other; a live one is
  * kept beside the traits, for the text that draws them).
@@ -145,8 +154,8 @@ export function deriveEnv(
   variants: readonly (readonly [Planned, Modifier])[] = [],
 ): Env {
   let key = '';
-  for (const modifier of modifiers) key += `;${modifier.key}`;
-  for (const [condition, modifier] of variants) key += `;?${condition ?? ''}${modifier.key}`;
+  for (const modifier of modifiers) key += `;${envKey(modifier)}`;
+  for (const [condition, modifier] of variants) key += `;?${condition ?? ''}${envKey(modifier)}`;
   let env = parent.derived.get(key);
   if (env) return env;
   const text: TextTraits = { ...parent.text };

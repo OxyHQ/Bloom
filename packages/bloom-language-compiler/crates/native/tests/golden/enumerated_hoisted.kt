@@ -11,7 +11,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 fun Numbered(titles: List<String>, modifier: Modifier = Modifier) {
-  val rows = titles.enumerated().map({ (index, title) -> "${index + 1L}. ${title}" })
+  val rows = titles.enumerated().map({ (index, title) -> "${Math.addExact(index, 1L)}. ${title}" })
   Text(rows.joined(separator = ", "), modifier = modifier)
 }
 

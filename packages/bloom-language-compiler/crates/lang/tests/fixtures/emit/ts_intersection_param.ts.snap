@@ -1,4 +1,4 @@
-import { Embed, inlineView } from "@oxy.so/bloom-language";
+import { Embed, inlineView } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
 import { showBoth, showPlain } from "@/ui/action-menu";

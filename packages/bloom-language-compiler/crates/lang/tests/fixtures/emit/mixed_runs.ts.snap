@@ -1,4 +1,4 @@
-import { RawText, Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { RawText, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 
 const $view0 = Text("link");
 const $view1 = Text("✓").weight("bold");

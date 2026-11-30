@@ -14,7 +14,7 @@ fun halvings(start: Long): Long {
   var steps = 0L
   while (n > 1L) {
     n = n / 2L
-    steps = steps + 1L
+    steps = Math.addExact(steps, 1L)
   }
   return steps
 }

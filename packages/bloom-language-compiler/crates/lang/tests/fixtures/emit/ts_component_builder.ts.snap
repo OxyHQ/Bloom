@@ -1,4 +1,4 @@
-import { Embed, Header, Text, VStack, inlineView } from "@oxy.so/bloom-language";
+import { Embed, Header, Text, VStack, inlineView } from "@oxy.so/bloom-language/core";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { Child } from "@oxy.so/bloom-language";
 import type { ComponentProps } from "react";
