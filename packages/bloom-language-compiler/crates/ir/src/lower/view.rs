@@ -152,6 +152,24 @@ impl<'a, 'p> Lower<'a, 'p> {
         form.written.starts_with(|c: char| c.is_ascii_uppercase()).then(|| form.written.clone())
     }
 
+    /// Whether `e` is a written form, or a chain of modifiers over one.
+    fn over_written(&self, e: &Expr) -> bool {
+        let mut at = e;
+        loop {
+            if self.written_node(at).is_some() {
+                return true;
+            }
+            match &at.kind {
+                ExprKind::Call(c) => match &c.callee.kind {
+                    ExprKind::Field(inner, _) => at = inner,
+                    _ => return false,
+                },
+                ExprKind::Paren(x) => at = x,
+                _ => return false,
+            }
+        }
+    }
+
     /// A written modifier form (`.lineLimit(n)`, `.refreshable { … }`): the language's name for
     /// it (`lines`), or the written one.
     fn written_modifier(&self, e: &Expr) -> Option<String> {
@@ -186,6 +204,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                     mods.push((root, call, name.name.clone()));
                     root = inner;
                 }
+                // A modifier a written form's rewrite folded into it (`Toggle(…).description(d)`):
+                // unresolved on its own, applied by its written name.
+                (ExprKind::Call(call), None) if matches!(&call.callee.kind, ExprKind::Field(inner, _) if self.over_written(inner)) => {
+                    let ExprKind::Field(inner, name) = &call.callee.kind else { break };
+                    mods.push((root, call, name.name.clone()));
+                    root = inner;
+                }
                 (ExprKind::Paren(inner), _) => root = inner,
                 _ => break,
             }
@@ -195,7 +220,7 @@ impl<'a, 'p> Lower<'a, 'p> {
         fx.fb.emit(op::MODS, &[chain]);
         for (_me, call, name) in &mods {
             let heat = if FRAME_MODIFIERS.contains(&name.as_str()) { Heat::Frame } else { Heat::Cold };
-            let (args, labels) = self.ui_args(fx, call, heat, heat);
+            let (args, labels) = self.ui_args(fx, call, heat, heat, None);
             let sym = with_labels(
                 &format!("ui.mod.{name}"),
                 &labels.iter().map(|l| l.as_deref()).collect::<Vec<_>>(),
@@ -226,6 +251,7 @@ impl<'a, 'p> Lower<'a, 'p> {
                     call,
                     content_heat,
                     if is_row_node(name) { Heat::Row } else { Heat::Cold },
+                    written.as_deref(),
                 );
                 let sym = with_labels(
                     &format!("ui.node.{name}"),
@@ -256,6 +282,10 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let site = fx.site();
                 fx.fb.emit(op::VIEW, &[out, site, imp, chain, first, props.len() as u32]);
             }
+            (ExprKind::Call(_), None) => {
+                self.no(root.span, "this call in a view's body");
+                return out;
+            }
             _ => {
                 // A view value (a prop, a local, a `ViewModifier`'s content) with modifiers.
                 let v = self.expr(fx, root);
@@ -278,14 +308,23 @@ impl<'a, 'p> Lower<'a, 'p> {
         call: &Call,
         content: Heat,
         action: Heat,
+        written: Option<&str>,
     ) -> (Vec<u32>, Vec<Option<String>>) {
         let mut args = Vec::new();
         let mut labels = Vec::new();
+        // A written form's content closures are builders by their role (the checker typed the
+        // rewritten form): its trailing closure, but a `Button` with a `label:`'s, which is its
+        // action; and a `label:` or `content:` closure.
+        let label_arg = call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "label"));
+        let trailing_is_content = written.is_some() && !(written == Some("Button") && label_arg);
         for a in &call.args {
             labels.push(a.label.as_ref().map(|l| l.name.clone()));
             let v = match &a.value.kind {
                 ExprKind::Closure(c) => {
-                    let builder = self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder);
+                    let by_role = written.is_some()
+                        && a.label.as_ref().is_some_and(|l| l.name == "label" || l.name == "content");
+                    let builder = self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) || by_role;
+                    self.builder_next = by_role;
                     self.closure(fx, &a.value, c, if builder { content } else { action })
                 }
                 _ => self.expr(fx, &a.value),
@@ -295,7 +334,9 @@ impl<'a, 'p> Lower<'a, 'p> {
         if let Some(t) = &call.trailing {
             labels.push(None);
             let builder = self.file.checked.closures.get(&t.span).is_some_and(|i| i.builder)
-                || self.file.checked.row_closures.contains_key(&t.span);
+                || self.file.checked.row_closures.contains_key(&t.span)
+                || trailing_is_content;
+            self.builder_next = trailing_is_content;
             let ce = Expr { id: ExprId(u32::MAX - 1), kind: ExprKind::Closure((**t).clone()), span: t.span };
             let v = self.closure(fx, &ce, t, if builder { content } else { action });
             args.push(v);

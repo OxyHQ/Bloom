@@ -222,7 +222,7 @@ impl Patch {
 
 /// Whether a changed view body is refused (P042) until the view lowering reads
 /// `backend::native_tree`.
-pub const VIEW_BODIES_WAIT: bool = true;
+pub const VIEW_BODIES_WAIT: bool = false;
 
 /// Compiles `program` (lowered, and its own ABI `now`) as a patch of the store build `store`.
 pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, options: &Options) -> Patch {
