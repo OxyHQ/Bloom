@@ -530,7 +530,7 @@ export function usePagedQueryState<T, P>(
   key: QueryKey,
   fetch: (page: P, signal: AbortSignal) => Promise<T>,
   initialPage: P,
-  nextPage: (last: T, pages: readonly T[]) => P | undefined,
+  nextPage: (last: T, pages: readonly T[], lastParam: P, params: readonly P[]) => P | undefined,
   enabled: boolean,
   staleMs: number | undefined,
   gcMs: number | undefined,

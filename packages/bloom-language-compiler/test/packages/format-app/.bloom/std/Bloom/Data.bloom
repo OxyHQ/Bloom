@@ -41,7 +41,7 @@ extern module "./models" {
   private func queryCacheShared() -> QueryCacheHandle
   private func useKeyedQueryState<T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ placeholder: ((T?, QueryKey?) -> T?)?, _ persists: Bool) -> QueryState<T>
   private func useSelectedQueryState<R, T>(_ key: QueryKey, _ fetch: (TaskSignal) async throws -> R, _ select: (R) -> T, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ intervalMs: Double?, _ refetchOnFocus: Bool, _ keepsPrevious: Bool, _ persists: Bool) -> QueryState<T>
-  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
+  private func usePagedQueryState<T, P>(_ key: QueryKey, _ fetch: (P, TaskSignal) async throws -> T, _ initialPage: P, _ nextPage: (T, [T], P, [P]) -> P?, _ enabled: Bool, _ staleMs: Double?, _ gcMs: Double?, _ retry: Double?, _ refetchOnFocus: Bool, _ persists: Bool) -> PagedQueryState<T>
   private func queryRefetch(_ handle: QueryHandle) async throws
   private func queryLoadMore(_ handle: QueryHandle) async throws
   private func queryGet<T>(_ cache: QueryCacheHandle, _ key: QueryKey) -> T?
@@ -443,12 +443,14 @@ public func useQuerySpec<T>(_ spec: QuerySpec<T>) -> QueryState<T> {
 
 /// What `@PagedQuery(key:, initialPage:, nextPage:) var x: Page = { page, signal in … }` lowers
 /// onto: the first page read with `initialPage`, each next with what `nextPage` gives of the last
-/// (`none`: it was the last).
+/// (`none`: it was the last). `nextPage` gets TanStack Query's `getNextPageParam` arguments: the
+/// last page, every page, the last page's param and every page's param (a cursor already visited
+/// is in `pageParams`); a closure may take only the first ones (`{ last, _ in last.next }`).
 public func usePagedQuery<T, P>(
   _ fetch: (P, TaskSignal) async throws -> T,
   key: QueryKey,
   initialPage: P,
-  nextPage: (T, [T]) -> P?,
+  nextPage: (T, [T], P, [P]) -> P?,
   enabled: Bool = true,
   staleTime: Duration? = none,
   gcTime: Duration? = none,
