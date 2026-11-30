@@ -209,6 +209,9 @@ struct Emitter<'a> {
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
+    /// The parameter count the closure about to be emitted is passed where (its call's function
+    /// type), when it takes fewer: Kotlin's lambda is given the rest as `_` (`fit_arity`).
+    closure_arity: Option<usize>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
     /// The covariant type parameters of the generic enum whose members are being emitted: a
@@ -443,6 +446,7 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             annotate_closure: None,
+            closure_arity: None,
             ext_where: Vec::new(),
             unsafe_variance: Vec::new(),
             fn_body: false,
@@ -3146,6 +3150,32 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// An argument where a function type of `want` parameters goes: a closure that takes fewer is
+    /// given the rest as `_` (`closure_with`), and a function value that takes fewer (`h(two)` for a
+    /// 4-parameter `g`) is called from a lambda that takes them all, as TS's extra arguments go unread.
+    fn fit_arity(&mut self, e: &Expr, want: Option<usize>) -> String {
+        let Some(n) = want else { return self.expr(e) };
+        if let ExprKind::Closure(_) = &e.kind {
+            self.closure_arity = Some(n);
+            let text = self.expr(e);
+            self.closure_arity = None;
+            return text;
+        }
+        let have = match self.ty_of(e) {
+            Some(Ty::Fn(f)) if f.params.len() < n => f.params.len(),
+            _ => return self.expr(e),
+        };
+        let value = self.expr(e);
+        let names: Vec<String> = (0..have).map(|i| format!("p{i}")).collect();
+        let mut params = names.clone();
+        params.resize(n, "_".to_string());
+        let callee = match value.strip_prefix("::") {
+            Some(name) => name.to_string(),
+            None => wrap_postfix(&value),
+        };
+        format!("{{ {} -> {callee}({}) }}", params.join(", "), names.join(", "))
+    }
+
     /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
     fn view_closure_type(&self, e: &Expr) -> Option<String> {
         let ExprKind::Closure(_) = &e.kind else { return None };
@@ -5348,8 +5378,12 @@ impl<'a> Emitter<'a> {
             Some(Ty::Fn(f)) => f.params.iter().map(|p| p.ty.clone()).collect(),
             _ => Vec::new(),
         };
+        let fn_arity = |t: Option<&Ty>| match t {
+            Some(Ty::Fn(f)) => Some(f.params.len()),
+            _ => None,
+        };
         for (k, a) in call.args.iter().enumerate() {
-            let value = self.expr(&a.value);
+            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
@@ -5407,6 +5441,8 @@ impl<'a> Emitter<'a> {
             }
         }
         if let Some(c) = call.trailing.as_deref() {
+            // The trailing closure fills the first function-typed parameter past the arguments.
+            self.closure_arity = callee_params.iter().skip(call.args.len()).find_map(|t| fn_arity(Some(t)));
             let closure = self.closure(c);
             // Swift's rule: the unlabelled trailing closure fills the first parameter no
             // argument named (`row { } label: { }` is `row(action: { }, label: { })`).
@@ -5534,6 +5570,7 @@ impl<'a> Emitter<'a> {
     /// A closure; `annotate`: its parameters typed (a closure bound to a name, which Kotlin cannot
     /// infer them for), from the checker's function type.
     fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
+        let arity = self.closure_arity.take();
         // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
         if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
             return self.view_closure(c, 1);
@@ -5558,7 +5595,17 @@ impl<'a> Emitter<'a> {
                 }
             })
             .collect();
-        let head = if shorthand || params.is_empty() {
+        // Passed where its function type takes more (TS's rule, which the checker follows: `h { a, b
+        // in a }` for a 4-parameter `g`): Kotlin's lambda takes them all, the rest unused (`_`).
+        let mut params = params;
+        if let Some(n) = arity.filter(|&n| n > c.params.len().max(usize::from(shorthand)) && !c.tuple) {
+            if shorthand {
+                params = vec!["it".to_string()];
+            }
+            params.resize(n, "_".to_string());
+        }
+        let padded = params.len() > c.params.len();
+        let head = if (shorthand && !padded) || params.is_empty() {
             String::new()
         } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
             // `{ (i, x) in … }`: one tuple (a `Pair`, `xs.enumerated()`'s), destructured.
