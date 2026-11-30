@@ -49,6 +49,11 @@ ninguna plataforma, y en qué orden, sin que nada empeore por el camino?
    pantallas que queden (decisión D6).
 4. **Fuera React Native:** sin Hermes, sin Reanimated, sin bundle.
 
+Las islas solas nunca descargan React Native: una isla dibuja el estado de React Native, que
+sigue llevando el armazón, la navegación, los datos y el resto de pantallas. Para pasar a la fase 3
+hacen falta antes pantallas nativas dueñas de sus datos (BloomData y `@oxy.so/core` en Bloom) y
+navegación nativa en el runtime.
+
 Cada fase pasa solo si cumple sus puertas en el Pixel 8a (arranque hasta el feed, memoria,
 fotogramas perdidos, latencia de un toque, tamaño del APK, paridad de funciones y la batería de
 conformidad): al principio, nada peor que hoy; al final, los números del ADR 0003 (118 ms, un
