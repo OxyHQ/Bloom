@@ -1,0 +1,46 @@
+public struct Item: Equatable {
+  public let id: String
+  public let name: String
+  public var price: Int
+  public var quantity: Int = 1
+}
+
+public enum Size {
+  case small
+  case large
+}
+
+/// The cart's total, in cents.
+public func total(_ items: [Item]) -> Int {
+  var sum = 0
+  for item in items {
+    sum += item.price * item.quantity
+  }
+  return sum
+}
+
+public func label(_ item: Item) -> String {
+  "\(item.name) × \(item.quantity)"
+}
+
+public func discount(_ cents: Int, size: Size) -> Int {
+  switch size {
+  case .small:
+    cents
+  case .large:
+    cents - cents / 10
+  }
+}
+
+public let freeShippingFrom = 5000
+
+@Observable
+public final class Cart {
+  public private(set) var items: [Item] = []
+
+  public init() {}
+
+  public func add(_ item: Item) {
+    items.append(item)
+  }
+}

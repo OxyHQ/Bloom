@@ -1,0 +1,19 @@
+public struct CartView: View {
+  @State private var model = Cart()
+  @State private var offset = 0.0
+
+  var body: some View {
+    VStack(spacing: .sm) {
+      List(model.items) { item in
+        Text(label(item))
+      }
+      Text("\(total(model.items))")
+        .swipe(.left) { offset = nudge(offset) }
+    }
+  }
+}
+
+/// Where a swipe moves the cart, frame by frame.
+func nudge(_ x: Double) -> Double {
+  x + 1.0
+}

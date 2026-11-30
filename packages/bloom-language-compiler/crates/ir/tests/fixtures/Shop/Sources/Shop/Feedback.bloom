@@ -1,0 +1,5 @@
+import Haptics
+
+public func confirm() async {
+  _ = try? await tap(1)
+}

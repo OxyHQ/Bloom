@@ -15,8 +15,8 @@
 
 pub use crate::ast::ExprId;
 pub use crate::check::{
-    AssignRes, AwaitRes, Bound, CallRes, CheckResult, ClosureInfo, Conformance, FieldRes, Local, LocalId,
-    LocalKind, NameRes, Recv, TryRes, ViewInfo, WitnessArg, Witnessed,
+    AssignRes, AwaitRes, Bound, CallRes, CheckResult, ClosureInfo, Conformance, DictBridge, FieldRes, Local,
+    LocalId, LocalKind, NameRes, Ordering, Recv, TryRes, ViewInfo, WitnessArg, Witnessed,
 };
 pub use crate::extensions::{demangle, mangle};
 pub use crate::types::{
