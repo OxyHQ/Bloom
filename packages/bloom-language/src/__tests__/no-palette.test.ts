@@ -8,7 +8,8 @@ it('throws when read, and prints when walked', () => {
   expect(Object.keys(NO_PALETTE)).toEqual([]);
   let message = '';
   try {
-    expect({ palette: NO_PALETTE }).toEqual({ palette: 1 });
+    // What Mention's suite failed on: a length assertion that prints what it received.
+    expect([{ palette: NO_PALETTE }]).toHaveLength(0);
   } catch (error) {
     message = (error as Error).message;
   }
