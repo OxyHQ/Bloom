@@ -49,6 +49,8 @@ import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import so.oxy.bloom.std.Identifiable
 
@@ -214,6 +216,10 @@ internal class PagingPrefetch(private val view: View) : PrefetchScheduler, Runna
   }
 }
 
+/** How long a paging list rests before the page two away against the last swipe is composed. */
+private const val REVERSE_IDLE_MS = 1_000L
+private const val READY_POLL_MS = 50L
+
 /**
  * A paging `VirtualList` on Compose's `LazyLayout`: each row a page the list's height, keyed by
  * its id, one page per fling. The front page and the pages beside it are composed and laid out
@@ -222,6 +228,8 @@ internal class PagingPrefetch(private val view: View) : PrefetchScheduler, Runna
  * Once the list comes to rest, the page two away in the way the last swipe went is composed and
  * measured ahead in slices of a frame ([PagingPrefetch]), so the page the next swipe brings into
  * the window is ready: the work is done between swipes, never in one long run as a swipe starts.
+ * Once that page is ready and the list has rested a second more, the page two away the other way
+ * is composed too, so a swipe back finds its page ready as well.
  */
 @Composable
 internal fun <T : Identifiable> PagedList(
@@ -242,7 +250,9 @@ internal fun <T : Identifiable> PagedList(
 
         @Composable
         override fun Item(index: Int, key: Any) {
-          val warm = abs(index - state.currentPage) <= 1
+          // Warm about the page it rests on, not the one nearest mid-swipe: the window's videos
+          // change their decoders after a settle, never in a frame of the swipe.
+          val warm = abs(index - state.settledPage) <= 1
           CompositionLocalProvider(LocalVideoWarm provides warm) {
             draw(VirtualListRow(list[index], index.toLong()))
           }
@@ -270,30 +280,49 @@ internal fun <T : Identifiable> PagedList(
   // At rest: the settled page, and the pages two away composed ahead.
   LaunchedEffect(state, prefetch) {
     val handles = HashMap<Int, LazyLayoutPrefetchState.PrefetchHandle>()
+    // The pages whose prefetch has composed and measured them.
+    val ready = HashSet<Int>()
     // The way the last swipe went (down the list at first): the page two away that way is next.
-    // Both ways composed one more page at each settle and disposed one more as the window moved,
-    // and measured worse on the Pixel 8a than the one swipe in a reversal that waits for its page.
+    // Both ways at each settle composed one more page in the frames after it, and measured worse
+    // on the Pixel 8a; the other way's page waits until that one is ready and the list has rested
+    // [REVERSE_IDLE_MS], so a reversal finds its page composed without crowding the swipe after.
     var forward = true
+    var reverse: Job? = null
     snapshotFlow { state.scrollable.isScrollInProgress to state.position }.collect { (scrolling, position) ->
+      reverse?.cancel()
+      reverse = null
       if (scrolling) return@collect
       val page = position.roundToInt().coerceIn(0, (state.pageCount - 1).coerceAtLeast(0))
       if (page != state.settledPage) forward = page > state.settledPage
       state.settledPage = page
       anchor[0] = latest.getOrNull(page)?.id
-      val ahead = listOf(if (forward) page + 2 else page - 2).filter { it in 0 until state.pageCount }
+      val next = if (forward) page + 2 else page - 2
+      val back = if (forward) page - 2 else page + 2
       for ((index, handle) in handles.entries.toList()) {
-        if (index in ahead) continue
+        // The other way's page, prefetched at an earlier rest on this page, is kept.
+        if (index == next || index == back) continue
         handles.remove(index)
+        ready.remove(index)
         // A page the window took is the list's now: cancelling its handle would dispose it.
         if (abs(index - page) > 1) handle.cancel()
       }
       val w = state.pageWidth
       val h = state.pageHeight
       if (w <= 0 || h <= 0) return@collect
-      for (index in ahead) {
-        if (index !in handles) {
-          handles[index] = prefetch.schedulePrecompositionAndPremeasure(index, Constraints.fixed(w, h)) {}
+      val schedule = { index: Int ->
+        if (index in 0 until state.pageCount && index !in handles) {
+          handles[index] = prefetch.schedulePrecompositionAndPremeasure(index, Constraints.fixed(w, h)) {
+            ready.add(index)
+          }
         }
+      }
+      schedule(next)
+      if (back !in 0 until state.pageCount || back in handles) return@collect
+      reverse = launch {
+        // Ready, or nothing to prefetch that way (the list's end).
+        while (next in 0 until state.pageCount && next !in ready) delay(READY_POLL_MS)
+        delay(REVERSE_IDLE_MS)
+        if (!state.scrollable.isScrollInProgress && state.settledPage == page) schedule(back)
       }
     }
   }
@@ -302,6 +331,21 @@ internal fun <T : Identifiable> PagedList(
   DisposableEffect(Unit) {
     VideoPool.pagerShown()
     onDispose { VideoPool.pagerGone() }
+  }
+  // The pages the window holds: the page it rests on, or the two a swipe is between, and one more
+  // each side. Derived, so the list is measured again only when the window changes, never for
+  // each frame of a swipe: a swipe only moves the pages (the placement below reads the position).
+  val window by remember(state) {
+    derivedStateOf {
+      val count = state.pageCount
+      if (count == 0) IntRange.EMPTY
+      else {
+        val position = state.resting(count)
+        val first = floor(position).toInt()
+        val last = if (position - first > 0f) first + 1 else first
+        (first - 1).coerceAtLeast(0)..(last + 1).coerceAtMost(count - 1)
+      }
+    }
   }
   val density = LocalDensity.current
   val fling = remember(state, density) { PagingFling(state, density) }
@@ -342,17 +386,16 @@ internal fun <T : Identifiable> PagedList(
     state.pageHeight = h
     val count = provider.itemCount
     if (count == 0 || h <= 0) return@LazyLayout layout(w, maxOf(h, 0)) {}
-    val position = state.resting(count)
-    val first = floor(position).toInt()
-    val last = if (position - first > 0f) first + 1 else first
-    val from = (first - 1).coerceAtLeast(0)
-    val to = (last + 1).coerceAtMost(count - 1)
     val page = Constraints.fixed(w, h)
-    val placed = (from..to).map { index -> index to compose(index).map { it.measure(page) } }
+    val placed = window.filter { it < count }.map { index -> index to compose(index).map { it.measure(page) } }
     layout(w, h) {
+      // Read here, in the placement: a swipe's frame places the pages again, and measures nothing.
+      val position = state.resting(count)
       for ((index, placeables) in placed) {
         val y = ((index - position) * h).roundToInt()
-        for (placeable in placeables) placeable.place(0, y)
+        // Each page on its own layer: moving it moves the layer, and nothing of the page is drawn
+        // again (placed in the list's own layer, every frame of a swipe recorded all three pages).
+        for (placeable in placeables) placeable.placeWithLayer(0, y)
       }
     }
   }
