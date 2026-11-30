@@ -3,16 +3,16 @@ import { packedVectorAsset } from '../vector-pack';
 
 /** eyes "swept_lids": lazy, 12 shared payloads. */
 export default packedVectorAsset(() => import('../vector-assets/eyes-swept_lids.json'), {
-  '58125e676d68f3f0': () => import('../vector-assets/blobs/58125e676d68f3f0.json'),
-  '97baef4eb59356c2': () => import('../vector-assets/blobs/97baef4eb59356c2.json'),
-  '293a1066a3db29dd': () => import('../vector-assets/blobs/293a1066a3db29dd.json'),
-  a04e84e2a95987a5: () => import('../vector-assets/blobs/a04e84e2a95987a5.json'),
-  cb5e0dbfbc5a9ae6: () => import('../vector-assets/blobs/cb5e0dbfbc5a9ae6.json'),
-  '04b939f99bcc8d4d': () => import('../vector-assets/blobs/04b939f99bcc8d4d.json'),
-  e593aed4572c9d2d: () => import('../vector-assets/blobs/e593aed4572c9d2d.json'),
-  '94ae2d970ceccedf': () => import('../vector-assets/blobs/94ae2d970ceccedf.json'),
-  '5ea5b0ba82c3df6c': () => import('../vector-assets/blobs/5ea5b0ba82c3df6c.json'),
-  f51ae97eec17e6bd: () => import('../vector-assets/blobs/f51ae97eec17e6bd.json'),
-  e8ac51c1ff896743: () => import('../vector-assets/blobs/e8ac51c1ff896743.json'),
-  e591f682c89bdda5: () => import('../vector-assets/blobs/e591f682c89bdda5.json'),
+  bdaf7e754bb75887: () => import('../vector-assets/blobs/bdaf7e754bb75887.json'),
+  '5dfc49ca461f6858': () => import('../vector-assets/blobs/5dfc49ca461f6858.json'),
+  '8bd678c224af82de': () => import('../vector-assets/blobs/8bd678c224af82de.json'),
+  a575cc01e2355eb0: () => import('../vector-assets/blobs/a575cc01e2355eb0.json'),
+  '1ce61e393b34132c': () => import('../vector-assets/blobs/1ce61e393b34132c.json'),
+  '2876e9b093c53154': () => import('../vector-assets/blobs/2876e9b093c53154.json'),
+  c52aa64dccdeda96: () => import('../vector-assets/blobs/c52aa64dccdeda96.json'),
+  ef5cf0870533ef38: () => import('../vector-assets/blobs/ef5cf0870533ef38.json'),
+  '1830d0715a7807e6': () => import('../vector-assets/blobs/1830d0715a7807e6.json'),
+  '615649725ba947df': () => import('../vector-assets/blobs/615649725ba947df.json'),
+  dbfb69005e0cfa3e: () => import('../vector-assets/blobs/dbfb69005e0cfa3e.json'),
+  '475247e9cfad8912': () => import('../vector-assets/blobs/475247e9cfad8912.json'),
 });

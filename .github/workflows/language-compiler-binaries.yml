@@ -17,8 +17,8 @@ name: Language compiler binaries
 # publishes exactly the addons this run built and verified.
 #
 # Otherwise only a pull request that changes the compiler (or this workflow)
-# runs it: five runners per run, and the org's free plan shares 20 concurrent
-# jobs across every repo. main is not rebuilt on push; a new compiler version
+# runs it: five runners per run, and the org's former free plan shared 20 concurrent
+# jobs across every repo (Team has 60). main is not rebuilt on push; a new compiler version
 # is rebuilt and verified by the release that publishes it.
 
 on:

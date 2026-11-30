@@ -14,32 +14,20 @@ import type { VectorAction, VectorAssetLoader } from '../vector-types';
  */
 const encoded = (value: unknown) => async () => ({ default: { data: JSON.stringify(value) } });
 const track = (n: number) => ({ translation: { value: [n, 0, 0] } });
-/** One point at `n, n, n` and one face, as pack format 3 stores them: every column constant. */
+/**
+ * One point at `n, n, n` and one face `0, 0, 0`, as pack format 4 stores them: six steps (`2n` is
+ * the zigzag of `n`), one literal run of six bytes.
+ */
 const geometry = (n: number) => ({
-  points: {
-    rows: 1,
-    decimals: 0,
-    columns: [
-      [n, 0],
-      [n, 0],
-      [n, 0],
-    ],
-  },
-  faces: {
-    rows: 1,
-    decimals: 0,
-    columns: [
-      [0, 0],
-      [0, 0],
-      [0, 0],
-    ],
-  },
-  data: '',
+  points: { rows: 1, decimals: 0 },
+  faces: { rows: 1, decimals: 0 },
+  size: 6,
+  data: btoa(String.fromCharCode(6, 2 * n, 2 * n, 2 * n, 0, 0, 0)),
 });
 
 describe('a packed asset', () => {
   const asset = {
-    format: 3,
+    format: 4,
     identity: { id: 'x' },
     parts: [
       { id: 0, label: 'body', role: 'body', geo: 'g-body' },
@@ -58,10 +46,10 @@ describe('a packed asset', () => {
   const payloads: Record<string, VectorBlob> = {
     'g-body': geometry(0),
     'g-hand': geometry(1),
-    't-body-idle': { ...track(1), data: '' },
-    't-body-reaction': { ...track(2), data: '' },
-    't-body-work': { ...track(3), data: '' },
-    't-hand-work': { ...track(4), data: '' },
+    't-body-idle': { ...track(1), size: 0, data: '' },
+    't-body-reaction': { ...track(2), size: 0, data: '' },
+    't-body-work': { ...track(3), size: 0, data: '' },
+    't-hand-work': { ...track(4), size: 0, data: '' },
   };
   function importer() {
     const read: string[] = [];

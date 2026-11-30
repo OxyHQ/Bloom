@@ -201,6 +201,13 @@ export interface ComponentRule {
    * name, its value carried as it is (`overscan={n}` into `.tuning({ overscan: n })`).
    */
   readonly gather?: { readonly modifier: string; readonly props: Readonly<Record<string, Form>> };
+  /**
+   * The style keys the Bloom component writes on its own views (Loading's containers: alignment,
+   * padding, a row, the top bar's box). A `style` that sets other keys only, each to `undefined`
+   * (`style={{ flex: undefined }}`), is no style: React Native's `[own, style]` keeps every one
+   * of its own and draws nothing for an undefined key it never had.
+   */
+  readonly ownStyleKeys?: readonly string[];
   /** Props the Bloom component draws in a way no modifier of the node does, and how: each is the reason it stays JSX. */
   readonly differs?: Readonly<Record<string, string>>;
   /**
@@ -660,6 +667,19 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
   },
   '@oxy.so/bloom/loading#Loading': {
     node: 'Loading',
+    // src/loading/LoadingBase.tsx's `styles` (container, topContainer, topLoadingView, inlineContainer).
+    ownStyleKeys: [
+      'alignItems',
+      'justifyContent',
+      'padding',
+      'width',
+      'height',
+      'position',
+      'overflow',
+      'top',
+      'left',
+      'flexDirection',
+    ],
     props: {
       variant: p('style', 'token', tokens('loadingStyle')),
       size: p('size', 'token', tokens('controlSize')),

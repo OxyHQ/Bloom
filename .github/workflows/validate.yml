@@ -30,7 +30,7 @@ jobs:
   # came through the merge queue it has: the queue tested THIS SHA in its
   # merge_group run and fast-forwarded main to it only after `CI complete` went
   # green. Re-running build + every shard on push re-tested an identical tree,
-  # and the org is on GitHub's free plan (20 concurrent jobs across ALL repos),
+  # and the org was on GitHub's free plan (20 concurrent jobs across ALL repos; Team has 60),
   # so the second run was paid for in every other repo's queue time.
   #
   # So a queue-verified push runs only this job and `CI complete`, which
@@ -613,7 +613,7 @@ jobs:
       ]
     # A jq script over `needs`: a light Seldon VM under the same route as the
     # heavy jobs, so a pull request's gate does not wait for one of the org's
-    # 20 hosted slots. An offline Seldon leaves it queued; the router's watchdog
+    # hosted slots (20 on the former free plan, 60 on Team). An offline Seldon leaves it queued; the router's watchdog
     # cancels the run and re-runs it, and attempt 2 is hosted.
     runs-on: ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     timeout-minutes: 5

@@ -231,6 +231,17 @@ pub fn text_module(path: &Path) -> Option<String> {
     Some(specifier)
 }
 
+/// Where the file at `path` imports the DOM renderer's runtime from (ADR 0004): bloomc's copy in
+/// its package (`.bloom/dom/index.ts`, written by [`crate::dom_runtime::ensure`]), else the
+/// language's public entry.
+pub fn dom_module(path: &Path) -> String {
+    let path = crate::modules::absolute(path);
+    let (Some(root), Some(from)) = (crate::modules::find_root(&path), path.parent()) else {
+        return "@oxy.so/bloom-language/dom".into();
+    };
+    crate::modules::relative_specifier(from, &crate::dom_runtime::dir(&root).join("index"))
+}
+
 /// `path` is one of the standard library's files.
 pub fn contains(path: &Path) -> bool {
     path.parent().is_some_and(|p| p.ends_with(Path::new(".bloom/std").join(MODULE)))
