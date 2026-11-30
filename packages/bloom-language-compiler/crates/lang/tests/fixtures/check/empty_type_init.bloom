@@ -1,0 +1,24 @@
+// A struct or class declared with no stored fields is made by its `init` as it is (Swift's):
+// `init() {}` sets nothing, and needs to. An enum's `init` still sets `self` whole.
+
+public final class Mailer {
+  public init() {}
+  public func send(to: String) -> String { "sent \(to)" }
+}
+
+@jsClass
+public final class Outbox {
+  public init() {}
+  public func count() -> Int { 0 }
+}
+
+public struct Marker {
+  public init() {}
+}
+
+public enum Tone {
+  case calm
+  case loud
+
+  public init(loud: Bool) {}
+}
