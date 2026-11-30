@@ -1,0 +1,630 @@
+import { environment, sleep } from './environment';
+
+/**
+ * Bloom's keyed queries: a cache of values by key, each read by a fetch the
+ * caller gives, the runtime of `@Query(key:)`, `@PagedQuery`, `Mutation` and
+ * `QueryCache` (`stdlib/Bloom/Data.bloom`). The spec (section 12, "keyed
+ * queries") states the semantics every backend keeps:
+ *
+ * - equal keys share one value and one fetch: a second reader joins the
+ *   fetch in flight;
+ * - a value is fresh for `staleTime` after it was read (default 0); a fresh
+ *   value is not read again when a view appears, a stale one is shown and
+ *   read again;
+ * - a failure retries with exponential backoff (1s, 2s, 4s … capped at 30s),
+ *   three times by default, and the value already held stays;
+ * - the fetch's signal fires when the key's last reader leaves, when the key
+ *   is cancelled, and when a refetch supersedes it; a cancelled fetch changes
+ *   nothing;
+ * - coming to the front reads stale, observed keys again;
+ * - an unobserved key leaves memory after `gcTime` (default 5 minutes);
+ * - an answer equal to the value held keeps the value held (structural
+ *   sharing), so nothing re-renders.
+ *
+ * Keys are arrays of strings, numbers, Booleans and plain objects (TanStack
+ * Query's keys, hashed the same way), so a port can share one set of keys with
+ * the app's react-query client through `install` until its last TS reader is
+ * gone.
+ */
+
+export type QueryKey = readonly unknown[];
+
+/** What a keyed fetch is given and gives back. */
+export type QueryFetch<R> = (signal: AbortSignal) => Promise<R>;
+
+/** How often a failed fetch is tried again: a count, or `Infinity`. */
+export type QueryRetry = number;
+
+/** A key's shared options: `QuerySpec` in Bloom (react-query's `queryOptions`). */
+export interface QuerySpecValue<R> {
+  readonly key: QueryKey;
+  readonly fetch: QueryFetch<R>;
+  /** Milliseconds a value is fresh. Default 0. */
+  readonly staleTime?: number;
+  /** Milliseconds an unobserved key stays. Default 5 minutes. */
+  readonly gcTime?: number;
+  readonly retry?: QueryRetry;
+}
+
+/** A key's state as its readers see it; a new object on every change. */
+export interface QueryEntryState<R = unknown> {
+  readonly data: R | undefined;
+  readonly hasData: boolean;
+  /** When the value was read or set (ms since 1970); 0 before. */
+  readonly updatedAt: number;
+  readonly error: unknown;
+  readonly fetching: boolean;
+  /** Marked stale by `invalidate`, whatever its age. */
+  readonly invalidated: boolean;
+}
+
+const EMPTY: QueryEntryState<never> = {
+  data: undefined,
+  hasData: false,
+  updatedAt: 0,
+  error: undefined,
+  fetching: false,
+  invalidated: false,
+};
+
+const DEFAULT_GC = 5 * 60_000;
+const DEFAULT_RETRY = 3;
+
+/** TanStack Query's key hash: JSON, with every plain object's keys sorted. */
+export function hashKey(key: QueryKey): string {
+  return JSON.stringify(key, (_, value: unknown) =>
+    isPlainObject(value)
+      ? Object.keys(value)
+          .sort()
+          .reduce<Record<string, unknown>>((out, k) => {
+            out[k] = value[k];
+            return out;
+          }, {})
+      : value,
+  );
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) return false;
+  const proto = Object.getPrototypeOf(value);
+  return proto === Object.prototype || proto === null;
+}
+
+/** Whether `key` starts with every element of `prefix` (TanStack's partial match). */
+export function keyStartsWith(key: QueryKey, prefix: QueryKey): boolean {
+  if (prefix.length > key.length) return false;
+  for (let i = 0; i < prefix.length; i++) {
+    if (hashKey([key[i]]) !== hashKey([prefix[i]])) return false;
+  }
+  return true;
+}
+
+/** `next` where it differs from `previous`, else `previous`'s own parts (structural sharing). */
+export function replaceEqualDeep<T>(previous: unknown, next: T): T {
+  if (previous === next) return previous as T;
+  const both = Array.isArray(previous) && Array.isArray(next);
+  if (!both && !(isPlainObject(previous) && isPlainObject(next))) return next;
+  const prev = previous as Record<string, unknown>;
+  const nextObj = next as Record<string, unknown>;
+  const keys = Object.keys(nextObj);
+  const out: Record<string, unknown> | unknown[] = both ? [] : {};
+  let same = keys.length === Object.keys(prev).length;
+  for (const k of keys) {
+    const value = replaceEqualDeep(prev[k], nextObj[k]);
+    (out as Record<string, unknown>)[k] = value;
+    if (value !== prev[k] || !(k in prev)) same = false;
+  }
+  return (same ? previous : out) as T;
+}
+
+class Entry {
+  state: QueryEntryState = EMPTY;
+  readonly listeners = new Set<() => void>();
+  observers = 0;
+  controller: AbortController | undefined;
+  inFlight: Promise<unknown> | undefined;
+  /** The fetch and options the latest reader gave: what `invalidate` reads again with. */
+  fetch: QueryFetch<unknown> | undefined;
+  retry: QueryRetry = DEFAULT_RETRY;
+  gcTime = DEFAULT_GC;
+  gcTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(
+    readonly key: QueryKey,
+    readonly hash: string,
+  ) {}
+}
+
+/** What an app's react-query client offers the bridge (`install`), read untyped. */
+export interface InstalledClient {
+  getQueryData(key: QueryKey): unknown;
+  setQueryData(key: QueryKey, value: unknown, options?: { updatedAt?: number }): unknown;
+  invalidateQueries(filters: Record<string, unknown>): unknown;
+  cancelQueries(filters: Record<string, unknown>): unknown;
+  removeQueries?(filters: Record<string, unknown>): unknown;
+  getQueryCache?(): {
+    subscribe(listener: (event: ClientCacheEvent) => void): () => void;
+  };
+}
+
+interface ClientCacheEvent {
+  readonly type: string;
+  readonly query?: { readonly queryKey: QueryKey; readonly state?: { readonly data?: unknown } };
+  readonly action?: { readonly type: string };
+}
+
+/** Which keys a call reaches: those starting with `key`, exactly `key`, or a predicate's. */
+export interface KeyFilter {
+  readonly key?: QueryKey;
+  readonly exact?: boolean;
+  readonly where?: (key: QueryKey) => boolean;
+}
+
+/** What `invalidate` reads again now: the observed keys (default), all, or none. */
+export type RefetchScope = 'active' | 'all' | 'none';
+
+/** A key's value before an optimistic change: what a failed mutation restores. */
+interface Snapshot {
+  readonly key: QueryKey;
+  readonly state: QueryEntryState;
+}
+
+/** The keys an optimistic change wrote, and their values before it. */
+export class OptimisticRecord {
+  readonly snapshots = new Map<string, Snapshot>();
+}
+
+export class QueryCache {
+  private readonly entries = new Map<string, Entry>();
+  private client: InstalledClient | undefined;
+  private stopClient: (() => void) | undefined;
+  /** Set while the cache writes into an installed client, so its echo is not read back. */
+  private writingClient = false;
+  private recording: OptimisticRecord | undefined;
+  private readonly pendingMutations = new Map<string, Set<{ readonly args: unknown }>>();
+  private readonly mutationListeners = new Set<() => void>();
+  private focusStop: (() => void) | undefined;
+
+  // ---- reading -------------------------------------------------------------
+
+  /** The key's value, or `undefined`. */
+  get<T>(key: QueryKey): T | undefined {
+    const entry = this.entries.get(hashKey(key));
+    if (entry?.state.hasData) return entry.state.data as T;
+    return this.client?.getQueryData(key) as T | undefined;
+  }
+
+  /** @internal The key's entry, made when first read. */
+  entry(key: QueryKey): Entry {
+    const hash = hashKey(key);
+    let entry = this.entries.get(hash);
+    if (!entry) {
+      entry = new Entry(key, hash);
+      this.entries.set(hash, entry);
+      const held = this.client?.getQueryData(key);
+      if (held !== undefined)
+        entry.state = { ...EMPTY, data: held, hasData: true, updatedAt: Date.now() };
+      this.scheduleGc(entry);
+    }
+    return entry;
+  }
+
+  /** @internal The key's current state (a new object on each change). */
+  state(key: QueryKey): QueryEntryState {
+    return this.entries.get(hashKey(key))?.state ?? EMPTY;
+  }
+
+  /** @internal Listens to one key's changes. */
+  listen(key: QueryKey, listener: () => void): () => void {
+    const entry = this.entry(key);
+    entry.listeners.add(listener);
+    return () => {
+      entry.listeners.delete(listener);
+    };
+  }
+
+  /** @internal Tells the key's readers to read again (a state kept beside the cache changed). */
+  notify(key: QueryKey): void {
+    const entry = this.entries.get(hashKey(key));
+    if (entry) for (const listener of [...entry.listeners]) listener();
+  }
+
+  /** @internal A reader that keeps the key in memory and is told its changes. */
+  observe(key: QueryKey, listener: () => void): () => void {
+    const entry = this.entry(key);
+    entry.observers++;
+    entry.listeners.add(listener);
+    if (entry.gcTimer !== undefined) {
+      clearTimeout(entry.gcTimer);
+      entry.gcTimer = undefined;
+    }
+    this.connectFocus();
+    return () => {
+      entry.listeners.delete(listener);
+      entry.observers--;
+      if (entry.observers === 0) {
+        // The last reader left: its fetch has no one to answer.
+        this.abort(entry);
+        this.scheduleGc(entry);
+      }
+    };
+  }
+
+  /** Whether the key's value is older than `staleTime` (or was invalidated, or is missing). */
+  isStale(key: QueryKey, staleTime = 0): boolean {
+    const state = this.state(key);
+    return !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime;
+  }
+
+  // ---- fetching ------------------------------------------------------------
+
+  /**
+   * @internal Reads the key with `fetch`: joins the fetch in flight, or with
+   * `force` supersedes it. Resolves with the value; rejects with the fetch's
+   * last error (or the cancellation).
+   */
+  run<R>(
+    key: QueryKey,
+    fetch: QueryFetch<R>,
+    options: { retry?: QueryRetry; gcTime?: number; force?: boolean } = {},
+  ): Promise<R> {
+    const entry = this.entry(key);
+    entry.fetch = fetch as QueryFetch<unknown>;
+    if (options.retry !== undefined) entry.retry = options.retry;
+    if (options.gcTime !== undefined) entry.gcTime = options.gcTime;
+    if (entry.inFlight && !options.force) return entry.inFlight as Promise<R>;
+    if (entry.inFlight) this.abort(entry);
+    const controller = new AbortController();
+    entry.controller = controller;
+    this.write(entry, { ...entry.state, fetching: true });
+    const retry = entry.retry;
+    const attempt = async (): Promise<R> => {
+      for (let failures = 0; ; failures++) {
+        try {
+          return await fetch(controller.signal);
+        } catch (error) {
+          if (controller.signal.aborted || failures >= retry) throw error;
+          await sleep(Math.min(1000 * 2 ** failures, 30_000), controller.signal);
+        }
+      }
+    };
+    const flight = attempt().then(
+      (value) => {
+        if (entry.controller !== controller) return value;
+        this.settle(entry);
+        const data = replaceEqualDeep(entry.state.data, value);
+        this.write(entry, {
+          data,
+          hasData: true,
+          updatedAt: Date.now(),
+          error: undefined,
+          fetching: false,
+          invalidated: false,
+        });
+        this.toClient(entry.key, data);
+        return data;
+      },
+      (error: unknown) => {
+        if (entry.controller === controller) {
+          this.settle(entry);
+          this.write(entry, {
+            ...entry.state,
+            fetching: false,
+            error: controller.signal.aborted ? entry.state.error : error,
+          });
+        }
+        throw error;
+      },
+    );
+    entry.inFlight = flight;
+    // A reader that does not wait (a view) must not see an unhandled rejection.
+    flight.catch(() => {});
+    return flight;
+  }
+
+  /** Reads the key unless its value is fresh, and gives the value (`fetchQuery`). */
+  async fetch<R>(spec: QuerySpecValue<R>): Promise<R> {
+    if (!this.isStale(spec.key, spec.staleTime ?? 0)) return this.state(spec.key).data as R;
+    return this.run(spec.key, spec.fetch, { retry: spec.retry, gcTime: spec.gcTime });
+  }
+
+  /** `fetch` whose failure is dropped: warms the key for a view about to read it. */
+  async prefetch<R>(spec: QuerySpecValue<R>): Promise<void> {
+    try {
+      await this.fetch(spec);
+    } catch {
+      // A prefetch is a hint; the view's own read reports the failure.
+    }
+  }
+
+  /**
+   * Reads the matching observed keys again now (with the fetch their reader
+   * gave) and waits for them; the others are read when next observed.
+   */
+  async refetch(filter: KeyFilter): Promise<void> {
+    const flights: Promise<unknown>[] = [];
+    for (const entry of this.matching(filter)) {
+      if (entry.observers > 0 && entry.fetch) {
+        flights.push(this.run(entry.key, entry.fetch, { force: true }).catch(() => {}));
+      }
+    }
+    await Promise.all(flights);
+  }
+
+  // ---- writing ---------------------------------------------------------------
+
+  /** Sets the key's value, or changes it with `update(old)`; `undefined` from it changes nothing. */
+  set<T>(key: QueryKey, value: T | ((old: T | undefined) => T | undefined)): void {
+    const entry = this.entry(key);
+    const old = entry.state.hasData ? (entry.state.data as T) : undefined;
+    const next =
+      typeof value === 'function' ? (value as (old: T | undefined) => T | undefined)(old) : value;
+    if (next === undefined) return;
+    this.remember(entry);
+    this.write(entry, {
+      ...entry.state,
+      data: replaceEqualDeep(old, next),
+      hasData: true,
+      updatedAt: Date.now(),
+      error: undefined,
+    });
+    this.toClient(key, entry.state.data);
+  }
+
+  /**
+   * Marks the matching keys stale. The observed ones are read again now
+   * (`refetch: 'active'`, the default), every one (`'all'`) or none.
+   */
+  invalidate(filter: KeyFilter, refetch: RefetchScope = 'active'): void {
+    for (const entry of this.matching(filter)) {
+      this.write(entry, { ...entry.state, invalidated: true });
+      const due = refetch === 'all' || (refetch === 'active' && entry.observers > 0);
+      if (due && entry.fetch)
+        void this.run(entry.key, entry.fetch, { force: true }).catch(() => {});
+    }
+    if (this.client && filter.key && !this.writingClient) {
+      this.intoClient(() =>
+        this.client?.invalidateQueries({
+          queryKey: filter.key,
+          exact: filter.exact,
+          refetchType: refetch === 'none' ? 'none' : refetch,
+        }),
+      );
+    }
+  }
+
+  /** Stops the matching keys' fetches in flight; their values stay as they were. */
+  cancel(filter: KeyFilter): void {
+    for (const entry of this.matching(filter)) this.abort(entry);
+    if (this.client && filter.key) {
+      this.intoClient(() =>
+        this.client?.cancelQueries({ queryKey: filter.key, exact: filter.exact }),
+      );
+    }
+  }
+
+  /** Forgets the matching keys: a reader reads them again from the start. */
+  remove(filter: KeyFilter): void {
+    for (const entry of this.matching(filter)) {
+      this.abort(entry);
+      if (entry.observers > 0) {
+        this.write(entry, EMPTY);
+        if (entry.fetch) void this.run(entry.key, entry.fetch).catch(() => {});
+      } else {
+        this.entries.delete(entry.hash);
+      }
+    }
+    if (this.client?.removeQueries && filter.key) {
+      this.intoClient(() =>
+        this.client?.removeQueries?.({ queryKey: filter.key, exact: filter.exact }),
+      );
+    }
+  }
+
+  /** Forgets every key and mutation (tests; an account switch). */
+  clear(): void {
+    for (const entry of this.entries.values()) {
+      this.abort(entry);
+      if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
+    }
+    this.entries.clear();
+    this.pendingMutations.clear();
+  }
+
+  // ---- optimistic changes ---------------------------------------------------
+
+  /**
+   * Runs `change` recording the value of every key it sets first, so
+   * `rollback` restores them all (a mutation's `optimistic:`).
+   */
+  optimistic(change: () => void): OptimisticRecord {
+    const record = new OptimisticRecord();
+    const outer = this.recording;
+    this.recording = record;
+    try {
+      change();
+    } finally {
+      this.recording = outer;
+    }
+    return record;
+  }
+
+  /** Puts back what an optimistic change replaced. */
+  rollback(record: OptimisticRecord): void {
+    for (const { key, state } of record.snapshots.values()) {
+      const entry = this.entry(key);
+      this.write(entry, { ...state, fetching: entry.state.fetching });
+      this.toClient(key, state.data);
+    }
+  }
+
+  /** @internal A mutation with key `key` started with `args`: until `done`, `pending` lists them. */
+  mutationStarted(key: QueryKey, args: unknown): () => void {
+    const hash = hashKey(key);
+    const token = { args };
+    let set = this.pendingMutations.get(hash);
+    if (!set) {
+      set = new Set();
+      this.pendingMutations.set(hash, set);
+    }
+    set.add(token);
+    this.tellMutations();
+    return () => {
+      set.delete(token);
+      if (set.size === 0) this.pendingMutations.delete(hash);
+      this.tellMutations();
+    };
+  }
+
+  /** The arguments of the mutations with key `key` in flight (`useMutationState`'s). */
+  pending(key: QueryKey): unknown[] {
+    return [...(this.pendingMutations.get(hashKey(key)) ?? [])].map((t) => t.args);
+  }
+
+  /** @internal */
+  listenMutations(listener: () => void): () => void {
+    this.mutationListeners.add(listener);
+    return () => {
+      this.mutationListeners.delete(listener);
+    };
+  }
+
+  // ---- the port's bridge ------------------------------------------------------
+
+  /**
+   * During a port only: mirrors this cache and the app's react-query client,
+   * so a `.bloom` `@Query` and a TS `useQuery` of one key share its value.
+   * What either side sets or fetches the other holds; an invalidation or a
+   * cancellation of one reaches the other. Returns the uninstall.
+   */
+  install(client: InstalledClient): () => void {
+    this.stopClient?.();
+    this.client = client;
+    const stop = client.getQueryCache?.().subscribe((event) => {
+      if (this.writingClient || event.type !== 'updated' || !event.query) return;
+      const entry = this.entries.get(hashKey(event.query.queryKey));
+      if (!entry) return;
+      const action = event.action?.type;
+      if (action === 'success') {
+        const data = event.query.state?.data;
+        if (data === undefined || data === entry.state.data) return;
+        this.write(entry, {
+          ...entry.state,
+          data: replaceEqualDeep(entry.state.data, data),
+          hasData: true,
+          updatedAt: Date.now(),
+          error: undefined,
+          invalidated: false,
+        });
+      } else if (action === 'invalidate') {
+        this.write(entry, { ...entry.state, invalidated: true });
+        if (entry.observers > 0 && entry.fetch) {
+          void this.run(entry.key, entry.fetch, { force: true }).catch(() => {});
+        }
+      }
+    });
+    this.stopClient = () => {
+      stop?.();
+      if (this.client === client) this.client = undefined;
+      this.stopClient = undefined;
+    };
+    return this.stopClient;
+  }
+
+  // ---- internals ----------------------------------------------------------------
+
+  private matching(filter: KeyFilter): Entry[] {
+    const out: Entry[] = [];
+    const hash = filter.key && filter.exact ? hashKey(filter.key) : undefined;
+    for (const entry of this.entries.values()) {
+      if (
+        hash !== undefined
+          ? entry.hash !== hash
+          : filter.key && !keyStartsWith(entry.key, filter.key)
+      ) {
+        continue;
+      }
+      if (filter.where && !filter.where(entry.key)) continue;
+      out.push(entry);
+    }
+    return out;
+  }
+
+  private remember(entry: Entry): void {
+    if (this.recording && !this.recording.snapshots.has(entry.hash)) {
+      this.recording.snapshots.set(entry.hash, { key: entry.key, state: entry.state });
+    }
+  }
+
+  private write(entry: Entry, state: QueryEntryState): void {
+    entry.state = state;
+    for (const listener of [...entry.listeners]) listener();
+  }
+
+  private abort(entry: Entry): void {
+    if (!entry.controller) return;
+    const controller = entry.controller;
+    this.settle(entry);
+    controller.abort();
+    if (entry.state.fetching) this.write(entry, { ...entry.state, fetching: false });
+  }
+
+  private settle(entry: Entry): void {
+    entry.controller = undefined;
+    entry.inFlight = undefined;
+  }
+
+  private scheduleGc(entry: Entry): void {
+    if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
+    if (!Number.isFinite(entry.gcTime)) return;
+    entry.gcTimer = setTimeout(() => {
+      entry.gcTimer = undefined;
+      if (entry.observers === 0 && this.entries.get(entry.hash) === entry)
+        this.entries.delete(entry.hash);
+    }, entry.gcTime);
+    (entry.gcTimer as { unref?: () => void }).unref?.();
+  }
+
+  private toClient(key: QueryKey, data: unknown): void {
+    if (!this.client || this.writingClient || data === undefined) return;
+    this.intoClient(() => this.client?.setQueryData(key, data));
+  }
+
+  private intoClient(write: () => unknown): void {
+    this.writingClient = true;
+    try {
+      void write();
+    } finally {
+      this.writingClient = false;
+    }
+  }
+
+  private tellMutations(): void {
+    for (const listener of [...this.mutationListeners]) listener();
+  }
+
+  /** Reads stale, observed keys again when the app comes to the front or back online. */
+  private connectFocus(): void {
+    if (this.focusStop) return;
+    this.focusStop = environment.subscribe((event) => {
+      if (event !== 'focus' && event !== 'online') return;
+      for (const listener of [...this.focusListeners]) listener();
+    });
+  }
+
+  /** @internal Readers that refetch on focus (each knows its own `staleTime`). */
+  readonly focusListeners = new Set<() => void>();
+}
+
+/** The app's one cache: `QueryCache.shared` in Bloom. */
+export const queryCache = new QueryCache();
+
+/** `true` for the error a cancelled fetch rejects with. */
+export function isAbort(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    ((error as { name?: string }).name === 'AbortError' ||
+      (error as { name?: string }).name === 'CancelledError')
+  );
+}
