@@ -34,6 +34,17 @@ fn copy_package(name: &str) -> std::path::PathBuf {
 }
 
 /// The repository's TypeScript compiler.
+/// `dir/tsconfig.json`: strict ES modules (Node's resolution, ES2022), `extra` compiler options
+/// as JSON members, and `files` only.
+fn write_tsconfig(dir: &Path, extra: &str, files: &[&Path]) {
+    let files: Vec<String> = files.iter().map(|f| format!("{:?}", f.to_string_lossy())).collect();
+    let config = format!(
+        r#"{{ "compilerOptions": {{ "strict": true, "module": "nodenext", "moduleResolution": "nodenext", "target": "es2022", "skipLibCheck": false, {extra} }}, "files": [{}] }}"#,
+        files.join(", ")
+    );
+    std::fs::write(dir.join("tsconfig.json"), config).unwrap();
+}
+
 fn tsc() -> Option<std::path::PathBuf> {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .ancestors()
@@ -131,21 +142,12 @@ console.log(JSON.stringify({{ lines, claims, path: gate.pathOf("https://oxy.so/a
         "import { Gate$$init, claims, pathOf } from './Sources/Lib/Gate.js';\nimport { twice } from './Sources/Lib/Session.js';\nconst g = Gate$$init();\nconst lines: Promise<readonly string[]> = twice(g);\nconst path: string = pathOf('x');\nconst who: string | undefined = claims('{}')?.subject;\nvoid lines; void path; void who;\n",
     )
     .unwrap();
+    // A project of its own (`-p`): a newer tsc refuses files named on its command line beside a
+    // tsconfig.json it would not load (TS5112), as CI's does inside the repository.
+    write_tsconfig(&out, r#""noEmit": true"#, &[&consumer]);
     let check = Command::new("node")
         .arg(&tsc)
-        .args([
-            "--noEmit",
-            "--strict",
-            "--module",
-            "nodenext",
-            "--moduleResolution",
-            "nodenext",
-            "--target",
-            "es2022",
-            "--skipLibCheck",
-            "false",
-        ])
-        .arg(&consumer)
+        .args(["-p", "tsconfig.json"])
         .current_dir(&out)
         .output()
         .expect("tsc runs");
@@ -184,23 +186,11 @@ fn a_view_free_package_builds_as_typescript_a_packages_tsc_compiles() {
     let session = std::fs::read_to_string(src.join("Sources/Lib/Session.ts")).unwrap();
     assert!(session.contains("\"./Gate.js\""), "{session}");
     // The package's own tsc: strict, ES modules with declarations.
+    let out_dir = format!(r#""declaration": true, "outDir": {:?}"#, built.to_string_lossy());
+    write_tsconfig(&src, &out_dir, &[&src.join("Sources/Lib/Session.ts")]);
     let compile = Command::new("node")
         .arg(&tsc)
-        .args([
-            "--strict",
-            "--module",
-            "nodenext",
-            "--moduleResolution",
-            "nodenext",
-            "--target",
-            "es2022",
-            "--declaration",
-            "--skipLibCheck",
-            "false",
-            "--outDir",
-        ])
-        .arg(&built)
-        .arg(src.join("Sources/Lib/Session.ts"))
+        .args(["-p", "tsconfig.json"])
         .current_dir(&src)
         .output()
         .expect("tsc runs");
