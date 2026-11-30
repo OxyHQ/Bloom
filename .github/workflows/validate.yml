@@ -2,6 +2,9 @@ name: Validate Bloom
 
 on:
   pull_request:
+    # ready_for_review: a draft skips the heavy jobs (below), so marking it
+    # ready runs them.
+    types: [opened, synchronize, reopened, ready_for_review]
   # main lands through a merge queue whose one required check is `CI complete`.
   merge_group:
   push:
@@ -21,9 +24,17 @@ env:
   ANDROID_SDK_CURRENT: platforms;android-36 platforms;android-37.0 build-tools;36.0.0 build-tools;37.0.0
   ANDROID_SDK_MINIMUM: platforms;android-34 build-tools;33.0.1 build-tools;34.0.0
 
+# A new push to a pull request cancels its stale run. Never a push to main
+# (each is its own release candidate) or a merge group (each has its own ref,
+# and cancelling one drops its pull request from the queue).
+# A draft's run and a ready pull request's run sit in separate groups: a push
+# and "Ready for review" seconds apart fire two events, and the run created
+# last cancelled the other, which on Mention#2254 (2026-11-30) left the run
+# with the draft payload (heavy jobs skipped, the gate failing, and re-runs
+# reusing that payload).
 concurrency:
-  group: bloom-validate-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: bloom-validate-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Has the full suite already run on this exact tree? On a push to main that
@@ -87,7 +98,7 @@ jobs:
     # dependency on a SKIPPED job (every pull_request, merge_group and
     # dispatch run) would otherwise skip the dependent too; it runs unless
     # provenance positively answered verified.
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     # The jobs on this lane peak at 5.2-9.8 GB on Seldon (measured 2026-11-29/30;
     # Android legacy at 2.1 GB, kept with its matrix because Gradle sizes its
     # JVMs from RAM), so they ask for `seldon-ci-heavy` as well: a heavy 10 GiB
@@ -202,7 +213,7 @@ jobs:
   language:
     name: Language packages
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 45
     permissions: *lane-permissions
@@ -324,7 +335,7 @@ jobs:
   language-parity:
     name: Language parity (${{ matrix.shard }}/2)
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 35
     permissions: *lane-permissions
@@ -368,7 +379,7 @@ jobs:
   tests:
     name: Tests (${{ matrix.shard }}/5)
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     runs-on: *seldon-lane
     timeout-minutes: 20
     permissions: *lane-permissions
@@ -424,7 +435,7 @@ jobs:
   android:
     name: Android (${{ matrix.variant }})
     needs: provenance
-    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' }}
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
     # Measured on Seldon 2026-11-28 (two runs, PR 1075): legacy 6 min, default
     # 5 min, predictive 12 min, against 1, 3 and 8 to 9 hosted. Slower, so the
     # router sends them here only while Seldon is the sooner start.
@@ -618,11 +629,13 @@ jobs:
         android,
         android-rescue,
       ]
-    # A jq script over `needs`: a light Seldon VM under the same route as the
-    # heavy jobs, so a pull request's gate does not wait for one of the org's
-    # hosted slots (20 on the former free plan, 60 on Team). An offline Seldon leaves it queued; the router's watchdog
-    # cancels the run and re-runs it, and attempt 2 is hosted.
-    runs-on: ${{ vars.SELDON_CI_ROUTE == 'seldon-ci' && github.run_attempt == 1 && (github.event_name == 'pull_request' || (github.event_name == 'merge_group' && ((endsWith(github.sha, '0') && contains(vars.SELDON_CI_MERGE_SHARE, '0')) || (endsWith(github.sha, '1') && contains(vars.SELDON_CI_MERGE_SHARE, '1')) || (endsWith(github.sha, '2') && contains(vars.SELDON_CI_MERGE_SHARE, '2')) || (endsWith(github.sha, '3') && contains(vars.SELDON_CI_MERGE_SHARE, '3')) || (endsWith(github.sha, '4') && contains(vars.SELDON_CI_MERGE_SHARE, '4')) || (endsWith(github.sha, '5') && contains(vars.SELDON_CI_MERGE_SHARE, '5')) || (endsWith(github.sha, '6') && contains(vars.SELDON_CI_MERGE_SHARE, '6')) || (endsWith(github.sha, '7') && contains(vars.SELDON_CI_MERGE_SHARE, '7')) || (endsWith(github.sha, '8') && contains(vars.SELDON_CI_MERGE_SHARE, '8')) || (endsWith(github.sha, '9') && contains(vars.SELDON_CI_MERGE_SHARE, '9')) || (endsWith(github.sha, 'a') && contains(vars.SELDON_CI_MERGE_SHARE, 'a')) || (endsWith(github.sha, 'b') && contains(vars.SELDON_CI_MERGE_SHARE, 'b')) || (endsWith(github.sha, 'c') && contains(vars.SELDON_CI_MERGE_SHARE, 'c')) || (endsWith(github.sha, 'd') && contains(vars.SELDON_CI_MERGE_SHARE, 'd')) || (endsWith(github.sha, 'e') && contains(vars.SELDON_CI_MERGE_SHARE, 'e')) || (endsWith(github.sha, 'f') && contains(vars.SELDON_CI_MERGE_SHARE, 'f'))))) && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
+    # A jq script over `needs`, on a light Seldon VM while SELDON_CI_LIGHT_ROUTE
+    # reads seldon-ci-light: the light class's own health, whatever the heavy
+    # pool's load (oxy-infra runbook 70, "The light route"), so the gate does not
+    # wait for one of the org's hosted slots. First attempt of a same-repository
+    # pull request or a merge group only. A light job queued on an offline Seldon
+    # is cancelled by the router's watchdog; attempt 2 is hosted.
+    runs-on: ${{ vars.SELDON_CI_LIGHT_ROUTE == 'seldon-ci-light' && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && 'seldon-ci-light' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -636,9 +649,18 @@ jobs:
           RESULTS: ${{ toJSON(needs) }}
           EVENT_NAME: ${{ github.event_name }}
           FAMILIES: ${{ steps.route.outputs.families }}
+          IS_DRAFT: ${{ github.event.pull_request.draft == true }}
         run: |
           set -euo pipefail
           failures=()
+
+          # A draft pull request skips the heavy jobs, to spare the shared
+          # runners; the gate never passes it. Marking it ready for review
+          # starts a full run, and the merge group always runs everything.
+          if [ "$IS_DRAFT" = true ]; then
+            echo "::error::Draft pull request: build, language, parity, tests and Android are skipped. Mark it ready for review to run them. If it is ready already, this run was created while it was a draft, and a re-run keeps that: look for the run started by ready_for_review, or push a commit."
+            exit 1
+          fi
 
           # Provenance runs on push and nowhere else. On push it must SUCCEED:
           # its step is continue-on-error, so even an unanswerable API call
