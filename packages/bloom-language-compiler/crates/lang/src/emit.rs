@@ -6009,6 +6009,13 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 self.guarded_call(expr, guard, out)
             }
+            // `like(id)` of a value with a `callAsFunction`: the call of that member.
+            CallRes::Extension { .. }
+                if !matches!(call.callee.kind, ExprKind::Field(..) | ExprKind::OptField(..)) =>
+            {
+                let call = crate::check::callable_call(call);
+                self.call(expr, &call)
+            }
             CallRes::Extension { func, order, rest } => {
                 let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &call.callee.kind else {
                     unreachable!("an extension call is a member call")

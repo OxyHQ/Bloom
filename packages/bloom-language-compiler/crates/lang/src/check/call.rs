@@ -5,7 +5,8 @@
 use std::rc::Rc;
 
 use super::{
-    AssignRes, CallRes, Checker, ClosureInfo, FieldRes, LocalId, LocalKind, NameRes, Recv, TypeName,
+    AssignRes, CALL_AS_FUNCTION, CallRes, Checker, ClosureInfo, FieldRes, LocalId, LocalKind, NameRes, Recv,
+    TypeName, callable_call,
 };
 use crate::ast::*;
 use crate::diagnostic::{Diagnostic, closest};
@@ -1503,6 +1504,17 @@ impl Checker<'_> {
                 self.args_unchecked(call);
                 Ty::Unknown
             }
+            // `like(id)` of a value whose type has a `callAsFunction` (Swift's): that member,
+            // `Mutation$callAsFunction(like, id)`, an overload by the call's labels included.
+            other @ Ty::Adt(..) if self.callable_as_function(&other) => {
+                let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
+                let as_member = callable_call(call);
+                let ret = self.extension_call(expr, &as_member, &other, &member).unwrap_or(Ty::Unknown);
+                if let Some(CallRes::Extension { func, .. }) = self.out.calls.get(&expr.id).cloned() {
+                    self.observe(&call.callee, super::Read::Member(func.to_string()));
+                }
+                ret
+            }
             other => {
                 self.report(
                     Diagnostic::error(
@@ -1567,6 +1579,17 @@ impl Checker<'_> {
     /// Swift's overloading by labels: the overload of `base` a call's labels name (`skip_self`:
     /// a member's, whose first parameter is its receiver). `None` when `base` is not
     /// overloaded; `Some(None)` when no overload, or more than one, fits (reported).
+    /// Whether values of `ty` are called as functions: its type has a `callAsFunction` member
+    /// (or overloads of one).
+    fn callable_as_function(&self, ty: &Ty) -> bool {
+        if self.extension_fn(ty, CALL_AS_FUNCTION, false).is_some() {
+            return true;
+        }
+        self.extension_owner(ty).is_some_and(|owner| {
+            self.overloaded.contains(&crate::extensions::mangle(&owner, CALL_AS_FUNCTION, false))
+        })
+    }
+
     pub(super) fn overload(&mut self, base: &str, call: &Call, skip_self: bool) -> Option<Option<LocalId>> {
         if !self.overloaded.contains(base) {
             return None;
