@@ -19,3 +19,12 @@ export function label(s: Schedule): string {
 return (s.startsAt == null) ? "unscheduled" : s.name;
 }
 
+export interface Engagement {
+  readonly likes: number;
+  readonly boosts?: number | null;
+}
+
+export function fresh(): Engagement {
+return { boosts: null, likes: 1 };
+}
+
