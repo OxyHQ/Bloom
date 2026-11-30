@@ -264,3 +264,209 @@ fn import_language_name(source: &str, program: &oxc_ast::ast::Program, name: &st
     out.insert_str(last_import_end, &format!("\nimport {{ {name} }} from '{LANGUAGE}';"));
     out
 }
+
+/// The slot props a view module's `.d.bloom.ts` declares (`readonly children: Child | ReactElement`),
+/// by the props interface that holds them: what a TS platform fork reading that interface gets
+/// as a language node or a React element, never a `ReactNode`.
+pub fn declared_slots(dts: &str) -> Vec<(String, Vec<String>)> {
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    let mut current: Option<(String, Vec<String>)> = None;
+    for line in dts.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("export interface ") {
+            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            current = Some((name, Vec::new()));
+        } else if line == "}" {
+            if let Some((name, slots)) = current.take()
+                && !slots.is_empty()
+            {
+                out.push((name, slots));
+            }
+        } else if let Some((_, slots)) = current.as_mut()
+            && let Some(field) = line.strip_prefix("readonly ")
+            && let Some((key, ty)) = field.split_once(':')
+            && ty.trim().trim_end_matches(';').split('|').map(str::trim).any(|t| t == "Child")
+            && ty.contains("ReactElement")
+        {
+            slots.push(key.trim_end_matches('?').trim().to_string());
+        }
+    }
+    out
+}
+
+/// `source`, a TS platform fork of a written view module (`X.web.tsx` beside `X.bloom`), with each
+/// slot prop it draws (`{children}`, `Embed(children)`, a branch of a drawn `?:`) drawn as what it
+/// is: a React element as itself, a language node through `toElement`. Its props interface is the
+/// `.d.bloom.ts`'s now (`slots`: interface → slot props), whose slots are `Child | ReactElement`.
+/// `None` when it draws none.
+pub fn draw_fork_slots(source: &str, filename: &str, slots: &[(String, Vec<String>)]) -> Option<String> {
+    use oxc_ast::ast::{
+        BindingPattern, CallExpression, Expression, FormalParameters, JSXExpression, JSXExpressionContainer,
+        PropertyKey, TSType,
+    };
+    if slots.is_empty() {
+        return None;
+    }
+    let allocator = Allocator::default();
+    let source_type = SourceType::from_path(filename).unwrap_or_else(|_| SourceType::tsx());
+    let parsed = Parser::new(&allocator, source, source_type).parse();
+    if parsed.diagnostics.has_errors() {
+        return None;
+    }
+    struct Finder<'s> {
+        slots: &'s [(String, Vec<String>)],
+        /// The slot props' local names in the function being walked.
+        bound: Vec<String>,
+        edits: Vec<Span>,
+    }
+    impl Finder<'_> {
+        /// The locals a `({ children }: XProps)` parameter binds to `XProps`'s slots.
+        fn slot_locals(&self, params: &FormalParameters) -> Vec<String> {
+            let Some(first) = params.items.first() else { return Vec::new() };
+            let BindingPattern::ObjectPattern(pattern) = &first.pattern else { return Vec::new() };
+            let Some(annotation) = first.type_annotation.as_ref() else { return Vec::new() };
+            let TSType::TSTypeReference(reference) = &annotation.type_annotation else { return Vec::new() };
+            let oxc_ast::ast::TSTypeName::IdentifierReference(name) = &reference.type_name else {
+                return Vec::new();
+            };
+            let Some((_, keys)) = self.slots.iter().find(|(i, _)| i == name.name.as_str()) else {
+                return Vec::new();
+            };
+            pattern
+                .properties
+                .iter()
+                .filter_map(|p| {
+                    let PropertyKey::StaticIdentifier(key) = &p.key else { return None };
+                    let BindingPattern::BindingIdentifier(local) = &p.value else { return None };
+                    keys.iter().any(|k| k == key.name.as_str()).then(|| local.name.to_string())
+                })
+                .collect()
+        }
+        /// Enters a function: its parameters' names shadow the slots outside, and a slot-typed
+        /// parameter binds its own. The names before, to restore.
+        fn scoped(&mut self, params: &FormalParameters) -> Vec<String> {
+            let saved = self.bound.clone();
+            let mut own: Vec<String> = Vec::new();
+            for item in &params.items {
+                match &item.pattern {
+                    BindingPattern::BindingIdentifier(id) => own.push(id.name.to_string()),
+                    BindingPattern::ObjectPattern(o) => {
+                        own.extend(o.properties.iter().filter_map(|p| match &p.value {
+                            BindingPattern::BindingIdentifier(id) => Some(id.name.to_string()),
+                            _ => None,
+                        }))
+                    }
+                    _ => {}
+                }
+            }
+            self.bound.retain(|b| !own.contains(b));
+            let locals = self.slot_locals(params);
+            self.bound.extend(locals);
+            saved
+        }
+        /// An expression whose value is drawn: a slot read here is drawn as what it holds.
+        fn drawn<'a>(&mut self, e: &Expression<'a>) {
+            match e {
+                Expression::Identifier(id) if self.bound.iter().any(|b| b == id.name.as_str()) => {
+                    self.edits.push(id.span);
+                }
+                Expression::ParenthesizedExpression(p) => self.drawn(&p.expression),
+                Expression::ConditionalExpression(c) => {
+                    self.visit_expression(&c.test);
+                    self.drawn(&c.consequent);
+                    self.drawn(&c.alternate);
+                }
+                Expression::LogicalExpression(l) => {
+                    self.visit_expression(&l.left);
+                    self.drawn(&l.right);
+                }
+                _ => self.visit_expression(e),
+            }
+        }
+    }
+    impl<'a> Visit<'a> for Finder<'_> {
+        fn visit_function(&mut self, f: &oxc_ast::ast::Function<'a>, flags: oxc_syntax::scope::ScopeFlags) {
+            let saved = self.scoped(&f.params);
+            oxc_ast_visit::walk::walk_function(self, f, flags);
+            self.bound = saved;
+        }
+        fn visit_arrow_function_expression(&mut self, f: &oxc_ast::ast::ArrowFunctionExpression<'a>) {
+            let saved = self.scoped(&f.params);
+            oxc_ast_visit::walk::walk_arrow_function_expression(self, f);
+            self.bound = saved;
+        }
+        fn visit_jsx_expression_container(&mut self, c: &JSXExpressionContainer<'a>) {
+            match &c.expression {
+                JSXExpression::EmptyExpression(_) => {}
+                other => {
+                    if let Some(e) = other.as_expression() {
+                        self.drawn(e);
+                    }
+                }
+            }
+        }
+        fn visit_call_expression(&mut self, call: &CallExpression<'a>) {
+            if matches!(&call.callee, Expression::Identifier(id) if id.name == "Embed")
+                && let [arg] = call.arguments.as_slice()
+                && let Some(e) = arg.as_expression()
+            {
+                self.drawn(e);
+                return;
+            }
+            oxc_ast_visit::walk::walk_call_expression(self, call);
+        }
+        fn visit_return_statement(&mut self, r: &oxc_ast::ast::ReturnStatement<'a>) {
+            // `return playback ? <X>{children}</X> : children` in a component: what it returns is drawn.
+            match &r.argument {
+                Some(e) => self.drawn(e),
+                None => {}
+            }
+        }
+    }
+    let mut finder = Finder { slots, bound: Vec::new(), edits: Vec::new() };
+    finder.visit_program(&parsed.program);
+    if finder.edits.is_empty() {
+        return None;
+    }
+    finder.edits.sort_by_key(|s| s.start);
+    let mut out = source.to_string();
+    for span in finder.edits.iter().rev() {
+        let name = &source[span.start as usize..span.end as usize];
+        out.replace_range(
+            span.start as usize..span.end as usize,
+            &format!("(isValidElement({name}) ? {name} : toElement({name}))"),
+        );
+    }
+    let out = import_language_name(&out, &parsed.program, "toElement");
+    let imports_it = parsed.program.body.iter().any(|s| {
+        let oxc_ast::ast::Statement::ImportDeclaration(import) = s else { return false };
+        import.source.value == "react"
+            && import.specifiers.iter().flatten().any(|s| {
+                matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == "isValidElement" && !i.import_kind.is_type())
+            })
+    });
+    Some(if imports_it { out } else { format!("import {{ isValidElement }} from 'react';\n{out}") })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fork_draws_the_written_modules_slots_as_nodes_or_elements() {
+        let dts = "export interface PanelProps {\n  readonly title: string;\n  readonly children: Child | ReactElement;\n}\n";
+        let slots = declared_slots(dts);
+        assert_eq!(slots, vec![("PanelProps".to_string(), vec!["children".to_string()])]);
+        let fork = "import { Embed, VStack } from '@oxy.so/bloom-language';\nimport type { PanelProps } from './Panel';\n\
+export function Panel({ title, children }: PanelProps) {\n  return <div title={title}>{open ? children : null}</div>;\n}\n\
+export function Other({ children }: { children: ReactNode }) {\n  return <div>{children}</div>;\n}\n\
+export const Rail = ({ children }: PanelProps) => VStack(Embed(children));\n";
+        let out = draw_fork_slots(fork, "Panel.web.tsx", &slots).unwrap();
+        assert!(out.starts_with("import { isValidElement } from 'react';\n"));
+        assert!(out.contains("import { Embed, VStack, toElement } from '@oxy.so/bloom-language';"));
+        assert!(out.contains("{open ? (isValidElement(children) ? children : toElement(children)) : null}"));
+        assert!(out.contains("VStack(Embed((isValidElement(children) ? children : toElement(children))))"));
+        // A component of its own whose `children` is a `ReactNode` keeps it.
+        assert!(out.contains("return <div>{children}</div>;"));
+    }
+}

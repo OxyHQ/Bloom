@@ -29,7 +29,7 @@ mod keypaths;
 mod module;
 mod props;
 pub mod report;
-pub use importers::{draw_views_as_nodes, with_to_element};
+pub use importers::{declared_slots, draw_fork_slots, draw_views_as_nodes, with_to_element};
 mod spelling;
 mod stdlib;
 mod swiftui;

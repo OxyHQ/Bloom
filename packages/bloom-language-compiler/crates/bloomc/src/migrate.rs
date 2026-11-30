@@ -806,6 +806,23 @@ pub(crate) fn rewrite_importers(
         }
     }
     notes.extend(rewrite_barrel_importers(root, migrated, &stems)?);
+    // A TS platform fork (`X.web.tsx` beside the written `X.bloom`) reads its props interface from
+    // `X.d.bloom.ts` now: a slot there is a node or an element, drawn as what it holds.
+    for (path, _) in migrated {
+        let module = root.join(path);
+        let Some(fork) = platform_fork(&module) else { continue };
+        if !fork.extension().is_some_and(|e| e == "tsx" || e == "ts") {
+            continue;
+        }
+        let Ok(dts) = std::fs::read_to_string(module.with_extension("d.bloom.ts")) else { continue };
+        let slots = bloom_migrate::declared_slots(&dts);
+        let Ok(source) = std::fs::read_to_string(&fork) else { continue };
+        if let Some(out) = bloom_migrate::draw_fork_slots(&source, &fork.to_string_lossy(), &slots) {
+            std::fs::write(&fork, &out).map_err(|e| format!("{}: {e}", fork.display()))?;
+            let shown = fork.strip_prefix(root).unwrap_or(&fork).display().to_string();
+            notes.push(format!("{shown}: draws the written module's slots as nodes or elements"));
+        }
+    }
     Ok(notes)
 }
 
