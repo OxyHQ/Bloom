@@ -865,8 +865,8 @@ fn wrapped(symbol: &str, wrappers: &[(String, Vec<String>)], fns: &[FnRecord]) -
     let mut tested: Vec<(Vec<String>, &FnRecord)> = Vec::new();
     for f in &distinct {
         let mut tests = Vec::new();
-        for k in 0..kinds.len() {
-            if kinds[k] != 'r' {
+        for (k, kind) in kinds.iter().enumerate() {
+            if *kind != 'r' {
                 continue;
             }
             let mine = f.param_types.get(k).map_or("", String::as_str);
