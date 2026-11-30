@@ -3,7 +3,7 @@
 # bench package (scripts/vm-bench-package.sh) with its own Bloom IR as assets, and an activity that
 # runs tests/jvm/vm/VMBench.kt's workloads on ART (tests/android/vm-bench/MainActivity.kt). No
 # network permission. Prints the APK's path.
-#   [BLOOM_IR=<bloom>] scripts/vm-bench-android.sh
+#   [BLOOM_IR=<bloom>] [PROFILEABLE=1] scripts/vm-bench-android.sh
 # Builds under ~/.cache (VM_WORK); Gradle runs with --no-daemon, under `hangar run`'s memory gate.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -33,6 +33,10 @@ cp "$HERE/tests/android/vm-bench/MainActivity.kt" "$K/MainActivity.kt"
 { echo "package $ID"; echo; cat "$HERE/tests/jvm/vm/VMBench.kt"; } > "$K/VMBench.kt"
 # The bench reaches no network.
 sed -i '/android.permission.INTERNET/d' "$P/app/src/main/AndroidManifest.xml"
+# PROFILEABLE=1: `simpleperf` from the shell may profile it (a release build, not debuggable).
+if [ "${PROFILEABLE:-}" = 1 ]; then
+  sed -i 's|^\(  <application[^>]*>\)$|\1\n    <profileable android:shell="true" />|' "$P/app/src/main/AndroidManifest.xml"
+fi
 mkdir -p "$P/app/src/main/assets"
 cp "$WORK/ir/"*.blir "$P/app/src/main/assets/"
 node "$HERE/tests/jvm/vm/page.mjs" "$P/app/src/main/assets/page200.json"

@@ -364,6 +364,26 @@ fn type_table(t: &TypeRecord) -> String {
                 let _ = writeln!(s, "          {i} -> v.{name}");
             }
             let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+            // Each field's own reader: a quickened `GET` reads it with no index or kind to switch on.
+            let _ = writeln!(s, "      private val readers = arrayOf<FieldRead>(");
+            for (name, kind) in fields {
+                let typed = match kind {
+                    'i' => Some(("i", "Long")),
+                    'f' => Some(("f", "Double")),
+                    'b' => Some(("b", "Boolean")),
+                    _ => None,
+                };
+                let typed = typed
+                    .map(|(m, ty)| format!(" override fun {m}(o: Any): {ty} = (o as {k}).{name}"))
+                    .unwrap_or_default();
+                let _ = writeln!(
+                    s,
+                    "        object : FieldRead() {{ override fun r(o: Any): Any? = (o as {k}).{name}{} }},",
+                    if typed.is_empty() { String::new() } else { format!(";{typed}") }
+                );
+            }
+            let _ = writeln!(s, "      )");
+            let _ = writeln!(s, "      override fun reader(i: Int): FieldRead? = readers.getOrNull(i)");
             for (kind, method, ty) in
                 [('i', "getI", "Long"), ('f', "getF", "Double"), ('b', "getB", "Boolean")]
             {
@@ -531,7 +551,7 @@ pub(crate) fn finish(
          // store build (ADR 0004 D4). Do not edit.\n\
          @file:Suppress(\"UNCHECKED_CAST\", \"UNUSED_PARAMETER\", \"unused\", \"RedundantSuppression\", \"NOTHING_TO_INLINE\", \"USELESS_CAST\")\n\n\
          package {package}\n\n\
-         import so.oxy.bloom.std.*\nimport so.oxy.bloom.vm.BloomHost\nimport so.oxy.bloom.vm.Callee\nimport so.oxy.bloom.vm.GlobalRef\nimport so.oxy.bloom.vm.TypeTable\nimport so.oxy.bloom.vm.VmTrap\n\n\
+         import so.oxy.bloom.std.*\nimport so.oxy.bloom.vm.BloomHost\nimport so.oxy.bloom.vm.Callee\nimport so.oxy.bloom.vm.FieldRead\nimport so.oxy.bloom.vm.GlobalRef\nimport so.oxy.bloom.vm.TypeTable\nimport so.oxy.bloom.vm.VmTrap\n\n\
          @Suppress(\"NOTHING_TO_INLINE\")\nprivate inline fun <T> cast(v: Any?): T = v as T\n\n\
          private fun field(i: Int): Nothing = throw VmTrap(\"no field or case $i\")\n"
     );

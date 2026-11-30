@@ -55,6 +55,9 @@ abstract class TypeTable(
 
   open fun getB(o: Any, i: Int): Boolean = get(o, i) as Boolean
 
+  /** Field `i`'s own reader, which a quickened `GET` calls with no index or kind to dispatch on. */
+  open fun reader(i: Int): FieldRead? = null
+
   /** A copy of the struct `o` with field `i` set to register `reg`'s value. */
   open fun with(o: Any, i: Int, p: LongArray, r: Array<Any?>, reg: Int): Any = unsupported("with")
 
@@ -91,6 +94,21 @@ abstract class TypeTable(
     const val ENUM = 1
     const val CLASS = 2
   }
+}
+
+/**
+ * One field of a store-build type (`TypeTable.reader`): the bindings generate one per field, so a
+ * quickened `GET` is a cast and the field's load, with no field index or kind to switch on. `r`
+ * reads any field (boxed if primitive); `i`, `f` and `b` read a field of that kind.
+ */
+abstract class FieldRead {
+  abstract fun r(o: Any): Any?
+
+  open fun i(o: Any): Long = r(o) as Long
+
+  open fun f(o: Any): Double = r(o) as Double
+
+  open fun b(o: Any): Boolean = r(o) as Boolean
 }
 
 /** A module constant or a file's `private var` (`GLOBAL`, `GLOBAL_SET`). */

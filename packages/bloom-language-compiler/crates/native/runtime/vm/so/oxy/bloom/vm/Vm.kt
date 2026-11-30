@@ -659,7 +659,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.SPAWN -> 3
         Op.AWAIT -> 2
         Op.NEW -> 5
-        Op.GET -> 6
+        Op.GET -> if (reader(a[2], a[3]) != null) 4 else 6
         Op.SET -> 5
         Op.WITH -> 6
         Op.ENUM -> if (a[4] == 0 && enumConst(a[1], a[2]) != null) 3 else 6
@@ -785,7 +785,11 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         Op.SPAWN -> o.add(Q.SPAWN, a[0], a[1])
         Op.AWAIT -> o.add(Q.YIELD, i)
         Op.NEW -> o.add(Q.NEW, a[0], poolOf(table(a[1])), a[2], a[3])
-        Op.GET -> o.add(Q.GET, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3])
+        Op.GET -> {
+          val rd = reader(a[2], a[3])
+          if (rd != null) o.add(Q.GET_FI + kind(a[0]), a[0], a[1], poolOf(rd))
+          else o.add(Q.GET, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3])
+        }
         Op.SET -> o.add(Q.SET, a[0], poolOf(table(a[1])), a[2], a[3])
         Op.WITH -> o.add(Q.WITH, a[0], a[1], poolOf(table(a[2])), a[3], a[4])
         Op.ENUM -> {
@@ -813,6 +817,9 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         else -> throw VmLoadError("${f.symbol}: opcode 0x%02X".format(op))
       }
     }
+
+    /** Field `i` of type `t`'s own reader, when the store build's table has one. */
+    private fun reader(t: Int, i: Int): FieldRead? = m.types[t]?.reader(i)
 
     private fun table(t: Int): TypeTable =
       m.types[t] ?: throw VmLoadError("${f.symbol}: no table for the type `${ir.string(ir.types[t].symbol)}`")
@@ -969,6 +976,13 @@ object Q {
   // `EQ_R`/`NE_R` against an enum class's case (pooled), fused with its `JF`: `d a k label`.
   const val IDK_JF = 112
   const val NIDK_JF = 113
+
+  // `GET` through the field's own reader (`TypeTable.reader`), by the destination's kind, in
+  // `Kinds` order: `d o reader`.
+  const val GET_FI = 114
+  const val GET_FF = 115
+  const val GET_FB = 116
+  const val GET_FR = 117
 }
 
 /** The quickened opcode of an IR one that keeps its operands. */

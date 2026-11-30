@@ -310,6 +310,9 @@ object Interp {
               }
               pc += 6
             }
+            Q.GET_FR -> { r[b + code[pc + 1]] = (pool[code[pc + 3]] as FieldRead).r(r[b + code[pc + 2]] ?: trap("a field of none")); pc += 4 }
+            Q.GET_FI -> { p[b + code[pc + 1]] = (pool[code[pc + 3]] as FieldRead).i(r[b + code[pc + 2]] ?: trap("a field of none")); pc += 4 }
+            Q.GET_FB -> { p[b + code[pc + 1]] = bit((pool[code[pc + 3]] as FieldRead).b(r[b + code[pc + 2]] ?: trap("a field of none"))); pc += 4 }
             Q.INDEX -> {
               val v = index(r[b + code[pc + 3]], p[b + code[pc + 4]])
               val d = b + code[pc + 1]
@@ -410,6 +413,7 @@ object Interp {
     var r = st.r
     var pc = pc0
     when (code[pc]) {
+        Q.GET_FF -> { p[b + code[pc + 1]] = (pool[code[pc + 3]] as FieldRead).f(r[b + code[pc + 2]] ?: trap("a field of none")).toRawBits(); pc += 4 }
         Q.BOX_F -> { r[b + code[pc + 1]] = Double.fromBits(p[b + code[pc + 2]]); pc += 3 }
         Q.BOX_B -> { r[b + code[pc + 1]] = p[b + code[pc + 2]] != 0L; pc += 3 }
         Q.UNBOX_F -> { p[b + code[pc + 1]] = Regs.unboxF(r[b + code[pc + 2]]).toRawBits(); pc += 3 }
