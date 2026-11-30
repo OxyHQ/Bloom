@@ -2662,7 +2662,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let mut items = Vec::new();
                 // `(key: String, value: Int)` (Swift's labelled tuple): each element's label.
                 let mut labels = Vec::new();
+                // `(@jsNull String?) -> Void`: a parameter whose `none` is TS's `null`.
+                let mut nulls = Vec::new();
+                let mut null_at = None;
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::P(P::At))
+                        && matches!(self.nth(1), Tok::Ident(n) if n == "jsNull")
+                    {
+                        let at = self.span();
+                        self.bump();
+                        self.bump();
+                        nulls.push(items.len());
+                        null_at.get_or_insert(at);
+                    }
                     if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
                         labels.push(self.ident("a label"));
                         self.bump();
@@ -2684,11 +2696,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                     let ret = self.type_expr();
                     return TypeExpr {
                         span: start.to(ret.span),
-                        kind: TypeKind::Fn { is_async, throws, params: items, ret: Box::new(ret) },
+                        kind: TypeKind::Fn { is_async, throws, params: items, ret: Box::new(ret), nulls },
                     };
                 }
                 if is_async {
                     self.unexpected("`->` and the result type of the async function");
+                }
+                if let Some(at) = null_at {
+                    self.error(
+                        Diagnostic::error("B0106", at, "`@jsNull` is for a function type's parameter")
+                            .label("not in a function type")
+                            .help("write it in a callback's parameters: `(@jsNull String?) -> Void`")
+                            .spec("47-the-foreign-boundary"),
+                    );
                 }
                 let span = start.to(Span::new(self.prev_end(), self.prev_end()));
                 if items.len() == 1 {

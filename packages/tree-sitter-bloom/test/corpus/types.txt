@@ -172,3 +172,24 @@ let a: Int? = nil
       (user_type
         (type_identifier)))
     (none_literal)))
+
+================================================================================
+A callback's @jsNull parameter
+================================================================================
+
+let onSelect: (@jsNull String?) -> Void
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (property_declaration
+    (identifier)
+    (function_type
+      (attributed_type
+        (attribute
+          (identifier))
+        (optional_type
+          (user_type
+            (type_identifier))))
+      (user_type
+        (type_identifier)))))

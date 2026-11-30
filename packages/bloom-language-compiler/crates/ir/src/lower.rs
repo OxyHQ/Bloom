@@ -340,7 +340,7 @@ pub fn type_text(t: &TypeExpr) -> String {
                 .collect();
             format!("({})", parts.join(", "))
         }
-        TypeKind::Fn { is_async, throws, params, ret } => format!(
+        TypeKind::Fn { is_async, throws, params, ret, .. } => format!(
             "({}){}{} -> {}",
             params.iter().map(type_text).collect::<Vec<_>>().join(", "),
             if *is_async { " async" } else { "" },
