@@ -34,11 +34,11 @@ fun all(): List<Tab> {
 }
 
 fun price(amount: Double): String {
-  return "\$${amount.formatted(fractionDigits = 2L)}"
+  return "\$${amount.bloomToFixed(2L)}"
 }
 
 fun score(value: Long?): String? {
-  return value?.formatted(fractionDigits = 1L)
+  return value?.bloomToFixed(1L)
 }
 
 @Composable

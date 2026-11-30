@@ -12,8 +12,8 @@ import so.oxy.bloom.std.*
 @Composable
 inline fun Name(linked: Boolean, verified: Boolean, name: String?, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
-    RawText((if (linked) Text("link") else name ?: ""))
-    RawText((if (linked) Text("link") else name))
+    Text(buildList<TextRun> { add((if (linked) TextRun("link") else TextRun(name ?: ""))); })
+    Text(buildList<TextRun> { add((if (linked) TextRun("link") else TextRun(name ?: ""))); })
     Text(buildList<TextRun> { add(TextRun("by ")); add((if (verified) TextRun("✓", weight = Weight.bold) else (if (linked) TextRun("@") else TextRun("")))); add(TextRun(name ?: "")); })
   }
 }

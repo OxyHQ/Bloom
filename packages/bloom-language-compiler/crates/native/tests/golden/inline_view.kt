@@ -22,9 +22,11 @@ private inline fun PostErrorFallback(noinline onRetry: () -> Unit, modifier: Mod
 @Composable
 fun PostErrorBoundary(children: @Composable () -> Unit, postId: String? = null, onCrash: (String) -> Unit = { _ -> 
 }, modifier: Modifier = Modifier) {
-  ErrorBoundary({
+  ErrorBoundary(resetKey = postId, onError = { error, info -> onCrash("[PostErrorBoundary] Post ${postId ?: "unknown"} crashed: ${error.message}") }, fallback = { context ->
+    PostErrorFallback(context.retry)
+  }, modifier = modifier) {
     children()
-  }).resetKey(postId).onError({ error, info -> onCrash("[PostErrorBoundary] Post ${postId ?: "unknown"} crashed: ${error.message}") }).fallback({ context -> PostErrorFallback(context.retry) })
+  }
 }
 
 @Composable
@@ -46,7 +48,9 @@ fun Loaded(id: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun Keyed(id: String, modifier: Modifier = Modifier) {
-  Text(id, id = id, modifier = modifier)
+  key(id) {
+    Text(id, modifier = modifier)
+  }
 }
 
 @Composable

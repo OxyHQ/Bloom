@@ -15,6 +15,8 @@ fun Card(title: String?, modifier: Modifier = Modifier) {
   Text(title ?: Card__fallback, modifier = modifier)
 }
 
+val Card__fallback = "Untitled"
+
 fun cardLabel(title: String?): String {
   return title ?: Card__fallback
 }
@@ -24,4 +26,6 @@ fun Plain(modifier: Modifier = Modifier) {
   val spacing = 4L
   Text("${spacing}", modifier = modifier)
 }
+
+val Plain__spacing = 4L
 

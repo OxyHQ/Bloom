@@ -19,7 +19,7 @@ fun ReportBox(modifier: Modifier = Modifier) {
     report = ""
 })
     if (report != null) {
-      TextEditor(Binding({ report }, { report = it }))
+      TextEditor(Binding({ report!! }, { report = it }))
       Button({
         Text("Send")
       }, onPress = { 

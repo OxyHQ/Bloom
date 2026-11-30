@@ -13,21 +13,23 @@ typealias ReplyPermission = String
 
 @Composable
 fun Rows(anyone: Boolean, nobody: Boolean, onChange: (List<ReplyPermission>) -> Unit, modifier: Modifier = Modifier) {
-  Section({
-    Item("Anyone").tag("anyone")
-    Item("Nobody").tag("nobody")
-  }).selection(Binding({ (if (anyone) "anyone" else (if (nobody) "nobody" else null)) }, { value -> onChange(listOf(value)) }))
+  Section(selection = MenuSelection({ (if (anyone) "anyone" else (if (nobody) "nobody" else null)) }, { value -> onChange(listOf(value)) }), modifier = modifier) {
+    Item("Anyone", tag = "anyone")
+    Item("Nobody", tag = "nobody")
+  }
 }
 
 @Composable
 fun Picker(modifier: Modifier = Modifier) {
   var choice by remember { mutableStateOf<ReplyPermission>("anyone") }
-  Menu(Text("Who"), {
-    Section({
-    Item("Anyone").tag("anyone")
-  }).selection(Binding({ choice }, { value -> 
+  Menu({
+    Text("Who")
+  }, modifier = modifier) {
+    Section(selection = MenuSelection({ choice }, { value -> 
     choice = value
-}))
-  })
+})) {
+      Item("Anyone", tag = "anyone")
+    }
+  }
 }
 

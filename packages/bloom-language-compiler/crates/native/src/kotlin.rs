@@ -312,6 +312,12 @@ const NODES: &[&str] = &[
     "Tabs",
     "TabItem",
     "Video",
+    "RawText",
+    "TextEditor",
+    "Menu",
+    "Section",
+    "Item",
+    "ErrorBoundary",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -1013,6 +1019,7 @@ impl<'a> Emitter<'a> {
             // core17's `[K: V]` of a `Hashable` key: Kotlin's `Map` (a data class's `hashCode`).
             Ty::Dict(k, v) => format!("Map<{}, {}>", self.kty(k)?, self.kty(v)?),
             Ty::Set(t) => format!("Set<{}>", self.kty(t)?),
+            Ty::Binding(t) => format!("Binding<{}>", self.kty(t)?),
             // TS's `Partial<T>` (a patch of some of `T`'s fields): the runtime's, by field name.
             Ty::Partial(t) => format!("Partial<{}>", self.kty(t)?),
             // core19a's ranges: an `Int` range is Kotlin's `LongRange` (`a..b`, `a..<b`), any other
@@ -1457,6 +1464,8 @@ impl<'a> Emitter<'a> {
             }
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
+            // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
+            ItemKind::Const(c) if self.decls.view_aliases.contains_key(&c.name.name) => String::new(),
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&c.value);
@@ -2781,6 +2790,19 @@ impl<'a> Emitter<'a> {
     }
 
     fn view(&mut self, vis: &str, v: &ViewDecl) -> String {
+        // A view's `static let fallback = …`: the type's top-level constant (`Card__fallback`), which
+        // its own body reads unqualified too.
+        for m in v.surface.iter().flat_map(|b| b.members.iter()).filter(|m| m.modifiers.is_static) {
+            let text = self.static_member(&v.name.name, m, &[]);
+            self.hoisted.push_str(&text);
+        }
+        let saved_owner = self.static_owner.replace(v.name.name.clone());
+        let text = self.view_text(vis, v);
+        self.static_owner = saved_owner;
+        text
+    }
+
+    fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
         self.needs_scope = false;
         let mut props = Vec::new();
         let mut scope = HashMap::new();
@@ -4135,6 +4157,7 @@ impl<'a> Emitter<'a> {
         let p = pad(indent);
         // Effects ride on the view: emitted beside it, in the same composable.
         let mut effects = String::new();
+        let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
@@ -4178,6 +4201,8 @@ impl<'a> Emitter<'a> {
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
                 n if universal(n) => layout.push(self.layout_modifier(chain.name, n, call)),
+                // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
+                "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // The screen's chrome (`.title`, `.header(false)`, `.toolbar`): a Kotlin view is drawn
                 // in its host's screen (an island) until the runtime has a screen of its own.
                 n if category(n) == "screen" => {}
@@ -4231,7 +4256,8 @@ impl<'a> Emitter<'a> {
             (None, true) => None,
             (None, false) => Some(format!("Modifier{}", layout.concat())),
         };
-        let drawn = if NODES.contains(&chain.name) {
+        // A view the program declares under a node's name (its own `Section`) is the program's.
+        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
             for (name, call) in &node_mods {
@@ -4242,9 +4268,17 @@ impl<'a> Emitter<'a> {
             if let Some(m) = modifier {
                 args.push(format!("modifier = {m}"));
             }
-            format!("{p}{}({})\n", chain.name, args.join(", "))
+            let view = self.decls.view_aliases.get(chain.name).map_or(chain.name, String::as_str);
+            format!("{p}{view}({})\n", args.join(", "))
         } else {
             return None;
+        };
+        let drawn = match identity {
+            Some(k) => {
+                let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+                format!("{p}key({k}) {{\n{inner}{p}}}\n")
+            }
+            None => drawn,
         };
         Some(format!("{drawn}{effects}"))
     }
@@ -4513,7 +4547,8 @@ impl<'a> Emitter<'a> {
         indent: usize,
     ) -> String {
         let p = pad(indent);
-        let node = chain.name;
+        // `RawText(…)` is `Text`'s other spelling (spec: one node).
+        let node = if chain.name == "RawText" { "Text" } else { chain.name };
         let call = chain.call;
         let mut args: Vec<String> = Vec::new();
         // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
@@ -4623,6 +4658,32 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // `.onError { error, info in … }`: called with what was thrown.
+                ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
+                    Some(c) => self.closure(c),
+                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                },
+                // `.fallback { context in View }`: drawn in place of the content.
+                ("ErrorBoundary", "fallback", _) => match m.trailing.as_deref() {
+                    Some(c) => self.view_closure(c, indent),
+                    None => arg.map(|a| self.view_arg(&a.value, indent)).unwrap_or_default(),
+                },
+                // `.selection(Binding(get:, set:))` of a menu's section: its getter may be `none`
+                // (no row chosen) and its setter takes a chosen value (`MenuSelection`).
+                ("Section", "selection", Some(a)) => match &a.value.kind {
+                    ExprKind::Call(b)
+                        if matches!(&b.callee.kind, ExprKind::Name(n) if n == "Binding")
+                            && b.args.len() == 2 =>
+                    {
+                        let get = self.expr(&b.args[0].value);
+                        let set = self.expr(&b.args[1].value);
+                        format!("MenuSelection({{ {get} }}, {set})")
+                    }
+                    _ => {
+                        let b = self.expr(&a.value);
+                        format!("MenuSelection({{ {b}.get() }}, {{ {b}.set(it) }})")
+                    }
+                },
                 (_, "trailing", Some(a)) => {
                     let inner = self.view_expr(&a.value, indent + 1, None).unwrap_or_default();
                     format!("{{\n{inner}{p}}}")
@@ -4944,6 +5005,10 @@ impl<'a> Emitter<'a> {
             _ => {}
         }
         let Some(chain) = unwind(e).filter(|c| c.name == "Text") else {
+            // An absent string draws nothing (`Text(name)` of a `String?`, as React Native's).
+            if matches!(self.ty_of(e), Some(Ty::Option(_))) {
+                return format!("TextRun({} ?: \"\")", self.expr(e));
+            }
             return format!("TextRun({})", self.expr(e));
         };
         let text = chain.call.args.first().map(|a| self.expr(&a.value)).unwrap_or_else(|| "\"\"".into());
@@ -5197,7 +5262,19 @@ impl<'a> Emitter<'a> {
             ExprKind::Binding(path) => {
                 let place: Vec<String> = path.iter().map(|i| kw(&i.name)).collect();
                 let place = place.join(".");
-                format!("Binding({{ {place} }}, {{ {place} = it }})")
+                // `$report` where `report` (a `String?`) is narrowed: a binding of the narrowed
+                // type, its reads asserting what was tested.
+                let narrowed = path.len() == 1
+                    && self
+                        .file
+                        .checked
+                        .bindings
+                        .get(&e.id)
+                        .and_then(|(l, _)| self.file.checked.locals.get(*l))
+                        .is_some_and(|l| matches!(l.ty, Ty::Option(_)))
+                    && matches!(self.ty_of(e), Some(Ty::Binding(t)) if !matches!(t.as_ref(), Ty::Option(_)));
+                let read = if narrowed { format!("{place}!!") } else { place.clone() };
+                format!("Binding({{ {read} }}, {{ {place} = it }})")
             }
             ExprKind::Paren(inner) => format!("({})", self.expr(inner)),
             ExprKind::Tuple(items, _) if items.len() == 2 => {
@@ -6037,6 +6114,15 @@ impl<'a> Emitter<'a> {
                     let joined = args.join(", ");
                     match (recv, *name) {
                         (Recv::Int, "toFloat") => return format!("{b}.toDouble()"),
+                        // `formatted(fractionDigits: 2)`: JS's `toFixed`, never localized.
+                        (Recv::Int | Recv::Float, "toFixed") => {
+                            let plain = Call {
+                                args: call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect(),
+                                ..call.clone()
+                            };
+                            let d = self.args_by(None, &plain).join(", ");
+                            return format!("{b}.bloomToFixed({d})");
+                        }
                         (Recv::Str, "toInt") => return format!("{b}.toLongOrNull()"),
                         (Recv::Str, "toFloat") => return format!("{b}.toDoubleOrNull()"),
                         (Recv::List, "indexOf") => return format!("{b}.bloomIndexOf({joined})"),

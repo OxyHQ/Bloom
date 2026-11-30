@@ -174,3 +174,12 @@ fun jsNumber(d: Double): String {
   }
   return sign + body
 }
+
+/** JS's `toFixed(digits)` (`formatted(fractionDigits:)`): the value rounded to that many decimals. */
+fun Double.bloomToFixed(digits: Long): String {
+  if (isNaN()) return "NaN"
+  if (isInfinite()) return if (this > 0) "Infinity" else "-Infinity"
+  return java.math.BigDecimal(this).setScale(digits.toInt(), java.math.RoundingMode.HALF_UP).toPlainString()
+}
+
+fun Long.bloomToFixed(digits: Long): String = toDouble().bloomToFixed(digits)

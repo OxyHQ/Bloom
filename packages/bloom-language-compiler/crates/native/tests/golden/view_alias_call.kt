@@ -14,13 +14,11 @@ inline fun Row(title: String, noinline onOpen: (() -> Unit)? = null, modifier: M
   Text(title, modifier = modifier)
 }
 
-val RowAlias = Row
-
 @Composable
 inline fun List(titles: List<String>, modifier: Modifier = Modifier) {
   VStack(modifier = modifier) {
     for (t in titles) {
-      RowAlias(title = t, onOpen = null)
+      Row(t, null)
     }
   }
 }

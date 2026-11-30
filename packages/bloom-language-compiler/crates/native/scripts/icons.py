@@ -29,7 +29,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Notifications: a collaboration invite's answer.
          "checkboxCircleFill", "closeCircle",
          # Videos: the reel's music line.
-         "music2"]
+         "music2",
+         # A menu's chosen row.
+         "check"]
 
 def component(name):
     name = ALIASES.get(name, name)
