@@ -1,0 +1,2 @@
+export declare function pair(f: (p0: string, p1: number) => void): void;
+export declare function run(): number;
