@@ -8,7 +8,7 @@
 # - each arm starts below COOL tenths of a °C (default 360, agreed with the device lane), recorded
 #   in temps.txt; toggle.sh's /sdcard/ui.xml removed afterwards unless it was there before.
 #   scripts/vm-gate-device.sh <store apk> <patched apk> <out dir> [rounds] [bench runs] [toggle runs]
-# The 8a must already be leased (`hangar lock pixel-8a`). Results land in <out dir>/<arm>-r<n>/,
+# The 8a must already be leased (`hangar lock pixel-8a`). Results land in <out dir>/run/<arm>-r<n>/,
 # and the medians and p95 per arm, over every round, in <out dir>/gate.txt.
 set -euo pipefail
 STORE=$1 PATCHED=$2 OUT=$3 ROUNDS=${4:-3} RUNS=${5:-2} TOGGLES=${6:-2}
@@ -50,7 +50,7 @@ echo "Settings tab at ($TX, $TY)"
 arm() { # <arm> <apk> <round>
   cool "$1-r$3"
   bash "$B/bench.sh" "$1-r$3" "$2" "$ID" "$RUNS"
-  H logcat -d -s BENCH:I | grep -oE 'BENCH patch .*' | tail -1 | tee "$OUT/$1-r$3/patch.txt" || true
+  H logcat -d -s BENCH:I | grep -oE 'BENCH patch .*' | tail -1 | tee "$OUT/run/$1-r$3/patch.txt" || true
   bash "$B/toggle.sh" "$1-r$3" "$ID" "$TOGGLES" "$TX" "$TY"
 }
 for r in $(seq 1 "$ROUNDS"); do
@@ -65,7 +65,7 @@ def p95(xs):
     xs = sorted(xs); return xs[max(0, math.ceil(0.95 * len(xs)) - 1)]
 for arm in ('store', 'patched'):
     rows, taps = [], []
-    for d in sorted(out.glob(f'{arm}-r*')):
+    for d in sorted((out / 'run').glob(f'{arm}-r*')):
         rows += [dict(re.findall(r'(\w+)=([0-9.]+)', l)) for l in (d / 'summary.txt').read_text().splitlines() if ' run ' in l]
         for f in sorted(d.glob('*-toggle.txt')):
             taps += [float(x) for x in f.read_text().split()]

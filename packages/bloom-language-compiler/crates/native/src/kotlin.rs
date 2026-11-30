@@ -2247,7 +2247,7 @@ impl<'a> Emitter<'a> {
             body.push_str(&methods);
         }
         if self.patchable {
-            self.vm_class(name, c, &members);
+            self.vm_class(name, c, &members, init.is_none());
         }
         let stable = if c.observable { "@Stable\n" } else { "" };
         format!(
@@ -7404,7 +7404,7 @@ impl Emitter<'_> {
     /// A class's table: its fields read and set in place through the Kotlin properties the backend
     /// emitted. A field the bindings cannot reach (`private`, a `private set`, or a stored
     /// property the backend lowered to other storage) traps if a patch touches it.
-    fn vm_class(&mut self, name: &str, c: &ClassDecl, members: &[TypeMember]) {
+    fn vm_class(&mut self, name: &str, c: &ClassDecl, members: &[TypeMember], no_init: bool) {
         if self.module == "std" || !c.generics.is_empty() {
             return;
         }
@@ -7431,7 +7431,7 @@ impl Emitter<'_> {
             symbol: format!("{}.{q}", self.module),
             kotlin: format!("{}.{q}", self.package),
             layout,
-            shape: crate::vm::TypeShape::Class(fields),
+            shape: crate::vm::TypeShape::Class { fields, no_init },
         });
     }
 

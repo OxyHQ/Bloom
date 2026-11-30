@@ -165,8 +165,9 @@ pub(crate) enum TypeShape {
     PlainEnum(usize),
     /// A `sealed interface` of cases: each one's Kotlin class, and its payload's fields.
     Enum(Vec<(String, Vec<(String, char)>)>),
-    /// A `class`: its fields in the layout's order, read and set in place.
-    Class(Vec<ClassField>),
+    /// A `class`: its fields in the layout's order, read and set in place. With no `init`, the
+    /// IR's `NEW` passes the fields' initial values: the Kotlin class is made and they are set.
+    Class { fields: Vec<ClassField>, no_init: bool },
 }
 
 /// A class's field as the bindings reach it.
@@ -428,7 +429,7 @@ fn type_table(t: &TypeRecord) -> String {
             }
             let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
         }
-        TypeShape::Class(fields) => {
+        TypeShape::Class { fields, no_init } => {
             let kinds: String = fields.iter().map(|f| f.kind).collect();
             let _ = writeln!(
                 s,
@@ -437,6 +438,19 @@ fn type_table(t: &TypeRecord) -> String {
                 hex8(t.layout),
                 kstr(&kinds)
             );
+            if *no_init {
+                let sets: Vec<String> = fields
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, f)| f.writable)
+                    .map(|(i, f)| format!("v.{} = {}", f.name, arg(i, f.kind)))
+                    .collect();
+                let _ = writeln!(
+                    s,
+                    "      override fun make{sig}: Any = {k}().also {{ v -> {} }}",
+                    sets.join("; ")
+                );
+            }
             let readable: Vec<(usize, &ClassField)> =
                 fields.iter().enumerate().filter(|(_, f)| f.readable).collect();
             if !readable.is_empty() {

@@ -626,7 +626,13 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
     };
     // Until the file checks: a wrapper that throws gets `try`, one that does not check is left out.
     let mut fixes: std::collections::BTreeMap<String, natives::Fix> = std::collections::BTreeMap::new();
-    let mut w = natives::wrappers(&natives, &app_types, &fixes, vm::bound_by_hand);
+    let std_sources: Vec<String> = bloom_lang::stdlib::ensure(&abs)
+        .iter()
+        .filter(|p| p.extension().is_some_and(|x| x == "bloom"))
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect();
+    let foreign = natives::foreign_aliases(&std_sources);
+    let mut w = natives::wrappers(&natives, &app_types, &foreign, &fixes, vm::bound_by_hand);
     for _ in 0..8 {
         if w.lines.iter().all(Option::is_none) {
             break;
@@ -658,7 +664,7 @@ pub fn load_patchable(dir: &Path, std: &[&str], only: Option<&[String]>) -> Resu
                 }
             }
         }
-        w = natives::wrappers(&natives, &app_types, &fixes, vm::bound_by_hand);
+        w = natives::wrappers(&natives, &app_types, &foreign, &fixes, vm::bound_by_hand);
     }
     if w.lines.iter().all(Option::is_none) {
         return load_modules(dir, std, only).map(|mut p| {

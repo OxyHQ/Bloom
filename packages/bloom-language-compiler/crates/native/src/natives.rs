@@ -32,6 +32,7 @@ pub struct Wrappers {
 pub fn wrappers(
     natives: &BTreeMap<String, Vec<String>>,
     app_types: &BTreeSet<String>,
+    foreign: &BTreeMap<String, String>,
     fixes: &BTreeMap<String, Fix>,
     skip: impl Fn(&str) -> bool,
 ) -> Wrappers {
@@ -61,9 +62,12 @@ pub fn wrappers(
                 }
                 _ => effects,
             };
-            let ps: Vec<String> =
-                params.iter().enumerate().map(|(k, t)| format!("_ a{k}: {}", bloom_type(t))).collect();
-            let ret = bloom_type(&ret);
+            let ps: Vec<String> = params
+                .iter()
+                .enumerate()
+                .map(|(k, t)| format!("_ a{k}: {}", bloom_type(t, foreign)))
+                .collect();
+            let ret = bloom_type(&ret, foreign);
             let call = match (effects.contains("throws"), effects.contains("async")) {
                 (true, true) => format!("try await {call}"),
                 (true, false) => format!("try {call}"),
@@ -82,6 +86,24 @@ pub fn wrappers(
         }
     }
     Wrappers { source, lines }
+}
+
+/// The standard library's aliases of host types (`public typealias TaskSignal =
+/// Foreign<"AbortSignal">`), host name to alias, read from its sources.
+pub fn foreign_aliases(std_sources: &[String]) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::new();
+    for src in std_sources {
+        for line in src.lines() {
+            let Some(rest) = line.trim().strip_prefix("public typealias ") else { continue };
+            let Some((name, value)) = rest.split_once('=') else { continue };
+            let Some(host) = value.trim().strip_prefix("Foreign<\"").and_then(|v| v.strip_suffix("\">"))
+            else {
+                continue;
+            };
+            out.entry(host.to_string()).or_insert_with(|| name.trim().to_string());
+        }
+    }
+    out
 }
 
 /// What the checker's diagnostics on a wrapper make of it at the next attempt.
@@ -108,12 +130,21 @@ fn words(s: &str) -> impl Iterator<Item = &str> {
 }
 
 /// The record's spelling of a type as Bloom source spells it.
-fn bloom_type(t: &str) -> String {
+fn bloom_type(t: &str, foreign: &BTreeMap<String, String>) -> String {
     let t = t.trim();
     if t == "Unit" || t == "()" {
         return "Void".into();
     }
-    t.replace("-> Unit", "-> Void")
+    // `Foreign(AbortSignal)`: a host type, by the standard library's alias for it (`TaskSignal`),
+    // else as source writes it, `Foreign<"AbortSignal">`.
+    let mut out = t.replace("-> Unit", "-> Void");
+    while let Some(i) = out.find("Foreign(") {
+        let Some(close) = matching(&out, i + 7) else { break };
+        let host = &out[i + 8..close];
+        let named = foreign.get(host).cloned().unwrap_or_else(|| format!("Foreign<\"{host}\">"));
+        out = format!("{}{named}{}", &out[..i], &out[close + 1..]);
+    }
+    out
 }
 
 /// `sig` with each of the app's type names replaced by a type parameter (`T0`, `T1`…), which it
@@ -302,8 +333,10 @@ fn call_expr(symbol: &str, arity: usize) -> Option<String> {
             let ls: Vec<String> = labels?.iter().map(|l| l.to_string()).collect();
             (ls.len() == arity).then(|| format!("{owner}({})", args(&ls, 0)))
         }
-        // `Owner.member`, `Owner.member(…)`: an instance member on `a0`.
-        Some((_, member)) => match labels {
+        // `Owner.member`, `Owner.member(…)`: an instance member on `a0`; with no receiver, a
+        // static method called bare (`std.Task.yield` is `Task.yield()`).
+        Some((owner, member)) => match labels {
+            None if arity == 0 => Some(format!("{owner}.{member}()")),
             None => (arity == 1).then(|| format!("a0.{member}")),
             Some(ls) => {
                 let (name, ls) = source_member(member, &ls);
@@ -376,6 +409,15 @@ mod tests {
         assert_eq!(call_expr("std.SubscriptBoard()", 0).as_deref(), Some("SubscriptBoard()"));
         assert_eq!(call_expr("std.Array.reduceInto(into:_:)", 3).as_deref(), Some("a0.reduce(into: a1, a2)"));
         assert_eq!(call_expr("std.Set.insert$mutating(_:)", 2), None);
+        assert_eq!(call_expr("std.Task.yield", 0).as_deref(), Some("Task.yield()"));
+        let none = BTreeMap::new();
+        assert_eq!(
+            bloom_type("((Foreign(AbortSignal)) -> String)", &none),
+            "((Foreign<\"AbortSignal\">) -> String)"
+        );
+        let aliases: BTreeMap<String, String> =
+            [("AbortSignal".to_string(), "TaskSignal".to_string())].into();
+        assert_eq!(bloom_type("(Foreign(AbortSignal)) -> String", &aliases), "(TaskSignal) -> String");
     }
 
     #[test]
@@ -415,7 +457,7 @@ mod tests {
             ],
         );
         let app: BTreeSet<String> = ["Author", "Post"].iter().map(|s| s.to_string()).collect();
-        let w = wrappers(&natives, &app, &BTreeMap::new(), |_| false);
+        let w = wrappers(&natives, &app, &BTreeMap::new(), &BTreeMap::new(), |_| false);
         assert_eq!(
             w.source,
             "import Bloom\nfunc bloomVmNative0<T1>(_ a0: [Int], _ a1: (Int) -> T1) -> [T1] { return a0.map(a1) }\n"
