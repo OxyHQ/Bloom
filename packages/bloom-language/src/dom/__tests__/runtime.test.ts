@@ -39,6 +39,7 @@ import {
   $observed,
   Observable,
   $onChange,
+  openURLAction,
   $provide,
   $r,
   $react,
@@ -1008,5 +1009,33 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(pressed).toBe(0);
     behind.remove();
+  });
+});
+
+describe('@Environment(\\.openURL): openURLAction, as react-native-web\'s Linking opens a link', () => {
+  test('a link opens in a new tab, resolved against the page; the completion is told after', async () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const told: boolean[] = [];
+    openURLAction({ absoluteString: 'https://mention.org/help' });
+    openURLAction({ absoluteString: '/settings?tab=1' }, (accepted) => told.push(accepted));
+    expect(open.mock.calls).toEqual([
+      ['https://mention.org/help', '_blank', 'noopener'],
+      [new URL('/settings?tab=1', window.location.href).toString(), '_blank', 'noopener'],
+    ]);
+    // As SwiftUI's completion and the React path's (a promise) are: never during the call.
+    expect(told).toEqual([]);
+    await flush();
+    expect(told).toEqual([true]);
+    open.mockRestore();
+  });
+
+  test('a link that is not a URL opens nothing and is told false', async () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const told: boolean[] = [];
+    openURLAction({ absoluteString: 'http://[' }, (accepted) => told.push(accepted));
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    expect(told).toEqual([false]);
+    open.mockRestore();
   });
 });

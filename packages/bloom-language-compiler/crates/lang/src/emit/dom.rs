@@ -542,6 +542,12 @@ impl Emitter<'_> {
                             "`@list` and `@record` (Bloom Data on the DOM)",
                         );
                     }
+                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
+                    // function, the same for the view's life: no getter, read `openURL(url)`.
+                    StateAttr::Env if self.open_url(state) => {
+                        let action = self.dom_import("openURLAction");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {action};")));
+                    }
                     // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
                     // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {

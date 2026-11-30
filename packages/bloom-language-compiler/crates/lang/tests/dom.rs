@@ -749,3 +749,22 @@ fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
     let app = build(&root, "Sources/Settings/Attach.bloom", &dom());
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
 }
+
+/// `@Environment(\.openURL)` (#1155): the runtime's action, a function and not a getter, so a press
+/// calls it as SwiftUI's `OpenURLAction` is called (`openURL(url)`, `openURL(url) { accepted in }`).
+#[test]
+fn open_url_is_the_runtimes_action() {
+    let source = include_str!("../../../test/packages/format-app/Sources/App/Links.bloom");
+    let root = package("open-url", &[("Package.bloom", MANIFEST), ("Sources/Settings/Links.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Links.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const openURL = openURLAction;"), "{js}");
+    assert!(!js.contains("$env(environmentValues.openURL)"), "{js}");
+    assert!(
+        js.contains("import { $r, $signal, Button, Text, m$onPress, openURLAction } from \"@oxy.so/bloom-language/dom\";"),
+        "{js}"
+    );
+    assert!(js.contains("openURL($t0);"), "{js}");
+    assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
+}
