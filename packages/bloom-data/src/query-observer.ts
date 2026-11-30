@@ -88,7 +88,8 @@ export class KeyedQueryObserver<R, T = R> {
   private applied: Applied | undefined;
   private interval: ReturnType<typeof setInterval> | undefined;
   private focus: { cache: QueryCache; listener: () => void } | undefined;
-  private selected: { raw: unknown; value: T | undefined } | undefined;
+  /** The last projection, kept while both the raw value and the selector are the same. */
+  private selected: { raw: unknown; select: (raw: R) => T; value: T | undefined } | undefined;
   private previous: { hash: string; key: QueryKey; value: T } | undefined;
   private readonly tell = () => {
     for (const listener of [...this.listeners]) listener();
@@ -185,11 +186,13 @@ export class KeyedQueryObserver<R, T = R> {
     let value: T | undefined;
     if (state.hasData) {
       const select = options.select;
+      const selected = this.selected;
       if (!select) value = state.data as T;
-      else if (this.selected && this.selected.raw === state.data) value = this.selected.value;
+      else if (selected && selected.raw === state.data && selected.select === select)
+        value = selected.value;
       else {
         value = select(state.data as R);
-        this.selected = { raw: state.data, value };
+        this.selected = { raw: state.data, select, value };
       }
     }
     let isPlaceholder = false;

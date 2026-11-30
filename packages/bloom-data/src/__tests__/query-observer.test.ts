@@ -132,6 +132,38 @@ function server<R>() {
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+it('projects again when only the selector changes', () => {
+  cache.set(
+    ['items'],
+    [
+      { id: 1, category: 'a' },
+      { id: 2, category: 'b' },
+    ],
+  );
+  type Item = { id: number; category: string };
+  const options = (category: string) => ({
+    key: ['items'],
+    fetch: async () => [] as Item[],
+    staleTime: Number.POSITIVE_INFINITY,
+    select: (raw: Item[]) => raw.filter((item) => item.category === category).map((i) => i.id),
+    cache,
+  });
+  const observer = new KeyedQueryObserver(options('a'));
+  const stop = observer.subscribe(() => {});
+  observer.sync();
+  expect(observer.view().value).toEqual([1]);
+  const same = options('a');
+  observer.setOptions(same);
+  const once = observer.view().value;
+  // The same selector on the same raw value keeps its projection.
+  expect(observer.view().value).toBe(once);
+  observer.setOptions(options('b'));
+  observer.sync();
+  expect(observer.view().value).toEqual([2]);
+  stop();
+  observer.dispose();
+});
+
 it('a first read that failed is not loading; reading again is', async () => {
   const { calls, fetch } = server<string>();
   const observer = new KeyedQueryObserver({
