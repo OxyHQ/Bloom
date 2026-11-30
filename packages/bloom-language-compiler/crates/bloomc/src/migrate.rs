@@ -667,7 +667,7 @@ pub(crate) fn rewrite_importers(
                     if let Some((m, view)) = read {
                         out.push(quote);
                         out.push_str(&format!(
-                            ").then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[0]>) => toElement({m}.{view}(props as never)) }}))"
+                            ").then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[number]>) => toElement(({m}.{view} as (...args: unknown[]) => ReturnType<typeof {m}.{view}>)(props)) }}))"
                         ));
                         rest = &after[taken..];
                         needs_to_element = true;
@@ -699,7 +699,7 @@ pub(crate) fn rewrite_importers(
                     // A view is a node factory, and `lazy` takes a component: one drawing it.
                     if views.iter().any(|v| v == name) {
                         out.push_str(&format!(
-                            ").then((m) => ({{ default: (props: Parameters<typeof m.{name}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.{name}>[0]>) => toElement(m.{name}(props as never)) }}))"
+                            ").then((m) => ({{ default: (props: Parameters<typeof m.{name}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.{name}>[number]>) => toElement((m.{name} as (...args: unknown[]) => ReturnType<typeof m.{name}>)(props)) }}))"
                         ));
                         needs_to_element = true;
                     } else {
@@ -1057,7 +1057,7 @@ fn wrap_loaded_views(source: &str, loader: &str, views: &[String]) -> Option<Str
                 out.push_str(&without_loaded_annotation(&rest[..at]));
                 out.push_str(&call);
                 out.push_str(&format!(
-                    ".then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[0]>) => toElement({m}.{view}(props as never)) }}))"
+                    ".then(({m}) => ({{ default: (props: Parameters<typeof {m}.{view}> extends [] ? Record<string, never> : NonNullable<Parameters<typeof {m}.{view}>[number]>) => toElement(({m}.{view} as (...args: unknown[]) => ReturnType<typeof {m}.{view}>)(props)) }}))"
                 ));
                 rest = &after[taken..];
                 changed = true;
@@ -1557,7 +1557,7 @@ mod tests {
         let out = std::fs::read_to_string(&caller).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert!(
-            out.contains("import('./InsightsView.bloom').then((m) => ({ default: (props: Parameters<typeof m.InsightsView> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.InsightsView>[0]>) => toElement(m.InsightsView(props as never)) }))"),
+            out.contains("import('./InsightsView.bloom').then((m) => ({ default: (props: Parameters<typeof m.InsightsView> extends [] ? Record<string, never> : NonNullable<Parameters<typeof m.InsightsView>[number]>) => toElement((m.InsightsView as (...args: unknown[]) => ReturnType<typeof m.InsightsView>)(props)) }))"),
             "{out}"
         );
         assert!(out.contains("toElement"), "{out}");
@@ -1582,7 +1582,7 @@ mod tests {
         let out = std::fs::read_to_string(&caller).unwrap();
         std::fs::remove_dir_all(&root).unwrap();
         assert!(
-            out.contains("default: (props: Parameters<typeof module.Settings> extends [] ? Record<string, never> : NonNullable<Parameters<typeof module.Settings>[0]>) => toElement(module.Settings(props as never))"),
+            out.contains("default: (props: Parameters<typeof module.Settings> extends [] ? Record<string, never> : NonNullable<Parameters<typeof module.Settings>[number]>) => toElement((module.Settings as (...args: unknown[]) => ReturnType<typeof module.Settings>)(props))"),
             "{out}"
         );
     }
