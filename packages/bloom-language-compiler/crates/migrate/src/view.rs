@@ -2080,6 +2080,31 @@ impl Tr<'_> {
         {
             ty = format!(": {}", self.ty(&a.type_annotation));
         }
+        // `const songSearch = useInfiniteCatalogSearch<SongSearchResult>(…)` of a TS function
+        // declared `<T>(…): InfiniteCatalogSearch<T>`: the binding is annotated with that type, its
+        // arguments substituted, and the type is imported from the function's module.
+        if ty.is_empty()
+            && matches!(d.id, BindingPattern::BindingIdentifier(_))
+            && let Expression::CallExpression(call) = init.without_parentheses()
+            && let Some(args) = &call.type_arguments
+            && let Expression::Identifier(callee) = &call.callee
+            && let Some(specifier) = self.import_sources.get(callee.name.as_str()).cloned()
+            && let Some((name, indices)) = crate::props::declared_return(&self.path, &specifier, &callee.name)
+            && indices.iter().all(|i| *i < args.params.len())
+            && args.params.len() == indices.iter().max().map_or(0, |m| m + 1)
+        {
+            let arguments: Vec<String> = indices.iter().map(|i| self.ty(&args.params[*i])).collect();
+            ty = if arguments.is_empty() {
+                format!(": {name}")
+            } else {
+                format!(": {name}<{}>", arguments.join(", "))
+            };
+            self.typed_calls.insert(call.span.start);
+            self.used.insert(name.clone());
+            if !self.imported.contains(&name) && !self.extra_imports.contains(&(specifier.clone(), name.clone())) {
+                self.extra_imports.push((specifier, name));
+            }
+        }
         // `const x = f<T>(…)`: the type argument types the binding (`let x: T = f(…)`).
         if ty.is_empty()
             && let Expression::CallExpression(call) = init.without_parentheses()

@@ -83,6 +83,61 @@ pub fn bloom_exports(from: &Path, specifier: &str, name: &str) -> bool {
         })
 }
 
+/// What a generic function of another TS module declares it returns, as a reference to a type
+/// that module exports, over the function's own type parameters:
+/// `useInfiniteCatalogSearch<T>(…): InfiniteCatalogSearch<T>` is `("InfiniteCatalogSearch", [0])`,
+/// each argument being the index of the type parameter it names. A call's type arguments then
+/// type the binding (`let songSearch: InfiniteCatalogSearch<SongSearchResult>`), which Swift's
+/// calls cannot spell. `None` for any other return type.
+pub fn declared_return(from: &str, specifier: &str, function: &str) -> Option<(String, Vec<usize>)> {
+    let file = resolve(Path::new(from), specifier)?;
+    let source = std::fs::read_to_string(&file).ok()?;
+    let allocator = Allocator::default();
+    let parsed = Parser::new(&allocator, &source, SourceType::from_path(&file).unwrap_or_default()).parse();
+    if parsed.diagnostics.has_errors() {
+        return None;
+    }
+    let mut found: Option<(Vec<String>, &TSType)> = None;
+    let mut exported_types: Vec<String> = Vec::new();
+    for statement in &parsed.program.body {
+        let Statement::ExportDeclaration(e) = statement else { continue };
+        match &e.declaration {
+            Declaration::FunctionDeclaration(f) if f.id.as_ref().is_some_and(|id| id.name == function) => {
+                let params = f.type_parameters.as_ref()?.params.iter().map(|p| p.name.name.to_string()).collect();
+                found = Some((params, &f.return_type.as_ref()?.type_annotation));
+            }
+            Declaration::TSInterfaceDeclaration(i) => exported_types.push(i.id.name.to_string()),
+            Declaration::TSTypeAliasDeclaration(a) => exported_types.push(a.id.name.to_string()),
+            _ => {}
+        }
+    }
+    let (params, ret) = found?;
+    let TSType::TSTypeReference(reference) = ret else { return None };
+    let oxc_ast::ast::TSTypeName::IdentifierReference(name) = &reference.type_name else { return None };
+    if !exported_types.iter().any(|t| t == name.name.as_str()) {
+        return None;
+    }
+    let args = match &reference.type_arguments {
+        None => Vec::new(),
+        Some(args) => args
+            .params
+            .iter()
+            .map(|arg| match arg {
+                TSType::TSTypeReference(r) if r.type_arguments.is_none() => match &r.type_name {
+                    oxc_ast::ast::TSTypeName::IdentifierReference(id) => params.iter().position(|p| p == id.name.as_str()),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect::<Option<Vec<usize>>>()?,
+    };
+    // Every type parameter reaches the type (a `T` it drops would be a call's argument unread).
+    if (0..params.len()).any(|i| !args.contains(&i)) {
+        return None;
+    }
+    Some((name.name.to_string(), args))
+}
+
 /// The file a relative specifier names (`./types` → `./types.ts`).
 fn resolve(from: &Path, specifier: &str) -> Option<PathBuf> {
     let base = if specifier.starts_with("./") || specifier.starts_with("../") {
