@@ -874,6 +874,23 @@ Larger values (documents, caches of responses), by path within the app's storage
 - `func delete(_ path: String)`: Deletes the file at `path`.
 - `var paths: [String]`: The paths of every file, in no order.
 
+## Pasteboard
+
+Bloom (I/O): the system pasteboard, UIKit's `UIPasteboard.general`.
+
+```swift
+await Pasteboard.general.setString(profileLink)
+if let text = await Pasteboard.general.string() { draft = text }
+
+```
+
+Android and iOS read and write it through expo-clipboard (required where it is first used),
+the web through `navigator.clipboard`, and a test or a server keeps it in memory.
+
+### `final class Pasteboard`
+
+The system's pasteboard, written and read as text.
+
 ## Image
 
 Bloom (UI): the native image view behind `Image`, and its cache.
