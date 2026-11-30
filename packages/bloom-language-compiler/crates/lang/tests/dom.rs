@@ -319,6 +319,48 @@ public struct Counter: View {
     assert!(js.contains("$react(Badge, () => ({ title: open() ? \"open\" : \"closed\", children: $slot(() => Text(\"inside\")) }))"), "{js}");
 }
 
+/// A TS component's text children (`Label(tone: …) { "…" }`, VideoFeedTabs' `Text`): the slot's
+/// value as React takes it, a string, read with the other props.
+#[test]
+fn a_ts_components_text_children_are_its_string_prop() {
+    let root = package(
+        "text-children",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/label.ts",
+                "export function Label(props: { tone: string; children?: string }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Tabs.bloom",
+                r#"import { Label } from "./label"
+
+public struct Tabs: View {
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      Label(tone: "plain") {
+        on ? "on" : "off"
+      }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Tabs.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("$react(Label, () => ({ tone: \"plain\", children: on() ? \"on\" : \"off\" }))"),
+        "{js}"
+    );
+    assert!(!js.contains("$slot"), "{js}");
+}
+
 #[test]
 fn mention_batch_ones_controls_draw() {
     let source = include_str!("../../../bench/noreact/app/Sources/Settings/DeckSettings.bloom");
