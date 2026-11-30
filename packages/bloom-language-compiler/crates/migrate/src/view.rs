@@ -1176,6 +1176,162 @@ impl Tr<'_> {
         }
     }
 
+    /// Whether every read of the `useQueryClient()` bound to `name` is one
+    /// `QueryCache.shared` spells (`crate::expr` writes them): `name.invalidateQueries({ queryKey:
+    /// k })`, with `exact: true` or `refetchType: 'none'`, awaited or not.
+    pub fn query_client_reads(&self, name: &str) -> bool {
+        if self.hook_fn || !crate::expr::swift_forms() || self.imported.contains("QueryCache") {
+            return false;
+        }
+        let decl = format!("const {name} = useQueryClient()");
+        let reads: Vec<usize> = self
+            .src
+            .match_indices(name)
+            .filter(|(i, _)| {
+                let before = self.src[..*i].chars().next_back();
+                let after = self.src[i + name.len()..].chars().next();
+                let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+                let line = self.src[..*i].rsplit('\n').next().unwrap_or("").trim_start();
+                let comment = line.starts_with("//") || line.starts_with('*') || line.starts_with("/*");
+                !word(before) && before != Some('.') && !word(after) && !comment
+            })
+            .map(|(i, _)| i)
+            .collect();
+        reads.iter().all(|&i| {
+            let rest = &self.src[i + name.len()..];
+            self.src[..i + name.len()].ends_with(&decl[..decl.len() - " = useQueryClient()".len()])
+                && rest.starts_with(" = useQueryClient()")
+                || rest.starts_with(".invalidateQueries({ queryKey: ")
+                    && rest.find("})").is_some_and(|end| {
+                        let inner = &rest[".invalidateQueries({ queryKey: ".len()..end];
+                        !inner.contains("predicate") && !inner.contains("type:")
+                    })
+                // A dependency list's element (`[queryClient, key]`).
+                || matches!(self.src[..i].trim_end().chars().next_back(), Some('[' | ','))
+                    && matches!(rest.trim_start().chars().next(), Some(']' | ','))
+        })
+    }
+
+    /// TanStack's `useMutation({ mutationFn: (x: T) => f(x), onSuccess, onError, onSettled })` in a
+    /// view: Bloom's `Mutation` (#1195), `@State private var m = Mutation(onSuccess: { data, x in … })
+    /// { (x: T) in try await f(x) }`, with `m.mutate(x)` as `m.start(x)`, `await
+    /// m.mutateAsync(x)` as `try await m(x)` and `m.isPending` as itself.
+    fn keyed_mutation(&mut self, d: &VariableDeclarator, init: &Expression) -> Option<String> {
+        let Expression::CallExpression(call) = init.without_parentheses() else { return None };
+        if self.hook_fn
+            || self.closures > 0
+            || !crate::expr::swift_forms()
+            || self.import_sources.get("useMutation").map(String::as_str) != Some("@tanstack/react-query")
+            || !matches!(&call.callee, Expression::Identifier(id) if id.name == "useMutation")
+        {
+            return None;
+        }
+        let BindingPattern::BindingIdentifier(id) = &d.id else { return None };
+        let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return None };
+        // Every read: `m.mutate(x)`, `m.mutateAsync(x)` awaited, `m.isPending`, `m.error`.
+        let name = id.name.as_str();
+        let ok_read = |i: usize| {
+            let rest = &self.src[i + name.len()..];
+            rest.starts_with(".mutate(")
+                || rest.starts_with(".isPending")
+                || rest.starts_with(".error")
+                || rest.starts_with(".mutateAsync(") && self.src[..i].ends_with("await ")
+                || rest.starts_with(" = useMutation")
+        };
+        let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+        if !self.src.match_indices(name).all(|(i, _)| {
+            word(self.src[..i].chars().next_back())
+                || self.src[..i].ends_with('.')
+                || word(self.src[i + name.len()..].chars().next())
+                || ok_read(i)
+        }) {
+            return None;
+        }
+        // `m.mutate(x, { onSuccess })`: a call's own handlers are not Bloom's.
+        if self.src.contains(&format!("{name}.mutate(")) {
+            let at = self.src.find(&format!("{name}.mutate("))?;
+            let line = &self.src[at..self.src[at..].find('\n').map_or(self.src.len(), |e| at + e)];
+            if line.contains("{ on") {
+                return None;
+            }
+        }
+        let input_ty = call.type_arguments.as_ref().and_then(|a| a.params.get(2)).map(|t| self.ty(t));
+        let mut handlers = Vec::new();
+        let mut perform = None;
+        for property in &o.properties {
+            let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
+            let key = key_name(&p.key)?;
+            let Expression::ArrowFunctionExpression(arrow) = &p.value else { return None };
+            let saved = self.scope.clone();
+            let mut names = Vec::new();
+            for param in &arrow.params.items {
+                let BindingPattern::BindingIdentifier(pid) = &param.pattern else {
+                    self.scope = saved;
+                    return None;
+                };
+                let ty = param.type_annotation.as_ref().map(|t| self.ty(&t.type_annotation));
+                names.push((self.bind_param(&pid.name, pid.span), ty));
+            }
+            let text = match key.as_str() {
+                "mutationFn" => {
+                    let [(x, ty)] = names.as_slice() else {
+                        self.scope = saved;
+                        return None;
+                    };
+                    let Some(ty) = ty.clone().or_else(|| input_ty.clone()) else {
+                        self.scope = saved;
+                        return None;
+                    };
+                    let propagate = std::mem::replace(&mut self.propagate, false);
+                    self.closures += 1;
+                    let body = match arrow.get_expression() {
+                        Some(e) => {
+                            let e = match e.without_parentheses() {
+                                Expression::AwaitExpression(a) => &a.argument,
+                                other => other,
+                            };
+                            format!("try await {}", self.expr(e))
+                        }
+                        None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), true),
+                    };
+                    self.closures -= 1;
+                    self.propagate = propagate;
+                    perform = Some(format!("{{ ({x}: {ty}) in\n{body}\n}}"));
+                    None
+                }
+                "onSuccess" | "onError" | "onSettled" => {
+                    let arity = if key == "onSettled" { 0 } else { 2 };
+                    if names.len() > arity {
+                        self.scope = saved;
+                        return None;
+                    }
+                    let mut params: Vec<String> = names.iter().map(|(n, _)| n.clone()).collect();
+                    while params.len() < arity {
+                        params.push("_".into());
+                    }
+                    let body = self.closure_body(arrow);
+                    let head =
+                        if params.is_empty() { String::new() } else { format!(" {} in", params.join(", ")) };
+                    Some(format!("{key}: {{{head}\n{body}\n}}"))
+                }
+                _ => {
+                    self.scope = saved;
+                    return None;
+                }
+            };
+            self.scope = saved;
+            if let Some(text) = text {
+                handlers.push(text);
+            }
+        }
+        let perform = perform?;
+        crate::expr::wrote_swift_form();
+        let bound = self.bind(&id.name, id.span);
+        self.scope.mutations.insert(bound.clone());
+        let args = if handlers.is_empty() { String::new() } else { format!("({})", handlers.join(", ")) };
+        Some(format!("@state {bound} = Mutation{args} {perform}"))
+    }
+
     /// TanStack's `useQuery({ queryKey, queryFn, … })` in a view: Bloom's keyed query (#1195),
     ///
     /// ```text
@@ -1267,14 +1423,31 @@ impl Tr<'_> {
             return None;
         }
         // `q.refetch()` is TanStack's promise that never rejects; `QueryState.refetch()` throws.
-        // Only `await q.refetch()` (as a statement), which never rejects: `try? await q.refetch()`.
-        if let Bound::Name(id) = &bound {
-            let refetch = format!("{}.refetch", id.name);
-            if self.src.match_indices(&refetch).any(|(i, _)| {
-                !self.src[..i].ends_with("await ") || !self.src[i + refetch.len()..].starts_with("();")
-            }) {
-                return None;
-            }
+        // Only calls of `q.refetch()` (TanStack's promise never rejects): `try? await q.refetch()`
+        // awaited, `task { try? await q.refetch() }` not.
+        let calls_only = |local: &str| {
+            self.src.match_indices(local).all(|(i, _)| {
+                let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
+                let after = &self.src[i + local.len()..];
+                word(self.src[..i].chars().next_back())
+                    || word(after.chars().next())
+                    || after.starts_with("()")
+                    || after.trim_start().starts_with(['}', ','])
+                    || after.trim_start().starts_with(':')
+            })
+        };
+        if let Bound::Name(id) = &bound
+            && !calls_only(&format!("{}.refetch", id.name))
+        {
+            return None;
+        }
+        if let Bound::Fields(p) = &bound
+            && p.properties.iter().any(|f| {
+                key_name(&f.key).as_deref() == Some("refetch")
+                    && !matches!(&f.value, BindingPattern::BindingIdentifier(l) if calls_only(&l.name))
+            })
+        {
+            return None;
         }
         crate::expr::wrote_swift_form();
         self.keyed.insert(call.span.start);
@@ -1298,6 +1471,7 @@ impl Tr<'_> {
             }
             Bound::Fields(p) => {
                 let mut lets = Vec::new();
+                let mut refetches: Vec<String> = Vec::new();
                 let mut first: Option<String> = None;
                 for f in &p.properties {
                     let field = key_name(&f.key)?;
@@ -1309,6 +1483,10 @@ impl Tr<'_> {
                         },
                         _ => return None,
                     };
+                    if field == "refetch" {
+                        refetches.push(local.name.to_string());
+                        continue;
+                    }
                     let local_name = self.bind(&local.name, local.span);
                     first.get_or_insert_with(|| local_name.clone());
                     let read = query_field(&field)?;
@@ -1317,6 +1495,9 @@ impl Tr<'_> {
                 }
                 let base = first?;
                 let name = self.name(&format!("{base}Query"), p.span);
+                for local in refetches {
+                    self.scope.query_refetch.insert(local, name.clone());
+                }
                 let mut out = vec![head(&name)];
                 for (local, read, default) in lets {
                     let read = read.replace("$q", &name);
@@ -1589,6 +1770,17 @@ impl Tr<'_> {
     fn let_decl(&mut self, d: &VariableDeclarator, init: &Expression, immutable: bool) -> String {
         if let Some(text) = self.keyed_query(d, init) {
             return text;
+        }
+        if let Some(text) = self.keyed_mutation(d, init) {
+            return text;
+        }
+        // `const queryClient = useQueryClient()` whose every use is now `QueryCache.shared`'s.
+        if let BindingPattern::BindingIdentifier(id) = &d.id
+            && let Expression::CallExpression(call) = init.without_parentheses()
+            && matches!(&call.callee, Expression::Identifier(c) if c.name == "useQueryClient")
+            && self.query_client_reads(&id.name)
+        {
+            return String::new();
         }
         if self.hook_fn
             && let Expression::CallExpression(call) = init.without_parentheses()

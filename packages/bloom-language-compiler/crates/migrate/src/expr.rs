@@ -90,6 +90,73 @@ impl Tr<'_> {
     }
 }
 
+impl Tr<'_> {
+    /// A Bloom `Mutation`'s calls (`m.mutate(x)` is `m.start(x)`, `await m.mutateAsync(x)` is
+    /// `try await m(x)`) and `queryClient.invalidateQueries({ queryKey: k })` as
+    /// `QueryCache.shared.invalidate(k)` (`exact: true` is `invalidate(exactly:)`, `refetchType:
+    /// 'none'` `refetch: .never`; awaited, `await QueryCache.shared.refetch(k)`).
+    fn query_cache_call(&mut self, call: &CallExpression, awaited: bool) -> Option<String> {
+        // `refetch()` / `q.refetch()` of a query now `@Query`'s, whose `refetch()` throws where
+        // TanStack's promise never rejected.
+        let query = match &call.callee {
+            Expression::Identifier(f) if call.arguments.is_empty() => {
+                self.scope.query_refetch.get(f.name.as_str()).cloned()
+            }
+            Expression::StaticMemberExpression(m)
+                if call.arguments.is_empty()
+                    && m.property.name == "refetch"
+                    && matches!(&m.object, Expression::Identifier(q) if self.scope.queries.contains(q.name.as_str())) =>
+            {
+                let Expression::Identifier(q) = &m.object else { unreachable!() };
+                Some(self.ident(&q.name, q.span))
+            }
+            _ => None,
+        };
+        if let Some(query) = query {
+            return Some(if awaited {
+                format!("try? await {query}.refetch()")
+            } else {
+                format!("task {{ try? await {query}.refetch() }}")
+            });
+        }
+        let Expression::StaticMemberExpression(m) = &call.callee else { return None };
+        let Expression::Identifier(object) = &m.object else { return None };
+        let method = m.property.name.as_str();
+        if self.scope.mutations.contains(object.name.as_str()) {
+            let name = self.ident(&object.name, object.span);
+            let args: Vec<String> =
+                call.arguments.iter().filter_map(|a| a.as_expression()).map(|a| self.expr(a)).collect();
+            let [arg] = args.as_slice() else { return None };
+            return match (method, awaited) {
+                ("mutate", false) => Some(format!("{name}.start({arg})")),
+                ("mutateAsync", true) => Some(format!("try await {name}({arg})")),
+                _ => None,
+            };
+        }
+        if method != "invalidateQueries" || !self.query_client_reads(&object.name) {
+            return None;
+        }
+        let [Argument::ObjectExpression(o)] = call.arguments.as_slice() else { return None };
+        let (mut key, mut exact, mut never) = (None, false, false);
+        for p in &o.properties {
+            let ObjectPropertyKind::ObjectProperty(p) = p else { return None };
+            match (crate::view::key_name(&p.key)?.as_str(), p.value.without_parentheses()) {
+                ("queryKey", value) => key = Some(self.expr(value)),
+                ("exact", Expression::BooleanLiteral(b)) => exact = b.value,
+                ("refetchType", Expression::StringLiteral(s)) if s.value == "none" => never = true,
+                _ => return None,
+            }
+        }
+        let key = key?;
+        if awaited && !exact && !never {
+            return Some(format!("await QueryCache.shared.refetch({key})"));
+        }
+        let key = if exact { format!("exactly: {key}") } else { key };
+        let refetch = if never { ", refetch: .never" } else { "" };
+        Some(format!("QueryCache.shared.invalidate({key}{refetch})"))
+    }
+}
+
 /// Whether `e` is a list no one else holds: an array literal, or `filter`/`map`/`slice` of
 /// one, or a dictionary's entries (`Object.entries(d)` in Swift's form).
 fn fresh_list(e: &Expression, tr: &Tr) -> bool {
@@ -594,14 +661,9 @@ impl Tr<'_> {
                 // `await q.refetch()` of a TanStack query, which never rejects: the `@Query`'s
                 // `refetch()` throws, so its error is dropped as TanStack's was.
                 if let Expression::CallExpression(c) = a.argument.without_parentheses()
-                    && c.arguments.is_empty()
-                    && let Expression::StaticMemberExpression(m) = &c.callee
-                    && m.property.name == "refetch"
-                    && let Expression::Identifier(q) = &m.object
-                    && self.scope.queries.contains(q.name.as_str())
+                    && let Some(text) = self.query_cache_call(c, true)
                 {
-                    let name = self.ident(&q.name, q.span);
-                    return format!("try? await {name}.refetch()");
+                    return text;
                 }
                 let value = self.expr(&a.argument);
                 // A local function made `async throws` ([`crate::module::Tr::throwing`]).
@@ -1453,6 +1515,9 @@ impl Tr<'_> {
     }
 
     pub fn call(&mut self, call: &CallExpression) -> String {
+        if let Some(text) = self.query_cache_call(call, false) {
+            return text;
+        }
         // `Date.now()`, `d.getTime()`, `d.toLocaleDateString(l, o)`: the standard library's `Date`.
         if let Some(text) = self.date_call(call) {
             return text;

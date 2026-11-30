@@ -70,6 +70,10 @@ pub struct Scope {
     /// A TanStack `useQuery` result bound by name, now a `@Query`'s `QueryState` (`q.data` is
     /// `q.value`).
     pub queries: HashSet<String>,
+    /// A TanStack `useMutation` result bound by name, now a Bloom `Mutation`.
+    pub mutations: HashSet<String>,
+    /// A destructured TanStack `refetch` (its local name) → the `@Query` it reads again.
+    pub query_refetch: HashMap<String, String>,
     /// Names bound to a `new Map`/`new Set`: their in-place changes reassign them.
     pub collections: HashMap<String, String>,
     /// Locals bound to a date (`const d = new Date(s)`), by what they may hold (`crate::dates`).
