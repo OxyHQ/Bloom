@@ -338,6 +338,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("LanguageStyles", "@oxy.so/bloom-language/core"),
     ("LeaseSummaryCard", "@oxy.so/bloom-language/tenancy"),
     ("LineChartCard", "@oxy.so/bloom-language/chart-cards"),
+    ("LinearGradient", "@oxy.so/bloom-language/core"),
     ("LinkPreview", "@oxy.so/bloom-language/link-preview"),
     ("List", "@oxy.so/bloom-language/list"),
     ("ListItem", "@oxy.so/bloom-language/list"),
