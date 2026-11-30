@@ -3,6 +3,7 @@
 // emitter writes them in reverse order.
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
@@ -353,6 +354,47 @@ object Environment {
       androidx.compose.ui.platform.LocalConfiguration.current
       return so.oxy.bloom.std.useLocaleIdentifier()
     }
+
+  /**
+   * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
+   * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
+   */
+  val safeArea: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+      val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+      val left = insets.getLeft(density, direction) / density.density.toDouble()
+      val right = insets.getRight(density, direction) / density.density.toDouble()
+      val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+      return SafeAreaPoints(
+        top = insets.getTop(density) / density.density.toDouble(),
+        leading = if (rtl) right else left,
+        bottom = insets.getBottom(density) / density.density.toDouble(),
+        trailing = if (rtl) left else right,
+      )
+    }
+
+  /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
+  val openUri: (String) -> Boolean
+    @androidx.compose.runtime.Composable get() {
+      val handler = androidx.compose.ui.platform.LocalUriHandler.current
+      return { href -> runCatching { handler.openUri(href) }.isSuccess }
+    }
+}
+
+/** The safe area's insets in points, the std's `EdgeInsets`' fields. */
+class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, val trailing: Double)
+
+/**
+ * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
+ * completion told whether anything could open it. `href` reads the std's `URL` as text.
+ */
+class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) {
+  operator fun invoke(url: U, completion: ((Boolean) -> Unit)? = null) {
+    val accepted = open(href(url))
+    completion?.invoke(accepted)
+  }
 }
 
 /** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */

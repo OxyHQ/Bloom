@@ -1170,6 +1170,8 @@ impl<'a> Emitter<'a> {
             Ty::Strings(set) if !set.token => "String".into(),
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
+            // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
+            Ty::Foreign(text) if text.contains("IconComponent") => "IconData".into(),
             Ty::Foreign(_) => "Any?".into(),
             Ty::Adt(id, _) if self.is_record(*id) => {
                 Self::record_class(&self.file.checked.defs.get(*id)?.name)
@@ -1501,6 +1503,13 @@ impl<'a> Emitter<'a> {
                     }
                     // What `throw` throws and `catch` binds.
                     "Error" if args.is_empty() => return "Throwable".into(),
+                    // A glyph as a value (#1205's `Glyph`, the std's alias of an icon component):
+                    // the runtime's `IconData`, what `Icon` draws, unless the file names its own.
+                    "Glyph"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Glyph") =>
+                    {
+                        return "IconData".into();
+                    }
                     other => other.to_string(),
                 };
                 // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
@@ -3014,6 +3023,24 @@ impl<'a> Emitter<'a> {
                             let _ = writeln!(
                                 body,
                                 "  val {} = Locale(identifier = Environment.localeIdentifier)",
+                                kw(&s.name.name)
+                            );
+                        }
+                        // `\.safeAreaInsets` (#1204): the std's `EdgeInsets` of the window's safe area as
+                        // the view is drawn, in points (Compose's `WindowInsets.safeDrawing` in dp).
+                        Some(k) if k == "safeAreaInsets" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.safeArea.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
+                            );
+                        }
+                        // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
+                        // whether anything could open it; the std's `URL` by its `absoluteString`.
+                        Some(k) if k == "openURL" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = BloomOpenURL<URL>(Environment.openUri) {{ it.absoluteString }}",
                                 kw(&s.name.name)
                             );
                         }
@@ -5624,6 +5651,10 @@ impl<'a> Emitter<'a> {
 
     fn implicit(&mut self, e: &Expr, name: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
+        // `.teamLine` where a `Glyph` goes (#1205's `glyphs`): that glyph, as `Icon(.teamLine)` draws it.
+        if self.file.checked.glyphs.contains_key(&e.id) {
+            return format!("{}.{}", token_class("Icon", "icon"), token_name(&name.name));
+        }
         // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
         match self.file.checked.fields.get(&e.id) {
             Some(FieldRes::Static(n)) if let Some(k) = kotlin_static(n) => return k.into(),
