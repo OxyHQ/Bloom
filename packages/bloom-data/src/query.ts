@@ -35,6 +35,23 @@ export type QueryFetch<R> = (signal: AbortSignal) => Promise<R>;
 /** How often a failed fetch is tried again: a count, or `Infinity`. */
 export type QueryRetry = number;
 
+/**
+ * Whether a failed fetch is tried again, by the failures so far (0 at the first) and the error:
+ * an installed react-query client's `retry` function (`QueryCache.install`).
+ */
+export type QueryRetryRule = QueryRetry | ((failures: number, error: unknown) => boolean);
+
+/**
+ * The options a key's readers take when they give none (react-query's `defaultOptions.queries`):
+ * `QueryCache.configure`, or an installed client's own.
+ */
+export interface QueryDefaults {
+  readonly staleTime?: number;
+  readonly gcTime?: number;
+  readonly retry?: QueryRetryRule;
+  readonly refetchOnFocus?: boolean;
+}
+
 /** A key's shared options: `QuerySpec` in Bloom (react-query's `queryOptions`). */
 export interface QuerySpecValue<R> {
   readonly key: QueryKey;
@@ -125,8 +142,9 @@ class Entry {
   inFlight: Promise<unknown> | undefined;
   /** The fetch and options the latest reader gave: what `invalidate` reads again with. */
   fetch: QueryFetch<unknown> | undefined;
-  retry: QueryRetry = DEFAULT_RETRY;
-  gcTime = DEFAULT_GC;
+  /** The latest reader's own (`undefined`: the cache's default). */
+  retry: QueryRetryRule | undefined;
+  gcTime: number | undefined;
   gcTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
@@ -137,6 +155,7 @@ class Entry {
 
 /** What an app's react-query client offers the bridge (`install`), read untyped. */
 export interface InstalledClient {
+  getDefaultOptions?(): { queries?: Record<string, unknown> };
   getQueryData(key: QueryKey): unknown;
   setQueryData(key: QueryKey, value: unknown, options?: { updatedAt?: number }): unknown;
   invalidateQueries(filters: Record<string, unknown>): unknown;
@@ -184,6 +203,18 @@ export class QueryCache {
   private readonly pendingMutations = new Map<string, Set<{ readonly args: unknown }>>();
   private readonly mutationListeners = new Set<() => void>();
   private focusStop: (() => void) | undefined;
+  private configured: QueryDefaults = {};
+  private clientDefaults: QueryDefaults = {};
+
+  /** What a reader that gives no `staleTime`/`gcTime`/`retry`/`refetchOnFocus` takes. */
+  get defaults(): QueryDefaults {
+    return { ...this.clientDefaults, ...this.configured };
+  }
+
+  /** Sets the app's defaults for every key's readers (react-query's `defaultOptions.queries`). */
+  configure(defaults: QueryDefaults): void {
+    this.configured = { ...this.configured, ...defaults };
+  }
 
   // ---- reading -------------------------------------------------------------
 
@@ -282,13 +313,15 @@ export class QueryCache {
     const controller = new AbortController();
     entry.controller = controller;
     this.write(entry, { ...entry.state, fetching: true });
-    const retry = entry.retry;
+    const retry = entry.retry ?? this.defaults.retry ?? DEFAULT_RETRY;
+    const again = (failures: number, error: unknown) =>
+      typeof retry === 'function' ? retry(failures, error) : failures < retry;
     const attempt = async (): Promise<R> => {
       for (let failures = 0; ; failures++) {
         try {
           return await fetch(controller.signal);
         } catch (error) {
-          if (controller.signal.aborted || failures >= retry) throw error;
+          if (controller.signal.aborted || !again(failures, error)) throw error;
           await sleep(Math.min(1000 * 2 ** failures, 30_000), controller.signal);
         }
       }
@@ -329,7 +362,8 @@ export class QueryCache {
 
   /** Reads the key unless its value is fresh, and gives the value (`fetchQuery`). */
   async fetch<R>(spec: QuerySpecValue<R>): Promise<R> {
-    if (!this.isStale(spec.key, spec.staleTime ?? 0)) return this.state(spec.key).data as R;
+    if (!this.isStale(spec.key, spec.staleTime ?? this.defaults.staleTime ?? 0))
+      return this.state(spec.key).data as R;
     return this.run(spec.key, spec.fetch, { retry: spec.retry, gcTime: spec.gcTime });
   }
 
@@ -507,6 +541,7 @@ export class QueryCache {
   install(client: InstalledClient): () => void {
     this.stopClient?.();
     this.client = client;
+    this.clientDefaults = clientDefaults(client);
     const stop = client.getQueryCache?.().subscribe((event) => {
       if (this.writingClient || event.type !== 'updated' || !event.query) return;
       const entry = this.entries.get(hashKey(event.query.queryKey));
@@ -532,7 +567,10 @@ export class QueryCache {
     });
     this.stopClient = () => {
       stop?.();
-      if (this.client === client) this.client = undefined;
+      if (this.client === client) {
+        this.client = undefined;
+        this.clientDefaults = {};
+      }
       this.stopClient = undefined;
     };
     return this.stopClient;
@@ -583,12 +621,13 @@ export class QueryCache {
 
   private scheduleGc(entry: Entry): void {
     if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
-    if (!Number.isFinite(entry.gcTime)) return;
+    const gcTime = entry.gcTime ?? this.defaults.gcTime ?? DEFAULT_GC;
+    if (!Number.isFinite(gcTime)) return;
     entry.gcTimer = setTimeout(() => {
       entry.gcTimer = undefined;
       if (entry.observers === 0 && this.entries.get(entry.hash) === entry)
         this.entries.delete(entry.hash);
-    }, entry.gcTime);
+    }, gcTime);
     (entry.gcTimer as { unref?: () => void }).unref?.();
   }
 
@@ -621,6 +660,22 @@ export class QueryCache {
 
   /** @internal Readers that refetch on focus (each knows its own `staleTime`). */
   readonly focusListeners = new Set<() => void>();
+}
+
+/** A react-query client's `defaultOptions.queries`, by Bloom's names: what its readers took. */
+function clientDefaults(client: InstalledClient): QueryDefaults {
+  const queries = client.getDefaultOptions?.().queries ?? {};
+  const out: { -readonly [K in keyof QueryDefaults]: QueryDefaults[K] } = {};
+  if (typeof queries.staleTime === 'number') out.staleTime = queries.staleTime;
+  if (typeof queries.gcTime === 'number') out.gcTime = queries.gcTime;
+  const retry = queries.retry;
+  if (typeof retry === 'number') out.retry = retry;
+  else if (typeof retry === 'boolean') out.retry = retry ? Number.POSITIVE_INFINITY : 0;
+  else if (typeof retry === 'function')
+    out.retry = retry as (failures: number, error: unknown) => boolean;
+  if (typeof queries.refetchOnWindowFocus === 'boolean')
+    out.refetchOnFocus = queries.refetchOnWindowFocus;
+  return out;
 }
 
 /** The app's one cache: `QueryCache.shared` in Bloom. */
