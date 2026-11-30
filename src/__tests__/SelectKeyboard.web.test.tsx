@@ -218,6 +218,40 @@ describe('Select (web) — keyboard', () => {
     },
   );
 
+  it('Tab right after a press opened it (focus still on the trigger) closes it there', () => {
+    // A pointer open leaves focus on the trigger, outside the list's own Tab
+    // handler: Tab used to move focus to the next control BEHIND the still-open
+    // list (a modal panel the pointer cannot get past).
+    const onChange = jest.fn();
+    mount(<Fruit initial="apple" onChange={onChange} />);
+    act(() => trigger().focus());
+    act(() => trigger().click());
+    flush();
+    expect(expanded()).toBe(true);
+    expect(document.activeElement).toBe(trigger());
+    let tab!: KeyboardEvent;
+    act(() => {
+      tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      trigger().dispatchEvent(tab);
+    });
+    flush();
+    expect(tab.defaultPrevented).toBe(true);
+    expect(expanded()).toBe(false);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it("Tab on a closed trigger is the browser's: nothing prevents it", () => {
+    mount(<Fruit initial="apple" />);
+    act(() => trigger().focus());
+    let tab!: KeyboardEvent;
+    act(() => {
+      tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      trigger().dispatchEvent(tab);
+    });
+    expect(tab.defaultPrevented).toBe(false);
+  });
+
   it('Escape inside a Dialog closes the list and NOT the dialog; the next Escape closes the dialog', () => {
     const onClose = jest.fn();
     mount(
