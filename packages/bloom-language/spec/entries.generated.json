@@ -785,6 +785,7 @@
       "isViewFactory",
       "lazyLoader",
       "menu",
+      "openURLAction",
       "regular",
       "toElement",
       "toast",

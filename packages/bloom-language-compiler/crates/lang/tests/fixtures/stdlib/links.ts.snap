@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, openURLAction, view } from "@oxy.so/bloom-language";
+import { Button, Text, openURLAction, view } from "@oxy.so/bloom-language/core";
 import { type URL, URL$$init$string } from "../../.bloom/std/Bloom/URL.bloom";
 
 export function pathOf(text: string): string {
