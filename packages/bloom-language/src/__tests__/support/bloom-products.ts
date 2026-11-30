@@ -90,6 +90,7 @@ export const Shelf = 'Shelf';
 export const ShelfSkeleton = 'ShelfSkeleton';
 export const SubscriptionPlans = 'SubscriptionPlans';
 export const SubscriptionPrice = 'SubscriptionPrice';
+export const TrustBadge = 'TrustBadge';
 export const UserHoverCard = 'UserHoverCard';
 export const CardForm = 'CardForm';
 export const CardFormCountry = 'CardFormCountry';
