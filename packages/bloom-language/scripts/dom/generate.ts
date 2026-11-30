@@ -32,7 +32,9 @@ const { buildScopeVars } = await src('theme/color-scope/style-builder.ts');
 const { buildTheme } = await src('theme/build-theme.ts');
 const { resolveSurfaceLayer } = await src('surface/use-surface-layer.ts');
 const { resolveSurfaceMaterial } = await src('surface/resolve-surface-material.ts');
-const { resolveSurfaceOptics, surfaceOpticsVars, translucentTint } = await src('surface/shared.ts');
+const { compositeOnto, resolveSurfaceOptics, surfaceOpticsVars, translucentTint } = await src(
+  'surface/shared.ts',
+);
 const { surfaceMaterialCss } = await src('surface/web-material.ts');
 const { resolveButtonPalette, resolveButtonGeometry, resolveButtonRamps, BUTTON_SHADOW } =
   await src('button/shared.ts');
@@ -345,7 +347,10 @@ for (const size of spec.enums.controlSize as string[]) {
 }
 
 // Admonition (`admonition/Admonition.tsx`): its tone's subtle fill on the material, the solid
-// border at 30%, the icon in the subtle ink.
+// border at 30%, the icon in the subtle ink. The fill is a wash designed to read over the surface
+// it sits on (`SurfacePaint composite`): on the web it is composited onto that surface first, then
+// tinted as an opaque fill is (`translucentTint`), so the material shows the colour the token
+// reads as, not the filtered backdrop through its transparency. Per depth, as the surface differs.
 const ADMONITION_TONES: Record<string, string> = {
   info: 'info',
   tip: 'success',
@@ -360,11 +365,17 @@ for (const [type, tone] of Object.entries(ADMONITION_TONES)) {
       const colors = buildTheme('oxy', mode).colors;
       const subtle = resolveAccentColors(colors, tone, 'subtle');
       return {
-        [`--bl-adm-${type}`]: subtle.background,
         [`--bl-adm-${type}-fg`]: subtle.foreground,
         [`--bl-adm-${type}-bd`]: resolveAccentColors(colors, tone, 'solid').border,
       };
     }) +
+      `\n${DEPTHS.map((depth) =>
+        moded(atDepth(depth), (mode) => {
+          const step = ladder[mode][depth];
+          const subtle = resolveAccentColors(buildTheme('oxy', mode).colors, tone, 'subtle');
+          return { [`--bl-adm-${type}`]: translucentTint(compositeOnto(subtle.background, step.surface)) };
+        }),
+      ).join('\n')}` +
       `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
   );
 }
