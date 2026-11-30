@@ -1,0 +1,14 @@
+
+export function f(a: boolean | undefined, s: string): boolean {
+return a ?? (s === "GET");
+}
+
+export function g(a: boolean | undefined, s: string): boolean {
+const fallback = s === "GET";
+return a ?? fallback;
+}
+
+export function h(a: boolean | undefined, b: boolean, c: boolean): boolean {
+return a ?? (b && c);
+}
+

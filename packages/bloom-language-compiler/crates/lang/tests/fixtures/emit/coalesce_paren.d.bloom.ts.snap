@@ -1,0 +1,3 @@
+export declare function f(a: boolean | undefined | null, s: string): boolean;
+export declare function g(a: boolean | undefined | null, s: string): boolean;
+export declare function h(a: boolean | undefined | null, b: boolean, c: boolean): boolean;
