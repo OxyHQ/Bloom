@@ -1,4 +1,4 @@
-import { inlineView } from "@oxy.so/bloom-language";
+import { inlineView } from "@oxy.so/bloom-language/core";
 import { Option, Segmented } from "@oxy.so/bloom-language/inputs";
 function $toFloat(text: string): number | undefined {
   const value = Number(text.trim());
