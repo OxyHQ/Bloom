@@ -1,0 +1,11 @@
+// `for ch in text`: a string's characters (grapheme clusters, Swift's), each one a `String` on
+// Kotlin, so an emoji with its skin tone is one.
+public func characterCount(_ text: String) -> (Int, [String]) {
+  var n = 0
+  var seen: [String] = []
+  for ch in text {
+    n += 1
+    seen.append(String(ch))
+  }
+  return (n, seen)
+}
