@@ -14,11 +14,11 @@ data class Adder(
   val base: Long,
 ) {
   fun callAsFunction(x: Long): Long {
-    return base + x
+    return Math.addExact(base, x)
   }
   fun callAsFunction(times: Long): Long {
     val x = times
-    return base * x
+    return Math.multiplyExact(base, x)
   }
 }
 
@@ -30,15 +30,15 @@ class Counter() {
 
   suspend fun callAsFunction(by: Long = 1L): Long {
     val step = by
-    count = count + step
+    count = Math.addExact(count, step)
     return count
   }
 }
 
 suspend fun use(add: Adder, c: Counter): Long {
-  val a = add(2L) + add(times = 3L)
+  val a = Math.addExact(add(2L), add(times = 3L))
   val b = c()
   val d = c(by = 5L)
-  return a + b + d
+  return Math.addExact(Math.addExact(a, b), d)
 }
 
