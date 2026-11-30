@@ -214,7 +214,14 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
             ));
         }
     }
-    let css = bloom_lang::dom_runtime::STYLESHEET;
+    // The stylesheet, with the parts no page of this build needs left out.
+    let mut bundle = String::new();
+    for js in std::fs::read_dir(&dist).map_err(|e| e.to_string())?.flatten() {
+        if js.path().extension().is_some_and(|e| e == "js") {
+            bundle.push_str(&std::fs::read_to_string(js.path()).unwrap_or_default());
+        }
+    }
+    let css = &prune_stylesheet(bloom_lang::dom_runtime::STYLESHEET, &bundle);
     let font = find_font(root);
     let face = if font.is_some() {
         "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}\n"
@@ -282,4 +289,50 @@ fn find_font(root: &Path) -> Option<PathBuf> {
         ".bloom/build/node_modules/@oxy.so/bloom/src/fonts/assets/InterVariable.woff2",
     ];
     root.ancestors().flat_map(|dir| candidates.iter().map(move |c| dir.join(c))).find(|p| p.is_file())
+}
+
+/// The stylesheet with each `/*needs:a,b*/ … /*end*/` part kept only when the bundle names all it
+/// needs: a node's class as a word, a value (a button style, a tone) as a string literal. The
+/// paints a page can reach.
+fn prune_stylesheet(css: &str, bundle: &str) -> String {
+    let words: std::collections::HashSet<&str> = bundle
+        .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .filter(|w| !w.is_empty())
+        .collect();
+    let mut out = String::with_capacity(css.len() / 4);
+    let mut rest = css;
+    while let Some(start) = rest.find("/*needs:") {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + "/*needs:".len()..];
+        let Some(close) = after.find("*/") else { break };
+        let names = &after[..close];
+        let body_and_rest = &after[close + 2..];
+        let Some(end) = body_and_rest.find("/*end*/") else { break };
+        // A node's class (`bl-…`) is a word of the bundle; a value (a style, a tone) a string
+        // literal in it, so a table that merely holds the name keeps nothing.
+        let present = |n: &str| {
+            if n.starts_with("bl-") {
+                words.contains(n)
+            } else {
+                ['"', '\'', '`'].iter().any(|q| bundle.contains(&format!("{q}{n}{q}")))
+            }
+        };
+        if names.split(',').all(present) {
+            out.push_str(&body_and_rest[..end]);
+        }
+        rest = &body_and_rest[end + "/*end*/".len()..];
+    }
+    out.push_str(rest);
+    // The blank lines the left-out parts leave.
+    out.lines().filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n") + "\n"
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_part_is_kept_when_the_bundle_names_all_it_needs() {
+        let css = "a{}\n/*needs:bl-button,subtle*/.x{}/*end*/\n/*needs:bl-button,glass*/.y{}/*end*/\nb{}";
+        let out = super::prune_stylesheet(css, "e.classList.add(\"bl-button\");s(\"subtle\");t={glass:1}");
+        assert_eq!(out, "a{}\n.x{}\nb{}\n");
+    }
 }
