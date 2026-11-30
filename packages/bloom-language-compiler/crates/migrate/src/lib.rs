@@ -346,7 +346,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 15] = [
+    let passes: [Pass; 16] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -376,6 +376,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| locale_environment(text),
         // `void Linking.openURL(s)`: the view's `@Environment(\.openURL)` action (#1155).
         &|text| open_url_environment(text),
+        // `__DEV__ ? require(p).default : null`, a development-only module: `#if DEBUG` (#1152).
+        &|text| debug_requires(text),
     ];
     for (index, pass) in passes.into_iter().enumerate() {
         let Some(next) = pass(&bloom) else { continue };
@@ -602,6 +604,146 @@ fn runtime_errors(text: &str) -> Option<String> {
 /// SwiftUI's `OpenURLAction`: `if let url = URL(string: s) { openURL(url) }`. A link nothing can
 /// open is dropped either way (JS's rejection goes unhandled, the action drops it). An awaited
 /// `Linking.openURL` (a caller that catches its rejection) stays.
+/// A module only development builds load, as TS wrote the boundary (`const X = __DEV__ ?
+/// require(p).default : null`, read as `X ? <X /> : alt`): Swift's compile-time conditional, so
+/// a release build never reads the module (#1152).
+///
+/// ```text
+/// #if DEBUG
+/// import { default as X } from "p"
+/// #endif
+/// … #if DEBUG X() #else alt #endif
+/// ```
+///
+/// Only when every other read of `X` is the `if let X = X { … } else { … }` that draws it.
+fn debug_requires(text: &str) -> Option<String> {
+    const HEAD: &str = " = __DEV__ ? require(";
+    let at = text.find(HEAD)?;
+    let line_start = text[..at].rfind('\n').map_or(0, |i| i + 1);
+    let declared = &text[line_start..at];
+    let declared = declared.strip_prefix("private ").unwrap_or(declared);
+    let declared = declared.strip_prefix("let ")?;
+    let (name, ty) = match declared.split_once(": ") {
+        Some((name, ty)) => (name, Some(ty.strip_suffix('?').unwrap_or(ty))),
+        None => (declared, None),
+    };
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    // `require(\n  "p",\n).default : none` up to the line's end.
+    let rest = &text[at + HEAD.len()..];
+    let close = rest.find(").default : none")?;
+    let path = rest[..close].trim().trim_end_matches(',').trim();
+    let path = path.strip_prefix('"')?.strip_suffix('"')?;
+    if path.contains('"') {
+        return None;
+    }
+    let after = &rest[close + ").default : none".len()..];
+    if !after.starts_with('\n') {
+        return None;
+    }
+    let decl_end = text.len() - after.len() + 1;
+    // The one `if let X = X { body } else { alt }`.
+    let open = format!("if let {name} = {name} {{");
+    let use_at = text.find(&open)?;
+    if text[use_at + 1..].contains(&open) {
+        return None;
+    }
+    let block = |from: usize| -> Option<(usize, usize)> {
+        let mut depth = 0i32;
+        for (i, c) in text[from..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return Some((from, from + i));
+                    }
+                }
+                _ => {}
+            }
+        }
+        None
+    };
+    let (body_open, body_close) = block(use_at + open.len() - 1)?;
+    let else_head = text[body_close + 1..].strip_prefix(" else {")?;
+    let else_open = text.len() - else_head.len() - 1;
+    let (_, else_close) = block(else_open)?;
+    let body = text[body_open + 1..body_close].trim();
+    let alt = text[else_open + 1..else_close].trim();
+    // Another read of the name, outside `#if DEBUG`, fails the release build's check, which
+    // keeps the file as it was (`bloom check` compiles both ways).
+    let mut out = String::with_capacity(text.len());
+    out.push_str(&text[..use_at]);
+    out.push_str(&format!("\n#if DEBUG\n{body}\n#else\n{alt}\n#endif\n"));
+    out.push_str(&text[else_close + 1..]);
+    // The declaration with the comment lines above it, which go with the import.
+    let mut comment_start = line_start;
+    while comment_start > 0 {
+        let prev = text[..comment_start - 1].rfind('\n').map_or(0, |i| i + 1);
+        if !text[prev..comment_start].trim_start().starts_with("//") {
+            break;
+        }
+        comment_start = prev;
+    }
+    let comment = &text[comment_start..line_start];
+    let decl = &text[comment_start..decl_end];
+    let mut out = out.replacen(decl, "", 1);
+    // The import, after the file's last one.
+    let import = format!("{comment}#if DEBUG\nimport {{ default as {name} }} from \"{path}\"\n#endif\n");
+    let mut lines: Vec<&str> = out.lines().collect();
+    let insert_at = lines.iter().rposition(|l| l.starts_with("import ")).map_or(0, |i| i + 1);
+    let tail = lines.split_off(insert_at);
+    let mut next = lines.join("\n");
+    if !next.is_empty() {
+        next.push('\n');
+    }
+    next.push_str(&import);
+    next.push_str(&tail.join("\n"));
+    next.push('\n');
+    out = next;
+    // JS's `__DEV__` and `require`, and the boundary's type, once nothing reads them.
+    out = stdlib::prune_js(&out);
+    if let Some(ty) = ty {
+        let code: String = out.lines().filter(|l| !l.starts_with("import ")).collect::<Vec<_>>().join("\n");
+        if !reads_word(&code, ty) {
+            out = drop_import_name(&out, ty);
+        }
+    }
+    Some(out)
+}
+
+/// Whether `code` reads `name` as a whole word.
+fn reads_word(code: &str, name: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    code.match_indices(name).any(|(i, _)| {
+        !code[..i].chars().next_back().is_some_and(word)
+            && !code[i + name.len()..].chars().next().is_some_and(word)
+    })
+}
+
+/// `out` with `name` off its `import { … }` lines (a line left empty goes).
+fn drop_import_name(out: &str, name: &str) -> String {
+    out.lines()
+        .filter_map(|l| {
+            if !l.starts_with("import {") {
+                return Some(l.to_string());
+            }
+            let open = l.find('{')?;
+            let close = l.find('}')?;
+            let names: Vec<&str> = l[open + 1..close]
+                .split(',')
+                .map(str::trim)
+                .filter(|n| !n.is_empty() && *n != name && *n != format!("type {name}"))
+                .collect();
+            (!names.is_empty())
+                .then(|| format!("{}{{ {} }}{}", &l[..open], names.join(", "), &l[close + 1..]))
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + "\n"
+}
+
 fn open_url_environment(text: &str) -> Option<String> {
     const OPEN: &str = "task { try await Linking.openURL(";
     if !text.contains(OPEN) || text.contains("openURL(url)") || text.contains("var openURL") {
