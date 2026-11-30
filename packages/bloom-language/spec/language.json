@@ -2348,6 +2348,31 @@
     "confirmationDialog",
     "phases"
   ],
+  "modifierFamilies": {
+    "$comment": "The modifiers whose drawing is a feature family of its own, by family: an entry, `@oxy.so/bloom-language/<family>`, that registers it. The core renderer draws a node chaining one of these only once its family is loaded, and throws, naming the import, when it is not (in every environment, production included). bloomc imports the family into every module that chains one (spec.generated.rs, MODIFIER_FAMILIES). motion: everything that plays (render.tsx's motion layer and text rolls), and the geometry a MotionValue can drive. overlays and confirmation-dialog: what a view presents (render.tsx, presentAround and ConfirmationHost).",
+    "motion": [
+      "animation",
+      "animatesColors",
+      "transition",
+      "keyframes",
+      "repeatForever",
+      "matchedGeometry",
+      "glassID",
+      "glassTransition",
+      "pressScale",
+      "drag",
+      "swipe",
+      "pinch",
+      "onDoubleTap",
+      "scrollLinked",
+      "contentTransition",
+      "offset",
+      "scale",
+      "rotation"
+    ],
+    "overlays": ["alert", "dialog", "popover", "fullScreenCover"],
+    "confirmation-dialog": ["confirmationDialog"]
+  },
   "modifierCategories": {
     "$comment": "Each modifier's category, for a backend that draws modifiers itself (the native runtimes, ADR 0003): what kind of thing it does to the view. categories: each category and what it means. Each universal modifier is listed under its category (the generator fails on one that is not); every other modifier is node, an option its node's own implementation reads.",
     "categories": {
