@@ -224,8 +224,9 @@ export class KeyedQueryObserver<R, T = R> {
     }
     return {
       value,
-      // The first read is due or in flight: not once it failed for good (until read again).
-      isLoading: !state.hasData && !isPlaceholder && (state.fetching || state.error === undefined),
+      // A first read that failed is no longer loading (react-query's `status: 'error'`, not
+      // `'pending'`): the view draws the error. A read again keeps the error until it answers.
+      isLoading: !state.hasData && !isPlaceholder && state.error === undefined,
       isStale: !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime,
       updatedAt: state.hasData ? new Date(state.updatedAt) : undefined,
       isFetching: state.fetching,
