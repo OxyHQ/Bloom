@@ -10,3 +10,8 @@ section: Fixed
 - A generic `init` (or function) whose result is an expected type takes its type arguments from
   it before its closures are checked: `Box { s }` where a `Box<String?>` is expected is a
   `Box<String?>`, its closure's `String` coerced, not a `Box<String>` that fails to fit.
+- A name not yet typed on the right of `==` (a closure's parameter: `p.id == id`) takes the left
+  side's type, not its optional, so a later closure that types it (`(id: String)`) fits.
+- `extension T: P` of a type from another file or module (a retroactive conformance) no longer
+  counts as declaring `T`: the file imports `T` as it would without the extension, and a sibling's
+  `T` is no second declaration (B0807).

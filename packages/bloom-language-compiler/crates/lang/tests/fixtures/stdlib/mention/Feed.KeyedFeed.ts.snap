@@ -3,13 +3,14 @@ import { c as $c } from "react/compiler-runtime";
 import { Button, HStack, ScrollView, Text, VStack, view } from "@oxy.so/bloom-language/core";
 import { useState } from "react";
 import { refreshAction } from "../../.bloom/std/Bloom/Concurrency.bloom";
-import { type Mutation, type Paged, type QueryCache, type PagedQueryState, usePagedQuery, Mutation$$init, Mutation$start, Paged$mapPages, QueryCache$$shared, QueryCache$refetch, QueryCache$update } from "../../.bloom/std/Bloom/Data.bloom";
+import { type PageOfItems, type Mutation, type Paged, type QueryCache, type PagedQueryState, usePagedQuery, Mutation$$init, Mutation$start, Paged$mapItems, QueryCache$$shared, QueryCache$refetch, QueryCache$update } from "../../.bloom/std/Bloom/Data.bloom";
 import { Duration$$seconds } from "../../.bloom/std/Bloom/Time.bloom";
 import { type MentionAPI, MentionAPI$get, MentionAPI$post } from "../API/MentionAPI.bloom";
 import { type FeedPage, type Post, FeedPage$$self, Post$liked } from "../Posts/Post.bloom";
 
-export function FeedPage$togglingLike(self: FeedPage, id: string): FeedPage {
-return { items: self.items.map(($0: Post) => ($0.id === id) ? Post$liked($0, !$0.isLiked) : $0), nextCursor: self.nextCursor, hasMore: self.hasMore };
+const FeedPage$$PageOfItems: import("../../.bloom/std/Bloom/Data.bloom").PageOfItems$Witness<FeedPage, Post> = { items: (self: FeedPage) => self.items, replacingItems: FeedPage$replacingItems };
+export function FeedPage$replacingItems(self: FeedPage, items: readonly Post[]): FeedPage {
+return { ...self, items: items };
 }
 
 export function feedPosts(pages: readonly FeedPage[]): readonly Post[] {
@@ -17,7 +18,7 @@ return pages.flatMap(($0: FeedPage) => $0.items);
 }
 
 const $fn0 = (last: FeedPage, pages: readonly FeedPage[]) => last.hasMore ? last.nextCursor : undefined;
-const $fn2 = (cache: QueryCache, id: string) => QueryCache$update(cache, ["feed", "home"], (feed: Paged<FeedPage> | undefined) => (feed == null ? undefined : Paged$mapPages(feed, ($0: FeedPage) => FeedPage$togglingLike($0, id))));
+const $fn2 = (cache: QueryCache, id: string) => QueryCache$update(cache, ["feed", "home"], (feed: Paged<FeedPage> | undefined) => (feed == null ? undefined : Paged$mapItems(feed, ($0: Post) => ($0.id === id) ? Post$liked($0, !$0.isLiked) : $0, FeedPage$$PageOfItems)));
 const $fn4 = async () => await (QueryCache$refetch(QueryCache$$shared, ["feed", "home"]));
 export interface KeyedHomeFeedProps {
   readonly api: MentionAPI;

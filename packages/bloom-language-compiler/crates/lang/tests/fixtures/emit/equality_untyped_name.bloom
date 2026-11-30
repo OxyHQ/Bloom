@@ -1,0 +1,14 @@
+// A name not yet typed on the right of `==` (a closure's parameter) takes the left side's type,
+// not its optional: `{ a in s == a }` makes `A` a `String`, so the next closure's `(t: String)`
+// fits. The hint `T?` would have fixed it as `String?`.
+
+public final class Checks<A> {
+  public let count: Int
+
+  public init(_ test: (A) -> Bool, _ check: (A) -> Bool) { self.count = 2 }
+}
+
+public func checks(_ s: String) -> Int {
+  let c = Checks({ a in s == a }, { (t: String) in t.count > 0 })
+  return c.count
+}

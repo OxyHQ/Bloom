@@ -1,0 +1,6 @@
+export interface Checks<A> {
+  count: number;
+}
+export declare const Checks: new () => Checks<A>;
+export declare function Checks$$init<A>(test: (p0: A) => boolean, check: (p0: A) => boolean): Checks<A>;
+export declare function checks(s: string): number;
