@@ -1331,6 +1331,23 @@ export function A({ nudge, aspect }) {
     // A transform that scales is no offset.
     expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['transform']);
   });
+  it('maps a margin, padding or gap step the table holds no row for, on a space token', () => {
+    const result = run(`import { View } from 'react-native';
+export const A = () => (
+  <View>
+    <View style={{ margin: 24, padding: 16 }} />
+    <View className="flex-row gap-x-1.5 me-6" />
+    <View className="m-13" />
+  </View>
+);
+`);
+    const code = flat(result.code);
+    expect(code).toContain(".margin('all', '2xl')");
+    expect(code).toContain(".horizontalSpacing('6')");
+    expect(code).toContain(".margin('trailing', '2xl')");
+    // 52 points is no space token: it stays a class the table does not know.
+    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['m-13']);
+  });
   it('writes a width that takes back a component’s own as the length auto, and a picker’s stacking level', () => {
     const result = run(`import { View } from 'react-native';
 export const A = () => (
