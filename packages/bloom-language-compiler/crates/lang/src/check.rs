@@ -4266,6 +4266,7 @@ impl<'o> Checker<'o> {
             }
         }
         self.out.transparent.extend(module.transparent.iter().map(|d| map[*d]));
+        self.comparable.extend(module.comparable.iter().map(|d| map[*d]));
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
         for (name, local, spec_span) in names {
             if let Some(availability) = module.available.get(&name.name) {
@@ -10975,6 +10976,8 @@ struct Signatures {
     values: HashMap<String, (Ty, LocalKind)>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
+    /// Its enums declared `Comparable` (case order), and those it imports.
+    comparable: HashSet<DefId>,
     /// Its `struct X: ViewModifier`s: whether each keeps state.
     modifiers: HashMap<String, bool>,
     /// Its `@available` declarations, by name.
@@ -11129,6 +11132,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
         transparent: std::mem::take(&mut sub.out.transparent),
+        comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
         available: std::mem::take(&mut sub.available),
         files: files.collect(),
@@ -11190,6 +11194,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         named_aliases: HashSet::default(),
         values: HashMap::default(),
         transparent,
+        comparable: HashSet::default(),
         modifiers: HashMap::default(),
         available: HashMap::default(),
         files: vec![(path.to_path_buf(), ts::stamp(path).unwrap_or((None, 0)))],
