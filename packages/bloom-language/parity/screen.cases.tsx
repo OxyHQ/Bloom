@@ -8,7 +8,7 @@ import { BloomColorScope, withAlpha } from '@oxy.so/bloom/theme';
 import { Text } from '@oxy.so/bloom/typography';
 import { defineTokens } from '../src/tokens';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import type { Child, ScrollViewNode } from '../src/node';
 import { CallScreen as LCallScreen } from '../src/controls/call-ui';
 import * as L from '../src/primitives';

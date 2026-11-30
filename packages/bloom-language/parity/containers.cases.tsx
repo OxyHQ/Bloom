@@ -46,7 +46,7 @@ import { Tabs, TabsContent, TabsTrigger } from '@oxy.so/bloom/tabs';
 import { Text } from '@oxy.so/bloom/typography';
 
 import * as C from '../src/controls/containers';
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { navigate } from '../src/router/nodes';

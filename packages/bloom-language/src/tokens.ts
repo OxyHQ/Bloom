@@ -10,7 +10,8 @@ import {
   CORNER,
   DURATION,
   ENVIRONMENT_DEFAULTS,
-  ENUMS,
+  type ENUMS,
+  RUNTIME_ENUMS,
   FONT_SIZE,
   GLASS_OPACITY,
   HIT_SLOP,
@@ -436,7 +437,7 @@ const HEX_COLOR = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 /** `rgb(r, g, b)` or `rgba(r, g, b, a)` of numbers, as both platforms read it. */
 const RGB_COLOR =
   /^rgb\(\s*\d{1,3}\s*(?:,\s*\d{1,3}\s*){2}\)$|^rgba\(\s*\d{1,3}\s*(?:,\s*\d{1,3}\s*){2},\s*(?:0|1|0?\.\d+)\s*\)$/;
-const COLOR_NAMES: ReadonlySet<string> = new Set(ENUMS.appColorName);
+const COLOR_NAMES: ReadonlySet<string> = new Set(RUNTIME_ENUMS.appColorName);
 
 /** Whether `value` is an app colour both platforms paint alike (`AppColorValue`). */
 export function isAppColorValue(value: string): value is AppColorValue {
@@ -640,7 +641,7 @@ export function resolveSpace(token: PaddingToken | Points): number {
   return SPACE[token as SpaceName];
 }
 
-const INSET_PERCENT: ReadonlySet<string> = new Set(ENUMS.insetPercent);
+const INSET_PERCENT: ReadonlySet<string> = new Set(RUNTIME_ENUMS.insetPercent);
 /** A pinned view's edge: a percentage of its parent as it is, anything else a space. */
 export function resolveEdge(token: EdgeDistance): number | string {
   return typeof token === 'string' && INSET_PERCENT.has(token)
@@ -711,7 +712,7 @@ function isFontSizeName(font: FontName): font is FontSizeName {
 
 /** Whether a font names a family (`mono`), which sets the face and not the size. */
 export function isFontFamily(font: FontName): font is FontFamilyName {
-  return (ENUMS.fontFamily as readonly string[]).includes(font);
+  return (RUNTIME_ENUMS.fontFamily as readonly string[]).includes(font);
 }
 
 /**

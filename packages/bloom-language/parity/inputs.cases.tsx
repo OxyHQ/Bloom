@@ -39,7 +39,7 @@ import { View } from 'react-native';
 import type { Binding } from '../src/binding';
 import * as L from '../src/controls/inputs';
 import * as P from '../src/primitives';
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import { toElement } from '../src/render';
 import { type ParityCase, Themed } from './support/cases';
 

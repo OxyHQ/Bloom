@@ -4,7 +4,8 @@ import { AvatarGroup, type AvatarGroupItem } from '@oxy.so/bloom/avatar-group';
 import { Badge } from '@oxy.so/bloom/badge';
 import { AvatarPresence } from '@oxy.so/bloom/chat-indicators';
 
-import { AVATAR_SIZE, ENUMS } from '../src/generated/spec.generated';
+import { AVATAR_SIZE } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { defineTokens, type AvatarSizeName } from '../src/tokens';

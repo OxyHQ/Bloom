@@ -4,7 +4,7 @@ import { LocationPuck } from '@oxy.so/bloom/location-puck';
 import { LaneGuidance, NavigationBanner } from '@oxy.so/bloom/navigation-banner';
 import { RiEarthLine, RiMap2Line } from '@oxy.so/bloom/icons';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/__tests__/support/language.generated';
 import { toElement } from '../src/render';
 import type { ParityCase } from './support/cases';

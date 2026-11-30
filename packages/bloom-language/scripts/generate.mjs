@@ -47,6 +47,10 @@ const spec = JSON.parse(readFileSync(join(packageRoot, 'spec/language.json'), 'u
 const check = process.argv.includes('--check');
 
 const { enums } = spec;
+/** The enums the runtime reads as values (tokens.ts, choice-list.tsx): \`RUNTIME_ENUMS\`. */
+const RUNTIME_ENUM_KEYS = ['appColorName', 'edge', 'fontFamily', 'insetPercent'];
+for (const key of RUNTIME_ENUM_KEYS)
+  if (!(key in enums)) throw new Error(`enums.${key}: no such enum`);
 const scales = Object.fromEntries(
   Object.entries(spec.scales).map(([name, table]) => [name, withoutComment(table)]),
 );
@@ -246,7 +250,15 @@ export const COLORS = ${ts(
   ),
 )} as const;
 
-export const ENUMS = ${ts(enums)} as const;
+/**
+ * The enums the runtime reads as values. Every other enum is read only as a
+ * type (\`typeof ENUMS.x\`): the whole table is \`spec-enums.generated.ts\`, which
+ * the runtime imports as a type, so no bundle carries it.
+ */
+export const RUNTIME_ENUMS = ${ts(Object.fromEntries(RUNTIME_ENUM_KEYS.map((key) => [key, enums[key]])))} as const;
+
+/** Every enum, as a type (its values are \`spec-enums.generated.ts\`'s, for the tests and tools). */
+export type { ENUMS } from './spec-enums.generated';
 
 /** Each glass material, as each platform draws it. */
 export const GLASS = ${ts(glass)} as const;
@@ -766,11 +778,24 @@ ${sfIcons.map((icon) => `  [${icon} as IconComponent, ${JSON.stringify(sfSymbols
 ]);
 `;
 
+const enumsTable = `// ${HEADER}
+/* eslint-disable */
+
+/**
+ * Every enum of the spec, by name: the values each one takes. The runtime reads
+ * these as types (\`import type { ENUMS }\`) and the few it reads as values from
+ * \`RUNTIME_ENUMS\` (spec.generated.ts), so this table reaches no bundle; the
+ * tests and the parity cases read it whole.
+ */
+export const ENUMS = ${ts(enums)} as const;
+`;
+
 // ── Write or check ───────────────────────────────────────────────
 
 const outputs = [
   [join(packageRoot, 'src/generated/spec.generated.ts'), runtime],
   [join(packageRoot, 'src/generated/web-sheet.generated.ts'), webSheet],
+  [join(packageRoot, 'src/generated/spec-enums.generated.ts'), enumsTable],
   [join(compilerRoot, 'crates/compiler/src/spec.generated.rs'), rust],
   [join(packageRoot, 'src/generated/sf-symbols.generated.ts'), sfTable],
 ];

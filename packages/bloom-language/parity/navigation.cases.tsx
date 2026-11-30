@@ -12,7 +12,7 @@ import { Rail } from '@oxy.so/bloom/rail';
 import { Sidebar } from '@oxy.so/bloom/sidebar';
 import { Text } from '@oxy.so/bloom/typography';
 
-import { ENUMS } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/primitives';
 import { toElement } from '../src/render';
 import { hold, type ParityCase, Themed } from './support/cases';

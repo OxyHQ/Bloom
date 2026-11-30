@@ -1,7 +1,8 @@
 import { RiCheckLine, RiBikeLine } from '@oxy.so/bloom/icons';
 import { OrderStatusBar, OrderStatusTimeline } from '@oxy.so/bloom/order-status';
 
-import { ENUMS, NODE_DENSITIES } from '../src/generated/spec.generated';
+import { NODE_DENSITIES } from '../src/generated/spec.generated';
+import { ENUMS } from '../src/generated/spec-enums.generated';
 import * as L from '../src/__tests__/support/language.generated';
 import { toElement } from '../src/render';
 import type { ParityCase } from './support/cases';
