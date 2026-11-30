@@ -19,7 +19,6 @@ extern module "./runtime" {
     _ locale: String?,
     _ defaultValue: String?,
   ) -> String
-  private func useLocaleIdentifier() -> String
   private func registerCatalog(_ locale: String, _ catalog: JSONValue)
   private func setPreferredLocale(_ locale: String)
   private func preferredLocale() -> String
@@ -86,10 +85,6 @@ extension String {
     localize(key, args, count, locale, defaultValue)
   }
 }
-
-/// The preferred locale's identifier, read so the view re-draws when `Locale.prefer` changes
-/// it. A view that shows localized strings reads it once; the compiler writes the read.
-public func useLocalization() -> String { useLocaleIdentifier() }
 
 /// Registers a catalog (`bloom build` registers the package's own at startup).
 public func registerLocalizations(_ locale: String, _ catalog: JSONValue) { registerCatalog(locale, catalog) }

@@ -11,7 +11,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-import { fileStorage, secureStorage, sqliteStorage } from '../stdlib/Bloom/runtime';
+import { fileStorage, secureStorage, sqliteStorage } from '../stdlib/Bloom/stores';
 
 function sqlite() {
   const db = new DatabaseSync(':memory:');
