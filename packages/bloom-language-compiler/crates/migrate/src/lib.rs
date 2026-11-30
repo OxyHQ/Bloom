@@ -355,6 +355,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         Some(text) => bloom_fmt::format(&text, &target).unwrap_or(text),
         None => bloom,
     };
+    let bloom = js_null_fields(&bloom);
     let mut bloom = bloom;
     if let Some(dir) = std::env::var_os("BLOOM_MIGRATE_DUMP_PASSES") {
         let name = format!(
@@ -1825,4 +1826,41 @@ mod awaited_open_url_tests {
         assert!(out.contains("error = describe(failure)\n            }\n          }"), "{out}");
         assert!(!out.contains("Linking"), "{out}");
     }
+}
+
+/// The draft's mark on a record field TS declares `T | null` (`crate::module`'s `struct_fields`):
+/// the 0.x draft has no attribute on a field, so the field is marked and, in the 2.0 text,
+/// written `@jsNull let x: T?`.
+pub(crate) const JS_NULL_MARKER: &str = "// bloom:js-null-field";
+
+/// `text` with each marked field `@jsNull`, and the marks gone.
+fn js_null_fields(text: &str) -> String {
+    if !text.contains(JS_NULL_MARKER) {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut marked = false;
+    for line in text.split_inclusive('\n') {
+        if line.trim() == JS_NULL_MARKER {
+            marked = true;
+            continue;
+        }
+        if marked {
+            let indent = &line[..line.len() - line.trim_start().len()];
+            let rest = line.trim_start();
+            if rest.starts_with("let ") && rest.contains("?") {
+                out.push_str(indent);
+                out.push_str("@jsNull ");
+                out.push_str(rest);
+                marked = false;
+                continue;
+            }
+            // A comment between the mark and the field keeps the mark for the field.
+            if !rest.starts_with("//") {
+                marked = false;
+            }
+        }
+        out.push_str(line);
+    }
+    out
 }

@@ -2785,10 +2785,16 @@ impl<'s> Tr<'s> {
         for member in members {
             let comments = self.comments.before(member.span().start, false);
             out.push_str(&comments);
+            // `replies: number | null` (required, TS's `null` for nothing): `@jsNull`, so the record
+            // TS builds with `null` type-checks and Bloom's `none` is `null` there too.
+            let null = matches!(member, TSSignature::TSPropertySignature(p)
+                if !p.optional && p.type_annotation.as_ref().is_some_and(|t| union_has_null(&t.type_annotation)));
             match self.field(member) {
                 Some((name, ty, optional)) => {
                     if optional {
                         out.push_str(&format!("{name}: {} = none\n", optional_ty(&ty)));
+                    } else if null && ty.ends_with('?') {
+                        out.push_str(&format!("{}\n{name}: {ty}\n", crate::JS_NULL_MARKER));
                     } else {
                         out.push_str(&format!("{name}: {ty}\n"));
                     }
@@ -3605,4 +3611,9 @@ pub fn platform_constant(os: &str) -> (&'static str, &'static str) {
         "ios" => ("isIOS", "iOS"),
         _ => ("isAndroid", "Android"),
     }
+}
+
+/// Whether a TS type is a union naming `null` (`number | null`).
+fn union_has_null(ty: &TSType) -> bool {
+    matches!(ty, TSType::TSUnionType(u) if u.types.iter().any(|t| matches!(t, TSType::TSNullKeyword(_))))
 }
