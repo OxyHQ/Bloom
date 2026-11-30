@@ -295,6 +295,12 @@ fn fills_width(stmt: &Stmt) -> bool {
 }
 
 /// The built-in nodes the runtime draws (BloomUI's names, as Bloom writes them).
+/// The built-in members a Swift spelling names (the checker's `swift_builtin`: `hasPrefix` is
+/// `startsWith`, `components(separatedBy:)` `split`, `element(at:)` `at`), which the runtime
+/// spells by these names.
+const SWIFT_SPELLED: &[&str] =
+    &["startsWith", "endsWith", "split", "replace", "find", "findIndex", "indexOf", "any", "all", "at"];
+
 const NODES: &[&str] = &[
     "Text",
     "Icon",
@@ -2399,8 +2405,11 @@ impl<'a> Emitter<'a> {
         let vis = Self::visibility(m.visibility);
         let (mut receiver, all_params) = builtin_receiver(ty);
         // `where Element == Int`: the receiver of that argument, `Element` no parameter of it.
-        let params: Vec<&str> =
-            all_params.iter().copied().filter(|p| !self.type_subst.contains_key(*p)).collect();
+        let params: Vec<&str> = all_params
+            .iter()
+            .copied()
+            .filter(|p| !self.type_subst.contains_key(p.split(" :").next().unwrap_or(p)))
+            .collect();
         for (name, t) in &self.type_subst {
             receiver = receiver
                 .replace(&format!("<{name}>"), &format!("<{t}>"))
@@ -2919,6 +2928,15 @@ impl<'a> Emitter<'a> {
                                 kw(&k)
                             );
                         }
+                        // `\.locale` (#1127): the standard library's `Locale` of the one the view is
+                        // drawn in (the configuration's, which recomposes the view when it changes).
+                        Some(k) if k == "locale" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Locale(identifier = Environment.localeIdentifier)",
+                                kw(&s.name.name)
+                            );
+                        }
                         Some(k) => {
                             let _ = writeln!(body, "  val {} = Environment.{}", kw(&s.name.name), kw(&k));
                         }
@@ -2967,11 +2985,50 @@ impl<'a> Emitter<'a> {
         } else {
             ("", props)
         };
+        let (generics, where_clause) = self.view_type_params(v);
         format!(
-            "@Composable\n{vis}{head}fun {}({}) {{\n{scope_line}{body}{drawn}}}\n",
+            "@Composable\n{vis}{head}fun {generics}{}({}){where_clause} {{\n{scope_line}{body}{drawn}}}\n",
             v.name.name,
             props.join(", ")
         )
+    }
+
+    /// A generic view's type parameters (`struct TitledList<T: Titled>: View`): `<T : Titled> `,
+    /// and a `where` clause for several bounds, by [`Self::type_params`]' rules (`Equatable`,
+    /// `Hashable` and the codecs bound nothing).
+    fn view_type_params(&mut self, v: &ViewDecl) -> (String, String) {
+        if v.generics.is_empty() {
+            return (String::new(), String::new());
+        }
+        let mut heads = Vec::new();
+        let mut wheres = Vec::new();
+        for g in &v.generics {
+            let mut bounds = Vec::new();
+            for (_, bound) in v.constraints.iter().filter(|(n, _)| n.name == g.name) {
+                match crate::type_name(bound).as_deref() {
+                    Some("Equatable" | "Hashable" | "Sendable" | "Codable" | "Encodable" | "Decodable") => {}
+                    Some("Comparable") => bounds.push(format!("Comparable<{}>", g.name)),
+                    Some(p) if let Some(parts) = self.decls.compositions.get(p).cloned() => {
+                        bounds.extend(parts.iter().map(|part| self.ty(part)));
+                    }
+                    _ if let TypeKind::Composition(parts) = &bound.kind => {
+                        bounds.extend(parts.iter().map(|part| self.ty(part)));
+                    }
+                    _ => bounds.push(self.ty(bound)),
+                }
+            }
+            match bounds.len() {
+                0 => heads.push(g.name.clone()),
+                1 => heads.push(format!("{} : {}", g.name, bounds[0])),
+                _ => {
+                    heads.push(g.name.clone());
+                    wheres.extend(bounds.into_iter().map(|b| format!("{} : {b}", g.name)));
+                }
+            }
+        }
+        let where_clause =
+            if wheres.is_empty() { String::new() } else { format!(" where {}", wheres.join(", ")) };
+        (format!("<{}> ", heads.join(", ")), where_clause)
     }
 
     /// The TypeScript backend's `inlineView` rule (`emit.rs`, `inlinable`): a view with no
@@ -3000,6 +3057,17 @@ impl<'a> Emitter<'a> {
         f.params.iter().map(|p| self.kty(&p.ty)).collect()
     }
 
+    /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
+    fn view_closure_type(&self, e: &Expr) -> Option<String> {
+        let ExprKind::Closure(_) = &e.kind else { return None };
+        let Some(Ty::Fn(f)) = self.ty_of(e) else { return None };
+        if !matches!(f.ret, Ty::View(_)) {
+            return None;
+        }
+        let params: Option<Vec<String>> = f.params.iter().map(|p| self.kty(&p.ty)).collect();
+        Some(format!("@Composable ({}) -> Unit", params?.join(", ")))
+    }
+
     fn let_stmt(&mut self, l: &LetStmt, indent: usize) -> String {
         // `async let a = f()`: a child of the block's scope, started now (`block`).
         if l.is_async
@@ -3015,7 +3083,12 @@ impl<'a> Emitter<'a> {
         self.annotate_closure = None;
         match &l.pattern.kind {
             PatternKind::Bind(name) => {
-                let ty = l.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
+                let ty = match &l.ty {
+                    Some(t) => format!(": {}", self.ty(t)),
+                    // A closure that draws (`let row = { (p: Person) in Text(p.name) }`): Kotlin
+                    // infers no `@Composable` lambda, so the `val` is given its type.
+                    None => self.view_closure_type(&l.value).map(|t| format!(": {t}")).unwrap_or_default(),
+                };
                 if let Some(t) = self.type_at(name.span).map(String::from) {
                     self.bind(&name.name, &t);
                 }
@@ -4218,6 +4291,21 @@ impl<'a> Emitter<'a> {
             ExprKind::Name(n) if matches!(self.ty_of(e), Some(Ty::View(_))) => format!("{p}{}()\n", kw(n)),
             _ => match self.view_expr(e, indent, modifier) {
                 Some(text) => text,
+                // A node of Bloom's the runtime does not draw yet (`Header`): reported.
+                None if let Some(root) = root_call(e)
+                    && let Some(bloom_lang::backend::CallRes::Node(n)) =
+                        self.file.checked.calls.get(&root.id)
+                    && !NODES.contains(n)
+                    && !self.decls.views.contains_key(*n) =>
+                {
+                    let what = if *n == "Header" {
+                        "`Header` (the screen's chrome) outside an island, until the native host (ADR 0004)"
+                            .to_string()
+                    } else {
+                        format!("the `{n}` node")
+                    };
+                    format!("{p}{}\n", self.unsupported(root.span, what))
+                }
                 // A call that draws (`rows()`, `names(xs)`): a composable call, as it is.
                 None if matches!(e.kind, ExprKind::Call(_)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
                     format!("{p}{}\n", self.expr(e))
@@ -4384,11 +4472,22 @@ impl<'a> Emitter<'a> {
                 self.unsupported(span, format!("`.{name}` on a view of the app"));
             }
             let mut args = self.call_args(chain.name, chain.call);
-            if let Some(m) = modifier {
-                args.push(format!("modifier = {m}"));
-            }
             let view = self.decls.view_aliases.get(chain.name).map_or(chain.name, String::as_str);
-            format!("{p}{view}({})\n", args.join(", "))
+            match modifier {
+                // A view's own `func pick(…) -> some View` takes no modifier: its view is drawn in a
+                // box that has it, as SwiftUI's modifiers apply to the view the function returns.
+                Some(m) if !self.decls.views.contains_key(chain.name) => {
+                    let args = args.join(", ");
+                    format!(
+                        "{p}androidx.compose.foundation.layout.Box(modifier = {m}) {{\n{p}  {view}({args})\n{p}}}\n"
+                    )
+                }
+                Some(m) => {
+                    args.push(format!("modifier = {m}"));
+                    format!("{p}{view}({})\n", args.join(", "))
+                }
+                None => format!("{p}{view}({})\n", args.join(", ")),
+            }
         } else {
             return None;
         };
@@ -4543,7 +4642,24 @@ impl<'a> Emitter<'a> {
 
     /// A slice of `b` (core19a's `slices`): a partial range drops or takes, any other range is the
     /// runtime's `bloomSlice`. `dot` is `.`, or `?.` through an optional receiver.
-    fn slice(&mut self, b: &str, dot: &str, index: &Expr) -> String {
+    fn slice(&mut self, b: &str, dot: &str, index: &Expr, string: bool) -> String {
+        // A string's slice is in characters (the runtime's `bloomDrop`/`bloomTake`/`bloomSlice`).
+        if string {
+            return match &index.kind {
+                ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
+                    format!("{b}{dot}bloomDrop({})", self.expr(lo))
+                }
+                ExprKind::PartialRange { lo: None, hi: Some(hi), closed } => {
+                    let hi = self.expr(hi);
+                    if *closed {
+                        format!("{b}{dot}bloomTake({hi} + 1L)")
+                    } else {
+                        format!("{b}{dot}bloomTake({hi})")
+                    }
+                }
+                _ => format!("{b}{dot}bloomSlice({})", self.expr(index)),
+            };
+        }
         match &index.kind {
             ExprKind::PartialRange { lo: Some(lo), hi: None, .. } => {
                 format!("{b}{dot}drop(({}).toInt())", self.expr(lo))
@@ -4686,6 +4802,17 @@ impl<'a> Emitter<'a> {
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 ("VStack" | "HStack" | "ZStack", Some(l)) => {
                     format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
+                }
+                // #1122's `VirtualList(people, renderRow)` (`rowContent:` too): a function of the
+                // item, handed the runtime's row's item.
+                ("VirtualList" | "List", None | Some("rowContent"))
+                    if (positional == 1 || label.is_some())
+                        && self.file.checked.row_values.contains(&a.value.id) =>
+                {
+                    positional += 1;
+                    let f = self.expr(&a.value);
+                    args.push(format!("row = {{ row__ -> {}(row__.item) }}", wrap_postfix(&f)));
+                    continue;
                 }
                 ("VirtualList" | "List", None) if positional == 1 => {
                     // The row: a closure drawing a view.
@@ -5250,6 +5377,7 @@ impl<'a> Emitter<'a> {
         use bloom_lang::backend::FieldRes;
         // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
         match self.file.checked.fields.get(&e.id) {
+            Some(FieldRes::Static(n)) if let Some(k) = kotlin_static(n) => return k.into(),
             Some(FieldRes::Static(n)) => return static_name(n),
             Some(FieldRes::StaticGet(n)) => return static_name(&n.replacen("$$get$", "$$", 1)),
             _ => {}
@@ -5636,14 +5764,16 @@ impl<'a> Emitter<'a> {
             // `xs[1..<3]`, `xs[2...]`, `xs[..<n]`, `xs[r]` (core19a's `slices`): a new list.
             ExprKind::Index(base, index) if self.file.checked.slices.contains(&e.id) => {
                 let b = self.expr(base);
-                self.slice(&b, ".", index)
+                let string = matches!(self.ty_of(base), Some(Ty::Str));
+                self.slice(&b, ".", index, string)
             }
             ExprKind::Index(base, index) => format!("{}[{}]", self.expr(base), self.expr(index)),
             // `maybe?[1..<3]` (#1110's slices through an optional), `maybe?[i]`: `none` when the
             // receiver is.
             ExprKind::OptIndex(base, index) if self.file.checked.slices.contains(&e.id) => {
                 let b = self.expr(base);
-                self.slice(&b, "?.", index)
+                let string = matches!(self.ty_of(base), Some(Ty::Option(t)) if matches!(t.as_ref(), Ty::Str));
+                self.slice(&b, "?.", index, string)
             }
             ExprKind::OptIndex(base, index) => format!("{}?.get({})", self.expr(base), self.expr(index)),
             ExprKind::Call(call) if call.args.iter().any(|a| matches!(a.value.kind, ExprKind::InOut(_))) => {
@@ -5768,6 +5898,23 @@ impl<'a> Emitter<'a> {
         // `T.m`, a static member: its top-level declaration (`Post.self` is `Post__self`), a
         // function read as a value being a reference to it.
         match self.file.checked.fields.get(&e.id) {
+            // `Double.nan`, `Double.infinity`: Kotlin's own constants (the standard library's
+            // `NAN`/`INFINITY`, or JS's `NaN`/`Infinity` where it is not in scope).
+            Some(FieldRes::Static(name)) if let Some(k) = kotlin_static(name) => return k.into(),
+            Some(FieldRes::JsConstant(name)) => {
+                return match *name {
+                    "NaN" => "Double.NaN".into(),
+                    "-Infinity" => "Double.NEGATIVE_INFINITY".into(),
+                    _ => "Double.POSITIVE_INFINITY".into(),
+                };
+            }
+            // Swift's Double classification (`x.isNaN`, `x.isFinite`, `x.isInfinite`): Kotlin's.
+            Some(FieldRes::Prop { recv: bloom_lang::backend::Recv::Float, name })
+                if matches!(*name, "isNaN" | "isFinite" | "isInfinite") =>
+            {
+                let b = self.expr(base);
+                return format!("{}.{name}()", wrap_postfix(&b));
+            }
             Some(FieldRes::Static(name)) => {
                 return if self.decls.static_fns.contains(name.as_ref()) {
                     format!("::{}", static_name(name))
@@ -5927,7 +6074,29 @@ impl<'a> Emitter<'a> {
                 ExprKind::Field(Box::new(this), Ident { name: n.clone(), span: call.callee.span });
             return self.call(_e, &on_self);
         }
+        // A Swift spelling of a built-in member (`components(separatedBy:)`, `first(where:)`,
+        // `element(at:)`, `firstIndex(of:)`): the member the checker resolves it to (its
+        // `swift_builtin`), the runtime's, with the arguments positional.
+        if let ExprKind::Field(object, method) = &call.callee.kind
+            && let Some(bloom_lang::backend::CallRes::Method { name, .. }) =
+                self.file.checked.calls.get(&_e.id)
+            && *name != method.name
+            && SWIFT_SPELLED.contains(name)
+        {
+            let mut plain = call.clone();
+            plain.callee.kind =
+                ExprKind::Field(object.clone(), Ident { name: (*name).to_string(), span: method.span });
+            plain.args = call.args.iter().map(|a| Arg { label: None, ..a.clone() }).collect();
+            return self.call(_e, &plain);
+        }
         match self.file.checked.calls.get(&_e.id) {
+            // `Int(exactly: x)`: `x` when it is a whole number in `Int`'s range, else `none`.
+            Some(bloom_lang::backend::CallRes::Exactly) if call.args.len() == 1 => {
+                return format!("bloomExactly(({}).toDouble())", self.expr(&call.args[0].value));
+            }
+            // `await Task.yield()`: the coroutine gives way once (Kotlin's `yield()`), as Swift's
+            // task does and the TypeScript backend's microtask.
+            Some(bloom_lang::backend::CallRes::TaskYield) => return "kotlinx.coroutines.yield()".into(),
             // `Int(x)` / `Double(n)` of a number: `Int` truncates toward zero (Kotlin's `toLong`
             // of a Double does), `Double` is the number itself.
             Some(bloom_lang::backend::CallRes::Convert { int }) if call.args.len() == 1 => {
@@ -6706,6 +6875,24 @@ fn with_type_params(text: String, generics: &[String]) -> String {
     }
 }
 
+/// The call a modifier chain starts from (`Header(…)` of `Header(…).toolbar(…)`).
+fn root_call(e: &Expr) -> Option<&Expr> {
+    let ExprKind::Call(call) = &e.kind else { return None };
+    match &call.callee.kind {
+        ExprKind::Field(inner, _) if matches!(inner.kind, ExprKind::Call(_)) => root_call(inner),
+        _ => Some(e),
+    }
+}
+
+/// A standard library static that is Kotlin's own constant (`Double.nan` is `Double.NaN`).
+fn kotlin_static(lowered: &str) -> Option<&'static str> {
+    match lowered {
+        "Double$$nan" => Some("Double.NaN"),
+        "Double$$infinity" => Some("Double.POSITIVE_INFINITY"),
+        _ => None,
+    }
+}
+
 /// A built-in type's Kotlin receiver for its extensions, and the type parameters it brings
 /// (`extension Array` is `List<Element>`, generic over `Element`).
 fn builtin_receiver(ty: &str) -> (String, &'static [&'static str]) {
@@ -6716,6 +6903,10 @@ fn builtin_receiver(ty: &str) -> (String, &'static [&'static str]) {
         "Bool" => ("Boolean".into(), &[]),
         "Array" => ("List<Element>".into(), &["Element"]),
         "Set" => ("Set<Element>".into(), &["Element"]),
+        // Swift's `ClosedRange<Bound>` and `Range<Bound>`: Kotlin's `ClosedRange` and `OpenEndRange`
+        // (an `Int` range, a `LongRange`, is both).
+        "ClosedRange" => ("ClosedRange<Bound>".into(), &["Bound : Comparable<Bound>"]),
+        "Range" => ("OpenEndRange<Bound>".into(), &["Bound : Comparable<Bound>"]),
         "Dictionary" => ("Map<String, Value>".into(), &["Value"]),
         "Optional" => ("Wrapped?".into(), &["Wrapped"]),
         "Result" => ("BloomResult<Success, Failure>".into(), &["Success", "Failure"]),

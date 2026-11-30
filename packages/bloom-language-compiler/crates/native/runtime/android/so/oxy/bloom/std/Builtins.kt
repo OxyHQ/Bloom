@@ -6,22 +6,58 @@ package so.oxy.bloom.std
 
 // ---- String ------------------------------------------------------------------------------
 
-/** JavaScript's `slice`: UTF-16 offsets, negative from the end, clamped. */
-fun String.slice(start: Long, end: Long = length.toLong()): String {
-  val (a, b) = sliceBounds(length, start, end)
-  return if (a < b) substring(a, b) else ""
+/** JavaScript's `slice` in characters (the TypeScript backend's `characterSlice`): negative from
+ * the end, clamped. */
+fun String.slice(start: Long, end: Long = Long.MAX_VALUE): String {
+  val chars = characters()
+  val (a, b) = sliceBounds(chars.size, start, end)
+  return if (a < b) chars.subList(a, b).joinToString("") else ""
 }
+
+/** `s[a..<b]`, `s[a...b]` (core19d's string ranges): those characters. */
+fun String.bloomSlice(range: LongRange): String = slice(range.first, range.last + 1)
+
+/** `s[a...]`: the characters from `a` on. */
+fun String.bloomDrop(n: Long): String = slice(n.coerceAtLeast(0))
+
+/** `s[..<b]`: the first `b` characters. */
+fun String.bloomTake(n: Long): String = slice(0, n.coerceAtLeast(0))
 
 // ---- Numbers -----------------------------------------------------------------------------
 
-/** JavaScript's `Math.round`: half toward +infinity. */
-fun Double.rounded(): Long = Math.floor(this + 0.5).toLong()
+// Swift's rounding members give a `Double` still (`Int(x.rounded())` is the `Int`), as the
+// TypeScript backend's `Math.round`/`floor`/`ceil`/`trunc` do: NaN, the infinities and `-0.0`
+// come back as themselves.
 
-fun Double.floor(): Long = Math.floor(this).toLong()
+/** JavaScript's `Math.round`: half toward +infinity, exactly (no `x + 0.5` rounding error). */
+fun Double.rounded(): Double {
+  if (isNaN() || isInfinite() || this == 0.0) return this
+  val down = Math.floor(this)
+  val r = if (this - down >= 0.5) down + 1.0 else down
+  return if (r == 0.0 && this < 0.0) -0.0 else r
+}
 
-fun Double.ceil(): Long = Math.ceil(this).toLong()
+fun Double.floor(): Double = Math.floor(this)
 
-fun Double.truncated(): Long = toLong()
+fun Double.ceil(): Double = Math.ceil(this)
+
+fun Double.truncated(): Double = kotlin.math.truncate(this)
+
+fun Long.rounded(): Double = toDouble()
+
+fun Long.floor(): Double = toDouble()
+
+fun Long.ceil(): Double = toDouble()
+
+fun Long.truncated(): Double = toDouble()
+
+/** `Int(exactly: x)`: `x` when it is a whole number within `Int`'s range, else `none`. */
+fun bloomExactly(x: Double): Long? =
+  if (x.isFinite() && x == kotlin.math.truncate(x) && x >= -9.223372036854775807E18 && x < 9.223372036854775807E18) {
+    x.toLong()
+  } else {
+    null
+  }
 
 fun Double.abs(): Double = Math.abs(this)
 

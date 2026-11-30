@@ -10,6 +10,8 @@ import android.database.sqlite.SQLiteCursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteProgram
 import android.database.sqlite.SQLiteStatement
+import android.util.Log
+import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -48,7 +50,7 @@ internal class Databases(private val context: Context) {
   @Synchronized
   fun open(name: String): Int {
     byName[name]?.let { return it }
-    val file = context.getDatabasePath(name)
+    val file = databaseFile(context, name)
     file.parentFile?.mkdirs()
     val db =
       SQLiteDatabase.openDatabase(
@@ -139,7 +141,7 @@ internal class Databases(private val context: Context) {
   @Synchronized
   fun delete(name: String) {
     byName[name]?.let { close(it) }
-    SQLiteDatabase.deleteDatabase(context.getDatabasePath(name))
+    SQLiteDatabase.deleteDatabase(databaseFile(context, name))
   }
 
   @Synchronized
@@ -242,3 +244,42 @@ internal class Databases(private val context: Context) {
     }
   }
 }
+
+/**
+ * The file of the database `name`, taking over the one a `--with-expo` build of this app left.
+ *
+ * expo-sqlite keeps its databases in `files/SQLite/`, Android's own SQLite in `databases/`,
+ * so an app that moves from Expo's modules to Bloom's would open an empty database and its
+ * records and `KeyValueStore` would be gone. When only Expo's file exists, it is opened once
+ * where it is (closing the last connection checkpoints its write-ahead log into it and
+ * removes the log), then moved across in one rename. A database that still has a log or a
+ * journal with something in it after that, or whose rename fails, is opened where Expo left
+ * it: a database is never separated from its log.
+ */
+internal fun databaseFile(context: Context, name: String): File {
+  val file = context.getDatabasePath(name)
+  if (file.exists()) return file
+  val expo = File(File(context.filesDir, "SQLite"), name)
+  if (!expo.isFile) return file
+  try {
+    SQLiteDatabase.openDatabase(
+      expo.path,
+      null,
+      SQLiteDatabase.OPEN_READWRITE or SQLiteDatabase.NO_LOCALIZED_COLLATORS,
+    ).close()
+  } catch (error: RuntimeException) {
+    Log.w("BloomStorage", "could not checkpoint ${expo.path} before moving it", error)
+  }
+  // What a clean close leaves holds nothing: an empty log or journal, and the shared memory
+  // of a log that is gone.
+  val wal = File(expo.path + "-wal")
+  val journal = File(expo.path + "-journal")
+  for (empty in listOf(wal, journal)) if (empty.isFile && empty.length() == 0L) empty.delete()
+  if (!wal.exists()) File(expo.path + "-shm").delete()
+  if (SIDECARS.any { File(expo.path + it).exists() }) return expo
+  file.parentFile?.mkdirs()
+  return if (expo.renameTo(file)) file else expo
+}
+
+/** SQLite's files beside a database: its write-ahead log, its shared memory, its rollback journal. */
+private val SIDECARS = listOf("-wal", "-shm", "-journal")

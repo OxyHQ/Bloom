@@ -26,7 +26,7 @@ fun parse(s: String): Long {
   if (s == "stop") {
     throw BloomError(Flag.stop)
   }
-  val n: Long = s.toLongOrNull() ?: run {
+  val n: Long = (s).trim().toLongOrNull() ?: run {
     throw BloomError(ParseError.NotANumber(s))
   }
   return n

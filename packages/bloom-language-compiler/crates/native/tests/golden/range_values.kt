@@ -101,3 +101,7 @@ fun slices(xs: List<Long>, n: Long, r: LongRange): List<List<Long>> {
   return listOf(xs.bloomSlice(1L ..< 3L), xs.bloomSlice(1L..2L), xs.drop((2L).toInt()), xs.take((n).toInt()), xs.take((n).toInt() + 1), xs.bloomSlice(r), xs.drop(((n - 1L)).toInt()))
 }
 
+fun strings(s: String, n: Long): List<String> {
+  return listOf(s.bloomSlice(1L ..< 3L), s.bloomTake(n), s.bloomDrop(n), s.bloomTake(1L + 1L))
+}
+

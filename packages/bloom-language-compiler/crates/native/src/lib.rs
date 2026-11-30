@@ -577,7 +577,13 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         .filter(|p| p.is_dir())
         .collect();
     module_dirs.sort();
-    let options = bloom_lang::Options { root: Some(dir.to_path_buf()), ..Default::default() };
+    // The build is Android's (the kotlin-compose target): `#if os(Android)` holds, `#if os(web)` and
+    // `#if os(iOS)` do not (#1152's compile conditions).
+    let options = bloom_lang::Options {
+        root: Some(dir.to_path_buf()),
+        platform: Some(bloom_lang::Platform::Android),
+        ..Default::default()
+    };
     let mut problems = Vec::new();
     let mut modules = Vec::new();
     let mut decls = Decls::default();
@@ -633,7 +639,15 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             for d in &checked.diagnostics {
                 problems.push(Problem { file: path.clone(), span: d.span, message: d.rendered.clone() });
             }
-            let (mut ast, _, syntax) = bloom_lang::parse(&source, &shown);
+            // The parser's tree under the checker's compile conditions (`#if os(Android)`'s
+            // branches), so the backend emits the branches the checker checked.
+            let (mut ast, _, syntax) = {
+                let _conditions = bloom_lang::conditions::enter(bloom_lang::conditions::Conditions {
+                    platform: options.platform,
+                    debug: Some(options.debug.unwrap_or(options.dev)),
+                });
+                bloom_lang::parse(&source, &shown)
+            };
             // Property wrappers are lowered before checking: the same nodes here, so the
             // backend emits the storage and the computed property the checker typed.
             bloom_lang::backend::lower_wrappers(&mut ast);

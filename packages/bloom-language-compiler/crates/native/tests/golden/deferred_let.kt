@@ -37,7 +37,7 @@ fun grade(score: Long): String {
 
 fun parsed(text: String): Long {
   var n: Long
-  val value: Long = text.toLongOrNull() ?: run {
+  val value: Long = (text).trim().toLongOrNull() ?: run {
     return 0L
   }
   n = value
@@ -58,7 +58,7 @@ enum class LoadError {
 }
 
 fun load(text: String): Long {
-  val n: Long = text.toLongOrNull() ?: run {
+  val n: Long = (text).trim().toLongOrNull() ?: run {
     throw BloomError(LoadError.notANumber)
   }
   return n

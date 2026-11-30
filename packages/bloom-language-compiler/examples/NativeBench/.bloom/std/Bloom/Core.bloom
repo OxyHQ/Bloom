@@ -8,7 +8,6 @@ extern module "./runtime" {
   @extern("characters") private func graphemes(_ s: String) -> [String]
   private func indexOf(_ s: String, _ sub: String, _ from: Int) -> Int
   private func lastIndexOf(_ s: String, _ sub: String) -> Int
-  private func replaceAll(_ s: String, _ target: String, _ replacement: String) -> String
   private func padStart(_ s: String, _ length: Int, _ pad: String) -> String
   private func padEnd(_ s: String, _ length: Int, _ pad: String) -> String
   private func utf16Length(_ s: String) -> Int
@@ -100,12 +99,6 @@ extension String {
   /// Whether the string is empty or only whitespace.
   public var isBlank: Bool { self.trimmed().isEmpty }
 
-  /// Whether the string starts with `prefix` (Swift's name for `startsWith`).
-  public func hasPrefix(_ prefix: String) -> Bool { self.startsWith(prefix) }
-
-  /// Whether the string ends with `suffix`.
-  public func hasSuffix(_ suffix: String) -> Bool { self.endsWith(suffix) }
-
   /// The character offset of the first `sub` at or after character `from`, or `none`.
   public func firstIndex(of sub: String, from: Int = 0) -> Int? {
     let at = indexOf(self, sub, from)
@@ -117,14 +110,6 @@ extension String {
     let at = lastIndexOf(self, sub)
     return at < 0 ? none : at
   }
-
-  /// Every `target` replaced with `replacement`.
-  public func replacingOccurrences(of target: String, with replacement: String) -> String {
-    replaceAll(self, target, replacement)
-  }
-
-  /// The parts between each `separator`.
-  public func components(separatedBy separator: String) -> [String] { self.split(separator) }
 
   /// The string without `prefix`, when it starts with it.
   public func droppingPrefix(_ prefix: String) -> String {
@@ -231,8 +216,6 @@ extension UTF16View {
 // ---- Array ------------------------------------------------------------------------
 
 extension Array {
-  /// The index of the first element `predicate` accepts, or `none`.
-  public func firstIndex(where predicate: (Element) -> Bool) -> Int? { self.findIndex(predicate) }
 
   /// The index of the last element `predicate` accepts, or `none`.
   public func lastIndex(where predicate: (Element) -> Bool) -> Int? {
@@ -244,20 +227,11 @@ extension Array {
     return none
   }
 
-  /// The first element `predicate` accepts, or `none`.
-  public func first(where predicate: (Element) -> Bool) -> Element? { self.find(predicate) }
-
   /// The last element `predicate` accepts, or `none`.
   public func last(where predicate: (Element) -> Bool) -> Element? {
     guard let i = self.lastIndex(where: predicate) else { return none }
     return self[i]
   }
-
-  /// Whether `predicate` accepts some element.
-  public func contains(where predicate: (Element) -> Bool) -> Bool { self.any(predicate) }
-
-  /// Whether `predicate` accepts every element.
-  public func allSatisfy(_ predicate: (Element) -> Bool) -> Bool { self.all(predicate) }
 
   /// How many elements `predicate` accepts.
   public func count(where predicate: (Element) -> Bool) -> Int { self.filter(predicate).count }
@@ -310,9 +284,6 @@ extension Array {
   public func partitioned(by predicate: (Element) -> Bool) -> ([Element], [Element]) {
     (self.filter(predicate), self.filter { !predicate($0) })
   }
-
-  /// The element at `index`, or `none` past the ends (Swift's `self[safe:]`).
-  public func element(at index: Int) -> Element? { index >= 0 && index < self.count ? self[index] : none }
 
   /// The array with the element at `index` replaced.
   public func replacing(at index: Int, with value: Element) -> [Element] {

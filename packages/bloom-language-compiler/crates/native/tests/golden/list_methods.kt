@@ -25,7 +25,7 @@ fun liked(posts: List<Post>): Boolean {
 }
 
 fun page(posts: List<Post>, at: Long): List<Post> {
-  return posts.slice(at, at + 10L)
+  return posts.bloomSlice(at ..< at + 10L)
 }
 
 fun place(ids: List<String>, id: String): Long {

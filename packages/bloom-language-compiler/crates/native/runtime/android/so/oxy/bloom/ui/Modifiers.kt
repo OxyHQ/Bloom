@@ -328,6 +328,17 @@ val LocalDisabled = androidx.compose.runtime.compositionLocalOf { false }
 object Environment {
   val disabled: Boolean
     @androidx.compose.runtime.Composable get() = LocalDisabled.current
+
+  /**
+   * `@Environment(\.locale)`'s identifier (BCP 47): the app's preferred locale, else the device's
+   * (the Localization runtime's, snapshot state). The configuration is read too, so a change of
+   * the device's locale draws the view again.
+   */
+  val localeIdentifier: String
+    @androidx.compose.runtime.Composable get() {
+      androidx.compose.ui.platform.LocalConfiguration.current
+      return so.oxy.bloom.std.useLocaleIdentifier()
+    }
 }
 
 /** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */

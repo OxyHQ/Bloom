@@ -138,3 +138,29 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
         "{messages:?}"
     );
 }
+
+/// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
+/// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
+#[test]
+fn the_build_is_android_for_compile_conditions() {
+    let root = std::env::temp_dir().join(format!("bloom-native-conditions-{}", std::process::id()));
+    let module = root.join("Sources/Probe");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Conditions\",\n  platforms: [.android(26)],\n  targets: [.module(\"Probe\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Probe.bloom"),
+        "#if os(web)\nimport { webOnly } from \"./web-only\"\npublic func platformName() -> String { \"web\" }\n#elseif os(iOS)\npublic func platformName() -> String { \"iOS\" }\n#else\npublic func platformName() -> String { \"Android\" }\n#endif\n\npublic func shown() -> String {\n  #if os(Android)\n  return \"on Android\"\n  #else\n  return \"elsewhere\"\n  #endif\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("\"Android\"") && text.contains("\"on Android\""), "{text}");
+    assert!(!text.contains("\"web\"") && !text.contains("\"iOS\"") && !text.contains("elsewhere"), "{text}");
+}
