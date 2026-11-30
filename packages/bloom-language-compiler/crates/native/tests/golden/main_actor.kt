@@ -48,6 +48,10 @@ suspend fun offMain(ledger: Ledger): String {
   mainIsolated { ledger.bump() }
   val total = mainIsolated { ledger.value() }
   val settled = mainIsolated { ledger.settle({ 3L }) }
-  return "${ledger.name} ${total} ${settled}"
+  return kotlinx.coroutines.coroutineScope scope2@{
+    val later = bloomAsync { mainIsolated { ledger.settle({ 4L }) } }
+    val last = later.await()
+    return@scope2 "${ledger.name} ${total} ${settled} ${last}"
+  }
 }
 

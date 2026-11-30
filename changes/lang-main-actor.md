@@ -12,8 +12,9 @@ section: Added
   - An async closure written there is not isolated, because an actor may run it on its own
     thread. It reaches the class with `await`.
   - These rules cover instance members. A class's `static` members aren't checked yet.
-  - Elsewhere a member call or a `var` read takes `await`, which hops to the main actor. In a
-    synchronous function off it, it is B0404. A `let` is read anywhere.
+  - Elsewhere a member call or a `var` read takes `await`, which hops to the main actor. An
+    `async let`'s value counts as awaited, since its child task awaits it. In a synchronous
+    function off it, it is B0404. A `let` is read anywhere.
   - On an `actor`, a struct or an enum it is B0106.
   - TS: the class is emitted byte for byte as without it, so a `@jsClass` one keeps a synchronous
     TS API. A hop is an `await`.

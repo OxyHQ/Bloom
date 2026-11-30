@@ -15,6 +15,10 @@ public final class Lane {
   public func current() -> String? {
     self.token
   }
+
+  public func refreshed() async -> String? {
+    self.token
+  }
 }
 
 @MainActor
@@ -47,6 +51,12 @@ func callsMainFunction(_ lane: Lane) -> String? {
 
 func awaitsMainFunction(_ lane: Lane) async -> String? {
   await onMain(lane)
+}
+
+// An `async let`'s child task awaits its value, so main-actor work there hops as an `await` does.
+func startsOff(_ lane: Lane) async -> String? {
+  async let fresh = lane.refreshed()
+  return await fresh
 }
 
 func inClosure(_ lane: Lane) -> () async -> String? {

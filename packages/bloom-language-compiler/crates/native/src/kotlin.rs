@@ -3315,7 +3315,11 @@ impl<'a> Emitter<'a> {
         if l.is_async
             && let PatternKind::Bind(name) = &l.pattern.kind
         {
-            let value = self.expr(&l.value);
+            let mut value = self.expr(&l.value);
+            // Main-actor work started off the main actor: its child task runs it there.
+            if self.file.checked.main_awaits.contains(&l.value.id) {
+                value = format!("mainIsolated {{ {value} }}");
+            }
             return format!("{}val {} = bloomAsync {{ {value} }}\n", pad(indent), kw(&name.name));
         }
         if l.ty.is_none() {

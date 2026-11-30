@@ -580,8 +580,9 @@ pub struct CheckResult {
     /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
     pub actor_reads: HashSet<ExprId>,
     /// `await x.m()` from outside the main actor, where `x` is a `@MainActor` class's (or `m` a
-    /// `@MainActor` function): the `await`s whose operand runs on the main actor. Kotlin runs
-    /// it there (`withContext(BloomMain.dispatcher)`); TS, on its one thread, awaits it.
+    /// `@MainActor` function): the `await`s whose operand runs on the main actor, and the values
+    /// of `async let`s that do (`async let t = x.m()`, awaited by its child task). Kotlin runs
+    /// them there (`withContext(BloomMain.dispatcher)`); TS, on its one thread, awaits them.
     pub main_awaits: HashSet<ExprId>,
     /// `Task.run { … }` started on the main actor (the `Task.run` member's id): its work runs
     /// there too, as Swift's `Task { }` inherits its actor.
@@ -9812,7 +9813,11 @@ impl<'o> Checker<'o> {
         };
         // Its errors surface where it is awaited (`try await x`), not here.
         let before = self.out.diagnostics.len();
+        // Its child task awaits the value (Swift's): main-actor work here hops there
+        // (`main_awaits`, by the value's id).
+        let outer_hop = self.hop_await.replace(l.value.id);
         let ty = self.expr(&l.value, None);
+        self.hop_await = outer_hop;
         let mut throws = false;
         let mut index = before;
         while index < self.out.diagnostics.len() {
