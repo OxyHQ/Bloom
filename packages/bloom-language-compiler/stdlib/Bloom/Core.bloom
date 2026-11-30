@@ -431,7 +431,7 @@ public final class Ref<T> {
 /// An error with a message: what `throw` takes when no domain error type fits. On TS it is a
 /// JS `Error` named `RuntimeError` (`instanceof Error`, its `message` and stack), so TS code
 /// that catches what Bloom throws (a react-query `onError`) reads it as one.
-public struct RuntimeError: Equatable {
+public struct RuntimeError: Error, Equatable {
   public let message: String
 
   public init(message: String) { self = runtimeError(message) }

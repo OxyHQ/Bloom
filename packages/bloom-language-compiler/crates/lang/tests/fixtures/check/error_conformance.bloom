@@ -1,0 +1,15 @@
+// A type declared `Error` (Swift's `struct AppError: Error`) is an `Error`; one not declared
+// so is not (B0201).
+public struct AppError: Error {
+  public let message: String
+}
+
+public struct Note {
+  public let message: String
+}
+
+public func take(_ e: Error) -> Bool { true }
+
+public func fits() -> Bool { take(AppError(message: "x")) }
+
+public func misfits() -> Bool { take(Note(message: "y")) }

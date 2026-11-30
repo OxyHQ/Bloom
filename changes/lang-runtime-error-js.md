@@ -10,3 +10,6 @@ section: Changed
   `normalizeApiError(e).message`) reads it as one: `throw new Error("…")` migrates to
   `throw RuntimeError(message: "…")`. Bloom reads it as before: its `message`, `==`, and
   `error.localizedDescription`.
+- A type declared `Error` (`struct AppError: Error`, Swift's) is an `Error`: `fail(AppError(…))`
+  and a parameter of type `Error` take it, where they reported B0201. `RuntimeError` is declared
+  so.
