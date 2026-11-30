@@ -2,7 +2,10 @@
 // as Bloom's web overlay does it (`overlay/modal-keyboard.ts`, `OverlayInertBoundary`,
 // `react-remove-scroll-bar`), without React.
 //
-// - **Stacking.** Each open modal is a layer, its z-index above the one under it; the top one
+// - **Stacking.** Each open surface takes a rank in Bloom's overlay registry (`overlay/stack.ts`,
+//   shared on `globalThis`), so it paints above every surface opened before it, a React one
+//   included, and under every one opened after. In a React app its root goes into Bloom's portal
+//   root (`#bloom-portal-root`), the stacking context React's overlays paint in. The top modal
 //   alone takes Escape and keeps Tab.
 // - **Inert.** While a modal is open, everything else in the document body is `inert` (out of the
 //   tab order and the accessibility tree) and `aria-hidden`; each element gets back exactly what
@@ -27,8 +30,76 @@ export interface Layer {
 }
 
 const stack: Layer[] = [];
-/** Above the page and anything it stacks: each layer one more. */
-const Z_BASE = 1000;
+
+/**
+ * Bloom's overlay registry (`src/overlay/stack.ts`): one counter for every surface on the page,
+ * anchored on `globalThis` so each copy of the code that opens one (Bloom's React overlays and
+ * this runtime) shares it. A rank only moves up while anything is open; it resets once the last
+ * one closes.
+ */
+interface Registry {
+  sequence: number;
+  live: Set<number>;
+  listeners?: Set<() => void>;
+}
+const REGISTRY = '__oxy_so_bloom_overlay_stack__';
+/** `OVERLAY_STACK_BASE`, `OVERLAY_STACK_BAND` and `OVERLAY_STACK_MAX_RANK`. */
+const STACK_BASE = 1000;
+const STACK_BAND = 10;
+const STACK_MAX_RANK = 500;
+
+function registry(): Registry {
+  const global = globalThis as unknown as Record<string, Registry | undefined>;
+  global[REGISTRY] ??= { sequence: 0, live: new Set() };
+  return global[REGISTRY];
+}
+
+/** A surface's rank, taken as it opens: above every surface open now. Give it back with `releaseRank`. */
+export function acquireRank(): number {
+  const reg = registry();
+  reg.sequence += 1;
+  reg.live.add(reg.sequence);
+  for (const notify of reg.listeners ?? []) notify();
+  return reg.sequence;
+}
+
+export function releaseRank(rank: number): void {
+  const reg = registry();
+  reg.live.delete(rank);
+  if (reg.live.size === 0) reg.sequence = 0;
+  for (const notify of reg.listeners ?? []) notify();
+}
+
+/** The z-index of a rank's root (`layerForRank(rank).root`). */
+export function rankZ(rank: number): number {
+  return STACK_BASE + STACK_BAND * Math.min(Math.max(rank, 1), STACK_MAX_RANK);
+}
+
+/**
+ * Where an open surface's root goes: Bloom's portal root in a React app, so it stacks with React's
+ * overlays by rank (the portal root takes no pointer input of its own: the root takes it back),
+ * else the body.
+ */
+export function mountSurface(root: HTMLElement): void {
+  const portal = document.getElementById('bloom-portal-root');
+  root.style.pointerEvents = portal ? 'auto' : '';
+  (portal ?? document.body).appendChild(root);
+}
+
+const ranks = new WeakMap<Layer, number>();
+
+/**
+ * The top modal of this stack, when it is the top surface on the page: a React overlay opened
+ * after it (a menu a TS component opened) holds the keys while it is open, as Bloom's own
+ * surfaces stand aside for the one above them (`isTopmostOverlayLayer`).
+ */
+function topLayer(): Layer | undefined {
+  const top = stack[stack.length - 1];
+  if (!top) return undefined;
+  const rank = ranks.get(top);
+  for (const live of registry().live) if (rank !== undefined && live > rank) return undefined;
+  return top;
+}
 
 /** Every element `inert` was set on, and what it had before. */
 const hidden = new Map<Element, { inert: boolean; ariaHidden: string | null }>();
@@ -86,18 +157,28 @@ function isTextEntry(target: EventTarget | null): boolean {
   ].includes((target as HTMLInputElement).type);
 }
 
-/** Everything in the body but the open layers: inert and hidden from assistive technology. */
+/**
+ * Everything in the body but the open layers: inert and hidden from assistive technology. An
+ * element holding a layer (Bloom's portal root) stays as it is; what else it holds is hidden.
+ */
 function hideOthers(): void {
-  const roots = new Set(stack.map((l) => l.root));
-  for (const child of Array.from(document.body.children)) {
-    if (roots.has(child as HTMLElement) || hidden.has(child)) continue;
-    hidden.set(child, {
-      inert: (child as HTMLElement).inert === true || child.hasAttribute('inert'),
-      ariaHidden: child.getAttribute('aria-hidden'),
-    });
-    child.setAttribute('inert', '');
-    child.setAttribute('aria-hidden', 'true');
-  }
+  const roots: Element[] = stack.map((l) => l.root);
+  const within = (parent: Element) => {
+    for (const child of Array.from(parent.children)) {
+      if (roots.includes(child) || hidden.has(child)) continue;
+      if (roots.some((root) => child.contains(root))) {
+        within(child);
+        continue;
+      }
+      hidden.set(child, {
+        inert: (child as HTMLElement).inert === true || child.hasAttribute('inert'),
+        ariaHidden: child.getAttribute('aria-hidden'),
+      });
+      child.setAttribute('inert', '');
+      child.setAttribute('aria-hidden', 'true');
+    }
+  };
+  within(document.body);
   // A layer under the top one is behind it: inert too, until the top one closes.
   for (const [i, layer] of stack.entries()) {
     const under = i < stack.length - 1;
@@ -137,9 +218,9 @@ let pending: KeyboardEvent | null = null;
 function onCapture(event: KeyboardEvent): void {
   // `isComposing` (and keyCode 229, which Safari still sends): the key is the IME's.
   if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
-  if (event.defaultPrevented || stack.length === 0) return;
+  const top = topLayer();
+  if (event.defaultPrevented || !top) return;
   pending = event;
-  const top = stack[stack.length - 1]!;
   setTimeout(() => {
     if (pending !== event) return;
     pending = null;
@@ -157,8 +238,9 @@ function onBubble(event: KeyboardEvent): void {
 }
 
 function onTab(event: KeyboardEvent): void {
-  const top = stack[stack.length - 1];
-  if (event.key !== 'Tab' || !top) return;
+  const top = topLayer();
+  // A surface above the modal (a select's list) took the key.
+  if (event.key !== 'Tab' || !top || event.defaultPrevented) return;
   const items = tabbablesWithin(top.panel);
   if (items.length === 0) {
     event.preventDefault();
@@ -178,7 +260,9 @@ function onTab(event: KeyboardEvent): void {
 /** Opens `layer` above every other: its z-index, the page inert and still, the keys its own. */
 export function openLayer(layer: Layer): void {
   stack.push(layer);
-  layer.root.style.zIndex = String(Z_BASE + stack.length);
+  const rank = acquireRank();
+  ranks.set(layer, rank);
+  layer.root.style.zIndex = String(rankZ(rank));
   if (stack.length === 1) {
     lockScroll();
     window.addEventListener('keydown', onCapture, true);
@@ -193,6 +277,9 @@ export function closeLayer(layer: Layer): void {
   const at = stack.indexOf(layer);
   if (at === -1) return;
   stack.splice(at, 1);
+  const rank = ranks.get(layer);
+  if (rank !== undefined) releaseRank(rank);
+  ranks.delete(layer);
   layer.root.removeAttribute('inert');
   if (stack.length > 0) {
     hideOthers();

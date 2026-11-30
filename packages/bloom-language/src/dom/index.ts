@@ -7,6 +7,8 @@
 export {
   $dom,
   $each,
+  $hooked,
+  $optionalSlot,
   $react,
   $slot,
   $switch,

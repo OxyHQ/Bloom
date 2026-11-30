@@ -49,6 +49,8 @@ export interface ReactHost {
   };
   /** A React element that holds DOM nodes (a Bloom view given to a TS component). */
   slot(build: () => unknown): unknown;
+  /** The React component that mounts a DOM view with TS hooks, which it runs (`$hooked`). */
+  view(view: (props: never) => unknown): unknown;
 }
 
 interface SignalState {

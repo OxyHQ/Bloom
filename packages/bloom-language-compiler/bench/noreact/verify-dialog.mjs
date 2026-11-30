@@ -8,6 +8,8 @@
 // - Focus: into the panel on open, Tab and Shift+Tab kept inside, back to the opener on close.
 // - The page under it: inert (a press where its button is lands on the backdrop) and still (the
 //   wheel and the scrolling keys do not move it), and its scroll offset is where it was after the dialog closes.
+// - In a React app: inside Bloom's portal root, ranked in Bloom's overlay registry above a surface
+//   opened before it, and what a press hits.
 //
 //   node verify-dialog.mjs --dom <dir>    (exit 1 on any failure)
 
@@ -224,6 +226,62 @@ check(
   'the body has its overflow back',
   await page.evaluate(
     () => document.body.style.overflow === '' && document.body.style.paddingRight === '',
+  ),
+);
+
+// In a React app: Bloom's portal root (z 999999, no pointer input of its own) holding a React
+// surface opened before the dialog, full-screen, at rank 1 in Bloom's overlay registry. The
+// dialog opened after it goes into the portal root at the next rank and is what a press hits.
+await page.evaluate(() => {
+  const portal = document.createElement('div');
+  portal.id = 'bloom-portal-root';
+  Object.assign(portal.style, {
+    position: 'fixed',
+    inset: '0',
+    pointerEvents: 'none',
+    zIndex: '999999',
+  });
+  const surface = document.createElement('div');
+  surface.id = 'react-surface';
+  Object.assign(surface.style, {
+    position: 'fixed',
+    inset: '0',
+    zIndex: '1010',
+    pointerEvents: 'auto',
+    background: 'rgba(0,0,0,.2)',
+  });
+  portal.appendChild(surface);
+  document.body.appendChild(portal);
+  globalThis.__oxy_so_bloom_overlay_stack__ = { sequence: 1, live: new Set([1]) };
+  [...document.querySelectorAll('#root button')].find((e) => e.textContent === 'Add panel').click();
+});
+await settle();
+const stacked = await page.evaluate(() => {
+  const panel = document.querySelector('[role=dialog]');
+  const root = panel?.closest('.bl-dialog-root');
+  const r = panel?.getBoundingClientRect();
+  const hit = r && document.elementFromPoint(r.x + r.width / 2, r.y + 8);
+  return {
+    inPortal: root?.parentElement?.id === 'bloom-portal-root',
+    z: root?.style.zIndex,
+    hit: !!hit && panel.contains(hit),
+    surfaceInert: document.getElementById('react-surface').hasAttribute('inert'),
+    live: [...globalThis.__oxy_so_bloom_overlay_stack__.live],
+  };
+});
+check(
+  "in a React app: in Bloom's portal root, above the surface opened before it, and what a press hits",
+  stacked.inPortal && stacked.z === '1020' && stacked.hit && stacked.surfaceInert,
+  JSON.stringify(stacked),
+);
+await page.keyboard.press('Escape');
+await settle();
+check(
+  'in a React app: closed, its rank given back',
+  await page.evaluate(
+    () =>
+      !document.querySelector('[role=dialog]') &&
+      [...globalThis.__oxy_so_bloom_overlay_stack__.live].join() === '1',
   ),
 );
 

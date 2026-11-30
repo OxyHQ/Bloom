@@ -270,6 +270,9 @@ struct Emitter<'a> {
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
+    /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
+    /// draws it through the React host that runs them (`$hooked`).
+    hooked_views: HashSet<String>,
     /// The names the module imports itself, by module (`useState` from `"react"`): the emitter's
     /// own import of one is that same binding, not a second declaration.
     user_imports: HashSet<(String, String)>,
@@ -372,6 +375,24 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .iter()
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
+            .collect(),
+        hooked_views: file
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(index, item)| {
+                let ItemKind::View(v) = &item.kind else { return None };
+                let info = ck.views.get(&index)?;
+                v.members
+                    .iter()
+                    .zip(&info.members)
+                    .any(|(member, locals)| {
+                        matches!(member, Member::Let(l)
+                            if locals.first().is_some_and(|l| ck.locals[*l].kind == LocalKind::Hook)
+                                || ck.hook_lets.contains(&l.span))
+                    })
+                    .then(|| v.name.name.clone())
+            })
             .collect(),
         user_imports: file
             .imports

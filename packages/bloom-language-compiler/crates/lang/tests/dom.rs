@@ -250,7 +250,7 @@ public struct Counter: View {
             ),
         ],
     );
-    let options = Options { allow_ts_imports: true, ..dom() };
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
     let out = build(&root, "Sources/Settings/Counter.bloom", &options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
@@ -296,7 +296,7 @@ public struct Tabs: View {
             ),
         ],
     );
-    let options = Options { allow_ts_imports: true, ..dom() };
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
     let out = build(&root, "Sources/Settings/Tabs.bloom", &options);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
     let js = out.code;
@@ -543,4 +543,145 @@ public struct Review: View {
     // A view bound to a name is built where it is placed, under the values there.
     assert!(js.contains("const label = () => Label();"), "{js}");
     assert!(js.contains("VStack(...$provide($t2, () => [label()] as const))"), "{js}");
+}
+
+/// A TS component given a view that may be nothing (`View?`, the optional-view fixture's
+/// `header: content`): `null` to React, else a slot holding the node, never a raw DOM element.
+#[test]
+fn an_optional_view_given_to_a_ts_component_is_null_or_a_slot() {
+    let root = package(
+        "optional-view",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/rows.ts",
+                "export function Rows(props: { header?: unknown }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Profile.bloom",
+                r#"import { Rows } from "./rows"
+
+public struct Profile: View {
+  var content: View? = none
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      Rows(header: content)
+      Rows(header: on ? Text("a") : none)
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Profile.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("$react(Rows, () => ({ header: $optionalSlot(() => (props.content ?? undefined)) }))"),
+        "{js}"
+    );
+    assert!(
+        js.contains("$react(Rows, () => ({ header: $optionalSlot(() => on() ? Text(\"a\") : undefined) }))"),
+        "{js}"
+    );
+}
+
+/// A page without React (`bloom build web --renderer dom`, no `react_exports`) has no host to draw
+/// a TS component or run a TS hook: each is B0961 at compile time, never a throw at mount.
+#[test]
+fn a_page_without_react_rejects_ts_components_and_hooks() {
+    let root = package(
+        "standalone-ts",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number } { return { count: step }; }\nexport function Badge(props: { title: string }): null { return null; }\n",
+            ),
+            (
+                "Sources/Settings/Counter.bloom",
+                r#"import { Badge, useCount } from "./store"
+
+public struct Counter: View {
+  let { count } = useCount(1)
+
+  var body: some View {
+    VStack {
+      Text("\(count)")
+      Badge(title: "plain")
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Counter.bloom", &options);
+    let found: Vec<(&str, &str)> = out.diagnostics.iter().map(|d| (d.code, d.message.as_str())).collect();
+    assert_eq!(found.len(), 2, "{found:#?}");
+    assert!(found.iter().all(|(code, _)| *code == "B0961"), "{found:#?}");
+    assert!(found.iter().any(|(_, m)| m.contains("a TS hook on a page without React")), "{found:#?}");
+    assert!(
+        found.iter().any(|(_, m)| m.contains("a TS component (`Badge`) on a page without React")),
+        "{found:#?}"
+    );
+}
+
+/// A view of the same file with TS hooks, drawn by another: through the React host, which runs its
+/// hooks (`$hooked`), never a direct call that would read a `$hooks` it was not given.
+#[test]
+fn a_view_with_ts_hooks_drawn_by_another_goes_through_the_host() {
+    let root = package(
+        "nested-hooks",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/store.ts",
+                "export function useCount(step: number): { count: number } { return { count: step }; }\n",
+            ),
+            (
+                "Sources/Settings/Panel.bloom",
+                r#"import { useCount } from "./store"
+
+struct Count: View {
+  let step: Int
+  let { count } = useCount(step)
+
+  var body: some View {
+    Text("\(count)")
+  }
+}
+
+struct Plain: View {
+  var body: some View {
+    Text("plain")
+  }
+}
+
+public struct Panel: View {
+  @State private var step = 1
+
+  var body: some View {
+    VStack {
+      Count(step: step)
+      Plain()
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let options = Options { allow_ts_imports: true, react_exports: true, ..dom() };
+    let out = build(&root, "Sources/Settings/Panel.bloom", &options);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("$hooked(Count, { get step() {"), "{js}");
+    assert!(js.contains("Plain()"), "{js}");
+    assert!(!js.contains("$hooked(Plain"), "{js}");
 }

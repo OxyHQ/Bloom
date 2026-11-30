@@ -16,6 +16,8 @@ import {
   $each,
   $effect,
   $env,
+  $hooked,
+  $optionalSlot,
   environmentValues,
   GroupedSectionItem,
   HStack,
@@ -47,6 +49,7 @@ import {
   Toggle,
   VStack,
 } from '../index';
+import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -491,6 +494,112 @@ describe("the React host runs a view's TS hooks and draws its TS components", ()
     await act(async () => root.unmount());
     expect(container.textContent).toBe('');
   });
+
+  test("a TS component's props that read a hook settle: a portal's update never renders the host", async () => {
+    // The hooks' result is a new object each render, and `user` a new object too (a hook that
+    // does not memoize): only the portal's own render keeps this from looping.
+    let hookRuns = 0;
+    let badgeRenders = 0;
+    let setClicks: (n: number) => void = () => {};
+    function useAccount() {
+      hookRuns += 1;
+      const [n, setN] = useState(0);
+      setClicks = setN;
+      return { clicks: n, user: { name: 'Ana' } };
+    }
+    function Tag(props: { title: string }) {
+      badgeRenders += 1;
+      return createElement('i', null, props.title);
+    }
+    type AccountProps = { $hooks?: () => { clicks: number; user: { name: string } } };
+    function Account(props: AccountProps) {
+      return $react(Tag, () => ({
+        title: `${props.$hooks?.().user.name}:${props.$hooks?.().clicks}`,
+      }));
+    }
+    Account.$hooks = () => useAccount();
+    const container = host();
+    const root = createRoot(container);
+    await act(async () =>
+      root.render(createElement(BloomDomHost<AccountProps>, { view: Account })),
+    );
+    await act(async () => flush());
+    expect(container.textContent).toBe('Ana:0');
+    const settled = { hookRuns, badgeRenders };
+    expect(settled.hookRuns).toBeLessThan(5);
+    await act(async () => setClicks(4));
+    await act(async () => flush());
+    expect(container.textContent).toBe('Ana:4');
+    // One host render for the state, one portal render for its new props.
+    expect(hookRuns - settled.hookRuns).toBeLessThanOrEqual(2);
+    expect(badgeRenders - settled.badgeRenders).toBeLessThanOrEqual(2);
+    await act(async () => root.unmount());
+  });
+});
+
+describe('inside the React host: a view with hooks drawn by another, and a view that may be nothing', () => {
+  // `Count` as bloomc compiles a view with a TS hook (`let { count } = useStep(step)`).
+  type CountProps = { step: number; $hooks?: () => { count: number } };
+  function Count(props: CountProps) {
+    return Text($r(() => `count ${props.$hooks?.().count}`));
+  }
+  Count.$hooks = (props: { step: number }) => {
+    const [base] = useState(10);
+    return { count: base + props.step };
+  };
+  function Frame(props: { header?: unknown }) {
+    return createElement('u', null, (props.header as never) ?? 'none');
+  }
+
+  test('$hooked runs its hooks in React, its props live; $dom draws an exported one the same way', async () => {
+    const [step, setStep] = $signal(1);
+    const Exported = $reactView(Count);
+    function Panel() {
+      return VStack(
+        $hooked(Count, {
+          get step() {
+            return step();
+          },
+        }),
+        $dom(Exported)({ step: 5 }),
+      );
+    }
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => root.render(createElement(BloomDomHost, { view: Panel })));
+    await act(async () => flush());
+    expect(container.textContent).toBe('count 11count 15');
+    await act(async () => setStep(2));
+    await act(async () => flush());
+    expect(container.textContent).toBe('count 12count 15');
+    await act(async () => root.unmount());
+  });
+
+  test('$optionalSlot: nothing is null to React, a view is a slot holding its node', async () => {
+    const [on, setOn] = $signal(false);
+    function Panel() {
+      return $react(Frame, () => ({ header: $optionalSlot(() => (on() ? Text('a') : undefined)) }));
+    }
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => root.render(createElement(BloomDomHost, { view: Panel })));
+    await act(async () => flush());
+    expect(container.textContent).toBe('none');
+    await act(async () => setOn(true));
+    await act(async () => flush());
+    expect(container.textContent).toBe('a');
+    expect(container.querySelector('u .bl-text, u span')).not.toBeNull();
+    await act(async () => setOn(false));
+    await act(async () => flush());
+    expect(container.textContent).toBe('none');
+    await act(async () => root.unmount());
+  });
+
+  test('$hooked outside a React host is an error naming the view', () => {
+    expect(() => mount(() => $hooked(Count, { step: 1 }), host())).toThrow(
+      /Count runs TS hooks, which need React/,
+    );
+  });
 });
 
 // A module compiled inside a React app (`react_exports`): `export { Card$react as Card, Card as
@@ -529,18 +638,27 @@ describe('a view exported to React ($reactView)', () => {
     expect(() => $dom(Legacy as never)).toThrow(/Legacy is built for React/);
   });
 
-  test("the runtime's stylesheet goes into the document once, following the app's mode", async () => {
-    document.getElementById('bloom-dom-styles')?.remove();
-    const container = host();
-    const root = createRoot(container);
-    await act(async () => root.render(createElement(CardComponent, { title: 'A' })));
-    await act(async () => root.render(createElement(CardComponent, { title: 'B' })));
-    const sheets = document.querySelectorAll('#bloom-dom-styles');
-    expect(sheets).toHaveLength(1);
-    expect(sheets[0]?.textContent).toContain('.bl-material');
-    expect(sheets[0]?.textContent).toContain(':root.dark{color-scheme:dark}');
-    expect(document.head.firstChild).toBe(sheets[0]);
-    await act(async () => root.unmount());
+  test("the runtime's stylesheet is adopted once (CSP-safe, no <style>), following the app's mode", async () => {
+    // An earlier suite's host took jsdom's `<style>` fallback (no constructed sheets there).
+    document.getElementById('bloom-dom')?.remove();
+    const sheets = installConstructedStyleSheets();
+    try {
+      const container = host();
+      const root = createRoot(container);
+      await act(async () => root.render(createElement(CardComponent, { title: 'A' })));
+      await act(async () => root.render(createElement(CardComponent, { title: 'B' })));
+      const other = createRoot(host());
+      await act(async () => other.render(createElement(CardComponent, { title: 'C' })));
+      const adopted = sheets.adopted().filter((sheet) => sheet.cssText.includes('.bl-material'));
+      expect(adopted).toHaveLength(1);
+      expect(adopted[0]?.cssText).toContain(':root.dark{color-scheme:dark}');
+      expect(adopted[0]?.replaceSyncCalls).toBe(1);
+      expect(document.querySelector('style#bloom-dom')).toBeNull();
+      await act(async () => root.unmount());
+      await act(async () => other.unmount());
+    } finally {
+      sheets.uninstall();
+    }
   });
 });
 
@@ -674,14 +792,61 @@ describe('Dialog: presented by its binding, modal over the page', () => {
   });
 
   test('a view that goes away takes its open dialog with it, and gives the page back', async () => {
-    const { setOpen, app, dialog, dispose } = page();
+    const { setOpen, open, app, dialog, dismissed, dispose } = page();
     setOpen(true);
     await flush();
     expect(dialog()).not.toBeNull();
     dispose();
+    await new Promise((resolve) => setTimeout(resolve, 200));
     expect(dialog()).toBeNull();
     expect(app.hasAttribute('inert')).toBe(false);
     expect(document.body.style.overflow).toBe('');
+    // No dismissal: its binding never turned false, so `onDismissed` is not called.
+    expect(open()).toBe(true);
+    expect(dismissed).toEqual([]);
+  });
+
+  test("in a React app it stacks with Bloom's overlays by open order, in their portal root", async () => {
+    type Registry = { sequence: number; live: Set<number> };
+    const global = globalThis as unknown as { __oxy_so_bloom_overlay_stack__?: Registry };
+    delete global.__oxy_so_bloom_overlay_stack__;
+    const { setOpen, open, app, dialog, dispose } = page();
+    // A React dialog already open: Bloom's portal root (z 999999) holding a surface at rank 1.
+    const portal = document.createElement('div');
+    portal.id = 'bloom-portal-root';
+    portal.style.pointerEvents = 'none';
+    const react = document.createElement('div');
+    react.style.zIndex = '1010';
+    portal.appendChild(react);
+    document.body.appendChild(portal);
+    global.__oxy_so_bloom_overlay_stack__ = { sequence: 1, live: new Set([1]) };
+    setOpen(true);
+    await flush();
+    const root = dialog()!.closest<HTMLElement>('.bl-dialog-root')!;
+    expect(root.parentElement).toBe(portal);
+    expect(root.style.zIndex).toBe('1020');
+    expect(root.style.pointerEvents).toBe('auto');
+    expect([...global.__oxy_so_bloom_overlay_stack__!.live]).toEqual([1, 2]);
+    // The portal root holds the dialog: it stays live; the React surface under it is inert.
+    expect(portal.hasAttribute('inert')).toBe(false);
+    expect(react.hasAttribute('inert')).toBe(true);
+    expect(app.hasAttribute('inert')).toBe(true);
+    // A React menu opened after it (rank 3) holds Escape: the dialog stands aside.
+    global.__oxy_so_bloom_overlay_stack__!.live.add(3);
+    (document.activeElement ?? document.body).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
+    );
+    expect(open()).toBe(true);
+    global.__oxy_so_bloom_overlay_stack__!.live.delete(3);
+    setOpen(false);
+    await flush();
+    expect([...global.__oxy_so_bloom_overlay_stack__!.live]).toEqual([1]);
+    expect(react.hasAttribute('inert')).toBe(false);
+    // Leaving, it takes no input (over the inline `auto`).
+    expect(root.style.pointerEvents).toBe('none');
+    dispose();
+    portal.remove();
+    delete global.__oxy_so_bloom_overlay_stack__;
   });
 });
 
@@ -732,6 +897,23 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
     await flush();
     expect(value()).toBe('best');
     expect(document.activeElement).toBe(trigger);
+  });
+
+  test('Tab right after a press opened it (focus still on the trigger) closes it there', () => {
+    const [value, setValue] = $signal('best');
+    const root = host();
+    const dispose = mount(() => SettingsSelect('Sort replies', [value, setValue], OPTIONS), root);
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    trigger.focus();
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(trigger);
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    trigger.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    dispose();
   });
 
   test('Escape, Tab and a press outside close it; the press outside goes no further', () => {

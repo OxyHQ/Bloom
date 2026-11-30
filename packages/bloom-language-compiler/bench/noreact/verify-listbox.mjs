@@ -12,7 +12,7 @@
 //   - ArrowDown and ArrowUp step, End and Home jump;
 //   - Enter chooses, closes and returns focus to the trigger;
 //   - Escape closes it, and so does a press outside it (which reaches what is under it);
-//   - Tab closes it and hands focus back to the trigger.
+//   - Tab closes it and hands focus back to the trigger, after a press opened it too.
 //
 //   node verify-listbox.mjs --react <dir> --dom <dir> [--trigger "Sort replies"] [--px 1]
 //   (exit 1 on any failure)
@@ -246,6 +246,23 @@ for (const which of ['react', 'dom']) {
     `${which}: Tab closes it, focus on the trigger`,
     !(await is()) && (await focusedName()) === TRIGGER,
   );
+  // Tab right after a press opened it: focus is still on the trigger, not in the list.
+  await page.mouse.click(x, y);
+  await settle();
+  const opened = await is();
+  await page.keyboard.press('Tab');
+  await settle();
+  const tabbed = `opened=${opened} open after Tab=${await is()} focused=${await focusedName()}`;
+  const closedOnTrigger = opened && !(await is()) && (await focusedName()) === TRIGGER;
+  // The DOM's own check. Bloom's React `Select` lets this Tab move focus behind its open list
+  // (Bloom's bug, not this bench's): reported, not failed, as the React path is the baseline.
+  if (which === 'dom')
+    check(
+      `dom: Tab after a press opened it closes it, focus on the trigger`,
+      closedOnTrigger,
+      tabbed,
+    );
+  else console.log(`info react: Tab after a press opened it: ${tabbed}`);
   // Put the choice back for the next run.
   await page.close();
   server.close();

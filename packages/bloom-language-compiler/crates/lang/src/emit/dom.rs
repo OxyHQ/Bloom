@@ -369,6 +369,12 @@ impl Emitter<'_> {
                 _ => None,
             })
             .collect();
+        // Only a React app runs them (`BloomDomHost`): a standalone page has no React.
+        if !self.options.react_exports {
+            for (l, _) in &hook_members {
+                self.dom_react_only(l.value.span, "a TS hook on a page without React");
+            }
+        }
         for (_, locals) in &hook_members {
             for local in locals.iter() {
                 let name = self.bound_local_name(*local);
@@ -737,6 +743,15 @@ impl Emitter<'_> {
     /// view's element through a portal, so the app's providers reach it. Its props are read again
     /// when what they read changes; a view given as a prop or as its children is a DOM slot.
     fn dom_component(&mut self, expr: &Expr, call: &Call) -> Frag {
+        // Only a React app has the host that draws it: a standalone page (`bloom build web
+        // --renderer dom`) mounts the view with no React, where `$react` would throw.
+        if !self.options.react_exports {
+            let what = match &call.callee.kind {
+                ExprKind::Name(name) => format!("a TS component (`{name}`) on a page without React"),
+                _ => "a TS component on a page without React".to_string(),
+            };
+            return self.dom_react_only(call.callee.span, what);
+        }
         // Text children (`Text(style: …) { String(localized: …) }`) are the slot's value as React
         // takes it, a string, read with the other props, so a change draws it again.
         let text =
@@ -764,6 +779,11 @@ impl Emitter<'_> {
                     let slot = this.dom_import("$slot");
                     let node = this.dom_child(&arg.value);
                     entry.s(&format!("{slot}(() => ")).f(node).s(")");
+                } else if matches!(this.ck.types.get(&arg.value.id), Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)))
+                {
+                    // A view that may be nothing (`View?`): `null` to React, else a slot holding it.
+                    let slot = this.dom_import("$optionalSlot");
+                    entry.s(&format!("{slot}(() => ")).f(this.expr(&arg.value)).s(")");
                 } else {
                     entry.f(this.expr(&arg.value));
                 }
@@ -1175,16 +1195,27 @@ impl Emitter<'_> {
                 // function is `$dom(View)` (`View$dom`), or an error naming it when that module
                 // was built for React.
                 let imported = !matches!(&call.callee.kind, ExprKind::Name(name) if self.own_items.contains(name.as_str()));
+                // A view of this file with TS hooks: drawn through the React host, which runs its
+                // hooks (`$hooked`); another module's is `$dom`'s to tell.
+                let hooked = matches!(&call.callee.kind, ExprKind::Name(name) if self.hooked_views.contains(name.as_str()));
+                let empty = props.is_empty();
+                let props = if empty { Frag::of("{}") } else { Frag::join(props, ", ").wrap("{ ", " }") };
+                if hooked {
+                    let function = self.dom_import("$hooked");
+                    let mut out = Frag::at(call.callee.span, format!("{function}("));
+                    out.f(self.operand(&call.callee)).s(", ").f(props).s(")");
+                    return Some(out);
+                }
                 let mut out = if self.options.react_exports && imported {
                     let dom = self.dom_import("$dom");
                     self.operand(&call.callee).wrap(&format!("{dom}("), ")")
                 } else {
                     self.operand(&call.callee)
                 };
-                if props.is_empty() {
+                if empty {
                     out.s("()");
                 } else {
-                    out.f(Frag::join(props, ", ").wrap("({ ", " })"));
+                    out.f(props.wrap("(", ")"));
                 }
                 out
             }

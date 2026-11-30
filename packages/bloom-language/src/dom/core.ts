@@ -319,6 +319,34 @@ export function $slot(build: () => Node): unknown {
   return host.slot(() => ({ build, context: made }));
 }
 
+/**
+ * A Bloom view that may be nothing (`View?`) given to a TS component: `null`, which React draws as
+ * nothing, or a slot holding its node. Read in the component's props, so a change gives it again.
+ */
+export function $optionalSlot(value: () => Node | null | undefined): unknown {
+  const node = value();
+  return node == null ? null : $slot(() => node);
+}
+
+/**
+ * A view with TS hooks (`View.$hooks`), drawn by another view: React runs hooks, so it is drawn
+ * through the React host, as the React component that mounts it (`BloomDomHost`), its props
+ * read again when what they read changes. Only inside a React app: the compiler rejects a TS hook
+ * on a page without React (B0961).
+ */
+export function $hooked<P extends object>(
+  view: ((props: P) => Node) & { $hooks?: unknown },
+  props: P,
+): Node {
+  const host = context()?.react;
+  if (!host) {
+    throw new Error(
+      `${view.name || 'A view'} runs TS hooks, which need React: mount the view that draws it with BloomDomHost.`,
+    );
+  }
+  return $react(host.view(view), () => ({ ...props }) as Record<string, unknown>);
+}
+
 export { $v };
 
 /** A view another module exports, as a module compiled inside a React app exports it. */
@@ -334,7 +362,11 @@ type ExportedView<P> = ((props: P) => unknown) & {
  * is an error naming it, never a silent fallback.
  */
 export function $dom<P>(view: ExportedView<P>): (props: P) => Node {
-  if (typeof view.$dom === 'function') return view.$dom;
+  if (typeof view.$dom === 'function') {
+    const dom = view.$dom as ((props: P) => Node) & { $hooks?: unknown };
+    // Its TS hooks run in React: drawn through the host (`$hooked`).
+    return dom.$hooks ? (props: P) => $hooked(dom as never, props as never) : dom;
+  }
   const name = view.displayName ?? view.name ?? 'a view';
   throw new Error(
     `${name} is built for React, so a view built for the DOM cannot draw it: build its module for the DOM too (withBloomLanguage's \`dom\`).`,

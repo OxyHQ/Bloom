@@ -9,7 +9,14 @@ import { taker } from './environment';
 import { GLYPHS } from './icons.generated';
 import { iconSize, space } from './tokens.generated';
 import { type Listbox, openListbox } from './listbox';
-import { closeLayer, initialFocusWithin, type Layer, openLayer, restoreFocus } from './overlay';
+import {
+  closeLayer,
+  initialFocusWithin,
+  type Layer,
+  mountSurface,
+  openLayer,
+  restoreFocus,
+} from './overlay';
 import { $v, onCleanup, type Value } from './reactive';
 
 /** An element a node built, with its own modifiers. */
@@ -618,31 +625,38 @@ export function Dialog(...content: Child[]): BloomElement {
     leaving = null;
     root.classList.remove('bl-leaving');
     opener = doc().activeElement;
-    doc().body.appendChild(root);
+    mountSurface(root);
     openLayer(layer);
     body.scrollTop = 0;
     initialFocusWithin(panel).focus({ preventScroll: true });
   };
-  const hide = (now: boolean) => {
+  // A dismissal (the binding turned false): the layer closes, the card fades out, then
+  // `onDismissed`, as Bloom's `DialogView` calls it.
+  const hide = () => {
     closeLayer(layer);
     restoreFocus(opener, panel);
     opener = null;
-    const done = () => {
+    // Bloom's centred card fades out in 150 ms (`CENTER_FADE_OUT_DURATION`), taking no input
+    // (inline, over the one `mountSurface` may have set).
+    root.classList.add('bl-leaving');
+    root.style.pointerEvents = 'none';
+    leaving = setTimeout(() => {
       leaving = null;
       root.remove();
       onDismissed?.();
-    };
-    if (now) return done();
-    // Bloom's centred card fades out in 150 ms (`CENTER_FADE_OUT_DURATION`).
-    root.classList.add('bl-leaving');
-    leaving = setTimeout(done, 150);
+    }, 150);
   };
+  // The view going away is no dismissal: the layer and its root go, the page gets its inertness,
+  // scroll and keys back, and `onDismissed` is not called (its binding never turned false).
   onCleanup(() => {
-    if (open) hide(true);
-    else if (leaving !== null) {
-      clearTimeout(leaving);
-      root.remove();
+    if (leaving !== null) clearTimeout(leaving);
+    leaving = null;
+    if (open) {
+      closeLayer(layer);
+      restoreFocus(opener, panel);
+      opener = null;
     }
+    root.remove();
   });
 
   backdrop.addEventListener('click', () => {
@@ -720,7 +734,7 @@ export function Dialog(...content: Child[]): BloomElement {
         if (!!v === open) return;
         open = !!v;
         if (open) show();
-        else hide(false);
+        else hide();
       });
     },
     header,

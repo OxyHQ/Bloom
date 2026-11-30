@@ -19,7 +19,7 @@
 //   from the side it opens on; closing, it takes no presses.
 
 import { doc, el } from './core';
-import { openLayers } from './overlay';
+import { acquireRank, mountSurface, openLayers, rankZ, releaseRank } from './overlay';
 
 /** One choice. */
 export interface ListboxOption {
@@ -63,8 +63,6 @@ const GUTTER = 8;
 const MIN_WIDTH = 266;
 /** `MENU_MOTION_DURATION`. */
 const EXIT_MS = 150;
-/** Above the page and its open modals. */
-const Z_BASE = 1000;
 
 let ids = 0;
 
@@ -118,15 +116,23 @@ export function openListbox(o: ListboxOptions): Listbox {
   }
   o.anchor.setAttribute('aria-controls', panel.id);
   // Inside an open modal, the list is part of its layer (outside it, the page under a modal is
-  // inert); above it either way.
+  // inert), above the modal's own parts. Outside one it is a surface of its own: a rank in Bloom's
+  // overlay registry, in Bloom's portal root in a React app, so it paints above every surface open
+  // now.
   const layers = openLayers();
-  const host = layers[layers.length - 1]?.root ?? doc().body;
+  const modal = layers[layers.length - 1]?.root;
+  const rank = modal ? undefined : acquireRank();
+  const z = String(rank === undefined ? 2 : rankZ(rank));
   const backdrop = el('div', 'bl-listbox-backdrop');
   backdrop.setAttribute('aria-hidden', 'true');
-  backdrop.style.zIndex = String(Z_BASE + layers.length + 1);
-  panel.style.zIndex = String(Z_BASE + layers.length + 1);
+  backdrop.style.zIndex = z;
+  panel.style.zIndex = z;
   backdrop.addEventListener('click', () => o.dismiss());
-  host.append(backdrop, panel);
+  if (modal) modal.append(backdrop, panel);
+  else {
+    mountSurface(backdrop);
+    mountSurface(panel);
+  }
 
   const place = () => {
     const a = o.anchor.getBoundingClientRect();
@@ -173,11 +179,6 @@ export function openListbox(o: ListboxOptions): Listbox {
     const current = (doc().activeElement as HTMLElement | null)?.closest(
       '.bl-option',
     ) as HTMLElement | null;
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      o.dismiss();
-      return;
-    }
     if (current && (event.key === 'Enter' || isSpace(event.key))) {
       event.preventDefault();
       current.click();
@@ -200,11 +201,19 @@ export function openListbox(o: ListboxOptions): Listbox {
   };
   panel.addEventListener('keydown', onKey);
 
-  // Escape closes this list alone: on the document, before the window's listener that would
-  // dismiss a dialog under it, which a prevented key leaves alone.
+  // Escape and Tab close this list alone, wherever focus is (on an option, or still on the
+  // trigger after a press opened it): on the document, before the window's listeners that would
+  // dismiss a dialog under it or move focus inside it, which a prevented key leaves alone. Tab
+  // leaves focus on the trigger.
   const onEscape = (event: KeyboardEvent) => {
-    if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
     if (event.defaultPrevented) return;
+    if (event.key === 'Tab') {
+      event.preventDefault();
+      o.dismiss();
+      o.anchor.focus({ preventScroll: true });
+      return;
+    }
+    if (event.key !== 'Escape' || event.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     o.dismiss();
   };
@@ -218,6 +227,7 @@ export function openListbox(o: ListboxOptions): Listbox {
   const close = () => {
     if (closed) return;
     closed = true;
+    if (rank !== undefined) releaseRank(rank);
     panel.removeEventListener('keydown', onKey);
     doc().removeEventListener('keydown', onEscape);
     backdrop.remove();
@@ -228,6 +238,7 @@ export function openListbox(o: ListboxOptions): Listbox {
     if (panel.contains(doc().activeElement)) o.anchor.focus({ preventScroll: true });
     panel.classList.remove('bl-listbox-in');
     panel.classList.add('bl-listbox-out');
+    panel.style.pointerEvents = 'none';
     setTimeout(() => panel.remove(), EXIT_MS);
   };
   return { panel, focus, close };
