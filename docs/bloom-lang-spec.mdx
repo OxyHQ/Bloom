@@ -1880,7 +1880,46 @@ and video.
 | glyphs (`Bloom.Core`) | `Glyph`, an icon of Bloom's set as a value: a field `let icon: Glyph` is filled with the icon's name where a `Glyph` is expected (`NoteTip(icon: .teamLine)`, the names `Icon(.teamLine)` takes; one outside the set is B0502) and drawn with `Icon(tip.icon)`. Each name compiles to its glyph component, imported one per file (`@oxy.so/bloom/icons/RiTeamLine`), so an app carries only the glyphs it names; a TS icon component fits one too. It replaces a stored `React.ComponentType` drawn as an icon |
 | tasks | `Task.signal`, `Task.cancellation`, `all`, `race`, `sleep`, `Task.isCancelled` |
 | UI | the nodes, modifiers and tokens of `spec/language.json`; `defineTokens` in a `let` |
-| data (BloomData) | `@Model` stores, `@Query`, `Source`, `Realtime`, and `Mutation.make(name, optimistic:) { … }` with `run(input)`, an optimistic change (named as Services' `run`; `Action` is BloomUI's action-bar node) |
+| data (BloomData) | `@Model` stores, `@Query`, `Source`, `Realtime`, and `Mutation.make(name, optimistic:) { … }` with `run(input)`, an optimistic change (named as Services' `run`; `Action` is BloomUI's action-bar node); keyed queries (`@Query(key:)`, `@PagedQuery`, `QuerySpec`, `Mutation`, `QueryCache`), below |
+
+**Keyed queries** (`Bloom.Data`). A server value held by key, Bloom's own on every backend (no
+TanStack Query on any of them):
+
+| Form | Lowers to (TS) |
+|---|---|
+| `@Query(key: k, …) var x: T = { signal in … }` | `useKeyedQuery(fetch, key: k, …)`: `x` is a `QueryState<T>` |
+| `@Query(key: k, select: f, …) var x: T = { … }` | `useSelectedQuery`: the cache keeps the fetch's raw value, `x.value` is `f` of it |
+| `@Query var x: T = spec` (a `QuerySpec<T>`) | `useQuerySpec(spec)` |
+| `@PagedQuery(key: k, initialPage: p, nextPage: n) var x: Page = { page, signal in … }` | `usePagedQuery`: `x` is a `PagedQueryState<Page>` |
+
+A fetch closure may leave out its trailing parameters (`{ try await api.me() }`). The options are
+react-query's under Bloom's names: `enabled`, `staleTime`/`gcTime`/`refetchInterval` (`Duration`),
+`retry` (`.never`, `.count(n)`, `.always`), `refetchOnFocus`, `keepsPrevious`, `placeholder:
+{ previous, previousKey in … }`. `QueryState` has `value`, `isLoading` (no data and no
+placeholder), `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `isPlaceholder` and
+`refetch()`; `PagedQueryState` has `pages`, `pageParams`, `hasMore`, `isLoadingMore` and
+`loadMore()` besides. A key is `[JSONValue]` (strings, numbers, Booleans), compared by value;
+`QueryCache.shared` (`get`, `set`, `update(key) { old in … }`, `invalidate(_:)` by prefix,
+`invalidate(exactly:)`, `invalidate(where:)`, `refetch`, `cancel`, `remove`, `fetch(spec)`,
+`prefetch(spec)`, `pending(key)`) reads and writes it. A `Mutation<Input, Output>` is an
+`@Observable final class`: `try await m(x)` runs it (`callAsFunction`), `m.start(x)` runs it
+unawaited, `isPending` and `error` follow it, `optimistic: { cache, x in … }` edits the cache and
+is rolled back when it throws, and `onSuccess`/`onError`/`onSettled` follow it.
+
+Every backend keeps these semantics: equal keys share one value and one fetch (a second reader
+joins the fetch in flight); a value is fresh for `staleTime` (default 0) after it was read, a
+fresh one is not read again when a view appears, a stale one is shown and read again; a failure is
+retried three times by default, after 1, 2 and 4 seconds (doubling, capped at 30), and the value
+held stays through retries and errors; the fetch's signal fires when the key's last reader leaves,
+on `cancel`, and when a refetch supersedes it, and a cancelled fetch changes nothing; coming to the
+front or back online reads stale observed keys again; an unobserved key leaves memory after
+`gcTime` (default 5 minutes); an answer equal to the value held keeps the value held (nothing
+draws again); `invalidate` marks keys stale and reads the observed ones again now; an optimistic
+edit records each key's value before its first write in it, and a rollback restores them all; a
+paged refetch reads again as many pages as are held, in order. On TS the cache is
+`@oxy.so/bloom-data`'s `query.ts`; during a port, `QueryCache.install(client)` mirrors it with the
+app's react-query client (values, invalidations and cancellations both ways), until the last TS
+reader is gone.
 
 `[k: v]` is the dictionary literal (string keys). `Map` and `Set` are the prelude's JS
 collections: a method that changes one gives a new one (`setting`, `inserting`, `removing`
