@@ -59,7 +59,7 @@ import {
   boxAs,
   type ControlDraw,
   type ControlRenderer,
-  defineControls,
+  defineControl,
   lastOf,
   slot,
 } from './draw';
@@ -344,6 +344,7 @@ const NO_CHILDREN: readonly Child[] = [];
 
 /** A one-line text input: Bloom's `TextFieldInput` in its `TextField` shell. `label` names it. */
 export function TextField(text: Binding<string>, label: string): TextFieldView {
+  defineControl('textField', textField);
   return new Node(
     'textField',
     { text, label, secure: false } satisfies TextFieldProps,
@@ -353,31 +354,37 @@ export function TextField(text: Binding<string>, label: string): TextFieldView {
 
 /** A text input whose text is hidden (`secureTextEntry`); `.revealable()` lets the reader show it. */
 export function SecureField(text: Binding<string>, label: string): TextFieldView {
+  defineControl('textField', textField);
   return new Node('textField', { text, label, secure: true } satisfies TextFieldProps, NO_CHILDREN);
 }
 
 /** Text over several lines: Bloom's `Textarea`, with its label above when given. */
 export function TextEditor(text: Binding<string>, label?: string): TextEditorView {
+  defineControl('textEditor', textEditor);
   return new Node('textEditor', { text, label } satisfies TextEditorProps, NO_CHILDREN);
 }
 
 /** Bloom `Field`: `label` above its control, a description and an error below. */
 export function Field(label: string | undefined, ...content: Child[]): FieldView {
+  defineControl('field', field);
   return new Node('field', { label } satisfies FieldProps, content);
 }
 
 /** Bloom `Label`: a form label. */
 export function Label(text: string): LabelView {
+  defineControl('label', label);
   return new Node('label', { text } satisfies LabelProps, NO_CHILDREN);
 }
 
 /** An on/off switch: Bloom's `Switch`. */
 export function Toggle(isOn: Binding<boolean>): ToggleView {
+  defineControl('toggle', toggle);
   return new Node('toggle', { isOn } satisfies ToggleProps, NO_CHILDREN);
 }
 
 /** Bloom `Checkbox`, with its label beside the box when given. */
 export function Checkbox(isOn: Binding<boolean>, label?: string): CheckboxView {
+  defineControl('checkbox', checkbox);
   return new Node('checkbox', { isOn, label } satisfies CheckboxProps, NO_CHILDREN);
 }
 
@@ -399,6 +406,7 @@ export function RadioGroup<V extends string>(
   selection: Binding<V> | Selection<V>,
   ...options: OptionChild<V>[]
 ): RadioGroupView {
+  defineControl('radioGroup', radioGroup);
   return new Node('radioGroup', { selection } satisfies ChoiceProps<V>, options as Child[]);
 }
 
@@ -407,6 +415,7 @@ export function Segmented<V extends string>(
   selection: Binding<V>,
   ...options: OptionChild<V>[]
 ): SegmentedView {
+  defineControl('segmented', segmented);
   return new Node('segmented', { selection } satisfies ChoiceProps<V>, options as Child[]);
 }
 
@@ -415,11 +424,13 @@ export function Picker<V extends string>(
   selection: Selection<V>,
   ...options: OptionChild<V>[]
 ): PickerView {
+  defineControl('picker', picker);
   return new Node('picker', { selection } satisfies ChoiceProps<V>, options as Child[]);
 }
 
 /** Bloom `Search`: a search field over `text`. */
 export function Search(text: Binding<string>): SearchView {
+  defineControl('search', search);
   return new Node('search', { text } satisfies SearchProps, NO_CHILDREN);
 }
 
@@ -898,18 +909,3 @@ function triggerProps(button: ViewNode): Record<string, unknown> {
     testID: lastOf(node, 'testID')?.value,
   };
 }
-
-/** The renderer of each kind in this family. */
-const INPUTS: Partial<Record<InputKind, ControlRenderer>> = {
-  textField,
-  textEditor,
-  field,
-  label,
-  toggle,
-  checkbox,
-  radioGroup,
-  segmented,
-  picker,
-  search,
-};
-defineControls(INPUTS);
