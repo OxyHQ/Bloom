@@ -296,10 +296,10 @@ fun <T : Identifiable> VirtualList(
 }
 
 /**
- * A paging `VirtualList` (`.scrollTargetBehavior(.paging)`): Compose's `VerticalPager`, each row a
- * page the list's height, keyed by the items' ids, one page per fling (React Native's
- * `pagingEnabled`, Bloom's `ScreenPager`). The pages beside the one in front are composed ahead,
- * as `ScreenPager`'s FlatList windows them. `.scrollPosition(id:)` ([position]) is written with
+ * A paging `VirtualList` (`.scrollTargetBehavior(.paging)`): [PagedList], each row a page the
+ * list's height, keyed by the items' ids, one page per fling (React Native's `pagingEnabled`,
+ * Bloom's `ScreenPager`). The pages beside the one in front are composed and laid out ahead, as
+ * `ScreenPager`'s FlatList windows them, and the pages two away are composed at rest. `.scrollPosition(id:)` ([position]) is written with
  * the id of the page the pager settles on, and a page whose id the app writes is scrolled to.
  * `.onEndReached` runs once the settled page is within `endThreshold` pages of the end, once for
  * each length of the list.
@@ -331,10 +331,10 @@ private fun <T : Identifiable> SizedPagingList(
   endThreshold: Double,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
-  val state = androidx.compose.foundation.pager.rememberPagerState { items.size }
+  val state = remember { PagingState() }
   val latest by rememberUpdatedState(items)
   val write by rememberUpdatedState(position)
-  // The id the pager last settled on or scrolled to: a write of it back is the pager's own.
+  // The id the list last settled on or scrolled to: a write of it back is the list's own.
   val settled = remember { arrayOfNulls<String>(1) }
   LaunchedEffect(state) {
     androidx.compose.runtime.snapshotFlow { state.settledPage }.collect { page ->
@@ -354,23 +354,7 @@ private fun <T : Identifiable> SizedPagingList(
       state.animateScrollToPage(page)
     }
   }
-  // While it is on screen the video pool lends up to three decoders: the front page's and its
-  // neighbours', each prepared paused (warm), so a page change only plays and pauses.
-  DisposableEffect(Unit) {
-    VideoPool.pagerShown()
-    onDispose { VideoPool.pagerGone() }
-  }
-  androidx.compose.foundation.pager.VerticalPager(
-    state = state,
-    modifier = Modifier.fillMaxSize(),
-    beyondViewportPageCount = 1,
-    key = { page -> items[page].id },
-  ) { page ->
-    val warm = kotlin.math.abs(page - state.currentPage) <= 1
-    CompositionLocalProvider(LocalVideoWarm provides warm) {
-      row(VirtualListRow(items[page], page.toLong()))
-    }
-  }
+  PagedList(items, state, Modifier.fillMaxSize(), row)
   if (onEndReached != null) {
     val action by rememberUpdatedState(onEndReached)
     var ranFor by remember { mutableStateOf(-1) }
