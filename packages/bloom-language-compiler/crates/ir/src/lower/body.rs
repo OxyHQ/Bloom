@@ -3593,9 +3593,10 @@ impl<'a, 'p> Lower<'a, 'p> {
         match res {
             Some(CallRes::Bloom { order, rest }) => self.call_bloom(fx, e, call, &order, &rest, ret),
             Some(CallRes::Extension { func, order, rest }) => {
-                let ExprKind::Field(recv, _) = &call.callee.kind else {
-                    self.no(e.span, "this method call");
-                    return self.dummy(fx, e);
+                // `like(id)` of a type with `callAsFunction` (Swift's): the callee is the receiver.
+                let recv: &Expr = match &call.callee.kind {
+                    ExprKind::Field(recv, _) => recv,
+                    _ => &call.callee,
                 };
                 let mut writebacks = Vec::new();
                 let receiver = self.expr(fx, recv);

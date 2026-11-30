@@ -6,7 +6,7 @@
 //! own, the key of the UI group the VM opens for it.
 
 use bloom_lang::ast::*;
-use bloom_lang::backend::CallRes;
+use bloom_lang::backend::{CallRes, LocalKind};
 
 use super::{Fx, Lower, Slot, with_labels};
 use crate::ir::ImportKind;
@@ -90,6 +90,14 @@ impl<'a, 'p> Lower<'a, 'p> {
                 }
                 Member::Let(l) => {
                     let r = self.expr(&mut fx, &l.value);
+                    // A hook member (`@Query`, `let q = useKeyedQuery(…)`): its native keeps state
+                    // across renders, so it is called in a UI group of its own site.
+                    let hook = locals.iter().any(|x| {
+                        matches!(self.file.checked.locals.get(*x).map(|l| &l.kind), Some(LocalKind::Hook))
+                    });
+                    if hook {
+                        self.as_hook(&mut fx, r);
+                    }
                     match (&l.pattern.kind, locals.as_slice()) {
                         (PatternKind::Bind(_), [local]) => {
                             fx.members.insert(*local, Slot::Reg(r));
@@ -251,6 +259,18 @@ impl<'a, 'p> Lower<'a, 'p> {
             args.push(v);
         }
         (args, labels)
+    }
+
+    /// Turns the `NATIVE` that made `r` into a `HOOK` with a site of its own.
+    fn as_hook(&mut self, fx: &mut Fx, r: u32) {
+        let site = fx.site();
+        let n = fx.fb.code.len();
+        if let Some(i) =
+            fx.fb.code[n.saturating_sub(2)..].iter_mut().rev().find(|i| i.op == op::NATIVE && i.args[0] == r)
+        {
+            let (d, native, first, count) = (i.args[0], i.args[1], i.args[2], i.args[3]);
+            *i = Instr::new(op::HOOK, &[d, site, native, first, count]);
+        }
     }
 
     /// An embedded view's props in its declaration's order, a default where the call gives none.

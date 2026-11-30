@@ -293,3 +293,12 @@ fn a_writable_key_path_has_its_setter() {
     assert!(text.contains("@std.WritableKeyPath.init(path:get:set:)"), "{text}");
     assert!(text.contains("WITH %2, %0, :Shop.Item, 2, %1"), "{text}");
 }
+
+#[test]
+fn a_hook_member_is_called_in_a_ui_group_of_its_own() {
+    let lowered = lower::lower(&common::load(&common::copy("examples/MentionPort")));
+    let m = lowered.unit("Feed.AuthorPosts$body").unwrap().ir.as_ref().unwrap();
+    let text = bloom_ir::text::disassemble(m);
+    assert!(text.contains("HOOK %11, site 1, @std.useQuery(_:sort:order:)"), "{text}");
+    assert!(!text.contains("NATIVE %11, @std.useQuery"), "{text}");
+}
