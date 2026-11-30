@@ -1,19 +1,26 @@
 //! `bloom-native emit --target kotlin-compose|swiftui <package> --out <dir>`: the
 //! experimental native backends (ADR 0003). `--android-project <dir>` also writes a Gradle
 //! project around the emitted sources and the Kotlin runtime.
+//!
+//! `bloom-native read-patch <patch package> --out <dir>`: reads a `bloom patch` package as a
+//! device does (each file checked against the manifest) and writes its modules as `.blir`, the
+//! bytes `VmPatch.load` takes (the patch gate's APK ships them as assets).
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--patchable] [--android-project <dir> --app-id <id>]"
+        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--patchable] [--android-project <dir> --app-id <id>]\n       bloom-native read-patch <patch package> --out <dir>"
     );
     ExitCode::from(2)
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("read-patch") {
+        return read_patch(&args[1..]);
+    }
     if args.first().map(String::as_str) != Some("emit") {
         return usage();
     }
@@ -125,5 +132,34 @@ fn main() -> ExitCode {
         program.name,
         started.elapsed().as_millis()
     );
+    ExitCode::SUCCESS
+}
+
+/// `read-patch <package> --out <dir>`: the package's modules, read as a device reads them.
+fn read_patch(args: &[String]) -> ExitCode {
+    let (Some(dir), Some("--out"), Some(out)) = (args.first(), args.get(1).map(String::as_str), args.get(2))
+    else {
+        return usage();
+    };
+    let read = match bloom_ir::package::read(std::path::Path::new(dir)) {
+        Ok(r) => r,
+        Err(e) => {
+            eprintln!("bloom-native: {dir}: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let out = PathBuf::from(out);
+    if let Err(e) = std::fs::create_dir_all(&out) {
+        eprintln!("bloom-native: {}: {e}", out.display());
+        return ExitCode::FAILURE;
+    }
+    for (name, bytes) in &read.modules {
+        let path = out.join(format!("{name}.blir"));
+        if let Err(e) = std::fs::write(&path, bytes) {
+            eprintln!("bloom-native: {}: {e}", path.display());
+            return ExitCode::FAILURE;
+        }
+    }
+    eprintln!("bloom-native: {} module(s) of the patch in {}", read.modules.len(), out.display());
     ExitCode::SUCCESS
 }
