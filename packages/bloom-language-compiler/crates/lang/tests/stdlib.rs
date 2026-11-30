@@ -1387,3 +1387,19 @@ public struct Items: View {
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
     assert!(out.code.contains("usePagedQuery(async (pageParam"), "{}", out.code);
 }
+
+/// `QueryCache.shared.configure(…)`: the app's defaults for every key (react-query's
+/// `defaultOptions.queries`), a `retryIf:` rule in place of a count.
+#[test]
+fn the_query_caches_defaults_are_configured_in_bloom() {
+    let source = r#"public func startQueries() {
+  QueryCache.shared.configure(staleTime: .minutes(5), gcTime: .minutes(30), retry: .count(2), refetchOnFocus: false)
+  QueryCache.shared.configure(retryIf: { failures, error in failures < 2 && !error.message.hasPrefix("4") })
+}
+"#;
+    let root = package("query_configure", &[("Sources/App/Start.bloom", source)]);
+    let path = root.join("Sources/App/Start.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("QueryCache$configure("), "{}", out.code);
+}
