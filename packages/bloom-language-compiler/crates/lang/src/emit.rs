@@ -877,10 +877,15 @@ impl<'a> Emitter<'a> {
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         if !self.dom_imports.is_empty() {
-            let (types, values): (Vec<&String>, Vec<&String>) = self.dom_imports.iter().partition(|n| *n == "Node");
+            let (types, values): (Vec<&String>, Vec<&String>) =
+                self.dom_imports.iter().partition(|n| *n == "Node");
             if !values.is_empty() {
                 let names: Vec<&str> = values.iter().map(|n| n.as_str()).collect();
-                out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(&self.dom_module)));
+                out.s(&format!(
+                    "import {{ {} }} from {};\n",
+                    names.join(", "),
+                    string_literal(&self.dom_module)
+                ));
             }
             if !types.is_empty() {
                 out.s(&format!("import type {{ Node }} from {};\n", string_literal(&self.dom_module)));
@@ -1410,7 +1415,9 @@ impl<'a> Emitter<'a> {
                 out.s("\n");
                 out
             }
-            ItemKind::View(v) if self.options.renderer == crate::Renderer::Dom => self.dom_view_decl(index, item, v),
+            ItemKind::View(v) if self.options.renderer == crate::Renderer::Dom => {
+                self.dom_view_decl(index, item, v)
+            }
             ItemKind::View(v) => self.view_decl(index, item, v),
             ItemKind::Class(c) => self.class_decl(c, export, false),
             ItemKind::Protocol(p) => self.protocol_decl(p, export),
@@ -3954,8 +3961,10 @@ impl<'a> Emitter<'a> {
                     }
                     let r = self.dom_import("$r");
                     let new = updated(&name, &fields, Frag::of("value"));
-                    let mut out =
-                        Frag::of(format!("[{r}(() => {}), (value: any) => {setter}(", field_path(&name, &fields)));
+                    let mut out = Frag::of(format!(
+                        "[{r}(() => {}), (value: any) => {setter}(",
+                        field_path(&name, &fields)
+                    ));
                     out.f(new).s(")] as const");
                     return out;
                 }

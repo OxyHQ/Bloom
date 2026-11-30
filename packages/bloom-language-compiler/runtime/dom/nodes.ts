@@ -212,7 +212,9 @@ export function GroupedSectionItem(title: Value<string>): BloomElement {
     wrapControl: () => {
       e.classList.add('bl-item-wraps');
       e.addEventListener('click', (event) => {
-        const control = trailing?.querySelector<HTMLElement>('button, [role=switch], input, select');
+        const control = trailing?.querySelector<HTMLElement>(
+          'button, [role=switch], input, select',
+        );
         if (control && !control.contains(event.target as globalThis.Node)) control.click();
       });
     },

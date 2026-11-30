@@ -90,7 +90,7 @@ fn entry_view(package: &Package, wanted: Option<&str>) -> Result<(PathBuf, Strin
         },
         None => {
             let app = package
-                .targets_of(|k| matches!(k, TargetKind::App { .. }))
+                .targets_of(|k| matches!(k, TargetKind::App))
                 .first()
                 .map(|&i| package.manifest.targets[i].name.clone())
                 .ok_or("the package has no `.app` target: name the view with --view Module/View")?;
@@ -100,7 +100,8 @@ fn entry_view(package: &Package, wanted: Option<&str>) -> Result<(PathBuf, Strin
     let declares = |source: &str| {
         source.lines().any(|line| {
             let line = line.trim_start();
-            let line = line.strip_prefix("public ").or_else(|| line.strip_prefix("internal ")).unwrap_or(line);
+            let line =
+                line.strip_prefix("public ").or_else(|| line.strip_prefix("internal ")).unwrap_or(line);
             line.strip_prefix("struct ")
                 .and_then(|rest| rest.strip_prefix(view.as_str()))
                 .is_some_and(|rest| rest.trim_start().starts_with(':') || rest.trim_start().starts_with('<'))
@@ -159,7 +160,11 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
             let rel = file.strip_prefix(root).unwrap_or(file);
             write(&out.join(format!("{}.ts", rel.to_string_lossy())), &output.code)?;
             for dep in output.dependencies {
-                let dep = if dep.is_absolute() { dep } else { std::env::current_dir().unwrap_or_default().join(dep) };
+                let dep = if dep.is_absolute() {
+                    dep
+                } else {
+                    std::env::current_dir().unwrap_or_default().join(dep)
+                };
                 let dep = crate::files::normalize(&dep);
                 let module = dirs.iter().any(|d| dep.starts_with(d));
                 if module && dep.extension().is_some_and(|e| e == "bloom") && !seen.contains(&dep) {
@@ -218,7 +223,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     };
     write(&dist.join("bloom.css"), &format!("{face}{css}"))?;
     if let Some(font) = font {
-        std::fs::copy(&font, dist.join("InterVariable.woff2")).map_err(|e| format!("{}: {e}", font.display()))?;
+        std::fs::copy(&font, dist.join("InterVariable.woff2"))
+            .map_err(|e| format!("{}: {e}", font.display()))?;
     }
     let title = package.manifest.name.replace('<', "&lt;");
     write(
@@ -275,7 +281,5 @@ fn find_font(root: &Path) -> Option<PathBuf> {
         "node_modules/@oxy.so/bloom/src/fonts/assets/InterVariable.woff2",
         ".bloom/build/node_modules/@oxy.so/bloom/src/fonts/assets/InterVariable.woff2",
     ];
-    root.ancestors()
-        .flat_map(|dir| candidates.iter().map(move |c| dir.join(c)))
-        .find(|p| p.is_file())
+    root.ancestors().flat_map(|dir| candidates.iter().map(move |c| dir.join(c))).find(|p| p.is_file())
 }

@@ -2,7 +2,17 @@
 // once; a region is a place in its parent whose children a computation builds again (a branch,
 // a list); a child is either, a text, or a list of children.
 
-import { $signal, $v, effect, type Getter, isGetter, onCleanup, root, untrack, type Value } from './reactive';
+import {
+  $signal,
+  $v,
+  effect,
+  type Getter,
+  isGetter,
+  onCleanup,
+  root,
+  untrack,
+  type Value,
+} from './reactive';
 
 /** A region: children between two markers, built again by its computation. */
 export interface Region {
@@ -10,15 +20,26 @@ export interface Region {
 }
 
 /** What a view's body draws: an element, a region, a text, or a list of them. */
-export type Node = globalThis.Node | Region | string | number | false | null | undefined | readonly Node[];
+export type Node =
+  | globalThis.Node
+  | Region
+  | string
+  | number
+  | false
+  | null
+  | undefined
+  | readonly Node[];
 
-/** A child slot: a node, or a getter of one. */
-export type Child = Value<Node>;
+/** A child slot: a node, a getter of one, or a list of children. */
+export type Child = Value<Node> | readonly Child[];
 
 export const doc = (): Document => globalThis.document;
 
 /** An element with Bloom's classes. */
-export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string): HTMLElementTagNameMap[K] {
+export function el<K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  cls?: string,
+): HTMLElementTagNameMap[K] {
   const e = doc().createElement(tag);
   if (cls) e.className = cls;
   return e;
@@ -31,7 +52,11 @@ export function bind<T>(value: Value<T>, apply: (v: T) => void): void {
 }
 
 /** A class from a token (`p-` and `md` is `p-md`), swapped when a getter's value changes. */
-export function bindClass(e: Element, prefix: string, value: Value<string | null | undefined>): void {
+export function bindClass(
+  e: Element,
+  prefix: string,
+  value: Value<string | null | undefined>,
+): void {
   let current: string | null = null;
   bind(value, (v) => {
     if (current) e.classList.remove(current);
@@ -45,14 +70,19 @@ function isRegion(child: unknown): child is Region {
 }
 
 /** Appends `child` to `parent` (before `before`). */
-export function insert(parent: globalThis.Node, child: Child, before: globalThis.Node | null = null): void {
+export function insert(
+  parent: globalThis.Node,
+  child: Child,
+  before: globalThis.Node | null = null,
+): void {
   if (child == null || child === false) return;
-  if (isGetter(child)) {
-    dynamic(parent, before, () => child() as Node);
+  if (isGetter(child as Value<Node>)) {
+    const getter = child as Getter<Node>;
+    dynamic(parent, before, () => getter());
     return;
   }
   if (Array.isArray(child)) {
-    for (const c of child as readonly Node[]) insert(parent, c, before);
+    for (const c of child as readonly Child[]) insert(parent, c, before);
     return;
   }
   if (isRegion(child)) {
@@ -202,7 +232,11 @@ function constant<T>(value: T): Getter<T> {
   return g;
 }
 
-function buildRow<T>(row: (item: Getter<T>, index: Getter<number>) => Node, item: T, i: number): Row {
+function buildRow<T>(
+  row: (item: Getter<T>, index: Getter<number>) => Node,
+  item: T,
+  i: number,
+): Row {
   return root((dispose) => {
     const [getItem, setItem] = $signal(item);
     const [getIndex, setIndex] = $signal(i);
@@ -213,7 +247,7 @@ function buildRow<T>(row: (item: Getter<T>, index: Getter<number>) => Node, item
     frag.appendChild(end);
     insert(frag, row(getItem, getIndex), end);
     return { start, end, dispose, setItem: setItem as (v: unknown) => void, setIndex };
-  });
+  }, true);
 }
 
 /**
@@ -226,7 +260,11 @@ export function mount<P>(view: (props: P) => Node, parent: Element, props?: P): 
     const end = doc().createTextNode('');
     parent.appendChild(start);
     parent.appendChild(end);
-    insert(parent, untrack(() => view((props ?? {}) as P)), end);
+    insert(
+      parent,
+      untrack(() => view((props ?? {}) as P)),
+      end,
+    );
     return () => {
       dispose();
       clear(start, end);

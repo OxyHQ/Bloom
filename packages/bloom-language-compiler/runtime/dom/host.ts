@@ -26,7 +26,9 @@ export function BloomDomHost<P extends Props>(host: {
   readonly style?: Record<string, string | number>;
 }) {
   const ref = useRef<HTMLDivElement | null>(null);
-  const signals = useRef<Map<string, readonly [Getter<unknown>, (v: unknown) => void]> | null>(null);
+  const signals = useRef<Map<string, readonly [Getter<unknown>, (v: unknown) => void]> | null>(
+    null,
+  );
   // Each prop through its signal: written on every render, read where the view uses it.
   const props = host.props ?? ({} as P);
   if (signals.current) {

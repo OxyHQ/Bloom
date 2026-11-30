@@ -123,8 +123,8 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             }
             "--renderer" => {
                 let name = value(&mut raw, "--renderer", "react or dom")?;
-                args.renderer =
-                    bloom_lang::Renderer::parse(&name).ok_or(format!("--renderer {name}: not react or dom"))?;
+                args.renderer = bloom_lang::Renderer::parse(&name)
+                    .ok_or(format!("--renderer {name}: not react or dom"))?;
             }
             "--view" => args.view = Some(value(&mut raw, "--view", "a view (Module/View)")?),
             "--release" => args.release = true,

@@ -67,6 +67,7 @@ function color(v: string | null | undefined): string | undefined {
   return tokens.colors[v] ?? v;
 }
 
+const ALL: readonly string[] = ['top', 'right', 'bottom', 'left'];
 const EDGES: Record<string, readonly string[]> = {
   all: ['top', 'right', 'bottom', 'left'],
   horizontal: ['inline-start', 'inline-end'],
@@ -80,11 +81,15 @@ const EDGES: Record<string, readonly string[]> = {
 };
 
 /** `.padding(.md)`, `.padding(.horizontal, .lg)`, `.padding(12)`. */
-function edged(property: 'padding' | 'margin', a: Value<unknown>, b?: Value<unknown>): (e: HTMLElement) => void {
+function edged(
+  property: 'padding' | 'margin',
+  a: Value<unknown>,
+  b?: Value<unknown>,
+): (e: HTMLElement) => void {
   return (e) => {
     const edge = b === undefined ? 'all' : String($v(a));
     const value = b === undefined ? a : b;
-    const sides = EDGES[edge] ?? EDGES.all;
+    const sides = EDGES[edge] ?? ALL;
     bindStyle(e, value, (v) => {
       const len = space(v as string | number);
       return Object.fromEntries(sides.map((s) => [`${property}-${s}`, len]));
@@ -155,7 +160,9 @@ export function m$alignSelf(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
-type Frame = Partial<Record<'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight', string | number>>;
+type Frame = Partial<
+  Record<'width' | 'height' | 'minWidth' | 'maxWidth' | 'minHeight' | 'maxHeight', string | number>
+>;
 const FRAME: Record<keyof Frame, string> = {
   width: 'width',
   height: 'height',
@@ -166,7 +173,11 @@ const FRAME: Record<keyof Frame, string> = {
 };
 
 /** `.frame(width: .full)`, `.frame(maxWidth: "480")`, `.frame(.full)`. */
-export function m$frame(node: Node, a: Value<Frame | string | number>, b?: Value<string | number>): BloomElement {
+export function m$frame(
+  node: Node,
+  a: Value<Frame | string | number>,
+  b?: Value<string | number>,
+): BloomElement {
   const e = element(node);
   bindStyle(e, a, (f) => {
     if (typeof f !== 'object' || f === null) {
@@ -188,7 +199,12 @@ export function m$flex(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
     const known = tokens.flex[String(f)];
-    if (known) return { 'flex-grow': String(known[0]), 'flex-shrink': known[1] == null ? undefined : String(known[1]), 'flex-basis': known[2] ?? undefined };
+    if (known)
+      return {
+        'flex-grow': String(known[0]),
+        'flex-shrink': known[1] == null ? undefined : String(known[1]),
+        'flex-basis': known[2] ?? undefined,
+      };
     return { flex: String(f) };
   });
   return e;
@@ -202,7 +218,10 @@ export function m$grow(node: Node, v: Value<number | string> = 1): BloomElement 
 
 export function m$shrink(node: Node, v: Value<number | string> = 1): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (s) => ({ 'flex-shrink': String(tokens.shrink[String(s)] ?? s), 'min-width': '0' }));
+  bindStyle(e, v, (s) => ({
+    'flex-shrink': String(tokens.shrink[String(s)] ?? s),
+    'min-width': '0',
+  }));
   return e;
 }
 
@@ -259,7 +278,7 @@ export function m$border(
   bindStyle(e, $rAll(c, w, edge), ([cv, wv, ev]) => {
     const raw = typeof wv === 'number' ? wv : tokens.borderWidth[wv];
     const width = raw === 'hairline' || raw === undefined ? '0.5px' : px(raw);
-    const sides = BORDER_EDGES[ev] ?? BORDER_EDGES.all;
+    const sides = BORDER_EDGES[ev] ?? ALL;
     return Object.fromEntries(sides.map((s) => [`border-${s}`, `${width} solid ${color(cv)}`]));
   });
   return e;
@@ -277,7 +296,9 @@ function $rAll<A, B, C>(a: Value<A>, b: Value<B>, c: Value<C>): Value<[A, B, C]>
 
 export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (o) => ({ opacity: String(typeof o === 'number' ? o : (tokens.opacity[o] ?? o)) }));
+  bindStyle(e, v, (o) => ({
+    opacity: String(typeof o === 'number' ? o : (tokens.opacity[o] ?? o)),
+  }));
   return e;
 }
 
@@ -310,7 +331,10 @@ export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
 export function m$font(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (f) => {
-    const t = typeof f === 'number' ? f : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
+    const t =
+      typeof f === 'number'
+        ? f
+        : (tokens.fontSize[f] ?? (/^\d+(\.\d+)?$/.test(f) ? Number(f) : undefined));
     return { 'font-size': t === undefined ? undefined : px(t) };
   });
   return e;
@@ -325,7 +349,9 @@ export function m$weight(node: Node, v: Value<string>): BloomElement {
 /** `.leading(.snug)` (a ratio), `.leading("20px")`. */
 export function m$leading(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
-  bindStyle(e, v, (l) => ({ 'line-height': String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l)) }));
+  bindStyle(e, v, (l) => ({
+    'line-height': String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l)),
+  }));
   return e;
 }
 
@@ -334,8 +360,18 @@ export function m$lines(node: Node, v: Value<number>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (n) =>
     n === 1
-      ? { overflow: 'hidden', 'text-overflow': 'ellipsis', 'white-space': 'nowrap', display: 'block' }
-      : { overflow: 'hidden', display: '-webkit-box', '-webkit-box-orient': 'vertical', '-webkit-line-clamp': String(n) },
+      ? {
+          overflow: 'hidden',
+          'text-overflow': 'ellipsis',
+          'white-space': 'nowrap',
+          display: 'block',
+        }
+      : {
+          overflow: 'hidden',
+          display: '-webkit-box',
+          '-webkit-box-orient': 'vertical',
+          '-webkit-line-clamp': String(n),
+        },
   );
   return e;
 }
@@ -378,7 +414,12 @@ export function m$disabled(node: Node, v: Value<boolean> = true): BloomElement {
   return e;
 }
 
-const ROLES: Record<string, string> = { header: 'heading', image: 'img', adjustable: 'slider', summary: 'region' };
+const ROLES: Record<string, string> = {
+  header: 'heading',
+  image: 'img',
+  adjustable: 'slider',
+  summary: 'region',
+};
 
 export function m$role(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
@@ -395,7 +436,9 @@ export function m$label(node: Node, v: Value<string | null | undefined>): BloomE
 
 export function m$hint(node: Node, v: Value<string | null | undefined>): BloomElement {
   const e = element(node);
-  bind(v, (h) => (h == null ? e.removeAttribute('aria-description') : e.setAttribute('aria-description', h)));
+  bind(v, (h) =>
+    h == null ? e.removeAttribute('aria-description') : e.setAttribute('aria-description', h),
+  );
   return e;
 }
 

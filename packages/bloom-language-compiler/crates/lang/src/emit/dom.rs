@@ -122,7 +122,7 @@ impl Emitter<'_> {
             Diagnostic::error(code, span, message)
                 .label("not drawn by the DOM renderer")
                 .help(help)
-                .spec("115-the-dom-renderer"),
+                .toolchain("the-dom-renderer"),
         );
         Frag::of("undefined")
     }
@@ -264,7 +264,8 @@ impl Emitter<'_> {
     pub(super) fn dom_view_decl(&mut self, index: usize, item: &Item, v: &ViewDecl) -> Frag {
         let name = v.name.name.clone();
         if !matches!(v.kind, ViewKind::View | ViewKind::Screen | ViewKind::Layout) {
-            return self.dom_unsupported(v.name.span, format!("a `{name}` of this kind (menus and view modifiers)"));
+            return self
+                .dom_unsupported(v.name.span, format!("a `{name}` of this kind (menus and view modifiers)"));
         }
         if !v.generics.is_empty() {
             return self.dom_unsupported(v.name.span, "a generic view");
@@ -393,12 +394,18 @@ impl Emitter<'_> {
                 let name = js_name(&self.ck.locals[local].name);
                 match state.attr {
                     StateAttr::Ref => {
-                        let value = if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };
+                        let value =
+                            if self.is_view_ref(local) { Frag::of("null") } else { self.expr(&state.value) };
                         let inner = match &ty {
-                            Ty::Option(inner) if self.is_view_ref(local) => format!("{} | null", self.ts_type(inner)),
+                            Ty::Option(inner) if self.is_view_ref(local) => {
+                                format!("{} | null", self.ts_type(inner))
+                            }
                             _ => ts,
                         };
-                        let mut line = Frag::at(state.span, format!("const {name}: {{ current: {inner} }} = {{ current: "));
+                        let mut line = Frag::at(
+                            state.span,
+                            format!("const {name}: {{ current: {inner} }} = {{ current: "),
+                        );
                         line.f(value).s(" };");
                         self.push_stmt(line);
                     }
@@ -410,13 +417,17 @@ impl Emitter<'_> {
                         let signal = self.dom_import("$signal");
                         let setter = self.setter(local);
                         let value = self.expr(&state.value);
-                        let mut line = Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("));
+                        let mut line =
+                            Frag::at(state.span, format!("const [{name}, {setter}] = {signal}<{ts}>("));
                         line.f(value).s(");");
                         self.push_stmt(line);
                         self.dom.as_mut().expect("the view").getters.insert(local);
                     }
                     StateAttr::List | StateAttr::Record => {
-                        self.dom_unsupported(state.attr_span, "`@list` and `@record` (Bloom Data on the DOM)");
+                        self.dom_unsupported(
+                            state.attr_span,
+                            "`@list` and `@record` (Bloom Data on the DOM)",
+                        );
                     }
                     StateAttr::Env => {
                         self.dom_unsupported(state.attr_span, "`@Environment` (the environment on the DOM)");
@@ -461,7 +472,11 @@ impl Emitter<'_> {
                 self.push_stmt(line);
             }
             let target = self.binding_target(&l.pattern);
-            let head = if l.pattern.kind == PatternKind::Wildcard { String::new() } else { format!("const {target} = ") };
+            let head = if l.pattern.kind == PatternKind::Wildcard {
+                String::new()
+            } else {
+                format!("const {target} = ")
+            };
             let mut line = Frag::at(l.span, head);
             line.f(value).s(";");
             self.push_stmt(line);
@@ -612,11 +627,16 @@ impl Emitter<'_> {
                     if let Some(guard) = &arm.guard {
                         test.push(self.operand(guard).text);
                     }
-                    tests.push(Frag::of(if test.is_empty() { "true".to_string() } else { test.join(" && ") }));
+                    tests.push(Frag::of(if test.is_empty() {
+                        "true".to_string()
+                    } else {
+                        test.join(" && ")
+                    }));
                     let body = match &arm.body {
-                        ArmBody::Expr(e) => {
-                            self.dom_branch(std::slice::from_ref(&Stmt { kind: StmtKind::Expr(e.clone()), span: e.span }))
-                        }
+                        ArmBody::Expr(e) => self.dom_branch(std::slice::from_ref(&Stmt {
+                            kind: StmtKind::Expr(e.clone()),
+                            span: e.span,
+                        })),
                         ArmBody::Block(b) => self.dom_branch(&b.stmts),
                     };
                     arms.push(body);
@@ -655,7 +675,9 @@ impl Emitter<'_> {
         }
         let iter_ty = self.ck.types.get(&f.iter.id).cloned().unwrap_or(Ty::Unknown);
         let swapped = match (self.enumerated_list(&f.iter), &f.pattern.kind) {
-            (Some(list), PatternKind::Tuple(items)) if items.len() == 2 => Some((list, items[0].clone(), items[1].clone())),
+            (Some(list), PatternKind::Tuple(items)) if items.len() == 2 => {
+                Some((list, items[0].clone(), items[1].clone()))
+            }
             _ => None,
         };
         let (list, item, index) = match &swapped {
@@ -663,7 +685,11 @@ impl Emitter<'_> {
             None => (f.iter.clone(), f.pattern.clone(), None),
         };
         let (prelude, mut iter) = self.dom_with_prelude(|this| {
-            if matches!(iter_ty, Ty::Range(..)) && swapped.is_none() { this.range_array(&list) } else { this.operand(&list) }
+            if matches!(iter_ty, Ty::Range(..)) && swapped.is_none() {
+                this.range_array(&list)
+            } else {
+                this.operand(&list)
+            }
         });
         if matches!(iter_ty, Ty::Map(_)) {
             iter = iter.wrap("Object.entries(", ")");
@@ -749,7 +775,9 @@ impl Emitter<'_> {
                 }
                 if let Some(trailing) = &call.trailing {
                     if self.ck.row_closures.contains_key(&trailing.span) {
-                        return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")));
+                        return Some(
+                            self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
+                        );
                     }
                     values.extend(self.dom_children(&trailing.body));
                 }

@@ -173,9 +173,16 @@ export function onCleanup(fn: () => void): void {
   if (owner) owner.cleanups.push(fn);
 }
 
-/** A root that owns what `fn` creates; `fn` gets its `dispose`. */
-export function root<T>(fn: (dispose: () => void) => T): T {
+/**
+ * A root that owns what `fn` creates; `fn` gets its `dispose`. A `detached` root is not owned by
+ * the computation around it (a list's row outlives the run of the list that built it); its
+ * creator disposes it.
+ */
+export function root<T>(fn: (dispose: () => void) => T, detached = false): T {
+  const parent = owner;
+  if (detached) owner = null;
   const c = computation(() => {}, false);
+  owner = parent;
   const prevOwner = owner;
   const prevListener = listener;
   owner = c;
@@ -218,7 +225,10 @@ export function $onChange<T>(
  * `.task { }`, `.task(id: v) { }`: the work starts once the view is drawn, with a signal that
  * aborts when the view goes away, or when `id` changes (and the work starts again).
  */
-export function $task(work: (signal: AbortSignal) => Promise<unknown>, id?: () => readonly unknown[]): void {
+export function $task(
+  work: (signal: AbortSignal) => Promise<unknown>,
+  id?: () => readonly unknown[],
+): void {
   let controller: AbortController | null = null;
   const start = () => {
     controller?.abort();

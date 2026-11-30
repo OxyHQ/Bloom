@@ -1,0 +1,296 @@
+/**
+ * @jest-environment jsdom
+ */
+// The DOM renderer's runtime (ADR 0004, `runtime/dom/`): signals and their timing, branches and
+// keyed lists, mounting and disposal, the first nodes and modifiers, and the React interop host.
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
+
+import {
+  $derive,
+  $each,
+  $effect,
+  $onChange,
+  $r,
+  $signal,
+  $switch,
+  $task,
+  GroupedSectionItem,
+  m$background,
+  m$onPress,
+  m$padding,
+  m$trailing,
+  m$wrapControl,
+  mount,
+  Text,
+  Toggle,
+  VStack,
+} from '../runtime/dom/index';
+import { BloomDomHost } from '../runtime/dom/host';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+function host(): HTMLElement {
+  const el = document.createElement('div');
+  document.body.appendChild(el);
+  return el;
+}
+
+describe('signals', () => {
+  test('a write updates the text that reads it, once per flush', async () => {
+    const [count, setCount] = $signal(0);
+    let runs = 0;
+    const root = host();
+    mount(
+      () =>
+        Text(
+          $r(() => {
+            runs += 1;
+            return `n=${count()}`;
+          }),
+        ),
+      root,
+    );
+    expect(root.textContent).toBe('n=0');
+    setCount(1);
+    setCount(2);
+    expect(root.textContent).toBe('n=0');
+    await flush();
+    expect(root.textContent).toBe('n=2');
+    expect(runs).toBe(2);
+  });
+
+  test('a derived value is computed again only when what it reads changes', async () => {
+    const [a, setA] = $signal(1);
+    const [b, setB] = $signal(10);
+    let computed = 0;
+    const root = host();
+    mount(() => {
+      const sum = $derive(() => {
+        computed += 1;
+        return a() + 1;
+      });
+      return Text($r(() => `${sum()} ${b()}`));
+    }, root);
+    expect(root.textContent).toBe('2 10');
+    setB(11);
+    await flush();
+    expect(root.textContent).toBe('2 11');
+    expect(computed).toBe(1);
+    setA(5);
+    await flush();
+    expect(root.textContent).toBe('6 11');
+    expect(computed).toBe(2);
+  });
+
+  test('.onChange runs after a change by ==, with the old and new value, not on the first', async () => {
+    const [value, setValue] = $signal({ n: 1 });
+    const calls: [number, number][] = [];
+    mount(() => {
+      $onChange(
+        () => value(),
+        (x, y) => x.n === y.n,
+        (old, next) => {
+          calls.push([old.n, next.n]);
+        },
+      );
+      return null;
+    }, host());
+    await flush();
+    expect(calls).toEqual([]);
+    setValue({ n: 1 });
+    await flush();
+    expect(calls).toEqual([]);
+    setValue({ n: 2 });
+    await flush();
+    expect(calls).toEqual([[1, 2]]);
+  });
+
+  test('a .task starts after the view is drawn and is aborted when it goes away', async () => {
+    const seen: { signal?: AbortSignal } = {};
+    let drawn = false;
+    const root = host();
+    const dispose = mount(() => {
+      $task(async (s) => {
+        drawn = root.textContent === 'here';
+        seen.signal = s;
+      });
+      return Text('here');
+    }, root);
+    await flush();
+    expect(drawn).toBe(true);
+    expect(seen.signal?.aborted).toBe(false);
+    dispose();
+    expect(seen.signal?.aborted).toBe(true);
+    expect(root.textContent).toBe('');
+  });
+
+  test('an effect with deps runs again only when they change, its cleanup first', async () => {
+    const [id, setId] = $signal('a');
+    const [other, setOther] = $signal(0);
+    const log: string[] = [];
+    mount(() => {
+      $effect(
+        () => {
+          log.push(`run ${id()} ${other()}`);
+          return () => log.push('cleanup');
+        },
+        () => [id()],
+      );
+      return null;
+    }, host());
+    await flush();
+    setOther(1);
+    await flush();
+    setId('b');
+    await flush();
+    expect(log).toEqual(['run a 0', 'cleanup', 'run b 1']);
+  });
+});
+
+describe('branches and lists', () => {
+  test('a branch is built again only when its arm changes, and its effects go with it', async () => {
+    const [n, setN] = $signal(1);
+    const built: string[] = [];
+    const disposed: string[] = [];
+    const arm = (name: string) => () => {
+      built.push(name);
+      $task(async (s) => {
+        s.addEventListener('abort', () => disposed.push(name));
+      });
+      return Text(name);
+    };
+    const root = host();
+    mount(() => VStack($switch(() => (n() > 0 ? 0 : 1), [arm('positive'), arm('other')])), root);
+    await flush();
+    setN(2);
+    await flush();
+    expect(built).toEqual(['positive']);
+    setN(-1);
+    await flush();
+    expect(built).toEqual(['positive', 'other']);
+    expect(disposed).toEqual(['positive']);
+    expect(root.textContent).toBe('other');
+  });
+
+  test('a keyed list keeps a row by its key, moves it, and gives it the item new value', async () => {
+    type Row = { id: string; title: string };
+    const [rows, setRows] = $signal<Row[]>([
+      { id: 'a', title: 'A' },
+      { id: 'b', title: 'B' },
+      { id: 'c', title: 'C' },
+    ]);
+    let builds = 0;
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          $each(
+            () => rows(),
+            (row) => {
+              builds += 1;
+              return Text($r(() => row().title));
+            },
+            (row) => row().id,
+          ),
+        ),
+      root,
+    );
+    const spans = () => [...root.querySelectorAll('span')];
+    const [a, b, c] = spans();
+    expect(root.textContent).toBe('ABC');
+    setRows([
+      { id: 'c', title: 'C' },
+      { id: 'a', title: 'A2' },
+      { id: 'd', title: 'D' },
+    ]);
+    await flush();
+    expect(root.textContent).toBe('CA2D');
+    expect(spans()[0]).toBe(c);
+    expect(spans()[1]).toBe(a);
+    expect(spans().includes(b as HTMLSpanElement)).toBe(false);
+    expect(builds).toBe(4);
+  });
+});
+
+describe('nodes and modifiers', () => {
+  test('a toggle reads its binding where it is drawn and writes through its setter', async () => {
+    const [on, setOn] = $signal(false);
+    const root = host();
+    mount(() => Toggle([on, setOn]), root);
+    const button = root.querySelector('[role=switch]') as HTMLButtonElement;
+    expect(button.getAttribute('aria-checked')).toBe('false');
+    button.click();
+    await flush();
+    expect(on()).toBe(true);
+    expect(button.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('a row that wraps its control presses it from anywhere on the row', async () => {
+    const [on, setOn] = $signal(false);
+    const root = host();
+    mount(() => m$trailing(m$wrapControl(GroupedSectionItem('Likes')), Toggle([on, setOn])), root);
+    (root.querySelector('.bl-item-title') as HTMLElement).click();
+    await flush();
+    expect(on()).toBe(true);
+  });
+
+  test('a padding after a paint is outside it: the painted element is wrapped', () => {
+    const root = host();
+    mount(() => m$padding(m$background(Text('x'), 'card'), 'md'), root);
+    const outer = root.firstElementChild as HTMLElement;
+    const inner = outer.firstElementChild as HTMLElement;
+    expect(outer.style.paddingTop).toBe('12px');
+    expect(inner.style.backgroundColor).toBe('var(--card)');
+    expect(inner.style.paddingTop).toBe('');
+  });
+
+  test('a pressable that is not a native control is focusable and pressed by Enter', () => {
+    let presses = 0;
+    const root = host();
+    mount(
+      () =>
+        m$onPress(VStack(Text('row')), () => {
+          presses += 1;
+        }),
+      root,
+    );
+    const row = root.firstElementChild as HTMLElement;
+    expect(row.tabIndex).toBe(0);
+    expect(row.getAttribute('role')).toBe('button');
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(presses).toBe(1);
+  });
+});
+
+let greetings = 0;
+function Greeting(props: { name: string }) {
+  greetings += 1;
+  return Text($r(() => `Hello ${props.name}`));
+}
+
+describe('the React interop host', () => {
+  test('a DOM view mounts once inside React; a new prop is a signal write, not a remount', async () => {
+    greetings = 0;
+    const container = host();
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(
+        createElement(BloomDomHost<{ name: string }>, { view: Greeting, props: { name: 'Ana' } }),
+      );
+    });
+    expect(container.textContent).toBe('Hello Ana');
+    await act(async () => {
+      root.render(
+        createElement(BloomDomHost<{ name: string }>, { view: Greeting, props: { name: 'Luis' } }),
+      );
+    });
+    await flush();
+    expect(container.textContent).toBe('Hello Luis');
+    expect(greetings).toBe(1);
+    await act(async () => root.unmount());
+    expect(container.textContent).toBe('');
+  });
+});
