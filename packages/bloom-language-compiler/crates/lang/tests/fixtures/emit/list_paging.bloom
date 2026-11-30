@@ -1,0 +1,19 @@
+// A paging list (SwiftUI's `.scrollTargetBehavior(.paging)`): a row a page, and the page in front
+// both ways through `.scrollPosition(id:)`, as Mention's reels.
+public struct Reel: Identifiable, Equatable {
+  public let id: String
+  public var title: String = ""
+}
+
+public struct Reels: View {
+  let reels: [Reel]
+  let onPage: (String) -> Void
+  @State private var current: String? = none
+
+  var body: some View {
+    VirtualList(reels, { row in Text(row.item.title) })
+    .scrollTargetBehavior(.paging)
+    .scrollPosition(id: $current)
+    .onChange(of: current) { _, id in if let page = id { onPage(page) } }
+  }
+}

@@ -241,28 +241,36 @@ fun Modifier.bloomAspectRatio(ratio: Double): Modifier = aspectRatio(ratio.toFlo
  * `.onPress { }`: a tap, with no ripple (Bloom's press feedback is the node's own). With
  * `.onLongPress { }` on the same view, one gesture of both (Compose's `combinedClickable`): a hold
  * runs the long press and not the tap. Either records the view's bounds ([PressAnchor]), which a
- * host presents a menu from.
+ * host presents a menu from. With `.onDoubleTap { }`, a second tap runs it and not the tap.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-fun Modifier.bloomOnPress(action: () -> Unit, onLongPress: (() -> Unit)? = null): Modifier = composed {
+fun Modifier.bloomOnPress(
+  action: () -> Unit,
+  onLongPress: (() -> Unit)? = null,
+  onDoubleTap: (() -> Unit)? = null,
+): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
-  if (onLongPress == null) {
+  if (onLongPress == null && onDoubleTap == null) {
     onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
       anchor()
       action()
     }
   } else {
+    // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
     onPlaced { placed[0] = it }.combinedClickable(
       interactionSource = null,
       indication = null,
-      onLongClick = {
-        anchor()
-        // React Native's Pressable gives a long press Android's own haptic (the material's).
-        tick()
-        onLongPress()
+      onLongClick = onLongPress?.let { hold ->
+        {
+          anchor()
+          // React Native's Pressable gives a long press Android's own haptic (the material's).
+          tick()
+          hold()
+        }
       },
+      onDoubleClick = onDoubleTap,
     ) {
       anchor()
       action()
@@ -282,6 +290,12 @@ fun Modifier.bloomOnLongPress(action: () -> Unit): Modifier = composed {
       run()
     })
   }
+}
+
+/** `.onDoubleTap { }` on a view with no `.onPress`: the double tap alone; a single tap passes through. */
+fun Modifier.bloomOnDoubleTap(action: () -> Unit): Modifier = composed {
+  val run by androidx.compose.runtime.rememberUpdatedState(action)
+  pointerInput(Unit) { detectTapGestures(onDoubleTap = { run() }) }
 }
 
 /** `.zIndex(n)`: the view's place in its siblings' drawing order (higher over lower). */

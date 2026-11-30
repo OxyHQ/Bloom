@@ -411,6 +411,7 @@ pub const TOKEN_PARAMS: &[TokenParam] = &[
     TokenParam { label: "virtualList.contentMargins(space)", constructor: "VirtualList", call: "VirtualList().contentMargins(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "virtualList.spacing(space)", constructor: "VirtualList", call: "VirtualList().spacing(@)", sets: &["space"], tokens: &[], opacity: false },
     TokenParam { label: "virtualList.scrollbar(scrollbarVisibility)", constructor: "VirtualList", call: "VirtualList().scrollbar(@)", sets: &["scrollbarVisibility"], tokens: &[], opacity: false },
+    TokenParam { label: "virtualList.scrollTargetBehavior(scrollTargetBehavior)", constructor: "VirtualList", call: "VirtualList().scrollTargetBehavior(@)", sets: &["scrollTargetBehavior"], tokens: &[], opacity: false },
     TokenParam { label: "virtualList.scrollDismissesKeyboard(keyboardDismiss)", constructor: "VirtualList", call: "VirtualList().scrollDismissesKeyboard(@)", sets: &["keyboardDismiss"], tokens: &[], opacity: false },
     TokenParam { label: "virtualList.keyboardTaps(keyboardTaps)", constructor: "VirtualList", call: "VirtualList().keyboardTaps(@)", sets: &["keyboardTaps"], tokens: &[], opacity: false },
     TokenParam { label: "virtualList.safeAreaInset(insetEdge)", constructor: "VirtualList", call: "VirtualList().safeAreaInset(@, v)", sets: &["insetEdge"], tokens: &[], opacity: false },

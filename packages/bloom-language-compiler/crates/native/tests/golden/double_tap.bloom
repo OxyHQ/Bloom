@@ -1,0 +1,16 @@
+// A double tap with a press (one gesture: the tap waits out the double-tap window) and alone,
+// as a reel's surface likes and pauses.
+
+public struct Reel: View {
+  var liked: Bool = false
+  let onIntent: (String) -> Void
+
+  public var body: some View {
+    VStack(spacing: .none) {
+      Text(liked ? "liked" : "like")
+        .onPress { onIntent("pause") }
+        .onDoubleTap { onIntent("like") }
+      Text("heart").onDoubleTap { onIntent("like") }
+    }
+  }
+}

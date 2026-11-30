@@ -46,6 +46,9 @@ fun Driven(modifier: Modifier = Modifier) {
     Video(player = player, videoGravity = VideoGravity.fit, controls = VideoControls.hidden, poster = URL__parse("https://example.com/a.jpg")?.absoluteString)
     Button("Play", onPress = { player.play() })
     Button("Back", onPress = { player.seek(to = 0.0) })
+    Button("Mute", onPress = { 
+    player.isMuted = true
+})
     Text("${jsNumber((player.currentTime).toDouble())} of ${jsNumber((player.duration).toDouble())}")
   }
 }

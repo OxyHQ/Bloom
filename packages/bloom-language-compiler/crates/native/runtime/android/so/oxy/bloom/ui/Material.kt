@@ -28,6 +28,8 @@ import so.oxy.bloom.glassmenu.render.GlassSurfaceState
 import so.oxy.bloom.glassmenu.render.SharedStills
 import kotlin.math.min
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.overscroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -628,6 +630,27 @@ private const val LENS_FILL_TINT = 0.8f
 fun Modifier.bloomBlur(corner: Dp = Dp.Infinity): Modifier = composed {
   if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return@composed bloomWindowLens(GlassValue.regular, corner)
   bloomMaterial(materialShape(corner), Colors.popover)
+}
+
+/**
+ * A scrolling container's gestures with the material's stretch at its edges, as Compose's own
+ * lists and pager draw it (the platform's overscroll): a container of the runtime's own (the
+ * paging list on `LazyLayout`) scrolls through this, so the stretch stays the material's.
+ */
+fun Modifier.bloomEdgeScroll(
+  state: androidx.compose.foundation.gestures.ScrollableState,
+  orientation: androidx.compose.foundation.gestures.Orientation,
+  reverseDirection: Boolean,
+  flingBehavior: androidx.compose.foundation.gestures.FlingBehavior,
+): Modifier = composed {
+  val stretch = androidx.compose.foundation.rememberOverscrollEffect()
+  this.overscroll(stretch).scrollable(
+    state = state,
+    orientation = orientation,
+    overscrollEffect = stretch,
+    reverseDirection = reverseDirection,
+    flingBehavior = flingBehavior,
+  )
 }
 
 /** A capsule (`Dp.Infinity`) or a rounded rectangle. */
