@@ -1,0 +1,7 @@
+error[B0201]: expected `Error`, found `Note`
+  --> check/error_conformance.bloom:15:38
+   |
+15 | public func misfits() -> Bool { take(Note(message: "y")) }
+   |                                      ^^^^^^^^^^^^^^^^^^ this is `Note`
+   |
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules

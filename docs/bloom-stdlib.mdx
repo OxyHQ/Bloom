@@ -162,7 +162,7 @@ A glyph of Bloom's icon set, as a value: a struct's `let icon: Glyph`, filled wi
 
 A value a view keeps across renders without drawing again (React's `useRef`), held as `@State private var timer = Ref(0)`: the object is made once, and writing `timer.value` changes it in place, so it costs one hook and no render. A host view's instance is `ViewRef<T>()` instead (`.ref(field)`).
 
-### `struct RuntimeError: Equatable`
+### `struct RuntimeError: Error, Equatable`
 
 An error with a message: what `throw` takes when no domain error type fits. On TS it is a JS `Error` named `RuntimeError` (`instanceof Error`, its `message` and stack), so TS code that catches what Bloom throws (a react-query `onError`) reads it as one.
 

@@ -13,6 +13,7 @@ const m = require('./packages/format-app/Sources/App/RuntimeErrors.bloom') as {
   runtimeImpossible: () => number;
   runtimeDescribed: () => string;
   runtimeErrorsEqual: () => boolean;
+  runtimeErrorAsError: () => string;
 };
 
 const thrown = (f: () => unknown): unknown => {
@@ -38,4 +39,5 @@ it('throws a JS Error, with its message and a stack', () => {
 it('is read by Bloom as before', () => {
   expect(m.runtimeDescribed()).toBe('Cancelled directory request');
   expect(m.runtimeErrorsEqual()).toBe(true);
+  expect(m.runtimeErrorAsError()).toBe('as an Error');
 });

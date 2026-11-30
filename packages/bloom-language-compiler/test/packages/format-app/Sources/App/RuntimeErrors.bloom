@@ -23,3 +23,13 @@ public func runtimeDescribed() -> String {
 public func runtimeErrorsEqual() -> Bool {
   RuntimeError(message: "a") == RuntimeError(message: "a")
 }
+
+/// A `RuntimeError` is an `Error` (Swift's conformance): what `fail(_:)` and an `Error`
+/// parameter take.
+public func runtimeErrorAsError() -> String {
+  describe(RuntimeError(message: "as an Error"))
+}
+
+private func describe(_ error: Error) -> String {
+  error.localizedDescription
+}
