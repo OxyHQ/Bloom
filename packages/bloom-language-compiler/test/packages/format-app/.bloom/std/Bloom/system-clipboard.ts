@@ -40,17 +40,34 @@ export function pasteboardInstall(clipboard: unknown): void {
   installed = clipboard as Clipboard;
 }
 
+/** The generated bridge of `extern native "BloomPasteboard"` (PasteboardNative.bloom). */
+type Bridge = {
+  setString(text: string): Promise<boolean>;
+  string(): Promise<string | null | undefined>;
+  hasStrings(): Promise<boolean>;
+};
+
+function bridge(): Bridge | undefined {
+  return pasteboardNative() ? (require('./NativeBloomPasteboardBridge') as Bridge) : undefined;
+}
+
 export async function pasteboardSet(text: string): Promise<void> {
-  if (installed) await installed.setStringAsync(text);
+  const native = bridge();
+  if (native) await native.setString(text);
+  else if (installed) await installed.setStringAsync(text);
   else memory = text;
 }
 
 export async function pasteboardGet(): Promise<string | undefined> {
+  const native = bridge();
+  if (native) return (await native.string()) ?? undefined;
   if (!installed) return memory;
   const text = await installed.getStringAsync();
   return text === '' && !(await installed.hasStringAsync()) ? undefined : text;
 }
 
 export async function pasteboardHasString(): Promise<boolean> {
+  const native = bridge();
+  if (native) return native.hasStrings();
   return installed ? installed.hasStringAsync() : memory !== undefined;
 }
