@@ -1,0 +1,22 @@
+import { type Room, roomsService, runQuery } from "@/services/roomsService";
+
+export async function load(): Promise<number> {
+const rooms = roomsService.getRooms();
+rooms.catch(() => {});
+const pinned = roomsService.getPinned();
+pinned.catch(() => {});
+const [all, top] = (await Promise.all([rooms, pinned]));
+return all.length + top.length;
+}
+
+export function prefetch(): void {
+runQuery(async () => {
+const rooms = roomsService.getRooms();
+rooms.catch(() => {});
+const pinned = roomsService.getPinned();
+pinned.catch(() => {});
+const [all, top] = (await Promise.all([rooms, pinned]));
+return [...all, ...top];
+});
+}
+
