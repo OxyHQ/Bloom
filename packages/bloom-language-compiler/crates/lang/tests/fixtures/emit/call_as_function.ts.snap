@@ -1,0 +1,34 @@
+
+export interface Adder {
+  readonly base: number;
+}
+
+export function Adder$callAsFunction$0$_(self: Adder, x: number): number {
+return self.base + x;
+}
+
+export function Adder$callAsFunction$0$times(self: Adder, x: number): number {
+return self.base * x;
+}
+
+export class Counter {
+  count: number = 0;
+}
+
+export function Counter$$init(): Counter {
+const self: Counter = new Counter();
+return self;
+}
+
+export async function Counter$callAsFunction(self: Counter, step: number = 1): Promise<number> {
+self.count = self.count + (step);
+return self.count;
+}
+
+export async function use(add: Adder, c: Counter): Promise<number> {
+const a = Adder$callAsFunction$0$_(add, 2) + Adder$callAsFunction$0$times(add, 3);
+const b = await (Counter$callAsFunction(c));
+const d = await (Counter$callAsFunction(c, 5));
+return (a + b) + d;
+}
+

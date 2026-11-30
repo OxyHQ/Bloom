@@ -1,0 +1,12 @@
+export interface Adder {
+  readonly base: number;
+}
+export declare function Adder$callAsFunction$0$_(self: Adder, x: number): number;
+export declare function Adder$callAsFunction$0$times(self: Adder, x: number): number;
+export interface Counter {
+  count: number;
+}
+export declare const Counter: new () => Counter;
+export declare function Counter$$init(): Counter;
+export declare function Counter$callAsFunction(self: Counter, step?: number): Promise<number>;
+export declare function use(add: Adder, c: Counter): Promise<number>;

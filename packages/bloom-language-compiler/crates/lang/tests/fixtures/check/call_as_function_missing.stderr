@@ -1,0 +1,17 @@
+error[B0207]: no parameter is named `by`
+ --> check/call_as_function_missing.bloom:7:7
+  |
+7 |   add(by: 2)
+  |       ^^ unknown label
+  |
+help: the parameters are 
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#5-values-functions-and-closures
+
+error[B0207]: missing argument(s): the 1st (unlabelled)
+ --> check/call_as_function_missing.bloom:7:7
+  |
+7 |   add(by: 2)
+  |       ^^^^^ this call leaves them out
+  |
+help: pass them: `the 1st (unlabelled): …`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#5-values-functions-and-closures

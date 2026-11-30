@@ -912,6 +912,11 @@ and the view's own body reads it unqualified. A value type's `init` in an extens
 `T$$init$<labels>` (`Regex$$init$_`), called by its labels beside the memberwise one, its body
 giving the value it makes; a class's `init` makes `self` (`T$$init`).
 
+A type with a `callAsFunction` member (Swift's) is called as a function: `add(2)` of an `add:
+Adder` is `Adder$callAsFunction(add, 2)`, and its overloads are chosen by the call's labels
+(`add(times: 3)`), as any member's are; it may be `async` or `throws` (`try await like(id)`) and
+`mutating`. A field of a function type is called as itself, not through `callAsFunction`.
+
 ### 4.9 Classes and observable models
 
 ```swift

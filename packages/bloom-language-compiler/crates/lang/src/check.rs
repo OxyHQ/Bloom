@@ -11637,6 +11637,21 @@ fn js_tag_of(item: &Item) -> Option<Rc<str>> {
     }
 }
 
+/// The member a value is called by (Swift's): `f(x)` of a value `f` whose type declares it.
+pub(crate) const CALL_AS_FUNCTION: &str = "callAsFunction";
+
+/// `f(a, b)` of a value whose type has a `callAsFunction`, as the call of that member it is
+/// (`T$callAsFunction(f, a, b)`): the same arguments and trailing closure.
+pub(crate) fn callable_call(call: &Call) -> Call {
+    let member = Ident { name: CALL_AS_FUNCTION.into(), span: call.callee.span };
+    let callee = Expr {
+        id: ExprId(u32::MAX - 3),
+        kind: ExprKind::Field(call.callee.clone(), member),
+        span: call.callee.span,
+    };
+    Call { callee: Box::new(callee), ..call.clone() }
+}
+
 /// `x[a, b]` as the call of `x`'s `subscript` it is (`T$subscript(x, a, b)`): its arguments are
 /// the index's items (the parser reads `[a, b]` as a tuple of them), each by position.
 pub(crate) fn subscript_call(object: &Expr, index: &Expr) -> Call {
