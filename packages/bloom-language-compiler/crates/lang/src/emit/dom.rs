@@ -1603,9 +1603,8 @@ mod tests {
     fn every_node_and_modifier_the_emitter_lowers_is_the_runtimes() {
         let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom");
         let index = std::fs::read_to_string(format!("{dir}/index.ts")).expect("the runtime's index");
-        let words: std::collections::HashSet<&str> = index
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == '_'))
-            .collect();
+        let words: std::collections::HashSet<&str> =
+            index.split(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == '_')).collect();
         for node in super::NODES {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
