@@ -721,5 +721,131 @@
     "zoomable-media-gallery": [
       "Gallery"
     ]
+  },
+  "slices": {
+    "core": [
+      "Action",
+      "ActionBar",
+      "ActionGroup",
+      "AspectRatio",
+      "Avatar",
+      "AvatarGroup",
+      "Badge",
+      "BottomBar",
+      "BottomSheet",
+      "Button",
+      "ButtonGroup",
+      "Divider",
+      "Embed",
+      "EnvironmentKey",
+      "FAB",
+      "Fill",
+      "GlassValue",
+      "Grid",
+      "Group",
+      "HStack",
+      "Header",
+      "Icon",
+      "IconCircle",
+      "Image",
+      "Item",
+      "LanguageRoot",
+      "LanguageStyles",
+      "Loading",
+      "Lottie",
+      "Menu",
+      "Node",
+      "Observable",
+      "RawText",
+      "ScrollArea",
+      "ScrollSurface",
+      "ScrollView",
+      "Section",
+      "Shape",
+      "Skeleton",
+      "SkeletonGroup",
+      "Spacer",
+      "Submenu",
+      "Tab",
+      "Text",
+      "VStack",
+      "ViewModifier",
+      "ZStack",
+      "actions",
+      "asComponent",
+      "clear",
+      "defineEnvironment",
+      "defineModifier",
+      "defineTokens",
+      "environmentValues",
+      "identity",
+      "inlineView",
+      "isNode",
+      "isViewFactory",
+      "lazyLoader",
+      "menu",
+      "regular",
+      "toElement",
+      "toast",
+      "useEnvironment",
+      "useLocale",
+      "useObserved",
+      "view"
+    ],
+    "text": [
+      "KeyedMap",
+      "KeyedSet",
+      "characterBoundaries",
+      "characterCount",
+      "characterOffset",
+      "characterSlice",
+      "characters",
+      "hashKey",
+      "utf16Offset"
+    ],
+    "motion": [
+      "TransitionValue",
+      "animate",
+      "asymmetric",
+      "defineKeyframes",
+      "move",
+      "opacity",
+      "scale",
+      "transitionNamespace",
+      "useMappedValue",
+      "useMotionValue",
+      "useNamespace"
+    ],
+    "command": [
+      "Command",
+      "CommandGroup",
+      "CommandItem"
+    ],
+    "settings-modal": [
+      "SettingsGroup",
+      "SettingsItem",
+      "SettingsModal"
+    ],
+    "sidebar": [
+      "NavItem",
+      "Sidebar",
+      "SidebarMode",
+      "TreeFolder",
+      "TreeItem",
+      "TreeSection"
+    ],
+    "rail": [
+      "Rail",
+      "RailItem"
+    ],
+    "page-footer": [
+      "PageFooter"
+    ],
+    "layout": [
+      "AutoHideBar",
+      "ResizeHandle",
+      "StickySection",
+      "Toolbar"
+    ]
   }
 }

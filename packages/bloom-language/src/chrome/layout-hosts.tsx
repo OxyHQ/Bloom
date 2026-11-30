@@ -1,10 +1,10 @@
 /**
  * The layout family's chrome as Bloom's, on every platform: a `Toolbar` its
  * tools before its actions (`.trailing`) and accessory row, a `StickySection`
- * its children docked under the header, a `ScrollArea` and a `ScrollSurface`
- * their content in Bloom's scroll, an `AutoHideBar` its bar over its body, a
- * `ResizeHandle` the separator a drag resizes. Each passes only what the
- * chain names, so Bloom's defaults hold.
+ * its children docked under the header, an `AutoHideBar` its bar over its
+ * body, a `ResizeHandle` the separator a drag resizes. Each passes only what
+ * the chain names, so Bloom's defaults hold. Registered by `chrome/layout.ts`
+ * beside their constructors; the scrolls are `scroll-area-hosts.tsx`'s.
  */
 import type { ReactNode } from 'react';
 import type { BloomSize } from '@oxy.so/bloom/appearance';
@@ -12,14 +12,10 @@ import type { MotionSpec } from '@oxy.so/bloom/motion';
 import {
   AutoHideBar,
   ResizeHandle,
-  ScrollArea,
-  ScrollSurface,
   StickySection,
   Toolbar,
   type AutoHideBarProps,
   type ResizeHandleProps,
-  type ScrollAreaProps,
-  type ScrollSurfaceProps,
   type ToolbarProps,
 } from '@oxy.so/bloom/layout';
 
@@ -45,14 +41,9 @@ import {
 import { resolveMotion, type MotionToken } from '../motion/tokens';
 import { paintedHost } from '../painted-host';
 import { defined } from './defined';
-import { containerStyle, DISMISS_MODE } from './scroll-view-host';
+import { space } from './scroll-area-hosts';
 
 type HostProps = NodeHostProps & { children?: ReactNode };
-
-/** A space token as Bloom's number; none when the chain names none. */
-function space(value: unknown): number | undefined {
-  return value === undefined ? undefined : resolveSpace(value as SpaceToken);
-}
 
 export function ToolbarHost({ node, render, children }: HostProps) {
   const values = valuesOf(node);
@@ -72,65 +63,9 @@ export function StickySectionHost({ node, children }: HostProps) {
   return <StickySection {...defined({ testID })}>{children}</StickySection>;
 }
 
-/** What a `ScrollArea` and a `ScrollSurface` both take: the scroll, its bar and the keyboard. */
-function scrollAreaProps(node: Node, room: InsetRoom | undefined): ScrollAreaProps {
-  const values = valuesOf(node);
-  const dismiss = values.scrollDismissesKeyboard as KeyboardDismiss | undefined;
-  return defined({
-    contentContainerStyle: withRoom(
-      containerStyle(node, values.spacing as SpaceToken | undefined),
-      room,
-    ),
-    horizontal:
-      (values.axis as Axis | undefined) === undefined ? undefined : values.axis === 'horizontal',
-    scrollbar: values.scrollbar as ScrollbarVisibility | undefined,
-    scrollbarSide: values.scrollbarSide as ScrollbarSide | undefined,
-    size: values.size as ScrollbarSize | undefined,
-    keyboardDismissMode: dismiss ? DISMISS_MODE[dismiss] : undefined,
-    keyboardShouldPersistTaps: values.keyboardTaps as KeyboardTaps | undefined,
-    testID: values.testID as string | undefined,
-  });
-}
-
-export function ScrollAreaHost({ node, room, children }: HostProps & { room?: InsetRoom }) {
-  return <ScrollArea {...scrollAreaProps(node, room)}>{children}</ScrollArea>;
-}
-
 /** A motion token as Bloom's spec; none when the chain names none. */
 function motion(value: unknown): MotionSpec | undefined {
   return value === undefined ? undefined : resolveMotion(value as MotionToken);
-}
-
-export function ScrollSurfaceHost({
-  node,
-  render,
-  palette,
-  room,
-  children,
-}: HostProps & { room?: InsetRoom }) {
-  const values = valuesOf(node);
-  const fade = values.fade as InkToken | undefined;
-  const header = values.stickyHeader as Child;
-  const footer = values.stickyFooter as Child;
-  const props: ScrollSurfaceProps = {
-    ...scrollAreaProps(node, room),
-    ...defined({
-      stickyHeader: header ? render(header) : undefined,
-      stickyFooter: footer ? render(footer) : undefined,
-      fadeHeight: space(values.fadeHeight),
-      fadeBottom: values.fadeBottom as boolean | undefined,
-      matchSurfacePaint: values.matchSurfacePaint as boolean | undefined,
-      surface: values.style as ScrollSurfaceStyle | undefined,
-      label: values.label as string | undefined,
-    }),
-  };
-  if (fade === undefined) return <ScrollSurface {...props}>{children}</ScrollSurface>;
-  const Host = paintedHost(ScrollSurface, 'fadeColor', fade);
-  return (
-    <Host {...props} palette={palette}>
-      {children}
-    </Host>
-  );
 }
 
 export function AutoHideBarHost({ node, render, palette, children }: HostProps) {

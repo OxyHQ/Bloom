@@ -111,26 +111,13 @@ import type { Namespace } from './motion/namespace';
 import { opacity } from './motion/transition';
 import { getPlatformGlass } from './platform/glass-host';
 import type { GlassMember } from './platform/glass-host.types';
-import { ConfirmationHost } from './platform/confirmation-host';
 import { type InsetRoom, insetsOf, NO_INSETS, SafeAreaInsets } from './chrome/safe-area-inset';
 import { MenuHost } from './platform/menu-host';
 import { DropdownMenuHost } from './platform/menu-dropdown';
 import { HeaderHost } from './platform/header-host';
 import { BottomBarHost } from './platform/bottom-bar-host';
 import { ScrollViewHost } from './chrome/scroll-view-host';
-import { SidebarHost } from './chrome/sidebar-host';
-import { RailHost } from './chrome/rail-host';
-import { PageFooterHost } from './chrome/page-footer-host';
-import { CommandHost } from './chrome/command-host';
-import { SettingsHost } from './chrome/settings-host';
-import {
-  AutoHideBarHost,
-  ResizeHandleHost,
-  ScrollAreaHost,
-  ScrollSurfaceHost,
-  StickySectionHost,
-  ToolbarHost,
-} from './chrome/layout-hosts';
+import { ScrollAreaHost, ScrollSurfaceHost } from './chrome/scroll-area-hosts';
 import {
   GEOMETRY_KINDS,
   PLACE_KINDS,
@@ -176,8 +163,14 @@ import {
   type VariantStyles,
 } from './style';
 import { Reporting, ReportedState, StateHost } from './state-host';
-import { type ControlDraw, type ControlRenderer, controlOf } from './controls/draw';
-import { drawDialog, presentAround } from './controls/overlays';
+import {
+  type ControlDraw,
+  type ControlRenderer,
+  confirmationHostOf,
+  controlOf,
+  presentationsOf,
+} from './controls/draw';
+import type { drawDialog as DrawDialog } from './controls/overlays';
 import {
   STATES,
   both,
@@ -251,19 +244,13 @@ import {
   type Transform,
 } from '@oxy.so/bloom/motion';
 import {
-  GestureMotionNode,
-  ScrollLinkedMotionNode,
-  MotionNode,
-  PressMotionNode,
-  PressScaleNode,
   pressesOnly,
-  ThemedMotion,
   scopeOf,
   type AnimationScope,
   type MotionPlan,
   type Outer,
-} from './motion/motion-node';
-import { NumericRoll, TextRoll } from './motion/text-roll';
+} from './motion/plan';
+import { motionLayer } from './motion/layer';
 import { DepthStack } from './depth-stack';
 import { resolveAnchor, resolveDelay, resolveRotation, resolveScale } from './motion/tokens';
 import { PRESS_HOST_STYLE, ServerStyleSheet } from '@oxy.so/bloom/styles';
@@ -428,7 +415,8 @@ function glassMemberOf(modifiers: readonly Modifier[]): GlassMember | undefined 
   return member;
 }
 
-const MOTION_KINDS: ReadonlySet<string> = new Set([
+/** The modifiers that make a node moving: its plan takes a motion (families.test.ts holds `MODIFIER_FAMILY` to them). */
+export const MOTION_KINDS: ReadonlySet<string> = new Set([
   'scale',
   'offset',
   'rotation',
@@ -1372,19 +1360,21 @@ function drawMoving(
 ): ReactElement {
   const { palette } = ctx;
   const motion = p.motion as MotionPlan;
+  // The motion layer is `/motion`'s: a node that plays without it throws, naming the import.
+  const layer = motionLayer(node.modifiers);
   const component =
     motion.scrollLinked !== undefined
-      ? ScrollLinkedMotionNode
+      ? layer.ScrollLinkedMotionNode
       : motion.bound !== undefined ||
           motion.drag !== undefined ||
           motion.pinch !== undefined ||
           motion.doubleTap !== undefined
-        ? GestureMotionNode
+        ? layer.GestureMotionNode
         : pressesOnly(motion, ctx.animation)
-          ? PressScaleNode
+          ? layer.PressScaleNode
           : motion.pressScale
-            ? PressMotionNode
-            : MotionNode;
+            ? layer.PressMotionNode
+            : layer.MotionNode;
   const props = {
     key: p.id ?? key,
     motion,
@@ -1396,7 +1386,7 @@ function drawMoving(
   // surface fill, under `OnSurface`, when it paints it).
   if (!motion.colors || IS_WEB) return draw(component, props);
   return motion.surface
-    ? draw(...surfaced(ThemedMotion, { ...props, node: component, palette }, true))
+    ? draw(...surfaced(layer.ThemedMotion, { ...props, node: component, palette }, true))
     : draw(component, { ...props, theme: palette.paint });
 }
 
@@ -1532,7 +1522,7 @@ function drawNode(
   // A confirmation dialog grows out of the view where the platform can: its host is around it.
   const confirmation = ownValue(p, 'confirmationDialog')?.value;
   if (confirmation !== undefined)
-    element = draw(ConfirmationHost, {
+    element = draw(confirmationHostOf(node.modifiers), {
       key: reactKey,
       presenting: element,
       isPresented: confirmation.isPresented,
@@ -1547,7 +1537,7 @@ function drawNode(
     return element;
   // What the view presents: an anchored popover around it; an alert, a dialog
   // or a full-screen cover beside it.
-  return presentAround(
+  return presentationsOf(node.modifiers).presentAround(
     element as ReactElement,
     { alert, dialog, popover, cover },
     (children) => renderChildren(children, inner),
@@ -3023,94 +3013,10 @@ function renderHost(
     case 'panel':
     case 'destination':
       return null as unknown as ReactElement;
-    case 'command':
-      return draw(CommandHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'toolbarView':
-      return draw(
-        ToolbarHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'autoHideBar':
-      return draw(
-        AutoHideBarHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'resizeHandle':
-      return draw(ResizeHandleHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'stickySection':
-      return draw(
-        StickySectionHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
-    case 'settings':
-      return draw(SettingsHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'sidebar':
-      return draw(SidebarHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'rail':
-      return draw(RailHost, {
-        key,
-        node,
-        render: (child: Child) => renderChild(child, ctx, undefined),
-        press: (value: Press | undefined) => pressOf(value, ctx.env),
-        palette,
-      });
-    case 'pageFooter':
-      return draw(
-        PageFooterHost,
-        {
-          key,
-          node,
-          render: (child: Child) => renderChild(child, ctx, undefined),
-          press: (value: Press | undefined) => pressOf(value, ctx.env),
-          palette,
-        },
-        ...renderChildren(node.children, ctx),
-      );
+    // The chrome (a command palette, the settings, a sidebar, a rail, a page footer, the
+    // layout family's toolbar, auto-hide bar, resize handle and sticky section) is drawn by
+    // the host its family's module registers beside its constructors (`chrome/command.ts`…),
+    // as a control is (the default case): it loads only with the nodes that need it.
     // Navigators are drawn by the router's layout(); placed in a view, they draw nothing.
     case 'appLayout':
     case 'navStack':
@@ -3400,7 +3306,7 @@ function drawPresentedDialog(
     throw new Error(
       `bloom-language: a Dialog is a view only with .presented(isPresented) or .control(control). See ${SEE.overlays}`,
     );
-  return drawDialog(
+  return (presentationsOf(node.modifiers).drawDialog as unknown as typeof DrawDialog)(
     { isPresented: presented?.value, content: node },
     (children) => renderChildren(children, inner),
     (child) => renderTree(child, inner),
@@ -3753,6 +3659,8 @@ function drawText(
         return at.used ? drawn : moveIn(rolling, drawn);
       },
     };
+    // The rolls are the motion layer's (`/motion`): without it, a roll throws, naming the import.
+    const { TextRoll, NumericRoll } = motionLayer(node.modifiers);
     if (roll.value === 'roll') return draw(TextRoll, rollProps);
     // A numeric roll's row takes the text's box; each piece its type alone.
     const glyph = cachedStyle(

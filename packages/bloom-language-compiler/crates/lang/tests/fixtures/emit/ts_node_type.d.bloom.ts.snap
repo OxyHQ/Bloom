@@ -1,5 +1,5 @@
 import type { ScrollViewNode } from "@oxy.so/bloom-language";
-import type { ComposedView } from "@oxy.so/bloom-language";
+import type { ComposedView, ScrollViewNode } from "@oxy.so/bloom-language";
 export interface AccountPageProps {
   readonly content: ScrollViewNode;
 }

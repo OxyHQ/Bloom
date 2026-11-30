@@ -1,4 +1,4 @@
-import { Text, toElement } from "@oxy.so/bloom-language";
+import { Text, toElement } from "@oxy.so/bloom-language/core";
 import { presentSheet } from "@/sheet";
 import { loadAuthor } from "@/author";
 import { title } from "@/author";

@@ -23,6 +23,8 @@ import { both } from '../variants';
 import { regular } from '../glass';
 import { toElement } from '../render';
 import type { Child } from '../node';
+// The motion layer, as `@oxy.so/bloom-language/motion` loads it (the suite draws through render.tsx).
+import '../motion/feature';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

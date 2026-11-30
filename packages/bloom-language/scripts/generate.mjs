@@ -60,6 +60,18 @@ const objects = objectsOf(spec);
 const typeRamp = withoutComment(spec.typeRamp);
 const colors = withoutComment(spec.colors);
 const modifiers = withoutComment(spec.modifiers);
+/** Each modifier drawn by a feature family of its own, by family (`modifierFamilies`). */
+const modifierFamilies = withoutComment(spec.modifierFamilies);
+const modifierFamily = {};
+for (const [family, kinds] of Object.entries(modifierFamilies)) {
+  if (!existsSync(join(packageRoot, 'src/entries', `${family}.ts`)))
+    throw new Error(`modifierFamilies.${family}: no entry src/entries/${family}.ts`);
+  for (const kind of kinds) {
+    if (!(kind in modifiers)) throw new Error(`modifierFamilies.${family}: ${kind} is no modifier`);
+    if (modifierFamily[kind]) throw new Error(`modifierFamilies: ${kind} is in two families`);
+    modifierFamily[kind] = family;
+  }
+}
 const nodes = withoutComment(spec.nodes);
 const glass = withoutComment(spec.glass);
 const sfSymbols = withoutComment(spec.sfSymbols);
@@ -286,6 +298,13 @@ export const ENVIRONMENT_TAKERS = ${ts(environmentTakers)} as const;
 export const READS_NOTHING: readonly string[] = ${ts(spec.reads.nothing)};
 /** The nodes that are a host view of their own: a root whose tree is these alone and reads nothing is that view. */
 export const HOST_VIEWS: readonly string[] = ${ts(spec.reads.hostViews)};
+
+/**
+ * Each modifier a feature family of its own draws, and the family
+ * (\`@oxy.so/bloom-language/<family>\`): the core renderer draws a node chaining
+ * one only once its family is loaded (\`modifierFamilies\`).
+ */
+export const MODIFIER_FAMILY: Readonly<Record<string, string>> = ${ts(modifierFamily)};
 
 /** The object parameters (\`frame\`, \`position\`'s edges, \`offset\`): their keys and the token set of each value. */
 export const OBJECTS = ${ts(objects)} as const;
@@ -739,6 +758,16 @@ pub const READS_NOTHING: &[&str] = ${rustList(spec.reads.nothing)};
 
 /// The nodes that are a host view of their own (\`reads.hostViews\`): a root of these alone that reads nothing is that view.
 pub const HOST_VIEWS: &[&str] = ${rustList(spec.reads.hostViews)};
+
+/// Each modifier a feature family of its own draws (\`modifierFamilies\`), sorted, and
+/// its family: bloomc imports \`@oxy.so/bloom-language/<family>\` into every module that
+/// chains one, so the renderer never meets it unloaded.
+pub const MODIFIER_FAMILIES: &[(&str, &str)] = &[
+${Object.entries(modifierFamily)
+  .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  .map(([kind, family]) => `    (${rustStr(kind)}, ${rustStr(family)}),`)
+  .join('\n')}
+];
 
 /// The modifiers of \`READS_NOTHING\` that take a function or a ref, read by the React Compiler only as a JSX prop.
 pub const HANDLERS: &[&str] = ${rustList(spec.reads.handlers)};

@@ -1,4 +1,4 @@
-import { Button, HStack, Text, inlineView } from "@oxy.so/bloom-language";
+import { Button, HStack, Text, inlineView } from "@oxy.so/bloom-language/core";
 
 const TABS = ["videos", "following", "live"] as const;
 

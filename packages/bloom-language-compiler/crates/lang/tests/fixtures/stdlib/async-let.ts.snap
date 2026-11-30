@@ -1,4 +1,4 @@
-import { characterCount as $characterCount } from "../../.bloom/std/Bloom/text";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { sleep } from "../../.bloom/std/Bloom/Concurrency.bloom";
 import { type Duration, Duration$$milliseconds } from "../../.bloom/std/Bloom/Time.bloom";
 

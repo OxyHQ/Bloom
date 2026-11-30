@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, Text, view } from "@oxy.so/bloom-language";
+import { Button, Text, view } from "@oxy.so/bloom-language/core";
 import { useState } from "react";
 function $appendAll<T>(items: T[], more: readonly T[]): void {
   for (const item of more) items.push(item);

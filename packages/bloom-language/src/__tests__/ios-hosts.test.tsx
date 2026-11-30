@@ -16,6 +16,8 @@ import { useNamespace } from '../motion/namespace';
 import { RiDeleteBinLine } from '@oxy.so/bloom/icons/RiDeleteBinLine';
 import { RiLinkM } from '@oxy.so/bloom/icons/RiLinkM';
 import { toElement } from '../render';
+// The confirmation dialog's host, as `@oxy.so/bloom-language/confirmation-dialog` loads it.
+import '../platform/confirmation-feature';
 
 const host = (name: string) => (props: { children?: ReactNode }) =>
   createElement(name, props, props.children);

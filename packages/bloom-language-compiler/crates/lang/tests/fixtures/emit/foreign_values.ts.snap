@@ -1,7 +1,8 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, RawText, Text, VStack, characterCount as $characterCount, inlineView, view } from "@oxy.so/bloom-language";
 import { GroupedSectionItem } from "@oxy.so/bloom-language/containers";
+import { Button, RawText, Text, VStack, inlineView, view } from "@oxy.so/bloom-language/core";
+import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { useInsets, useList, useMods, usePlayer } from "@/hooks/useInsets";
 
 const OFFSET = 4;

@@ -1814,6 +1814,14 @@ Zero-cost rules the emitter keeps (each is gated, see the ADR):
 3. Closures that read nothing reactive are module-scope constants.
 4. `"use no memo"` on every emitted view body; bloomc owns the memoisation.
 
+A module imports each language value from the entry that exports it (`/core`, a family's), and
+imports a feature family for its effect wherever it chains one of that family's modifiers
+(`spec/language.json`'s `modifierFamilies`): `.animation`, `.transition`, `.scale` and the other
+motion modifiers bring `import "@oxy.so/bloom-language/motion";`, `.alert`, `.dialog`, `.popover`
+and `.fullScreenCover` bring `/overlays`, and `.confirmationDialog` brings
+`/confirmation-dialog`. The import registers what the family draws; a view drawn without it
+throws, naming the import, so no build drops an animation or a presentation in silence.
+
 ## 12. Standard library surface (draft)
 
 | Type | Members (each compiles to the JS intrinsic, inline) |

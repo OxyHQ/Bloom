@@ -39,6 +39,10 @@ import { menu } from '../primitives';
 import { toElement } from '../render';
 import { resolveCorner, resolveSpace } from '../tokens';
 import type { Namespace } from '../motion/namespace';
+// The confirmation dialog's host, as `@oxy.so/bloom-language/confirmation-dialog` loads it.
+import '../platform/confirmation-feature';
+// The motion layer, as `@oxy.so/bloom-language/motion` loads it (glass identity plays through it).
+import '../motion/feature';
 
 /**
  * The lens is the upstream app's menu component itself (`@oxy.so/bloom-lens`, its Android files);

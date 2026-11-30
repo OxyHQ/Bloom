@@ -20,7 +20,7 @@ import {
   Sidebar,
   Text,
   VStack,
-} from '../primitives';
+} from '../index';
 import {
   AppLayout,
   Destination,
