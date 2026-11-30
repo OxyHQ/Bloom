@@ -4547,6 +4547,17 @@ impl Checker<'_> {
     fn gradient_token(&mut self, value: &Expr, set: &Rc<StrSet>, label: &str, what: &str) {
         if self.swift_token(value, set, &format!("`LinearGradient`'s `{label}:`")) {
             self.out.types.insert(value.id, Ty::Strings(set.clone()));
+            // The surface's own fill is painted by the surface's leaf: a gradient has none.
+            if set.name == "color"
+                && self.out.swift_tokens.get(&value.id).is_some_and(|t| t.split('/').next() == Some("surfaceFill"))
+            {
+                self.report(
+                    Diagnostic::error("B0502", value.span, "a gradient's colour is not the surface's own fill")
+                        .label("`.surfaceFill` is the fill of the surface it is drawn on")
+                        .help("name the colour: `.background`, `.card`, or a colour token at an opacity")
+                        .docs(ui::token_docs(set)),
+                );
+            }
             return;
         }
         self.report(

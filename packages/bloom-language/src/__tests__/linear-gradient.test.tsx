@@ -3,7 +3,7 @@ import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { LIGHT, PaintContext } from './support/bloom-theme';
 import { gradientStops, linearGradientImage } from '../gradient';
-import { LinearGradient, VStack } from '../primitives';
+import { LinearGradient, Text, VStack, ZStack } from '../primitives';
 import { toElement } from '../render';
 import type { InkToken } from '../tokens';
 
@@ -114,8 +114,6 @@ function mount(element: ReactElement): ReactTestRenderer {
   return renderer;
 }
 
-const VIEW: string = 'View';
-
 /** A style as one object: an array's entries merged in order. */
 function flat(style: unknown): Record<string, unknown> {
   if (Array.isArray(style)) return Object.assign({}, ...style.map(flat));
@@ -125,7 +123,7 @@ function flat(style: unknown): Record<string, unknown> {
 function gradientStyle(renderer: ReactTestRenderer): Record<string, unknown> {
   const host = renderer.root.find(
     (instance) =>
-      instance.type === VIEW &&
+      typeof instance.type === 'string' &&
       typeof flat(instance.props.style).experimental_backgroundImage === 'string',
   );
   return flat(host.props.style);
@@ -155,5 +153,37 @@ describe('LinearGradient drawn', () => {
     );
     expect(framed.flexGrow).toBeUndefined();
     expect(framed).toMatchObject({ alignSelf: 'stretch', height: 120 });
+  });
+  it('covers a ZStack its other children size, as Fill does', () => {
+    const style = gradientStyle(
+      mount(
+        toElement(ZStack(Text('reel'), LinearGradient(['transparent', 'black'], 'top', 'bottom'))),
+      ),
+    );
+    expect(style).toMatchObject({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 });
+    expect(style.flexGrow).toBeUndefined();
+  });
+
+  it('keeps its image under a press’s motion', () => {
+    const style = gradientStyle(
+      mount(
+        toElement(
+          VStack(
+            LinearGradient(['white', 'black'], 'top', 'bottom')
+              .frame({ height: 120 })
+              .onPress(() => {})
+              .pressScale(),
+          ),
+        ),
+      ),
+    );
+    expect(style.experimental_backgroundImage).toMatch(/^linear-gradient\(to bottom, /);
+  });
+
+  it('never writes a colour it cannot resolve: the surface’s fill is the background', () => {
+    const style = gradientStyle(
+      mount(toElement(VStack(LinearGradient(['transparent', 'surfaceFill'], 'top', 'bottom')))),
+    );
+    expect(style.experimental_backgroundImage).not.toMatch(/undefined/);
   });
 });
