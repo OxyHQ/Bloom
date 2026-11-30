@@ -65,48 +65,48 @@ return [HttpClient$request(client, "/a"), HttpClient$request(client, "/b")];
 
 let tickets = 0;
 
-export function nextTicket(): number {
+export function nextJsTicket(): number {
 tickets = tickets + (1);
 return tickets;
 }
 
-export class Ticket {
-  id: number = nextTicket();
+export class JsTicket {
+  id: number = nextJsTicket();
   owner!: string;
   constructor(...args: any[]) {
     if (args[0] === $jsRaw) return;
-    return Ticket$$init.call(this, ...(args as Parameters<typeof Ticket$$init>));
+    return JsTicket$$init.call(this, ...(args as Parameters<typeof JsTicket$$init>));
   }
-  static made(...args: Parameters<typeof Ticket$$made>): ReturnType<typeof Ticket$$made> { return Ticket$$made(...args); }
+  static made(...args: Parameters<typeof JsTicket$$made>): ReturnType<typeof JsTicket$$made> { return JsTicket$$made(...args); }
 }
 
-export function Ticket$$init(this: unknown, owner: string): Ticket {
-const self: Ticket = this instanceof Ticket ? this : new Ticket($jsRaw);
+export function JsTicket$$init(this: unknown, owner: string): JsTicket {
+const self: JsTicket = this instanceof JsTicket ? this : new JsTicket($jsRaw);
 self.owner = owner;
 return self;
 }
 
-export function Ticket$$made(): number {
+export function JsTicket$$made(): number {
 return tickets;
 }
 
-export class Counter extends Observable {
+export class JsCounter extends Observable {
   count!: number;
   constructor(...args: any[]) {
     super();
     if (args[0] === $jsRaw) return;
-    return Counter$$init.call(this, ...(args as Parameters<typeof Counter$$init>));
+    return JsCounter$$init.call(this, ...(args as Parameters<typeof JsCounter$$init>));
   }
-  bump(...args: $Tail<typeof Counter$bump>): ReturnType<typeof Counter$bump> { return Counter$bump(this, ...args); }
+  bump(...args: $Tail<typeof JsCounter$bump>): ReturnType<typeof JsCounter$bump> { return JsCounter$bump(this, ...args); }
 }
 
-export function Counter$$init(this: unknown, start: number): Counter {
-const self: Counter = this instanceof Counter ? this : new Counter($jsRaw);
+export function JsCounter$$init(this: unknown, start: number): JsCounter {
+const self: JsCounter = this instanceof JsCounter ? this : new JsCounter($jsRaw);
 self.count = start;
 return self;
 }
 
-export function Counter$bump(self: Counter): number {
+export function JsCounter$bump(self: JsCounter): number {
 self.$set("count", self.count + (1));
 return self.count;
 }
@@ -133,11 +133,11 @@ function Mailer$send$0$_(self: Mailer, size: number): number {
 return size * 2;
 }
 
-export function makeTicket(owner: string): Ticket {
-return Ticket$$init(owner);
+export function makeTicket(owner: string): JsTicket {
+return JsTicket$$init(owner);
 }
 
-export function makeCounter(start: number): Counter {
-return Counter$$init(start);
+export function makeCounter(start: number): JsCounter {
+return JsCounter$$init(start);
 }
 

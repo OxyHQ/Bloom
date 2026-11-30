@@ -19,9 +19,9 @@ const m = require('./packages/format-app/Sources/App/JsClasses.bloom') as {
   HttpClient: { new (base: string): Client; local(): Client };
   TokenLane: new () => { mint(): Promise<number> };
   requestTwice: (client: Client) => string[];
-  Ticket: { new (owner: string): { readonly id: number; readonly owner: string }; made(): number };
+  JsTicket: { new (owner: string): { readonly id: number; readonly owner: string }; made(): number };
   makeTicket: (owner: string) => { readonly id: number; readonly owner: string };
-  Counter: new (start: number) => { readonly count: number; bump(): number };
+  JsCounter: new (start: number) => { readonly count: number; bump(): number };
   makeCounter: (start: number) => { readonly count: number; bump(): number };
   Mailer: new () => { send(path: string): string };
 };
@@ -45,23 +45,23 @@ it('makes an actor a class whose methods are its isolated calls', async () => {
 });
 
 it('runs field defaults once per object, made by new or by Bloom', () => {
-  const before = m.Ticket.made();
-  const first = new m.Ticket('ada');
+  const before = m.JsTicket.made();
+  const first = new m.JsTicket('ada');
   const second = m.makeTicket('lin');
-  const third = new m.Ticket('kay');
+  const third = new m.JsTicket('kay');
   expect([first.id, second.id, third.id]).toEqual([before + 1, before + 2, before + 3]);
-  expect(m.Ticket.made()).toBe(before + 3);
+  expect(m.JsTicket.made()).toBe(before + 3);
   expect(first.owner).toBe('ada');
-  expect(second).toBeInstanceOf(m.Ticket);
+  expect(second).toBeInstanceOf(m.JsTicket);
 });
 
 it('makes an @Observable one, by new or by Bloom', () => {
-  const counter = new m.Counter(1);
-  expect(counter).toBeInstanceOf(m.Counter);
+  const counter = new m.JsCounter(1);
+  expect(counter).toBeInstanceOf(m.JsCounter);
   expect(counter.bump()).toBe(2);
   expect(counter.count).toBe(2);
   const made = m.makeCounter(5);
-  expect(made).toBeInstanceOf(m.Counter);
+  expect(made).toBeInstanceOf(m.JsCounter);
   expect(made.bump()).toBe(6);
 });
 

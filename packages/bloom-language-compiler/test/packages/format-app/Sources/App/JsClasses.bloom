@@ -41,15 +41,15 @@ public func requestTwice(_ client: HttpClient) -> [String] {
 
 private var tickets = 0
 
-func nextTicket() -> Int {
+func nextJsTicket() -> Int {
   tickets += 1
   return tickets
 }
 
 /// Its field default runs once per object, made by `new` or by Bloom.
 @jsClass
-public final class Ticket {
-  public let id = nextTicket()
+public final class JsTicket {
+  public let id = nextJsTicket()
   public let owner: String
 
   public init(owner: String) {
@@ -62,7 +62,7 @@ public final class Ticket {
 /// An `@Observable` one: its constructor makes its base first.
 @jsClass
 @Observable
-public final class Counter {
+public final class JsCounter {
   public var count: Int
 
   public init(start: Int) {
@@ -88,5 +88,5 @@ public final class Mailer {
 }
 
 /// Bloom's own constructions.
-public func makeTicket(_ owner: String) -> Ticket { Ticket(owner: owner) }
-public func makeCounter(_ start: Int) -> Counter { Counter(start: start) }
+public func makeTicket(_ owner: String) -> JsTicket { JsTicket(owner: owner) }
+public func makeCounter(_ start: Int) -> JsCounter { JsCounter(start: start) }
