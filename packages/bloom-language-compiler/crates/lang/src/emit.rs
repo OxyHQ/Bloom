@@ -189,6 +189,8 @@ struct Emitter<'a> {
     text_module: Option<String>,
     text_imports: BTreeSet<String>,
     helpers: BTreeSet<&'static str>,
+    /// The `Error` value being emitted inside its cast (`error_values`).
+    error_cast: Option<ExprId>,
     /// Module constants hoisted out of the current item.
     hoisted: Vec<Frag>,
     /// A generic view's type parameters as TS writes them (`<T extends ProfileGridEntry>`):
@@ -323,6 +325,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         text_module: crate::stdlib::text_module(std::path::Path::new(filename)),
         text_imports: BTreeSet::new(),
         helpers: BTreeSet::new(),
+        error_cast: None,
         hoisted: Vec::new(),
         view_generics: String::new(),
         arrow_generics: None,
@@ -3552,6 +3555,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn expr(&mut self, expr: &Expr) -> Frag {
+        // A value of a type declared `Error` where an `Error` is taken: TS's `Error` there.
+        if self.ck.error_values.contains(&expr.id) && self.error_cast != Some(expr.id) {
+            let outer = self.error_cast.replace(expr.id);
+            let value = self.expr(expr);
+            self.error_cast = outer;
+            return value.wrap("(", " as unknown as Error)");
+        }
         let mut out = Frag::default();
         out.mark(expr.span);
         // `.xxl` where a token goes: the token string.

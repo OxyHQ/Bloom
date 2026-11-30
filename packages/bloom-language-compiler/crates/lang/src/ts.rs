@@ -2179,6 +2179,7 @@ impl Mapper<'_> {
                     tagged: None,
                     own_init: false,
                     hashable: false,
+                    error: false,
                     js_tag: None,
                 });
                 let ty = Ty::Adt(id, Vec::new());
@@ -2308,6 +2309,7 @@ impl Mapper<'_> {
             tagged: Some(Rc::new(Tagged { tag, members: tagged })),
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         Some(Ty::Adt(id, Vec::new()))
@@ -2359,6 +2361,7 @@ impl Mapper<'_> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         Ty::Adt(id, Vec::new())
@@ -2386,6 +2389,7 @@ impl Mapper<'_> {
             tagged: None,
             own_init: false,
             hashable: false,
+            error: false,
             js_tag: None,
         });
         let fields = self.fields(file, members, scope, path, depth);

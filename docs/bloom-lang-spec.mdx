@@ -1151,6 +1151,10 @@ let value = try? check(code: 1)                       // Int?: `none` when it th
   skips each element that does not match, and `for x in xs where x > 0` each one the condition
   rejects. In a view's builder `for` takes every element (B0106): filter the list first.
 - An `enum` may write Swift's `case` before its cases (`case loading, failed(Error)`).
+- A type declared `Error` (Swift's `struct AppError: Error`, an enum's or a class's) is an
+  `Error`: a value of it is what `fail(_:)` and a parameter of type `Error` take (TS's `Error`
+  there, through a cast). One not declared so is not (B0201). The standard library's
+  `RuntimeError(message:)` is one, and on TS a real JS `Error` named `RuntimeError`.
 - Errors are JS exceptions, free on the happy path: `throw e` is a JS `throw`; `try f()` is the
   call; `try? f()` is the value or `none` (an IIFE with `try`/`catch`, `async` under `await`);
   `do { } catch { }` is one JS `try`, where an unnamed catch binds `error` (an `Error`),
