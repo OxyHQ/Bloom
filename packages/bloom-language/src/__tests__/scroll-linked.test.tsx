@@ -18,6 +18,8 @@ import { LIGHT, PaintContext } from './support/bloom-theme';
 import { Text, VStack } from '../primitives';
 import { toElement } from '../render';
 import type { Child, ScrollLinkedSpec } from '../node';
+// The motion layer, as `@oxy.so/bloom-language/motion` loads it (the suite draws through render.tsx).
+import '../motion/feature';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -20,6 +20,7 @@ import type { TextTraits } from '../style';
 import type { ColorToken, InkToken, Role } from '../tokens';
 import type { InsetRoom } from '../chrome/safe-area-inset';
 import type { Palette } from '../paint';
+import { familyMissing, familyNeed } from '../families';
 
 /** What a product component's colour prop is painted from: a role, or a list of colours. */
 export type ProductColor = InkToken | readonly InkToken[];
@@ -211,4 +212,50 @@ export function boxAs(
     byHost.set(host, boxed);
   }
   return boxed;
+}
+
+/**
+ * How the renderer draws what a view presents: an alert, a dialog, a popover
+ * or a full-screen cover around it (`presentAround`), a `Dialog` placed in a
+ * tree (`drawDialog`), and a confirmation dialog that grows out of it. They are
+ * the families' (`/overlays`, `/confirmation-dialog`), which register them, so
+ * a view that presents nothing loads none of them.
+ */
+export interface PresentationsLayer {
+  readonly presentAround: (
+    element: ReactElement,
+    presented: Readonly<Record<'alert' | 'dialog' | 'popover' | 'cover', unknown>>,
+    children: (children: readonly Child[]) => ReactNode[],
+    tree: (child: Child) => ReactNode,
+    key: string | number | undefined,
+  ) => ReactElement;
+  readonly drawDialog: (...args: never[]) => ReactElement;
+}
+
+let presentations: PresentationsLayer | undefined;
+let confirmationHost: ComponentType<never> | undefined;
+
+/** Registers `/overlays`' presentations (controls/overlays.tsx). */
+export function definePresentations(value: PresentationsLayer): void {
+  presentations = value;
+}
+
+/** Registers `/confirmation-dialog`'s host (controls/confirmation-dialog.tsx). */
+export function defineConfirmationHost(host: ComponentType<never>): void {
+  confirmationHost = host;
+}
+
+/** `/overlays`' presentations, for a node chaining `modifiers`; throws, naming the import, when not loaded. */
+export function presentationsOf(modifiers: readonly Modifier[]): PresentationsLayer {
+  if (presentations !== undefined) return presentations;
+  throw familyMissing(familyNeed(modifiers, 'overlays', 'a `Dialog`'), 'overlays');
+}
+
+/** `/confirmation-dialog`'s host; throws, naming the import, when not loaded. */
+export function confirmationHostOf(modifiers: readonly Modifier[]): ComponentType<never> {
+  if (confirmationHost !== undefined) return confirmationHost;
+  throw familyMissing(
+    familyNeed(modifiers, 'confirmation-dialog', '`.confirmationDialog()`'),
+    'confirmation-dialog',
+  );
 }

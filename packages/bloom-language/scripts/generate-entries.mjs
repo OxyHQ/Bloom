@@ -26,7 +26,8 @@
  *   the router, which needs Expo Router, is imported where a suite takes it.
  *
  * An entry is a barrel: `export { … } from '…'` and `export type { … } from
- * '…'` statements only, so its names are read from its text. A name exported
+ * '…'` statements only, so its names are read from its text, and bare
+ * `import './…';` statements, which load a module for its side effect. A name exported
  * by two entries fails the script.
  *
  * The root is itself made of entries, its slices: `export * from
@@ -67,6 +68,9 @@ function valueExports(file) {
     .replace(/^\s*\/\/.*$/gm, '');
   const names = [];
   let rest = text;
+  // A bare import loads a module for its side effect (a feature family registering what it
+  // draws, package.json's \`sideEffects\`), adding no names. A compiler never elides one.
+  for (const match of text.matchAll(/import\s*'\.[^']+';/g)) rest = rest.replace(match[0], '');
   // Only the root takes a slice whole.
   for (const match of text.matchAll(/export\s+\*\s+from\s*'\.\/entries\/([\w-]+)';/g)) {
     if (file !== 'index.ts') continue;

@@ -54,6 +54,12 @@ const shared = {
   setupFiles: [...root.setupFiles],
 };
 
+/**
+ * The feature families, loaded as the root loads them (support/families.ts):
+ * last, after the platform's own setup, so what they load reads its platform.
+ */
+const FAMILIES = `${PACKAGE}/parity/support/families.ts`;
+
 /** @type {import('jest').Config} */
 module.exports = {
   projects: [
@@ -74,7 +80,7 @@ module.exports = {
         '^expo-router/build/color/index\\.js$': '<rootDir>/__mocks__/dynamic-palette.ts',
         ...rootMapper,
       },
-      setupFiles: [...shared.setupFiles, `${PACKAGE}/parity/support/android.ts`],
+      setupFiles: [...shared.setupFiles, `${PACKAGE}/parity/support/android.ts`, FAMILIES],
       testMatch: ['<rootDir>/packages/bloom-language/parity/*.parity.test.tsx'],
     },
     {
@@ -83,7 +89,7 @@ module.exports = {
       testEnvironment: 'jsdom',
       moduleFileExtensions: ['web.tsx', 'web.ts', ...root.moduleFileExtensions],
       moduleNameMapper: { ...bloomSource, ...rootMapper },
-      setupFiles: [...shared.setupFiles, `${PACKAGE}/parity/support/web-setup.ts`],
+      setupFiles: [...shared.setupFiles, `${PACKAGE}/parity/support/web-setup.ts`, FAMILIES],
       testMatch: ['<rootDir>/packages/bloom-language/parity/*.parity.web.test.tsx'],
     },
   ],

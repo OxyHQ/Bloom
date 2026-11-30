@@ -1640,6 +1640,37 @@ export const HOST_VIEWS: readonly string[] = [
   "spacer"
 ];
 
+/**
+ * Each modifier a feature family of its own draws, and the family
+ * (`@oxy.so/bloom-language/<family>`): the core renderer draws a node chaining
+ * one only once its family is loaded (`modifierFamilies`).
+ */
+export const MODIFIER_FAMILY: Readonly<Record<string, string>> = {
+  "animation": "motion",
+  "animatesColors": "motion",
+  "transition": "motion",
+  "keyframes": "motion",
+  "repeatForever": "motion",
+  "matchedGeometry": "motion",
+  "glassID": "motion",
+  "glassTransition": "motion",
+  "pressScale": "motion",
+  "drag": "motion",
+  "swipe": "motion",
+  "pinch": "motion",
+  "onDoubleTap": "motion",
+  "scrollLinked": "motion",
+  "contentTransition": "motion",
+  "offset": "motion",
+  "scale": "motion",
+  "rotation": "motion",
+  "alert": "overlays",
+  "dialog": "overlays",
+  "popover": "overlays",
+  "fullScreenCover": "overlays",
+  "confirmationDialog": "confirmation-dialog"
+};
+
 /** The object parameters (`frame`, `position`'s edges, `offset`): their keys and the token set of each value. */
 export const OBJECTS = {
   "dialogButton": {

@@ -2,7 +2,8 @@
  * `@oxy.so/bloom-language/core`: the language without its chrome. Its views,
  * modifiers, values and renderer, as the root exports them. The root is this
  * entry, every chrome family's (`/command`, `/settings-modal`, `/sidebar`,
- * `/rail`, `/page-footer`, `/layout`) and the strings' (`/text`). A module
+ * `/rail`, `/page-footer`, `/layout`), the strings' (`/text`) and the motion's
+ * (`/motion`). A module
  * that imports from here and from the chrome families it draws carries no
  * other chrome, on every platform, tree-shaken or not (bloomc imports from
  * them; core-weight.test.ts).
@@ -68,14 +69,6 @@ export { defineModifier, ViewModifier } from '../modifier';
 export type { GlassMaterial, GlassTransition } from '../glass';
 export { LanguageRoot, LanguageStyles, toElement } from '../render';
 export type { LanguageRootProps } from '../render';
-export { defineKeyframes } from '../motion/keyframes';
-export type { KeyframesValue } from '../motion/keyframes';
-export type { Frame as Keyframe } from '../motion/keyframes';
-export { asymmetric, move, opacity, scale, TransitionValue } from '../motion/transition';
-export { transitionNamespace, useNamespace } from '../motion/namespace';
-export { animate, useMappedValue, useMotionValue } from '../motion/values';
-export type { MotionValue } from '../motion/values';
-export type { Namespace } from '../motion/namespace';
 export type {
   AnchorName,
   EasingName,
