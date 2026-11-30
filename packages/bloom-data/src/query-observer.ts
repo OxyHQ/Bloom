@@ -320,18 +320,6 @@ export interface PagedQueryHandle extends QueryHandle {
   loadMore(): Promise<unknown>;
 }
 
-/** The pages in flight by key, per cache: one `loadMore` at a time for every reader of a key. */
-const loadingMore = new WeakMap<QueryCache, Map<string, Promise<unknown>>>();
-
-function flightsOf(cache: QueryCache): Map<string, Promise<unknown>> {
-  let flights = loadingMore.get(cache);
-  if (!flights) {
-    flights = new Map();
-    loadingMore.set(cache, flights);
-  }
-  return flights;
-}
-
 /**
  * `@PagedQuery(key:, initialPage:, nextPage:)`'s reader: the key's pages,
  * the first read when missing or stale, the next by `loadMore()`. A refetch
@@ -360,7 +348,7 @@ export class PagedQueryObserver<T, P> {
   readonly state = (): QueryEntryState => this.keyed.state();
 
   /** Whether a next page is in flight for the key. */
-  readonly loading = (): boolean => flightsOf(this.cache).has(hashKey(this.options.key));
+  readonly loading = (): boolean => this.cache.besideFlight(this.options.key) !== undefined;
 
   sync(): void {
     this.keyed.sync();
@@ -417,36 +405,28 @@ export class PagedQueryObserver<T, P> {
     return { pages, pageParams };
   }
 
+  /**
+   * Reads the next page, one at a time for every reader of the key. It is the
+   * key's request beside its read (`QueryCache.runBeside`): cancelling the
+   * key, its last reader leaving or a refetch aborts it and drops its answer.
+   */
   private loadMore(): Promise<unknown> {
     const cache = this.cache;
-    const flights = flightsOf(cache);
     const { key, fetch, nextPage } = this.options;
-    const hash = hashKey(key);
-    const inFlight = flights.get(hash);
+    const inFlight = cache.besideFlight(key);
     if (inFlight) return inFlight;
     const held = cache.get<PagedValue<T, P>>(key);
     const tail = held?.pages[held.pages.length - 1];
     if (!held || tail === undefined) return Promise.resolve(undefined);
     const param = nextPage(tail, held.pages);
     if (param === undefined) return Promise.resolve(undefined);
-    const controller = new AbortController();
-    const flight = fetch(param, controller.signal).then(
-      (page) => {
-        flights.delete(hash);
+    return cache.runBeside(
+      key,
+      (signal) => fetch(param, signal),
+      (page) =>
         cache.set<PagedValue<T, P>>(key, (old) =>
           old ? { pages: [...old.pages, page], pageParams: [...old.pageParams, param] } : old,
-        );
-        return page;
-      },
-      (error: unknown) => {
-        flights.delete(hash);
-        cache.notify(key);
-        throw error;
-      },
+        ),
     );
-    flights.set(hash, flight);
-    // Tell the readers a page is in flight (`isLoadingMore`).
-    cache.notify(key);
-    return flight;
   }
 }

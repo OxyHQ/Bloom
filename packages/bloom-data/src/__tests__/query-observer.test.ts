@@ -236,3 +236,50 @@ it('a first read that failed is not loading; reading again is', async () => {
   stop();
   observer.dispose();
 });
+
+describe('a next page in flight', () => {
+  type Page = { items: string[]; next?: string };
+  function paged() {
+    const { calls, fetch } = server<Page>();
+    const observer = new PagedQueryObserver({
+      key: ['posts'],
+      fetch: (page: string | undefined, signal: AbortSignal) => fetch(page ?? 'first')(signal),
+      initialPage: undefined as string | undefined,
+      nextPage: (last: Page) => last.next,
+      cache,
+    });
+    const stop = observer.subscribe(() => {});
+    observer.sync();
+    return { calls, observer, stop };
+  }
+
+  it('is aborted by cancel, and its late answer is dropped', async () => {
+    const { calls, observer, stop } = paged();
+    calls[0]?.resolve({ items: ['a'], next: 'n2' });
+    await flush();
+    const more = observer.view().handle.loadMore();
+    expect(observer.view().isLoadingMore).toBe(true);
+    cache.cancel({ key: ['posts'] });
+    expect(calls[1]?.signal.aborted).toBe(true);
+    expect(observer.view().isLoadingMore).toBe(false);
+    // A fetch that ignores its signal still answers: nothing is appended.
+    calls[1]?.resolve({ items: ['b'] });
+    await more;
+    expect(observer.view().pages.map((p) => p.items)).toEqual([['a']]);
+    stop();
+    observer.dispose();
+  });
+
+  it('is aborted when the last reader leaves', async () => {
+    const { calls, observer, stop } = paged();
+    calls[0]?.resolve({ items: ['a'], next: 'n2' });
+    await flush();
+    const more = observer.view().handle.loadMore();
+    stop();
+    observer.dispose();
+    expect(calls[1]?.signal.aborted).toBe(true);
+    calls[1]?.resolve({ items: ['b'] });
+    await more;
+    expect(cache.get<{ pages: Page[] }>(['posts'])?.pages.map((p) => p.items)).toEqual([['a']]);
+  });
+});

@@ -136,6 +136,8 @@ class Entry {
   readonly readers = new Set<QueryReader>();
   controller: AbortController | undefined;
   inFlight: Promise<unknown> | undefined;
+  /** A request beside the key's read (a next page), aborted with it (`runBeside`). */
+  beside: { readonly controller: AbortController; readonly flight: Promise<unknown> } | undefined;
   /** The fetch and options the latest read was given: what an unobserved key is read again with. */
   fetch: QueryFetch<unknown> | undefined;
   retry: QueryRetry = DEFAULT_RETRY;
@@ -338,6 +340,51 @@ export class QueryCache {
     // A reader that does not wait (a view) must not see an unhandled rejection.
     flight.catch(() => {});
     return flight;
+  }
+
+  /**
+   * @internal Runs `request` beside the key's read (a paged reader's next
+   * page), one per key at a time. It is aborted with the key's read: on
+   * `cancel`, when the last reader leaves, when a refetch supersedes it. An
+   * aborted request's answer is dropped, even from a fetch that ignored its
+   * signal; else `apply` writes it. Resolves or rejects as `request` does.
+   */
+  runBeside<V>(
+    key: QueryKey,
+    request: (signal: AbortSignal) => Promise<V>,
+    apply: (value: V) => void,
+  ): Promise<V> {
+    const entry = this.entry(key);
+    if (entry.beside) return entry.beside.flight as Promise<V>;
+    const controller = new AbortController();
+    // Whether this request is still the key's (not aborted); it stops being so.
+    const finish = (): boolean => {
+      if (entry.beside?.controller !== controller) return false;
+      entry.beside = undefined;
+      return true;
+    };
+    const flight = request(controller.signal).then(
+      (value) => {
+        if (finish()) {
+          apply(value);
+          this.tell(entry);
+        }
+        return value;
+      },
+      (error: unknown) => {
+        if (finish()) this.tell(entry);
+        throw error;
+      },
+    );
+    entry.beside = { controller, flight };
+    // Its readers learn a request is in flight (`isLoadingMore`).
+    this.tell(entry);
+    return flight;
+  }
+
+  /** @internal The key's request beside its read in flight (`runBeside`), if any. */
+  besideFlight(key: QueryKey): Promise<unknown> | undefined {
+    return this.entries.get(hashKey(key))?.beside?.flight;
   }
 
   /** Reads the key unless its value is fresh, and gives the value (`fetchQuery`). */
@@ -594,15 +641,25 @@ export class QueryCache {
 
   private write(entry: Entry, state: QueryEntryState): void {
     entry.state = state;
+    this.tell(entry);
+  }
+
+  private tell(entry: Entry): void {
     for (const listener of [...entry.listeners]) listener();
   }
 
+  /** Stops the key's read in flight and the request beside it. */
   private abort(entry: Entry): void {
-    if (!entry.controller) return;
+    const beside = entry.beside;
+    entry.beside = undefined;
+    beside?.controller.abort();
     const controller = entry.controller;
-    this.settle(entry);
-    controller.abort();
-    if (entry.state.fetching) this.write(entry, { ...entry.state, fetching: false });
+    if (controller) {
+      this.settle(entry);
+      controller.abort();
+    }
+    if (controller && entry.state.fetching) this.write(entry, { ...entry.state, fetching: false });
+    else if (beside) this.tell(entry);
   }
 
   private settle(entry: Entry): void {
