@@ -685,3 +685,35 @@ public struct Panel: View {
     assert!(js.contains("Plain()"), "{js}");
     assert!(!js.contains("$hooked(Plain"), "{js}");
 }
+
+/// `@Observable` on the DOM (the `surface_models` fixture): the model extends the DOM runtime's
+/// `Observable` (the one class the React path re-exports), and a view reads it through
+/// `$observed` with the fields it reads, a state's model and a prop's alike.
+#[test]
+fn observable_models_are_observed_for_the_fields_a_view_reads() {
+    let source = include_str!("fixtures/emit/surface_models.bloom");
+    let root = package("observable", &[("Package.bloom", MANIFEST), ("Sources/Settings/Feed.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Feed.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("export class FeedModel extends Observable {"), "{js}");
+    assert!(
+        js.contains("Observable, Text, VStack, m$onPress } from \"@oxy.so/bloom-language/dom\";"),
+        "{js}"
+    );
+    assert!(!js.contains("useObserved"), "{js}");
+    // A state's model: observed through its getter, every read through the observation.
+    assert!(
+        js.contains(
+            "const model$observed = $observed(() => model(), [\"isLoading\", \"posts\", \"source\"]);"
+        ),
+        "{js}"
+    );
+    assert!(js.contains("Text($r(() => `${model$observed().posts.length} posts`))"), "{js}");
+    // A prop's model, and a write through `$set`.
+    assert!(
+        js.contains("const model$observed = $observed(() => props.model, [\"filter\", \"posts\"]);"),
+        "{js}"
+    );
+    assert!(js.contains("model$observed().$set(\"filter\", \"\");"), "{js}");
+}

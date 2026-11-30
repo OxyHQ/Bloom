@@ -1,0 +1,45 @@
+// `@Observable` on both paths: a model held in `@State`, read by its view and by a child view
+// given it as a prop, and written through its methods. A press is a `$set` of one field: what
+// reads that field draws again, on React (`useObserved`) and on the DOM (`$observed`).
+
+@Observable
+final class Tally {
+  private(set) var count = 0
+  private(set) var label = "None yet"
+
+  func add() {
+    count += 1
+    label = "Pressed \(count) times"
+  }
+
+  func reset() {
+    count = 0
+    label = "None yet"
+  }
+}
+
+struct TallyLabel: View {
+  let tally: Tally
+
+  var body: some View {
+    Text(tally.label).foreground(.muted)
+  }
+}
+
+public struct Observed: View {
+  @State private var tally = Tally()
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Text("Count: \(tally.count)")
+        TallyLabel(tally: tally)
+        HStack(spacing: .sm) {
+          Button("Add") { tally.add() }
+          Button("Reset") { tally.reset() }
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

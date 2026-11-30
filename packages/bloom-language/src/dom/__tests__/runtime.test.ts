@@ -36,6 +36,8 @@ import {
   m$trailing,
   m$wrapControl,
   mount,
+  $observed,
+  Observable,
   $onChange,
   $provide,
   $r,
@@ -413,6 +415,74 @@ describe('the environment', () => {
     }, host());
     expect(read).toBeUndefined();
     expect(() => defineEnvironment('disabled', false)).toThrow(/built-in/);
+  });
+});
+
+describe('@Observable on the DOM: $observed', () => {
+  class Feed extends Observable {
+    count = 0;
+    title = 'a';
+    other = 0;
+  }
+
+  test('a $set of a field the view reads draws it again; another field does not', async () => {
+    const model = new Feed();
+    let runs = 0;
+    const root = host();
+    const dispose = mount(() => {
+      const feed = $observed(() => model, ['count', 'title']);
+      return Text(
+        $r(() => {
+          runs += 1;
+          return `${feed().title}:${feed().count}`;
+        }),
+      );
+    }, root);
+    expect(root.textContent).toBe('a:0');
+    model.$set('count', 2);
+    model.$set('title', 'b');
+    await flush();
+    expect(root.textContent).toBe('b:2');
+    const after = runs;
+    model.$set('other', 1);
+    model.$set('count', 2); // the same value: no write
+    await flush();
+    expect(runs).toBe(after);
+    dispose();
+    // Unsubscribed with the view.
+    model.$set('count', 3);
+    await flush();
+    expect(root.textContent).toBe('');
+  });
+
+  test('a new model (its state changed) is observed in place of the old one', async () => {
+    const first = new Feed();
+    const second = new Feed();
+    second.$set('count', 9);
+    const [model, setModel] = $signal<Feed>(first);
+    const root = host();
+    const dispose = mount(() => {
+      const feed = $observed(() => model(), ['count']);
+      return Text($r(() => String(feed().count)));
+    }, root);
+    expect(root.textContent).toBe('0');
+    setModel(second);
+    await flush();
+    expect(root.textContent).toBe('9');
+    first.$set('count', 5);
+    await flush();
+    expect(root.textContent).toBe('9');
+    second.$set('count', 10);
+    await flush();
+    expect(root.textContent).toBe('10');
+    dispose();
+  });
+
+  test("the React path's Observable is this one class, never a copy", () => {
+    const { Observable: ReactObservable } = jest.requireActual('../../observable') as {
+      Observable: unknown;
+    };
+    expect(ReactObservable).toBe(Observable);
   });
 });
 
