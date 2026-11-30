@@ -9095,14 +9095,9 @@ impl<'a> Emitter<'a> {
                         } else {
                             line.s("() => ").f(
                                 // An object literal as the arrow's body is parenthesised (`{`
-                                // would open a block): a call's, and a dictionary's (`[:]`).
-                                if matches!(state.value.kind, ExprKind::Call(_) | ExprKind::Map(_))
-                                    && value.text.starts_with('{')
-                                {
-                                    value.wrap("(", ")")
-                                } else {
-                                    value
-                                },
+                                // would open a block): a record's (`{ title: "" }`), a call's, a
+                                // dictionary's (`[:]`), any value written as one.
+                                if value.text.starts_with('{') { value.wrap("(", ")") } else { value },
                             );
                         }
                         line.s(");");
