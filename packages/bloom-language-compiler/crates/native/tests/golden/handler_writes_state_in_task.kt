@@ -21,12 +21,12 @@ fun Saver(modifier: Modifier = Modifier) {
   }
   fun bump() {
     val apply = { 
-    count = count + 1L
+    count = Math.addExact(count, 1L)
 }
     apply()
   }
   fun log(): Long {
-    return 1L + 1L
+    return Math.addExact(1L, 1L)
   }
   VStack(modifier = modifier) {
     Text(status)
