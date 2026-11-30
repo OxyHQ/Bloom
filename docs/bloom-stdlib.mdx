@@ -899,8 +899,11 @@ if let text = await Pasteboard.general.string() { draft = text }
 
 ```
 
-Android and iOS read and write it through expo-clipboard (required where it is first used),
-the web through `navigator.clipboard`, and a test or a server keeps it in memory.
+It is Bloom's own on every platform, with no Expo module: Android's `ClipboardManager` and
+iOS's `UIPasteboard` through Bloom's `BloomPasteboard` module, the web's `navigator.clipboard`,
+and a pasteboard in memory for a test or a server. During a port to Bloom only, an app on
+React Native without Bloom's native layer hands its own clipboard to
+`Pasteboard.install(clipboard)` from a TS module.
 
 ### `final class Pasteboard`
 
