@@ -1355,3 +1355,35 @@ fn a_glyph_is_an_icon_of_the_set_as_a_value() {
     let out = compile(bad, &root.join("Sources/App/Bad.bloom").to_string_lossy(), &Options::default());
     assert!(out.diagnostics.iter().any(|d| d.code == "B0502"), "{}", rendered(&out));
 }
+
+/// `@PagedQuery` with no declared page type (lang-mention-28, Mention's `useInfiniteQuery`, whose TS
+/// never names it): the fetch is checked first, so its result is the page `nextPage:`'s `lastPage`
+/// is, and what it passes the page parameter to is the parameter's type. A declared page type keeps
+/// the fetch after the options (`initialPage: none` and the type give its parameters theirs).
+#[test]
+fn a_paged_querys_page_type_comes_from_its_fetch() {
+    let source = r#"private struct Page {
+  let items: [String]
+  var nextCursor: String? = none
+}
+
+private func list(_ id: String, _ cursor: String?) async -> Page { Page(items: [id, cursor ?? ""]) }
+
+public struct Items: View {
+  let id: String
+  @PagedQuery(key: ["items", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
+  private var itemsQuery = { pageParam, signal in try await list(id, pageParam) }
+  @PagedQuery(key: ["typed", id], initialPage: none, nextPage: { lastPage, _ in lastPage.nextCursor })
+  private var typedQuery: Page = { cursor, signal in try await list(id, cursor ?? "") }
+
+  var body: some View {
+    Text("\(itemsQuery.pages.count) \(typedQuery.pages.count)")
+  }
+}
+"#;
+    let root = package("paged_inferred", &[("Sources/App/Items.bloom", source)]);
+    let path = root.join("Sources/App/Items.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("usePagedQuery(async (pageParam"), "{}", out.code);
+}
