@@ -127,6 +127,18 @@ describe('the core renderer', () => {
     // The strings and their graphemes table are `/text`'s, one per app (the standard library's).
     expect(loaded).not.toContain('text');
     expect(loaded).not.toContain('generated/graphemes.generated');
+    // What plays and what a view presents are their families' (`/motion`, `/overlays`,
+    // `/confirmation-dialog`), loaded by the modules that chain them.
+    for (const feature of [
+      'motion/motion-node',
+      'motion/text-roll',
+      'motion/feature',
+      'controls/overlays',
+      'controls/confirmation-dialog',
+      'platform/confirmation-host',
+      'platform/confirmation-feature',
+    ])
+      expect(loaded).not.toContain(feature);
     for (const family of CHROME_FAMILIES) expect(packages).not.toContain(`@oxy.so/bloom/${family}`);
     // The walk reads real modules: the scrolls the core draws are in it.
     expect(loaded).toContain('chrome/scroll-area-hosts');

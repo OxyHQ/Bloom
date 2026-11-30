@@ -1582,6 +1582,20 @@
         "default": "./lib/commonjs/entries/text.js"
       }
     },
+    "./motion": {
+      "react-native": {
+        "types": "./lib/typescript/module/entries/motion.d.ts",
+        "default": "./src/entries/motion.ts"
+      },
+      "import": {
+        "types": "./lib/typescript/module/entries/motion.d.ts",
+        "default": "./lib/module/entries/motion.js"
+      },
+      "require": {
+        "types": "./lib/typescript/commonjs/entries/motion.d.ts",
+        "default": "./lib/commonjs/entries/motion.js"
+      }
+    },
     "./command": {
       "react-native": {
         "types": "./lib/typescript/module/entries/command.d.ts",
@@ -1677,7 +1691,26 @@
     "LICENSE",
     "!**/__tests__/**"
   ],
-  "sideEffects": false,
+  "sideEffects": [
+    "./src/entries/motion.ts",
+    "./lib/module/entries/motion.js",
+    "./lib/commonjs/entries/motion.js",
+    "./src/entries/overlays.ts",
+    "./lib/module/entries/overlays.js",
+    "./lib/commonjs/entries/overlays.js",
+    "./src/entries/confirmation-dialog.ts",
+    "./lib/module/entries/confirmation-dialog.js",
+    "./lib/commonjs/entries/confirmation-dialog.js",
+    "./src/motion/feature.ts",
+    "./lib/module/motion/feature.js",
+    "./lib/commonjs/motion/feature.js",
+    "./src/controls/overlays.tsx",
+    "./lib/module/controls/overlays.js",
+    "./lib/commonjs/controls/overlays.js",
+    "./src/platform/confirmation-feature.ts",
+    "./lib/module/platform/confirmation-feature.js",
+    "./lib/commonjs/platform/confirmation-feature.js"
+  ],
   "scripts": {
     "generate": "node scripts/generate-signatures.mjs && node scripts/generate-entries.mjs && node scripts/generate.mjs && node scripts/generate-type-checks.mjs && node scripts/generate-reference.mjs && node scripts/generate-graphemes.mjs",
     "build": "bob build",

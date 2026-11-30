@@ -16,6 +16,10 @@
  *   draws, or exceeds its budget: on native, where nothing is tree-shaken, a
  *   view pays for the chrome only by importing its slice (`/command`…);
  * - a chrome slice does not reach its chrome module;
+ * - a feature family's registration is dropped from a tree-shaken production
+ *   bundle of its bare import (\`import '@oxy.so/bloom-language/motion'\`, what
+ *   bloomc writes for a modifier the family draws), or the core reaches it:
+ *   an animation or a presentation is never dropped in silence;
  * - the core reaches the strings (`text.js`, its graphemes table), which are
  *   `/text`'s, or `/text` reaches the renderer or any Bloom module: the
  *   standard library's string helpers are `/text`, one table per app.
@@ -70,6 +74,36 @@ const chromeOf = (input) =>
     /packages\/bloom-language\/lib\/module\/chrome\/(command|settings|sidebar|rail|page-footer|layout)(-hosts?)?\.js$/,
   )?.[1];
 
+/**
+ * The language's own \`sideEffects\` (package.json), applied to its files as an
+ * app's bundler reads the package (Metro, Expo's tree shaking): \`bob\` writes
+ * \`lib/module/package.json\` (\`{"type":"module"}\`) with none, which esbuild
+ * would read instead and so keep every module. A module is side-effect free
+ * unless the field lists it.
+ */
+const declared = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')).sideEffects;
+const sideEffectsOf = (path) =>
+  declared === true ||
+  (Array.isArray(declared) && declared.some((listed) => join(packageRoot, listed) === path));
+const languageSideEffects = {
+  name: 'language-side-effects',
+  setup(builder) {
+    builder.onResolve({ filter: /.*/ }, async (args) => {
+      if (args.pluginData?.resolving) return undefined;
+      const resolved = await builder.resolve(args.path, {
+        kind: args.kind,
+        importer: args.importer,
+        resolveDir: args.resolveDir,
+        pluginData: { resolving: true },
+      });
+      if (resolved.errors.length > 0 || resolved.external) return resolved;
+      const own = relative(packageRoot, resolved.path);
+      if (own.startsWith('..') || !/^(lib|src)\//.test(own)) return resolved;
+      return { ...resolved, sideEffects: sideEffectsOf(resolved.path) };
+    });
+  },
+};
+
 /** Bare imports other than Bloom's and the language's are the app's: external. */
 const externals = {
   name: 'externals',
@@ -84,13 +118,18 @@ const externals = {
 
 /** The first chunk of a bundle of `entries` (each `export *`): what a page loads before it draws. */
 async function measure(...entries) {
+  return bundle({
+    treeShaking: false,
+    source: entries.map((entry) => `export * from ${JSON.stringify(entry)};\n`).join(''),
+  });
+}
+
+/** The first chunk of a bundle of `source`, tree-shaken or not, with its inputs' bytes. */
+async function bundle({ treeShaking, source }) {
   const dir = mkdtempSync(join(tmpdir(), 'bloom-language-bundle-'));
   try {
     const entryFile = join(dir, 'entry.js');
-    writeFileSync(
-      entryFile,
-      entries.map((entry) => `export * from ${JSON.stringify(entry)};\n`).join(''),
-    );
+    writeFileSync(entryFile, source);
     const result = await build({
       entryPoints: [entryFile],
       absWorkingDir: packageRoot,
@@ -99,7 +138,7 @@ async function measure(...entries) {
       bundle: true,
       // A dynamic `import()` is a chunk of its own, as in an app's web export.
       splitting: true,
-      treeShaking: false,
+      treeShaking,
       minify: true,
       format: 'esm',
       platform: 'browser',
@@ -117,7 +156,7 @@ async function measure(...entries) {
         'process.env.NODE_ENV': '"production"',
         'process.env.EXPO_OS': '"web"',
       },
-      plugins: [externals],
+      plugins: [externals, languageSideEffects],
       metafile: true,
       write: false,
       logLevel: 'error',
@@ -138,14 +177,19 @@ async function measure(...entries) {
     let bytes = 0;
     let gzip = 0;
     const inputs = [];
+    /** Each input's bytes in the output: a tree-shaken input that is kept writes some. */
+    const written = {};
     for (const file of initial) {
       const code = contents.get(join(packageRoot, file));
       bytes += code.length;
       gzip += gzipSync(code).length;
-      for (const input of Object.keys(outputs[file].inputs))
-        inputs.push(relative(repoRoot, join(packageRoot, input)));
+      for (const [input, { bytesInOutput }] of Object.entries(outputs[file].inputs)) {
+        const path = relative(repoRoot, join(packageRoot, input));
+        inputs.push(path);
+        written[path] = (written[path] ?? 0) + bytesInOutput;
+      }
     }
-    return { bytes, gzip, inputs };
+    return { bytes, gzip, inputs, written };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -200,6 +244,38 @@ for (const family of new Set(core.inputs.map(bloomOf).filter(Boolean)))
 for (const key of ['bytes', 'gzip'])
   if (core[key] > CORE_BUDGET[key])
     problems.push(`the core's ${key} ${kib(core[key])} exceed the budget ${kib(CORE_BUDGET[key])}`);
+/**
+ * Each feature family's bare import, as bloomc writes it, and the module that
+ * registers what the family draws: a production bundle, tree-shaken, keeps it
+ * (package.json's \`sideEffects\` declares it), and the core alone never has it.
+ */
+const FEATURES = {
+  motion: 'packages/bloom-language/lib/module/motion/feature.js',
+  overlays: 'packages/bloom-language/lib/module/controls/overlays.js',
+  'confirmation-dialog': 'packages/bloom-language/lib/module/platform/confirmation-feature.js',
+};
+const shakenCore = await bundle({
+  treeShaking: true,
+  source: "export { toElement } from '@oxy.so/bloom-language/core';\n",
+});
+for (const [family, module] of Object.entries(FEATURES)) {
+  const shaken = await bundle({
+    treeShaking: true,
+    source: `import '@oxy.so/bloom-language/${family}';\nexport { toElement } from '@oxy.so/bloom-language/core';\n`,
+  });
+  const name = module.split('lib/module/')[1];
+  if (!(shaken.written[module] > 0))
+    problems.push(
+      `a tree-shaken bundle of import '@oxy.so/bloom-language/${family}' drops ${name}: its registration must survive (package.json sideEffects)`,
+    );
+  if (shakenCore.written[module] > 0 || core.inputs.includes(module))
+    problems.push(`the core reaches ${name}, which is /${family}'s`);
+  if (report)
+    console.log(
+      `${family}: registration kept, tree-shaken (+${kib(shaken.bytes - shakenCore.bytes)} over the shaken core)`,
+    );
+}
+
 const STRINGS =
   /packages\/bloom-language\/lib\/module\/(text|generated\/graphemes\.generated)\.js$/;
 for (const input of core.inputs.filter((input) => STRINGS.test(input)))
@@ -214,7 +290,7 @@ if (slices.includes('text')) {
       );
 }
 for (const slice of slices) {
-  if (slice === 'core' || slice === 'text') continue;
+  if (slice === 'core' || slice === 'text' || slice === 'motion') continue;
   const chrome = CHROME[slice];
   if (chrome === undefined) {
     problems.push(`${slice}: a slice of the root with no CHROME row here`);

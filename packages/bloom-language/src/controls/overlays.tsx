@@ -32,7 +32,8 @@ import {
   resolveSpace,
   type SpaceToken,
 } from '../tokens';
-import { coverOf, defineControls, lastOf } from './draw';
+import { coverOf, defineControls, definePresentations, lastOf } from './draw';
+import type { PresentationsLayer } from './draw';
 import type { ControlRenderer } from './draw';
 import type { Cover } from './zoomable-media-gallery';
 
@@ -248,6 +249,9 @@ const OVERLAYS: Partial<Record<OverlayKind, ControlRenderer>> = {
     }),
 };
 defineControls(OVERLAYS);
+// What a view presents is this family's to draw (controls/draw.ts, `presentationsOf`):
+// a side effect by design, declared in package.json's `sideEffects`.
+definePresentations({ presentAround, drawDialog } as unknown as PresentationsLayer);
 
 /** A presented node's own values: the last of each of its modifiers. */
 type Own = Partial<

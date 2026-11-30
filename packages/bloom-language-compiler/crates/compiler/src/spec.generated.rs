@@ -324,6 +324,35 @@ pub const READS_NOTHING: &[&str] = &["padding", "frame", "aspectRatio", "corner"
 /// The nodes that are a host view of their own (`reads.hostViews`): a root of these alone that reads nothing is that view.
 pub const HOST_VIEWS: &[&str] = &["stack", "zstack", "spacer"];
 
+/// Each modifier a feature family of its own draws (`modifierFamilies`), sorted, and
+/// its family: bloomc imports `@oxy.so/bloom-language/<family>` into every module that
+/// chains one, so the renderer never meets it unloaded.
+pub const MODIFIER_FAMILIES: &[(&str, &str)] = &[
+    ("alert", "overlays"),
+    ("animatesColors", "motion"),
+    ("animation", "motion"),
+    ("confirmationDialog", "confirmation-dialog"),
+    ("contentTransition", "motion"),
+    ("dialog", "overlays"),
+    ("drag", "motion"),
+    ("fullScreenCover", "overlays"),
+    ("glassID", "motion"),
+    ("glassTransition", "motion"),
+    ("keyframes", "motion"),
+    ("matchedGeometry", "motion"),
+    ("offset", "motion"),
+    ("onDoubleTap", "motion"),
+    ("pinch", "motion"),
+    ("popover", "overlays"),
+    ("pressScale", "motion"),
+    ("repeatForever", "motion"),
+    ("rotation", "motion"),
+    ("scale", "motion"),
+    ("scrollLinked", "motion"),
+    ("swipe", "motion"),
+    ("transition", "motion"),
+];
+
 /// The modifiers of `READS_NOTHING` that take a function or a ref, read by the React Compiler only as a JSX prop.
 pub const HANDLERS: &[&str] = &["ref", "onLayout"];
 
