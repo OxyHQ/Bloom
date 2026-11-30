@@ -31,6 +31,7 @@ extern module "./runtime" {
   @extern("subtracting") private func setSubtracting<T>(_ a: Set<T>, _ b: Set<T>) -> Set<T>
   private func errorMessage(_ error: Error) -> String
   private func jsErrorFrom(_ error: Error) -> JSError?
+  private func runtimeError(_ message: String) -> RuntimeError
 }
 
 /// One user-perceived character: an extended grapheme cluster, as a string.
@@ -435,9 +436,13 @@ public final class Ref<T> {
 
 // ---- Error ------------------------------------------------------------------------------
 
-/// An error with a message: what `throw` takes when no domain error type fits.
+/// An error with a message: what `throw` takes when no domain error type fits. On TS it is a
+/// JS `Error` named `RuntimeError` (`instanceof Error`, its `message` and stack), so TS code
+/// that catches what Bloom throws (a react-query `onError`) reads it as one.
 public struct RuntimeError: Equatable {
   public let message: String
+
+  public init(message: String) { self = runtimeError(message) }
 }
 
 /// A JS `Error` (a `TypeError`, a `RangeError`, a TS library's own): its name, message and stack

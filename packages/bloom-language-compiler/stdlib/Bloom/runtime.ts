@@ -731,6 +731,16 @@ export function jsErrorFrom(
   return undefined;
 }
 
+/**
+ * `RuntimeError(message:)`: a JS `Error` named `RuntimeError`, so TS code reads what Bloom
+ * throws as an error (`instanceof Error`, `.message`, a stack trace).
+ */
+export function runtimeError(message: string): { readonly message: string } {
+  const error = new Error(message);
+  error.name = 'RuntimeError';
+  return error;
+}
+
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message;
   if (
