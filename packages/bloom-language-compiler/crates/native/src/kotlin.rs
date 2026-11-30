@@ -84,6 +84,8 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
     let packages: Vec<String> = program.modules.iter().filter(|m| !m.std).map(package_for).collect();
     // Each package's record shapes, once (the std's modules share one package).
     let mut records_done: HashMap<String, std::collections::HashSet<String>> = HashMap::new();
+    let (mut vm_fns, mut vm_std, mut vm_types, mut vm_globals) =
+        (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for module in &program.modules {
         let package = package_for(module);
         let island = program.islands.contains(&module.name).then_some(module.name.as_str());
@@ -97,7 +99,16 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             let mut e = Emitter::new(&program.decls, file);
             e.island = island;
             e.island_target = !program.islands.is_empty();
+            e.patchable = program.patchable;
+            e.module = if module.std { "std".to_string() } else { module.name.clone() };
             let mut text = e.file(&package, &packages);
+            if module.std {
+                vm_std.append(&mut e.vm_fns);
+            } else {
+                vm_fns.append(&mut e.vm_fns);
+            }
+            vm_types.append(&mut e.vm_types);
+            vm_globals.append(&mut e.vm_globals);
             // The module's record shapes go in its first file.
             if i == 0 && !records.is_empty() {
                 text.push('\n');
@@ -108,6 +119,38 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
             let dir: PathBuf = package.split('.').collect();
             out.push(Emitted { path: dir.join(format!("{stem}.kt")), text });
         }
+    }
+    if program.patchable {
+        // The store build's ABI record (bloom_ir): the signatures the VM's loader checks a patch
+        // against, and its ID.
+        let abi = bloom_ir::program::load(&program.root, bloom_lang::Platform::Android).ok().map(|p| {
+            let lowered = bloom_ir::lower::lower(&p);
+            bloom_ir::abi::record(&p, &lowered)
+        });
+        let (file, cov) = crate::vm::finish(
+            &program.name,
+            abi.as_ref(),
+            &mut out,
+            &vm_fns,
+            &vm_types,
+            &vm_std,
+            &vm_globals,
+        );
+        eprintln!(
+            "bloom-native: patchable: {} guards, {} adapters, {} type tables, {} natives bound; {} functions unguarded, {} natives unbound{}",
+            cov.guarded,
+            cov.adapters,
+            cov.types,
+            cov.natives,
+            cov.unguarded.len(),
+            cov.unbound_natives.len(),
+            if cov.unbound_natives.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", cov.unbound_natives.join(", "))
+            }
+        );
+        out.push(file);
     }
     (out, problems)
 }
@@ -216,6 +259,16 @@ struct Emitter<'a> {
     fn_body: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
+    /// A patchable build (Bloom Updates, ADR 0004 D4): entry guards, and what the VM's bindings
+    /// call (`vm.rs`).
+    patchable: bool,
+    /// The Bloom module being emitted (`std` for the standard library's): its symbols' prefix.
+    module: String,
+    /// Emitting a method of this type: its receiver is `this`, the IR's parameter 0.
+    method_owner: Option<String>,
+    vm_fns: Vec<crate::vm::FnRecord>,
+    vm_types: Vec<crate::vm::TypeRecord>,
+    vm_globals: Vec<crate::vm::GlobalRecord>,
 }
 
 /// How an `init` of a struct, an enum or a built-in type makes its value (Swift's definite
@@ -439,6 +492,12 @@ impl<'a> Emitter<'a> {
             unsafe_variance: Vec::new(),
             fn_body: false,
             async_scope: false,
+            patchable: false,
+            module: String::new(),
+            method_owner: None,
+            vm_fns: Vec::new(),
+            vm_types: Vec::new(),
+            vm_globals: Vec::new(),
         }
     }
 
@@ -1519,6 +1578,13 @@ impl<'a> Emitter<'a> {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let value = self.expr(&c.value);
                 let kind = if c.mutable { "var" } else { "val" };
+                if self.patchable && self.module != "std" && !vis.contains("private") {
+                    self.vm_globals.push(crate::vm::GlobalRecord {
+                        symbol: format!("{}.{}", self.module, c.name.name),
+                        path: format!("{}.{}", self.package, decl_name(&c.name.name)),
+                        mutable: c.mutable,
+                    });
+                }
                 format!("{vis}{kind} {}{ty} = {value}\n", decl_name(&c.name.name))
             }
             // A type the program declares takes its extensions' members inside its class.
@@ -1545,7 +1611,12 @@ impl<'a> Emitter<'a> {
             }
             // The standard library's externs are the runtime's, hand-written in Kotlin under their
             // Bloom names (`so.oxy.bloom.std`'s `Externs.kt`).
-            ItemKind::Extern(_) if self.is_std() => String::new(),
+            ItemKind::Extern(x) if self.is_std() => {
+                if self.patchable {
+                    self.vm_externs(x);
+                }
+                String::new()
+            }
             ItemKind::Extern(x) => self.unsupported(x.package.span, "an extern module").replace("TODO()", ""),
             ItemKind::Test(_) => String::new(),
         }
@@ -1778,8 +1849,12 @@ impl<'a> Emitter<'a> {
                     f.name.name = named;
                 }
                 let saved = self.static_owner.replace(owner.clone());
+                let recorded = self.vm_fns.len();
                 let text = self.func(vis, &f, None, 0);
                 self.static_owner = saved;
+                if let Some(r) = self.vm_fns.get_mut(recorded) {
+                    r.type_args += generics.len();
+                }
                 with_type_params(text, generics)
             }
             TypeMemberKind::Stored { mutable, name, ty: t, value: Some(v), .. } => {
@@ -1793,6 +1868,13 @@ impl<'a> Emitter<'a> {
                 let kind = if *mutable { "var" } else { "val" };
                 let t = t.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
                 let v = self.expr(v);
+                if self.patchable && self.module != "std" && !vis.contains("private") {
+                    self.vm_globals.push(crate::vm::GlobalRecord {
+                        symbol: format!("{}.{}", self.module, lowered(&name.name)),
+                        path: format!("{}.{}", self.package, static_name(&lowered(&name.name))),
+                        mutable: *mutable,
+                    });
+                }
                 format!("{vis}{kind} {}{t} = {v}\n", static_name(&lowered(&name.name)))
             }
             TypeMemberKind::Computed { name, ty: rty, body, setter } => {
@@ -1885,6 +1967,9 @@ impl<'a> Emitter<'a> {
         }
         let generics =
             if generic_names.is_empty() { String::new() } else { format!("<{}>", generic_names.join(", ")) };
+        if self.patchable {
+            self.vm_struct(name, s);
+        }
         format!(
             "@Immutable\n{vis}data class {name}{generics}(\n{}\n){supers}{}",
             fields.join("\n"),
@@ -1969,6 +2054,9 @@ impl<'a> Emitter<'a> {
                 })
                 .collect();
             let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            if self.patchable && e.generics.is_empty() {
+                self.vm_enum(name, e, false);
+            }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let body = self.class_body(name, &members, 1);
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
@@ -1994,6 +2082,9 @@ impl<'a> Emitter<'a> {
             format!("<{}>", names.iter().map(|_| "Nothing").collect::<Vec<_>>().join(", "))
         };
         let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
+        if self.patchable && names.is_empty() {
+            self.vm_enum(name, e, true);
+        }
         let _ = writeln!(out, "@Immutable\n{vis}sealed interface {name}{declared}{supers} {{");
         for v in &e.variants {
             let class = upper_first(&v.name.name);
@@ -2527,7 +2618,12 @@ impl<'a> Emitter<'a> {
             TypeMemberKind::Func(_) if m.modifiers.is_mutating && !self.decls.classes.contains(ty) => {
                 String::new()
             }
-            TypeMemberKind::Func(f) => self.func(&vis, f, None, indent),
+            TypeMemberKind::Func(f) => {
+                let saved = self.method_owner.replace(ty.to_string());
+                let text = self.func(&vis, f, None, indent);
+                self.method_owner = saved;
+                text
+            }
             // `var area: Double { get { … } set { … } }` of a class: Kotlin's own `set(newValue)`,
             // which `x.area = v` calls. A struct's runs on a copy written back (`T$set$name`): not yet.
             TypeMemberKind::Computed { name, ty: rty, body, setter: Some(st) }
@@ -2549,7 +2645,21 @@ impl<'a> Emitter<'a> {
             TypeMemberKind::Computed { name, ty: rty, body, .. } => {
                 let rt = self.ty(rty);
                 self.locals.push(HashMap::new());
+                let guard = if self.patchable {
+                    self.vm_getter(ty, &name.name, &rt, indent + 2)
+                } else {
+                    String::new()
+                };
                 let text = match body.stmts.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(e), .. }]
+                        if !guard.is_empty() && !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_)) =>
+                    {
+                        format!(
+                            "{p}{vis}val {}: {rt}\n{p}  get() {{\n{guard}{p}    return {}\n{p}  }}\n",
+                            kw(&name.name),
+                            self.expr(e)
+                        )
+                    }
                     [Stmt { kind: StmtKind::Expr(e), .. }]
                         if !matches!(e.kind, ExprKind::If(_) | ExprKind::Match(_)) =>
                     {
@@ -2557,7 +2667,10 @@ impl<'a> Emitter<'a> {
                     }
                     stmts => {
                         let body_text = self.block(stmts, indent + 2, Mode::Value);
-                        format!("{p}{vis}val {}: {rt}\n{p}  get() {{\n{body_text}{p}  }}\n", kw(&name.name))
+                        format!(
+                            "{p}{vis}val {}: {rt}\n{p}  get() {{\n{guard}{body_text}{p}  }}\n",
+                            kw(&name.name)
+                        )
                     }
                 };
                 self.locals.pop();
@@ -2742,6 +2855,9 @@ impl<'a> Emitter<'a> {
             f.params.iter().filter(|p| p.inout).map(|p| p.name.span).collect(),
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
+        if self.patchable {
+            body.push_str(&self.vm_function(vis, f, receiver, returns_view || hook, indent));
+        }
         self.fn_body = true;
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
         self.fn_body = false;
@@ -6982,4 +7098,243 @@ fn pad(indent: usize) -> String {
 #[allow(dead_code)]
 fn names(set: &BTreeSet<String>) -> String {
     set.iter().cloned().collect::<Vec<_>>().join(", ")
+}
+
+// ---- Bloom Updates: a patchable build (ADR 0004 D4) -----------------------------------------
+//
+// Each patchable function gets its entry guard (`vm::guard`), and each function and type the
+// backend emits is recorded for the VM's bindings (`vm::finish`): how the VM calls it, and its
+// type table. What is not covered yet (generic and overloaded functions, extension members of
+// other types, hooks and views, classes) has no guard: a patch to it is refused on this build.
+
+impl Emitter<'_> {
+    fn vm_kind(&mut self, p: &Param) -> char {
+        if p.inout { 'r' } else { crate::vm::kind_of_kotlin(&self.ty(&p.ty)) }
+    }
+
+    /// A function's guard, and its record; empty when the function is not covered.
+    fn vm_function(
+        &mut self,
+        vis: &str,
+        f: &FnDecl,
+        receiver: Option<&str>,
+        composes: bool,
+        indent: usize,
+    ) -> String {
+        let name = &f.name.name;
+        if composes
+            || receiver.is_some()
+            || self.actor
+            || !self.owner_generics.is_empty()
+            || !self.assoc_scope.is_empty()
+            || name.contains(bloom_lang::backend::OVERLOAD)
+            || name == "init"
+            || f.params.iter().any(|p| p.rest || p.spread)
+            || !self.witness_params_of(f).is_empty()
+        {
+            return String::new();
+        }
+        let std = self.module == "std";
+        let mut args: Vec<(String, char)> = Vec::new();
+        let (symbol, form) = if let Some(owner) = self.method_owner.clone() {
+            if indent != 1 {
+                return String::new();
+            }
+            let q = self.qualified(&owner);
+            args.push(("this".into(), 'r'));
+            let sym = format!("{}.{}", self.module, bloom_lang::backend::mangle(&q, name, false));
+            (
+                sym,
+                crate::vm::CallForm::Method { owner: format!("{}.{q}", self.package), name: decl_name(name) },
+            )
+        } else if indent == 0 {
+            (
+                format!("{}.{name}", self.module),
+                crate::vm::CallForm::Free(format!("{}.{}", self.package, decl_name(name))),
+            )
+        } else {
+            return String::new();
+        };
+        for p in &f.params {
+            let info = crate::param_info(p, f.func);
+            let kname = kw(&info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p")));
+            let k = self.vm_kind(p);
+            args.push((kname, k));
+        }
+        let ret_ty = f.ret.as_ref().map(|t| self.ty(t)).unwrap_or_default();
+        let ret = if f.ret.is_some() { crate::vm::kind_of_kotlin(&ret_ty) } else { 'u' };
+        // The standard library's natives carry the labels its calls give (`std.jsonField(_:_:_:)`).
+        let symbol = if std {
+            let labels: String = f
+                .params
+                .iter()
+                .map(|p| format!("{}:", crate::param_info(p, f.func).label.unwrap_or_else(|| "_".into())))
+                .collect();
+            format!("{symbol}({labels})")
+        } else {
+            symbol
+        };
+        let kinds: String = args.iter().map(|a| a.1).collect();
+        self.vm_fns.push(crate::vm::FnRecord {
+            symbol: symbol.clone(),
+            form,
+            kinds,
+            ret,
+            suspends: f.is_async,
+            guard: !std,
+            callable: !vis.contains("private"),
+            type_args: f.generics.len(),
+        });
+        if std {
+            return String::new();
+        }
+        crate::vm::guard(&symbol, &args, ret, &ret_ty, f.is_async, &pad(indent + 1))
+    }
+
+    /// A struct's computed property: its getter's guard, and its record.
+    fn vm_getter(&mut self, ty: &str, name: &str, rt: &str, indent: usize) -> String {
+        if !self.owner_generics.is_empty() || self.module == "std" {
+            return String::new();
+        }
+        let q = self.qualified(ty);
+        let symbol = format!("{}.{}", self.module, bloom_lang::backend::mangle(&q, name, false));
+        let ret = crate::vm::kind_of_kotlin(rt);
+        self.vm_fns.push(crate::vm::FnRecord {
+            symbol: symbol.clone(),
+            form: crate::vm::CallForm::Getter { owner: format!("{}.{q}", self.package), name: kw(name) },
+            kinds: "r".into(),
+            ret,
+            suspends: false,
+            guard: true,
+            callable: true,
+            type_args: 0,
+        });
+        crate::vm::guard(&symbol, &[("this".into(), 'r')], ret, rt, false, &pad(indent))
+    }
+
+    /// The standard library's externs: hand-written Kotlin under their Bloom names.
+    fn vm_externs(&mut self, x: &ExternModule) {
+        for item in &x.items {
+            let ItemKind::Fn(f) = &item.kind else { continue };
+            if !f.generics.is_empty() || f.params.iter().any(|p| p.rest || p.spread) {
+                continue;
+            }
+            let kinds: String = f.params.iter().map(|p| self.vm_kind(p)).collect();
+            let labels: String = f
+                .params
+                .iter()
+                .map(|p| format!("{}:", crate::param_info(p, f.func).label.unwrap_or_else(|| "_".into())))
+                .collect();
+            let ret = match &f.ret {
+                Some(t) => crate::vm::kind_of_kotlin(&self.ty(t)),
+                None => 'u',
+            };
+            self.vm_fns.push(crate::vm::FnRecord {
+                symbol: format!("std.{}({labels})", f.name.name),
+                form: crate::vm::CallForm::Free(format!("so.oxy.bloom.std.{}", kw(&f.name.name))),
+                kinds,
+                ret,
+                suspends: f.is_async,
+                guard: false,
+                callable: true,
+                type_args: f.generics.len(),
+            });
+        }
+    }
+
+    /// The checker's definition of the type named `name` here, and its layout's hash (the ABI's).
+    fn vm_def(&self, name: &str) -> Option<(&bloom_lang::backend::Def, [u8; 8])> {
+        let q = self.qualified(name);
+        let def = self
+            .file
+            .checked
+            .defs
+            .iter()
+            .find(|d| d.name == q && d.origin == bloom_lang::backend::Origin::Local)?;
+        Some((def, bloom_ir::builder::hash8(&bloom_ir::abi::layout_text(def, &self.file.checked))))
+    }
+
+    fn vm_kind_ty(ty: &bloom_lang::backend::Ty) -> char {
+        bloom_ir::lower::body_kind(ty).letter()
+    }
+
+    fn vm_struct(&mut self, name: &str, s: &StructDecl) {
+        if self.module == "std" {
+            // The standard library's structs are natives: their memberwise `init` is one
+            // (`std.Codec.init(decode:encode:)`), its type parameters `Any?` at runtime.
+            if s.fields.is_empty() || s.fields.iter().any(|f| f.default.is_some()) {
+                return;
+            }
+            let q = self.qualified(name);
+            let labels: String = s.fields.iter().map(|f| format!("{}:", f.name.name)).collect();
+            let kinds: String = s.fields.iter().map(|f| crate::vm::kind_of_kotlin(&self.ty(&f.ty))).collect();
+            let generics = self.decl_generics(name, &s.generics);
+            let args = if generics.is_empty() {
+                String::new()
+            } else {
+                format!("<{}>", generics.iter().map(|_| "Any?").collect::<Vec<_>>().join(", "))
+            };
+            self.vm_fns.push(crate::vm::FnRecord {
+                symbol: format!("std.{q}.init({labels})"),
+                form: crate::vm::CallForm::Free(format!("so.oxy.bloom.std.{q}{args}")),
+                kinds,
+                ret: 'r',
+                suspends: false,
+                guard: false,
+                callable: true,
+                type_args: 0,
+            });
+            return;
+        }
+        if !self.decl_generics(name, &s.generics).is_empty() {
+            return;
+        }
+        let Some((def, layout)) = self.vm_def(name) else { return };
+        let bloom_lang::backend::DefKind::Struct(fields) = &def.kind else { return };
+        if def.class.is_some() || fields.len() != s.fields.len() {
+            return;
+        }
+        let fields: Vec<(String, char)> =
+            fields.iter().map(|f| (kw(&f.name), Self::vm_kind_ty(&f.ty))).collect();
+        let q = self.qualified(name);
+        self.vm_types.push(crate::vm::TypeRecord {
+            symbol: format!("{}.{q}", self.module),
+            kotlin: format!("{}.{q}", self.package),
+            layout,
+            shape: crate::vm::TypeShape::Struct(fields),
+        });
+    }
+
+    fn vm_enum(&mut self, name: &str, e: &EnumDecl, payloads: bool) {
+        if self.module == "std" {
+            return;
+        }
+        let Some((def, layout)) = self.vm_def(name) else { return };
+        let bloom_lang::backend::DefKind::Enum(variants) = &def.kind else { return };
+        let q = self.qualified(name);
+        let shape = if payloads {
+            let cases = variants
+                .iter()
+                .zip(&e.variants)
+                .map(|(v, decl)| {
+                    let fields = v
+                        .payload
+                        .iter()
+                        .enumerate()
+                        .map(|(i, (n, t))| (kw(&n.clone().unwrap_or(format!("_{i}"))), Self::vm_kind_ty(t)))
+                        .collect();
+                    (upper_first(&decl.name.name), fields)
+                })
+                .collect();
+            crate::vm::TypeShape::Enum(cases)
+        } else {
+            crate::vm::TypeShape::PlainEnum(variants.len())
+        };
+        self.vm_types.push(crate::vm::TypeRecord {
+            symbol: format!("{}.{q}", self.module),
+            kotlin: format!("{}.{q}", self.package),
+            layout,
+            shape,
+        });
+    }
 }

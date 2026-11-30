@@ -1,0 +1,631 @@
+// The Bloom VM on ART (ADR 0004 D4, Bloom Updates): a patch's modules linked against the store
+// build and quickened, ready for the interpreter (Interp.kt).
+//
+// - Registers: every function has one numbering for all kinds, each register both a `LongArray`
+//   slot (an `Int`, a `Double`'s bits, a `Bool` as 0 or 1) and an `Array<Any?>` slot (any other
+//   value, as the AOT code holds it), of which its kind uses one. A range of any kinds stays
+//   contiguous, so a call passes its arguments in place and a type table reads a struct's fields
+//   straight from the caller's registers, with no boxing.
+// - Frames live on a per-thread stack (`VmStack`): a call pushes the callee's registers above the
+//   caller's and pops them on return, clearing its references for the GC.
+// - Quickening (docs/bloom-ir.mdx, "What the VMs provide"): each import resolved once (a native,
+//   an AOT function or a patched one, a type table, a global); a `CALL` of this patch's own
+//   binding made direct; every value-producing instruction specialised by its destination's kind;
+//   a compare followed by its branch fused.
+package so.oxy.bloom.vm
+
+/** A thread's VM stack: the registers of every VM frame running on it, and the last return. */
+class VmStack {
+  @JvmField var p = LongArray(1024)
+  @JvmField var r = arrayOfNulls<Any?>(1024)
+  @JvmField var sp = 0
+
+  /** The frame an AOT guard reserved (`VmEntry.begin`), whose arguments it writes. */
+  @JvmField var base = 0
+
+  /** The `sp` before that guard's entry, which its `end*` returns the stack to. */
+  @JvmField var entrySp = 0
+
+  /**
+   * Entries from AOT code running on this thread (a guard's, a closure's, a host's): a safe point
+   * needs none anywhere (BloomPatch). Only an entry counts, not each VM call within it.
+   */
+  @Volatile @JvmField var depth = 0
+
+  /** The highest `sp` since the outermost entry: its references are cleared when it returns. */
+  @JvmField var high = 0
+
+  // The last `RET`: its kind, and its value in `retP` (i, f, b) or `retR` (r).
+  @JvmField var retKind = Kinds.R
+  @JvmField var retP = 0L
+  @JvmField var retR: Any? = null
+
+  /**
+   * A frame of `n` registers on top; its base. `p`/`r` may be new arrays after it. A frame's
+   * registers are not cleared: IR writes a register before it reads it (the lowering's rule), and
+   * references are dropped when the outermost entry returns ([leave]).
+   */
+  fun push(n: Int): Int {
+    val b = sp
+    val e = b + n
+    if (e > p.size) grow(e)
+    sp = e
+    if (e > high) high = e
+    return b
+  }
+
+  /** Pops the frame at `b` (and anything above it). */
+  fun pop(b: Int) {
+    sp = b
+  }
+
+  /** An entry from AOT code begins: its frame is pushed by the caller after this. */
+  fun enter(): Int {
+    depth++
+    return sp
+  }
+
+  /** The entry that began at `sp0` returns: the stack is back to `sp0`, and when it was the outermost one, every reference it left is dropped. */
+  fun leave(sp0: Int) {
+    sp = sp0
+    if (--depth == 0) {
+      java.util.Arrays.fill(r, 0, high, null)
+      high = 0
+      retR = null
+    }
+  }
+
+  private fun grow(need: Int) {
+    if (need > MAX) throw VmTrap("the VM's stack overflowed ($need registers)")
+    var n = p.size
+    while (n < need) n *= 2
+    p = p.copyOf(n)
+    r = r.copyOf(n)
+  }
+
+  /** The last result, boxed. */
+  fun result(): Any? = when (retKind) {
+    Kinds.I -> retP
+    Kinds.F -> Double.fromBits(retP)
+    Kinds.B -> retP != 0L
+    else -> retR
+  }
+
+  companion object {
+    /** 4 Mi registers (64 MiB of `p` and `r`): Swift's own stack would have overflowed by then. */
+    const val MAX = 1 shl 22
+    private val local = ThreadLocal.withInitial { VmStack().also { VmStacks.register(it) } }
+
+    @JvmStatic fun current(): VmStack = local.get()
+  }
+}
+
+/** Every thread's stack, so a safe point can see that no VM frame runs anywhere. */
+object VmStacks {
+  private val all = java.util.Collections.synchronizedList(ArrayList<java.lang.ref.WeakReference<VmStack>>())
+
+  fun register(s: VmStack) {
+    all.add(java.lang.ref.WeakReference(s))
+  }
+
+  /** No VM frame on any thread. */
+  fun idle(): Boolean = synchronized(all) {
+    all.removeAll { it.get() == null }
+    all.all { (it.get()?.depth ?: 0) == 0 }
+  }
+}
+
+/** A loaded function: its IR, and its quickened code once its patch is linked. */
+class VmFunction(@JvmField val module: VmModule, @JvmField val ir: IrFunction, @JvmField val symbol: String) {
+  @JvmField val nregs = ir.kinds.size
+  @JvmField val kinds = ir.kinds
+  @JvmField val params = ir.params
+  @JvmField val captures = ir.captures
+  @JvmField val async = ir.has(Flags.ASYNC)
+  @JvmField val view = ir.has(Flags.VIEW)
+  @JvmField val builder = ir.has(Flags.BUILDER)
+
+  /** Its parameters' kinds, one letter each (a callee's `kinds`). */
+  @JvmField val paramKinds = String(CharArray(ir.params) { Kinds.letter(ir.kinds[it]) })
+
+  /** Quickened code: `Q` opcodes and their operands, labels as indices into it. */
+  @JvmField var code = IntArray(0)
+
+  /** What the code names: callees, tables, globals, constants. */
+  @JvmField var pool = arrayOfNulls<Any?>(0)
+
+  /** Handlers, quickened: `(start, end, target, register)` per handler, pcs into `code`. */
+  @JvmField var handlers = IntArray(0)
+
+  /** Each IR instruction's pc in `code`, plus one past the end. */
+  @JvmField var pcs = IntArray(0)
+
+  override fun toString(): String = symbol
+}
+
+/** One loaded module: its functions, linked against the host and the rest of its patch. */
+class VmModule(@JvmField val ir: IrModule) {
+  @JvmField val functions = Array(ir.functions.size) { VmFunction(this, ir.functions[it], ir.string(ir.functions[it].symbol)) }
+
+  /** Each import as the linker resolved it (a `VmFunction`, a `Callee`, a `GlobalRef`…), once. */
+  @JvmField val resolved = arrayOfNulls<Any?>(ir.imports.size)
+
+  /** The module's types: the host's tables, or tables of layouts it defines. */
+  @JvmField var types = arrayOfNulls<TypeTable>(0)
+
+  fun function(symbol: String): VmFunction? = functions.firstOrNull { it.symbol == symbol }
+}
+
+/**
+ * A patch: its modules verified, checked against the store build and linked. Its functions that
+ * are not `local` are its bindings, which `BloomPatch` puts in the guards' slots.
+ */
+class VmPatch(@JvmField val host: BloomHost, @JvmField val modules: List<VmModule>) {
+  /** Its bindings by symbol. */
+  @JvmField val bindings: Map<String, VmFunction> = HashMap<String, VmFunction>().also { m ->
+    for (mod in modules) for (f in mod.functions) if (!f.ir.has(Flags.LOCAL)) m[f.symbol] = f
+  }
+
+  /** A type a module defines over one the store build has: its layout changed, a cold start's. */
+  @JvmField val changesLayouts: Boolean = modules.any { mod ->
+    mod.ir.types.any { t -> t.def != null && host.type(mod.ir.string(t.symbol)) != null }
+  }
+
+  /** Calls the patch's binding `symbol` with boxed arguments (a test's or a host's entry). */
+  fun call(symbol: String, vararg args: Any?): Any? {
+    val f = bindings[symbol] ?: throw IllegalArgumentException("the patch binds no `$symbol`")
+    return Interp.invokeBoxed(f, arrayOf(*args), null, null)
+  }
+
+  companion object {
+    /** Decodes, verifies, checks against `host` and links `modules` (the `.blir` bytes). */
+    fun load(host: BloomHost, modules: List<ByteArray>): VmPatch {
+      val decoded = modules.map { IrModule.decode(it) }
+      val errors = ArrayList<String>()
+      for (m in decoded) errors += Verify.errors(m)
+      if (errors.isNotEmpty()) throw VmLoadError("the patch does not verify:\n" + errors.joinToString("\n"))
+      val vms = decoded.map { VmModule(it) }
+      val patch = VmPatch(host, vms)
+      for (m in vms) Linker(host, patch, m).check()
+      for (m in vms) Linker(host, patch, m).link()
+      return patch
+    }
+  }
+}
+
+/**
+ * The loader's ABI check (`Abi::check_module`) and the quickener. Every import must name what
+ * the store build (or the patch) has, with the same signature hash; every type the store build's
+ * layout, unless the module defines it.
+ */
+private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
+  private val ir = m.ir
+
+  fun check() {
+    val errors = ArrayList<String>()
+    for (imp in ir.imports) {
+      val sym = ir.string(imp.symbol)
+      val patched = imp.kind == ImportKinds.FN && patch.bindings.containsKey(sym)
+      if (patched) continue
+      val sig = host.signature(imp.kind, sym)
+      if (sig == null) {
+        // An environment key or a UI native the runtime dispatches by name is the UI host's.
+        if (imp.kind == ImportKinds.NATIVE && sym.startsWith("ui.")) continue
+        if (imp.kind == ImportKinds.ENV || imp.kind == ImportKinds.VIEW) continue
+        errors += "`$sym` (${kindWord(imp.kind)}) is not in the store build"
+      } else if (imp.kind == ImportKinds.NATIVE && sig != imp.sig && sig != ANY_SIG) {
+        errors += "`$sym` has another signature in the store build"
+      }
+    }
+    for (t in ir.types) {
+      val sym = ir.string(t.symbol)
+      if (t.def != null || sym.startsWith("std.")) continue
+      val table = host.type(sym)
+      if (table == null) errors += "the type `$sym` is not in the store build"
+      else if (table.layout != t.layout) errors += "the type `$sym` has another layout in the store build"
+    }
+    if (errors.isNotEmpty()) throw VmLoadError("module ${ir.name} does not fit the store build:\n" + errors.joinToString("\n"))
+  }
+
+  fun link() {
+    m.types = Array(ir.types.size) { i ->
+      val t = ir.types[i]
+      val sym = ir.string(t.symbol)
+      val def = t.def
+      if (def != null) DefinedTable(sym, t.layout, def, ir) else host.type(sym)
+    }
+    for (f in m.functions) Quickener(f).run()
+  }
+
+  private fun kindWord(k: Int) = when (k) { 1 -> "fn"; 2 -> "native"; 3 -> "global"; 4 -> "view"; else -> "env" }
+
+  /** Resolves import `i` to what it calls or reads. */
+  fun callee(i: Int): Any = m.resolved[i] ?: resolveImport(i).also { m.resolved[i] = it }
+
+  private fun resolveImport(i: Int): Any {
+    val imp = ir.imports[i]
+    val sym = ir.string(imp.symbol)
+    return when (imp.kind) {
+      ImportKinds.FN -> patch.bindings[sym] ?: host.function(sym) ?: throw VmLoadError("no function `$sym`")
+      ImportKinds.NATIVE -> host.native(sym) ?: host.ui?.let { UiNative(sym) } ?: throw VmLoadError("no native `$sym`")
+      ImportKinds.GLOBAL -> host.global(sym) ?: throw VmLoadError("no global `$sym`")
+      ImportKinds.ENV -> host.ui?.env(sym) ?: throw VmLoadError("no environment key `$sym`")
+      else -> sym
+    }
+  }
+
+  inner class Quickener(val f: VmFunction) {
+    private val fi = f.ir
+    private val out = IntArrayBuilder()
+    private val pool = ArrayList<Any?>()
+    private val poolIndex = HashMap<Any, Int>()
+
+    private fun poolOf(v: Any?): Int {
+      if (v == null) return poolNull()
+      return poolIndex.getOrPut(Identity(v)) { pool.add(v); pool.size - 1 }
+    }
+
+    private var nullIndex = -1
+
+    private fun poolNull(): Int {
+      if (nullIndex < 0) { pool.add(null); nullIndex = pool.size - 1 }
+      return nullIndex
+    }
+
+    private fun kind(reg: Int): Int = fi.kinds[reg]
+
+    private fun dk(reg: Int): Int = if (reg == VOID) DK_VOID else fi.kinds[reg]
+
+    /** Whether the registers `first..first+count` have exactly `kinds`. */
+    private fun fits(first: Int, count: Int, kinds: String): Boolean {
+      if (kinds.length != count) return false
+      for (k in 0 until count) if (Kinds.letter(fi.kinds[first + k]) != kinds[k]) return false
+      return true
+    }
+
+    fun run() {
+      val n = fi.ops.size
+      // Two passes: each instruction's quickened size first (labels need every pc), then the code.
+      val pcs = IntArray(n + 1)
+      var at = 0
+      for (i in 0 until n) {
+        pcs[i] = at
+        at += size(i)
+      }
+      pcs[n] = at
+      for (i in 0 until n) {
+        val before = out.size
+        emit(i, pcs)
+        check(out.size - before == size(i)) { "quickening ${OpTable.NAMES[fi.ops[i]]} in ${f.symbol}" }
+      }
+      f.code = out.toArray()
+      f.pool = pool.toTypedArray()
+      f.pcs = pcs
+      f.handlers = IntArray(fi.handlers.size * 4).also { h ->
+        fi.handlers.forEachIndexed { k, x ->
+          h[4 * k] = pcs[x[0]]
+          h[4 * k + 1] = pcs[x[1]]
+          h[4 * k + 2] = pcs[x[2]]
+          h[4 * k + 3] = x[3]
+        }
+      }
+    }
+
+    /** Whether instruction `i` (a compare into `d`) fuses with the `JF d` after it. */
+    private fun fusesWithJf(i: Int): Boolean {
+      val op = fi.ops[i]
+      if (op !in Op.EQ_I..Op.GE_I) return false
+      if (i + 1 >= fi.ops.size || fi.ops[i + 1] != Op.JF) return false
+      return fi.args[i + 1][0] == fi.args[i][0]
+    }
+
+    private fun size(i: Int): Int {
+      val a = fi.args[i]
+      return when (fi.ops[i]) {
+        Op.NOP -> 1
+        Op.MOV -> 3
+        Op.CONST -> if (ir.consts[a[1]].tag == 2) 3 else 4
+        Op.INT, Op.BOOL -> 4
+        Op.NONE, Op.UNIT -> 3
+        in Op.EQ_I..Op.GE_I -> if (fusesWithJf(i)) 5 else 4
+        Op.SWITCH -> 4 + a[2]
+        Op.RET -> 3
+        Op.RET_UNIT -> 1
+        Op.TRAP -> 2
+        Op.THROW -> 2
+        Op.CALL, Op.NATIVE -> if (isUiNative(i) || suspends(i)) 2 else 6
+        Op.CALL_LOCAL -> if (fnSuspends(ir.functions[a[1]])) 2 else 6
+        Op.CALL_VALUE -> if (fi.has(Flags.ASYNC)) 2 else 6
+        Op.FUNC, Op.FUNC_LOCAL, Op.NATIVE_REF, Op.TOKEN -> 3
+        Op.CLOSURE -> 5
+        Op.SPAWN -> 3
+        Op.AWAIT -> 2
+        Op.NEW -> 5
+        Op.GET -> 6
+        Op.SET -> 5
+        Op.WITH -> 6
+        Op.ENUM -> if (a[4] == 0 && enumConst(a[1], a[2]) != null) 3 else 6
+        Op.CASE -> 4
+        Op.PAYLOAD -> 7
+        Op.TUPLE, Op.LIST, Op.DICT -> 4
+        Op.ELEM -> 5
+        Op.INDEX -> 5
+        Op.LEN -> 3
+        Op.CELL -> 4
+        Op.CELL_GET -> 4
+        Op.CELL_SET -> 4
+        Op.GLOBAL -> 4
+        Op.GLOBAL_SET -> 4
+        Op.CONCAT -> 4
+        in Op.STATE..Op.EMIT -> 2
+        else -> 1 + a.size
+      }
+    }
+
+    private fun isUiNative(i: Int): Boolean =
+      fi.ops[i] == Op.NATIVE && callee(fi.args[i][1]) is UiNative
+
+    private fun fnSuspends(g: IrFunction): Boolean = g.flags and Flags.ASYNC != 0
+
+    /** A call that suspends: an `async` callee, from an `async` function (the suspend driver's). */
+    private fun suspends(i: Int): Boolean {
+      if (!fi.has(Flags.ASYNC)) return false
+      return when (val c = callee(fi.args[i][1])) {
+        is VmFunction -> c.async
+        is Callee -> c.suspends
+        else -> false
+      }
+    }
+
+    /** A payload-less case made once, when the type's table has it. */
+    private fun enumConst(type: Int, case: Int): Any? = m.types[type]?.caseValue(case)
+
+    private fun emit(i: Int, pcs: IntArray) {
+      val a = fi.args[i]
+      val o = out
+      when (val op = fi.ops[i]) {
+        Op.NOP -> o.add(Q.NOP)
+        Op.MOV -> o.add(if (kind(a[0]) == Kinds.R) Q.MOV_R else Q.MOV_P, a[0], a[1])
+        Op.CONST -> {
+          val c = ir.consts[a[1]]
+          if (c.tag == 2) o.add(Q.LDR, a[0], poolOf(ir.string(c.str)))
+          else o.add(Q.LDP, a[0], c.bits.toInt(), (c.bits ushr 32).toInt())
+        }
+        Op.INT -> { val v = a[1].toLong(); o.add(Q.LDP, a[0], v.toInt(), (v ushr 32).toInt()) }
+        Op.BOOL -> o.add(Q.LDP, a[0], a[1], 0)
+        Op.NONE -> o.add(Q.LDR, a[0], poolNull())
+        Op.UNIT -> o.add(Q.LDR, a[0], poolOf(Unit))
+        Op.BOX_I -> o.add(Q.BOX_I, a[0], a[1])
+        Op.BOX_F -> o.add(Q.BOX_F, a[0], a[1])
+        Op.BOX_B -> o.add(Q.BOX_B, a[0], a[1])
+        Op.UNBOX_I -> o.add(Q.UNBOX_I, a[0], a[1])
+        Op.UNBOX_F -> o.add(Q.UNBOX_F, a[0], a[1])
+        Op.UNBOX_B -> o.add(Q.UNBOX_B, a[0], a[1])
+        in Op.ADD_I..Op.BNOT_I, in Op.ADD_F..Op.F2I, in Op.EQ_F..Op.NOT, Op.STR_I, Op.STR_F, Op.STR_B -> {
+          o.add(qOf(op))
+          for (x in a) o.add(x)
+        }
+        in Op.EQ_I..Op.GE_I -> {
+          if (fusesWithJf(i)) {
+            o.add(Q.LT_I_JF + (op - Op.LT_I).let { if (op < Op.LT_I) 4 + (op - Op.EQ_I) else it }, a[0], a[1], a[2], pcs[fi.args[i + 1][1]])
+          } else {
+            o.add(qOf(op), a[0], a[1], a[2])
+          }
+        }
+        Op.CONCAT -> o.add(Q.CONCAT, a[0], a[1], a[2])
+        Op.JMP -> o.add(Q.JMP, pcs[a[0]])
+        Op.JT -> o.add(Q.JT, a[0], pcs[a[1]])
+        Op.JF -> o.add(Q.JF, a[0], pcs[a[1]])
+        Op.JNONE -> o.add(Q.JNONE, a[0], pcs[a[1]])
+        Op.JSOME -> o.add(Q.JSOME, a[0], pcs[a[1]])
+        Op.SWITCH -> {
+          o.add(Q.SWITCH, a[0], pcs[a[1]], a[2])
+          for (k in 0 until a[2]) o.add(pcs[a[3 + k]])
+        }
+        Op.RET -> if (kind(a[0]) == Kinds.R) o.add(Q.RET_R, a[0], 0) else o.add(Q.RET_P, a[0], kind(a[0]))
+        Op.RET_UNIT -> o.add(Q.RET_UNIT)
+        Op.TRAP -> o.add(Q.TRAP, poolOf(ir.string(a[0])))
+        Op.THROW -> o.add(Q.THROW, a[0])
+        Op.CALL, Op.NATIVE, Op.CALL_LOCAL -> {
+          if ((op == Op.CALL_LOCAL && fnSuspends(ir.functions[a[1]])) || (op != Op.CALL_LOCAL && (isUiNative(i) || suspends(i)))) {
+            o.add(Q.YIELD, i)
+            return
+          }
+          val target: Any = if (op == Op.CALL_LOCAL) m.functions[a[1]] else callee(a[1])
+          val (first, count) = a[2] to a[3]
+          when (target) {
+            is VmFunction -> o.add(if (fits(first, count, target.paramKinds)) Q.CALL_VM else Q.CALL_VM_CONV, a[0], dk(a[0]), poolOf(target), first, count)
+            is Callee -> o.add(if (fits(first, count, target.kinds)) Q.CALL_C else Q.CALL_C_CONV, a[0], dk(a[0]), poolOf(target), first, count)
+            else -> throw VmLoadError("${f.symbol}: `$target` is not callable")
+          }
+        }
+        Op.CALL_VALUE -> if (fi.has(Flags.ASYNC)) o.add(Q.YIELD, i) else o.add(Q.CALL_VALUE, a[0], dk(a[0]), a[1], a[2], a[3])
+        Op.FUNC -> o.add(Q.LDR, a[0], poolOf(functionValue(callee(a[1]))))
+        Op.FUNC_LOCAL -> o.add(Q.LDR, a[0], poolOf(VmClosure.of(m.functions[a[1]], null, null)))
+        Op.NATIVE_REF -> o.add(Q.LDR, a[0], poolOf(functionValue(callee(a[1]))))
+        Op.TOKEN -> o.add(Q.LDR, a[0], poolOf(host.ui?.let { Tokens.of(it, ir.string(a[1])) } ?: ir.string(a[1])))
+        Op.CLOSURE -> o.add(Q.CLOSURE, a[0], poolOf(m.functions[a[1]]), a[2], a[3])
+        Op.SPAWN -> o.add(Q.SPAWN, a[0], a[1])
+        Op.AWAIT -> o.add(Q.YIELD, i)
+        Op.NEW -> o.add(Q.NEW, a[0], poolOf(table(a[1])), a[2], a[3])
+        Op.GET -> o.add(Q.GET, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3])
+        Op.SET -> o.add(Q.SET, a[0], poolOf(table(a[1])), a[2], a[3])
+        Op.WITH -> o.add(Q.WITH, a[0], a[1], poolOf(table(a[2])), a[3], a[4])
+        Op.ENUM -> {
+          val k = if (a[4] == 0) enumConst(a[1], a[2]) else null
+          if (k != null) o.add(Q.LDR, a[0], poolOf(k))
+          else o.add(Q.ENUM, a[0], poolOf(table(a[1])), a[2], a[3], a[4])
+        }
+        Op.CASE -> o.add(Q.CASE, a[0], a[1], poolOf(table(a[2])))
+        Op.PAYLOAD -> o.add(Q.PAYLOAD, a[0], kind(a[0]), a[1], poolOf(table(a[2])), a[3], a[4])
+        Op.TUPLE -> o.add(Q.TUPLE, a[0], a[1], a[2])
+        Op.ELEM -> o.add(Q.ELEM, a[0], kind(a[0]), a[1], a[2])
+        Op.LIST -> o.add(Q.LIST, a[0], a[1], a[2])
+        Op.DICT -> o.add(Q.DICT, a[0], a[1], a[2])
+        Op.INDEX -> o.add(Q.INDEX, a[0], kind(a[0]), a[1], a[2])
+        Op.LEN -> o.add(Q.LEN, a[0], a[1])
+        Op.CELL -> o.add(Q.CELL, a[0], a[1], kind(a[1]))
+        Op.CELL_GET -> o.add(Q.CELL_GET, a[0], kind(a[0]), a[1])
+        Op.CELL_SET -> o.add(Q.CELL_SET, a[0], a[1], kind(a[1]))
+        Op.GLOBAL -> o.add(Q.GLOBAL, a[0], kind(a[0]), poolOf(callee(a[1])))
+        Op.GLOBAL_SET -> o.add(Q.GLOBAL_SET, poolOf(callee(a[0])), a[1], kind(a[1]))
+        in Op.STATE..Op.EMIT -> o.add(Q.YIELD, i)
+        else -> throw VmLoadError("${f.symbol}: opcode 0x%02X".format(op))
+      }
+    }
+
+    private fun table(t: Int): TypeTable =
+      m.types[t] ?: throw VmLoadError("${f.symbol}: no table for the type `${ir.string(ir.types[t].symbol)}`")
+
+    private fun functionValue(c: Any): Any = when (c) {
+      is VmFunction -> VmClosure.of(c, null, null)
+      is Callee -> c.value ?: CalleeFunction(c)
+      else -> throw VmLoadError("${f.symbol}: `$c` is no function")
+    }
+  }
+
+  companion object {
+    /** A host's signature for a symbol it binds by name only (a UI native dispatched by its label). */
+    const val ANY_SIG = 0L
+  }
+}
+
+/** A destination's kind when the result is not used. */
+const val DK_VOID = 4
+
+/** The interpreter's quickened opcodes (dense, so its `when` is a table switch). */
+object Q {
+  const val NOP = 0
+  const val MOV_P = 1
+  const val MOV_R = 2
+  const val LDP = 3
+  const val LDR = 4
+  const val BOX_I = 5
+  const val BOX_F = 6
+  const val BOX_B = 7
+  const val UNBOX_I = 8
+  const val UNBOX_F = 9
+  const val UNBOX_B = 10
+  const val ADD_I = 11
+  const val SUB_I = 12
+  const val MUL_I = 13
+  const val DIV_I = 14
+  const val REM_I = 15
+  const val NEG_I = 16
+  const val WADD_I = 17
+  const val WSUB_I = 18
+  const val WMUL_I = 19
+  const val AND_I = 20
+  const val OR_I = 21
+  const val XOR_I = 22
+  const val SHL_I = 23
+  const val SHR_I = 24
+  const val BNOT_I = 25
+  const val ADD_F = 26
+  const val SUB_F = 27
+  const val MUL_F = 28
+  const val DIV_F = 29
+  const val REM_F = 30
+  const val NEG_F = 31
+  const val I2F = 32
+  const val F2I = 33
+  const val EQ_I = 34
+  const val NE_I = 35
+  const val LT_I = 36
+  const val LE_I = 37
+  const val GT_I = 38
+  const val GE_I = 39
+  const val EQ_F = 40
+  const val NE_F = 41
+  const val LT_F = 42
+  const val LE_F = 43
+  const val GT_F = 44
+  const val GE_F = 45
+  const val EQ_B = 46
+  const val EQ_R = 47
+  const val NE_R = 48
+  const val ID_R = 49
+  const val NOT = 50
+  const val STR_I = 51
+  const val STR_F = 52
+  const val STR_B = 53
+  const val CONCAT = 54
+  const val JMP = 55
+  const val JT = 56
+  const val JF = 57
+  const val JNONE = 58
+  const val JSOME = 59
+  const val SWITCH = 60
+  const val RET_P = 61
+  const val RET_R = 62
+  const val RET_UNIT = 63
+  const val TRAP = 64
+  const val THROW = 65
+  const val CALL_VM = 66
+  const val CALL_VM_CONV = 67
+  const val CALL_C = 68
+  const val CALL_C_CONV = 69
+  const val CALL_VALUE = 70
+  const val CLOSURE = 71
+  const val SPAWN = 72
+  const val NEW = 73
+  const val GET = 74
+  const val SET = 75
+  const val WITH = 76
+  const val ENUM = 77
+  const val CASE = 78
+  const val PAYLOAD = 79
+  const val TUPLE = 80
+  const val ELEM = 81
+  const val LIST = 82
+  const val DICT = 83
+  const val INDEX = 84
+  const val LEN = 85
+  const val CELL = 86
+  const val CELL_GET = 87
+  const val CELL_SET = 88
+  const val GLOBAL = 89
+  const val GLOBAL_SET = 90
+
+  /** Back to the driver at this instruction (a UI op, a suspension): operand, its IR index. */
+  const val YIELD = 91
+
+  // A compare fused with the `JF` on its result: `d a b label`; the `JF` stays for jumps to it.
+  const val LT_I_JF = 92
+  const val LE_I_JF = 93
+  const val GT_I_JF = 94
+  const val GE_I_JF = 95
+  const val EQ_I_JF = 96
+  const val NE_I_JF = 97
+}
+
+/** The quickened opcode of an IR one that keeps its operands. */
+private fun qOf(op: Int): Int = when (op) {
+  in Op.ADD_I..Op.BNOT_I -> Q.ADD_I + (op - Op.ADD_I)
+  in Op.ADD_F..Op.F2I -> Q.ADD_F + (op - Op.ADD_F)
+  in Op.EQ_I..Op.NOT -> Q.EQ_I + (op - Op.EQ_I)
+  Op.STR_I -> Q.STR_I
+  Op.STR_F -> Q.STR_F
+  Op.STR_B -> Q.STR_B
+  else -> throw IllegalStateException("no quickened form of ${OpTable.NAMES[op]}")
+}
+
+/** A pool key by identity (values such as strings are pooled by equality anyway). */
+private class Identity(val v: Any) {
+  override fun equals(other: Any?): Boolean = other is Identity && (other.v === v || (v is String && v == other.v))
+
+  override fun hashCode(): Int = if (v is String) v.hashCode() else System.identityHashCode(v)
+}
+
+internal class IntArrayBuilder {
+  private var a = IntArray(64)
+  var size = 0
+    private set
+
+  fun add(vararg xs: Int) {
+    if (size + xs.size > a.size) a = a.copyOf(maxOf(a.size * 2, size + xs.size))
+    for (x in xs) a[size++] = x
+  }
+
+  fun toArray(): IntArray = a.copyOf(size)
+}

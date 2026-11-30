@@ -7,7 +7,7 @@ use std::process::ExitCode;
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--android-project <dir> --app-id <id>]"
+        "usage: bloom-native emit --target kotlin-compose|swiftui <package dir> --out <dir> [--module A,B] [--std JSON,Core] [--runtime] [--patchable] [--android-project <dir> --app-id <id>]"
     );
     ExitCode::from(2)
 }
@@ -25,6 +25,7 @@ fn main() -> ExitCode {
     let mut std_modules: Vec<String> = Vec::new();
     let mut only: Option<Vec<String>> = None;
     let mut runtime = false;
+    let mut patchable = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -58,6 +59,8 @@ fn main() -> ExitCode {
             // `--runtime`: Bloom's Kotlin runtime (`so.oxy.bloom.ui`, `so.oxy.bloom.std`) into `--out`
             // too, so the output is a complete source set (`bloom build`'s `:bloom-islands`).
             "--runtime" => runtime = true,
+            // `--patchable`: a store build Bloom Updates can patch: entry guards and the VM's bindings.
+            "--patchable" => patchable = true,
             other => package = Some(PathBuf::from(other)),
         }
         i += 1;
@@ -65,7 +68,7 @@ fn main() -> ExitCode {
     let (Some(target), Some(package)) = (target, package) else { return usage() };
     let started = std::time::Instant::now();
     let std: Vec<&str> = std_modules.iter().map(String::as_str).collect();
-    let program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
+    let mut program = match bloom_native::load_modules(&package, &std, only.as_deref()) {
         Ok(p) => p,
         Err(problems) => {
             for p in problems {
@@ -74,6 +77,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    program.patchable = patchable;
     let emitted = match bloom_native::emit(&program, target) {
         Ok(e) => e,
         Err(problems) => {

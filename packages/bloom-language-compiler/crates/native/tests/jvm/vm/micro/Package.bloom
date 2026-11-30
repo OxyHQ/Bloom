@@ -1,0 +1,12 @@
+// The Bloom VM's microbenchmarks (ADR 0004 D4): dispatch, calls, field reads and struct
+// building, each looped, AOT and interpreted (tests/jvm/vm/VMBench.kt).
+let package = Package(
+  name: "VMMicro",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  targets: [
+    .module("Micro"),
+  ]
+)

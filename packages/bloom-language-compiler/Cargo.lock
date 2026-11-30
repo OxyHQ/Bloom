@@ -90,6 +90,7 @@ dependencies = [
 name = "bloom_native"
 version = "0.0.0"
 dependencies = [
+ "bloom_ir",
  "bloom_lang",
  "bloom_language_compiler",
 ]

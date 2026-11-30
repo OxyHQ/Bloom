@@ -1,0 +1,652 @@
+//! The Bloom VM on ART (ADR 0004 D4, Bloom Updates): what the compiler generates for it.
+//!
+//! The VM itself is `runtime/vm/so/oxy/bloom/vm/*.kt`, AOT Kotlin compiled into the store build
+//! (never patched). Two things it reads are generated here, so they cannot drift from the IR:
+//!
+//! - [`ops_kotlin`]: the opcode table (`Ops.generated.kt`), from `bloom_ir::ir::OPS`, the one
+//!   table the spec, the encoder, the decoder and the verifier read. `tests/vm.rs` keeps the
+//!   checked-in file equal to it (`BLOOM_VM_WRITE=1` rewrites it).
+//! - a build's **bindings** (`bindings`): its type tables, entry slots and the adapters through
+//!   which IR calls AOT functions and natives.
+
+use std::fmt::Write as _;
+
+use bloom_ir::ir::{ImportKind, Kind, OPS, Opd};
+
+/// An operand's code in the Kotlin table: its role in the low 4 bits, then a register's kind
+/// (its byte + 1, 0 for any) or an import's kind in the next 4.
+fn operand_code(o: Opd) -> u32 {
+    let kind = |k: Option<Kind>| k.map_or(0, |k| k as u32 + 1) << 4;
+    match o {
+        Opd::Dst(k) => 1 | kind(k),
+        Opd::DstOrVoid => 2,
+        Opd::Src(k) => 3 | kind(k),
+        Opd::Range => 4,
+        Opd::Const => 5,
+        Opd::Str => 6,
+        Opd::Imp(i) => 7 | ((i as u32) << 4),
+        Opd::Type => 8,
+        Opd::Func => 9,
+        Opd::Idx => 10,
+        Opd::Label => 11,
+        Opd::Imm => 12,
+        Opd::Site => 13,
+        Opd::Table => 14,
+    }
+}
+
+/// `Ops.generated.kt`: each opcode's constant, name and operand layout.
+pub fn ops_kotlin() -> String {
+    let mut out = String::new();
+    out.push_str(
+        "// Generated from bloom_ir's opcode table (crates/ir/src/ir.rs, OPS) by crates/native/src/vm.rs.\n\
+         // Do not edit: `BLOOM_VM_WRITE=1 cargo test -p bloom_native --test vm` rewrites it, and the test\n\
+         // fails when it differs.\n\
+         package so.oxy.bloom.vm\n\n",
+    );
+    let _ = writeln!(
+        out,
+        "/** Bloom IR {}.{}'s opcodes (docs/bloom-ir.mdx). */\nobject Op {{",
+        bloom_ir::ir::MAJOR,
+        bloom_ir::ir::MINOR
+    );
+    for o in OPS {
+        let _ = writeln!(out, "  const val {} = 0x{:02X}", o.name, o.code);
+    }
+    out.push_str("}\n\n");
+    out.push_str(
+        "/** Operand roles (low 4 bits); a register's kind + 1 or an import's kind in bits 4..7. */\n\
+         internal object Opd {\n  const val DST = 1\n  const val DST_OR_VOID = 2\n  const val SRC = 3\n  \
+         const val RANGE = 4\n  const val CONST = 5\n  const val STR = 6\n  const val IMP = 7\n  \
+         const val TYPE = 8\n  const val FUNC = 9\n  const val IDX = 10\n  const val LABEL = 11\n  \
+         const val IMM = 12\n  const val SITE = 13\n  const val TABLE = 14\n}\n\n",
+    );
+    let _ = writeln!(
+        out,
+        "/** Import kinds, as the encoding writes them. */\ninternal object ImportKinds {{\n  const val FN = {}\n  const val NATIVE = {}\n  const val GLOBAL = {}\n  const val VIEW = {}\n  const val ENV = {}\n}}\n",
+        ImportKind::Function as u8,
+        ImportKind::Native as u8,
+        ImportKind::Global as u8,
+        ImportKind::View as u8,
+        ImportKind::Env as u8,
+    );
+    let _ = writeln!(
+        out,
+        "/** Function flags. */\nobject Flags {{\n  const val ASYNC = {}\n  const val THROWS = {}\n  const val BUILDER = {}\n  const val VIEW = {}\n  const val LOCAL = {}\n  const val ACTOR = {}\n  const val ALL = {}\n}}\n",
+        bloom_ir::ir::flags::ASYNC,
+        bloom_ir::ir::flags::THROWS,
+        bloom_ir::ir::flags::BUILDER,
+        bloom_ir::ir::flags::VIEW,
+        bloom_ir::ir::flags::LOCAL,
+        bloom_ir::ir::flags::ACTOR,
+        bloom_ir::ir::flags::ALL,
+    );
+    out.push_str("internal object OpTable {\n");
+    let _ = writeln!(
+        out,
+        "  const val MAJOR = {}\n  const val MINOR = {}\n",
+        bloom_ir::ir::MAJOR,
+        bloom_ir::ir::MINOR
+    );
+    out.push_str("  /** Each opcode's name, `null` for a byte that is no opcode. */\n");
+    out.push_str("  @JvmField val NAMES: Array<String?> = arrayOfNulls<String>(256).also {\n");
+    for o in OPS {
+        let _ = writeln!(out, "    it[0x{:02X}] = \"{}\"", o.code, o.name);
+    }
+    out.push_str("  }\n\n  /** Each opcode's operands, in order (`Opd` codes). */\n");
+    out.push_str("  @JvmField val OPERANDS: Array<IntArray?> = arrayOfNulls<IntArray>(256).also {\n");
+    for o in OPS {
+        let codes: Vec<String> = o.operands.iter().map(|x| operand_code(*x).to_string()).collect();
+        let _ = writeln!(out, "    it[0x{:02X}] = intArrayOf({})", o.code, codes.join(", "));
+    }
+    out.push_str("  }\n\n  /** Control does not reach the next instruction. */\n");
+    out.push_str("  fun terminates(op: Int): Boolean =\n    op == Op.JMP || op == Op.RET || op == Op.RET_UNIT || op == Op.TRAP || op == Op.THROW\n}\n");
+    out
+}
+
+// ---- A build's bindings ---------------------------------------------------------------------
+
+/// How the bindings call an AOT function the backend emitted.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum CallForm {
+    /// A top-level function (`bloom.app.feed.likeLabel`, a static's `Post__decode`, a lowered
+    /// mutating member `Counter$bump`'s `Counter_bump`): every parameter an argument.
+    Free(String),
+    /// A method of the class `owner`: parameter 0 is the receiver.
+    Method { owner: String, name: String },
+    /// A computed property of `owner` (a getter): parameter 0 is the receiver.
+    Getter { owner: String, name: String },
+}
+
+/// A patchable function as the backend emitted it: its symbol (the IR's and the ABI's), how
+/// the bindings call it, its parameters' kinds and its result's (`i f b r`, `u` for none).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct FnRecord {
+    pub symbol: String,
+    pub form: CallForm,
+    pub kinds: String,
+    pub ret: char,
+    pub suspends: bool,
+    /// It has an entry guard (a patch may bind over it).
+    pub guard: bool,
+    /// The bindings may call it (it is not `private` to its file).
+    pub callable: bool,
+    /// Its Kotlin type parameters: the bindings pass `Any?` for each (values are erased).
+    pub type_args: usize,
+}
+
+/// A module constant, a file's `private var` or a static stored property, as the backend emitted it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct GlobalRecord {
+    pub symbol: String,
+    /// Its Kotlin property, qualified.
+    pub path: String,
+    pub mutable: bool,
+}
+
+/// A type's table as the backend emitted the type.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct TypeRecord {
+    pub symbol: String,
+    /// Its Kotlin class, qualified.
+    pub kotlin: String,
+    pub layout: [u8; 8],
+    pub shape: TypeShape,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum TypeShape {
+    /// A `data class`: its fields' Kotlin names and kinds, in declaration order.
+    Struct(Vec<(String, char)>),
+    /// An `enum class` of `n` cases.
+    PlainEnum(usize),
+    /// A `sealed interface` of cases: each one's Kotlin class, and its payload's fields.
+    Enum(Vec<(String, Vec<(String, char)>)>),
+}
+
+/// The placeholder a guard's slot index stands as until every slot is numbered.
+pub(crate) fn slot_placeholder(symbol: &str) -> String {
+    format!("\u{1}SLOT:{symbol}\u{1}")
+}
+
+/// The guard at the top of a patchable function's body. `args` are its parameters' Kotlin names
+/// and kinds, the receiver (`this`) first for a method.
+pub(crate) fn guard(
+    symbol: &str,
+    args: &[(String, char)],
+    ret: char,
+    ret_ty: &str,
+    suspends: bool,
+    pad: &str,
+) -> String {
+    let slot = slot_placeholder(symbol);
+    let mut s = format!(
+        "{pad}if (so.oxy.bloom.vm.BloomPatch.on) {{\n{pad}  val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n{pad}  if (vmE != null) {{\n"
+    );
+    if suspends {
+        let boxed: Vec<&str> = args.iter().map(|(n, _)| n.as_str()).collect();
+        let call = format!("vmE.callAsync(arrayOf<Any?>({}))", boxed.join(", "));
+        if ret == 'u' {
+            let _ = writeln!(s, "{pad}    {call}\n{pad}    return");
+        } else {
+            let _ = writeln!(s, "{pad}    @Suppress(\"UNCHECKED_CAST\")\n{pad}    return {call} as {ret_ty}");
+        }
+    } else {
+        let _ = writeln!(s, "{pad}    val vmS = vmE.begin()\n{pad}    val vmB = vmS.base");
+        for (k, (name, kind)) in args.iter().enumerate() {
+            let at = if k == 0 { "vmB".to_string() } else { format!("vmB + {k}") };
+            let _ = match kind {
+                'i' => writeln!(s, "{pad}    vmS.p[{at}] = {name}"),
+                'f' => writeln!(s, "{pad}    vmS.p[{at}] = {name}.toRawBits()"),
+                'b' => writeln!(s, "{pad}    vmS.p[{at}] = if ({name}) 1L else 0L"),
+                _ => writeln!(s, "{pad}    vmS.r[{at}] = {name}"),
+            };
+        }
+        let _ = match ret {
+            'u' => writeln!(s, "{pad}    vmE.endUnit(vmS)\n{pad}    return"),
+            'i' => writeln!(s, "{pad}    return vmE.endI(vmS)"),
+            'f' => writeln!(s, "{pad}    return vmE.endF(vmS)"),
+            'b' => writeln!(s, "{pad}    return vmE.endB(vmS)"),
+            _ => writeln!(
+                s,
+                "{pad}    @Suppress(\"UNCHECKED_CAST\")\n{pad}    return vmE.endR(vmS) as {ret_ty}"
+            ),
+        };
+    }
+    let _ = writeln!(s, "{pad}  }}\n{pad}}}");
+    s
+}
+
+/// A register kind's letter for a Kotlin type as the backend writes it.
+pub(crate) fn kind_of_kotlin(ty: &str) -> char {
+    match ty.trim() {
+        "Long" => 'i',
+        "Double" => 'f',
+        "Boolean" => 'b',
+        _ => 'r',
+    }
+}
+
+/// An argument read from the registers at `at + k`, by its kind.
+fn arg(k: usize, kind: char) -> String {
+    let at = if k == 0 { "at".to_string() } else { format!("at + {k}") };
+    match kind {
+        'i' => format!("p[{at}]"),
+        'f' => format!("Double.fromBits(p[{at}])"),
+        'b' => format!("(p[{at}] != 0L)"),
+        _ => format!("cast(r[{at}])"),
+    }
+}
+
+fn hex8(h: [u8; 8]) -> String {
+    format!("0x{}uL.toLong()", h.iter().map(|b| format!("{b:02x}")).collect::<String>())
+}
+
+fn kstr(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '$' => out.push_str("\\$"),
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
+/// A callee's body: its call through the registers, and the override for its result's kind.
+fn callee_object(symbol: &str, kinds: &str, ret: char, expr: &str, suspends: bool) -> String {
+    let mut s = format!("object : Callee({}, {}) {{\n", kstr(symbol), kstr(kinds));
+    let sig = "(p: LongArray, r: Array<Any?>, at: Int)";
+    match ret {
+        'u' => {
+            let _ = writeln!(
+                s,
+                "      override fun call{sig}: Any? {{\n        {expr}\n        return Unit\n      }}"
+            );
+        }
+        'i' => {
+            let _ = writeln!(s, "      override fun call{sig}: Any? = callI(p, r, at)");
+            let _ = writeln!(s, "      override fun callI{sig}: Long = {expr}");
+        }
+        'f' => {
+            let _ = writeln!(s, "      override fun call{sig}: Any? = callF(p, r, at)");
+            let _ = writeln!(s, "      override fun callF{sig}: Double = {expr}");
+        }
+        'b' => {
+            let _ = writeln!(s, "      override fun call{sig}: Any? = callB(p, r, at)");
+            let _ = writeln!(s, "      override fun callB{sig}: Boolean = {expr}");
+        }
+        _ => {
+            let _ = writeln!(s, "      override fun call{sig}: Any? = {expr}");
+        }
+    }
+    if suspends {
+        let _ = writeln!(s, "      override val suspends: Boolean get() = true");
+        let body = if ret == 'u' { format!("{{ {expr}; return Unit }}") } else { format!("= {expr}") };
+        let _ = writeln!(s, "      override suspend fun callSuspend{sig}: Any? {body}");
+        // A suspending call has no plain form.
+        s = s.replace(
+            &format!("override fun call{sig}: Any? = {expr}"),
+            &format!("override fun call{sig}: Any? = throw VmTrap({} + \" suspends\")", kstr(symbol)),
+        );
+    }
+    s.push_str("    }");
+    s
+}
+
+fn type_args(n: usize) -> String {
+    if n == 0 { String::new() } else { format!("<{}>", vec!["Any?"; n].join(", ")) }
+}
+
+/// The Kotlin expression that calls a function record through the registers.
+fn record_call(f: &FnRecord) -> String {
+    let kinds: Vec<char> = f.kinds.chars().collect();
+    match &f.form {
+        CallForm::Free(path) => {
+            let args: Vec<String> = kinds.iter().enumerate().map(|(k, c)| arg(k, *c)).collect();
+            format!("{path}{}({})", type_args(f.type_args), args.join(", "))
+        }
+        CallForm::Method { owner, name } => {
+            let args: Vec<String> = kinds.iter().enumerate().skip(1).map(|(k, c)| arg(k, *c)).collect();
+            format!("cast<{owner}>(r[at]).{name}({})", args.join(", "))
+        }
+        CallForm::Getter { owner, name } => format!("cast<{owner}>(r[at]).{name}"),
+    }
+}
+
+fn type_table(t: &TypeRecord) -> String {
+    let k = &t.kotlin;
+    let mut s = String::new();
+    let sig = "(p: LongArray, r: Array<Any?>, at: Int)";
+    match &t.shape {
+        TypeShape::Struct(fields) => {
+            let kinds: String = fields.iter().map(|f| f.1).collect();
+            let _ = writeln!(
+                s,
+                "object : TypeTable({}, {}, TypeTable.STRUCT, {}) {{",
+                kstr(&t.symbol),
+                hex8(t.layout),
+                kstr(&kinds)
+            );
+            let args: Vec<String> = fields.iter().enumerate().map(|(i, f)| arg(i, f.1)).collect();
+            let _ = writeln!(s, "      override fun make{sig}: Any = {k}({})", args.join(", "));
+            let _ = writeln!(
+                s,
+                "      override fun get(o: Any, i: Int): Any? {{\n        val v = o as {k}\n        return when (i) {{"
+            );
+            for (i, (name, _)) in fields.iter().enumerate() {
+                let _ = writeln!(s, "          {i} -> v.{name}");
+            }
+            let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+            for (kind, method, ty) in
+                [('i', "getI", "Long"), ('f', "getF", "Double"), ('b', "getB", "Boolean")]
+            {
+                let of: Vec<(usize, &String)> =
+                    fields.iter().enumerate().filter(|(_, f)| f.1 == kind).map(|(i, f)| (i, &f.0)).collect();
+                if of.is_empty() {
+                    continue;
+                }
+                let _ = writeln!(
+                    s,
+                    "      override fun {method}(o: Any, i: Int): {ty} {{\n        val v = o as {k}\n        return when (i) {{"
+                );
+                for (i, name) in of {
+                    let _ = writeln!(s, "          {i} -> v.{name}");
+                }
+                let _ = writeln!(s, "          else -> super.{method}(o, i)\n        }}\n      }}");
+            }
+            let _ = writeln!(
+                s,
+                "      override fun with(o: Any, i: Int, p: LongArray, r: Array<Any?>, reg: Int): Any {{\n        val v = o as {k}\n        return when (i) {{"
+            );
+            for (i, (name, kind)) in fields.iter().enumerate() {
+                let value = arg(0, *kind).replace("[at]", "[reg]");
+                let _ = writeln!(s, "          {i} -> v.copy({name} = {value})");
+            }
+            let _ = writeln!(s, "          else -> field(i)\n        }}\n      }}");
+        }
+        TypeShape::PlainEnum(n) => {
+            let _ = writeln!(
+                s,
+                "object : TypeTable({}, {}, TypeTable.ENUM, \"\") {{",
+                kstr(&t.symbol),
+                hex8(t.layout)
+            );
+            let _ = writeln!(s, "      private val cases = {k}.entries");
+            let _ = writeln!(s, "      override fun case(o: Any): Int = (o as {k}).ordinal");
+            let _ =
+                writeln!(s, "      override fun caseValue(c: Int): Any? = if (c < {n}) cases[c] else null");
+            let _ = writeln!(
+                s,
+                "      override fun makeCase(c: Int, p: LongArray, r: Array<Any?>, at: Int): Any = cases[c]"
+            );
+        }
+        TypeShape::Enum(cases) => {
+            let _ = writeln!(
+                s,
+                "object : TypeTable({}, {}, TypeTable.ENUM, \"\") {{",
+                kstr(&t.symbol),
+                hex8(t.layout)
+            );
+            let _ = writeln!(s, "      override fun case(o: Any): Int = when (o) {{");
+            for (i, (class, _)) in cases.iter().enumerate() {
+                let _ = writeln!(s, "        is {k}.{class} -> {i}");
+            }
+            let _ = writeln!(s, "        else -> field(-1)\n      }}");
+            let _ = writeln!(s, "      override fun caseValue(c: Int): Any? = when (c) {{");
+            for (i, (class, payload)) in cases.iter().enumerate() {
+                if payload.is_empty() {
+                    let _ = writeln!(s, "        {i} -> {k}.{class}");
+                }
+            }
+            let _ = writeln!(s, "        else -> null\n      }}");
+            let _ = writeln!(
+                s,
+                "      override fun makeCase(c: Int, p: LongArray, r: Array<Any?>, at: Int): Any = when (c) {{"
+            );
+            for (i, (class, payload)) in cases.iter().enumerate() {
+                if payload.is_empty() {
+                    let _ = writeln!(s, "        {i} -> {k}.{class}");
+                } else {
+                    let args: Vec<String> = payload.iter().enumerate().map(|(j, f)| arg(j, f.1)).collect();
+                    let _ = writeln!(s, "        {i} -> {k}.{class}({})", args.join(", "));
+                }
+            }
+            let _ = writeln!(s, "        else -> field(c)\n      }}");
+            let _ = writeln!(s, "      override fun caseKinds(c: Int): String = when (c) {{");
+            for (i, (_, payload)) in cases.iter().enumerate() {
+                let kinds: String = payload.iter().map(|f| f.1).collect();
+                let _ = writeln!(s, "        {i} -> {}", kstr(&kinds));
+            }
+            let _ = writeln!(s, "        else -> \"\"\n      }}");
+            let _ = writeln!(s, "      override fun payload(o: Any, c: Int, f: Int): Any? = when (c) {{");
+            for (i, (class, payload)) in cases.iter().enumerate() {
+                if payload.is_empty() {
+                    continue;
+                }
+                let _ = writeln!(
+                    s,
+                    "        {i} -> {{\n          val v = o as {k}.{class}\n          when (f) {{"
+                );
+                for (j, (name, _)) in payload.iter().enumerate() {
+                    let _ = writeln!(s, "            {j} -> v.{name}");
+                }
+                let _ = writeln!(s, "            else -> field(f)\n          }}\n        }}");
+            }
+            let _ = writeln!(s, "        else -> field(c)\n      }}");
+        }
+    }
+    s.push_str("    }");
+    s
+}
+
+/// What a build's bindings cover, and what they leave to the store (`bloom-native` prints it).
+#[derive(Debug, Default, Clone)]
+pub struct Coverage {
+    pub guarded: usize,
+    pub adapters: usize,
+    pub types: usize,
+    pub natives: usize,
+    /// ABI functions with no guard (a patch to one is refused on this build), with why.
+    pub unguarded: Vec<String>,
+    /// ABI natives the bindings cannot call yet.
+    pub unbound_natives: Vec<String>,
+}
+
+/// The bindings file of a patchable build, and the guards' slots filled in `files`.
+pub(crate) fn finish(
+    app: &str,
+    abi: Option<&bloom_ir::abi::Abi>,
+    files: &mut [crate::Emitted],
+    fns: &[FnRecord],
+    types: &[TypeRecord],
+    std_fns: &[FnRecord],
+    globals: &[GlobalRecord],
+) -> (crate::Emitted, Coverage) {
+    let mut cov = Coverage::default();
+    let mut guarded: Vec<&str> = fns.iter().filter(|f| f.guard).map(|f| f.symbol.as_str()).collect();
+    guarded.sort_unstable();
+    guarded.dedup();
+    let slot: std::collections::HashMap<&str, usize> =
+        guarded.iter().enumerate().map(|(i, s)| (*s, i)).collect();
+    for file in files.iter_mut() {
+        if !file.text.contains('\u{1}') {
+            continue;
+        }
+        let mut out = String::with_capacity(file.text.len());
+        let mut rest = file.text.as_str();
+        while let Some(at) = rest.find("\u{1}SLOT:") {
+            out.push_str(&rest[..at]);
+            let tail = &rest[at + 6..];
+            let end = tail.find('\u{1}').unwrap_or(tail.len());
+            let sym = &tail[..end];
+            out.push_str(&slot.get(sym).map_or("-1".to_string(), |i| i.to_string()));
+            rest = &tail[(end + 1).min(tail.len())..];
+        }
+        out.push_str(rest);
+        file.text = out;
+    }
+    cov.guarded = guarded.len();
+    let package = format!("bloom.{}.vm", app.to_lowercase());
+    let mut s = String::new();
+    let _ = writeln!(
+        s,
+        "// Generated by bloom-native --patchable (crates/native/src/vm.rs): the Bloom VM's bindings of this\n\
+         // store build (ADR 0004 D4). Do not edit.\n\
+         @file:Suppress(\"UNCHECKED_CAST\", \"UNUSED_PARAMETER\", \"unused\", \"RedundantSuppression\", \"NOTHING_TO_INLINE\", \"USELESS_CAST\")\n\n\
+         package {package}\n\n\
+         import so.oxy.bloom.std.*\nimport so.oxy.bloom.vm.BloomHost\nimport so.oxy.bloom.vm.Callee\nimport so.oxy.bloom.vm.GlobalRef\nimport so.oxy.bloom.vm.TypeTable\nimport so.oxy.bloom.vm.VmTrap\n\n\
+         @Suppress(\"NOTHING_TO_INLINE\")\nprivate inline fun <T> cast(v: Any?): T = v as T\n\n\
+         private fun field(i: Int): Nothing = throw VmTrap(\"no field or case $i\")\n"
+    );
+    let _ = writeln!(s, "object BloomVmBindings : BloomHost {{");
+    if let Some(abi) = abi {
+        let _ = writeln!(
+            s,
+            "  /** The store build's ID: its ABI record's SHA-256, which a patch's manifest names. */"
+        );
+        let _ = writeln!(s, "  const val STORE_BUILD = {}\n", kstr(&abi.id));
+    }
+    let _ = writeln!(s, "  override val slots: Int = {}\n", guarded.len());
+    s.push_str("  private val slotIndex: HashMap<String, Int> = HashMap<String, Int>().apply {\n");
+    for (i, sym) in guarded.iter().enumerate() {
+        let _ = writeln!(s, "    put({}, {i})", kstr(sym));
+    }
+    s.push_str("  }\n\n  override fun slot(symbol: String): Int = slotIndex[symbol] ?: -1\n\n");
+    s.push_str(
+        "  private val functions: HashMap<String, Callee> by lazy {\n    HashMap<String, Callee>().apply {\n",
+    );
+    let mut seen = std::collections::HashSet::new();
+    for f in fns.iter().filter(|f| f.callable) {
+        if !seen.insert(f.symbol.clone()) {
+            continue;
+        }
+        cov.adapters += 1;
+        let _ = writeln!(
+            s,
+            "    put({}, {})",
+            kstr(&f.symbol),
+            callee_object(&f.symbol, &f.kinds, f.ret, &record_call(f), f.suspends)
+        );
+    }
+    s.push_str("    }\n  }\n\n  override fun function(symbol: String): Callee? = functions[symbol]\n\n");
+    s.push_str("  private val types: HashMap<String, TypeTable> by lazy {\n    HashMap<String, TypeTable>().apply {\n");
+    for t in types {
+        cov.types += 1;
+        let _ = writeln!(s, "    put({}, {})", kstr(&t.symbol), type_table(t));
+    }
+    s.push_str("    }\n  }\n\n  override fun type(symbol: String): TypeTable? = types[symbol]\n\n");
+    // Natives: the standard library's Bloom functions and externs as the backend emitted them,
+    // then its built-in members, by the symbols the IR's lowering names them.
+    let needed: Vec<&String> = abi
+        .map(|a| a.natives.iter().filter(|(k, v)| v.kind == "std" && !k.is_empty()).map(|(k, _)| k).collect())
+        .unwrap_or_default();
+    let std_by_symbol: std::collections::HashMap<&str, &FnRecord> =
+        std_fns.iter().map(|f| (f.symbol.as_str(), f)).collect();
+    s.push_str(
+        "  private val natives: HashMap<String, Callee> by lazy {\n    HashMap<String, Callee>().apply {\n",
+    );
+    for sym in &needed {
+        if let Some(f) = std_by_symbol.get(sym.as_str()) {
+            cov.natives += 1;
+            let _ = writeln!(
+                s,
+                "    put({}, {})",
+                kstr(sym),
+                callee_object(sym, &f.kinds, f.ret, &record_call(f), f.suspends)
+            );
+        } else if let Some(base) =
+            std_by_symbol.values().find(|f| f.symbol.split('(').next() == Some(sym.as_str()))
+        {
+            // `std.String$$decode` with no labels: the function as a value (`NATIVE_REF`).
+            cov.natives += 1;
+            let _ = writeln!(s, "    put({}, {})", kstr(sym), value_object(sym, base));
+        } else if let Some(text) = builtin(sym) {
+            cov.natives += 1;
+            let _ = writeln!(s, "    put({}, {text})", kstr(sym));
+        } else {
+            cov.unbound_natives.push(sym.to_string());
+        }
+    }
+    s.push_str("    }\n  }\n\n  override fun native(symbol: String): Callee? = natives[symbol]\n\n");
+    s.push_str("  private val globals: HashMap<String, GlobalRef> by lazy {\n    HashMap<String, GlobalRef>().apply {\n");
+    for g in globals {
+        let set = if g.mutable {
+            format!("\n      override fun set(v: Any?) {{\n        {} = cast(v)\n      }}", g.path)
+        } else {
+            String::new()
+        };
+        let _ = writeln!(
+            s,
+            "    put({}, object : GlobalRef({}) {{\n      override fun get(): Any? = {}{set}\n    }})",
+            kstr(&g.symbol),
+            kstr(&g.symbol),
+            g.path
+        );
+    }
+    s.push_str("    }\n  }\n\n  override fun global(symbol: String): GlobalRef? = globals[symbol]\n\n");
+    // The loader's check (`Abi::check_module`): a std native's signature hash; everything else exists.
+    s.push_str("  private val nativeSigs: HashMap<String, Long> = HashMap<String, Long>().apply {\n");
+    if let Some(abi) = abi {
+        for (k, n) in &abi.natives {
+            if n.kind == "std" {
+                let _ = writeln!(s, "    put({}, {})", kstr(k), hex8(bloom_ir::builder::hash8(&n.sig)));
+            }
+        }
+    }
+    s.push_str("  }\n\n");
+    s.push_str("  override fun signature(kind: Int, symbol: String): Long? = when (kind) {\n");
+    s.push_str("    1 -> if (functions.containsKey(symbol) || slotIndex.containsKey(symbol)) 0L else null\n");
+    s.push_str("    2 -> nativeSigs[symbol] ?: if (natives.containsKey(symbol)) 0L else null\n");
+    s.push_str("    3 -> if (global(symbol) != null) 0L else null\n");
+    s.push_str("    else -> null\n  }\n}\n");
+    if let Some(abi) = abi {
+        for (sym, f) in &abi.functions {
+            if f.kind == bloom_ir::lower::UnitKind::Function && !slot.contains_key(sym.as_str()) {
+                cov.unguarded.push(sym.clone());
+            }
+        }
+    }
+    let path: std::path::PathBuf =
+        package.split('.').collect::<std::path::PathBuf>().join("BloomVmBindings.kt");
+    (crate::Emitted { path, text: s }, cov)
+}
+
+/// A standard library function as a value: the AOT function itself, called with boxed arguments.
+fn value_object(symbol: &str, f: &FnRecord) -> String {
+    let CallForm::Free(path) = &f.form else {
+        return format!(
+            "object : Callee({}, \"\") {{ override fun call(p: LongArray, r: Array<Any?>, at: Int): Any? = throw VmTrap(\"no value\") }}",
+            kstr(symbol)
+        );
+    };
+    let n = f.kinds.len();
+    let params: Vec<String> = (0..n).map(|k| format!("a{k}: Any?")).collect();
+    let args: Vec<String> = (0..n).map(|k| format!("cast(a{k})")).collect();
+    let path = format!("{path}{}", type_args(f.type_args));
+    format!(
+        "object : Callee({}, \"\") {{\n      private val fn = {{ {} -> {path}({}) }}\n      override fun call(p: LongArray, r: Array<Any?>, at: Int): Any? = fn\n      override val value: Any? get() = fn\n    }}",
+        kstr(symbol),
+        params.join(", "),
+        args.join(", ")
+    )
+}
+
+/// The standard library's built-in members (Kotlin's own types, the runtime's extensions), by
+/// the IR's symbols for them: what the Kotlin backend writes for each.
+fn builtin(symbol: &str) -> Option<String> {
+    let call = |kinds: &str, ret: char, expr: &str| Some(callee_object(symbol, kinds, ret, expr, false));
+    match symbol {
+        "std.String.count" => call("r", 'i', "cast<String>(r[at]).count"),
+        // `xs.append(x)` gives the receiver's new value: a copy, unless the VM made the array
+        // (`LIST`) and nothing else holds it, which the IR cannot say yet (a copy is always right).
+        "std.Array.append$mutating(_:)" => {
+            call("rr", 'r', "ArrayList(cast<List<Any?>>(r[at])).apply { add(r[at + 1]) }")
+        }
+        _ => None,
+    }
+}

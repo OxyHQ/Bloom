@@ -12,4 +12,6 @@ path = "src/main.rs"
 
 [dependencies]
 bloom_lang = { path = "../lang" }
+# Bloom IR (ADR 0004 D4): the Bloom VM's opcode table and a build's VM bindings are generated from it.
+bloom_ir = { path = "../ir" }
 bloom_language_compiler = { path = "../compiler" }

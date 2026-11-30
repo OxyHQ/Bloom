@@ -1,0 +1,55 @@
+// The Bloom VM's microbenchmarks (ADR 0004 D4): what each kind of work costs interpreted.
+
+public struct Point: Equatable {
+  public let x: Int
+  public let y: Int
+}
+
+/// A loop of integer arithmetic: the interpreter's dispatch and its unboxed registers.
+public func sumLoop(_ n: Int) -> Int {
+  var total = 0
+  var i = 0
+  while i < n {
+    total += i % 7
+    i += 1
+  }
+  return total
+}
+
+func addOne(_ x: Int) -> Int {
+  x + 1
+}
+
+/// A loop of calls: a VM function calling a VM function.
+public func callLoop(_ n: Int) -> Int {
+  var total = 0
+  var i = 0
+  while i < n {
+    total = addOne(total)
+    i += 1
+  }
+  return total
+}
+
+/// A loop of field reads through the type table.
+public func fieldLoop(_ n: Int) -> Int {
+  let p = Point(x: 3, y: 4)
+  var total = 0
+  var i = 0
+  while i < n {
+    total += p.x + p.y
+    i += 1
+  }
+  return total
+}
+
+/// A loop that builds a struct each time.
+public func makeLoop(_ n: Int) -> Int {
+  var p = Point(x: 0, y: 0)
+  var i = 0
+  while i < n {
+    p = Point(x: p.x + 1, y: p.y)
+    i += 1
+  }
+  return p.x
+}

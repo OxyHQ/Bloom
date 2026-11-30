@@ -25,6 +25,7 @@ use bloom_lang::ast::*;
 pub mod android;
 pub mod kotlin;
 pub mod swift;
+pub mod vm;
 
 /// Where a backend's output goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,6 +78,11 @@ pub struct Program {
     /// The modules hosted as Compose islands in a React Native app (`--module`, from
     /// `bloom build`'s `native: .island` modules): each gets `<Module>__island(props, emit)`.
     pub islands: Vec<String>,
+    /// The package's directory.
+    pub root: PathBuf,
+    /// A patchable store build (Bloom Updates, ADR 0004 D4): each patchable function gets its
+    /// entry guard, and the build its VM bindings (`vm.rs`).
+    pub patchable: bool,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -670,7 +676,11 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     }
     decls.resolve();
     let islands = only.map(<[String]>::to_vec).unwrap_or_default();
-    if problems.is_empty() { Ok(Program { name, modules, decls, islands }) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(Program { name, modules, decls, islands, root: dir.to_path_buf(), patchable: false })
+    } else {
+        Err(problems)
+    }
 }
 
 /// One emitted file: its path relative to the output root, and its text.
