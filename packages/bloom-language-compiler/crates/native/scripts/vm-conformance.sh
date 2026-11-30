@@ -6,6 +6,7 @@
 # every function the IR covers runs on the VM and is held to the same TypeScript values.
 # BLOOM / BLOOM_NATIVE: the binaries (default: release builds of this checkout in CARGO_TARGET_DIR).
 # VM_LAZY=1: each patch loaded `lazy` (VmPatch.load), its functions linked at their first call.
+# VM_BOOT=background: each patch bound pending and loaded on another thread (bootInBackground).
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 C=$(cd "$HERE/../.." && pwd)
@@ -58,7 +59,7 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   run() { java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "$@"; }
   if run "${harness}Kt" > "$OUT/$dir/aot.txt" 2>&1; then echo "AOT: pass"; else echo "AOT: FAIL"; tail -5 "$OUT/$dir/aot.txt"; status=1; fi
   if run VmConformanceKt "${harness}Kt" "$bindings" "$OUT/$dir/ir" > "$OUT/$dir/vm.txt" 2>&1; then
-    echo "VM: pass ($(head -1 "$OUT/$dir/vm.txt"))"
+    echo "VM: pass ($(grep -m1 "^vm:" "$OUT/$dir/vm.txt"))"
   else
     echo "VM: FAIL"; tail -8 "$OUT/$dir/vm.txt"; status=1
   fi

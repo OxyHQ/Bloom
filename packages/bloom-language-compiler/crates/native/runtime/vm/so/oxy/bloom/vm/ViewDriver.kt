@@ -50,7 +50,6 @@ object ViewDriver {
   /** A view's body on the VM: the guard of a patchable view calls it with its props and cells. */
   @Composable
   fun Body(e: VmEntry, props: Array<Any?>, states: Array<MutableState<*>>, modifier: Modifier) {
-    e.ready()
     key(e) {
       val frame = remember { VmViewFrame(props, states, modifier) }
       frame.props = props

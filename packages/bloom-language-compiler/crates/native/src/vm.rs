@@ -200,7 +200,8 @@ pub(crate) fn slot_placeholder(symbol: &str) -> String {
 }
 
 /// The guard at the top of a patchable function's body. `args` are its parameters' Kotlin names
-/// and kinds, the receiver (`this`) first for a method.
+/// and kinds, the receiver (`this`) first for a method. `vmE.live()` is false only when a patch
+/// bound before it loaded (`BloomPatch.bootInBackground`) did not load: the AOT body runs.
 pub(crate) fn guard(
     symbol: &str,
     args: &[(String, char)],
@@ -211,7 +212,7 @@ pub(crate) fn guard(
 ) -> String {
     let slot = slot_placeholder(symbol);
     let mut s = format!(
-        "{pad}if (so.oxy.bloom.vm.BloomPatch.on) {{\n{pad}  val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n{pad}  if (vmE != null) {{\n"
+        "{pad}if (so.oxy.bloom.vm.BloomPatch.on) {{\n{pad}  val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n{pad}  if (vmE != null && vmE.live()) {{\n"
     );
     if suspends {
         let boxed: Vec<&str> = args.iter().map(|(n, _)| n.as_str()).collect();
@@ -252,7 +253,7 @@ pub(crate) fn guard(
 pub(crate) fn view_guard(symbol: &str, props: &[String], cells: &[String]) -> String {
     let slot = slot_placeholder(symbol);
     format!(
-        "  if (so.oxy.bloom.vm.BloomPatch.on) {{\n    val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n    if (vmE != null) {{\n      so.oxy.bloom.vm.ViewDriver.Body(vmE, arrayOf<Any?>({}), arrayOf<androidx.compose.runtime.MutableState<*>>({}), modifier)\n      return\n    }}\n  }}\n",
+        "  if (so.oxy.bloom.vm.BloomPatch.on) {{\n    val vmE = so.oxy.bloom.vm.BloomPatch.slots[{slot}]\n    if (vmE != null && vmE.live()) {{\n      so.oxy.bloom.vm.ViewDriver.Body(vmE, arrayOf<Any?>({}), arrayOf<androidx.compose.runtime.MutableState<*>>({}), modifier)\n      return\n    }}\n  }}\n",
         props.join(", "),
         cells.join(", ")
     )

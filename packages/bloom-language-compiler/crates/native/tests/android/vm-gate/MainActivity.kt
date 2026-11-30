@@ -6,7 +6,9 @@
 // - `background` (the default, a safe-point patch): decoded, verified and linked on a background
 //   thread while the store build draws, then bound at the first safe point between frames;
 // - `boot` (`assets/patch/load.txt`, a cold-start patch): checked and bound before `setContent`,
-//   each function linked at its first call (`VmPatch.load(…, lazy = true)`).
+//   each function linked at its first call (`VmPatch.load(…, lazy = true)`);
+// - `boot-background`: its functions (`assets/patch/symbols.txt`, the manifest's) bound pending
+//   before `setContent`, and the patch loaded on another thread (`BloomPatch.bootInBackground`).
 // The store APK is the same build without those assets. `bench/native/bench.sh` and `toggle.sh`
 // then measure both the same way.
 //
@@ -75,10 +77,23 @@ class MainActivity : ComponentActivity() {
       return
     }
     val modules = { names.map { n -> assets.open("patch/$n").use { it.readBytes() } } }
-    // `--es load boot|boot-eager|background` overrides the APK's own (a measurement of the modes).
+    // `--es load boot|boot-eager|boot-background|background` overrides the APK's own (a
+    // measurement of the modes).
     val mode = intent?.getStringExtra("load")
       ?: runCatching { assets.open("patch/load.txt").use { it.readBytes().decodeToString().trim() } }.getOrDefault("background")
     val t0 = System.nanoTime()
+    if (mode == "boot-background") {
+      // Bound pending from the manifest's functions, loaded on another thread: the main thread
+      // pays for the table only, and a patched call before the load ends waits for it.
+      val symbols = runCatching { assets.open("patch/symbols.txt").use { it.readBytes().decodeToString() } }
+        .getOrDefault("").lines().filter { it.isNotBlank() }
+      BloomPatch.bootInBackground(BloomVmBindings, symbols, modules) { patch, error ->
+        if (error != null) Log.e("BENCH", "BENCH patch failed", error)
+        else Log.i("BENCH", "BENCH patch loaded off the main thread in ${(System.nanoTime() - t0) / 1000} us: ${patch?.bindings?.size} bindings")
+      }
+      Log.i("BENCH", "BENCH patch bound ${symbols.sorted().joinToString(",")} at boot (boot-background) in ${(System.nanoTime() - t0) / 1000} us")
+      return
+    }
     if (mode == "boot" || mode == "boot-eager") {
       // Linked lazily: each function at its first call, not all of them before the first frame
       // (`boot-eager` links them all here, as before).
