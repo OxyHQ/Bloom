@@ -160,9 +160,10 @@ A value a view keeps across renders without drawing again (React's `useRef`), he
 
 ### `struct RuntimeError: Equatable`
 
-An error with a message: what `throw` takes when no domain error type fits.
+An error with a message: what `throw` takes when no domain error type fits. On TS it is a JS `Error` named `RuntimeError` (`instanceof Error`, its `message` and stack), so TS code that catches what Bloom throws (a react-query `onError`) reads it as one.
 
 - `let message: String`
+- `init(message: String)`
 
 ### `struct JSError: Equatable`
 
