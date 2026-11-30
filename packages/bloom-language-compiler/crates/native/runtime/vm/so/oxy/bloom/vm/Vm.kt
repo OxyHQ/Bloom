@@ -141,8 +141,10 @@ object VmStacks {
 
 /** A loaded function: its IR, and its quickened code once its patch is linked. */
 class VmFunction(@JvmField val module: VmModule, @JvmField val ir: IrFunction, @JvmField val symbol: String) {
-  @JvmField val nregs = ir.kinds.size
-  @JvmField val kinds = ir.kinds
+  /** The code it runs: its IR, with small callees inlined at link time (`Inliner`). */
+  @JvmField var body: IrFunction = ir
+  @JvmField var nregs = ir.kinds.size
+  @JvmField var kinds = ir.kinds
   @JvmField val params = ir.params
   @JvmField val captures = ir.captures
   @JvmField val async = ir.has(Flags.ASYNC)
@@ -282,6 +284,11 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       val def = t.def
       if (def != null) DefinedTable(sym, t.layout, def, ir) else host.type(sym)
     }
+    for (f in m.functions) {
+      f.body = Inliner(f).run()
+      f.nregs = f.body.kinds.size
+      f.kinds = f.body.kinds
+    }
     for (f in m.functions) Quickener(f).run()
   }
 
@@ -302,8 +309,142 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
     }
   }
 
-  inner class Quickener(val f: VmFunction) {
+  /**
+   * Inlines a function's small callees (as hermesc -O does): a direct `CALL` or `CALL_LOCAL` of a
+   * function of the same module and patch with no handlers, captures or suspension, of at most
+   * [MAX] instructions, whose arguments and results have its kinds. The callee's registers are
+   * appended to the caller's, its labels relocated, each `RET` a move into the call's destination
+   * and a jump past it. The caller's labels, handlers and lines are remapped, so a throw inside the
+   * inlined code lands where it would have from the call. A function that yields to a driver (a
+   * view's body, a builder, an async function) is left as it is.
+   */
+  inner class Inliner(val f: VmFunction) {
     private val fi = f.ir
+
+    private fun target(i: Int): IrFunction? {
+      val op = fi.ops[i]
+      if (op != Op.CALL && op != Op.CALL_LOCAL) return null
+      val a = fi.args[i]
+      val g = (if (op == Op.CALL_LOCAL) m.functions[a[1]] else callee(a[1])) as? VmFunction ?: return null
+      val gi = g.ir
+      if (g === f || g.module !== f.module || gi.handlers.isNotEmpty() || gi.captures != 0 || gi.ops.size > MAX) return null
+      if (gi.flags and (Flags.ASYNC or Flags.VIEW or Flags.BUILDER or Flags.ACTOR) != 0) return null
+      if (gi.ops.any { it in Op.STATE..Op.EMIT || it == Op.AWAIT }) return null
+      if (a[3] != gi.params) return null
+      for (k in 0 until a[3]) if (fi.kinds[a[2] + k] != gi.kinds[k]) return null
+      val d = a[0]
+      for (j in gi.ops.indices) {
+        when (gi.ops[j]) {
+          Op.RET -> if (d != VOID && fi.kinds[d] != gi.kinds[gi.args[j][0]]) return null
+          Op.RET_UNIT -> if (d != VOID && fi.kinds[d] != Kinds.R) return null
+        }
+      }
+      return gi
+    }
+
+    /** Each callee instruction's size once inlined: a `RET` into a destination is a move and a jump. */
+    private fun size(g: IrFunction, j: Int, d: Int): Int = when (g.ops[j]) {
+      Op.RET, Op.RET_UNIT -> if (d != VOID) 2 else 1
+      else -> 1
+    }
+
+    fun run(): IrFunction {
+      if (fi.flags and (Flags.ASYNC or Flags.VIEW or Flags.BUILDER) != 0) return fi
+      if (fi.ops.any { it in Op.STATE..Op.EMIT || it == Op.AWAIT }) return fi
+      val n = fi.ops.size
+      val inl = arrayOfNulls<IrFunction>(n)
+      var any = false
+      for (i in 0 until n) {
+        inl[i] = target(i)
+        if (inl[i] != null) any = true
+      }
+      if (!any) return fi
+      val map = IntArray(n + 1)
+      var pos = 0
+      for (i in 0 until n) {
+        map[i] = pos
+        val g = inl[i]
+        pos += if (g == null) 1 else g.params + (0 until g.ops.size).sumOf { size(g, it, fi.args[i][0]) }
+      }
+      map[n] = pos
+      val kinds = ArrayList<Int>(fi.kinds.size * 2)
+      for (k in fi.kinds) kinds.add(k)
+      val ops = IntArrayBuilder()
+      val args = ArrayList<IntArray>(pos)
+      fun relabel(op: Int, a: IntArray, shift: (Int) -> Int, reg: (Int) -> Int): IntArray {
+        val out = a.copyOf()
+        var j = 0
+        for (o in OpTable.OPERANDS[op]!!) {
+          when (o and 0xf) {
+            Opd.DST, Opd.SRC -> { out[j] = reg(a[j]); j++ }
+            Opd.DST_OR_VOID -> { if (a[j] != VOID) out[j] = reg(a[j]); j++ }
+            Opd.RANGE -> { out[j] = reg(a[j]); j += 2 }
+            Opd.LABEL -> { out[j] = shift(a[j]); j++ }
+            Opd.TABLE -> {
+              val c = a[j++]
+              repeat(c) { out[j] = shift(a[j]); j++ }
+            }
+            else -> j++
+          }
+        }
+        return out
+      }
+      for (i in 0 until n) {
+        val g = inl[i]
+        if (g == null) {
+          ops.add(fi.ops[i])
+          args.add(relabel(fi.ops[i], fi.args[i], { map[it] }, { it }))
+          continue
+        }
+        val a = fi.args[i]
+        val d = a[0]
+        val base = kinds.size
+        for (k in g.kinds) kinds.add(k)
+        for (k in 0 until g.params) {
+          ops.add(Op.MOV)
+          args.add(intArrayOf(base + k, a[2] + k))
+        }
+        val start = map[i] + g.params
+        val gmap = IntArray(g.ops.size + 1)
+        var at = start
+        for (j in g.ops.indices) {
+          gmap[j] = at
+          at += size(g, j, d)
+        }
+        gmap[g.ops.size] = at
+        val after = map[i + 1]
+        for (j in g.ops.indices) {
+          val op = g.ops[j]
+          when {
+            op == Op.RET && d != VOID -> {
+              ops.add(Op.MOV); args.add(intArrayOf(d, base + g.args[j][0]))
+              ops.add(Op.JMP); args.add(intArrayOf(after))
+            }
+            op == Op.RET_UNIT && d != VOID -> {
+              ops.add(Op.UNIT); args.add(intArrayOf(d))
+              ops.add(Op.JMP); args.add(intArrayOf(after))
+            }
+            op == Op.RET || op == Op.RET_UNIT -> { ops.add(Op.JMP); args.add(intArrayOf(after)) }
+            else -> {
+              ops.add(op)
+              args.add(relabel(op, g.args[j], { gmap[it] }, { base + it }))
+            }
+          }
+        }
+      }
+      val handlers = Array(fi.handlers.size) { k -> fi.handlers[k].let { h -> intArrayOf(map[h[0]], map[h[1]], map[h[2]], h[3]) } }
+      val lines = IntArray(fi.lines.size).also { l ->
+        for (k in fi.lines.indices step 2) {
+          l[k] = map[fi.lines[k]]
+          l[k + 1] = fi.lines[k + 1]
+        }
+      }
+      return IrFunction(fi.symbol, fi.flags, fi.params, fi.captures, kinds.toIntArray(), ops.toArray(), args.toTypedArray(), handlers, lines)
+    }
+  }
+
+  inner class Quickener(val f: VmFunction) {
+    private val fi = f.body
     private val out = IntArrayBuilder()
     private val pool = ArrayList<Any?>()
     private val poolIndex = HashMap<Any, Int>()
@@ -337,6 +478,9 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
     private val skip = BooleanArray(ops.size)
     private val imm = arrayOfNulls<Int>(ops.size)
     private val movn = arrayOfNulls<IntArray>(ops.size)
+
+    /** An `EQ_R`/`NE_R` against an enum class's case just made, fused with its `JF`: (other operand, the case). */
+    private val idk = arrayOfNulls<Pair<Int, Any>>(ops.size)
 
     fun run() {
       plan()
@@ -433,6 +577,21 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
           imm[i + 1] = args[i][1]
         }
       }
+      // `ENUM %c, case` (an enum class's), `EQ_R %d, %a, %c`, `JF %d`: one identity test and branch.
+      for (i in 0 until n - 2) {
+        if (ops[i] != Op.ENUM || args[i][4] != 0 || target[i + 1]) continue
+        val o = ops[i + 1]
+        if ((o != Op.EQ_R && o != Op.NE_R) || ops[i + 2] != Op.JF || fi.args[i + 2][0] != fi.args[i + 1][0]) continue
+        val c = args[i][0]
+        val t = m.types[args[i][1]]
+        if (t == null || !t.enumClass || readCount[c] != 1) continue
+        val k = t.caseValue(args[i][2]) ?: continue
+        val a = args[i + 1]
+        val other = if (a[1] == c) a[2] else if (a[2] == c) a[1] else continue
+        if (other == c) continue
+        skip[i] = true
+        idk[i + 1] = other to k
+      }
       for (i in 0 until n - 1) {
         if (skip[i] || skip[i + 1] || ops[i + 1] != Op.MOV || target[i + 1]) continue
         val dpos = destPos(ops[i])
@@ -440,6 +599,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
         val t = args[i][dpos]
         if (t == VOID || args[i + 1][1] != t || readCount[t] != 1) continue
         if (ops[i] in Op.EQ_I..Op.GE_I && fusesWithJf(i)) continue
+        if (idk[i] != null) continue
         args[i][dpos] = args[i + 1][0]
         skip[i + 1] = true
       }
@@ -478,6 +638,7 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       val a = args[i]
       val op = ops[i]
       if (imm[i] != null) return if (op in Op.EQ_I..Op.GE_I) 5 else 4
+      if (idk[i] != null) return 5
       return when (op) {
         Op.NOP -> 1
         Op.MOV -> 3
@@ -544,6 +705,10 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
       movn[i]?.let { pairs ->
         o.add(Q.MOVN, pairs.size / 2)
         for (x in pairs) o.add(x)
+        return
+      }
+      idk[i]?.let { (other, k) ->
+        o.add(if (ops[i] == Op.EQ_R) Q.IDK_JF else Q.NIDK_JF, a[0], other, poolOf(k), pcs[args[i + 1][1]])
         return
       }
       imm[i]?.let { k ->
@@ -660,6 +825,9 @@ private class Linker(val host: BloomHost, val patch: VmPatch, val m: VmModule) {
   }
 
   companion object {
+    /** The most instructions an inlined callee has. */
+    const val MAX = 64
+
     /** A host's signature for a symbol it binds by name only (a UI native dispatched by its label). */
     const val ANY_SIG = 0L
   }
@@ -797,6 +965,10 @@ object Q {
 
   /** `a !== b`: `NE_R` against an `enum class` case. */
   const val NID_R = 111
+
+  // `EQ_R`/`NE_R` against an enum class's case (pooled), fused with its `JF`: `d a k label`.
+  const val IDK_JF = 112
+  const val NIDK_JF = 113
 }
 
 /** The quickened opcode of an IR one that keeps its operands. */

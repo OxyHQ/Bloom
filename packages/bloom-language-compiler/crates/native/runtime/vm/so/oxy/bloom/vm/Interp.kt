@@ -35,7 +35,7 @@ object Interp {
   /** Runs `fn`'s frame at `b` to its return; it must not yield. */
   @JvmStatic fun run(fn: VmFunction, st: VmStack, b: Int) {
     val pc = exec(fn, st, b, 0)
-    if (pc >= 0) throw VmTrap("${fn.symbol} needs its driver (a view's body or an async function) at ${OpTable.NAMES[fn.ir.ops[fn.code[pc + 1]]]}")
+    if (pc >= 0) throw VmTrap("${fn.symbol} needs its driver (a view's body or an async function) at ${OpTable.NAMES[fn.body.ops[fn.code[pc + 1]]]}")
   }
 
   @JvmStatic fun captures(st: VmStack, b: Int, fn: VmFunction, capP: LongArray?, capR: Array<Any?>?) {
@@ -121,6 +121,8 @@ object Interp {
             Q.NOT -> { p[b + code[pc + 1]] = p[b + code[pc + 2]] xor 1L; pc += 3 }
             Q.ID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] === r[b + code[pc + 3]]); pc += 4 }
             Q.NID_R -> { p[b + code[pc + 1]] = bit(r[b + code[pc + 2]] !== r[b + code[pc + 3]]); pc += 4 }
+            Q.IDK_JF -> { val c = r[b + code[pc + 2]] === pool[code[pc + 3]]; p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
+            Q.NIDK_JF -> { val c = r[b + code[pc + 2]] !== pool[code[pc + 3]]; p[b + code[pc + 1]] = bit(c); pc = if (c) pc + 8 else code[pc + 4] }
             Q.CASE_ENUM -> {
               val o = r[b + code[pc + 2]] ?: trap("the case of none")
               p[b + code[pc + 1]] = (o as Enum<*>).ordinal.toLong()

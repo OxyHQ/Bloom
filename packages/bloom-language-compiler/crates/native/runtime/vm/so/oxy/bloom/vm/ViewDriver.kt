@@ -81,7 +81,7 @@ object ViewDriver {
       if (pc < 0) break
       val i = fn.code[pc + 1]
       val a = fn.args[i]
-      when (fn.ir.ops[i]) {
+      when (fn.body.ops[i]) {
         Op.NODE -> {
           val mods = st.r[b + a[3]] as VmMods
           val args = range(fn, st, b, a[4], a[5])
@@ -91,7 +91,7 @@ object ViewDriver {
           root = null
           if (a[0] != VOID) st.r[b + a[0]] = Unit
         }
-        else -> perform(fn, st, b, fn.ir.ops[i], a)
+        else -> perform(fn, st, b, fn.body.ops[i], a)
       }
       pc += 2
     }
