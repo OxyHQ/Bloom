@@ -41,7 +41,7 @@ fun clampDouble(min: Double, max: Double, input: Double): Double {
 
 fun sanitizeDegreesInt(degrees: Long): Long {
   val d = degrees % 360L
-  return (if (d < 0L) d + 360L else d)
+  return (if (d < 0L) Math.addExact(d, 360L) else d)
 }
 
 fun sanitizeDegreesDouble(degrees: Double): Double {

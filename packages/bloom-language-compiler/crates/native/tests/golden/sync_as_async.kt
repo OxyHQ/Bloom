@@ -24,7 +24,7 @@ suspend fun run(work: suspend () -> Long): Long {
 suspend fun both(): Long {
   val a = run({ 3L })
   val b = run(::count)
-  return a + b
+  return Math.addExact(a, b)
 }
 
 val checked: (String) -> Long = { s -> s.count }

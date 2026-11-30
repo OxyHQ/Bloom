@@ -16,7 +16,7 @@ data class Post(
   val isLiked: Boolean,
 ) {
   fun liked(on: Boolean): Post {
-    return Post(this.id, this.likes + ((if (on) 1L else -1L)), on)
+    return Post(this.id, Math.addExact(this.likes, ((if (on) 1L else -1L))), on)
   }
   val label: String
     get() = "${this.likes} likes"
@@ -36,7 +36,7 @@ val String.isBlank: Boolean
   }
 fun String__repeating(s: String, count: Long): String {
   var out = ""
-  while (out.count < s.count * count) {
+  while (out.count < Math.multiplyExact(s.count, count)) {
     out = out + s
   }
   return out
@@ -48,7 +48,7 @@ fun <Element> List<Element>.second(): Element? {
 }
 
 fun Long.doubled(): Long {
-  return this * 2L
+  return Math.multiplyExact(this, 2L)
 }
 
 fun demo(post: Post): String {

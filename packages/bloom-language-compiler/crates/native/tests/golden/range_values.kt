@@ -26,11 +26,11 @@ fun closedFacts(r: LongRange): List<Long> {
 }
 
 fun literalCount(n: Long): Long {
-  return (2L ..< n).count().toLong() + (1L..n).count().toLong()
+  return Math.addExact((2L ..< n).count().toLong(), (1L..n).count().toLong())
 }
 
 fun inside(x: Long, r: LongRange): Boolean {
-  return r.contains(x) && (0L..100L).contains(x * 2L)
+  return r.contains(x) && (0L..100L).contains(Math.multiplyExact(x, 2L))
 }
 
 fun unit(x: Double): Boolean {
@@ -45,7 +45,7 @@ fun early(name: String): Boolean {
 fun sum(r: LongRange): Long {
   var total = 0L
   for (i in r) {
-    total = total + i
+    total = Math.addExact(total, i)
   }
   return total
 }
@@ -72,14 +72,14 @@ fun all(r: LongRange): List<Long> {
 }
 
 fun later(n: Long): List<Long> {
-  return (n..(n + 2L)).toList()
+  return (n..(Math.addExact(n, 2L))).toList()
 }
 
 fun indexed(xs: List<String>): Long {
   var hits = 0L
   for (i in 0L ..< xs.count) {
     if (!xs[i].isEmpty()) {
-      hits = hits + 1L
+      hits = Math.addExact(hits, 1L)
     }
   }
   return hits
@@ -98,7 +98,7 @@ inline fun Ticks(span: LongRange, modifier: Modifier = Modifier) {
 }
 
 fun slices(xs: List<Long>, n: Long, r: LongRange): List<List<Long>> {
-  return listOf(xs.bloomSlice(1L ..< 3L), xs.bloomSlice(1L..2L), xs.drop((2L).toInt()), xs.take((n).toInt()), xs.take((n).toInt() + 1), xs.bloomSlice(r), xs.drop(((n - 1L)).toInt()))
+  return listOf(xs.bloomSlice(1L ..< 3L), xs.bloomSlice(1L..2L), xs.drop((2L).toInt()), xs.take((n).toInt()), xs.take((n).toInt() + 1), xs.bloomSlice(r), xs.drop(((Math.subtractExact(n, 1L))).toInt()))
 }
 
 fun strings(s: String, n: Long): List<String> {

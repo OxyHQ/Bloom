@@ -21,7 +21,7 @@ suspend fun sum(): Long {
   return kotlinx.coroutines.coroutineScope scope1@{
     val a = bloomAsync { one() }
     val b = bloomAsync { one() }
-    return@scope1 a.await() + b.await()
+    return@scope1 Math.addExact(a.await(), b.await())
   }
 }
 
@@ -29,7 +29,7 @@ suspend fun sumTry(): Long {
   return kotlinx.coroutines.coroutineScope scope2@{
     val a = bloomAsync { one() }
     val b = bloomAsync { two() }
-    return@scope2 a.await() * 2L + b.await()
+    return@scope2 Math.addExact(Math.multiplyExact(a.await(), 2L), b.await())
   }
 }
 

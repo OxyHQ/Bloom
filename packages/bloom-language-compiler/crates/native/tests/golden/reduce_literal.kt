@@ -18,7 +18,7 @@ fun product(xs: List<Double>): Double {
 }
 
 fun expensive(prices: List<Double>): Long {
-  return prices.fold(0L, { p0, p1 -> p0 + ((if (p1 > 100.0) 1L else 0L)) })
+  return prices.fold(0L, { p0, p1 -> Math.addExact(p0, ((if (p1 > 100.0) 1L else 0L))) })
 }
 
 fun lowest(xs: List<Double>): Double {

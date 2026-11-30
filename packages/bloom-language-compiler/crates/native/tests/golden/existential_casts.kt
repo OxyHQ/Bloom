@@ -31,11 +31,11 @@ fun likes(items: List<String>): Long {
     run {
       val post = (item as? Post)
       if (post != null) {
-        total = total + post.likes
+        total = Math.addExact(total, post.likes)
       }
     }
   }
   val maybe: Titled? = all.firstOrNull()
-  return total + ((if (((maybe as? Page)) != null) 1L else 0L)) + items.count
+  return Math.addExact(Math.addExact(total, ((if (((maybe as? Page)) != null) 1L else 0L))), items.count)
 }
 

@@ -13,7 +13,7 @@ fun sum(vararg xs: Long): Long {
   val xs = xs.toList()
   var total = 0L
   for (x in xs) {
-    total = total + x
+    total = Math.addExact(total, x)
   }
   return total
 }
@@ -24,6 +24,6 @@ fun label(prefix: String, vararg parts: String): String {
 }
 
 fun use(): Long {
-  return sum() + sum(1L) + sum(1L, 2L, 3L) + label("a", "b", "c").count
+  return Math.addExact(Math.addExact(Math.addExact(sum(), sum(1L)), sum(1L, 2L, 3L)), label("a", "b", "c").count)
 }
 

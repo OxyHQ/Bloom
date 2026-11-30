@@ -59,6 +59,6 @@ fun first(ids: List<String>): Long {
   if (!(user.age > 0L)) run {
     return 0L
   }
-  return user.age + id.count
+  return Math.addExact(user.age, id.count)
 }
 

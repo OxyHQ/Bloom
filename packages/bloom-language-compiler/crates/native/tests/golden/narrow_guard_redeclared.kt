@@ -27,7 +27,7 @@ fun total(values: List<Long>?): Long {
     return -2L
   }
   for (v in ys) {
-    sum = sum + v
+    sum = Math.addExact(sum, v)
   }
   return sum
 }

@@ -198,10 +198,10 @@ fun bisectToLimit(y: Double, targetHue: Double): Vec3 {
         rPlane = criticalPlaneBelow(trueDelinearized(rightAxis))
       }
       for (i in 0L ..< 8L) {
-        if (kotlin.math.abs(rPlane - lPlane) <= 1L) {
+        if (kotlin.math.abs(Math.subtractExact(rPlane, lPlane)) <= 1L) {
           break
         }
-        val mPlane = (((lPlane + rPlane).toDouble() / 2.0).floor()).toLong()
+        val mPlane = (((Math.addExact(lPlane, rPlane)).toDouble() / 2.0).floor()).toLong()
         val midPlaneCoordinate = CRITICAL_PLANES[mPlane]
         val mid = setCoordinate(left, midPlaneCoordinate, right, axis)
         val midHue = hueOf(mid)

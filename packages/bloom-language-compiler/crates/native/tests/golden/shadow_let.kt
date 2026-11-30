@@ -20,7 +20,7 @@ fun g(items: List<Long>, limit: Long): List<Long> {
     limit = items.count
   }
   return items.map((f1@{ item -> 
-    val item = item * 2L
+    val item = Math.multiplyExact(item, 2L)
     return@f1 item
 })).prefix(limit)
 }
@@ -28,7 +28,7 @@ fun g(items: List<Long>, limit: Long): List<Long> {
 fun pair(point: Pair<Long, Long>?): Long {
   val point = point ?: Pair(0L, 0L)
   val (x, y) = point
-  return x + y
+  return Math.addExact(x, y)
 }
 
 @Composable

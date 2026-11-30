@@ -12,7 +12,7 @@ import so.oxy.bloom.std.*
 fun dictOps(d: Map<String, Long>, g: Map<Long, String>, s: Set<Long>): Tuple7<List<String>, Map<String, Long>, List<Long>, Boolean, Map<Long, String>, Set<Long>, Long?> {
   val names = d.toList().sortedWith(bloomComparator({ p0, p1 -> p0.first < p1.first })).map({ it.first })
   val big = d.toList().filter({ it.second > 1L }).toMap()
-  val ids = g.toList().map({ it.first * 2L })
+  val ids = g.toList().map({ Math.multiplyExact(it.first, 2L) })
   val empty = d.toList().filter({ (k, v) -> v > 3L }).toMap().isEmpty()
   val short = g.toList().filter({ it.second.count < 3L }).toMap()
   val odd = s.toList().filter({ it % 2L == 1L }).toSet()

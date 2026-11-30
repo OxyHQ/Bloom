@@ -14,16 +14,16 @@ import so.oxy.bloom.std.*
   var presses by remember { mutableStateOf(0L) }
   var seen by remember { mutableStateOf(counted(start)) }
   val bump = { 
-    count = count + 1L
-    presses = presses + 1L
+    count = Math.addExact(count, 1L)
+    presses = Math.addExact(presses, 1L)
 }
-  return Triple(count * 10L + presses + seen * 0L, bump, Binding({ count }, { count = it }))
+  return Triple(Math.addExact(Math.addExact(Math.multiplyExact(count, 10L), presses), Math.multiplyExact(seen, 0L)), bump, Binding({ count }, { count = it }))
 }
 
 private var computed = 0L
 
 private fun counted(n: Long): Long {
-  computed = computed + 1L
+  computed = Math.addExact(computed, 1L)
   return n
 }
 

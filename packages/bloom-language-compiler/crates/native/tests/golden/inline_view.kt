@@ -35,7 +35,7 @@ fun Counted(modifier: Modifier = Modifier) {
   Button({
     Text("${count}")
   }, onPress = { 
-    count = count + 1L
+    count = Math.addExact(count, 1L)
 }, modifier = modifier)
 }
 
