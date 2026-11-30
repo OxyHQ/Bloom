@@ -346,7 +346,7 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 13] = [
+    let passes: [Pass; 14] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -371,6 +371,8 @@ pub fn migrate(source: &str, filename: &str, options: &bloom_lang::Options) -> M
         &|text| unused_style_hooks(text),
         // i18next's `i18n.language`: the locale the view is drawn in (main's ruling).
         &|text| locale_environment(text),
+        // `void Linking.openURL(s)`: the view's `@Environment(\.openURL)` action (#1155).
+        &|text| open_url_environment(text),
     ];
     for pass in passes {
         let Some(next) = pass(&bloom) else { continue };
@@ -531,6 +533,79 @@ fn locale_environment(text: &str) -> Option<String> {
                     .split(',')
                     .map(str::trim)
                     .filter(|n| !n.is_empty() && *n != "useTranslation")
+                    .collect();
+                (!names.is_empty())
+                    .then(|| format!("{}{{ {} }}{}", &l[..open], names.join(", "), &l[close + 1..]))
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+            + "\n";
+    }
+    Some(out)
+}
+
+/// React Native's `void Linking.openURL(s)` in a view (a link opened and nothing awaited: written
+/// `task { try await Linking.openURL(s) }`) as the view's `@Environment(\.openURL)` action,
+/// SwiftUI's `OpenURLAction`: `if let url = URL(string: s) { openURL(url) }`. A link nothing can
+/// open is dropped either way (JS's rejection goes unhandled, the action drops it). An awaited
+/// `Linking.openURL` (a caller that catches its rejection) stays.
+fn open_url_environment(text: &str) -> Option<String> {
+    const OPEN: &str = "task { try await Linking.openURL(";
+    if !text.contains(OPEN) || text.contains("openURL(url)") || text.contains("var openURL") {
+        return None;
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut structs: Vec<usize> = Vec::new();
+    let mut rest = text;
+    let mut offset = 0;
+    while let Some(at) = rest.find(OPEN) {
+        let start = at + OPEN.len();
+        // The argument up to its `)` and the task's `}`, on one line.
+        let line_end = rest[start..].find('\n').map_or(rest.len(), |e| start + e);
+        let close = rest[start..line_end].rfind(") }")? + start;
+        let arg = &rest[start..close];
+        if arg.matches('(').count() != arg.matches(')').count() {
+            return None;
+        }
+        let head = &text[..offset + at];
+        let view = head.rfind(": View {\n")?;
+        let view_line = head[..view].rfind('\n').map_or(0, |l| l + 1);
+        if !structs.contains(&view_line) {
+            structs.push(view_line);
+        }
+        out.push_str(&rest[..at]);
+        out.push_str(&format!("if let url = URL(string: {arg}) {{ openURL(url) }}"));
+        rest = &rest[close + ") }".len()..];
+        offset = text.len() - rest.len();
+    }
+    out.push_str(rest);
+    // `@Environment(\.openURL) private var openURL` first in each view that opens one, found by
+    // its header line (the replacements above shifted the offsets).
+    for view_line in structs {
+        let header = &text[view_line..view_line + text[view_line..].find('\n')? + 1];
+        if out.matches(header).count() != 1 {
+            return None;
+        }
+        let at = out.find(header)? + header.len();
+        out.insert_str(at, "  @Environment(\\.openURL) private var openURL\n");
+    }
+    // `Linking` off the react-native import once nothing reads it.
+    if !out.contains("Linking.") {
+        out = out
+            .lines()
+            .filter_map(|l| {
+                if !(l.starts_with("import ")
+                    && l.ends_with("from \"react-native\"")
+                    && l.contains("Linking"))
+                {
+                    return Some(l.to_string());
+                }
+                let open = l.find('{')?;
+                let close = l.find('}')?;
+                let names: Vec<&str> = l[open + 1..close]
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty() && *n != "Linking")
                     .collect();
                 (!names.is_empty())
                     .then(|| format!("{}{{ {} }}{}", &l[..open], names.join(", "), &l[close + 1..]))
@@ -799,5 +874,28 @@ mod locale_tests {
         assert!(out.contains("  @Environment(\\.locale) private var locale\n"), "{out}");
         assert!(out.contains("locale: locale.identifier"), "{out}");
         assert!(!out.contains("react-i18next"), "{out}");
+    }
+}
+
+#[cfg(test)]
+mod open_url_tests {
+    use super::open_url_environment;
+
+    /// `task { try await Linking.openURL(s) }` (JS's `void Linking.openURL(s)`) in two views: each
+    /// view takes the action, and `Linking` leaves the import.
+    #[test]
+    fn a_fire_and_forget_link_is_the_open_url_action() {
+        let text = "import { Linking, View } from \"react-native\"\n\npublic struct A: View {\n  let href: String\n  var body: some View {\n    Text(\"a\").onPress { task { try await Linking.openURL(href) } }\n  }\n}\n\nprivate struct B: View {\n  var body: some View {\n    Text(\"b\").onPress { task { try await Linking.openURL(link(\"b\")) } }\n  }\n}\n";
+        let out = open_url_environment(text).unwrap();
+        assert_eq!(out.matches("  @Environment(\\.openURL) private var openURL\n").count(), 2, "{out}");
+        assert!(
+            out.contains(
+                "public struct A: View {\n  @Environment(\\.openURL) private var openURL\n  let href"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("if let url = URL(string: href) { openURL(url) }"), "{out}");
+        assert!(out.contains("if let url = URL(string: link(\"b\")) { openURL(url) }"), "{out}");
+        assert!(out.starts_with("import { View } from \"react-native\""), "{out}");
     }
 }
