@@ -8,8 +8,18 @@ import { Linking } from 'react-native';
  * ```bloom
  * @Environment(\.openURL) private var openURL
  * Button("Help") { openURL(helpURL) }
+ * Button("Join") { openURL(joinURL) { accepted in if !accepted { failed = true } } }
  * ```
+ *
+ * The completion (SwiftUI's `callAsFunction(_:completion:)`) is told whether the system opened
+ * the link: `false` when nothing could.
  */
-export function openURLAction(url: { readonly absoluteString: string }): void {
-  Linking.openURL(url.absoluteString).catch(() => {});
+export function openURLAction(
+  url: { readonly absoluteString: string },
+  completion?: (accepted: boolean) => void,
+): void {
+  Linking.openURL(url.absoluteString).then(
+    () => completion?.(true),
+    () => completion?.(false),
+  );
 }

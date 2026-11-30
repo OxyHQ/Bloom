@@ -17,7 +17,10 @@ const m = require('./packages/format-app/Sources/App/Links.bloom') as {
   pathOf: (text: string) => string;
 };
 const { openURLAction } = require('@oxy.so/bloom-language') as {
-  openURLAction: (url: { absoluteString: string }) => void;
+  openURLAction: (
+    url: { absoluteString: string },
+    completion?: (accepted: boolean) => void,
+  ) => void;
 };
 
 it('reads a URL as Swift does: none where it is not one', () => {
@@ -29,4 +32,18 @@ it('reads a URL as Swift does: none where it is not one', () => {
 it('opens a link with the system', () => {
   openURLAction({ absoluteString: 'https://mention.org/help' });
   expect(mockOpenURL).toHaveBeenCalledWith('https://mention.org/help');
+});
+
+it('tells the completion whether the system opened the link', async () => {
+  const told: boolean[] = [];
+  openURLAction({ absoluteString: 'https://mention.org/ok' }, (accepted) => told.push(accepted));
+  mockOpenURL.mockImplementationOnce(() => Promise.reject(new Error('no app')));
+  openURLAction({ absoluteString: 'weird://x' }, (accepted) => told.push(accepted));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  expect(told).toEqual([true, false]);
+});
+
+it('compiles the completion form into the action call', () => {
+  const m2 = require('./packages/format-app/Sources/App/Links.bloom') as { JoinLink: unknown };
+  expect(typeof m2.JoinLink).toBe('function');
 });

@@ -19,3 +19,18 @@ public struct HelpLink: View {
     }
   }
 }
+
+/// A link whose press says when nothing could open it (`openURL(url) { accepted in … }`).
+public struct JoinLink: View {
+  let link: String
+  @State private var failed = false
+  @Environment(\.openURL) private var openURL
+
+  var body: some View {
+    Button(Text(failed ? "Could not open" : "Join")).onPress {
+      if let url = URL(string: link) {
+        openURL(url) { accepted in failed = !accepted }
+      }
+    }
+  }
+}
