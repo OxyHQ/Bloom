@@ -20,7 +20,7 @@ This document is the contract between the compiler (`bloom ir`, `bloom abi`, `bl
 VMs (Kotlin on ART, Swift on iOS) and the update service. The compiler's half is in
 `packages/bloom-language-compiler/crates/ir`.
 
-- **Version:** IR **1.1** (1.1 adds `SPAWN_LET`), ABI record format 1, patch manifest format 1.
+- **Version:** IR **1.1** (1.1 adds `SPAWN_LET` and `IS`), ABI record format 1, patch manifest format 1.
 - **Status:** the format, the verifier, the ABI record, the patch compiler and the packages are
   implemented and tested. The VMs are the lang-vm-android-1 and lang-vm-ios-1 lanes; signing and
   delivery are the update service's lane.
@@ -319,6 +319,7 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | `0x7B` | `INDEX` | `d a:r a:i` | `d = a[b]`; out of range traps. |
 | `0x7C` | `LEN` | `d:i a:r` | `d` = the count of the array or string `a`. |
 | `0x7D` | `TOKEN` | `d:r s` | `d` = the design token named (`"2xl"`, `"primary/10"`), as the runtime's typed token. |
+| `0x7E` | `IS` | `d:b a:r type` | `d` = whether `a` is a value of the type (a `catch` pattern's test of the error's type). |
 
 #### Cells and globals
 

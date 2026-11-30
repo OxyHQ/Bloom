@@ -907,7 +907,8 @@ impl<'a, 'p> Lower<'a, 'p> {
         for c in &d.catches {
             let mut next = Vec::new();
             self.open_scope(fx);
-            let error_ty = self.file.checked.catch_enums.get(&c.span).map(|d| Ty::Adt(*d, Vec::new()));
+            let error_def = self.file.checked.catch_enums.get(&c.span).copied();
+            let error_ty = error_def.map(|d| Ty::Adt(d, Vec::new()));
             if let Some(cast) = self.file.checked.catch_casts.get(&c.span).cloned() {
                 let casted = self.call_named(fx, &cast, &[err], Kind::R, c.span);
                 next.push(fx.fb.jump(op::JNONE, Some(casted)));
@@ -915,8 +916,13 @@ impl<'a, 'p> Lower<'a, 'p> {
                 let local = c.name.as_ref().and_then(|n| self.decl(n.span));
                 self.bind(fx, local, name, casted);
             } else if let Some(p) = &c.pattern {
+                next.extend(self.catch_type_test(fx, error_def, err));
                 next.extend(self.pattern(fx, p, err, error_ty.as_ref()));
             } else {
+                // `catch let e as ParseError`: only an error of that type.
+                if c.ty.is_some() {
+                    next.extend(self.catch_type_test(fx, error_def, err));
+                }
                 let name = c.name.as_ref().map_or("error", |n| n.name.as_str());
                 let local = c.name.as_ref().and_then(|n| self.decl(n.span)).or_else(|| {
                     // `catch { … }` binds `error`: the local the checker declared at the keyword.
@@ -938,6 +944,15 @@ impl<'a, 'p> Lower<'a, 'p> {
         for e in ends {
             fx.fb.land(e);
         }
+    }
+
+    /// A `catch` of a type's errors: the error (of any type) tested for that type first, so one
+    /// of another type (`catch Flag.stop` of a `ParseError`) goes on to the next `catch`.
+    fn catch_type_test(&mut self, fx: &mut Fx, def: Option<usize>, err: u32) -> Option<usize> {
+        let t = self.type_index(def?)?;
+        let is = fx.fb.reg(Kind::B);
+        fx.fb.emit(op::IS, &[is, err, t]);
+        Some(fx.fb.jump(op::JF, Some(is)))
     }
 
     fn async_let(&mut self, fx: &mut Fx, l: &LetStmt) {

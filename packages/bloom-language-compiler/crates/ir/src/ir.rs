@@ -491,6 +491,7 @@ ops! {
         0x7B INDEX [D, AR, AI] "`d = a[b]`; out of range traps.";
         0x7C LEN [DI, AR] "`d` = the count of the array or string `a`.";
         0x7D TOKEN [DR, Opd::Str] "`d` = the design token named (`\"2xl\"`, `\"primary/10\"`), as the runtime's typed token.";
+        0x7E IS [DB, AR, Opd::Type] "`d` = whether `a` is a value of the type (a `catch` pattern's test of the error's type).";
     }
     "Cells and globals" {
         0x80 CELL [DR, A] "`d` = a new cell holding `a`: a `var` that a closure captures, shared by both.";
