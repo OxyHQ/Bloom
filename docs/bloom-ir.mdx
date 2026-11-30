@@ -266,7 +266,7 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 | Code | Instruction | Operands | Does |
 |---|---|---|---|
 | `0x48` | `STR_I` | `d:r a:i` | `d` = the `Int` written in decimal, as `"\(a)"` writes it. |
-| `0x49` | `STR_F` | `d:r a:f` | `d` = the `Double` written as `"\(a)"` writes it (Swift's shortest round-trip form). |
+| `0x49` | `STR_F` | `d:r a:f` | `d` = the `Double` written as `"\(a)"` writes it on every backend: JS's `Number#toString` (`1.0` is `"1"`, `1e21` is `"1e+21"`). |
 | `0x4A` | `STR_B` | `d:r a:b` | `d` = `"true"` or `"false"`. |
 | `0x4B` | `CONCAT` | `d:r first count` | `d` = the strings in the range, joined. |
 
@@ -347,12 +347,24 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
 
 ## Semantics
 
+- **The rule for everything below:** a patched function behaves exactly as its AOT code does in
+  the store build. A patch must never change output its change did not touch.
 - **Arithmetic is Swift's.** `+`, `-` and `*` on `Int` trap on overflow, and `&+`, `&-` and `&*`
   wrap. Shifts are smart shifts: a negative count shifts the other way, and a count of 64 or more
   gives 0 (or -1 for a negative value shifted right). `F2I` truncates toward zero and traps on NaN
   or a value out of range.
-- **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it. Other
-  values go through the native `std.String.describing(_:)`.
+- **Traps are not errors.** A `TRAP`, a failed `UNBOX_*`, an index out of range and an overflow stop
+  the program: no handler catches them, as in Swift. `try?` and `do`/`catch` see only what
+  `THROW` threw. (Today the Kotlin backend still wraps `Int` overflow and catches `Throwable`;
+  it moves to `Math.*Exact` and to catching Bloom's thrown errors only. Until it does, the two
+  differ only for a program already in error, and the conformance suite leaves those cases out.)
+- **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it on
+  every backend. `STR_F` is JS's `Number#toString`: `1.0` is `"1"` and `1e21` is `"1e+21"`, which is
+  what the TypeScript and Kotlin backends print (`jsNumber`), so the Swift backend and VM print it
+  too. Other values go through the native `std.String.describing(_:)`.
+- **Values from boxed places.** A value read into an `i`, `f` or `b` register (from `NATIVE`,
+  `CALL`, `GET`, `INDEX`, `CELL_GET`…) is unboxed by the destination register's kind. A VM is
+  expected to specialise these instructions by destination kind when it quickens them.
 - **Calls.**
   - `CALL` gives every parameter, defaults included.
   - An `inout` parameter is a **cell**: the caller passes `CELL x`, then writes the cell's value
