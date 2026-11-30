@@ -588,6 +588,8 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("characterSlice", "@oxy.so/bloom-language/text"),
     ("characters", "@oxy.so/bloom-language/text"),
     ("clear", "@oxy.so/bloom-language/core"),
+    ("colorHex", "@oxy.so/bloom-language/core"),
+    ("colorRGB", "@oxy.so/bloom-language/core"),
     ("defineEnvironment", "@oxy.so/bloom-language/core"),
     ("defineKeyframes", "@oxy.so/bloom-language/motion"),
     ("defineModifier", "@oxy.so/bloom-language/core"),
