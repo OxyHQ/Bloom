@@ -2101,7 +2101,9 @@ impl Tr<'_> {
             };
             self.typed_calls.insert(call.span.start);
             self.used.insert(name.clone());
-            if !self.imported.contains(&name) && !self.extra_imports.contains(&(specifier.clone(), name.clone())) {
+            if !self.imported.contains(&name)
+                && !self.extra_imports.contains(&(specifier.clone(), name.clone()))
+            {
                 self.extra_imports.push((specifier, name));
             }
         }

@@ -9730,7 +9730,9 @@ impl<'a> Emitter<'a> {
         let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { return };
         let mut props_name = format!("{}Props", v.name.name);
         let spreads = self.ck.views.get(&index).map(|i| i.spreads.clone()).unwrap_or_default();
-        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name) || self.dts_items.contains(&props_name) {
+        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name)
+            || self.dts_items.contains(&props_name)
+        {
             // `view PostCard(..PostCardProps)`, or a `PostCardProps` the module declares: its own
             // name is taken.
             props_name = format!("{}ViewProps", v.name.name);

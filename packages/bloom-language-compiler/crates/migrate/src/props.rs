@@ -103,7 +103,8 @@ pub fn declared_return(from: &str, specifier: &str, function: &str) -> Option<(S
         let Statement::ExportDeclaration(e) = statement else { continue };
         match &e.declaration {
             Declaration::FunctionDeclaration(f) if f.id.as_ref().is_some_and(|id| id.name == function) => {
-                let params = f.type_parameters.as_ref()?.params.iter().map(|p| p.name.name.to_string()).collect();
+                let params =
+                    f.type_parameters.as_ref()?.params.iter().map(|p| p.name.name.to_string()).collect();
                 found = Some((params, &f.return_type.as_ref()?.type_annotation));
             }
             Declaration::TSInterfaceDeclaration(i) => exported_types.push(i.id.name.to_string()),
@@ -124,7 +125,9 @@ pub fn declared_return(from: &str, specifier: &str, function: &str) -> Option<(S
             .iter()
             .map(|arg| match arg {
                 TSType::TSTypeReference(r) if r.type_arguments.is_none() => match &r.type_name {
-                    oxc_ast::ast::TSTypeName::IdentifierReference(id) => params.iter().position(|p| p == id.name.as_str()),
+                    oxc_ast::ast::TSTypeName::IdentifierReference(id) => {
+                        params.iter().position(|p| p == id.name.as_str())
+                    }
                     _ => None,
                 },
                 _ => None,

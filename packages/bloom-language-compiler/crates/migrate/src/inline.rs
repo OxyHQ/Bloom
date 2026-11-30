@@ -47,12 +47,18 @@ fn query_hooks(source: &str, filename: &str) -> Option<String> {
         let Statement::FunctionDeclaration(f) = statement else { continue };
         let Some(id) = &f.id else { continue };
         let name = id.name.as_str();
-        if !is_hook(name) || f.r#async || f.generator || f.type_parameters.is_some() || f.params.rest.is_some() {
+        if !is_hook(name)
+            || f.r#async
+            || f.generator
+            || f.type_parameters.is_some()
+            || f.params.rest.is_some()
+        {
             continue;
         }
         let Some(body) = &f.body else { continue };
         let [Statement::ReturnStatement(ret)] = body.statements.as_slice() else { continue };
-        let Some(Expression::CallExpression(query)) = ret.argument.as_ref().map(|a| a.without_parentheses()) else {
+        let Some(Expression::CallExpression(query)) = ret.argument.as_ref().map(|a| a.without_parentheses())
+        else {
             continue;
         };
         if !matches!(&query.callee, Expression::Identifier(c) if matches!(c.name.as_str(), "useQuery" | "useInfiniteQuery"))
@@ -75,7 +81,10 @@ fn query_hooks(source: &str, filename: &str) -> Option<String> {
         let mut uses = ValueUses { name, refs: 0, calls: Vec::new() };
         uses.visit_program(program);
         let [(call_span, args)] = uses.calls.as_slice() else { continue };
-        if uses.refs != 2 || args.len() != params.len() || call_span.start >= f.span.start && call_span.end <= f.span.end {
+        if uses.refs != 2
+            || args.len() != params.len()
+            || call_span.start >= f.span.start && call_span.end <= f.span.end
+        {
             continue;
         }
         let mut renames: HashMap<String, String> = HashMap::new();
