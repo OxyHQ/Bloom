@@ -21,7 +21,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
 const require = createRequire(import.meta.url);
 const arg = (name, fallback) => {
@@ -56,7 +56,10 @@ function serve(dir) {
     const path = req.url.split('?')[0];
     let body;
     try {
-      body = readFileSync(join(dir, path === '/' ? 'index.html' : path));
+      // Only files inside the build: a request's path never leaves it (`..`, an absolute path).
+      const file = resolve(dir, `.${path === '/' ? '/index.html' : path}`);
+      if (file !== dir && !file.startsWith(dir + sep)) return res.writeHead(404).end();
+      body = readFileSync(file);
     } catch {
       return res.writeHead(404).end();
     }
