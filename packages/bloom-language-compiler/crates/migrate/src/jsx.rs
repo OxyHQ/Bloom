@@ -14,6 +14,25 @@ use oxc_span::GetSpan;
 
 use crate::module::Tr;
 
+thread_local! {
+    /// Whether FlatList is written as VirtualList (`crate::migrate` retries a file without).
+    static VIRTUAL_LISTS: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// Whether this migration wrote one.
+    static WROTE_VIRTUAL_LIST: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+pub fn set_virtual_lists(on: bool) {
+    VIRTUAL_LISTS.with(|v| v.set(on));
+}
+
+pub fn reset_virtual_lists() {
+    WROTE_VIRTUAL_LIST.with(|v| v.set(false));
+}
+
+pub fn wrote_virtual_lists() -> bool {
+    WROTE_VIRTUAL_LIST.with(|v| v.get())
+}
+
 impl Tr<'_> {
     pub fn embed(&mut self, call: &CallExpression) -> String {
         let [arg] = call.arguments.as_slice() else {
@@ -424,6 +443,9 @@ impl Tr<'_> {
     /// `({ item }) => …`, the trailing row itself. A list with any other prop, another class, a
     /// spread or children stays React Native's.
     fn virtual_list(&mut self, el: &JSXElement) -> Option<String> {
+        if !VIRTUAL_LISTS.with(|v| v.get()) {
+            return None;
+        }
         let JSXElementName::IdentifierReference(id) = &el.opening_element.name else { return None };
         if self.import_sources.get(id.name.as_str()).map(String::as_str) != Some("react-native")
             || id.name != "FlatList"
@@ -554,6 +576,7 @@ impl Tr<'_> {
         for class in classes {
             out.push_str(&class);
         }
+        WROTE_VIRTUAL_LIST.with(|v| v.set(true));
         Some(out)
     }
 
