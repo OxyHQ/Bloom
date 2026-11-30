@@ -1,4 +1,4 @@
-import { Embed, Text, inlineView, toElement } from "@oxy.so/bloom-language";
+import { Embed, Text, inlineView, toElement } from "@oxy.so/bloom-language/core";
 import { screen } from "@oxy.so/bloom-language/router";
 import { jsx as $jsx } from "react/jsx-runtime";
 import type { ComponentProps } from "react";
