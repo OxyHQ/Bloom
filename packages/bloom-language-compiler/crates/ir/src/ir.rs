@@ -509,6 +509,7 @@ ops! {
         0x97 NODE [DV, Opd::Site, NATIVE, AR, RANGE] "Draws the BloomUI node with the chain `a` and the range as its arguments, in a UI group of the site; `d` = it, where the platform's nodes are values.";
         0x98 VIEW [DV, Opd::Site, Opd::Imp(ImportKind::View), AR, RANGE] "Draws the Bloom view, its props the range, with the chain `a`, in a UI group of the site.";
         0x99 EMIT [AR] "In a builder: `a` is its next child (a no-op where nodes draw as they are called).";
+        0x9A HOOK [DV, Opd::Site, NATIVE, RANGE] "Calls a native that keeps UI state across renders (a hook: `std.useQuery`), in a UI group of the site, so what it remembers keeps its place.";
     }
 }
 
