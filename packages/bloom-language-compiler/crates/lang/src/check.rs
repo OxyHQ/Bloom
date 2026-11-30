@@ -807,6 +807,9 @@ pub struct Checker<'o> {
     paths: Vec<(usize, LocalId, FieldPath, Ty)>,
     /// Inside `try …`: a call of a throwing function here is marked.
     trying: bool,
+    /// TS type aliases of a component type (`type NameComponent = React.ComponentType<P>`), by
+    /// their `Foreign` text: a value of one is drawn where it is called.
+    component_aliases: HashSet<String>,
     /// Checking `e?`'s `e`: an awaited TS promise's `Result` is handled there.
     questioned: bool,
     /// The `await` whose value is dropped (a line of its own, `await save()`): a TS promise's
@@ -990,6 +993,7 @@ impl<'o> Checker<'o> {
             paths: Vec::new(),
             trying: false,
             questioned: false,
+            component_aliases: HashSet::default(),
             discarded_await: None,
             view_reads: Vec::new(),
             member_fn: None,
@@ -4070,6 +4074,16 @@ impl<'o> Checker<'o> {
                         self.out.type_only_imports.insert(spec.span);
                     }
                     if let Some(ty) = mapped.ty {
+                        // `type NameComponent = React.ComponentType<NameProps>`: a value of it is a
+                        // component, drawn where it is called (`$jsx`), never called.
+                        if let Some(file) = &file
+                            && let Some(ts::TsDecl::Alias { ty: ts::TsType::Ref(target, _), .. }) =
+                                file.decls.get(&spec.name.name)
+                            && ts::is_component_type(target)
+                            && let Ty::Foreign(text) = &ty
+                        {
+                            self.component_aliases.insert(text.to_string());
+                        }
                         self.type_names.insert(local.name.clone(), TypeName::Ty(ty));
                         self.out.type_imports.push(local.name.clone());
                     }

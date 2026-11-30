@@ -1418,7 +1418,9 @@ impl Checker<'_> {
             // A value typed a TS component (`let Playground: ComponentType? = …`): drawn as an
             // element (`createElement(Playground)`), as an imported TS component is; its props are
             // TS's to check.
-            Ty::Foreign(text) if crate::ts::is_component_type(&text) => {
+            Ty::Foreign(text)
+                if crate::ts::is_component_type(&text) || self.component_aliases.contains(&*text) =>
+            {
                 self.component_call(expr, call, &Ty::Foreign("".into()))
             }
             Ty::Foreign(text) => {
