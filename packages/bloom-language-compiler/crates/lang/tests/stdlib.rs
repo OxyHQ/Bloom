@@ -190,6 +190,20 @@ fn a_member_named_as_a_std_function_imports_nothing() {
     }
 }
 
+/// The member hides the standard library's function only where it is `self`'s: a free function
+/// of the same file calling `exp(x)` beside `TokenClaims.exp` still imports `Math.bloom`'s
+/// (Devin on #1180).
+#[test]
+fn a_member_named_as_a_std_function_hides_it_only_in_its_type() {
+    let source = "public struct TokenClaims {\n  public let exp: Double\n  public func expired(at now: Double) -> Bool { exp < now }\n}\n\npublic func growth(_ x: Double) -> Double { exp(x) }\n";
+    let root = package("member-names-outside", &[("Sources/Model/TokenClaims.bloom", source)]);
+    let path = root.join("Sources/Model/TokenClaims.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("Math.bloom"), "{}", out.code);
+    assert!(out.code.contains("self.exp < now"), "{}", out.code);
+}
+
 #[test]
 fn a_package_file_uses_the_standard_library_without_importing_it() {
     let root = package(
