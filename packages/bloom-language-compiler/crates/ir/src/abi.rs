@@ -348,6 +348,62 @@ pub fn record(program: &Program, lowered: &Lowered) -> Abi {
 pub const UI_RUNTIME: &[&str] =
     &["ui.modified(_:_:)", "ui.navigate(_:)", "ui.EnvironmentKey.init(_:default:)", "ui.task", "ui.onChange"];
 
+/// The standard library natives a store build's VM binds by hand, over erased values: it calls
+/// them at any signature. Every other one it binds per signature the store build's code calls it
+/// with (the record's `typed`), through a Bloom wrapper for each, told apart by its arguments at run
+/// time; at a signature the store build never called, it would pick none (a trap) or another
+/// signature's. So the patch compiler refuses such a call (P012), unless the native is here.
+/// The Kotlin VM's hand-written adapters are exactly this list (`bloom_native`'s `vm.rs`, which
+/// binds nothing else by hand); the Swift VM has none yet.
+pub fn vm_any_signature(platform: &str, native: &str) -> bool {
+    platform == "android" && KOTLIN_VM_BY_HAND.contains(&native)
+}
+
+/// The Kotlin VM's hand-written std adapters ([`vm_any_signature`]).
+pub const KOTLIN_VM_BY_HAND: &[&str] = &[
+    "std.String.count",
+    "std.Array.count",
+    "std.Dictionary.count",
+    "std.Array.isEmpty",
+    "std.Dictionary.isEmpty",
+    "std.String.isEmpty",
+    "std.Array.append$mutating(_:)",
+    "std.Array.appendContentsOf$mutating(contentsOf:)",
+    "std.Array.insert$mutating(_:at:)",
+    "std.Array.removeAll$mutating()",
+    "std.Array.removeAllWhere$mutating(_:)",
+    "std.Array.removeLastN$mutating(_:)",
+    "std.Array.removeFirstN$mutating(_:)",
+    "std.Array.reverse$mutating()",
+    "std.Array.swapAt$mutating(_:_:)",
+    "std.Array.sortBy$mutating(_:)",
+    "std.Array.sort$mutating()",
+    "std.Array.popLast$mutating()",
+    "std.Array.removeAt$mutating(at:)",
+    "std.Array.removeFirst$mutating()",
+    "std.Array.removeLast$mutating()",
+    "std.Dictionary.removeValue$mutating(forKey:)",
+    "std.Dictionary.updateValue$mutating(_:forKey:)",
+    "std.Dictionary.removeAll$mutating()",
+    "std.Array.reduceInto(into:_:)",
+    "std.Dictionary.replacing(_:forKey:)",
+    "std.Dictionary.subscript(_:)",
+    "std.Array.subscript(_:)",
+    "std.Array.replacing(_:at:)",
+    "std.Array.joined(_:_:)",
+    "std.Array.init(repeating:count:)",
+    "std.KeyPath.init(path:get:)",
+    "std.WritableKeyPath.init(path:get:set:)",
+    "std.Range.contains(_:)",
+    "std.Range.init(_:_:closed:)",
+    "std.Range.partial",
+    "std.Sequence.elements",
+    "std.Set.init(_:)",
+    "std.Set.insert$mutating(_:)",
+    "std.Set.remove$mutating(_:)",
+    "std.Comparable.lessThan(_:_:)",
+];
+
 /// Whether the store build has the UI native `name`: a node or modifier of its catalog by name
 /// (any of its parameters), one of its icons or environment values.
 pub fn has_ui(store: &Abi, name: &str) -> bool {

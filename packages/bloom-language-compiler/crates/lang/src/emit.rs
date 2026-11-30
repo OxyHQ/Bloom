@@ -3740,6 +3740,16 @@ impl<'a> Emitter<'a> {
             out.s(&glyph);
             return out;
         }
+        // `Gradient.Stop(color: .clear, location: 0)`: the runtime's stop, `{ color, location }`.
+        if self.ck.gradient_stops.contains(&expr.id)
+            && let ExprKind::Call(stop) = &expr.kind
+            && let [color, location] = stop.args.as_slice()
+        {
+            let color = self.expr(&color.value);
+            let location = self.expr(&location.value);
+            out.s("{ color: ").f(color).s(", location: ").f(location).s(" }");
+            return out;
+        }
         // A tree of TS components alone where TS takes a React element: the TS element itself,
         // as the TS wrote it (no `LanguageRoot`, no `Embed` layers).
         if self.ck.elements.contains(&expr.id) && self.hoisting != Some(expr.id) && self.ts_tree(expr) {
@@ -8351,6 +8361,12 @@ impl<'a> Emitter<'a> {
     fn mark_static(&self, expr: &Expr, statics: &mut HashSet<ExprId>, decided: &mut HashSet<ExprId>) -> bool {
         let mut go = |e: &Expr| self.mark_static(e, statics, decided);
         let is_static = match &expr.kind {
+            // A token written by its Swift name (`.black.opacity(0.6)`) is its string.
+            _ if self.ck.swift_tokens.contains_key(&expr.id) => true,
+            // A gradient's stop is `{ color, location }` of its arguments.
+            ExprKind::Call(stop) if self.ck.gradient_stops.contains(&expr.id) => {
+                stop.args.iter().fold(true, |all, a| go(&a.value) & all)
+            }
             ExprKind::Int(_)
             | ExprKind::Float(_)
             | ExprKind::Bool(_)

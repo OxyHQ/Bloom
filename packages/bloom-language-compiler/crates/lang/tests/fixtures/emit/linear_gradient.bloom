@@ -1,0 +1,29 @@
+// SwiftUI's `LinearGradient`: `colors:` evenly spaced, or `stops:` each at its own location
+// (`Gradient.Stop(color:location:)` or `.init(color:location:)`), from one unit point to another.
+// The colours are tokens (`.clear` is SwiftUI's transparent), a stop is the runtime's
+// `{ color, location }`, and the points are the `anchor` tokens.
+import Bloom
+
+public struct ReelShade: View {
+  let height: Double
+
+  var body: some View {
+    ZStack {
+      LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+      LinearGradient(
+        stops: [
+          Gradient.Stop(color: .clear, location: 0),
+          Gradient.Stop(color: .black.opacity(0.3), location: 0.4),
+          .init(color: .black.opacity(0.8), location: 0.7),
+          Gradient.Stop(color: .black, location: 1),
+        ],
+        startPoint: .top,
+        endPoint: .bottom
+      )
+      .frame(height: height)
+      LinearGradient(colors: [.primary, .accent], startPoint: .topLeading, endPoint: .bottomTrailing)
+        .opacity(.half)
+    }
+    .alignment(.bottom)
+  }
+}
