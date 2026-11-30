@@ -262,13 +262,17 @@ export interface Observation<S> {
  * - `onChange`, the same for the observation's life, is what the observation calls when what it
  *   shows changes: each reader reads `state()` again.
  * - The view going away disposes the current observation; a read after it is `undefined`.
+ *
+ * Generic over the observation itself, so `prev` keeps its own type (the std's `QueryObservation`,
+ * with its `handle`) for the `reusing:` it is given back to.
  */
-export function $observe<S>(
-  make: (prev: Observation<S> | undefined, onChange: () => void) => Observation<S>,
-): Getter<S> {
+export function $observe<O extends Observation<unknown>>(
+  make: (prev: O | undefined, onChange: () => void) => O,
+): Getter<ReturnType<O['state']>> {
+  type S = ReturnType<O['state']>;
   const [version, setVersion] = $signal(0);
   let changes = 0;
-  let current: Observation<S> | undefined;
+  let current: O | undefined;
   let disposed = false;
   const onChange = () => {
     if (!disposed) setVersion(++changes);
@@ -287,7 +291,7 @@ export function $observe<S>(
   });
   return $r(() => {
     version();
-    return current === undefined ? (undefined as S) : untrack(() => current!.state());
+    return current === undefined ? (undefined as S) : untrack(() => current!.state() as S);
   });
 }
 

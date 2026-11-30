@@ -430,8 +430,8 @@ describe("A view's query on the DOM: $observe", () => {
   }
   function observer(log: string[]) {
     let made = 0;
-    return (key: string, onChange: () => void, prev?: Observation<string>): Stand => {
-      const reused = prev as Stand | undefined;
+    return (key: string, onChange: () => void, prev?: Stand): Stand => {
+      const reused = prev;
       if (reused && key.startsWith('same:')) {
         reused.key = key;
         log.push(`reuse ${key}`);
@@ -460,7 +460,7 @@ describe("A view's query on the DOM: $observe", () => {
     const root = host();
     let read: (() => string) | undefined;
     const dispose = mount(() => {
-      const q = $observe<string>((prev, onChange) => observe(key(), onChange, prev));
+      const q = $observe((prev: Stand | undefined, onChange) => observe(key(), onChange, prev));
       read = q;
       return Text(q);
     }, root);
@@ -482,7 +482,7 @@ describe("A view's query on the DOM: $observe", () => {
     const root = host();
     let current: Stand | undefined;
     const dispose = mount(() => {
-      const q = $observe<string>((prev, onChange) => {
+      const q = $observe((prev: Stand | undefined, onChange) => {
         current = observe(key(), onChange, prev);
         return current;
       });
