@@ -62,10 +62,10 @@ fun wuMoments(pixels: List<Long>): WuMoments {
     val blue = blueFromArgb(pixel)
     val index = wuIndex(red / 8L + 1L, green / 8L + 1L, blue / 8L + 1L)
     weights[index] = weights[index] + 1.0
-    momentsR[index] = momentsR[index] + Double(red)
-    momentsG[index] = momentsG[index] + Double(green)
-    momentsB[index] = momentsB[index] + Double(blue)
-    moments[index] = moments[index] + Double(red * red + green * green + blue * blue)
+    momentsR[index] = momentsR[index] + (red).toDouble()
+    momentsG[index] = momentsG[index] + (green).toDouble()
+    momentsB[index] = momentsB[index] + (blue).toDouble()
+    moments[index] = moments[index] + (red * red + green * green + blue * blue).toDouble()
   }
   for (r in 1L ..< WU_SIDE_LENGTH) {
     var area: MutableList<Double> = arrayRepeating(0.0, WU_SIDE_LENGTH)
@@ -261,9 +261,9 @@ fun quantizeWu(pixels: List<Long>, maxColors: Long): List<Long> {
     val cube = cubes[k]
     val weight = wuVolume(cube, m.weights)
     if (weight > 0.0) {
-      val r = Int(kotlin.math.floor((wuVolume(cube, m.r) / weight).toDouble() + 0.5).toLong())
-      val g = Int(kotlin.math.floor((wuVolume(cube, m.g) / weight).toDouble() + 0.5).toLong())
-      val b = Int(kotlin.math.floor((wuVolume(cube, m.b) / weight).toDouble() + 0.5).toLong())
+      val r = (kotlin.math.floor((wuVolume(cube, m.r) / weight).toDouble() + 0.5).toLong()).toLong()
+      val g = (kotlin.math.floor((wuVolume(cube, m.g) / weight).toDouble() + 0.5).toLong()).toLong()
+      val b = (kotlin.math.floor((wuVolume(cube, m.b) / weight).toDouble() + 0.5).toLong()).toLong()
       colors.bloomAppend(4278190080L + (r % 256L) * 65536L + (g % 256L) * 256L + b % 256L)
     }
   }

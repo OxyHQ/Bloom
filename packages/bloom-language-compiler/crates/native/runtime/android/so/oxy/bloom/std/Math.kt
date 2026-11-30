@@ -26,6 +26,10 @@ val Double.isNaN: Boolean
   get() {
     return isNaNNumber(this)
   }
+val Double.isInfinite: Boolean
+  get() {
+    return !isFiniteNumber(this) && !isNaNNumber(this)
+  }
 fun Double.formatted(digits: Long? = null, fractionDigits: LongRange? = null, currency: String? = null, locale: String = ""): String {
   val unset = 0L - 1L
   var lo = unset

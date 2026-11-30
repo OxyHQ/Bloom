@@ -420,9 +420,9 @@ func midpoint(_ a: Vec3, _ b: Vec3) -> Vec3 {
   Vec3(x: (a.x + b.x) / 2.0, y: (a.y + b.y) / 2.0, z: (a.z + b.z) / 2.0)
 }
 
-func criticalPlaneBelow(_ x: Double) -> Int { (x - 0.5).floor() }
+func criticalPlaneBelow(_ x: Double) -> Int { Int((x - 0.5).floor()) }
 
-func criticalPlaneAbove(_ x: Double) -> Int { (x - 0.5).ceil() }
+func criticalPlaneAbove(_ x: Double) -> Int { Int((x - 0.5).ceil()) }
 
 func bisectToLimit(_ y: Double, _ targetHue: Double) -> Vec3 {
   let segment = bisectToSegment(y, targetHue)
@@ -444,7 +444,7 @@ func bisectToLimit(_ y: Double, _ targetHue: Double) -> Vec3 {
       }
       for i in 0..<8 {
         if abs(rPlane - lPlane) <= 1 { break }
-        let mPlane = ((lPlane + rPlane).toFloat() / 2.0).floor()
+        let mPlane = Int(((lPlane + rPlane).toFloat() / 2.0).floor())
         let midPlaneCoordinate = CRITICAL_PLANES[mPlane]
         let mid = setCoordinate(left, midPlaneCoordinate, right, axis)
         let midHue = hueOf(mid)

@@ -21,7 +21,7 @@ data class GenerateOptions(
 
 val ROLE_COLORS_CACHE_LIMIT = 128L
 
-private var roleColorsCache: Map<String, Map<String, String>> = Map()
+private var roleColorsCache: Map<String, Map<String, String>> = mapOf<String, Map<String, String>>()
 
 fun generateRoleColors(opts: GenerateOptions): Map<String, String> {
   val key = cacheKey(opts)
@@ -70,7 +70,7 @@ fun variantName(v: SchemeVariant): String {
 
 fun cacheKey(o: GenerateOptions): String {
   val dark = (if (o.isDark) "1" else "0")
-  return "${o.seed.lowercase()}|${variantName(o.variant)}|${dark}|${o.contrastLevel}|${o.secondarySeed?.lowercased() ?: ""}|${o.tertiarySeed?.lowercased() ?: ""}"
+  return "${o.seed.lowercase()}|${variantName(o.variant)}|${dark}|${jsNumber((o.contrastLevel).toDouble())}|${o.secondarySeed?.lowercase() ?: ""}|${o.tertiarySeed?.lowercase() ?: ""}"
 }
 
 fun solveRoleColors(opts: GenerateOptions): Map<String, String> {

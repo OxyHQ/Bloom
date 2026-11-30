@@ -141,11 +141,11 @@ fun foregroundTone(bgTone: Double, ratio: Double): Double {
 }
 
 fun tonePrefersLightForeground(tone: Double): Boolean {
-  return tone.rounded() < 60L
+  return tone.rounded() < 60.0
 }
 
 fun toneAllowsLightForeground(tone: Double): Boolean {
-  return tone.rounded() <= 49L
+  return tone.rounded() <= 49.0
 }
 
 fun enableLightForeground(tone: Double): Double {

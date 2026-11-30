@@ -102,7 +102,7 @@ data class CubeCut(
 
 val CUBE_CUT_LIMIT = 512L
 
-private var cubeCuts: Map<Double, CubeCut> = Map()
+private var cubeCuts: Map<Double, CubeCut> = DoubleKeyMap<CubeCut>()
 
 fun cubeCut(y: Double): CubeCut {
   run {
@@ -172,11 +172,11 @@ fun midpoint(a: Vec3, b: Vec3): Vec3 {
 }
 
 fun criticalPlaneBelow(x: Double): Long {
-  return (x - 0.5).floor()
+  return ((x - 0.5).floor()).toLong()
 }
 
 fun criticalPlaneAbove(x: Double): Long {
-  return (x - 0.5).ceil()
+  return ((x - 0.5).ceil()).toLong()
 }
 
 fun bisectToLimit(y: Double, targetHue: Double): Vec3 {
@@ -201,7 +201,7 @@ fun bisectToLimit(y: Double, targetHue: Double): Vec3 {
         if (kotlin.math.abs(rPlane - lPlane) <= 1L) {
           break
         }
-        val mPlane = ((lPlane + rPlane).toDouble() / 2.0).floor()
+        val mPlane = (((lPlane + rPlane).toDouble() / 2.0).floor()).toLong()
         val midPlaneCoordinate = CRITICAL_PLANES[mPlane]
         val mid = setCoordinate(left, midPlaneCoordinate, right, axis)
         val midHue = hueOf(mid)

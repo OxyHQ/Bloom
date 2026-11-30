@@ -25,7 +25,7 @@ fun rgb(argb: Long): String {
 }
 
 fun rgba(argb: Long, alpha: Double): String {
-  return "rgba(${redFromArgb(argb)}, ${greenFromArgb(argb)}, ${blueFromArgb(argb)}, ${alpha})"
+  return "rgba(${redFromArgb(argb)}, ${greenFromArgb(argb)}, ${blueFromArgb(argb)}, ${jsNumber((alpha).toDouble())})"
 }
 
 fun luminanceChannel(v: Long): Double {
@@ -143,7 +143,7 @@ data class HuePeak(
 
 val HUE_PEAK_LIMIT = 1024L
 
-private var huePeaks: Map<Double, HuePeak> = Map()
+private var huePeaks: Map<Double, HuePeak> = DoubleKeyMap<HuePeak>()
 
 fun huePeak(hue: Double): HuePeak {
   run {
@@ -270,7 +270,7 @@ fun deriveAccentHues(seedHue: Double): AccentHues {
 
 val ACCENT_HUES_LIMIT = 128L
 
-private var accentHuesCache: Map<Double, AccentHues> = Map()
+private var accentHuesCache: Map<Double, AccentHues> = DoubleKeyMap<AccentHues>()
 
 fun accentHues(seedHex: String, seedHue: Double): AccentHues {
   run {
@@ -325,7 +325,7 @@ fun buildPolicyTokens(seedHex: String, isDark: Boolean, roles: Map<String, Strin
   val primary = fillPair(brandPalette, (if (monochrome) ((if (isDark) MONOCHROME_FILL_TONE_DARK else MONOCHROME_FILL_TONE_LIGHT)) else brandTone(brandPalette, isDark, declaresWhiteLabel(seedHex))))
   var vivid = primary
   if (!monochrome) {
-    val vividArgb = brandPalette.tone(seed.tone.rounded().toDouble())
+    val vividArgb = brandPalette.tone(seed.tone.rounded())
     vivid = FillPair(rgb(vividArgb), foregroundFor(vividArgb))
   }
   val neutral = tonalPaletteFromHueAndChroma(seed.hue, (if (monochrome || pinned.neutralSurfaces) 0.0 else NEUTRAL_CHROMA))

@@ -96,12 +96,6 @@ val String.isBlank: Boolean
   get() {
     return this.trimmed().isEmpty()
   }
-fun String.hasPrefix(prefix: String): Boolean {
-  return this.startsWith(prefix)
-}
-fun String.hasSuffix(suffix: String): Boolean {
-  return this.endsWith(suffix)
-}
 fun String.firstIndex(of: String, from: Long = 0L): Long? {
   val sub = of
   val at = indexOf(this, sub, from)
@@ -111,15 +105,6 @@ fun String.lastIndex(of: String): Long? {
   val sub = of
   val at = lastIndexOf(this, sub)
   return (if (at < 0L) null else at)
-}
-fun String.replacingOccurrences(of: String, with: String): String {
-  val target = of
-  val replacement = with
-  return replaceAll(this, target, replacement)
-}
-fun String.components(separatedBy: String): List<String> {
-  val separator = separatedBy
-  return this.split(separator)
 }
 fun String.droppingPrefix(prefix: String): String {
   return (if (this.startsWith(prefix)) this.utf16.slice(prefix.utf16.count, this.utf16.count) else this)
@@ -173,7 +158,7 @@ val String.capitalized: String
   }
 val String.lines: List<String>
   get() {
-    return this.replacingOccurrences("\r\n", "\n").split("\n")
+    return this.replace("\r\n", "\n").split("\n")
   }
 fun String.compare(other: String, locale: String = ""): Long {
   return compareStrings(this, other, locale)
@@ -182,10 +167,6 @@ fun String__repeating(s: String, count: Long): String {
   return repeatString(s, count)
 }
 
-fun <Element> List<Element>.firstIndex(where: (Element) -> Boolean): Long? {
-  val predicate = where
-  return this.findIndex(predicate)
-}
 fun <Element> List<Element>.lastIndex(where: (Element) -> Boolean): Long? {
   val predicate = where
   var i = this.count - 1L
@@ -197,23 +178,12 @@ fun <Element> List<Element>.lastIndex(where: (Element) -> Boolean): Long? {
   }
   return null
 }
-fun <Element> List<Element>.first(where: (Element) -> Boolean): Element? {
-  val predicate = where
-  return this.firstOrNull(predicate)
-}
 fun <Element> List<Element>.last(where: (Element) -> Boolean): Element? {
   val predicate = where
   val i: Long = this.lastIndex(where = predicate) ?: run {
     return null
   }
   return this[i]
-}
-fun <Element> List<Element>.contains(where: (Element) -> Boolean): Boolean {
-  val predicate = where
-  return this.any(predicate)
-}
-fun <Element> List<Element>.allSatisfy(predicate: (Element) -> Boolean): Boolean {
-  return this.all(predicate)
 }
 fun <Element> List<Element>.count(where: (Element) -> Boolean): Long {
   val predicate = where
@@ -264,10 +234,6 @@ fun <Element> List<Element>.uniqued(by: (Element) -> String): List<Element> {
 fun <Element> List<Element>.partitioned(by: (Element) -> Boolean): Pair<List<Element>, List<Element>> {
   val predicate = by
   return Pair(this.filter(predicate), this.filter({ !predicate(it) }))
-}
-fun <Element> List<Element>.element(at: Long): Element? {
-  val index = at
-  return (if (index >= 0L && index < this.count) this[index] else null)
 }
 fun <Element> List<Element>.replacing(at: Long, with: Element): List<Element> {
   val index = at
@@ -327,7 +293,7 @@ fun <Value> Map<String, Value>.value(`for`: String, default: Value): Value {
 }
 val <Value> Map<String, Value>.sortedEntries: List<Pair<String, Value>>
   get() {
-    return this.toList().sorted(by = { a, b -> a.first < b.first })
+    return this.toList().sortedWith(bloomComparator({ a, b -> a.first < b.first }))
   }
 
 val <Element> Set<Element>.elements: List<Element>
@@ -362,13 +328,13 @@ val <Wrapped> Wrapped?.isNone: Boolean
   get() {
     return this == null
   }
-fun <Wrapped, U> Wrapped?.flatMap(transform: (Wrapped) -> U?): U? {
+fun <Wrapped, U> Wrapped?.Optional_flatMap(transform: (Wrapped) -> U?): U? {
   val value: Wrapped = this ?: run {
     return null
   }
   return transform(value)
 }
-fun <Wrapped> Wrapped?.orThrow(error: Throwable): Wrapped {
+fun <Wrapped> Wrapped?.Optional_orThrow(error: Throwable): Wrapped {
   val value: Wrapped = this ?: run {
     throw error
   }
@@ -382,9 +348,9 @@ fun <Success, Failure> BloomResult<Success, Failure>.get(): Success {
       return value
     }
   }
-  when (val s1 = this) {
+  when (val s3 = this) {
     is BloomResult.Err -> {
-      val error = s1.error
+      val error = s3.error
       throw BloomError(error)
     }
     else -> {

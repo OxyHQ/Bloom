@@ -144,7 +144,7 @@ fun linearized(rgbComponent: Long): Double {
 fun delinearized(rgbComponent: Double): Long {
   val normalized = rgbComponent / 100.0
   val delin = (if (normalized <= 0.0031308) normalized * 12.92 else 1.055 * pow(normalized, 1.0 / 2.4) - 0.055)
-  return clampInt(0L, 255L, (delin * 255.0).rounded())
+  return clampInt(0L, 255L, ((delin * 255.0).rounded()).toLong())
 }
 
 fun whitePointD65(): Vec3 {

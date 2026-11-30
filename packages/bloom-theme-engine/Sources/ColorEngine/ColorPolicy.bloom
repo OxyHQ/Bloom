@@ -317,7 +317,7 @@ public func buildPolicyTokens(
   // white reads on it. A monochrome seed has no colour to show, so its tint is its fill.
   var vivid = primary
   if !monochrome {
-    let vividArgb = brandPalette.tone(seed.tone.rounded().toFloat())
+    let vividArgb = brandPalette.tone(seed.tone.rounded())
     vivid = FillPair(fill: rgb(vividArgb), foreground: foregroundFor(vividArgb))
   }
   let neutral = tonalPaletteFromHueAndChroma(

@@ -13,7 +13,7 @@ class TonalPalette(hue: Double, chroma: Double, key: Hct?) {
   val hue: Double
   val chroma: Double
   private var key: Hct? = null
-  private var cache: Map<Double, Long> = Map()
+  private var cache: Map<Double, Long> = DoubleKeyMap<Long>()
 
   init {
     this.hue = hue
@@ -63,7 +63,7 @@ fun tonalPaletteFromHueAndChroma(hue: Double, chroma: Double): TonalPalette {
 class KeyColor(hue: Double, requestedChroma: Double) {
   val hue: Double
   val requestedChroma: Double
-  private var chromaCache: Map<Long, Double> = Map()
+  private var chromaCache: Map<Long, Double> = mapOf<Long, Double>()
   val maxChromaValue = 200.0
 
   init {

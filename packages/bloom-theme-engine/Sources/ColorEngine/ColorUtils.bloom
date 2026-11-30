@@ -165,7 +165,7 @@ public func delinearized(_ rgbComponent: Double) -> Int {
   let normalized = rgbComponent / 100.0
   let delin = normalized <= 0.0031308 ? normalized * 12.92 : 1.055 * pow(normalized, 1.0 / 2.4) -
     0.055
-  return clampInt(0, 255, (delin * 255.0).rounded())
+  return clampInt(0, 255, Int((delin * 255.0).rounded()))
 }
 
 /// The D65 white point.

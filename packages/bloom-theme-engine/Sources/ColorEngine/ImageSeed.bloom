@@ -79,7 +79,7 @@ public func score(
   for (argb, population) in colorsToPopulation.entries {
     let hct = hctFromInt(argb)
     colorsHct = colorsHct.appending(hct)
-    let hueIndex = hct.hue.floor()
+    let hueIndex = Int(hct.hue.floor())
     huePopulation[hueIndex] = huePopulation[hueIndex] + population
     populationSum += population
   }
@@ -95,7 +95,7 @@ public func score(
 
   var scoredHct: [ScoredHct] = []
   for hct in colorsHct {
-    let hue = sanitizeDegreesInt(hct.hue.rounded())
+    let hue = sanitizeDegreesInt(Int(hct.hue.rounded()))
     let proportion = hueExcitedProportions[hue]
     if options.filter && (hct.chroma < CUTOFF_CHROMA || proportion <= CUTOFF_EXCITED_PROPORTION) {
       continue

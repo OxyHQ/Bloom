@@ -68,9 +68,9 @@ fun getRotatedHue(sourceColor: Hct, hues: List<Double>, rotations: List<Double>)
 }
 
 fun isDisliked(hct: Hct): Boolean {
-  val huePasses = hct.hue.rounded() >= 90L && hct.hue.rounded() <= 111L
-  val chromaPasses = hct.chroma.rounded() > 16L
-  val tonePasses = hct.tone.rounded() < 65L
+  val huePasses = hct.hue.rounded() >= 90.0 && hct.hue.rounded() <= 111.0
+  val chromaPasses = hct.chroma.rounded() > 16.0
+  val tonePasses = hct.tone.rounded() < 65.0
   return huePasses && chromaPasses && tonePasses
 }
 

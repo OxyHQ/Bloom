@@ -26,14 +26,14 @@ fun labDistance(from: Vec3, to: Vec3): Double {
 
 fun assignToRepresentatives(representatives: List<Long>, counts: Map<Long, Long>): Map<Long, Long> {
   if (representatives.isEmpty()) {
-    return Map()
+    return mapOf<Long, Long>()
   }
   val repPoints = representatives.map({ r -> labFromInt(r) })
   var populations: MutableList<Long> = representatives.map({ _ -> 0L }).toMutableList()
   for ((pixel, count) in counts.toList()) {
     val point = labFromInt(pixel)
     var best = 0L
-    var bestDistance = Double__infinity
+    var bestDistance = Double.POSITIVE_INFINITY
     for (i in 0L ..< repPoints.count) {
       val d = labDistance(point, repPoints[i])
       if (d < bestDistance) {
@@ -43,7 +43,7 @@ fun assignToRepresentatives(representatives: List<Long>, counts: Map<Long, Long>
     }
     populations[best] = populations[best] + count
   }
-  var result: Map<Long, Long> = Map()
+  var result: Map<Long, Long> = mapOf<Long, Long>()
   for (i in 0L ..< representatives.count) {
     if (populations[i] > 0L) {
       result = result.setting(representatives[i], populations[i])
@@ -85,7 +85,7 @@ fun score(colorsToPopulation: Map<Long, Long>, options: ScoreOptions = ScoreOpti
   for ((argb, population) in colorsToPopulation.toList()) {
     val hct = hctFromInt(argb)
     colorsHct = colorsHct.appending(hct)
-    val hueIndex = hct.hue.floor()
+    val hueIndex = (hct.hue.floor()).toLong()
     huePopulation[hueIndex] = huePopulation[hueIndex] + population
     populationSum = populationSum + population
   }
@@ -99,7 +99,7 @@ fun score(colorsToPopulation: Map<Long, Long>, options: ScoreOptions = ScoreOpti
   }
   var scoredHct: List<ScoredHct> = listOf<ScoredHct>()
   for (hct in colorsHct) {
-    val hue = sanitizeDegreesInt(hct.hue.rounded())
+    val hue = sanitizeDegreesInt((hct.hue.rounded()).toLong())
     val proportion = hueExcitedProportions[hue]
     if (options.filter && (hct.chroma < CUTOFF_CHROMA || proportion <= CUTOFF_EXCITED_PROPORTION)) {
       continue
@@ -109,7 +109,7 @@ fun score(colorsToPopulation: Map<Long, Long>, options: ScoreOptions = ScoreOpti
     val chromaScore = (hct.chroma - TARGET_CHROMA) * chromaWeight
     scoredHct = scoredHct.appending(ScoredHct(hct, proportionScore + chromaScore))
   }
-  val ranked = scoredHct.sorted(by = { a, b -> a.score > b.score })
+  val ranked = scoredHct.sortedWith(bloomComparator({ a, b -> a.score > b.score }))
   var chosenColors: List<Hct> = listOf<Hct>()
   var differenceLimit = 90L
   while (differenceLimit >= 15L) {
