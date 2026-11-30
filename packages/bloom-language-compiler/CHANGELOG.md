@@ -1,5 +1,114 @@
 # Changelog
 
+## 1.13.0
+
+### Breaking
+
+- `x.rounded()`, `x.floor()`, `x.ceil()` and `x.truncated()` are `Double`s, as Swift's are
+  (they were `Int`s); the emitted JS is unchanged (`Math.round` and the rest). Where an `Int` is
+  needed it is B0201, whose fix-it writes `Int(x.rounded())`.
+
+### Added
+
+- A class's stored property written without a type takes its default's type, whatever the default
+  (`var items = seed()`, `var title = "a".uppercased()`), as a struct's does; it was B0101 unless
+  the default was a literal or an initializer.
+- A string is sliced by a range of character offsets: `s[1..<3]`, `s[2...]`, `s[..<n]`, `s[...n]`
+  (Bloom's `Int` offsets where Swift takes `String.Index`, counted in characters as `count` is).
+  `s.slice(a, b)` is deprecated for `s[a..<b]` (B0951, with the fix-it), and `s.match(re)` for
+  `firstMatch(of:)` / `matches(of:)` with a `Regex`.
+- Swift's `Double` classification in every file, a package's or not: `Double.nan` and
+  `Double.infinity` (JS's `NaN`, `Infinity`), the properties `isNaN`, `isFinite` and `isInfinite`,
+  and `Int(exactly: x)` (`x` when it is a whole number, else `none`, JS's `Number.isInteger`).
+  `Double(s)` is a string's number or `none`, so JS's `Number(s)` is `Double(s) ?? .nan`.
+- `await Task.yield()` (Swift's): lets other work run first, one microtask's deferral on the web.
+- `@Environment(\.locale) private var locale` (SwiftUI's): the `Locale` the view is drawn in, the
+  nearest `BloomProvider`'s or `LocaleProvider`'s `locale`, else the device's; `locale.identifier`
+  is its BCP 47 tag (`es-ES`). The view draws again when it changes. (Its code already shipped in 1.12.0, whose notes left it out.)
+- `@jsNull`, beside `@jsOptions`: a TS contract of `T | null` keeps its `null`. On an exported
+  function (`@jsNull public func nextRun() -> Date?`) each `none` it returns is `null`, declared
+  `Date | null`; on a struct field (`@jsNull let startsAt: Date?`) a `none` is written `null`,
+  declared `startsAt: Date | null`. In Bloom the type stays `T?`; native backends ignore it.
+
+### Fixed
+
+- `bloom build android` and `bloom build android --with-expo` share `.bloom/build/android/`
+  and now each takes it over from the other: the Expo build prebuilds again after Bloom's
+  wrote its project there (it built Bloom's project, without Expo's modules), and Bloom's
+  removes Expo's prebuilt project first (its `MainActivity` and `MainApplication`, which
+  import Expo, failed the build).
+- A `BLOOM_LINK` pack's path no longer reaches `Package.resolved` as a version, and
+  `pack:local` removes its staging copy of the addon and the JS after every pack.
+- `permissions: [.photos]` also asks for `READ_EXTERNAL_STORAGE` up to Android 12 (API 32),
+  where the media permissions do not exist.
+- `native: .island("ios")` (or any argument to `.island`) is an error, not an island on
+  Android.
+- A release build's network warm-up goes over HTTPS: release builds refuse cleartext before
+  the socket opens, so the warm-up did nothing.
+- A deprecated JS conversion in an optional chain gets a fix-it too: `b?.s.toInt()` is
+  `(b?.s).flatMap { Int($0) }`, `b?.n.toFloat()` is `(b?.n).map { Double($0) }` and
+  `s?.toInt()` is `s.flatMap { Int($0) }`.
+- A local named as another file's export (`let total` beside a sibling's `func total`) no longer
+  imports that export into the emitted module, where it was unused and could collide.
+- An extensionless import through the `paths` map (`@/components/AccountBadge`) of a `.bloom`
+  module, with no TS module there but the module's own declarations (`.d.bloom.ts`), reads the
+  `.bloom` module, as a build does: it was a foreign (unchecked) import with TS imports allowed,
+  so `bloom migrate`'s check passed a call the build then rejected.
+- TS's `ComposedView` (from `@oxy.so/bloom-language`, what a `view()` factory returns) is read as a
+  view, where it was the `ViewModifiers` interface it is spelled with: a `(props: P) =>
+  ComposedView` slot takes a view function, and a `ComposedView` result is a view. A Bloom view
+  given for such a slot (`drawName(Name, …)`) fits it: its factory takes the props object.
+- A closure typed by a TS interface's member (`Foreign<"NonNullable<SettingsProps['onUpdated']>">`,
+  `P['k']` of an interface in scope or imported as a type) takes its parameters' types from that
+  member's function type, where they were unknown (`_` has no member `id`).
+- More fixes for Devin's findings on the older language PRs:
+  - A keyed `switch` (`prefs[key]`, `{ [key]: value }`) keeps each arm's own lowering where an arm
+    packs a value into an existential (`featured: post` for an `any Titled` field), or where the
+    key is read through a computed property: one keyed value carried the last arm's packing.
+  - Adding an overload beside a declaration changes the interface its importers see, so an
+    incremental build rechecks them (a cached importer kept importing the unmangled name).
+  - A persisted `@Model`'s first insert or delete of a launch reads the stored index first, where
+    it replaced it with its own ids; a `@Source`'s pages are listed in the model's index too.
+  - A `secure` storage secret removed and set again at once keeps its new value, where the
+    keystore's pending delete erased it.
+- Fixes for Devin's findings on the older language PRs (#1005–#1084), each verified by the review lane:
+  - `for i in 0...i` reads the outer `i` before the loop, where it never ended, and `Array(i..<5)`
+    no longer maps through a shadowed `i`.
+  - Two optional `Int`/`Double`/`Bool`/`String` values are equal when both are `none`, TS's `null`
+    or Bloom's `undefined`.
+  - `break` in a `switch` that gives a value is B0219, where the value was `undefined`.
+  - A `do` whose catches are typed only (`catch let e as HTTPError`) leaves the other errors to its
+    function, which must throw (B0224), where they were rethrown unchecked.
+  - `throws` is part of a function type inside a generic (`Box<() throws -> Int>` is not
+    `Box<() -> Int>`), and a throwing function given by any expression (`map(h.parse)`,
+    `map((parse))`) makes the call throwing.
+  - A generic struct constraint holds by its arguments (`Box<Int>` does not satisfy
+    `T: Box<String>`).
+  - A local type that shadows an imported one never borrows the import's codec.
+  - A hook given to a call in an optional chain (`title?.contains(useTerm())`) is conditional, and
+    an array method's function value that is not a path (`xs.filter(make())`) is evaluated once,
+    not once per element.
+  - A generic view's helper that reads its witness (`item.title` of a `T: Titled`) stays in the
+    view, where a module-level copy read an undeclared `$w_T_Titled`.
+- A `Screen` (or `Layout`) built as a value in its file (`Suspense(fallback: Loading())`) is
+  mounted as an element (`Embed($jsx(Loading, {}))`), never called: a screen is a React component
+  whose hooks are the router's, and a static node built from it was hoisted to module scope,
+  where its hooks ran as the module loaded ("Invalid hook call"). It is bound to its name, and
+  still its file's default export.
+- A modifier of children (`.toolbar(a, b)`, `.toolbarLeading(a, b)`) checks each argument, the
+  second and later ones too: they were left unchecked and emitted `undefined` for their callees.
+- The standard library's native store modules (expo-sqlite, expo-secure-store, expo-file-system)
+  are required from a platform file of their own, `native-storage.ts`, whose web version
+  (`native-storage.web.ts`) requires none: a web bundle no longer carries them (71 KB of
+  Mention's web `__common`). Behaviour is unchanged: the web never used them.
+- A view's generic member function (`func pick<T: Equatable>(…)`) declares its constraints'
+  witnesses, as a module function does: its body read an undeclared `$w_T_Equatable` while each
+  call passed one (`ReferenceError` at the draw). (Its code already shipped in 1.12.0, whose notes left it out.)
+- A `.bloom` module with a Reanimated worklet (`useDerivedValue { … }`, `useAnimatedStyle { … }`)
+  builds in development under Jest and Metro: the worklets plugin reads the file it transforms,
+  and the adapters' host name (`<file>.bloom.ts`) is not on disk (ENOENT). While a `.bloom`
+  module is transformed, its host name now reads as its compiled code.
+
 ## 1.12.0
 
 ### Compatibility

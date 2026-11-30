@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.6.0
+
+### Added
+
+- `useLocale()`: the locale a view is drawn in, `{ identifier }`, from the nearest Bloom locale
+  provider (else the device's), what `@Environment(\.locale)` compiles to. (Its code already shipped in 2.5.0, whose notes left it out.)
+
+### Fixed
+
+- A string's character boundaries are segmented once for a run of offsets into it (the last
+  string's are kept), so `regexMatches` over a long non-ASCII string is linear, not quadratic.
+
 ## 2.5.0
 
 ### Added

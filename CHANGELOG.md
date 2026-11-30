@@ -1,5 +1,19 @@
 # Changelog
 
+## 23.13.0
+
+`@oxy.so/bloom-language` 2.6.0, `@oxy.so/bloom-language-codemod` 0.8.1 and `@oxy.so/bloom-language-compiler` 1.13.0 ship beside it.
+
+### Added
+
+- `BloomThemeProvider`'s `modeOverride` (`'light' | 'dark'`): a temporary appearance for the whole
+  app, drawn in place of the selected mode while it is set. The selected mode (`useBloomTheme().mode`,
+  `setMode`, `onModeChange`) and its persistence are untouched, so clearing the override returns
+  to what the person chose. Mention carried this as a local patch on 23.11.1.
+- `TrustBadge` (`@oxy.so/bloom/trust-badge`): the check-seal beside a person's name, coloured from
+  grey to the verified blue `#0095F6` by reputation level 1 to 4 (level 0 renders nothing), with a
+  shape step per level, a localised "Trust level N of 4" name, and `onPress` to opt in to a button.
+
 ## 23.12.1
 
 `@oxy.so/bloom-language` 2.5.0 and `@oxy.so/bloom-language-compiler` 1.12.0 ship beside it.
