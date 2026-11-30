@@ -1,6 +1,7 @@
 import { resolveAvatarCharacter, type ResolvedAvatarCharacter } from './character';
 import { vectorTemplateCharacters } from './vector-template-characters';
-import { VECTOR_ACTIONS, type VectorAssetImport } from './vector-pack';
+import { VECTOR_ACTIONS } from './vector-actions';
+import type { VectorAssetImport } from './vector-pack';
 import type { VectorAction, VectorAssetLoader, VectorData } from './vector-types';
 
 export type { VectorAssetImport } from './vector-pack';
