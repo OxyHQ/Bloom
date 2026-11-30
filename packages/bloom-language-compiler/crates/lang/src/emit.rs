@@ -5975,6 +5975,13 @@ impl<'a> Emitter<'a> {
     }
 
     fn call(&mut self, expr: &Expr, call: &Call) -> Frag {
+        // `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` is the
+        // call of that member, its receiver the value (`outer.inner`, not `outer`), written so
+        // before its places are collected, so each is written back once.
+        if self.ck.callable_calls.contains(&expr.id) && call.callee.id != crate::check::CALLABLE_CALLEE {
+            let call = crate::check::callable_call(call);
+            return self.call(expr, &call);
+        }
         let inout_args: Vec<&Expr> = match self.ck.calls.get(&expr.id) {
             // In the parameters' order, which `inout_result` gives them back in.
             Some(CallRes::Bloom { order, .. } | CallRes::Extension { order, .. }) => order
@@ -6089,12 +6096,13 @@ impl<'a> Emitter<'a> {
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
                 self.guarded_call(expr, guard, out)
             }
-            // `like(id)` of a value with a `callAsFunction`: the call of that member.
+            // A value called through its `callAsFunction` the checker did not mark (`call`
+            // normalizes the ones it did): the call of that member.
             CallRes::Extension { .. }
                 if !matches!(call.callee.kind, ExprKind::Field(..) | ExprKind::OptField(..)) =>
             {
                 let call = crate::check::callable_call(call);
-                self.call(expr, &call)
+                self.call_inner(expr, &call)
             }
             CallRes::Extension { func, order, rest } => {
                 let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &call.callee.kind else {
