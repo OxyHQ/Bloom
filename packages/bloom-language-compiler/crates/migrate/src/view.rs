@@ -1239,6 +1239,9 @@ impl Tr<'_> {
                 || rest.starts_with(".error")
                 || rest.starts_with(".mutateAsync(") && self.src[..i].ends_with("await ")
                 || rest.starts_with(" = useMutation")
+                // A dependency list's element (`[t, unban]`).
+                || matches!(self.src[..i].trim_end().chars().next_back(), Some('[' | ','))
+                    && matches!(rest.trim_start().chars().next(), Some(']' | ','))
         };
         let word = |c: Option<char>| c.is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '$');
         if !self.src.match_indices(name).all(|(i, _)| {
@@ -1257,13 +1260,25 @@ impl Tr<'_> {
                 return None;
             }
         }
-        let input_ty = call.type_arguments.as_ref().and_then(|a| a.params.get(2)).map(|t| self.ty(t));
+        let input_arg = call.type_arguments.as_ref().and_then(|a| a.params.get(2));
+        let input_ty = input_arg.map(|t| self.ty(t));
         let mut handlers = Vec::new();
-        let mut perform = None;
+        let (mut mutation_fn, mut on_mutate) = (None, None);
         for property in &o.properties {
             let oxc_ast::ast::ObjectPropertyKind::ObjectProperty(p) = property else { return None };
             let key = key_name(&p.key)?;
             let Expression::ArrowFunctionExpression(arrow) = &p.value else { return None };
+            match key.as_str() {
+                "mutationFn" => {
+                    mutation_fn = Some(&**arrow);
+                    continue;
+                }
+                "onMutate" => {
+                    on_mutate = Some(&**arrow);
+                    continue;
+                }
+                _ => {}
+            }
             let saved = self.scope.clone();
             let mut names = Vec::new();
             for param in &arrow.params.items {
@@ -1271,50 +1286,23 @@ impl Tr<'_> {
                     self.scope = saved;
                     return None;
                 };
-                let ty = param.type_annotation.as_ref().map(|t| self.ty(&t.type_annotation));
-                names.push((self.bind_param(&pid.name, pid.span), ty));
+                names.push(self.bind_param(&pid.name, pid.span));
             }
             let text = match key.as_str() {
-                "mutationFn" => {
-                    let [(x, ty)] = names.as_slice() else {
-                        self.scope = saved;
-                        return None;
-                    };
-                    let Some(ty) = ty.clone().or_else(|| input_ty.clone()) else {
-                        self.scope = saved;
-                        return None;
-                    };
-                    let propagate = std::mem::replace(&mut self.propagate, false);
-                    self.closures += 1;
-                    let body = match arrow.get_expression() {
-                        Some(e) => {
-                            let e = match e.without_parentheses() {
-                                Expression::AwaitExpression(a) => &a.argument,
-                                other => other,
-                            };
-                            format!("try await {}", self.expr(e))
-                        }
-                        None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), true),
-                    };
-                    self.closures -= 1;
-                    self.propagate = propagate;
-                    perform = Some(format!("{{ ({x}: {ty}) in\n{body}\n}}"));
-                    None
-                }
                 "onSuccess" | "onError" | "onSettled" => {
                     let arity = if key == "onSettled" { 0 } else { 2 };
                     if names.len() > arity {
                         self.scope = saved;
                         return None;
                     }
-                    let mut params: Vec<String> = names.iter().map(|(n, _)| n.clone()).collect();
+                    let mut params = names.clone();
                     while params.len() < arity {
                         params.push("_".into());
                     }
                     let body = self.closure_body(arrow);
                     let head =
                         if params.is_empty() { String::new() } else { format!(" {} in", params.join(", ")) };
-                    Some(format!("{key}: {{{head}\n{body}\n}}"))
+                    format!("{key}: {{{head}\n{body}\n}}")
                 }
                 _ => {
                     self.scope = saved;
@@ -1322,16 +1310,173 @@ impl Tr<'_> {
                 }
             };
             self.scope = saved;
-            if let Some(text) = text {
-                handlers.push(text);
-            }
+            handlers.push(text);
         }
-        let perform = perform?;
+        let perform = self.mutation_perform(mutation_fn?, on_mutate, input_arg, input_ty)?;
         crate::expr::wrote_swift_form();
         let bound = self.bind(&id.name, id.span);
         self.scope.mutations.insert(bound.clone());
         let args = if handlers.is_empty() { String::new() } else { format!("({})", handlers.join(", ")) };
         Some(format!("@state {bound} = Mutation{args} {perform}"))
+    }
+
+    /// A mutation's `perform`, `{ (x: T) in try await f(x) }`, from TanStack's `mutationFn`:
+    /// its input one name, or TS's destructured object (`({ id, action }: { id: string; action:
+    /// JobAction })`, a record bound by its pattern, `{ (arg: { … }) in let { id, action } = arg …`).
+    /// `onMutate` (TanStack runs it before `mutationFn`) is the perform's start, its parameter
+    /// bound to the same input; its result is TanStack's context, which only a handler's third
+    /// parameter reads (refused). `o[action](id)` over a local union is a `switch` of its cases.
+    fn mutation_perform(
+        &mut self,
+        arrow: &oxc_ast::ast::ArrowFunctionExpression,
+        on_mutate: Option<&oxc_ast::ast::ArrowFunctionExpression>,
+        input_arg: Option<&TSType>,
+        input_ty: Option<String>,
+    ) -> Option<String> {
+        let saved = self.scope.clone();
+        let out = self.mutation_perform_in(arrow, on_mutate, input_arg, input_ty);
+        self.scope = saved;
+        out
+    }
+
+    fn mutation_perform_in(
+        &mut self,
+        arrow: &oxc_ast::ast::ArrowFunctionExpression,
+        on_mutate: Option<&oxc_ast::ast::ArrowFunctionExpression>,
+        input_arg: Option<&TSType>,
+        input_ty: Option<String>,
+    ) -> Option<String> {
+        let [param] = arrow.params.items.as_slice() else { return None };
+        let annotation = param.type_annotation.as_ref().map(|t| &t.type_annotation).or(input_arg);
+        let ty = match param.type_annotation.as_ref() {
+            Some(t) => self.ty(&t.type_annotation),
+            None => input_ty?,
+        };
+        // The input's fields that are a local union (`action: JobAction`), for `o[action](…)`.
+        let union_fields: Vec<(String, String)> = match annotation {
+            Some(TSType::TSTypeLiteral(literal)) => literal
+                .members
+                .iter()
+                .filter_map(|m| match m {
+                    oxc_ast::ast::TSSignature::TSPropertySignature(p) if !p.optional => {
+                        let field = key_name(&p.key)?;
+                        let Some(TSType::TSTypeReference(r)) = p.type_annotation.as_ref().map(|t| &t.type_annotation)
+                        else {
+                            return None;
+                        };
+                        let oxc_ast::ast::TSTypeName::IdentifierReference(alias) = &r.type_name else { return None };
+                        self.union_cases.contains_key(alias.name.as_str()).then(|| (field, alias.name.to_string()))
+                    }
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        // The fields TS's pattern names, by their TS names: (field, local).
+        let pattern_fields = |pattern: &oxc_ast::ast::ObjectPattern| -> Option<Vec<(String, String)>> {
+            if pattern.rest.is_some() {
+                return None;
+            }
+            pattern
+                .properties
+                .iter()
+                .map(|p| match &p.value {
+                    BindingPattern::BindingIdentifier(local) => Some((key_name(&p.key)?, local.name.to_string())),
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut start = Vec::new();
+        let (input, fields) = match &param.pattern {
+            BindingPattern::BindingIdentifier(pid) => (self.bind_param(&pid.name, pid.span), None),
+            BindingPattern::ObjectPattern(pattern) => {
+                let fields = pattern_fields(pattern)?;
+                for (field, local) in &fields {
+                    if let Some((_, alias)) = union_fields.iter().find(|(f, _)| f == field) {
+                        self.scope.types.insert(local.clone(), alias.clone());
+                    }
+                }
+                let pattern = self.record_pattern(pattern);
+                start.push(format!("let {pattern} = arg"));
+                ("arg".to_string(), Some(fields))
+            }
+            _ => return None,
+        };
+        if let Some(m) = on_mutate {
+            match m.params.items.as_slice() {
+                [] => {}
+                [p] => match (&p.pattern, &fields, &param.pattern) {
+                    (BindingPattern::BindingIdentifier(id), None, BindingPattern::BindingIdentifier(own))
+                        if id.name == own.name => {}
+                    (BindingPattern::BindingIdentifier(id), _, _) => {
+                        let name = self.bind_param(&id.name, id.span);
+                        start.push(format!("let {name} = {input}"));
+                    }
+                    // `({ id }) => …` of the fields the perform's pattern binds, by the same names.
+                    (BindingPattern::ObjectPattern(op), Some(fields), _) => {
+                        let mine = pattern_fields(op)?;
+                        if !mine.iter().all(|f| fields.contains(f)) {
+                            return None;
+                        }
+                    }
+                    (BindingPattern::ObjectPattern(op), None, _) => {
+                        let pattern = self.record_pattern(op);
+                        start.push(format!("let {pattern} = {input}"));
+                    }
+                    _ => return None,
+                },
+                _ => return None,
+            }
+            start.push(self.closure_body(m));
+        }
+        let propagate = std::mem::replace(&mut self.propagate, false);
+        self.closures += 1;
+        let body = match arrow.get_expression() {
+            Some(e) => {
+                let e = match e.without_parentheses() {
+                    Expression::AwaitExpression(a) => &a.argument,
+                    other => other,
+                };
+                match self.union_member_call(e) {
+                    Some(switch) => switch,
+                    None => format!("try await {}", self.expr(e)),
+                }
+            }
+            None => self.block_stmts(arrow_statements(arrow), arrow_end(arrow), true),
+        };
+        self.closures -= 1;
+        self.propagate = propagate;
+        start.push(body);
+        Some(format!("{{ ({input}: {ty}) in\n{}\n}}", start.join("\n")))
+    }
+
+    /// `o[action](id)` where `action` is a local union (`'publish' | 'pause'`): a `switch` that
+    /// calls each case's method, `case "publish": return try await o.publish(id)` (a literal of
+    /// the union, as the enum pass reads it when it makes the union an enum).
+    fn union_member_call(&mut self, e: &Expression) -> Option<String> {
+        let Expression::CallExpression(call) = e.without_parentheses() else { return None };
+        let Expression::ComputedMemberExpression(m) = &call.callee else { return None };
+        let Expression::Identifier(key) = &m.expression else { return None };
+        let union = self.scope.types.get(key.name.as_str())?.clone();
+        let cases = self.union_cases.get(&union)?.clone();
+        let ident = |c: &str| {
+            c.chars().next().is_some_and(|f| f.is_ascii_alphabetic() || f == '_')
+                && c.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        };
+        if cases.is_empty() || !cases.iter().all(|c| ident(c)) || call.optional || m.optional {
+            return None;
+        }
+        let object = self.expr(&m.object);
+        let subject = self.expr(&m.expression);
+        let args: Vec<String> = call
+            .arguments
+            .iter()
+            .map(|a| a.as_expression().map(|a| self.expr(a)))
+            .collect::<Option<_>>()?;
+        let args = args.join(", ");
+        let arms: Vec<String> =
+            cases.iter().map(|c| format!("case \"{c}\": return try await {object}.{c}({args})")).collect();
+        Some(format!("switch {subject} {{\n{}\n}}", arms.join("\n")))
     }
 
     /// TanStack's `useQuery({ queryKey, queryFn, … })` in a view: Bloom's keyed query (#1195),

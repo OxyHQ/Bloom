@@ -129,6 +129,9 @@ pub struct Tr<'s> {
     pub modifiers: HashMap<String, String>,
     /// Local string-literal unions → their cases.
     pub unions: HashMap<String, Vec<String>>,
+    /// The file's own string-literal unions (`type JobAction = 'publish' | 'pause'`) → their
+    /// cases: `o[action](id)` over one is a `switch` (`Tr::union_member_call`).
+    pub union_cases: HashMap<String, Vec<String>>,
     /// Local object types (interfaces, object aliases) → their members' names.
     pub objects: HashSet<String>,
     /// The fields of the file's object types (`interface P { … }`, `type P = { … }`), as record
@@ -468,6 +471,7 @@ pub fn new_tr<'s>(source: &'s str, filename: &str, comments: Comments) -> Tr<'s>
         react: HashMap::new(),
         modifiers: HashMap::new(),
         unions: HashMap::new(),
+        union_cases: HashMap::new(),
         objects: HashSet::new(),
         object_fields: HashMap::new(),
         props_types: HashSet::new(),
@@ -2125,7 +2129,8 @@ impl<'s> Tr<'s> {
             if let Some(Declaration::TSTypeAliasDeclaration(alias)) = declaration {
                 let name = alias.id.name.to_string();
                 // A string-literal union stays one (`"a" | "b"`): TS-shaped data, zero-cost.
-                if string_union(&alias.type_annotation).is_some() {
+                if let Some(cases) = string_union(&alias.type_annotation) {
+                    self.union_cases.insert(name, cases);
                 } else if matches!(alias.type_annotation, TSType::TSTypeLiteral(_)) {
                     self.objects.insert(name);
                 }
