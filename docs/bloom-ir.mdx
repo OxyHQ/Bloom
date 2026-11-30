@@ -355,7 +355,10 @@ differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the oper
   or a value out of range.
 - **Traps are not errors.** A `TRAP`, a failed `UNBOX_*`, an index out of range and an overflow stop
   the program: no handler catches them, as in Swift. `try?` and `do`/`catch` see only what
-  `THROW` threw. (Today the Kotlin backend still wraps `Int` overflow and catches `Throwable`;
+  `THROW` threw, plus what a native throws: a native's failure (an HTTP request's I/O error, a
+  JSON decode, a storage error) crosses into Bloom as a Bloom error at the native's boundary, so
+  handlers see it. Only programming errors trap. (Today the Kotlin backend still wraps `Int`
+  overflow and catches `Throwable`;
   it moves to `Math.*Exact` and to catching Bloom's thrown errors only. Until it does, the two
   differ only for a program already in error, and the conformance suite leaves those cases out.)
 - **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it on
