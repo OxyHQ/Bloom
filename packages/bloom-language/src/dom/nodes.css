@@ -197,15 +197,22 @@ button {
   display: flex;
   align-items: center;
 }
-/* Switch (`switch/Switch.tsx`, md): the track the material in the tone's fill or the off paint,
-   the thumb a raised knob (`shadow-s`). */
+/* Switch (`switch/Switch.tsx`, md): the pressable, then the track the material in the tone's fill
+   or the off paint, the thumb a raised knob (`shadow-s`). The pressable is a box of the track's
+   height that a column stretches, as React Native's does, the track at its start; in a row it is
+   the track's width. Its fill is set here and inherited by the track. */
 .bl-switch {
+  flex: none;
+  display: flex;
+  height: 26px;
+  --bl-fill: var(--bl-switch-off);
+}
+.bl-switch-track {
   flex: none;
   width: 44px;
   height: 26px;
   border-radius: 13px;
   --bloom-surface-corner-y: 13px;
-  --bl-fill: var(--bl-switch-off);
 }
 .bl-switch[aria-checked="true"] {
   --bl-fill: var(--bl-switch-on);
@@ -233,8 +240,8 @@ button {
   background: var(--bl-switch-on-thumb);
 }
 /* Disabled (`switch/Switch.tsx`): the track's paint and the thumb at the one fade. */
-.bl-switch:disabled::before,
-.bl-switch:disabled::after,
+.bl-switch:disabled .bl-switch-track::before,
+.bl-switch:disabled .bl-switch-track::after,
 .bl-switch:disabled .bl-switch-thumb {
   opacity: 0.5;
 }
