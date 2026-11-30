@@ -856,7 +856,8 @@ pub(crate) fn finish(
     (crate::Emitted { path, text: s }, cov)
 }
 
-/// Whether a native has a hand-written adapter ([`builtin`]): it needs no Bloom wrapper.
+/// Whether a native has a hand-written adapter ([`builtin`]): it needs no Bloom wrapper, and a
+/// patch may call it at any signature (`bloom_ir::abi::KOTLIN_VM_BY_HAND`, P012).
 pub fn bound_by_hand(symbol: &str) -> bool {
     builtin(symbol).is_some()
 }
@@ -1002,6 +1003,11 @@ fn record_init(symbol: &str, types: &[TypeRecord]) -> Option<String> {
 /// on a copy with the runtime's own in-place helper, so the two behave alike; a copy is always
 /// right, as the IR does not say yet which arrays nothing else holds.
 fn builtin(symbol: &str) -> Option<String> {
+    // The patch compiler lets a patch call these at any signature (P012): bind by hand only what
+    // it lists, and the test below checks that it lists nothing unbound.
+    if !bloom_ir::abi::KOTLIN_VM_BY_HAND.contains(&symbol) {
+        return None;
+    }
     let call = |kinds: &str, ret: char, expr: &str| Some(callee_object(symbol, kinds, ret, expr, false));
     let list = "ArrayList(cast<List<Any?>>(r[at]))";
     let map = "bloomVmCopy(r[at])";
@@ -1106,5 +1112,19 @@ fn builtin(symbol: &str) -> Option<String> {
         ),
         "std.Comparable.lessThan(_:_:)" => call("rr", 'b', "cast<Comparable<Any?>>(r[at]) < r[at + 1]"),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod by_hand {
+    /// Every native the patch compiler lets a patch call at any signature has a hand-written
+    /// adapter here: else the device would trap where `bloom patch` said it would not.
+    #[test]
+    fn every_native_the_patch_compiler_takes_at_any_signature_is_bound_by_hand() {
+        for s in bloom_ir::abi::KOTLIN_VM_BY_HAND {
+            assert!(super::builtin(s).is_some(), "{s} has no hand-written adapter");
+            assert!(super::bound_by_hand(s));
+        }
+        assert!(!super::bound_by_hand("std.Array.sorted()"));
     }
 }
