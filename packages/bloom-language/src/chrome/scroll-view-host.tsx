@@ -4,18 +4,19 @@
  * screen's reselect and, with a footer that follows the keyboard, keeps the
  * focused input above it. Its modifiers are the scroll view's own props.
  * Outside a `Screen` (a sheet's content), SwiftUI's `ScrollView` still
- * scrolls: there it is Bloom's plain `ScrollArea`, with the same modifiers.
+ * scrolls: there it is React Native's own `ScrollView`, with the same
+ * modifiers and nothing else, as the TSX it replaces drew it.
  */
 import { type ComponentType, type ReactNode, useRef } from 'react';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   RefreshControl,
+  ScrollView,
+  type ScrollViewProps,
   type StyleProp,
-  View,
   type ViewStyle,
 } from 'react-native';
-import { ScrollArea, type ScrollAreaProps } from '@oxy.so/bloom/layout';
 import * as bloomScreen from '@oxy.so/bloom/screen';
 import { ScreenScrollView, type ScreenScrollViewProps } from '@oxy.so/bloom/screen';
 
@@ -137,23 +138,21 @@ const useScreenAround: () => unknown =
   (Reflect.get(bloomScreen, 'useScreenContext') as (() => unknown) | undefined) ?? (() => true);
 
 /**
- * A `ScrollView` outside a `Screen` (a sheet's content): Bloom's `ScrollArea`,
- * taking what `ScreenScrollView` takes. Its content is laid out in a view of
- * its own (`contentView`) as the screen's scroller does, its hidden indicators
- * hide the web's bar too, and its end is told once per content size
+ * A `ScrollView` outside a `Screen` (a sheet's content): React Native's own,
+ * given only what the chain sets, so a sheet migrated from TSX draws the same
+ * tree (no `ScrollArea` defaults: its keyboard taps, its indicator props, a
+ * content view of its own). Its content view's style is the content
+ * container's (`.contentView`), and its end is told once per content size
  * (`onEndReached`), again once the content grows.
  */
 function PlainScrollView({
-  contentView,
-  contentContainerStyle,
+  contentView: _contentView,
   onEndReached,
   onEndReachedThreshold,
   children,
   ...props
 }: ScreenScrollViewProps) {
   const toldAt = useRef(-1);
-  const hidden =
-    props.showsVerticalScrollIndicator === false && props.showsHorizontalScrollIndicator !== true;
   const threshold = onEndReachedThreshold ?? 2;
   const onScroll = onEndReached
     ? (event: NativeSyntheticEvent<NativeScrollEvent>) => {
@@ -167,16 +166,10 @@ function PlainScrollView({
         onEndReached();
       }
     : undefined;
-  const area: ScrollAreaProps = {
-    ...props,
-    ...(hidden ? { scrollbar: 'never' } : {}),
-    ...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {}),
-  };
-  return (
-    <ScrollArea {...area} contentContainerStyle={contentView ? undefined : contentContainerStyle}>
-      {contentView ? <View style={contentContainerStyle}>{children}</View> : children}
-    </ScrollArea>
-  );
+  const scroll: ScrollViewProps = onScroll
+    ? { ...props, onScroll, scrollEventThrottle: 16 }
+    : props;
+  return <ScrollView {...scroll}>{children}</ScrollView>;
 }
 
 /**
