@@ -6,7 +6,9 @@ section: Added
 
 - A style colour that is white, black or transparent, by name or hex, or white or black at a whole
   percent of opacity, is converted to that colour token: `backgroundColor: 'rgba(0, 0, 0, 0.4)'` is
-  `.background('black/40')`. Any other colour still stays JSX.
+  `.background('black/40')`. Any other colour written out, or a module constant that holds one
+  inline, becomes a token of the file's app colour table, the way an icon's fill already did:
+  `.background(appColors.color.LIVE)`.
 - A StyleSheet that a file imports from an app module (`import { composeStyles as styles } from
   './ComposeScreen.styles'`) is read like the file's own. The CLI reads the module through the new
   `readModule` transform option, for relative and `@/` specifiers. Only styles whose values are
