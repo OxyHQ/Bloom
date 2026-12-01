@@ -1084,6 +1084,43 @@ fn if_let_unwraps_into_a_getter_the_arm_reads() {
     assert!(!js.contains("\"react"), "{js}");
 }
 
+/// `c ? Text("a") : Text("b")` as a child is the branch `if c { … } else { … }` is: switched when
+/// `c` changes (the bench's Unwrapped screen, whose gate presses it both ways), a constant test
+/// chosen once. A ternary of glyphs given to `Icon` stays the node's value.
+#[test]
+fn a_ternary_of_views_is_a_branch() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Unwrapped.bloom");
+    let root =
+        package("ternary", &[("Package.bloom", MANIFEST), ("Sources/Settings/Unwrapped.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Unwrapped.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("$switch(() => (note() == null) ? 0 : 1, [() => m$testID(m$foreground(Text(\"No note\"), \"muted\"), \"noted\"), () => m$testID(Text(\"Has a note\"), \"noted\")])"),
+        "{js}"
+    );
+    let source = r#"
+public struct Fixed: View {
+  let wide = true
+  @State private var on = false
+
+  var body: some View {
+    VStack {
+      wide ? Text("wide") : Text("narrow")
+      Icon(on ? .volumeMute : .volumeUp)
+    }
+  }
+}
+"#;
+    let root =
+        package("ternary-fixed", &[("Package.bloom", MANIFEST), ("Sources/Settings/Fixed.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Fixed.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("$switch((wide) ? 0 : 1, [() => Text(\"wide\"), () => Text(\"narrow\")])"), "{js}");
+    assert!(js.contains("Icon($r(() => on() ? RiVolumeMuteLine : RiVolumeUpLine))"), "{js}");
+}
+
 /// Bloom's `EdgeScrim` (the bench's Scrims screen): its edge a token, its colour the node's own
 /// `.color`, its height a named Double through `.frame(height:)`.
 #[test]
