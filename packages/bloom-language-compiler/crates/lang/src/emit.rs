@@ -8686,8 +8686,10 @@ impl<'a> Emitter<'a> {
 
     /// A static node chain: built once, at module scope.
     fn hoistable(&self, expr: &Expr) -> bool {
-        // A DOM node is one element, in one place: built where it is drawn, never shared.
+        // A DOM node is one element, in one place: built where it is drawn, never shared, in a
+        // view's body or in a function that returns one (`func caption() -> some View`).
         !self.in_dom_view()
+            && self.options.renderer != crate::Renderer::Dom
             && !self.in_static
             && self.statics.contains(&expr.id)
             && matches!(

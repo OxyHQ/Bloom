@@ -883,6 +883,7 @@ public struct Filters: View {
   var body: some View {
     VStack {
       caption()
+      caption()
       filterRow(languages ?? [], selected: language) { language = $0 }.padding(.md)
       summary()
       chips(languages ?? [], selected: language)
@@ -906,6 +907,9 @@ public struct Filters: View {
     // Reading nothing reactive: called once, as before.
     assert!(js.contains("caption(), "), "{js}");
     assert!(!js.contains("$r(() => caption())"), "{js}");
+    // A DOM node is one element in one place: a function's constant view is built at each call,
+    // never a module constant two calls would move between places.
+    assert!(js.contains("return Text(\"Languages\");"), "{js}");
     if std::env::var_os("BLOOM_DOM_PRINT").is_some() {
         println!("{js}");
     }
