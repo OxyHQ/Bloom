@@ -571,11 +571,15 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                     "trimmed" => Some("trim"),
                     _ => None,
                 };
+                // `xs.enumerated().map { (i, x) in … }` on what has no binding to type (a member, a
+                // destructured hook result): JS's own `map` with its index, `xs.map { x, i in … }`.
+                let js_map =
+                    || (method == "enumerated").then(|| enumerated_as_js_map(source, start)).flatten();
                 if name.is_empty()
                     || name.starts_with(|c: char| c.is_ascii_digit())
                     || preceded.is_some_and(|c| c == '.' || c == '?')
                 {
-                    js.map(|js| (start, end, js.to_string()))
+                    js.map(|js| (start, end, js.to_string())).or_else(js_map)
                 } else {
                     let scope = &source[..start];
                     let word = |at: usize, len: usize| {
@@ -599,6 +603,7 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
                         })
                         .filter(|(a, ..)| !edits.iter().any(|(b, ..)| b == a))
                         .or_else(|| js.map(|js| (start, end, js.to_string())))
+                        .or_else(js_map)
                 }
             }
             // `s.substring(a, b)` from literal non-negative indices: Bloom's `slice`.
@@ -2956,4 +2961,23 @@ fn if_chain_end(source: &str, start: usize) -> Option<usize> {
         end = block_end(source, at)?;
     }
     Some(end)
+}
+
+/// `.enumerated().map { (i, x) in` from `start` (the `enumerated` after its `.`): the span from the
+/// `.` to the `in`, and JS's `.map { x, i in` (its callback takes the element, then the index).
+fn enumerated_as_js_map(source: &str, start: usize) -> Option<(usize, usize, String)> {
+    let dot = start.checked_sub(1).filter(|d| source[*d..].starts_with('.'))?;
+    let rest = source[start..].strip_prefix("enumerated()")?;
+    let rest = rest.trim_start().strip_prefix(".map")?.trim_start().strip_prefix('{')?.trim_start();
+    let rest = rest.strip_prefix('(')?;
+    let close = rest.find(')')?;
+    let (index, element) = rest[..close].split_once(',')?;
+    let (index, element) = (index.trim(), element.trim());
+    let ident = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+    if !ident(index) || !ident(element) {
+        return None;
+    }
+    let after = rest[close + 1..].trim_start().strip_prefix("in")?;
+    let end = source.len() - after.len();
+    Some((dot, end, format!(".map {{ {element}, {index} in")))
 }
