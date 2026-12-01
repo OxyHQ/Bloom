@@ -64,6 +64,64 @@ fn kw(name: &str) -> String {
     escape(name, KEYWORDS)
 }
 
+/// Kotlin's modifier and soft keywords (`external`, `data`, `contract`…). They are names almost
+/// everywhere, but an enum class's entry list reads one at the start of an entry as a modifier
+/// (`external("external")` does not parse), so an entry's declaration backticks them.
+const ENTRY_KEYWORDS: &[&str] = &[
+    "abstract",
+    "actual",
+    "annotation",
+    "by",
+    "companion",
+    "const",
+    "constructor",
+    "context",
+    "contract",
+    "crossinline",
+    "data",
+    "dynamic",
+    "enum",
+    "expect",
+    "external",
+    "field",
+    "file",
+    "final",
+    "get",
+    "import",
+    "infix",
+    "init",
+    "inline",
+    "inner",
+    "internal",
+    "lateinit",
+    "noinline",
+    "open",
+    "operator",
+    "out",
+    "override",
+    "param",
+    "private",
+    "property",
+    "protected",
+    "public",
+    "receiver",
+    "reified",
+    "sealed",
+    "set",
+    "setparam",
+    "suspend",
+    "tailrec",
+    "value",
+    "vararg",
+    "where",
+];
+
+/// An enum class entry's name as declared: a hard keyword escaped as anywhere (`kw`), and a
+/// modifier or soft keyword backticked too. Uses (`Kind.external`) need neither.
+fn entry_name(name: &str) -> String {
+    if ENTRY_KEYWORDS.contains(&name) { format!("`{name}`") } else { kw(name) }
+}
+
 /// The Kotlin package of a Bloom module.
 pub fn package_of(app: &str, module: &str) -> String {
     format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
@@ -2181,10 +2239,10 @@ impl<'a> Emitter<'a> {
                 .iter()
                 .enumerate()
                 .map(|(i, v)| match (raws.get(i).cloned().flatten(), raw_ty) {
-                    (Some(raw), Some(_)) => format!("{}({raw})", kw(&v.name.name)),
+                    (Some(raw), Some(_)) => format!("{}({raw})", entry_name(&v.name.name)),
                     // A `String` raw value not written is the case's name.
-                    (None, Some("String")) => format!("{}({:?})", kw(&v.name.name), v.name.name),
-                    _ => kw(&v.name.name),
+                    (None, Some("String")) => format!("{}({:?})", entry_name(&v.name.name), v.name.name),
+                    _ => entry_name(&v.name.name),
                 })
                 .collect();
             // A raw-valued enum is `BloomRawValued` (Std.kt): what JSON codes a case as, as on TS
