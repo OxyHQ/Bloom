@@ -1,6 +1,7 @@
 import { Array$$decode, Array$$encode, type Codec, type JSONValue, String$$decode, String$$encode, decodeCaseOr, encodeCase, encodingFailure, jsonField, jsonObject, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
 
 export type PostKind = "post" | "reply" | "quote_post";
+export const PostKind = { post: "post", reply: "reply", quote: "quote_post", other: "other" } as const;
 
 export function PostKind$$decode(value: unknown, at: string): PostKind {
 return decodeCaseOr(value, at, ["post", "reply", "quote_post", ("other" as string as PostKind)], "one of \"post\", \"reply\", \"quote\", \"other\"", ("other" as string as PostKind), "PostKind");
@@ -12,7 +13,7 @@ return ((value === ("other" as string)) ? encodingFailure("PostKind", "`.other` 
 
 export const PostKind$$self: Codec<PostKind> = { decode: PostKind$$decode, encode: PostKind$$encode };
 
-export const PostKind$$allCases: readonly PostKind[] = ["post", "reply", "quote_post"];
+export const PostKind$$allCases = ["post", "reply", "quote_post"] as const;
 
 export interface WirePost {
   readonly id: string;
