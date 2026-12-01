@@ -243,6 +243,9 @@ struct Emitter<'a> {
     /// The block being emitted is a function's body (an `async let` there scopes the rest of it,
     /// its `return`s the function's).
     fn_body: bool,
+    /// The function being emitted draws a view (`-> View`, `-> View?`): its own `return v` (not a
+    /// closure's) draws `v`, then returns.
+    view_fn: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
 }
@@ -473,6 +476,7 @@ impl<'a> Emitter<'a> {
             ext_where: Vec::new(),
             unsafe_variance: Vec::new(),
             fn_body: false,
+            view_fn: false,
             async_scope: false,
         }
     }
@@ -912,8 +916,9 @@ impl<'a> Emitter<'a> {
             }
             _ => {
                 // An owned name is copied once, here, not read as a copy and copied again.
+                // `a ?? []`: the whole value copied (`(a ?: listOf()).toMutableList()`), not its last operand.
                 let v = if self.is_owned(value) { self.place_read(value) } else { self.expr(value) };
-                format!("{v}.{}()", copy_member(self.ty_of(value), true))
+                format!("{}.{}()", wrap_postfix(&v), copy_member(self.ty_of(value), true))
             }
         }
     }
@@ -1103,7 +1108,7 @@ impl<'a> Emitter<'a> {
                 let v = self.expr(place);
                 match self.ty_of(place) {
                     Some(Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_)) => {
-                        format!("{v}.{}()", copy_member(self.ty_of(place), true))
+                        format!("{}.{}()", wrap_postfix(&v), copy_member(self.ty_of(place), true))
                     }
                     _ => v,
                 }
@@ -1606,6 +1611,11 @@ impl<'a> Emitter<'a> {
 
     fn is_view_type(t: &TypeExpr) -> bool {
         matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View")
+    }
+
+    /// A function's result a view builder draws: `View`, or `View?` (`none` draws nothing).
+    fn is_drawn_result(t: &TypeExpr) -> bool {
+        Self::is_view_type(t) || matches!(&t.kind, TypeKind::Optional(inner) if Self::is_view_type(inner))
     }
 
     // ---- items -------------------------------------------------------------------------
@@ -2421,7 +2431,7 @@ impl<'a> Emitter<'a> {
                 Requirement::Func { decl, .. } => {
                     let params = self.params(&decl.params, decl.func);
                     let ret = match &decl.ret {
-                        Some(t) if !Self::is_view_type(t) => format!(": {}", self.ty(t)),
+                        Some(t) if !Self::is_drawn_result(t) => format!(": {}", self.ty(t)),
                         _ => String::new(),
                     };
                     let suspend = if decl.is_async { "suspend " } else { "" };
@@ -2838,7 +2848,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn func_text(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
-        let returns_view = f.ret.as_ref().is_some_and(Self::is_view_type);
+        let returns_view = f.ret.as_ref().is_some_and(Self::is_drawn_result);
         let ret = match &f.ret {
             Some(t) if returns_view => {
                 let _ = t;
@@ -2888,7 +2898,11 @@ impl<'a> Emitter<'a> {
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
         self.fn_body = true;
+        let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
+        let saved_label = self.return_label.take();
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.return_label = saved_label;
+        self.view_fn = saved_view_fn;
         self.fn_body = false;
         self.inout_params = saved_inouts;
         self.locals.pop();
@@ -3545,6 +3559,11 @@ impl<'a> Emitter<'a> {
             StmtKind::Return(Some(_)) if self.init_mode.is_some() => format!("{p}return null\n"),
             StmtKind::Return(None) if self.init_mode.is_some() => {
                 format!("{p}return {}\n", self.init_result())
+            }
+            // A view builder's own `return v`: `v` drawn, then the builder returns (`return none`
+            // of a `-> View?` draws nothing).
+            StmtKind::Return(Some(e)) if self.view_fn && self.return_label.is_none() => {
+                format!("{}{p}return\n", self.view_stmt(e, indent, None))
             }
             StmtKind::Return(Some(e)) => {
                 let label = self.return_label.as_ref().map(|l| format!("@{l}")).unwrap_or_default();
@@ -4518,6 +4537,17 @@ impl<'a> Emitter<'a> {
             ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
             ExprKind::Match(m) => self.match_stmt(m, indent, Mode::View, modifier),
             ExprKind::Paren(inner) => self.view_stmt(inner, indent, modifier),
+            // `c ? Text("a") : none`: the branch drawn (`none` draws nothing).
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let then = self.view_stmt(a, indent + 1, modifier);
+                let other = self.view_stmt(b, indent + 1, modifier);
+                if other.is_empty() {
+                    format!("{p}if ({cond}) {{\n{then}{p}}}\n")
+                } else {
+                    format!("{p}if ({cond}) {{\n{then}{p}}} else {{\n{other}{p}}}\n")
+                }
+            }
             // A modifier's `content`: drawn with the modifier it is given.
             ExprKind::Name(n) if self.modifier_content.as_deref() == Some(kw(n).as_str()) => {
                 self.content_expr(e, indent, modifier).unwrap_or_default()
@@ -6452,6 +6482,31 @@ impl<'a> Emitter<'a> {
             plain.callee.kind = ExprKind::Field(object.clone(), method.clone());
             let object = object.as_ref().clone();
             return self.bound_non_null(&object, |s| s.call(_e, &plain));
+        }
+        // `String(localized: "key", count:, args:, defaultValue:)`: the standard library's lookup
+        // (`String.localized`, Localization.bloom), as the i18n pass lowers it for TypeScript; this
+        // backend emits from the parser's tree, which keeps the call as written. The preferred
+        // locale is snapshot state, so a composable that reads it draws again when it changes.
+        if matches!(&call.callee.kind, ExprKind::Name(n) if n == "String")
+            && call.args.first().is_some_and(|a| a.label.as_ref().is_some_and(|l| l.name == "localized"))
+        {
+            let mut args = vec![self.expr(&call.args[0].value)];
+            for a in &call.args[1..] {
+                let Some(label) = a.label.as_ref().map(|l| l.name.clone()) else {
+                    return self.unsupported(a.value.span, "an unlabelled argument to `String(localized:)`");
+                };
+                let value = self.expr(&a.value);
+                // `count` is a `Double?` (an `Int` widens to it).
+                let value = match (label.as_str(), self.ty_of(&a.value)) {
+                    ("count", Some(Ty::Int)) => format!("({value}).toDouble()"),
+                    ("count", Some(Ty::Option(inner))) if matches!(inner.as_ref(), Ty::Int) => {
+                        format!("({value})?.toDouble()")
+                    }
+                    _ => value,
+                };
+                args.push(format!("{label} = {value}"));
+            }
+            return format!("String__localized({})", args.join(", "));
         }
         // `reduce(0, +)` in an extension of a built-in type (Swift's implicit `self`): the member
         // on `this`, as `self.reduce(0, +)` is written.
