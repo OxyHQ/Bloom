@@ -97,7 +97,7 @@ internal fun queryRollback(cache: Any?, record: Any?) = cacheOf(cache).rollback(
 // ---- @Model stores ---------------------------------------------------------------------------
 
 /** The key of the list of every record a model holds. */
-private const val ALL = "all"
+internal const val ALL = "all"
 
 /** A `@Model` type's records: its entity and the list of every id (Data.bloom's `ModelHandle<T>`). */
 class ModelRecords internal constructor(

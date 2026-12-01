@@ -86,6 +86,11 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/DataExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/DataExterns.kt"),
     ),
+    (
+        "Data",
+        "so/oxy/bloom/std/DataHooks.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/DataHooks.kt"),
+    ),
 ];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
