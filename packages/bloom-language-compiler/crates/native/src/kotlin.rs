@@ -539,6 +539,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "icon") => "Icons",
         (_, "edge") => "Edge",
         (_, "headerPlacement") => "ChromePlacement",
+        (_, "titleReveal") => "TitleReveal",
+        (_, "scrollEdge") => "ScrollEdge",
         (_, "length") => "Length",
         (_, "weight") => "Weight",
         (_, "leading") => "Leading",
@@ -5582,6 +5584,13 @@ impl<'a> Emitter<'a> {
                     };
                     args.push(format!("onBack = {action}"));
                 }
+                // `.scrollEdge(…)`: the floating header's scrim over the content scrolled under it.
+                "scrollEdge" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Screen", "scrollEdge", &a.value);
+                        args.push(format!("scrollEdge = {v}"));
+                    }
+                }
                 // `.backLabel(…)`: the back button's accessible name.
                 "backLabel" => {
                     if let Some(a) = call.args.first() {
@@ -5627,6 +5636,14 @@ impl<'a> Emitter<'a> {
                                         };
                                         args.push(format!("onBack = {action}"));
                                     }
+                                    // When the title shows (`.onDock`: as the first sticky row
+                                    // docks under the header, which turns opaque), and the scrim.
+                                    "titleReveal" | "scrollEdge" => {
+                                        if let Some(a) = c.args.first() {
+                                            let v = self.token_or_expr("Header", m, &a.value);
+                                            args.push(format!("{m} = {v}"));
+                                        }
+                                    }
                                     "backLabel" => {
                                         if let Some(a) = c.args.first() {
                                             let v = self.expr(&a.value);
@@ -5668,7 +5685,12 @@ impl<'a> Emitter<'a> {
         let chromed = mods.iter().any(|(n, _)| {
             !matches!(
                 *n,
-                "ownScreen" | "screenBackground" | "footer" | "replacesBottomBar" | "headerPlacement"
+                "ownScreen"
+                    | "screenBackground"
+                    | "footer"
+                    | "replacesBottomBar"
+                    | "headerPlacement"
+                    | "scrollEdge"
             )
         });
         let header = if none || !chromed {
