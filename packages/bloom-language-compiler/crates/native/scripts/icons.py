@@ -52,7 +52,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
          "arrowDown",
          # Search's recent row and go-to-profile row, Explore's trend-graph link, a starter pack's mark.
-         "time", "user", "nodeTree", "rocket2"]
+         "time", "user", "nodeTree", "rocket2",
+         # A profile's media grid: a post of several pictures.
+         "stack"]
 
 def component(name):
     name = ALIASES.get(name, name)
