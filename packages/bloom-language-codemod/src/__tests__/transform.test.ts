@@ -1785,6 +1785,14 @@ export const A = () => (
     expect(flat(result.code)).toContain('.background(appColors.color.');
     expect(result.unconverted).toEqual([]);
   });
+  it("chooses a cn() class by a string's own pure reading (`!name.trim()`)", () => {
+    const result = run(`import { View } from 'react-native';
+import { cn } from '@/lib/utils';
+export const A = ({ name }) => <View className={cn('p-2', !name.trim() && 'opacity-60')} />;
+`);
+    expect(flat(result.code)).toContain('name.trim()');
+    expect(result.unconverted).toEqual([]);
+  });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {
     const result = run(`import { View } from 'react-native';
 import { BloomColorScope, useTheme } from '@oxy.so/bloom/theme';

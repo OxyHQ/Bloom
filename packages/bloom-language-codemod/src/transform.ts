@@ -713,6 +713,9 @@ export function cleanJsxText(value: string): string {
  * A condition read without a call: names, properties, literals and their
  * comparisons, negations and logic, so reading it again reads the same.
  */
+/** A string's methods that read it and change nothing, as a condition may call them. */
+const PURE_STRING_READS = new Set(['trim', 'trimStart', 'trimEnd', 'toLowerCase', 'toUpperCase']);
+
 function isPlainRead(node: AnyNode): boolean {
   if (n.Identifier.check(node) || n.Literal.check(node) || n.StringLiteral.check(node)) return true;
   if (n.NumericLiteral.check(node) || n.BooleanLiteral.check(node) || n.NullLiteral.check(node))
@@ -720,6 +723,17 @@ function isPlainRead(node: AnyNode): boolean {
   if (n.MemberExpression.check(node) || n.OptionalMemberExpression.check(node))
     return isPlainRead(node.object) && (!node.computed || isPlainRead(node.property));
   if (n.UnaryExpression.check(node)) return node.operator === '!' && isPlainRead(node.argument);
+  // A string's own pure reading of itself (`name.trim()`), as a condition reads it.
+  if (
+    n.CallExpression.check(node) &&
+    node.arguments.length === 0 &&
+    (n.MemberExpression.check(node.callee) || n.OptionalMemberExpression.check(node.callee)) &&
+    !node.callee.computed &&
+    n.Identifier.check(node.callee.property) &&
+    PURE_STRING_READS.has(node.callee.property.name) &&
+    isPlainRead(node.callee.object)
+  )
+    return true;
   if (n.BinaryExpression.check(node) || n.LogicalExpression.check(node))
     return isPlainRead(node.left) && isPlainRead(node.right);
   return false;
