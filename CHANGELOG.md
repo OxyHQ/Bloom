@@ -1,5 +1,17 @@
 # Changelog
 
+## 24.1.0
+
+`@oxy.so/bloom-data` 0.3.0, `@oxy.so/bloom-language` 2.10.0, `@oxy.so/bloom-language-codemod` 0.11.0 and `@oxy.so/bloom-language-compiler` 1.17.0 ship beside it.
+
+### Added
+
+- `AppDestination.prepare`: a destination's warm-up, run the moment a finger lands on its bottom-bar
+  item, before the press is released (a native island's props, a query), never for the destination
+  already in front. `useTabPager()` gains `prepareDestination(name)`, `BottomBar` `onValuePressIn`
+  and `TabBar` `onIndexPressIn`, which never select. A bar whose destinations don't prepare builds
+  the same gestures as before.
+
 ## 24.0.0
 
 ### Breaking

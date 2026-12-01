@@ -1,5 +1,49 @@
 # Changelog
 
+## 2.10.0
+
+### Added
+
+- The DOM runtime (`/dom`) draws a menu as Bloom's web `DropdownMenu` does: `Menu`, `Item` and
+  `Section`, with `.icon`, `.iconSize`, `.iconForeground`, `.destructive`, `.disabled`, `.checked`,
+  `.keepOpen`, `.tag`, `.selection`, `.title`, `.label`, `.testID` and `.presented`, a `Divider`
+  as the menu's line, and the ARIA menu button's keys, dismissal and focus return. Its panel is a
+  new shared anchored surface (`floating.ts`, Bloom's `FloatingPanel`), which the select's list now
+  opens in too; only the innermost open panel takes Escape and Tab, and a panel opened again
+  during its exit stays. Measured in Chrome against the React path on the bench's Menus screen:
+  the panel, every row, title, line and glyph at 0px, the paints equal in light and dark
+  (`verify-menu.mjs`, 110 checks).
+- The DOM runtime's `$observe(make)`, what a view's `@Query`, `@SelectedQuery`, `@PagedQuery` and
+  `QuerySpec` lower to on the DOM (the compiler's lowering is its own PR): `make(prev, onChange)`
+  returns the standard library's observation (`QueryObservation`: `state()`, `dispose()`), made
+  now and made again, with the current one as `prev`, when what it reads changes; one returned in
+  `prev`'s place is kept (`reusing:`), a new one replaces it and the old one is disposed. Its
+  `onChange` makes each reader read `state()` again; the view going away disposes it.
+- `.avoidsKeyboard(behavior, offset?)` on a stack: a region kept above the keyboard (a chat's transcript and composer), drawn as React Native's own `KeyboardAvoidingView` with no view around it, on every platform, as the JSX it stands for. `behavior` is React Native's (`'padding'`, `'height'`, `'position'`: the token set `keyboardBehavior`), `offset` its `keyboardVerticalOffset`, a space token or a number computed at render (a header's measured height). Its padding, fill and accessibility props are the region's own; it reads nothing, so a root of host views around it has no boundary. A stack that takes presses keeps its press host and the runtime warns. The screen's `.keyboardAvoiding(fill?)` is unchanged.
+- The shell's bottom bar runs a destination's `prepare` on press-in (Bloom's
+  `AppDestination.prepare`), only when one of its pages prepares; with a Bloom that has no
+  `prepareDestination` it arms nothing. (Its code already shipped in 2.9.0, whose notes left it out.)
+
+### Performance
+
+- The DOM runtime's own modifiers (`m$title`, `m$presented`, `m$readOnly`…) are `@__PURE__`, so a
+  page bundles only the ones it calls: before, every page carried all of them.
+
+### Fixed
+
+- The DOM runtime's controls inside a dialog paint on its panel, as Bloom's web Dialog publishes
+  it (`CenteredCard`: the page's fill at level 1), not on the page behind it; their material is
+  live, as the panel's is. Before, a subtle button there drew rgb(255, 245, 248) where Bloom draws
+  rgb(234, 222, 228) (light), and a solid one was 4 levels off. Measured with `parity.mjs --open`
+  (new: a press before it looks) at one level per channel: the bench's new DialogControls screen
+  0 differences open, light and dark (25 before); AddPanel's dialog 12 → 3, the 3 its select's field
+  in dark, 2 to 3 levels off. A dialog page's stylesheet is 627 B gzip larger (its rungs, only on a
+  page that draws a dialog); one without a dialog, 7 B. (Its code already shipped in 2.9.0, whose notes left it out.)
+- A `Button` whose label is a string is drawn with it, as one whose label is a `Text` is:
+  `Button(title).onPress { … }` with `title: String`, and `Button(String(localized: "…"))`,
+  compile to the string itself as the button's child, which the label read only from `Text`
+  nodes, so the button drew no label and had an empty accessible name.
+
 ## 2.9.0
 
 ### Added
