@@ -1930,6 +1930,10 @@ impl Mapper<'_> {
             // A JS `Date` is the standard library's `Date` (the same value).
             "Date" => return Ty::Date,
             "AbortSignal" => return Ty::Foreign("AbortSignal".into()),
+            // An icon component (Bloom's `BloomIconComponent`, an app's `IconComponent`): the
+            // language's `Glyph`, so `.team` names a glyph of Bloom's icon set where one is taken
+            // (`leadingIcon: c ? .close : .menu`), and Bloom's glyphs pass as TS's.
+            icon if args.is_empty() && icon.ends_with("IconComponent") => return Ty::Foreign(GLYPH.into()),
             _ => {}
         }
         // A React element: named as React names it, so a Bloom view crosses into it as one
@@ -2623,3 +2627,6 @@ fn awaited_promise(inner: Ty) -> Ty {
         other => Ty::Promise(Box::new(other)),
     }
 }
+
+/// The language's icon component type, what the standard library's `Glyph` is.
+const GLYPH: &str = "import('@oxy.so/bloom-language').IconComponent";

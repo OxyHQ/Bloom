@@ -1,0 +1,29 @@
+import { Embed, VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { RiCloseLine } from "@oxy.so/bloom/icons/RiCloseLine";
+import { RiHomeLine } from "@oxy.so/bloom/icons/RiHomeLine";
+import { RiTeamLine } from "@oxy.so/bloom/icons/RiTeamLine";
+import { jsx as $jsx } from "react/jsx-runtime";
+import type { ComponentProps } from "react";
+import { Header, type IconComponent, NoteTipList } from "@/note-tips";
+
+export interface TipsViewProps {
+  readonly closing: boolean;
+}
+export const TipsView = inlineView(function TipsView(props: TipsViewProps) {
+"use no memo";
+const { closing } = props;
+return VStack(Embed($jsx(Header, { title: "Notes", leadingIcon: closing ? (RiCloseLine) : (RiHomeLine) } satisfies ComponentProps<typeof Header>)), Embed($jsx(NoteTipList, { tips: [{ icon: RiTeamLine, title: "Team" }, { icon: closing ? (RiCloseLine) : (RiHomeLine), title: "Go" }] } satisfies ComponentProps<typeof NoteTipList>)));
+});
+
+const iconsByName: Readonly<Record<string, IconComponent>> = { "team": RiTeamLine, "close": RiCloseLine };
+
+export function iconNamed(name: string): IconComponent | undefined {
+return iconsByName[name];
+}
+
+export function iconFor(closing: boolean): IconComponent {
+return closing ? (RiCloseLine) : (RiHomeLine);
+}
+
+export const pair: readonly IconComponent[] = [RiTeamLine, RiCloseLine];
+
