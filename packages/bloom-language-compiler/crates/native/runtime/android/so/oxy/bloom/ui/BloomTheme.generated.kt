@@ -277,6 +277,7 @@ object Colors {
   val errorText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.errorText
   val infoText: Color @Composable @ReadOnlyComposable get() = BloomTheme.palette.infoText
   val surfaceFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current ?: page
+  val raisedFill: Color @Composable @ReadOnlyComposable get() = LocalBacking.current?.let { surfaceFillOn(it) } ?: page.let { if (it == BloomTheme.palette.background) BloomTheme.palette.card else surfaceFillOn(it) }
 }
 
 /** A control's tone (`.tint`): its colour role, the spec's `toneRole`. */

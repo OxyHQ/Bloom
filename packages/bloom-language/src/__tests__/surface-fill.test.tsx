@@ -71,4 +71,19 @@ describe('the surface fill costs nothing where it is not painted', () => {
     );
     expect(filled.length).toBeGreaterThan(0);
   });
+
+  it('the level above the surface is read where it is painted: the card on the page', () => {
+    const r = mount(
+      toElement(HStack(VStack().background('card'), VStack().background('raisedFill'))),
+    );
+    expect(onSurface(r)).toHaveLength(1);
+    expect(read).toHaveBeenCalledTimes(1);
+    const raised = r.root.findAll(
+      (instance) =>
+        (instance.type as unknown) === 'View' &&
+        JSON.stringify(instance.props.style ?? null).includes(LIGHT.card as string),
+    );
+    // The page's card: the plain `card` box and the raised one.
+    expect(raised.length).toBeGreaterThan(1);
+  });
 });

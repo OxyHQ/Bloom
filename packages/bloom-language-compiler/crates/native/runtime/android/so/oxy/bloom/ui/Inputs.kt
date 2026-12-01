@@ -221,10 +221,13 @@ internal fun quietText(surface: Color, text: Color, minRatio: Double): Color {
   return text
 }
 
-/** `surfaceFillOn`: the next surface up from `parent` (a text field's fill). */
+/**
+ * `surfaceFillOn`: the next surface up from `parent` (a text field's fill, [Colors.raisedFill]),
+ * the theme's text over it at 7% (light) or 10% (dark).
+ */
 @Composable
 @ReadOnlyComposable
-internal fun surfaceFillOn(parent: Color): Color =
+fun surfaceFillOn(parent: Color): Color =
   mixColors(parent, Colors.foreground, if (LocalDark.current) 0.1f else 0.07f)
 
 /** `surfaceTextOn(…).textTertiary`: the quietest text rung legible on `parent` (AA, 4.5:1). */

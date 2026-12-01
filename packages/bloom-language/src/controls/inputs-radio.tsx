@@ -4,7 +4,14 @@ import { RadioGroup as BloomRadioGroup } from '@oxy.so/bloom/radio';
 import type { ThemeColors } from '@oxy.so/bloom/theme';
 
 import type { Binding } from '../binding';
-import { isSurfaceFill, type Palette, paletteColor, surfaced, withSurface } from '../paint';
+import {
+  isSurfaceFill,
+  type Palette,
+  paletteColor,
+  type Surface,
+  surfaced,
+  withSurface,
+} from '../paint';
 import { type Child, Node } from '../node';
 import type { ColorName } from '../tokens';
 import { type ControlRenderer, defineControl, lastOf } from './draw';
@@ -52,7 +59,7 @@ function SurfaceRadioGroup({
 }: Record<string, unknown> & {
   options: readonly RadioOptionOf[];
   palette: Palette;
-  surface?: string;
+  surface?: Surface;
 }): ReactElement {
   return createElement(BloomRadioGroup, {
     ...props,
