@@ -69,12 +69,13 @@ export function navigateTo(
 export interface Navigation {
   // biome-ignore lint/style/useShorthandFunctionType: it merges with the class below, which a type alias cannot
   (): void;
+  // Its fields are declared here, not as `declare` class fields: the package's Babel build (bob,
+  // with the Flow preset) refuses those (the bundle-weight job's build failed on them).
+  readonly href: string;
+  readonly params: Readonly<Record<string, string | number>> | undefined;
 }
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the call signature is the constructor's returned function's
 export class Navigation {
-  declare readonly href: string;
-  declare readonly params: Readonly<Record<string, string | number>> | undefined;
-
   /** `through`: the renderer's router, when the app set none (`setNavigator`). */
   constructor(
     href: string,
