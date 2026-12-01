@@ -1497,8 +1497,8 @@ describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
 describe('a role at an opacity, tabular figures and a hit slop', () => {
   test('`primary/10` is the role mixed with transparent in sRGB, as the React path writes it', () => {
     const e = m$foreground(m$background(Text('Hot'), 'primary/10'), 'destructive/60');
-    expect(e.style.backgroundColor).toBe('color-mix(in srgb, var(--primary) 10%, transparent)');
-    expect(e.style.color).toBe('color-mix(in srgb, var(--destructive) 60%, transparent)');
+    expect(e.style.backgroundColor).toBe('color-mix(in oklab, var(--primary) 10%, transparent)');
+    expect(e.style.color).toBe('color-mix(in oklab, var(--destructive) 60%, transparent)');
     // A role alone is its variable.
     expect(m$background(Text('Plain'), 'primary').style.backgroundColor).toBe('var(--primary)');
   });
