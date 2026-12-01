@@ -400,6 +400,8 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     e.tabIndex = 0;
     e.classList.add('bl-pressable');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
+    // A control is read: a glyph that is pressed (an `Icon`'s own `aria-hidden`) is not hidden.
+    e.removeAttribute('aria-hidden');
     e.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();

@@ -21,6 +21,7 @@ import {
   environmentValues,
   GroupedSectionItem,
   HStack,
+  Icon,
   Item,
   Menu,
   Section,
@@ -73,6 +74,7 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import { STYLESHEET } from '../styles.generated';
 import type { Observation } from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -1487,6 +1489,32 @@ describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
       String(0.9888 * 0.6),
     ]);
     expect(first?.id).not.toBe(second?.id);
+    dispose();
+  });
+});
+
+describe('an Icon with room around it, and an Icon that is pressed', () => {
+  test("a padding is room around the glyph, never taken from it, as React's view around it", () => {
+    expect(STYLESHEET).toMatch(/\.bl-icon\{[^}]*box-sizing:content-box/);
+  });
+
+  test('a pressed glyph is a control assistive technology reads; an unpressed one stays hidden', () => {
+    const root = host();
+    const dispose = mount(
+      () =>
+        HStack(
+          Icon('M0 0h24v24H0z'),
+          m$label(
+            m$onPress(Icon('M0 0h24v24H0z'), () => {}),
+            'More',
+          ),
+        ),
+      root,
+    );
+    const [plain, pressed] = [...root.querySelectorAll('.bl-icon')] as HTMLElement[];
+    expect(plain!.getAttribute('aria-hidden')).toBe('true');
+    expect(pressed!.getAttribute('role')).toBe('button');
+    expect(pressed!.hasAttribute('aria-hidden')).toBe(false);
     dispose();
   });
 });
