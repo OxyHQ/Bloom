@@ -1,0 +1,43 @@
+> fetcher t counter t
+> observe tick ["tick"] t interval=1000 stale=100000
+call t #1
+> calls t
+t: 1 call(s); aborted: none; open: none
+> advance 1000
+call t #2
+> advance 1000
+call t #3
+> calls t
+t: 3 call(s); aborted: none; open: none
+> drop tick
+> advance 5000
+> calls t
+t: 3 call(s); aborted: none; open: none
+> fetcher f counter f
+> observe focus ["focus"] f
+call f #1
+> observe fresh ["fresh"] f stale=100000
+call f #2
+> observe off ["off"] f focus=false
+call f #3
+> calls f
+f: 3 call(s); aborted: none; open: none
+> blur
+> focus
+call f #4
+> calls f
+f: 4 call(s); aborted: none; open: none
+> offline
+> online
+call f #5
+> calls f
+f: 5 call(s); aborted: none; open: none
+> offline
+> focus
+> calls f
+f: 5 call(s); aborted: none; open: none
+> online
+call f #6
+> drop focus
+> drop fresh
+> drop off

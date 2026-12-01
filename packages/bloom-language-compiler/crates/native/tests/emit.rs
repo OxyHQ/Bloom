@@ -323,3 +323,28 @@ fn the_android_project_takes_the_apps_name_version_and_launcher_icon() {
     assert!(present.iter().all(|p| *p), "{present:?}");
     assert_eq!(sizes, (48, 432));
 }
+
+#[test]
+fn a_program_of_the_data_module_is_written_its_runtime() {
+    // The standard library is one module, `Bloom`: `--std Data` is its Data.bloom, and the data
+    // layer's Kotlin (`so.oxy.bloom.data`, `DataExterns.kt`) is written beside a program that has it.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let paths = |std: &[&str]| -> Vec<String> {
+        let program =
+            bloom_native::load_modules(&dir, std, None).unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::android::runtime_sources(&program)
+            .into_iter()
+            .map(|f| f.path.display().to_string())
+            .collect()
+    };
+    let with = paths(&["Data"]);
+    for file in [
+        "so/oxy/bloom/data/Environment.kt",
+        "so/oxy/bloom/data/Query.kt",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        "so/oxy/bloom/std/DataExterns.kt",
+    ] {
+        assert!(with.iter().any(|p| p == file), "{file} is not written for --std Data");
+    }
+    assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
+}

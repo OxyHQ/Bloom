@@ -1,0 +1,31 @@
+# A value is fresh for staleTime; a fresh one is not read again when a reader appears, a stale
+# one is shown and read again. invalidate marks stale and reads the observed keys again.
+fetcher a counter a
+observe one ["a"] a stale=1000
+view one
+drop one
+advance 500
+observe two ["a"] a stale=1000
+view two
+calls a
+advance 600
+view two
+drop two
+observe three ["a"] a stale=1000
+view three
+calls a
+invalidate ["a"]
+view three
+calls a
+invalidate ["a"] refetch=none
+view three
+calls a
+drop three
+fetcher b counter b
+observe bee ["b","x"] b stale=100000
+drop bee
+invalidate ["b"]
+calls b
+invalidate ["b"] refetch=all
+calls b
+get ["b","x"]
