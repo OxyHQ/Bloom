@@ -6,6 +6,7 @@
 //! | `import { toast } from "@oxy.so/bloom/toast"`, `toast.error(m)` | the builtin, `toast(m, type: "error")` |
 //! | `import { RiEarthLine } from "@oxy.so/bloom/icons/RiEarthLine"` as a value | a `Glyph`, `.earth` |
 //! | `import { type HydratedPost } from "@mention/shared-types"` | `import MentionTypes` (the app's own module of them) |
+//! | `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"` | the app's `.bloom` port, `"@/lib/queryKeys"` |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -205,6 +206,55 @@ pub fn shared_module(
     Some(out)
 }
 
+/// The `public` names one `.bloom` file of the app declares (`lib/queryKeys.bloom`).
+pub fn file_names(path: &std::path::Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(path) else { return Vec::new() };
+    let mut out: Vec<String> = text
+        .lines()
+        .filter_map(|line| {
+            let rest = ["public struct ", "public enum ", "public typealias ", "public let ", "public func "]
+                .iter()
+                .find_map(|k| line.strip_prefix(k))?;
+            let name: String = rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect();
+            (!name.is_empty()).then_some(name)
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// An import of a TS module the app has ported to `.bloom` beside it under another path (its TS
+/// stays the facade its TS importers read): `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"`
+/// is `from "@/lib/queryKeys"` when the port declares every name imported.
+pub fn ported_module(text: &str, from: &str, to: &str, names: &[String]) -> Option<String> {
+    if names.is_empty() {
+        return None;
+    }
+    let tail = format!(" from \"{from}\"");
+    let mut changed = false;
+    let out: String = text
+        .split_inclusive('\n')
+        .map(|line| {
+            let body = line.trim_end();
+            let Some(inner) = body.strip_prefix("import { ").and_then(|l| l.strip_suffix(&tail)) else {
+                return line.to_string();
+            };
+            let Some(inner) = inner.strip_suffix(" }") else { return line.to_string() };
+            let all = inner
+                .split(',')
+                .map(str::trim)
+                .all(|n| names.iter().any(|m| m == n.trim_start_matches("type ")));
+            if !all {
+                return line.to_string();
+            }
+            changed = true;
+            format!("import {{ {inner} }} from \"{to}\"\n")
+        })
+        .collect();
+    changed.then_some(out)
+}
+
 /// Whether `file` imports `name` (by that name) from `source`.
 fn imports_name(file: &File, source: &str, name: &str) -> bool {
     file.imports.iter().any(|i| {
@@ -305,6 +355,17 @@ mod tests {
         assert!(out.starts_with("import MentionTypes\n"), "{out}");
         assert!(out.contains("import { getEventUrl } from \"@mention/shared-types\""), "{out}");
         assert!(!out.contains("shared-types/post"), "{out}");
+    }
+
+    #[test]
+    fn a_ported_module_is_imported_from_its_bloom() {
+        let names: Vec<String> = ["viewerQueryKeys", "membershipKeys"].map(String::from).to_vec();
+        let source =
+            "import { viewerQueryKeys } from \"@/lib/viewerQueryKeys\"\nimport { x } from \"@/lib/other\"\n";
+        let out = ported_module(source, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &names).expect("moved");
+        assert!(out.contains("import { viewerQueryKeys } from \"@/lib/queryKeys\""), "{out}");
+        let partial = "import { viewerQueryKeys, viewerStorageKey } from \"@/lib/viewerQueryKeys\"\n";
+        assert_eq!(ported_module(partial, "@/lib/viewerQueryKeys", "@/lib/queryKeys", &names), None);
     }
 
     #[test]
