@@ -88,7 +88,6 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "alignSelf",
     "wrap",
     "offset",
-    "alignment",
     // Paint.
     "foreground",
     "foregroundStyle",
@@ -104,7 +103,6 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "weight",
     "leading",
     "lines",
-    "textAlign",
     // Interaction and accessibility.
     "onPress",
     "disabled",
@@ -193,6 +191,15 @@ pub(crate) const MODIFIERS: &[&str] = &[
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
+];
+
+/// A node's own modifiers the DOM runtime applies only on that node (by constructor), as the spec
+/// gives them: one elsewhere in a chain is B0960 naming both, never a modifier that does nothing.
+const NODE_MODIFIERS: &[(&str, &[&str])] = &[
+    // Where each child sits (`nodes.ts`, `ZStack`).
+    ("alignment", &["ZStack"]),
+    // A text's lines (`modifiers.ts`, `m$textAlign`).
+    ("textAlign", &["Text"]),
 ];
 
 /// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
@@ -1291,8 +1298,16 @@ impl Emitter<'_> {
             }
             CallRes::Modifier { object } => {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { return None };
-                if !MODIFIERS.contains(&name.name.as_str()) {
+                let node_own = NODE_MODIFIERS.iter().find(|(m, _)| *m == name.name);
+                if !MODIFIERS.contains(&name.name.as_str()) && node_own.is_none() {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
+                }
+                if let Some((_, nodes)) = node_own {
+                    let base = self.dom_chain_node(receiver);
+                    if !base.is_some_and(|ctor| nodes.contains(&ctor)) {
+                        let on = base.map_or_else(|| "a view".to_string(), |ctor| format!("`{ctor}`"));
+                        return Some(self.dom_unsupported(name.span, format!("`.{}` on {on}", name.name)));
+                    }
                 }
                 let receiver = self.dom_receiver(receiver);
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
@@ -1406,6 +1421,23 @@ impl Emitter<'_> {
             CallRes::Component => self.dom_component(expr, call),
             _ => return None,
         })
+    }
+
+    /// The node a chain's modifiers apply to (its base, through the modifiers and parentheses), by
+    /// constructor; `None` when the base is not a node (a view, a branch).
+    fn dom_chain_node(&self, receiver: &Expr) -> Option<&'static str> {
+        let mut at = unparen(receiver);
+        while let ExprKind::Call(call) = &at.kind {
+            match self.ck.calls.get(&at.id) {
+                Some(CallRes::Node(ctor)) => return Some(ctor),
+                Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) => {
+                    let ExprKind::Field(inner, _) = &call.callee.kind else { return None };
+                    at = unparen(inner);
+                }
+                _ => return None,
+            }
+        }
+        None
     }
 
     /// A Bloom view's props as an object: a prop that reads something reactive, or that is a
@@ -1721,6 +1753,20 @@ fn holds_views(ty: Option<&Ty>) -> bool {
 
 #[cfg(test)]
 mod tests {
+    /// Each node-own modifier is the spec's on each node it names, and those nodes are the DOM's;
+    /// and it is not in the global list as well.
+    #[test]
+    fn the_node_own_modifiers_are_the_specs() {
+        for (name, nodes) in super::NODE_MODIFIERS {
+            assert!(!super::MODIFIERS.contains(name), "`.{name}` is both global and node-own");
+            for ctor in *nodes {
+                assert!(super::NODES.contains(ctor), "`{ctor}` is not a DOM node");
+                let node = crate::ui::node_by_constructor(ctor).expect("a node of the spec");
+                assert!(node.modifiers.contains(name), "the spec gives `{ctor}` no `.{name}`");
+            }
+        }
+    }
+
     /// `DISABLED_KEEPERS` are the DOM runtime's generated `disabled` takers but a stack.
     #[test]
     fn the_disabled_keepers_follow_the_runtimes_takers() {
@@ -1751,7 +1797,8 @@ mod tests {
             assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
         }
         let modifiers = std::fs::read_to_string(format!("{dir}/modifiers.ts")).expect("modifiers.ts");
-        for name in super::MODIFIERS {
+        let node_own = super::NODE_MODIFIERS.iter().map(|(name, _)| name);
+        for name in super::MODIFIERS.iter().chain(node_own) {
             if matches!(*name, "environment" | "buttonStyle") {
                 continue;
             }
