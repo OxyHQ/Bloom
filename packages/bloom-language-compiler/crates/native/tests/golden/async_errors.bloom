@@ -1,0 +1,18 @@
+// A view's async work that throws on Kotlin: logged, as React Native logs an unhandled rejection,
+// never ending the app. A press that waits runs in the view's scope (its throws logged), and a
+// `.task` body is caught (cancellation still ends it).
+public struct Reload: View {
+  let load: () async throws -> Void
+  @State private var loaded = false
+
+  var body: some View {
+    VStack {
+      Button("Reload") { task { try await load() } }
+      Text(loaded ? "Loaded" : "Loading")
+    }
+    .task {
+      try await load()
+      loaded = true
+    }
+  }
+}
