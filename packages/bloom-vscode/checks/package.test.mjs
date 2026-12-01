@@ -11,9 +11,9 @@ const manifest = JSON.parse(read('package.json'));
 const config = JSON.parse(read('language-configuration.json'));
 const { candidates } = require('../src/bloomc-path.js');
 
-test('the listing: Bloom, the language by Oxy, with its icon, links and categories', () => {
+test('the listing: Bloom Language, the language by Oxy, with its icon, links and categories', () => {
   assert.equal(manifest.publisher, 'oxy');
-  assert.equal(manifest.displayName, 'Bloom');
+  assert.equal(manifest.displayName, 'Bloom Language');
   assert.match(manifest.description, /^Bloom, the language by Oxy/);
   // Not an npm package: Oxy's npm release publishes every package that is not private.
   assert.equal(manifest.private, true);
