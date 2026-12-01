@@ -73,6 +73,7 @@ A string's UTF-16 code units (Swift's `String.UTF16View`): JS's own lengths and 
 
 - `var count: Int`: How many UTF-16 code units the string has (JS's `length`).
 - `var isEmpty: Bool`: Whether the string has no code units.
+- `var codeUnits: [Int]`: Each UTF-16 code unit as a number (JS's `charCodeAt(i)` for each `i`): a hash of a string as TS computes it (`h * 31 + s.charCodeAt(i)`) reads the same numbers.
 - `func slice(_ start: Int, _ end: Int) -> String`: The units from `start` up to `end`, as a string (JS's `slice`: a negative offset counts from the end).
 - `func prefix(_ n: Int) -> String`: The first `n` units, as a string.
 - `func suffix(_ n: Int) -> String`: The last `n` units, as a string.
