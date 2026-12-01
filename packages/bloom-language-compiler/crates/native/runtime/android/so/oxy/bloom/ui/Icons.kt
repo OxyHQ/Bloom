@@ -142,8 +142,51 @@ object Icons {
 
   /** A tab's icon by name, and its selected form. */
   fun named(name: String): Pair<IconData, IconData> = when (name) {
+    "like" -> like to likeFill
+    "reply" -> reply to reply
+    "repost" -> repost to repost
+    "share" -> share to share
+    "bookmark" -> bookmark to bookmarkFill
+    "verifiedBadgeFill" -> verifiedBadgeFill to verifiedBadgeFill
+    "moreFill" -> moreFill to moreFill
+    "repeat2" -> repeat2 to repeat2
+    "sendPlane" -> sendPlane to sendPlaneFill
+    "volumeMute" -> volumeMute to volumeMute
+    "volumeUp" -> volumeUp to volumeUp
+    "play" -> play to playFill
     "home" -> home to homeFill
     "settings" -> settings to settingsFill
+    "fediverse" -> fediverse to fediverse
+    "pencil" -> pencil to pencil
+    "megaphone" -> megaphone to megaphone
+    "camera" -> camera to camera
+    "mediaAttachment" -> mediaAttachment to mediaAttachment
+    "cornerDownRight" -> cornerDownRight to cornerDownRight
+    "global" -> global to global
+    "lock" -> lock to lock
+    "mapPin" -> mapPin to mapPin
+    "flower" -> flower to flower
+    "arrowRightS" -> arrowRightS to arrowRightS
+    "lineChart" -> lineChart to lineChart
+    "hand" -> hand to hand
+    "notification3" -> notification3 to notification3Fill
+    "link" -> link to link
+    "arrowRightUp" -> arrowRightUp to arrowRightUp
+    "upload2" -> upload2 to upload2
+    "externalLink" -> externalLink to externalLink
+    "sparkling" -> sparkling to sparkling
+    "pushpin" -> pushpin to pushpin
+    "group" -> group to groupFill
+    "chat3" -> chat3 to chat3
+    "at" -> at to at
+    "doubleQuotesL" -> doubleQuotesL to doubleQuotesL
+    "userAddFill" -> userAddFill to userAddFill
+    "editBox" -> editBox to editBox
+    "calendar" -> calendar to calendar
+    "checkboxCircleFill" -> checkboxCircleFill to checkboxCircleFill
+    "closeCircle" -> closeCircle to closeCircle
+    "music2" -> music2 to music2
+    "check" -> check to check
     else -> home to homeFill
   }
 }
