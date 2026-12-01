@@ -172,6 +172,9 @@ struct Emitter<'a> {
     deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
+    /// The methods of the view being emitted (its composable's local functions): one named as a
+    /// value (`Binding(get: v, set: go)`) is a function reference, `::go`.
+    view_methods: HashSet<String>,
     /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
     modifier_content: Option<String>,
     /// The type parameters of the type whose members are being emitted.
@@ -569,6 +572,7 @@ impl<'a> Emitter<'a> {
             main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
+            view_methods: HashSet::new(),
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
@@ -3303,9 +3307,19 @@ impl<'a> Emitter<'a> {
     }
 
     fn view_text(&mut self, vis: &str, v: &ViewDecl) -> String {
+        let methods = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f) => Some(f.name.name.clone()),
+                _ => None,
+            })
+            .collect();
+        let saved_methods = std::mem::replace(&mut self.view_methods, methods);
         let saved = std::mem::replace(&mut self.in_view, true);
         let text = self.view_text_in(vis, v);
         self.in_view = saved;
+        self.view_methods = saved_methods;
         text
     }
 
@@ -7561,6 +7575,15 @@ impl<'a> Emitter<'a> {
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
                     && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
+                    && !self.untyped_local(e, n) =>
+            {
+                format!("::{}", kw(n))
+            }
+            // A method of the view as a value (`Binding(get: tab, set: go)`): its local function's
+            // reference; a bare `go` would be a call missing its arguments.
+            ExprKind::Name(n)
+                if self.view_methods.contains(n)
+                    && matches!(self.ty_of(e), Some(Ty::Fn(_)))
                     && !self.untyped_local(e, n) =>
             {
                 format!("::{}", kw(n))
