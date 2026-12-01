@@ -8,4 +8,5 @@ export { AppLayout, Stack, TabView } from './navigator-nodes';
 export { Destination, navigate, Panel, Sheet } from './nodes';
 export { routeParam, routeParams } from './route-params';
 export type { RouteParamKind } from './route-params';
+export { useNavigator } from './navigator-env';
 export type { PrimaryDestination } from './primary';

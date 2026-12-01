@@ -1011,7 +1011,11 @@ export function pressOf(value: Press | undefined, env: Env): (() => void) | unde
   return () => value(undefined as unknown as GestureResponderEvent);
 }
 
-/** A `navigate()` press: through the navigator the view is drawn under. */
+/**
+ * A `navigate()` press: through the navigator the view is drawn under, else (a tree a TSX app
+ * draws with `toElement`, no `layout()` above it) the place's own call: its view's router
+ * (`useNavigator()`), the app's, or expo-router's.
+ */
 function navigationPress(env: Env, to: Navigation): () => void {
   return () => {
     // Options only when the place names some (`replace:`): a press's navigator sees the call a
@@ -1019,11 +1023,7 @@ function navigationPress(env: Env, to: Navigation): () => void {
     if (env.navigate) {
       if (to.options === undefined) env.navigate(to.href, to.params);
       else env.navigate(to.href, to.params, to.options);
-    } else if (process.env.NODE_ENV !== 'production') {
-      console.warn(
-        `[Bloom language] navigate('${to.href}') was pressed outside a router layout() or screen(): it goes nowhere. See ${SEE.navigation}`,
-      );
-    }
+    } else to();
   };
 }
 
