@@ -7,8 +7,9 @@
  * `stack.*.tsx`, `tabs.*.tsx`, `bar.*.tsx`). The navigators themselves (`AppLayout`, `Stack`,
  * `TabView`) are navigator-nodes.ts's.
  */
-import type { Href } from 'expo-router';
+import { type Href, router } from 'expo-router';
 
+import type { Navigate } from '../dom/navigation';
 import {
   Navigation,
   Node,
@@ -25,20 +26,27 @@ export function Sheet(name: string): RouteView {
   return new Node('route', { name, presentation: 'sheet' }, NO_CHILDREN);
 }
 
+// A called `navigate(…)()` goes through expo-router's own router (the app's, outside any panel),
+// as `router.push` does in a TSX handler; a press goes through the view's navigator instead.
+const expoNavigate: Navigate = (href, params) =>
+  router.push((params ? { pathname: href, params } : href) as Href);
+
 /**
  * A place to go: a press modifier takes it like a handler, and the router
  * `layout()` or `screen()` drawing the view pushes it onto its navigator (a
- * deck panel's own, on the web).
+ * deck panel's own, on the web). Called, it goes there now, through
+ * expo-router's `router`.
  *
  * ```ts
  * PostRow({ id }).onPress(navigate('/p/[id]', { id }))
+ * Button('Search').onPress(() => { save(query); navigate('/search', { q: query })(); })
  * ```
  */
 export function navigate(
   href: Href,
   params?: Readonly<Record<string, string | number>>,
 ): Navigation {
-  return new Navigation(href as string, params);
+  return new Navigation(href as string, params, expoNavigate);
 }
 
 /**

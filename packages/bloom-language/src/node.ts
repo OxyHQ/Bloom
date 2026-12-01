@@ -1,4 +1,5 @@
 import type { MotionValue } from '@oxy.so/bloom/motion';
+import { Navigation } from './dom/navigation';
 import type { ComponentRef, ComponentType, ReactNode, Ref, RefObject } from 'react';
 import type {
   AccessibilityActionEvent,
@@ -544,13 +545,9 @@ export interface ChildSpacing {
  * A place to go, as data: what `navigate(href, params)` returns. A press
  * modifier takes it like a handler; the router `layout()` and `screen()` that
  * draw the view resolve it to their navigator (a deck panel's own, on the web).
+ * Called, `navigate(…)()` goes there now through the app's router.
  */
-export class Navigation {
-  constructor(
-    readonly href: string,
-    readonly params: Readonly<Record<string, string | number>> | undefined,
-  ) {}
-}
+export { Navigation };
 export type Press = PressHandler | Navigation;
 
 /** How a screen's sheet is presented: Bloom's Dialog, from the bottom and centred from `md`. */
