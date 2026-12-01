@@ -15,19 +15,20 @@ use std::collections::BTreeMap;
 use bloom_lang::analysis::{Node, walk_file};
 use bloom_lang::ast::*;
 
-/// `toast.success(m)`'s kinds, each `toast(m, type: "success")` (Bloom's `ToastOptions.type`).
+/// The builtin `toast`'s kinds, called as members (`toast.error(m)`, Bloom #1414).
 const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading"];
 
 /// Bloom's `toast` from `@oxy.so/bloom/toast` as the language's builtin `toast` (no import; on
-/// Kotlin, the runtime's toaster): `toast(m)` stays, `toast.error(m)` is `toast(m, type: "error")`.
-/// A file that reads any other member of it (`toast.dismiss`, `toast.promise`) keeps the import.
+/// Kotlin, the runtime's toaster). Each call keeps its spelling, `toast(m)`, `toast(m, type: x)` or
+/// `toast.error(m)`, which the language emits as written, so a TS test's mock of either form
+/// still holds. A file that reads any other member of it (`toast.dismiss`, `toast.promise`) or
+/// hands `toast` on as a value keeps the import.
 pub fn toast_builtin(text: &str, filename: &str) -> Option<String> {
     const SOURCE: &str = "@oxy.so/bloom/toast";
     let (file, _, diagnostics) = bloom_lang::parse(text, filename);
     if !diagnostics.is_empty() || !imports_name(&file, SOURCE, "toast") {
         return None;
     }
-    let mut edits: BTreeMap<usize, (usize, String)> = BTreeMap::new();
     let mut other_member = false;
     walk_file(&file, &mut |node| {
         let Node::Expr(e) = node else { return };
@@ -45,19 +46,7 @@ pub fn toast_builtin(text: &str, filename: &str) -> Option<String> {
                     || call.args.iter().any(|a| a.label.as_ref().is_some_and(|l| l.name == "type"))
                 {
                     other_member = true;
-                    return;
                 }
-                // `toast.error` → `toast`, and `, type: "error"` before the call's `)`.
-                let callee = call.callee.span;
-                edits.insert(recv.span.end as usize, (callee.end as usize, String::new()));
-                let end = e.span.end as usize;
-                let Some(close) = text[..end].rfind(')') else {
-                    other_member = true;
-                    return;
-                };
-                let before = text[..close].trim_end();
-                let sep = if before.ends_with(',') { " " } else { ", " };
-                edits.insert(close, (close, format!("{sep}type: \"{kind}\"")));
             }
             ExprKind::Field(recv, member)
                 if matches!(&recv.kind, ExprKind::Name(n) if n == "toast")
@@ -71,8 +60,7 @@ pub fn toast_builtin(text: &str, filename: &str) -> Option<String> {
     if other_member {
         return None;
     }
-    let out = apply(text, edits);
-    Some(drop_import(&out, SOURCE, "toast"))
+    Some(drop_import(text, SOURCE, "toast"))
 }
 
 /// A Bloom icon component imported from `@oxy.so/bloom/icons/<Name>` and handed on as a value
@@ -310,16 +298,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bloom_toast_is_the_builtin_and_its_kinds_a_type() {
+    fn bloom_toast_is_the_builtin_in_each_spelling() {
         let source = "import { toast } from \"@oxy.so/bloom/toast\"\n\n\
                       func saved() {\n  toast.success(\"Saved\")\n  toast(\"Plain\")\n  \
-                      toast.error(\n    \"Failed\",\n  )\n}\n";
+                      toast(\"Failed\", type: \"error\")\n  toast.error(\"Gone\", description: why)\n}\n";
         let out = toast_builtin(source, "a.bloom").expect("rewritten");
-        let out = bloom_fmt::format(&out, "a.bloom").expect("formats");
         assert!(!out.contains("@oxy.so/bloom/toast"), "{out}");
-        assert!(out.contains("toast(\"Saved\", type: \"success\")"), "{out}");
+        // Each keeps its spelling: the language emits it as written (Bloom #1414).
+        assert!(out.contains("toast.success(\"Saved\")"), "{out}");
         assert!(out.contains("toast(\"Plain\")"), "{out}");
         assert!(out.contains("toast(\"Failed\", type: \"error\")"), "{out}");
+        assert!(out.contains("toast.error(\"Gone\", description: why)"), "{out}");
     }
 
     #[test]
