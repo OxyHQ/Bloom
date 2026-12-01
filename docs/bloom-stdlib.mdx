@@ -714,6 +714,7 @@ The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"rad
 
 - `static func decode(_ value: JSONValue, _ at: String, _ wrapped: (JSONValue, String) throws -> Wrapped) throws -> Wrapped?`: `none` when absent or null; else what `wrapped` decodes.
 - `static func encode(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue`: Absent (left out of its object) when `none`.
+- `static func encodeNull(_ value: Wrapped?, _ wrapped: (Wrapped) -> JSONValue) -> JSONValue`: `null` when `none` (a `@jsNull` field's wire, written rather than left out).
 - `static func decoder(_ wrapped: (JSONValue, String) throws -> Wrapped) -> (JSONValue, String) throws -> Wrapped?`
 - `static func encoder(_ wrapped: (Wrapped) -> JSONValue) -> (Wrapped?) -> JSONValue`
 
