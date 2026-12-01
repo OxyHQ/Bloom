@@ -3400,7 +3400,10 @@ impl<'a> Emitter<'a> {
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
                 Member::Effect(e) => {
+                    // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
+                    self.return_label = saved;
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
                         _ => "Unit".into(),
@@ -5115,7 +5118,11 @@ impl<'a> Emitter<'a> {
                         .iter()
                         .find(|a| a.label.as_ref().is_some_and(|l| l.name == "id"))
                         .map_or_else(|| "Unit".to_string(), |a| self.expr(&a.value));
+                    // A `return` in it (`if isCancelled(error) { return }`) leaves the effect's
+                    // lambda, not the composable around it: `return@LaunchedEffect`.
+                    let saved = self.return_label.replace("LaunchedEffect".into());
                     let inner = self.block(&body, indent + 1, Mode::Unit);
+                    self.return_label = saved;
                     let _ = write!(effects, "{p}LaunchedEffect({key}) {{\n{inner}{p}}}\n");
                 }
                 "onChange" => {
