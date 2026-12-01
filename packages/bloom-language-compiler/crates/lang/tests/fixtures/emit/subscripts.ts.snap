@@ -3,6 +3,9 @@ function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
   out[at] = item;
   return out;
 }
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 export interface Grid {
   cells: number[];
@@ -38,7 +41,7 @@ self.marks[key] = mark;
 }
 
 export function Board$subscript(self: Board, key: string): string {
-return self.marks[key] ?? "";
+return $own(self.marks, key) ?? "";
 }
 
 export function play(): readonly [number, number, string] {

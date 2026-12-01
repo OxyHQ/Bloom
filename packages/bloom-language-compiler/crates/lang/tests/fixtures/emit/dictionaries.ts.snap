@@ -1,4 +1,7 @@
 import { type Icon, ListIcon, MergeIcon, SPACING } from "@/ui/icons";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 const MODE_ICON: Readonly<Record<string, Icon>> = { mixed: MergeIcon, list: ListIcon };
 
@@ -7,10 +10,10 @@ const GAPS: Readonly<Record<string, number>> = SPACING;
 const SIZES: Readonly<Record<string, number>> = { small: 12, large: 18.5, ...GAPS };
 
 export function icon(mode: string): Icon | undefined {
-return MODE_ICON[mode];
+return $own(MODE_ICON, mode);
 }
 
 export function gap(name: string): number {
-return SIZES[name] ?? (GAPS["tight"] ?? 0);
+return $own(SIZES, name) ?? ($own(GAPS, "tight") ?? 0);
 }
 

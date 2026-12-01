@@ -860,6 +860,9 @@ fn helper_text(name: &str) -> &'static str {
         "int" => {
             "function $int(value: number): number {\n  if (Number.isSafeInteger(value)) return value;\n  throw new RangeError(`Int overflow: ${value} is outside ±(2^53 − 1), where an Int is exact on the JS backend`);\n}"
         }
+        "own" => {
+            "function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {\n  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n}"
+        }
         "get" => {
             "function $get<T>(items: readonly T[], index: number): T {\n  if (index >= 0 && index < items.length) return items[index] as T;\n  throw new RangeError(`Index out of range: ${index} is not in 0..<${items.length}`);\n}"
         }
@@ -5158,6 +5161,20 @@ impl<'a> Emitter<'a> {
                 self.helpers.insert("keyPath");
                 let ty = self.expr_ty(expr);
                 let mut out = Frag::of(format!("$keyPath<{}>(", self.ts_type(&ty)));
+                out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
+                out
+            }
+            // `table[k]` of a `[String: V]` (a JS object): its own key's value, never one its
+            // prototype has (`table["constructor"]` is `none`, as Swift's and a `Map`'s).
+            ExprKind::Index(object, index) | ExprKind::OptIndex(object, index)
+                if match self.ck.types.get(&object.id) {
+                    Some(Ty::Map(_)) => true,
+                    Some(Ty::Option(inner)) => matches!(**inner, Ty::Map(_)),
+                    _ => false,
+                } =>
+            {
+                self.helpers.insert("own");
+                let mut out = Frag::of("$own(");
                 out.f(self.expr(object)).s(", ").f(self.expr(index)).s(")");
                 out
             }

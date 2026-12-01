@@ -1,6 +1,9 @@
 import { Loading, Observable, Text, VStack, defineEnvironment, inlineView } from "@oxy.so/bloom-language/core";
 import type { Binding, Child } from "@oxy.so/bloom-language";
 import { Dictionary$merging } from "../../.bloom/std/Bloom/Core.bloom";
+function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
+  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
 
 export type Session = "signedOut" | "signedIn";
 
@@ -45,7 +48,7 @@ self.$set("state", "ready");
 }
 
 export function NotificationPrefsModel$binding(self: NotificationPrefsModel, key: PrefKey): Binding<boolean> {
-return [self.enabled[PrefKey$id(key)] ?? false, (on: boolean) => NotificationPrefsModel$save(self, key, on)] as const;
+return [$own(self.enabled, PrefKey$id(key)) ?? false, (on: boolean) => NotificationPrefsModel$save(self, key, on)] as const;
 }
 
 export function NotificationPrefsModel$save(self: NotificationPrefsModel, key: PrefKey, on: boolean): void {
