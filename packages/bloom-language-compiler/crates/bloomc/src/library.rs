@@ -56,6 +56,7 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
         root: Some(dir.clone()),
         platform: options.platform,
         dev: options.dev,
+        library: true,
         ..bloom_lang::Options::default()
     };
     // The package's own modules, then each standard library file they reach.
@@ -71,7 +72,10 @@ pub fn build(dir: &Path, out: &Path, options: &BuildOptions, emit: Emit) -> Resu
     // The language's string helpers (`@oxy.so/bloom-language/text`), compiled in: the library
     // needs no `@oxy.so/bloom-language`, which brings React's peers.
     let text_dir = out.join(STD_OUT).join("language");
-    for (name, source) in bloom_lang::stdlib::LANGUAGE_TEXT {
+    // `@Observable`'s store too (`Options::library`), which a renderer's entry would bring with
+    // React (`/core`) or the DOM runtime (`/dom`).
+    let language = bloom_lang::stdlib::LANGUAGE_TEXT.iter().chain([&bloom_lang::stdlib::LANGUAGE_OBSERVABLE]);
+    for (name, source) in language {
         let target = text_dir.join(name.strip_suffix(".ts").unwrap_or(name));
         let mut map = |specifier: &str| js_extension(specifier);
         match emit {
@@ -238,6 +242,10 @@ fn mapped(
 ) -> Option<String> {
     if specifier == "@oxy.so/bloom-language/text" {
         let to = out.join(STD_OUT).join("language/text");
+        return Some(format!("{}.js", specifier_from(target, &to, out)));
+    }
+    if specifier == bloom_lang::LIBRARY_OBSERVABLE {
+        let to = out.join(STD_OUT).join("language/observable");
         return Some(format!("{}.js", specifier_from(target, &to, out)));
     }
     // The root's types, in a declaration (its values are a view's: kept, and tests refuse them).

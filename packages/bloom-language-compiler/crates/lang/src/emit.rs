@@ -1634,7 +1634,8 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::at(c.name.span, "");
         if declare {
             if observable {
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Observable".into());
+                let module = if self.options.library { crate::LIBRARY_OBSERVABLE } else { LANGUAGE };
+                self.type_imports.entry(module.into()).or_default().insert("Observable".into());
             }
             let extends = if observable { " extends Observable" } else { "" };
             let name = js_name(&c.name.name);
@@ -1673,7 +1674,9 @@ impl<'a> Emitter<'a> {
         let extends = if observable {
             // One class either way: the DOM runtime's, which the React path re-exports, imported
             // from `/dom` on the DOM, where a page without React resolves nothing else.
-            if self.options.renderer == crate::Renderer::Dom {
+            if self.options.library {
+                self.import_name(crate::LIBRARY_OBSERVABLE, "Observable");
+            } else if self.options.renderer == crate::Renderer::Dom {
                 self.dom_import("Observable");
             } else {
                 self.import_name(LANGUAGE, "Observable");

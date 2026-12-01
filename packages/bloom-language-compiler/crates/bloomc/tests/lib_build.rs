@@ -355,3 +355,61 @@ fn oxy_cores_client_lane_builds_as_a_library_and_prints_its_conformance() {
     let expected = std::fs::read_to_string(package.join("expected.txt")).unwrap();
     assert_eq!(String::from_utf8_lossy(&node.stdout).trim_end(), expected.trim_end());
 }
+
+/// An `@Observable` class in a library (oxy-services-bloom-1's sign-in models): its store is the
+/// library's own copy of the React-free `Observable` (`std/Bloom/language/observable.js`), never
+/// a renderer's entry (`@oxy.so/bloom-language/core` is React's), under either renderer and
+/// either emit; Node runs it and a write notifies its readers.
+#[test]
+fn an_observable_class_in_a_library_brings_its_own_store() {
+    let package = write_package(
+        "lib-observable",
+        &[
+            (
+                "Package.bloom",
+                "let package = Package(\n  name: \"Models\",\n  platforms: [.web],\n  targets: [.module(\"Lib\")]\n)\n",
+            ),
+            (
+                "Sources/Lib/Counter.bloom",
+                "@Observable\npublic final class Counter {\n  public private(set) var n = 0\n\n  public init() {}\n\n  public func bump() { n += 1 }\n}\n",
+            ),
+        ],
+    );
+    for renderer in ["react", "dom"] {
+        for emit in ["js", "ts"] {
+            let out =
+                Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("lib-observable-{renderer}-{emit}"));
+            let _ = std::fs::remove_dir_all(&out);
+            let run = Command::new(env!("CARGO_BIN_EXE_bloomc"))
+                .args(["build", &package.to_string_lossy(), "--out", &out.to_string_lossy(), "--lib"])
+                .args(["--renderer", renderer, "--emit", emit])
+                .output()
+                .expect("bloomc runs");
+            assert!(run.status.success(), "{renderer} {emit}: {}", String::from_utf8_lossy(&run.stderr));
+            let counter = std::fs::read_to_string(out.join(format!("Sources/Lib/Counter.{emit}"))).unwrap();
+            assert!(
+                counter.contains("import { Observable } from \"../../std/Bloom/language/observable.js\";"),
+                "{renderer} {emit}: {counter}"
+            );
+            assert!(!counter.contains("@oxy.so/bloom-language"), "{renderer} {emit}: {counter}");
+            let store = out.join(format!("std/Bloom/language/observable.{emit}"));
+            assert!(store.is_file(), "{renderer} {emit}: no {}", store.display());
+            if emit == "js" {
+                let types = std::fs::read_to_string(out.join("Sources/Lib/Counter.d.ts")).unwrap();
+                assert!(!types.contains("@oxy.so/bloom-language"), "{renderer}: {types}");
+            }
+        }
+    }
+    if !has("node") {
+        eprintln!("skipped the Node run: no node");
+        return;
+    }
+    let out = Path::new(env!("CARGO_TARGET_TMPDIR")).join("lib-observable-dom-js");
+    let counter = format!("file://{}", out.join("Sources/Lib/Counter.js").display());
+    let script = format!(
+        "const m = await import({counter:?});\nconst c = m.Counter$$init();\nlet heard = 0;\nc.$subscribe(['n'], () => {{ heard += 1; }});\nm.Counter$bump(c);\nm.Counter$bump(c);\nconsole.log(`${{c.n}} ${{heard}}`);\n"
+    );
+    let node = Command::new("node").args(["--input-type=module", "-e", &script]).output().expect("node runs");
+    assert!(node.status.success(), "{}", String::from_utf8_lossy(&node.stderr));
+    assert_eq!(String::from_utf8_lossy(&node.stdout).trim(), "2 2");
+}
