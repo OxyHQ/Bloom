@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (435), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (436), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -20,6 +20,7 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [stack](#stack) | `HStack`, `VStack` | `@oxy.so/bloom-language` |
 | [zstack](#zstack) | `ZStack` | `@oxy.so/bloom-language` |
 | [spacer](#spacer) | `Spacer` | `@oxy.so/bloom-language` |
+| [emptyView](#emptyview) | `EmptyView` | `@oxy.so/bloom-language` |
 | [text](#text) | `Text`, `RawText` | `@oxy.so/bloom-language` |
 | [icon](#icon) | `Icon` | `@oxy.so/bloom-language` |
 | [avatar](#avatar) | `Avatar` | `@oxy.so/bloom-language` |
@@ -498,6 +499,18 @@ And every universal modifier.
 Imported from `@oxy.so/bloom-language`.
 
 Takes the universal modifiers.
+
+### `emptyView`
+
+- `EmptyView()`: Draws nothing and takes no room: the body of a view that only runs effects (SwiftUI's `EmptyView`).
+
+Imported from `@oxy.so/bloom-language`.
+
+Modifiers:
+
+- [`.id()`](bloom-language-modifiers.mdx#id) `(value: string | number)`: Keys the view among its siblings (a list's item, a branch): its identity.
+
+Takes only the modifiers above (no universal modifiers).
 
 ### `text`
 

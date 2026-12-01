@@ -230,6 +230,9 @@ struct Emitter<'a> {
     deferred: HashSet<String>,
     /// `return` inside a lambda body (an actor's `isolated { }`): `return@label`.
     return_label: Option<String>,
+    /// The indent of a view effect's body (`.onAppear`, `.onDisappear`, `effect`): its top-level
+    /// `defer`s are its cleanup, run when the effect leaves (TS returns them from `useEffect`).
+    effect_body: Option<usize>,
     /// In a `ViewModifier`'s body: its `content` parameter (the view it wraps).
     modifier_content: Option<String>,
     /// The type parameters of the type whose members are being emitted.
@@ -402,6 +405,7 @@ const NODES: &[&str] = &[
     "Avatar",
     "Image",
     "Spacer",
+    "EmptyView",
     "ProgressView",
     "Toggle",
     "TextField",
@@ -539,6 +543,7 @@ impl<'a> Emitter<'a> {
             main_actor: false,
             deferred: HashSet::new(),
             return_label: None,
+            effect_body: None,
             modifier_content: None,
             owner_generics: Vec::new(),
             binding_props: Default::default(),
@@ -3263,9 +3268,12 @@ impl<'a> Emitter<'a> {
                 Member::Let(l) => body.push_str(&self.let_stmt(l, 1)),
                 Member::Fn(f) => body.push_str(&self.func("", f, None, 1)),
                 Member::Effect(e) => {
-                    // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`.
+                    // A `return` in it leaves the effect's lambda: `return@LaunchedEffect`; its top-level
+                    // `defer`s are its cleanup.
                     let saved = self.return_label.replace("LaunchedEffect".into());
+                    let outer = self.effect_body.replace(2);
                     let inner = self.block(&e.body.stmts, 2, Mode::Unit);
+                    self.effect_body = outer;
                     self.return_label = saved;
                     let key = match &e.id {
                         Some(id) if !matches!(id.kind, ExprKind::Unit) => self.expr(id),
@@ -3512,8 +3520,19 @@ impl<'a> Emitter<'a> {
             }
             if let StmtKind::Defer(deferred) = &stmt.kind {
                 // `defer { … }`: the rest of the block runs in `try`, the deferred work in `finally`.
-                let rest = self.block(&stmts[i + 1..], indent + 1, mode);
+                // At the top of a view effect's body it is the effect's cleanup (`.onDisappear`):
+                // after the rest the effect waits until it is cancelled (the view leaves, or its
+                // id changes), so `finally` runs then and not as soon as the body ends.
+                let cleanup = self.effect_body == Some(indent);
+                let more = stmts[i + 1..].iter().any(|s| matches!(s.kind, StmtKind::Defer(_)));
+                let outer = std::mem::replace(&mut self.effect_body, (cleanup && more).then_some(indent + 1));
+                let mut rest = self.block(&stmts[i + 1..], indent + 1, mode);
+                self.effect_body = None;
                 let fin = self.block(&deferred.stmts, indent + 1, Mode::Unit);
+                self.effect_body = outer;
+                if cleanup && !more {
+                    let _ = writeln!(rest, "{}kotlinx.coroutines.awaitCancellation()", pad(indent + 1));
+                }
                 let p = pad(indent);
                 let _ = write!(out, "{p}try {{\n{rest}{p}}} finally {{\n{fin}{p}}}\n");
                 return out;

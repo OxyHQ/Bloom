@@ -1276,6 +1276,8 @@ function moveIn(outer: Outer, element: ReactNode, style?: Resolved): ReactElemen
  * gives React the same element, and React skips the subtree.
  */
 function renderNode(node: Node, ctx: Context, key: string | number | undefined): ReactNode {
+  // An `EmptyView` draws nothing: no host, so a stack gives it no room and no spacing.
+  if (node.kind === 'emptyView') return null;
   const last = node.rendered;
   if (
     last !== undefined &&
@@ -4157,6 +4159,7 @@ function nodeReads(node: Node): number {
     case 'stack':
     case 'zstack':
     case 'spacer':
+    case 'emptyView':
     case 'group':
     case 'view':
       break;

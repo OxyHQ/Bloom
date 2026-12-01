@@ -283,6 +283,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("EmojiPicker", "@oxy.so/bloom-language/chat-composer"),
     ("EmptyMediaSurface", "@oxy.so/bloom-language/media-flight"),
     ("EmptyState", "@oxy.so/bloom-language/containers"),
+    ("EmptyView", "@oxy.so/bloom-language/core"),
     ("EnvironmentKey", "@oxy.so/bloom-language/core"),
     ("ErrorBoundary", "@oxy.so/bloom-language/containers"),
     ("EvictionReportCard", "@oxy.so/bloom-language/eviction"),

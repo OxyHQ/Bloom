@@ -1641,7 +1641,8 @@ export const READS_NOTHING: readonly string[] = [
 export const HOST_VIEWS: readonly string[] = [
   "stack",
   "zstack",
-  "spacer"
+  "spacer",
+  "emptyView"
 ];
 
 /**
@@ -2205,6 +2206,9 @@ export type NodeModifiers = {
     "modifier",
     "confirmationDialog",
     "phases"
+  ],
+  "emptyView": [
+    "id"
   ],
   "text": [
     "padding",

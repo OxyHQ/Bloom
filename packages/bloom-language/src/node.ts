@@ -1859,6 +1859,7 @@ export type NodeKind =
   | 'stack'
   | 'zstack'
   | 'spacer'
+  | 'emptyView'
   | 'text'
   | 'icon'
   | 'avatar'
@@ -5776,6 +5777,15 @@ export interface ActionBarView extends ViewModifiers<ActionBarView> {
 }
 export type ActionGroupView = ViewModifiers<ActionGroupView>;
 export type SpacerView = ViewModifiers<SpacerView>;
+/**
+ * SwiftUI's `EmptyView`: draws nothing and takes no room, in a stack no
+ * spacing either. It is the body of a view that only runs effects: its
+ * `.task`, `.onChange`, `.onAppear` and `.onDisappear` run as any body's do.
+ */
+export interface EmptyViewView extends ViewNode {
+  /** Keys the view among its siblings (a list's item, a branch): its identity. */
+  id(value: string | number): EmptyViewView;
+}
 export type EmbedView = ViewModifiers<EmbedView>;
 /**
  * Several views as one, with no view of its own (React's fragment): each child
