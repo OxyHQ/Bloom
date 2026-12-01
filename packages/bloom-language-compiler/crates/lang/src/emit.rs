@@ -24,6 +24,8 @@ mod dom;
 
 pub const LANGUAGE: &str = "@oxy.so/bloom-language";
 pub const ROUTER: &str = "@oxy.so/bloom-language/router";
+/// A React view's router (`useNavigator()`), which its `navigate(…)`s go through.
+const ROUTER_VAR: &str = "bloom$router";
 pub const DATA: &str = "@oxy.so/bloom-data";
 
 /// `KeyPath<S, V>` in TS: the names of `S`'s fields whose type is `V`.
@@ -244,6 +246,10 @@ struct Emitter<'a> {
     slot_inputs: bool,
     /// A declared alias's own function type (`dts`): its trailing optional parameters are TS's `?`.
     alias_decl: bool,
+    /// Inside a React view that holds a `navigate(…)` (`bloom$router = useNavigator()`): each
+    /// `navigate` there goes through the view's router (its panel's, on the web), as a TSX
+    /// handler's `useRouter()` does.
+    view_router: bool,
     /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
     /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
     fresh_lists: bool,
@@ -394,6 +400,7 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_key_path: false,
         slot_inputs: false,
         alias_decl: false,
+        view_router: false,
         fresh_lists: false,
         dts_items: HashSet::default(),
         aliases: HashMap::default(),
@@ -6290,6 +6297,18 @@ impl<'a> Emitter<'a> {
         });
         // Assignments write states: their setters are the view's. Any assignment anywhere in
         // it (a `do`'s body, a `guard`'s, a nested closure's), as the checker resolved them.
+        // A `navigate(…)` in a view reads the view's router (`bloom$router`).
+        if only && self.view_router {
+            for stmt in &c.body {
+                crate::analysis::walk_stmt(stmt, &mut |node| {
+                    if let crate::analysis::Node::Expr(e) = node
+                        && self.is_navigate(e, false)
+                    {
+                        only = false;
+                    }
+                });
+            }
+        }
         only && !stmts_assign(&c.body)
             && !self.ck.assigns.keys().any(|span| span.start >= c.span.start && span.end <= c.span.end)
     }
@@ -7554,6 +7573,13 @@ impl<'a> Emitter<'a> {
                     let mut option = Frag::of("{ replace: ");
                     option.f(self.expr(&replace.value)).s(" }");
                     values.push(option);
+                }
+                // In a view: through the view's router (`useNavigator()`), its 4th argument.
+                if res == CallRes::Navigate && self.view_router {
+                    while values.len() < 3 {
+                        values.push(Frag::of("undefined"));
+                    }
+                    values.push(Frag::of(ROUTER_VAR));
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 if name == "$navigate" {
@@ -10225,6 +10251,16 @@ impl<'a> Emitter<'a> {
             line.f(Frag::join(targets, ", ").wrap("{ ", " }")).s(&format!(" = {};", self.props_param()));
             self.push_stmt(line);
         }
+        // A component that goes somewhere (`navigate(…)`) reads its router once, as a TSX
+        // component's `useRouter()`: a view drawn inline (no hook) keeps its presses' navigator.
+        self.view_router = !v.kind.is_menu()
+            && v.kind != ViewKind::Modifier
+            && self.navigates(item, false)
+            && !self.inlinable(index, v);
+        if self.view_router {
+            self.import_name(ROUTER, "useNavigator");
+            self.push_stmt(Frag::of(format!("const {ROUTER_VAR} = useNavigator();")));
+        }
         let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
         self.subscribe(&observed, &info.props);
         for (member, locals) in v.members.iter().zip(&info.members) {
@@ -10300,6 +10336,10 @@ impl<'a> Emitter<'a> {
         // The body, cached on what it reads.
         let mut deps = self.deps(&v.body.stmts);
         deps.extend(applied);
+        // The view's router: a press built with it is built again when it changes.
+        if self.view_router {
+            deps.push(ROUTER_VAR.to_string());
+        }
         self.bufs.push(Vec::new());
         self.scope = Some(deps.clone());
         self.body_span = Some(v.body.span);
@@ -10326,6 +10366,7 @@ impl<'a> Emitter<'a> {
         }
         let lines = self.bufs.pop().expect("the view");
         let slots = self.view.take().expect("the view").slots;
+        self.view_router = false;
         let mut body = Frag::of("\"use no memo\";\n");
         if slots > 0 {
             self.import_name("react/compiler-runtime", "c");
@@ -10557,8 +10598,49 @@ impl<'a> Emitter<'a> {
         out
     }
 
+    /// Whether `item` holds a `navigate(…)` (`called`: one called, `navigate(…)()`).
+    fn navigates(&self, item: &Item, called: bool) -> bool {
+        let mut found = false;
+        crate::analysis::walk_item(item, &mut |node| {
+            if let crate::analysis::Node::Expr(e) = node
+                && self.is_navigate(e, called)
+            {
+                found = true;
+            }
+        });
+        found
+    }
+
+    /// Whether `body` calls a `navigate(…)` (`navigate(…)()`).
+    fn navigates_called(&self, body: &Block) -> bool {
+        let mut found = false;
+        for stmt in &body.stmts {
+            crate::analysis::walk_stmt(stmt, &mut |node| {
+                if let crate::analysis::Node::Expr(e) = node
+                    && self.is_navigate(e, true)
+                {
+                    found = true;
+                }
+            });
+        }
+        found
+    }
+
+    fn is_navigate(&self, e: &Expr, called: bool) -> bool {
+        let navigate = |x: &Expr| matches!(self.ck.calls.get(&x.id), Some(CallRes::Navigate));
+        match &e.kind {
+            ExprKind::Call(call) if called => navigate(&call.callee),
+            _ if !called => navigate(e),
+            _ => false,
+        }
+    }
+
     fn inlinable(&self, index: usize, v: &ViewDecl) -> bool {
         if v.kind != ViewKind::View || !v.generics.is_empty() || !v.members.is_empty() {
+            return false;
+        }
+        // `navigate(…)()` in a handler goes through the view's router, a hook: a component.
+        if self.navigates_called(&v.body) {
             return false;
         }
         if !self.stateful_modifiers(&v.body).is_empty() {

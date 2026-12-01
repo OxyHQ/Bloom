@@ -635,6 +635,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("useMappedValue", "@oxy.so/bloom-language/motion"),
     ("useMotionValue", "@oxy.so/bloom-language/motion"),
     ("useNamespace", "@oxy.so/bloom-language/motion"),
+    ("useNavigator", "@oxy.so/bloom-language/router"),
     ("useObserved", "@oxy.so/bloom-language/core"),
     ("usePathname", "@oxy.so/bloom-language/router"),
     ("useSafeAreaEdgeInsets", "@oxy.so/bloom-language/core"),

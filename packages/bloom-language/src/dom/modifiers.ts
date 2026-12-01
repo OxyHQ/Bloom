@@ -8,7 +8,7 @@
 import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
-import { $v, type Value } from './reactive';
+import { $v, isGetter, type Value } from './reactive';
 import * as tokens from './tokens.generated';
 
 type Css = Partial<Record<string, string>>;
@@ -438,7 +438,10 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     if (e.getAttribute('aria-disabled') === 'true') return;
     // The innermost pressable takes the press, as a native nested press does.
     event.stopPropagation();
-    void action();
+    // A handler that reads state is a getter of it (`$r(() => navigate("/p/[id]", { id }))`):
+    // the press runs the handler it gives now.
+    const run = isGetter(action) ? (action() as (() => unknown) | null | undefined) : action;
+    if (run) void run();
   });
   if (!FOCUSABLE.has(e.tagName)) {
     e.tabIndex = 0;
