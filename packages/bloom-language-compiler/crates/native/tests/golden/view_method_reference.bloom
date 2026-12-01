@@ -1,0 +1,19 @@
+// A view's method named as a value (a binding's setter, a handler) is its function reference;
+// called, it is a call.
+public struct Picker: View {
+  @State private var picked = "a"
+
+  func go(_ id: String) { picked = id }
+
+  func reset() { go("a") }
+
+  var body: some View {
+    VStack {
+      Tabs(Binding(get: picked, set: go)) {
+        TabItem("a", "A")
+        TabItem("b", "B")
+      }
+      Button("Reset") { reset() }
+    }
+  }
+}
