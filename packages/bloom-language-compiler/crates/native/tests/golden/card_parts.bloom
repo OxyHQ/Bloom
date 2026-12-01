@@ -1,0 +1,21 @@
+// A card's parts on Kotlin: `CardHeader` with its `CardTitle` and `CardDescription`, a `CardBody`
+// and a `CardFooter` of buttons, as Mention's welcome steps write them (a header of a title and a
+// description, a body of content), with a title capped at a line.
+public struct WelcomeStep: View {
+  let title: String
+  let description: String
+
+  var body: some View {
+    Card {
+      CardHeader {
+        CardTitle(title).lines(1)
+        if !description.isEmpty { CardDescription(description) }
+      }
+      CardBody(Text("Pick a few topics"))
+      CardFooter {
+        Button("Skip") {}
+        Button("Next") {}
+      }
+    }
+  }
+}

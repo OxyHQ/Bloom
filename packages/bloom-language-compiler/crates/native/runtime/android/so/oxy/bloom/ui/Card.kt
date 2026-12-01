@@ -1,14 +1,18 @@
 package so.oxy.bloom.ui
 
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** `Card.style` (spec `appearance`): the preset; each sets a default border and elevation. */
 enum class CardStyle { solid, subtle, outline, plain }
@@ -74,4 +78,51 @@ fun Card(
       VStack(alignment = HAlign.stretch, spacing = spacing, modifier = inner) { content() }
     }
   }
+}
+
+// ---- a card's parts (CardHeader, CardBody, CardFooter, CardTitle, CardDescription) ----------------
+
+/** `CardHeader { … }`: the card's top part, 16 at the sides and the top, 8 below; its views stretched. */
+@Composable
+fun CardHeader(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  VStack(alignment = HAlign.stretch, modifier = modifier.padding(start = Space.lg, end = Space.lg, top = Space.lg, bottom = Space.sm)) {
+    content()
+  }
+}
+
+/** `CardBody { … }`: the card's middle part, 16 at the sides, 8 above and below; its views stretched. */
+@Composable
+fun CardBody(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  VStack(alignment = HAlign.stretch, modifier = modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+    content()
+  }
+}
+
+/** `CardFooter { … }`: the card's bottom part, a row at the end (8 apart, centred), 16 at the sides and below, 8 above. */
+@Composable
+fun CardFooter(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+  HStack(
+    alignment = VAlign.center,
+    spacing = Space.sm,
+    justify = Justify.end,
+    modifier = modifier.padding(start = Space.lg, end = Space.lg, top = Space.sm, bottom = Space.lg),
+  ) {
+    content()
+  }
+}
+
+/**
+ * `CardTitle(text)`: 17 on a 22 line, semibold (no ramp of the theme's is 17/22), in the text
+ * colour; `.lines(n)` caps its lines. A tinted card's paint foreground is not drawn yet: the card
+ * itself draws only the neutral tone, whose title takes the text colour.
+ */
+@Composable
+fun CardTitle(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
+  Text(text, font = TextStyle(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold), foreground = Colors.foreground, lines = lines, modifier = modifier)
+}
+
+/** `CardDescription(text)`: 14 on a 20 line in the secondary text colour (a neutral card's); `.lines(n)` caps its lines. */
+@Composable
+fun CardDescription(text: String, lines: Long? = null, modifier: Modifier = Modifier) {
+  Text(text, font = TextStyle(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Normal), foreground = BloomTheme.palette.mutedForeground, lines = lines, modifier = modifier)
 }

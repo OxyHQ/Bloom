@@ -376,6 +376,11 @@ const NODES: &[&str] = &[
     "TextEditor",
     "Menu",
     "Card",
+    "CardHeader",
+    "CardBody",
+    "CardFooter",
+    "CardTitle",
+    "CardDescription",
     "Section",
     "Item",
     "ErrorBoundary",
@@ -5416,8 +5421,10 @@ impl<'a> Emitter<'a> {
                     }
                     continue;
                 }
-                // `Card(VStack { … })`: its views are its content.
-                ("Card", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                // `Card(VStack { … })`, `CardHeader(CardTitle("…"))`: its views are its content.
+                ("Card" | "CardHeader" | "CardBody" | "CardFooter", None)
+                    if matches!(self.ty_of(&a.value), Some(Ty::View(_))) =>
+                {
                     positional += 1;
                     children.push(&a.value);
                     continue;
