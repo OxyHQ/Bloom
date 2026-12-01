@@ -632,6 +632,9 @@ Lenient reads of a JSON value, each `none` when the value is not of that type, s
 - `var array: [JSONValue]?`: The value as an array's elements.
 - `var object: [String: JSONValue]?`: The value as an object's members.
 - `static let null: JSONValue`: JSON's `null`: a value, where `none` would be absent (TS's `undefined`): a query key's element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as `null`.
+- `static func decode(_ value: JSONValue, _ at: String) -> JSONValue`: Any JSON value, as it is: a `Codable` field of free-form JSON (`[String: JSONValue]`) keeps what the wire holds, unchecked. Absent stays absent (left out when encoded); a field that may be absent or `null` is a `JSONValue?`.
+- `static func encode(_ value: JSONValue) -> JSONValue`: The value as it is.
+- `static let self: Codec<JSONValue>`: The codec of JSON values, as they are.
 
 ### `extension Error`
 

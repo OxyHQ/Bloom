@@ -1,0 +1,8 @@
+// A `JSONValue` field is free-form JSON, coded as it is: `params` keeps whatever object the wire
+// holds, `raw` any value at all.
+public struct ModuleRef: Codable, Equatable {
+  public let id: String
+  public let params: [String: JSONValue]? = none
+  public let raw: JSONValue
+  public let items: [JSONValue]
+}
