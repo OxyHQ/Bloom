@@ -5,8 +5,8 @@
 // `combine`, secondary indexes and `onStore` are options `@Model` never sets.
 //
 // A record is `Any` (a Bloom struct, or JSON-shaped data). The durable copy stores JSON: an entity's
-// `encode`/`decode` (JSON-shaped records by default; a struct needs its `Codable` coder, and is kept
-// in memory only until it has one).
+// `encode`/`decode` (JSON-shaped records by default; a struct's come from its `Codable` model's codec,
+// and a struct with none is kept in memory only).
 package so.oxy.bloom.data
 
 import kotlinx.coroutines.CompletableDeferred
