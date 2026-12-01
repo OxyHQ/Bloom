@@ -6556,6 +6556,13 @@ impl<'a> Emitter<'a> {
                 self.bound_non_null(base, |s| s.field(e, base, field))
             }
             ExprKind::OptField(base, field) => format!("{}?.{}", self.expr(base), kw(&field.name)),
+            // `value["key"]`, `value[i]`, `value?["key"]` of a `JSONValue`: its member or element,
+            // `none` when it has none there (TS's `$json`).
+            ExprKind::Index(base, index) | ExprKind::OptIndex(base, index)
+                if self.file.checked.json_reads.contains(&e.id) =>
+            {
+                format!("bloomJsonRead({}, {})", self.expr(base), self.expr(index))
+            }
             // A record indexed by a union of its keys (TS's `T[K]`): the field the key names.
             ExprKind::Index(base, index)
                 if let Some(Ty::Adt(def, _)) = self.ty_of(base).cloned()
