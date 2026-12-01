@@ -426,3 +426,57 @@ fn a_program_of_the_data_module_is_written_its_runtime() {
     }
     assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
 }
+
+#[test]
+fn a_menus_rows_take_their_options_and_press_as_parameters() {
+    let root = std::env::temp_dir().join(format!("bloom-native-menu-{}", std::process::id()));
+    let module = root.join("Sources/Menus");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Menus\",\n  platforms: [.android(26)],\n  targets: [.module(\"Menus\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Menus.bloom"),
+        "let linkGlyph: Glyph = .link\n\
+         public struct Menus: View {\n\
+         \x20 @State private var sort: String = \"best\"\n\
+         \x20 @State private var open: Bool = false\n\
+         \x20 @State private var last: String = \"\"\n\
+         \x20 var body: some View {\n\
+         \x20   Menu(Icon(.moreFill).label(\"More\")) {\n\
+         \x20     Item(\"Copy link\").icon(linkGlyph).onPress { last = \"copy\" }\n\
+         \x20     Item(\"Archived\").disabled().onPress { last = \"archived\" }\n\
+         \x20     Divider()\n\
+         \x20     Section {\n\
+         \x20       Item(\"Best\").tag(\"best\")\n\
+         \x20     }\n\
+         \x20     .title(\"Sort by\")\n\
+         \x20     .selection($sort)\n\
+         \x20     Item(\"Delete\").iconSize(.lg).iconForeground(.error).destructive().keepOpen().onPress { last = \"delete\" }\n\
+         \x20   }\n\
+         \x20   .menuStyle(.dropdown)\n\
+         \x20   .presented($open)\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    // A row's press is its own (it chooses the row and closes the menu), never a modifier's tap.
+    assert!(text.contains("Item(\"Copy link\", icon = linkGlyph, onPress = {"), "{text}");
+    assert!(text.contains("Item(\"Archived\", disabled = true, onPress = {"), "{text}");
+    assert!(!text.contains("bloomOnPress") && !text.contains("bloomDisabled"), "{text}");
+    assert!(
+        text.contains("iconSize = IconSize.lg") && text.contains("iconForeground = Colors.error"),
+        "{text}"
+    );
+    assert!(text.contains("destructive = true, keepOpen = true"), "{text}");
+    assert!(text.contains("Section(title = \"Sort by\", selection = MenuSelection("), "{text}");
+    assert!(text.contains("menuStyle = MenuStyle.dropdown, presented = Binding("), "{text}");
+    assert!(text.contains("Icon(Icons.moreFill, label = \"More\")"), "{text}");
+}

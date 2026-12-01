@@ -405,10 +405,10 @@ fn universal(name: &str) -> bool {
 fn node_owns(node: &str, name: &str) -> bool {
     matches!(
         (node, name),
-        ("GroupedSection" | "GroupedSectionItem", "title")
+        ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
-            // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            // field hands it to its control; a menu row's is its own (no press, the quiet text).
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Item", "disabled")
     )
 }
 
@@ -423,6 +423,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
@@ -4735,8 +4738,9 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
-        // these, and of a TrustBadge (which it makes a button), is the node's own `onPress`.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge");
+        // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
+        // node's own `onPress`.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item");
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
