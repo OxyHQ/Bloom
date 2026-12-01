@@ -10,3 +10,7 @@ section: Fixed
 - Kotlin: a struct spread with arguments over it, `Row(..last, replyBranch: b)`, names each
   parameter from the spread's fields or the arguments (the later one winning, as on TS); it emitted
   `Row(*last.toTypedArray(), …)`. A spread of a computed value is reported (`let` it first).
+- Kotlin: a call that leaves a defaulted parameter out gives each later closure its own
+  parameter's arity: `PostItem(post:, onOpen: { p in … }, onLike: { … })` emitted
+  `onLike = { _ -> … }` for an `onLike: () -> Unit` (the arity of the parameter at the argument's
+  position, `onOpen`'s).

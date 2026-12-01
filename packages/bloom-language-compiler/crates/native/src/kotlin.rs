@@ -5970,7 +5970,26 @@ impl<'a> Emitter<'a> {
             named = true;
         }
         for (k, a) in call.args.iter().enumerate().filter(|_| !(record_spread && params.is_some())) {
-            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
+            let label = a.label.as_ref().map(|l| l.name.clone());
+            // The parameter the argument fills: the first from here on with its label (Swift's
+            // order). A view's props have no labels of their own: an argument's label is a prop's
+            // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
+            let found = params.and_then(|params| {
+                params
+                    .iter()
+                    .enumerate()
+                    .skip(at)
+                    .find(|(_, p)| p.label == label)
+                    .or_else(|| {
+                        let l = label.as_deref()?;
+                        params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
+                    })
+                    .map(|(i, _)| i)
+            });
+            // Its type is that parameter's, not the one at the argument's position: a call that
+            // leaves a defaulted parameter out (`PostItem(post:, onLike: { … })`) shifts the rest.
+            let slot = found.unwrap_or(k);
+            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(slot)));
             // `f(i < n, i > 0)`: Kotlin reads `< n, i >` as type arguments.
             let value = if a.spread { value } else { comparison_apart(&a.value, value) };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
@@ -5988,41 +6007,25 @@ impl<'a> Emitter<'a> {
             } else {
                 value
             };
-            let value = match callee_params.get(k) {
+            let value = match callee_params.get(slot) {
                 Some(target) if self.file.checked.widened.contains(&a.value.id) => {
                     self.widened(value, target)
                 }
                 _ => value,
             };
-            let label = a.label.as_ref().map(|l| l.name.clone());
             match params {
-                Some(params) => {
-                    // The first parameter from here on with this label (Swift's order).
-                    // A view's props have no labels of their own: an argument's label is a prop's
-                    // name (`FeedRow(post:, onIntent:)` past a defaulted `thread`).
-                    let found = params
-                        .iter()
-                        .enumerate()
-                        .skip(at)
-                        .find(|(_, p)| p.label == label)
-                        .or_else(|| {
-                            let l = label.as_deref()?;
-                            params.iter().enumerate().skip(at).find(|(_, p)| p.label.is_none() && p.name == l)
-                        })
-                        .map(|(i, _)| i);
-                    match found {
-                        Some(i) if !named && i == at => {
-                            out.push(value);
-                            at = i + 1;
-                        }
-                        Some(i) => {
-                            named = true;
-                            let name = params[i].label.clone().unwrap_or(params[i].name.clone());
-                            out.push(format!("{} = {value}", kw(&name)));
-                        }
-                        None => out.push(value),
+                Some(params) => match found {
+                    Some(i) if !named && i == at => {
+                        out.push(value);
+                        at = i + 1;
                     }
-                }
+                    Some(i) => {
+                        named = true;
+                        let name = params[i].label.clone().unwrap_or(params[i].name.clone());
+                        out.push(format!("{} = {value}", kw(&name)));
+                    }
+                    None => out.push(value),
+                },
                 None => match label {
                     Some(l) => out.push(format!("{} = {value}", kw(&l))),
                     None => out.push(value),
