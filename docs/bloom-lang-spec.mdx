@@ -1730,6 +1730,24 @@ language's panel-aware `navigate`); `navigate("/posts/[id]", id: post.id)` fills
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
+A `Routable` enum's case is a route. Its path is its name in kebab-case, where a run of capitals
+is one word (`trendGraph` is `/trend-graph`, `openURL` is `/open-url`), followed by a segment for
+each associated value. An Optional last value may be left off.
+
+`@path("…")` before the case's `case` writes another path:
+`@path("@{username}/{tab}") case profile(username: String, tab: String?)` is `/@nate` and
+`/@nate/likes`. The template follows these rules:
+- Its segments are `/`-separated, with no leading or trailing `/` and none empty (B0705).
+- Each segment is literal text with at most one `{label}`, which literal text may surround (B0705).
+- Every associated value appears once, in order, and an Optional last value's `{label}` is the
+  whole last segment (B0706).
+
+When two templates match a URL, the one with more literal text wins, so a static segment outranks
+a value. Two cases with one shape are B0707. `@path` on a case of an enum that is not `Routable`
+is B0704, and any other attribute on a case is B0703. On expo-router, a value with literal text
+around it is the file's whole segment (`[username]`): the route file checks and strips the text,
+and a URL without it is not found.
+
 ## 10. Modules and interop
 
 - **An actor's state is isolated** (Swift's): outside the actor, a stored `var` is read with

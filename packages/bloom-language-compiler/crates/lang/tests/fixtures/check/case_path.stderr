@@ -1,0 +1,80 @@
+error[B0705]: `@path`: a path is written without a leading or trailing `/`
+  --> check/case_path.bloom:11:9
+   |
+11 |   @path("/x/{id}")
+   |         ^^^^^^^^^ this path
+   |
+help: segments are `/`-separated, each literal text with at most one `{label}`, every value once and in order: `{id}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0705]: `@path`: `{a}{b}` holds two values: a segment holds at most one `{label}`
+  --> check/case_path.bloom:13:9
+   |
+13 |   @path("{a}{b}")
+   |         ^^^^^^^^ this path
+   |
+help: segments are `/`-separated, each literal text with at most one `{label}`, every value once and in order: `{a}`, `{b}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0706]: `@path`: the path does not hold `username`: every value of the case is in its path
+  --> check/case_path.bloom:15:9
+   |
+15 |   @path("@{user}")
+   |         ^^^^^^^^^ this path
+   |
+help: segments are `/`-separated, each literal text with at most one `{label}`, every value once and in order: `{username}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0706]: `@path`: the path holds the values in another order than the case: `a`, `b`
+  --> check/case_path.bloom:17:9
+   |
+17 |   @path("{b}/{a}")
+   |         ^^^^^^^^^ this path
+   |
+help: segments are `/`-separated, each literal text with at most one `{label}`, every value once and in order: `{a}`, `{b}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0706]: `@path`: `tab` is Optional: its `{tab}` is the whole last segment, which the path leaves off when it is `none`
+  --> check/case_path.bloom:19:9
+   |
+19 |   @path("x{tab}")
+   |         ^^^^^^^^ this path
+   |
+help: segments are `/`-separated, each literal text with at most one `{label}`, every value once and in order: `{tab}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0705]: `@path` takes the path as one string literal
+  --> check/case_path.bloom:21:3
+   |
+21 |   @path(42)
+   |   ^^^^^^^^^ not a string literal
+   |
+help: write it: `@path("@{username}/{tab}")`, each value as `{label}`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0703]: `@deep` is not an attribute of a case
+  --> check/case_path.bloom:23:3
+   |
+23 |   @deep
+   |   ^^^^^ unknown here
+   |
+help: a case takes `@path("…")`, on a `Routable` enum
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0707]: `profile` and `sameShape` have the same path `/@{}`
+  --> check/case_path.bloom:25:3
+   |
+25 |   @path("@{name}")
+   |   ^^^^^^^^^^^^^^^^ a link to it would open either
+   |
+help: give one of them its own literal text: `@path("@{username}/connections/{kind}")`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation
+
+error[B0704]: `@path` is a route's, and this enum is not `Routable`
+  --> check/case_path.bloom:30:3
+   |
+30 |   @path("x")
+   |   ^^^^^^^^^^ not a route
+   |
+help: make the enum the app's routes: `enum Plain: Routable { … }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#9-navigation

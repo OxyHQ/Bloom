@@ -133,6 +133,62 @@ test('a multi-word case is its kebab path and an Optional last value may be abse
   expect(routeOfPath('/live-room', table)).toBeUndefined();
 });
 
+// `@path` (mention.org's profile links): a template's literal text around a value, a static
+// segment outranking a value, and a run of capitals one word in a default path.
+test("a case's @path template is its path, both ways", () => {
+  const table = {
+    root: 'feed',
+    routes: {
+      feed: [],
+      settings: [],
+      openURL: ['url'],
+      profile: ['username', 'tab?'],
+      connections: ['username', 'list'],
+    },
+    paths: { profile: '@{username}/{tab}', connections: '@{username}/connections/{list}' },
+  };
+  expect(routePath({ tag: 'profile', username: 'nate', tab: undefined }, table)).toBe('/@nate');
+  expect(routePath({ tag: 'profile', username: 'nate', tab: 'likes' }, table)).toBe('/@nate/likes');
+  expect(routePath({ tag: 'connections', username: 'nate', list: 'followers' }, table)).toBe(
+    '/@nate/connections/followers',
+  );
+  expect(routeOfPath('https://mention.org/@nate', table)).toEqual({
+    tag: 'profile',
+    params: { username: 'nate' },
+  });
+  expect(routeOfPath('/@nate/likes', table)).toEqual({
+    tag: 'profile',
+    params: { username: 'nate', tab: 'likes' },
+  });
+  // The literal `connections` outranks the profile's `{tab}`.
+  expect(routeOfPath('/@nate/connections/followers', table)).toEqual({
+    tag: 'connections',
+    params: { username: 'nate', list: 'followers' },
+  });
+  expect(routeOfPath('/@nate/connections', table)).toEqual({
+    tag: 'profile',
+    params: { username: 'nate', tab: 'connections' },
+  });
+  // Without its `@`, a segment is not the profile's: a static route stays itself.
+  expect(routeOfPath('/nate', table)).toBeUndefined();
+  expect(routeOfPath('/@', table)).toBeUndefined();
+  expect(routeOfPath('/settings', table)).toEqual({ tag: 'settings', params: {} });
+  expect(routePath({ tag: 'openURL', url: 'x' }, table)).toBe('/open-url/x');
+  expect(routeOfPath('/open-url/x', table)).toEqual({ tag: 'openURL', params: { url: 'x' } });
+  // A Bloom build's router opens a profile link.
+  const store = new RouterStore({
+    ...spec,
+    routes: { ...spec.routes, profile: ['username', 'tab?'] },
+    paths: { profile: '@{username}/{tab}' },
+    read: { ...spec.read, profile: (p) => ({ tag: 'profile', username: p.username, tab: p.tab }) },
+  });
+  expect(store.open('https://mention.org/@nate/likes')).toBe(true);
+  expect(store.get().entries.map((e) => e.route)).toEqual([
+    'home',
+    { tag: 'profile', username: 'nate', tab: 'likes' },
+  ]);
+});
+
 test('a link with a malformed escape names no route and opens nothing', () => {
   expect(routeOfPath('demo://post/%E0%A4%A', spec)).toBeUndefined();
   expect(routeOfPath('https://example.com/post/100%', spec)).toBeUndefined();

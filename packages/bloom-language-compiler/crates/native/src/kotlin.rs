@@ -2312,7 +2312,7 @@ impl<'a> Emitter<'a> {
             } else {
                 format!("segments.size == {}", n + 1)
             };
-            let _ = write!(out, "      if ({size} && segments[0] == {:?}) {{\n", route_segment(&v.name.name));
+            let _ = writeln!(out, "      if ({size} && segments[0] == {:?}) {{", route_segment(&v.name.name));
             if v.payload.is_empty() {
                 let _ = writeln!(out, "        return {class}");
             } else {
@@ -8251,16 +8251,5 @@ fn is_main_actor(item: &Item) -> bool {
 /// A `Routable` case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as
 /// the router's table spells it (bloomc's `navigation::segment`, `routing.ts`'s `routeSegment`).
 fn route_segment(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_ascii_uppercase() {
-            if !out.is_empty() {
-                out.push('-');
-            }
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
+    bloom_lang::route_path::kebab(name)
 }

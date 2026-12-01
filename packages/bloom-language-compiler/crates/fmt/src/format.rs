@@ -681,7 +681,17 @@ impl<'a> Formatter<'a> {
             &entries,
             |(span, _)| *span,
             |this, (_, entry)| match entry {
-                Ok(v) => concat(vec![text(case), this.variant(v)]),
+                Ok(v) => {
+                    // `@path("@{username}")` on the line before its case, which then says `case`.
+                    let mut parts = Vec::new();
+                    for attr in &v.attrs {
+                        parts.push(text(this.slice(attr.span).to_string()));
+                        parts.push(hardline());
+                    }
+                    parts.push(text(if v.attrs.is_empty() { case } else { "case " }));
+                    parts.push(this.variant(v));
+                    concat(parts)
+                }
                 Err(m) => this.type_member(m),
             },
         );

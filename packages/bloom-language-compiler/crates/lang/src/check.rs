@@ -2497,7 +2497,10 @@ impl<'o> Checker<'o> {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
-                ItemKind::Enum(e) => self.enum_variants(e),
+                ItemKind::Enum(e) => {
+                    self.enum_variants(e);
+                    self.case_paths(e);
+                }
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
@@ -3016,6 +3019,144 @@ impl<'o> Checker<'o> {
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Enum(variants);
+    }
+
+    /// A case's attributes (§9): `@path("@{username}/{tab}")` on a `Routable` enum's case, its
+    /// template holding the case's values, and no two cases of the enum on the same URLs.
+    fn case_paths(&mut self, e: &EnumDecl) {
+        let routable = e
+            .conformances
+            .iter()
+            .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "Routable"));
+        let mut shapes: Vec<(String, &Variant)> = Vec::new();
+        for variant in &e.variants {
+            let labels: Vec<(String, bool)> = variant
+                .payload
+                .iter()
+                .map(|p| {
+                    let name = p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
+                    (name, matches!(p.ty.kind, TypeKind::Optional(_)))
+                })
+                .collect();
+            let mut template = None;
+            for attr in &variant.attrs {
+                if attr.name.name != "path" {
+                    self.report(
+                        Diagnostic::error(
+                            "B0703",
+                            attr.span,
+                            format!("`@{}` is not an attribute of a case", attr.name.name),
+                        )
+                        .label("unknown here")
+                        .help("a case takes `@path(\"…\")`, on a `Routable` enum")
+                        .spec("9-navigation"),
+                    );
+                    continue;
+                }
+                if !routable {
+                    self.report(
+                        Diagnostic::error(
+                            "B0704",
+                            attr.span,
+                            "`@path` is a route's, and this enum is not `Routable`",
+                        )
+                        .label("not a route")
+                        .help(format!(
+                            "make the enum the app's routes: `enum {}: Routable {{ … }}`",
+                            e.name.name
+                        ))
+                        .spec("9-navigation"),
+                    );
+                    continue;
+                }
+                if template.is_some() {
+                    self.report(
+                        Diagnostic::error("B0703", attr.span, "a case has one `@path`")
+                            .label("a second one")
+                            .help("keep one")
+                            .spec("9-navigation"),
+                    );
+                    continue;
+                }
+                let written = match attr.args.as_slice() {
+                    [arg] if arg.label.is_none() => match &arg.value.kind {
+                        ExprKind::Str { parts, .. }
+                            if parts.iter().all(|p| matches!(p, StrPart::Text(_))) =>
+                        {
+                            Some((plain_text(parts), arg.value.span))
+                        }
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let Some((text, at)) = written else {
+                    self.report(
+                        Diagnostic::error("B0705", attr.span, "`@path` takes the path as one string literal")
+                            .label("not a string literal")
+                            .help("write it: `@path(\"@{username}/{tab}\")`, each value as `{label}`")
+                            .spec("9-navigation"),
+                    );
+                    continue;
+                };
+                // B0705: the template's own shape; B0706: the case's values in it.
+                let checked =
+                    crate::route_path::parse(&text).map_err(|e| ("B0705", e)).and_then(|segments| {
+                        crate::route_path::check_labels(&segments, &labels)
+                            .map(|()| segments)
+                            .map_err(|e| ("B0706", e))
+                    });
+                match checked {
+                    Ok(segments) => template = Some(segments),
+                    Err((code, problem)) => {
+                        let mut diagnostic = Diagnostic::error(code, at, format!("`@path`: {}", problem.message))
+                            .label("this path")
+                            .help(format!(
+                                "segments are `/`-separated, each literal text with at most one `{{label}}`, every value once and in order: {}",
+                                if labels.is_empty() {
+                                    "this case has none".to_string()
+                                } else {
+                                    labels.iter().map(|(l, _)| format!("`{{{l}}}`")).collect::<Vec<_>>().join(", ")
+                                }
+                            ))
+                            .spec("9-navigation");
+                        if let Some(fix) = problem.fix {
+                            diagnostic = diagnostic.fix(at, format!("\"{fix}\""));
+                        }
+                        self.report(diagnostic);
+                    }
+                }
+            }
+            if !routable {
+                continue;
+            }
+            let segments = template.unwrap_or_else(|| {
+                crate::route_path::default_template(
+                    &variant.name.name,
+                    labels.iter().map(|(l, _)| l.as_str()),
+                )
+            });
+            let mut keys = vec![crate::route_path::shape(&segments)];
+            if labels.last().is_some_and(|(_, optional)| *optional) {
+                keys.push(crate::route_path::shape(&segments[..segments.len() - 1]));
+            }
+            for key in keys {
+                if let Some((_, other)) = shapes.iter().find(|(k, _)| *k == key) {
+                    let at = variant.attrs.first().map_or(variant.name.span, |a| a.span);
+                    self.report(
+                        Diagnostic::error(
+                            "B0707",
+                            at,
+                            format!("`{}` and `{}` have the same path `/{key}`", other.name.name, variant.name.name),
+                        )
+                        .label("a link to it would open either")
+                        .help("give one of them its own literal text: `@path(\"@{username}/connections/{kind}\")`")
+                        .spec("9-navigation"),
+                    );
+                    break;
+                }
+                shapes.push((key, variant));
+            }
+        }
     }
 
     /// Whether a value of the TS-declared `source` meets the Bloom struct `target` by its fields

@@ -1,0 +1,10 @@
+// A `Routable` case's `@path`: on the line before its `case`, as written or not.
+public enum Route: Routable {
+  case feed
+  @path("@{username}/{tab}")
+  case profile(username: String, tab: String?)
+  // the profile's lists
+  @path("@{username}/connections/{list}")
+  case connections(username: String, list: String)
+  @MainActor func open() {}
+}

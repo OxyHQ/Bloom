@@ -151,6 +151,9 @@ export default grammar({
 
   // Each is a choice the parser makes by reading ahead; GLR keeps both readings until one fails.
   conflicts: ($) => [
+    // `@path(…) case profile(…)` (a case's attributes) beside `@MainActor func …` (a member's):
+    // the `case` after them says which.
+    [$.modifiers, $.enum_case],
     // `{ (x: Int) in … }` (closure parameters) beside `(min: lo, max: hi)` (a labelled tuple).
     [$._name, $.labeled_tuple_element],
     // `repeat { … } while c` beside `repeat { … }`, a call of a value named `repeat`.
@@ -411,10 +414,13 @@ export default grammar({
     enum_body: ($) =>
       seq('{', optional(lines(choice($.enum_case, $._type_member), $._member_sep)), '}'),
 
-    /** `loading`, `failed(message: String)`, 2.0 `case ready(T)`. */
+    /**
+     * `loading`, `failed(message: String)`, 2.0 `case ready(T)`; a `Routable` case's attributes
+     * before its `case` (`@path("@{username}/{tab}") case profile(…)`).
+     */
     enum_case: ($) =>
       seq(
-        optional('case'),
+        choice(seq(repeat1($.attribute), 'case'), optional('case')),
         field('name', $._case_name),
         optional(field('payload', $.enum_case_payload)),
         // `case search = "srch"` (Swift's raw value).

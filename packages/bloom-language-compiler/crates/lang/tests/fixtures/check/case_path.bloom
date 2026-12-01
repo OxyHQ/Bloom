@@ -1,0 +1,32 @@
+// `@path` on a `Routable` enum's cases (§9): B0703-B0707.
+
+public protocol Routable {}
+
+public enum Route: Routable {
+  case feed
+  @path("@{username}/{tab}")
+  case profile(username: String, tab: String?)
+  @path("@{username}/connections/{list}")
+  case connections(username: String, list: String)
+  @path("/x/{id}")
+  case leading(id: String)
+  @path("{a}{b}")
+  case two(a: String, b: String)
+  @path("@{user}")
+  case unknownLabel(username: String)
+  @path("{b}/{a}")
+  case swapped(a: String, b: String)
+  @path("x{tab}")
+  case optionalNotAlone(tab: String?)
+  @path(42)
+  case notAString
+  @deep
+  case unknownAttribute
+  @path("@{name}")
+  case sameShape(name: String)
+}
+
+public enum Plain {
+  @path("x")
+  case one
+}

@@ -378,6 +378,8 @@ pub struct EnumDecl {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
+    /// The attributes before its `case`: `@path("@{username}")` on a `Routable` case.
+    pub attrs: Vec<Attr>,
     pub name: Ident,
     pub payload: Vec<Payload>,
     /// `case search = "srch"` of an `enum Tab: String` (Swift's raw value): a literal.

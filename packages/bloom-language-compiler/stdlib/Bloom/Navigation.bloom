@@ -22,8 +22,11 @@
 // route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
 // pages), so a deep link (`<app>://post/42`, a web URL) opens the screen the
 // `destination` draws for `Route.post(id: "42")`. A case's path segment is its name in
-// kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
-// off (`case search(query: String?)` is `/search` and `/search/<query>`).
+// kebab-case, a run of capitals one word (`case trendGraph` is `/trend-graph`, `openURL` is
+// `/open-url`), and an Optional last value may be left off (`case search(query: String?)` is
+// `/search` and `/search/<query>`). `@path` writes another path:
+// `@path("@{username}/{tab}") case profile(username: String, tab: String?)` is `/@nate` and
+// `/@nate/likes` (each value once and in order, literal text around it allowed).
 
 extern module "./routing" {
   private func navigationRoot<R>(_ destination: (R) -> View) -> View

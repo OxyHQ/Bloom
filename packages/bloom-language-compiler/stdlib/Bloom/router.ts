@@ -62,6 +62,8 @@ export type RouterTab = {
 export type RouterSpec = {
   readonly root: string;
   readonly routes: Readonly<Record<string, readonly string[]>>;
+  /** The cases with an `@path`, by name: its template (`profile: "@{username}/{tab}"`). */
+  readonly paths?: Readonly<Record<string, string>>;
   readonly sheets: readonly string[];
   readonly tabs: readonly RouterTab[];
   /** Each case's reader: its value from a path's parameters, typed by the generated code. */
@@ -356,5 +358,11 @@ export function bloomRouter(spec: RouterSpec): NavigationTable {
   function BloomNavigator(): ReactNode {
     return createElement(Navigator, { store, spec });
   }
-  return { root: spec.root, routes: spec.routes, navigator: BloomNavigator, driver };
+  return {
+    root: spec.root,
+    routes: spec.routes,
+    paths: spec.paths,
+    navigator: BloomNavigator,
+    driver,
+  };
 }

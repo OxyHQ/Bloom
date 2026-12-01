@@ -1777,8 +1777,10 @@ impl<'s, 'i> Parser<'s, 'i> {
                     continue;
                 }
                 let start = self.span();
+                // `@path("@{username}") case profile(…)`: a case's attributes.
+                let attrs = if self.case_attrs_ahead() { self.case_attrs() } else { Vec::new() };
                 // A member (2.0): `var title: String { … }`, `func`, `static let`.
-                if self.member_ahead() {
+                if attrs.is_empty() && self.member_ahead() {
                     if let Some(member) = self.type_member() {
                         members.push(member);
                     }
@@ -1822,6 +1824,7 @@ impl<'s, 'i> Parser<'s, 'i> {
                 // `case search = "srch"` (Swift's raw value).
                 let raw = self.eat(P::Eq).then(|| self.expr(Ctx::Normal));
                 variants.push(Variant {
+                    attrs,
                     name: variant_name,
                     payload,
                     raw,
@@ -1835,6 +1838,57 @@ impl<'s, 'i> Parser<'s, 'i> {
             self.expect_close(P::RBrace, open);
         }
         EnumDecl { name, generics, constraints, conformances, variants, swift, members }
+    }
+
+    /// At `@`: whether attributes (`@name`, `@name(…)`), across line breaks, lead to a `case`.
+    fn case_attrs_ahead(&self) -> bool {
+        let mut at = self.pos;
+        let tok = |at: usize| &self.tokens[at.min(self.tokens.len() - 1)].tok;
+        while matches!(tok(at), Tok::P(P::At)) && matches!(tok(at + 1), Tok::Ident(_)) {
+            at += 2;
+            if matches!(tok(at), Tok::P(P::LParen)) {
+                let mut depth = 0usize;
+                loop {
+                    match tok(at) {
+                        Tok::P(P::LParen) => depth += 1,
+                        Tok::P(P::RParen) => {
+                            depth -= 1;
+                            if depth == 0 {
+                                at += 1;
+                                break;
+                            }
+                        }
+                        Tok::Eof => return false,
+                        _ => {}
+                    }
+                    at += 1;
+                }
+            }
+            while matches!(tok(at), Tok::Newline) {
+                at += 1;
+            }
+        }
+        at > self.pos && matches!(tok(at), Tok::Kw(Kw::Case))
+    }
+
+    /// A case's attributes, up to its `case`.
+    fn case_attrs(&mut self) -> Vec<Attr> {
+        let mut attrs = Vec::new();
+        while self.at(P::At) {
+            let start = self.bump();
+            let name = self.ident("an attribute");
+            let args = if self.at(P::LParen) && !self.token().space_before {
+                self.in_attribute = true;
+                let args = self.args().0;
+                self.in_attribute = false;
+                args
+            } else {
+                Vec::new()
+            };
+            attrs.push(Attr { name, args, span: start.to(Span::new(self.prev_end(), self.prev_end())) });
+            self.skip_newlines();
+        }
+        attrs
     }
 
     /// `: View, Equatable`: the protocols a type conforms to (2.0).

@@ -4,13 +4,14 @@
 // the root layout installs `expoDriver`. A Bloom build never bundles this file: its navigator
 // is the Bloom router (`router.ts`).
 
-import type { Child } from '@oxy.so/bloom-language';
+import { type Child, Embed } from '@oxy.so/bloom-language';
 
 import {
   insideSafeArea,
   type NavigationDriver,
   type NavigationTable,
   type Route,
+  react,
   routePath,
   useDestination,
 } from './routing';
@@ -25,6 +26,8 @@ type ExpoRouter = {
     canGoBack(): boolean;
   };
   useLocalSearchParams(): Readonly<Record<string, string | readonly string[] | undefined>>;
+  /** expo-router's not-found screen. */
+  Unmatched: unknown;
 };
 
 function expoRouter(): ExpoRouter {
@@ -32,7 +35,9 @@ function expoRouter(): ExpoRouter {
 }
 
 /** expo-router's moves, by the path each route's file has. */
-export function expoDriver(routes: Pick<NavigationTable, 'root' | 'routes'>): NavigationDriver {
+export function expoDriver(
+  routes: Pick<NavigationTable, 'root' | 'routes' | 'paths'>,
+): NavigationDriver {
   return {
     push: (route) => expoRouter().router.push(routePath(route, routes)),
     replace: (route) => expoRouter().router.replace(routePath(route, routes)),
@@ -46,18 +51,35 @@ export function expoDriver(routes: Pick<NavigationTable, 'root' | 'routes'>): Na
 /**
  * A route file's screen body: the route its URL names (`route` builds the case from the
  * URL's parameters, typed by the generated file), drawn by the stack's `destination`.
+ * `affixes`: the literal text around a value its path holds with some (`@path("@{username}")`
+ * is the file `[username]`, `{ username: ["@", ""] }`): the file checks and strips it, and a URL
+ * without it is not this route (expo-router's not-found screen).
  */
 export function routeScreen(
   route: (params: Readonly<Record<string, string>>) => Route,
+  affixes?: Readonly<Record<string, readonly [string, string]>>,
 ): () => Child {
   // biome-ignore lint/correctness/noComponentHookFactories: one route component per route file, as screen() itself
   return function RouteScreen(): Child {
-    const raw = expoRouter().useLocalSearchParams();
+    const expo = expoRouter();
+    const raw = expo.useLocalSearchParams();
     const destination = useDestination();
     const params: Record<string, string> = {};
     for (const [key, value] of Object.entries(raw)) {
       const first = Array.isArray(value) ? value[0] : value;
       if (typeof first === 'string') params[key] = first;
+    }
+    for (const [label, [prefix, suffix]] of Object.entries(affixes ?? {})) {
+      const value = params[label];
+      if (value === undefined) continue;
+      if (
+        value.length <= prefix.length + suffix.length ||
+        !value.startsWith(prefix) ||
+        !value.endsWith(suffix)
+      ) {
+        return Embed(react().createElement(expo.Unmatched) as Parameters<typeof Embed>[0]);
+      }
+      params[label] = value.slice(prefix.length, value.length - suffix.length);
     }
     return insideSafeArea(destination(route(params)));
   };

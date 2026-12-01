@@ -73,16 +73,19 @@ interface Routable {
   val routeTable: RouteTable? get() = null
 }
 
-/** A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`). */
+/**
+ * A case's path segment: its name in kebab-case, a run of capitals one word (`trendGraph` is
+ * `trend-graph`, `openURL` is `open-url`), as bloomc's `route_path::kebab` spells it.
+ */
 fun routeSegment(name: String): String =
   buildString {
-    for (c in name) {
-      if (c.isUpperCase()) {
-        if (isNotEmpty()) append('-')
-        append(c.lowercaseChar())
-      } else {
-        append(c)
+    for ((i, c) in name.withIndex()) {
+      if (c.isUpperCase() && i > 0) {
+        val prev = name[i - 1]
+        val nextLower = i + 1 < name.length && name[i + 1].isLowerCase()
+        if (prev.isLowerCase() || prev.isDigit() || (prev.isUpperCase() && nextLower)) append('-')
       }
+      append(c.lowercaseChar())
     }
   }
 

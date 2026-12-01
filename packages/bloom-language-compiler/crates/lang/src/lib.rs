@@ -36,6 +36,7 @@ pub mod native;
 pub mod nested;
 pub mod package;
 mod parser;
+pub mod route_path;
 mod routes;
 mod sourcemap;
 pub mod stdlib;
