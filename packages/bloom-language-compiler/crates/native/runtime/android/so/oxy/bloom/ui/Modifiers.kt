@@ -247,7 +247,12 @@ fun Modifier.bloomBorder(
   }
 }
 
-fun Modifier.bloomBackground(color: Color): Modifier = background(color)
+/**
+ * `.background(c)`; on a rounded view whose corner is written before it, drawn in the corner's
+ * shape (`corner`, `cornerSide`), as React Native rounds a view's background whatever the order.
+ */
+fun Modifier.bloomBackground(color: Color, corner: Dp = 0.dp, cornerSide: CornerSide = CornerSide.all): Modifier =
+  if (corner == 0.dp) background(color) else background(color, cornerShape(corner, cornerSide))
 
 /** `.corner(radius, side)`: the box clipped to its rounded corners, every one or `side`'s. */
 fun Modifier.bloomCorner(radius: Dp, side: CornerSide = CornerSide.all): Modifier = clip(cornerShape(radius, side))

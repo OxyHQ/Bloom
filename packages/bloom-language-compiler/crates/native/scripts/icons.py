@@ -37,7 +37,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A date picker's month steps.
          "arrowLeftS",
          # A trend's falling arrow (TrendItemRow).
-         "arrowDown"]
+         "arrowDown",
+         # Mention's feed: a suggestion's dismiss (DismissButton) and the new-posts pill.
+         "close", "arrowUp"]
 
 def component(name):
     name = ALIASES.get(name, name)
