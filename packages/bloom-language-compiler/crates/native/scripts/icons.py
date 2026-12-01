@@ -31,7 +31,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Videos: the reel's music line.
          "music2",
          # A menu's chosen row.
-         "check"]
+         "check",
+         # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
+         "arrowDown", "eyeOff"]
 
 def component(name):
     name = ALIASES.get(name, name)
