@@ -3928,6 +3928,12 @@ impl<'a, 'p> Lower<'a, 'p> {
                     call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
                 self.call_native(fx, &with_labels("ui.Toast.show", &labels), &args, None)
             }
+            Some(CallRes::ToastKind(kind)) => {
+                let args: Vec<u32> = call.args.iter().map(|a| self.expr(fx, &a.value)).collect();
+                let labels: Vec<Option<&str>> =
+                    call.args.iter().map(|a| a.label.as_ref().map(|l| l.name.as_str())).collect();
+                self.call_native(fx, &with_labels(&format!("ui.Toast.{kind}"), &labels), &args, None)
+            }
             Some(CallRes::Navigate) => {
                 let args: Vec<u32> = call.args.iter().map(|a| self.expr(fx, &a.value)).collect();
                 let labels: Vec<Option<&str>> =

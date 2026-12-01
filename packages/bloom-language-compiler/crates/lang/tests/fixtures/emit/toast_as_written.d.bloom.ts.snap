@@ -1,0 +1,2 @@
+export declare function report(message: string, kind: string, detail: string): void;
+export declare function shadowed(m: string): string;

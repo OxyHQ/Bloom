@@ -1,0 +1,22 @@
+// `toast` as written (main's ruling for the Mention migration): Bloom's typed members stay members
+// (`toast.error(m)`), and the callable stays the callable, its options an object only when one is
+// named (`toast(m)` takes no `{}`). Each app spelling's mocks see the call they expect.
+public func report(_ message: String, _ kind: String, _ detail: String) {
+  toast.error(message)
+  toast.success("Saved", description: detail)
+  toast.warning(message)
+  toast.info(message)
+  toast.loading("Posting")
+  toast(message)
+  toast(message, type: kind)
+}
+
+// A local named `toast` is the local's: its members are its own.
+private struct Local {
+  func error(_ m: String) -> String { m }
+}
+
+public func shadowed(_ m: String) -> String {
+  let toast = Local()
+  return toast.error(m)
+}

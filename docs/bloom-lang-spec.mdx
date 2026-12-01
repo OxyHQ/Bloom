@@ -1720,7 +1720,10 @@ so a wrong path is a compile error.
   bloom-data entities, lists and models, which are explicit stores.
 - **Prelude** (always in scope): the core types, `ok`/`err`/`none`, `all`/`race`/`sleep`, every
   node of `spec/language.json` (`VStack`, `Text`, `Button`, …) with its modifiers, `Embed`,
-  `toast`, `navigate`.
+  `toast`, `navigate`. `toast` is written two ways, each emitted as written: the callable,
+  `toast(m)` and `toast(m, type: kind)` (`toast(m, { type: kind })`, its options an object only
+  when one is named), and Bloom's typed members, `toast.success(m)`, `.error`, `.warning`, `.info`
+  and `.loading` (`toast.error(m)`), each taking the callable's named options besides.
 - **BloomUI's own types and recipes (2.0):** a package file names `ViewModifier`,
   `IconComponent`, `defineModifier` and `defineTokens` without importing
   `@oxy.so/bloom-language` (the types are imported `type`). A file that still imports one of

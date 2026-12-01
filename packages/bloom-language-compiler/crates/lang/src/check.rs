@@ -73,6 +73,10 @@ pub struct Local {
     pub view: Option<usize>,
 }
 
+/// The typed toasts `toast` has as members (Bloom's `toast.success(…)`…), each written and
+/// emitted as itself: `toast(m, type: "error")` stays the callable with its options.
+pub const TOAST_KINDS: &[&str] = &["success", "error", "warning", "info", "loading"];
+
 /// How a call is emitted.
 #[derive(Debug, Clone, PartialEq)]
 pub enum CallRes {
@@ -165,6 +169,9 @@ pub enum CallRes {
     Ok,
     Err,
     Toast,
+    /// `toast.error(m)`: Bloom's typed toast, emitted as written (`toast.error(m)`), one of
+    /// [`TOAST_KINDS`].
+    ToastKind(&'static str),
     Navigate,
     Binding,
     Sleep,

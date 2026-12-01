@@ -6729,6 +6729,29 @@ impl<'a> Emitter<'a> {
                 out.f(value).s(" }");
                 out
             }
+            CallRes::ToastKind(kind) => {
+                // As written: Bloom's member (`toast.error(m)`), its options an object only when
+                // some are named (an app's mocks of each spelling see the call they expect).
+                self.import_name(LANGUAGE, "toast");
+                let mut values: Vec<Frag> =
+                    call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
+                let named: Vec<Frag> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
+                    .map(|(label, a)| {
+                        let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                        entry.f(self.expr(&a.value));
+                        entry
+                    })
+                    .collect();
+                if !named.is_empty() {
+                    values.push(Frag::join(named, ", ").wrap("{ ", " }"));
+                }
+                let mut out = Frag::at(call.callee.span, format!("toast.{kind}"));
+                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                out
+            }
             CallRes::Toast | CallRes::Navigate => {
                 // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
                 // React router (the page is the only one the DOM draws).
