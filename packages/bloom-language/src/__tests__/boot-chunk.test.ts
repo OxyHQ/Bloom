@@ -38,11 +38,39 @@ describe('the input family', () => {
   });
 });
 
+describe('the list family', () => {
+  it('draws a VirtualList from a module of its own, with none of the rows or lists', () => {
+    const virtual = imports('controls/virtual-list.tsx');
+    expect(virtual).not.toContain('./list');
+    const fromBloom = readFileSync(join(src, 'controls/virtual-list.tsx'), 'utf8').match(
+      /^import \{([^}]*)\} from '@oxy\.so\/bloom\/list';$/m,
+    );
+    expect(fromBloom?.[1]?.trim()).toBe('VirtualList as BloomVirtualList');
+    expect(imports('controls/list.tsx')).not.toContain('@oxy.so/bloom/screen');
+  });
+
+  it('declares no renderer at its top level (each constructor declares its own)', () => {
+    for (const file of ['controls/list.tsx', 'controls/virtual-list.tsx'])
+      expect(readFileSync(join(src, file), 'utf8')).not.toMatch(/^defineControls\(/m);
+  });
+});
+
 describe('the router', () => {
   it('draws a screen with none of the navigators', () => {
     const screen = imports('router/screen-component.tsx');
     expect(screen).not.toContain('./navigators');
     expect(screen).not.toContain('./components');
     expect(imports('router/components.tsx')).toContain('./navigators');
+  });
+
+  it('draws a layout with only the navigators its constructors make', () => {
+    // Each navigator's constructor declares its host (navigator-nodes.ts): `layout()` of a
+    // `VStack` carries no AppShell, tab pager or bottom bar; `navigate()` (nodes.ts) none at all.
+    const navigators = imports('router/navigators.tsx');
+    for (const host of ['./app-layout', './stack', './tabs']) {
+      expect(navigators).not.toContain(host);
+      expect(imports('router/navigator-nodes.ts')).toContain(host);
+      expect(imports('router/nodes.ts')).not.toContain(host);
+    }
   });
 });
