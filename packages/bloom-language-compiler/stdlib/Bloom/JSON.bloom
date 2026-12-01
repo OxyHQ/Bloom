@@ -17,7 +17,8 @@
 // Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
 // or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?` and
 // `[String: T]`. A case-only enum decodes from its case name. A value of the wrong type
-// throws a `DecodingError` naming the type and the field.
+// throws a `DecodingError` naming the type and the field. A `@rest let extra: [String: JSONValue]`
+// field holds the object's other keys.
 
 /// A JSON value as parsed: what the derived decoders read.
 public typealias JSONValue = Foreign<"unknown">
@@ -128,6 +129,19 @@ public func jsonField(_ value: JSONValue, _ key: String, _ at: String) -> JSONVa
 
 /// `entries` as a JSON object (absent values left out).
 public func jsonObject(_ entries: [String: JSONValue]) -> JSONValue { jsonOfObject(entries) }
+
+/// A `@rest` field's members: those of the object `value` under keys `named` does not hold (the
+/// struct's other fields').
+public func jsonRest(_ value: JSONValue, _ named: [String], _ at: String) -> [String: JSONValue] {
+  if jsonKind(value) != "object" { return decodingFailure(value, at, "an object") }
+  return jsonKeys(value).filter { !named.contains($0) }.reduce([:]) { out, key in out.setting(key, jsonMember(value, key)) }
+}
+
+/// `entries` as a JSON object (absent values left out), then `rest`'s members under the keys
+/// `named` does not hold: a `@rest` field never writes over a named one, even one left out.
+public func jsonObjectWithRest(_ entries: [String: JSONValue], _ rest: [String: JSONValue], _ named: [String]) -> JSONValue {
+  jsonOfObject(rest.entries.reduce(entries) { out, entry in named.contains(entry.0) ? out : out.setting(entry.0, entry.1) })
+}
 
 /// The case a Codable enum with payloads is coded as (Swift 5.5's `{"circle": {"radius": 1}}`):
 /// its object's one key.

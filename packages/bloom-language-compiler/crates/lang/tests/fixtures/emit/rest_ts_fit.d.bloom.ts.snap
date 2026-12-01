@@ -1,0 +1,15 @@
+import type { Fan, FanName } from "@/fans";
+export type JSONValue = unknown;
+export interface Name {
+  readonly first?: string | undefined;
+  readonly displayName?: string | undefined;
+  readonly [key: string]: unknown;
+}
+export interface Person {
+  readonly id: string;
+  readonly name?: string | undefined;
+  readonly [key: string]: unknown;
+}
+export declare function nameOf(name: FanName): Name;
+export declare function personOf(fan: Fan): Person;
+export declare function others(fan: Fan): number;

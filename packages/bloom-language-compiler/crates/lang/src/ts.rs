@@ -2293,6 +2293,7 @@ impl Mapper<'_> {
             default: FieldDefault::None,
             mutable: true,
             null: false,
+            rest: false,
         }];
         // A field every member has, with one type, is the union's too (`block.domain`), as TS
         // reads it without narrowing.
@@ -2455,7 +2456,7 @@ impl Mapper<'_> {
                 let default = if member.optional { FieldDefault::Undefined } else { FieldDefault::None };
                 // `media: T | null`: `none` crosses as `null` (TS may test `=== null`).
                 let null = !member.optional && null_only(&member.ty);
-                FieldDef { name: member.name.clone(), ty, default, mutable: true, null }
+                FieldDef { name: member.name.clone(), ty, default, mutable: true, null, rest: false }
             })
             .collect()
     }

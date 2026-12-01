@@ -612,7 +612,8 @@ let text = JSON.encode(Post.self, post)
 Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
 or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?` and
 `[String: T]`. A case-only enum decodes from its case name. A value of the wrong type
-throws a `DecodingError` naming the type and the field.
+throws a `DecodingError` naming the type and the field. A `@rest let extra: [String: JSONValue]`
+field holds the object's other keys.
 
 ### `typealias JSONValue`
 
@@ -660,6 +661,14 @@ The member `key` of the object `value` (absent when it has none).
 ### `func jsonObject(_ entries: [String: JSONValue]) -> JSONValue`
 
 `entries` as a JSON object (absent values left out).
+
+### `func jsonRest(_ value: JSONValue, _ named: [String], _ at: String) -> [String: JSONValue]`
+
+A `@rest` field's members: those of the object `value` under keys `named` does not hold (the struct's other fields').
+
+### `func jsonObjectWithRest(_ entries: [String: JSONValue], _ rest: [String: JSONValue], _ named: [String]) -> JSONValue`
+
+`entries` as a JSON object (absent values left out), then `rest`'s members under the keys `named` does not hold: a `@rest` field never writes over a named one, even one left out.
 
 ### `func jsonCaseKey(_ value: JSONValue, _ at: String) -> String`
 
