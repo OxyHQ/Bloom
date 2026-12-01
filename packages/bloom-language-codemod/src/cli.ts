@@ -126,8 +126,18 @@ async function main(): Promise<void> {
 
   // The classes the app writes, checked against Bloom's stylesheet first.
   const classes = new Set<string>();
-  for (const { source } of sources)
-    for (const result of [transformSource(source, { table })])
+  /** A module a file imports by a relative or `@/` specifier, read from the app. */
+  const readModule = (from: string) => (specifier: string) => {
+    const base = specifier.startsWith('@/')
+      ? join(app, specifier.slice(2))
+      : resolve(dirname(from), specifier);
+    for (const candidate of ['', '.ts', '.tsx', '/index.ts', '/index.tsx'].map((ext) => base + ext))
+      if (existsSync(candidate) && statSync(candidate).isFile())
+        return readFileSync(candidate, 'utf8');
+    return undefined;
+  };
+  for (const { path, source } of sources)
+    for (const result of [transformSource(source, { table, readModule: readModule(path) })])
       for (const c of result.classes) classes.add(c);
   const overridden = cssEntry
     ? await overriddenClasses(readFileSync(cssEntry, 'utf8'), cssEntry, [...classes], roots)
@@ -138,7 +148,13 @@ async function main(): Promise<void> {
     const file = relative(app, path);
     let result: FileResult;
     try {
-      result = transformSource(source, { table, overridden, fixtures: withFixtures, name: file });
+      result = transformSource(source, {
+        table,
+        overridden,
+        fixtures: withFixtures,
+        name: file,
+        readModule: readModule(path),
+      });
     } catch (error) {
       console.error(`${file}: ${(error as Error).message}`);
       continue;

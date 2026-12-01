@@ -1988,11 +1988,22 @@ fn walk_stmt(stmt: &mut Stmt, f: &mut dyn FnMut(&mut Expr), bind: &mut dyn FnMut
         StmtKind::Do(d) => {
             walk_block(&mut d.body, f, bind);
             for c in &mut d.catches {
-                bind(c.name.as_ref().map_or("error", |n| n.name.as_str()));
                 if let Some(pattern) = &c.pattern {
                     names(pattern, bind);
                 }
-                walk_block(&mut c.body, f, bind);
+                // The error a catch binds (`catch let e`, or Swift's implicit `error`) is a name
+                // of its body alone: no member is rewritten there under that name, and outside it
+                // a member of the name stays one (a class's `var error` read in the `do`).
+                let caught = c.name.as_ref().map_or("error", |n| n.name.as_str()).to_string();
+                walk_block(
+                    &mut c.body,
+                    &mut |e| {
+                        if !matches!(&e.kind, ExprKind::Name(n) if *n == caught) {
+                            f(e);
+                        }
+                    },
+                    bind,
+                );
             }
         }
     }

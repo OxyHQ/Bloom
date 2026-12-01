@@ -1,0 +1,16 @@
+import { VStack, inlineView } from "@oxy.so/bloom-language/core";
+import { EdgeScrim } from "@oxy.so/bloom-language/page-footer";
+
+const scrimHeight: number = 96;
+
+const $view0 = EdgeScrim("bottom").frame({ height: scrimHeight });
+const $view1 = EdgeScrim("top").color("card").frame({ height: scrimHeight });
+export interface SignInFadeProps {
+  readonly top: boolean;
+}
+export const SignInFade = inlineView(function SignInFade(props: SignInFadeProps) {
+"use no memo";
+const { top } = props;
+return VStack($view0, $view1, EdgeScrim(top ? ("top") : ("bottom")).color("background/60").frame({ height: scrimHeight }));
+});
+

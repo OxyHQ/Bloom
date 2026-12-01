@@ -63,6 +63,9 @@ pub struct SourceFile {
 /// A directory module: `Sources/Feed/*.bloom` is `Feed`.
 pub struct Module {
     pub name: String,
+    /// The module's directory (its target's): a file below it in a subdirectory is named by its
+    /// path from here (`(tabs)/index.bloom`), so two files' Kotlin never share a name.
+    pub dir: Option<PathBuf>,
     pub files: Vec<SourceFile>,
     /// The standard library's module (`Bloom`): emitted into the runtime's package.
     pub std: bool,
@@ -77,6 +80,11 @@ pub struct Program {
     /// The modules hosted as Compose islands in a React Native app (`--module`, from
     /// `bloom build`'s `native: .island` modules): each gets `<Module>__island(props, emit)`.
     pub islands: Vec<String>,
+    /// `Package.bloom`'s `app: App(…)`: what an Android project says about the app (its name
+    /// under the icon, its version, its launcher icon).
+    pub app: bloom_lang::package::AppSettings,
+    /// The package's directory, which `app`'s files are relative to.
+    pub root: PathBuf,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -570,9 +578,17 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         vec![Problem { file: manifest_path.clone(), span: Span::default(), message: e.to_string() }]
     })?;
     let name = package_name(&manifest).unwrap_or_else(|| "App".into());
+    // The app's settings (`bloom build` checks the manifest itself; here a manifest that does
+    // not evaluate leaves the defaults).
+    let app = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy())
+        .map(|m| m.app)
+        .unwrap_or_default();
     let sources = dir.join("Sources");
+    // `Sources/`'s directories that no target of the manifest names: a module each, its files
+    // those at its top.
     let mut module_dirs: Vec<PathBuf> = std::fs::read_dir(&sources)
-        .map_err(|e| vec![Problem { file: sources.clone(), span: Span::default(), message: e.to_string() }])?
+        .into_iter()
+        .flatten()
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_dir())
         .collect();
@@ -582,12 +598,31 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     let options = bloom_lang::Options {
         root: Some(dir.to_path_buf()),
         platform: Some(bloom_lang::Platform::Android),
+        native: true,
         ..Default::default()
     };
     let mut problems = Vec::new();
     let mut modules = Vec::new();
     let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
+    let mut dirs: HashMap<String, PathBuf> = HashMap::new();
+    // The manifest's app and module targets, with the files the React Native build compiles (every
+    // `.bloom` under the target's directory, a nested target's apart), less their `nativeExclude:`.
+    if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
+        for (index, target) in graph.manifest.targets.iter().enumerate() {
+            if !matches!(
+                target.kind,
+                bloom_lang::package::TargetKind::App | bloom_lang::package::TargetKind::Module
+            ) {
+                continue;
+            }
+            let target_dir = bloom_lang::modules::absolute(&graph.dir(index));
+            // A directory of `Sources/` inside a target is that target's (or a nested one's).
+            module_dirs.retain(|d| !d.starts_with(&target_dir));
+            dirs.insert(target.name.clone(), target_dir);
+            sets.push((target.name.clone(), graph.files_for(index, true), false));
+        }
+    }
     for module_dir in module_dirs {
         let module_name = module_dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
         let mut paths: Vec<PathBuf> = std::fs::read_dir(&module_dir)
@@ -599,6 +634,7 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         paths.sort();
         sets.push((module_name, paths, false));
     }
+    sets.sort_by(|a, b| a.0.cmp(&b.0));
     if !std.is_empty() {
         let std = std_closure(std);
         let std: Vec<&str> = std.iter().map(String::as_str).collect();
@@ -666,11 +702,16 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
                 lowered: checked.lowered,
             });
         }
-        modules.push(Module { name: module_name, files, std: is_std });
+        let dir = dirs.remove(&module_name);
+        modules.push(Module { name: module_name, dir, files, std: is_std });
     }
     decls.resolve();
     let islands = only.map(<[String]>::to_vec).unwrap_or_default();
-    if problems.is_empty() { Ok(Program { name, modules, decls, islands }) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf() })
+    } else {
+        Err(problems)
+    }
 }
 
 /// One emitted file: its path relative to the output root, and its text.

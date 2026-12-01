@@ -1,15 +1,16 @@
 //! `bloom build web --renderer dom` (ADR 0004, "The web without React"): the package's views
 //! compiled for the DOM renderer, bundled with no React, react-native-web or language runtime.
 //!
-//! 1. Check the package (`check_modules`), as every build does.
-//! 2. Compile every file of the package and of its standard library with
+//! 1. Compile the entry view's file and every `.bloom` module it reaches (and nothing else of the
+//!    package: a module the page does not draw is neither built nor checked, so a file still in
+//!    migration mode, with its TS imports, does not fail a page that never reaches it) with
 //!    [`bloom_lang::Renderer::Dom`] for the web into `.bloom/build-dom/`, each at its path under
 //!    the package (`Sources/Settings/Prefs.bloom` → `Sources/Settings/Prefs.bloom.ts`), so the
 //!    emitted `.bloom` specifiers resolve as they are. The compiler's copy of the DOM runtime
 //!    goes beside them (`.bloom/dom/`), with the package's other source files (TS the modules
 //!    import); the bundler resolves `@oxy.so/bloom-language/dom` to it, so the page draws with
 //!    the runtime of the compiler that emitted it and needs no install.
-//! 3. An entry that mounts the root view (`--view Module/View`, by default the app target's
+//! 2. An entry that mounts the root view (`--view Module/View`, by default the app target's
 //!    `App`), bundled by `bun build` (minified, tree-shaken, `browser`), into `.bloom/dist/web/`
 //!    with the stylesheet and an `index.html`. A bundle that still imports React fails the build.
 
@@ -19,7 +20,7 @@ use std::process::Command;
 use bloom_lang::package::TargetKind;
 
 use crate::build::report;
-use crate::project::{CheckOptions, Package, check_modules};
+use crate::project::Package;
 
 /// What a module that reaches React gets in its place: a bundle that contains it fails the build.
 const NO_REACT: &str = "React reached the DOM build";
@@ -135,14 +136,16 @@ fn entry_view(package: &Package, wanted: Option<&str>) -> Result<(PathBuf, Strin
     Err(format!("no view `{}` in the package", wanted.unwrap_or("App")))
 }
 
-/// `bloom build web --renderer dom`.
-pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
-    let check = CheckOptions { jobs: options.jobs, tsc: false, allow_ts_imports: false };
-    if !check_modules(package, &check, false)?.ok {
-        return Ok(false);
-    }
-    let out = out_dir(package);
-    let _ = std::fs::remove_dir_all(&out);
+/// The page's modules compiled for the DOM into `out`: the entry view's file (`--view`) and every
+/// `.bloom` module it reaches, as each compile read its imports. Nothing else of the package is
+/// compiled or checked: a module the page does not draw is not held to the DOM's coverage, nor to
+/// the DOM build's rule against TS imports (a file of the package still in migration mode).
+/// `None` when one of them has errors (reported).
+fn compile_page(
+    package: &Package,
+    options: &DomOptions,
+    out: &Path,
+) -> Result<Option<(PathBuf, String)>, String> {
     let root = &package.root;
     let std_dir = bloom_lang::stdlib::dir(root);
     let compile = bloom_lang::Options {
@@ -151,8 +154,6 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         dev: options.dev,
         ..package.options(false)
     };
-    // The entry's file and every `.bloom` module it reaches (its imports, as each compile read
-    // them): a module the page does not draw is not built, nor held to the DOM's coverage.
     let (entry_file, view) = entry_view(package, options.view.as_deref())?;
     let dirs: Vec<PathBuf> = package.source_dirs().into_iter().chain([std_dir.clone()]).collect();
     let mut seen = std::collections::BTreeSet::new();
@@ -167,6 +168,7 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         let mut next = Vec::new();
         for (file, result) in level.iter().zip(results) {
             let output = result?;
+            report(&output.warnings);
             if !output.diagnostics.is_empty() {
                 report(&output.diagnostics);
                 ok = false;
@@ -191,9 +193,18 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
         next.dedup();
         level = next;
     }
-    if !ok {
+    Ok(ok.then_some((entry_file, view)))
+}
+
+/// `bloom build web --renderer dom`.
+pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
+    let out = out_dir(package);
+    let _ = std::fs::remove_dir_all(&out);
+    let root = &package.root;
+    let std_dir = bloom_lang::stdlib::dir(root);
+    let Some((entry_file, view)) = compile_page(package, options, &out)? else {
         return Ok(false);
-    }
+    };
     // The runtime, and the files the standard library and the modules import that are not
     // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
     bloom_lang::dom_runtime::ensure(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -370,6 +381,53 @@ fn prune_stylesheet(css: &str, bundle: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// A package with a page and a module still in migration mode (a TS import, which the DOM
+    /// build does not allow), each in its own module.
+    fn package(name: &str) -> Package {
+        let root = std::env::temp_dir().join(format!("bloom-dom-page-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let files = [
+            (
+                "Package.bloom",
+                "let package = Package(\n  name: \"Page\",\n  platforms: [.web],\n  targets: [\n    .module(\"Settings\"),\n    .module(\"Legacy\"),\n  ]\n)\n",
+            ),
+            (
+                "Sources/Settings/Page.bloom",
+                "public struct Page: View {\n  var body: some View { Text(\"Hi\") }\n}\n",
+            ),
+            (
+                "Sources/Legacy/Old.bloom",
+                "import { thing } from \"./thing\"\n\npublic struct Old: View {\n  var body: some View { Text(thing) }\n}\n",
+            ),
+            ("Sources/Legacy/thing.ts", "export const thing = \"old\";\n"),
+        ];
+        for (path, text) in files {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, text).unwrap();
+        }
+        Package::load(&root).unwrap()
+    }
+
+    /// The page's modules are compiled, and a module of the package it does not reach is neither
+    /// compiled nor checked: a file still in migration mode elsewhere does not fail the page.
+    #[test]
+    fn only_the_pages_own_modules_are_compiled() {
+        let package = package("closure");
+        let out = package.dot().join("build-dom");
+        let options = DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false };
+        let page = compile_page(&package, &options, &out).unwrap();
+        assert_eq!(page.map(|(_, view)| view).as_deref(), Some("Page"));
+        assert!(out.join("Sources/Settings/Page.bloom.ts").is_file());
+        assert!(!out.join("Sources/Legacy/Old.bloom.ts").exists());
+        // The module in migration mode is still held to the rule when it is the page.
+        let legacy = DomOptions { view: Some("Legacy/Old".into()), ..options };
+        assert!(compile_page(&package, &legacy, &out).unwrap().is_none());
+        let _ = std::fs::remove_dir_all(&package.root);
+    }
+
     #[test]
     fn a_part_is_kept_when_the_bundle_names_all_it_needs() {
         let css = "a{}\n/*needs:bl-button,subtle*/.x{}/*end*/\n/*needs:bl-button,glass*/.y{}/*end*/\nb{}";

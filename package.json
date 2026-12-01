@@ -1,6 +1,6 @@
 {
   "name": "@oxy.so/bloom",
-  "version": "24.0.0",
+  "version": "24.1.0",
   "packageManager": "bun@1.4.3",
   "description": "Bloom UI — Oxy ecosystem component library for React Native + Expo + Web",
   "main": "lib/commonjs/index.js",
@@ -4393,10 +4393,12 @@
     "react-remove-scroll-bar": "^2.3.8"
   },
   "overrides": {
+    "cross-spawn": "7.1.0",
     "basic-ftp": "5.2.2",
     "defu": "6.1.7",
-    "handlebars": "4.7.9",
+    "handlebars": "4.7.10",
     "lodash": "4.18.1",
+    "shell-quote": "1.11.0",
     "lightningcss": "1.30.1",
     "lightningcss-linux-x64-gnu": "1.30.1",
     "lightningcss-linux-x64-musl": "1.30.1",

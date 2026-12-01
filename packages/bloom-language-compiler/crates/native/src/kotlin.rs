@@ -19,7 +19,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use bloom_lang::ast::*;
 use bloom_lang::backend::Ty;
@@ -104,12 +104,35 @@ pub fn emit_all(program: &Program) -> (Vec<Emitted>, Vec<Problem>) {
                 text.push_str(&records);
             }
             problems.extend(e.problems);
-            let stem = file.path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+            let stem = kotlin_file_name(module.dir.as_deref(), &file.path);
             let dir: PathBuf = package.split('.').collect();
             out.push(Emitted { path: dir.join(format!("{stem}.kt")), text });
         }
     }
     (out, problems)
+}
+
+/// A source file's Kotlin file name: its stem, or, below its module's directory, its path from
+/// there (`(tabs)/index.bloom` → `tabs_index`), so two files of a module never share a facade class.
+fn kotlin_file_name(module_dir: Option<&Path>, path: &Path) -> String {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+    let Some(relative) = module_dir.and_then(|d| path.parent()?.strip_prefix(d).ok()) else { return stem };
+    if relative.as_os_str().is_empty() {
+        return stem;
+    }
+    let mut parts: Vec<String> = relative
+        .components()
+        .map(|c| {
+            c.as_os_str()
+                .to_string_lossy()
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+                .collect()
+        })
+        .filter(|p: &String| !p.is_empty())
+        .collect();
+    parts.push(stem);
+    parts.join("_")
 }
 
 /// What a block of statements is emitted as.
@@ -209,6 +232,9 @@ struct Emitter<'a> {
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
+    /// The parameter count the closure about to be emitted is passed where (its call's function
+    /// type), when it takes fewer: Kotlin's lambda is given the rest as `_` (`fit_arity`).
+    closure_arity: Option<usize>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
     /// The covariant type parameters of the generic enum whose members are being emitted: a
@@ -217,6 +243,9 @@ struct Emitter<'a> {
     /// The block being emitted is a function's body (an `async let` there scopes the rest of it,
     /// its `return`s the function's).
     fn_body: bool,
+    /// The function being emitted draws a view (`-> View`, `-> View?`): its own `return v` (not a
+    /// closure's) draws `v`, then returns.
+    view_fn: bool,
     /// Inside an `async let`'s structured scope (`coroutineScope`): a later one joins it.
     async_scope: bool,
 }
@@ -331,6 +360,7 @@ const NODES: &[&str] = &[
     "TabItem",
     "Video",
     "LinearGradient",
+    "EdgeScrim",
     "FollowButton",
     "RawText",
     "TextEditor",
@@ -374,6 +404,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
+        ("HStack" | "VStack", "justify") => "Justify",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
@@ -385,6 +416,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
         ("LinearGradient", "anchor") => "Anchor",
+        ("EdgeScrim", "color") => "Colors",
         ("Video", "videoGravity") => "VideoGravity",
         ("Video", "controls") => "VideoControls",
         (_, "corner") => "Corner",
@@ -443,9 +475,11 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             annotate_closure: None,
+            closure_arity: None,
             ext_where: Vec::new(),
             unsafe_variance: Vec::new(),
             fn_body: false,
+            view_fn: false,
             async_scope: false,
         }
     }
@@ -885,8 +919,9 @@ impl<'a> Emitter<'a> {
             }
             _ => {
                 // An owned name is copied once, here, not read as a copy and copied again.
+                // `a ?? []`: the whole value copied (`(a ?: listOf()).toMutableList()`), not its last operand.
                 let v = if self.is_owned(value) { self.place_read(value) } else { self.expr(value) };
-                format!("{v}.{}()", copy_member(self.ty_of(value), true))
+                format!("{}.{}()", wrap_postfix(&v), copy_member(self.ty_of(value), true))
             }
         }
     }
@@ -1076,7 +1111,7 @@ impl<'a> Emitter<'a> {
                 let v = self.expr(place);
                 match self.ty_of(place) {
                     Some(Ty::List(_) | Ty::Map(_) | Ty::JsMap(..) | Ty::Dict(..) | Ty::Set(_)) => {
-                        format!("{v}.{}()", copy_member(self.ty_of(place), true))
+                        format!("{}.{}()", wrap_postfix(&v), copy_member(self.ty_of(place), true))
                     }
                     _ => v,
                 }
@@ -1170,6 +1205,8 @@ impl<'a> Emitter<'a> {
             Ty::Strings(set) if !set.token => "String".into(),
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
+            // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
+            Ty::Foreign(text) if text.contains("IconComponent") => "IconData".into(),
             Ty::Foreign(_) => "Any?".into(),
             Ty::Adt(id, _) if self.is_record(*id) => {
                 Self::record_class(&self.file.checked.defs.get(*id)?.name)
@@ -1241,6 +1278,14 @@ impl<'a> Emitter<'a> {
 
     fn is_local(&self, e: &Expr) -> bool {
         self.file.checked.names.contains_key(&e.id)
+    }
+
+    /// A name the checker left unresolved and untyped (a `var`'s assignment target, the read
+    /// `x += y` makes of it) that a local declared before it in this file names: the local, not a
+    /// function of the same name (`var digits = ""` beside the standard library's `digits(_:)`).
+    fn untyped_local(&self, e: &Expr, name: &str) -> bool {
+        self.ty_of(e).is_none()
+            && self.file.checked.locals.iter().any(|l| l.name == name && l.span.start < e.span.start)
     }
 
     /// The checker's type of `e` (the checked IR, by expression id).
@@ -1501,6 +1546,13 @@ impl<'a> Emitter<'a> {
                     }
                     // What `throw` throws and `catch` binds.
                     "Error" if args.is_empty() => return "Throwable".into(),
+                    // A glyph as a value (#1205's `Glyph`, the std's alias of an icon component):
+                    // the runtime's `IconData`, what `Icon` draws, unless the file names its own.
+                    "Glyph"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Glyph") =>
+                    {
+                        return "IconData".into();
+                    }
                     other => other.to_string(),
                 };
                 // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
@@ -1564,6 +1616,11 @@ impl<'a> Emitter<'a> {
         matches!(&t.kind, TypeKind::Named { name, .. } if name.name == "View")
     }
 
+    /// A function's result a view builder draws: `View`, or `View?` (`none` draws nothing).
+    fn is_drawn_result(t: &TypeExpr) -> bool {
+        Self::is_view_type(t) || matches!(&t.kind, TypeKind::Optional(inner) if Self::is_view_type(inner))
+    }
+
     // ---- items -------------------------------------------------------------------------
 
     fn item(&mut self, item: &Item) -> String {
@@ -1579,6 +1636,9 @@ impl<'a> Emitter<'a> {
                 f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
                 self.func(vis, &f, None, 0)
             }
+            // Logger.bloom's `print(_:)`: the runtime's own (`Std.kt`), which every program has,
+            // and which goes to the same sink.
+            ItemKind::Fn(f) if self.is_std() && f.name.name == "print" => String::new(),
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
             // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.
@@ -2144,8 +2204,30 @@ impl<'a> Emitter<'a> {
             }
         }
         for m in &members {
+            // `static let limit = 10`: hoisted under the class's qualified name, as a struct's
+            // statics are, which is how its uses (`Budget.limit`) are written.
+            if matches!(&m.kind, TypeMemberKind::Stored { .. }) && m.modifiers.is_static {
+                let text = self.static_member(name, m, &[]);
+                self.hoisted.push_str(&text);
+                continue;
+            }
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
+                // `var identifier` beside `func setIdentifier(_:)` (or `let x` beside `func getX()`):
+                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged.
+                let cap = capitalize(&field.name);
+                let clashes = |prefix: &str, arity: usize| {
+                    members.iter().any(|f| {
+                        matches!(&f.kind, TypeMemberKind::Func(g)
+                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{cap}") && g.params.len() == arity)
+                    })
+                };
+                if *mutable && clashes("set", 1) {
+                    let _ = writeln!(body, "  @set:JvmName(\"set{cap}\\$field\")");
+                }
+                if clashes("get", 0) {
+                    let _ = writeln!(body, "  @get:JvmName(\"get{cap}\\$field\")");
+                }
                 body.push_str(&self.stored(
                     name,
                     c,
@@ -2352,7 +2434,7 @@ impl<'a> Emitter<'a> {
                 Requirement::Func { decl, .. } => {
                     let params = self.params(&decl.params, decl.func);
                     let ret = match &decl.ret {
-                        Some(t) if !Self::is_view_type(t) => format!(": {}", self.ty(t)),
+                        Some(t) if !Self::is_drawn_result(t) => format!(": {}", self.ty(t)),
                         _ => String::new(),
                     };
                     let suspend = if decl.is_async { "suspend " } else { "" };
@@ -2769,7 +2851,7 @@ impl<'a> Emitter<'a> {
     }
 
     fn func_text(&mut self, vis: &str, f: &FnDecl, receiver: Option<&str>, indent: usize) -> String {
-        let returns_view = f.ret.as_ref().is_some_and(Self::is_view_type);
+        let returns_view = f.ret.as_ref().is_some_and(Self::is_drawn_result);
         let ret = match &f.ret {
             Some(t) if returns_view => {
                 let _ = t;
@@ -2819,7 +2901,11 @@ impl<'a> Emitter<'a> {
         );
         let mut body = self.rebinds(&f.params, f.func, indent + 1);
         self.fn_body = true;
+        let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
+        let saved_label = self.return_label.take();
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        self.return_label = saved_label;
+        self.view_fn = saved_view_fn;
         self.fn_body = false;
         self.inout_params = saved_inouts;
         self.locals.pop();
@@ -3017,6 +3103,24 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
+                        // `\.safeAreaInsets` (#1204): the std's `EdgeInsets` of the window's safe area as
+                        // the view is drawn, in points (Compose's `WindowInsets.safeDrawing` in dp).
+                        Some(k) if k == "safeAreaInsets" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.safeArea.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
+                            );
+                        }
+                        // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
+                        // whether anything could open it; the std's `URL` by its `absoluteString`.
+                        Some(k) if k == "openURL" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = BloomOpenURL<URL>(Environment.openUri) {{ it.absoluteString }}",
+                                kw(&s.name.name)
+                            );
+                        }
                         Some(k) => {
                             let _ = writeln!(body, "  val {} = Environment.{}", kw(&s.name.name), kw(&k));
                         }
@@ -3144,6 +3248,32 @@ impl<'a> Emitter<'a> {
             Some(t) => matches!(t, Ty::Int),
             None => matches!(self.ty_of(&a.value), Some(Ty::Int)),
         }
+    }
+
+    /// An argument where a function type of `want` parameters goes: a closure that takes fewer is
+    /// given the rest as `_` (`closure_with`), and a function value that takes fewer (`h(two)` for a
+    /// 4-parameter `g`) is called from a lambda that takes them all, as TS's extra arguments go unread.
+    fn fit_arity(&mut self, e: &Expr, want: Option<usize>) -> String {
+        let Some(n) = want else { return self.expr(e) };
+        if let ExprKind::Closure(_) = &e.kind {
+            self.closure_arity = Some(n);
+            let text = self.expr(e);
+            self.closure_arity = None;
+            return text;
+        }
+        let have = match self.ty_of(e) {
+            Some(Ty::Fn(f)) if f.params.len() < n => f.params.len(),
+            _ => return self.expr(e),
+        };
+        let value = self.expr(e);
+        let names: Vec<String> = (0..have).map(|i| format!("p{i}")).collect();
+        let mut params = names.clone();
+        params.resize(n, "_".to_string());
+        let callee = match value.strip_prefix("::") {
+            Some(name) => name.to_string(),
+            None => wrap_postfix(&value),
+        };
+        format!("{{ {} -> {callee}({}) }}", params.join(", "), names.join(", "))
     }
 
     /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
@@ -3433,6 +3563,11 @@ impl<'a> Emitter<'a> {
             StmtKind::Return(None) if self.init_mode.is_some() => {
                 format!("{p}return {}\n", self.init_result())
             }
+            // A view builder's own `return v`: `v` drawn, then the builder returns (`return none`
+            // of a `-> View?` draws nothing).
+            StmtKind::Return(Some(e)) if self.view_fn && self.return_label.is_none() => {
+                format!("{}{p}return\n", self.view_stmt(e, indent, None))
+            }
             StmtKind::Return(Some(e)) => {
                 let label = self.return_label.as_ref().map(|l| format!("@{l}")).unwrap_or_default();
                 format!("{p}return{label} {}\n", self.expr(e))
@@ -3640,6 +3775,11 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(out, "{q}}}");
                 let _ = writeln!(out, "{p}}}");
                 out
+            }
+            // `do { … }` with no `catch`: a scope of its own (Kotlin's `try` needs a catch).
+            StmtKind::Do(d) if d.catches.is_empty() => {
+                let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
+                format!("{p}run {{\n{body}{p}}}\n")
             }
             StmtKind::Do(d) => {
                 let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
@@ -4400,6 +4540,17 @@ impl<'a> Emitter<'a> {
             ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
             ExprKind::Match(m) => self.match_stmt(m, indent, Mode::View, modifier),
             ExprKind::Paren(inner) => self.view_stmt(inner, indent, modifier),
+            // `c ? Text("a") : none`: the branch drawn (`none` draws nothing).
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let then = self.view_stmt(a, indent + 1, modifier);
+                let other = self.view_stmt(b, indent + 1, modifier);
+                if other.is_empty() {
+                    format!("{p}if ({cond}) {{\n{then}{p}}}\n")
+                } else {
+                    format!("{p}if ({cond}) {{\n{then}{p}}} else {{\n{other}{p}}}\n")
+                }
+            }
             // A modifier's `content`: drawn with the modifier it is given.
             ExprKind::Name(n) if self.modifier_content.as_deref() == Some(kw(n).as_str()) => {
                 self.content_expr(e, indent, modifier).unwrap_or_default()
@@ -4422,6 +4573,11 @@ impl<'a> Emitter<'a> {
                         format!("the `{n}` node")
                     };
                     format!("{p}{}\n", self.unsupported(root.span, what))
+                }
+                // A node the runtime does not draw, inside a chain's base (`(if t { EmptyState(t) }
+                // else { EmptyState() }).style(.compact)`): reported, never emitted unresolved.
+                None if let Some((n, span)) = self.undrawn_node(e) => {
+                    format!("{p}{}\n", self.unsupported(span, format!("the `{n}` node")))
                 }
                 // A call that draws (`rows()`, `names(xs)`): a composable call, as it is.
                 None if matches!(e.kind, ExprKind::Call(_)) && matches!(self.ty_of(e), Some(Ty::View(_))) => {
@@ -4495,8 +4651,22 @@ impl<'a> Emitter<'a> {
                 },
             );
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
+        // `.pressFade(…)`: the view's own press at that opacity while pressed (React Native's
+        // TouchableOpacity; its `activeOpacity`, 0.2, without one).
+        let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
+            call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
+        });
         for (name, call) in &chain.mods {
             match *name {
+                // Read with the view's `.onPress` (above); with no press it has nothing to fade.
+                "pressFade" if pressable => {}
+                // `.role(.button)`: what a screen reader calls the view.
+                "role"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    layout.push(format!(".bloomRole(AccessibilityRole.{})", m.name));
+                }
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
@@ -4559,6 +4729,17 @@ impl<'a> Emitter<'a> {
                     {
                         press.pop();
                         press.push_str(&format!(", onDoubleTap = {action})"));
+                    }
+                    if let Some(fade) = &press_fade
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        let fade = if fade.parse::<f64>().is_ok() {
+                            format!("{fade}f")
+                        } else {
+                            format!("({fade}).toFloat()")
+                        };
+                        press.push_str(&format!(", pressFade = {fade})"));
                     }
                     layout.push(press)
                 }
@@ -4637,6 +4818,26 @@ impl<'a> Emitter<'a> {
             None => drawn,
         };
         Some(format!("{drawn}{effects}"))
+    }
+
+    /// The first node `e` builds (outside its closures) that the runtime does not draw, and where.
+    fn undrawn_node(&self, e: &Expr) -> Option<(String, bloom_lang::Span)> {
+        let mut found = None;
+        bloom_lang::analysis::walk_expr(e, &mut |node| {
+            let bloom_lang::analysis::Node::Expr(x) = node else { return };
+            if found.is_some() || !matches!(x.kind, ExprKind::Call(_)) {
+                return;
+            }
+            // The checker's node is the language's even where a constant of the app takes its name
+            // (`let EmptyState = EmptyStateView`); a view the app declares under it is its own.
+            if let Some(bloom_lang::backend::CallRes::Node(n)) = self.file.checked.calls.get(&x.id)
+                && !NODES.contains(n)
+                && (!self.decls.views.contains_key(*n) || self.decls.view_aliases.contains_key(*n))
+            {
+                found = Some((n.to_string(), x.span));
+            }
+        });
+        found
     }
 
     /// In a `ViewModifier`'s body, `content` with its modifiers (`content.padding(.md)`): the
@@ -4751,11 +4952,15 @@ impl<'a> Emitter<'a> {
                 let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
                     // `.border(color, width, edge)`.
                     ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
-                    ("padding", _) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) => "edge",
+                    ("padding" | "margin", _)
+                        if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) =>
+                    {
+                        "edge"
+                    }
                     ("frame", Some(_)) => "length",
                     ("corner", None) if i == 1 => "cornerSide",
                     ("corner", _) => "corner",
-                    ("padding", _) => "spacing",
+                    ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
@@ -4889,7 +5094,7 @@ impl<'a> Emitter<'a> {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
         if let Some(token) = self.file.checked.swift_tokens.get(&value.id).cloned() {
-            let class = token_class(node, param);
+            let class = length_or_space(token_class(node, param), &token);
             return match token.split_once('/') {
                 Some((role, pct)) => {
                     let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
@@ -4899,7 +5104,9 @@ impl<'a> Emitter<'a> {
             };
         }
         match &value.kind {
-            ExprKind::ImplicitMember(m) => format!("{}.{}", token_class(node, param), token_name(&m.name)),
+            ExprKind::ImplicitMember(m) => {
+                format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
+            }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
             // branch is the parameter's token.
             ExprKind::Ternary(c, a, b) => {
@@ -4938,6 +5145,10 @@ impl<'a> Emitter<'a> {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
+                // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
+                ("EdgeScrim", None) if positional == 0 => {
+                    format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
+                }
                 ("VStack" | "HStack" | "ZStack", Some(l)) => {
                     format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
                 }
@@ -5102,6 +5313,93 @@ impl<'a> Emitter<'a> {
                             "`.refreshable` other than `{ refreshing, onRefresh }`",
                         );
                     }
+                }
+                continue;
+            }
+            // `.contentView { v in v.padding(.bottom, "64").spacing(.md) }` (the spec's `contentView`):
+            // the layout of the view inside the scroll's content container, as the scroll's
+            // `contentModifier` (its padding, frame and flex), `contentSpacing` and `contentAlignment`.
+            if node == "ScrollView" && *name == "contentView" {
+                let chain = m.trailing.as_deref().and_then(|c| match c.body.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(e), .. }] if c.params.len() == 1 => {
+                        Some((c.params[0].name.name.clone(), e.clone()))
+                    }
+                    _ => None,
+                });
+                let Some((param, mut e)) = chain else {
+                    self.unsupported(m.callee.span, "`.contentView` other than `{ v in v.… }`");
+                    continue;
+                };
+                let mut layout = Vec::new();
+                while let ExprKind::Call(call) = &e.kind {
+                    let ExprKind::Field(object, member) = &call.callee.kind else { break };
+                    match member.name.as_str() {
+                        // The closure's `v` is untyped: its tokens are written as text (`"md"`).
+                        "spacing" | "align" => {
+                            let (param, class, node_name) = match member.name.as_str() {
+                                "spacing" => ("contentSpacing", "Space", "ScrollView"),
+                                _ => ("contentAlignment", "HAlign", "VStack"),
+                            };
+                            let value = call.args.first().map(|a| match &a.value.kind {
+                                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                                    format!("{class}.{}", token_name(t))
+                                }
+                                _ => self.token_or_expr(node_name, member.name.as_str(), &a.value),
+                            });
+                            args.push(format!("{param} = {}", value.unwrap_or_default()));
+                        }
+                        // `v.padding("bottom", "64")`: tokens written as text (an edge, then a size)
+                        // inside the closure, which the checker reads as strings.
+                        "padding"
+                            if !call.args.is_empty()
+                                && call.args.iter().all(|a| {
+                                    matches!(&a.value.kind, ExprKind::Str { parts, .. }
+                                        if matches!(parts.as_slice(), [StrPart::Text(_)]))
+                                }) =>
+                        {
+                            let texts: Vec<String> = call
+                                .args
+                                .iter()
+                                .filter_map(|a| match &a.value.kind {
+                                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                        [StrPart::Text(t)] => Some(t.clone()),
+                                        _ => None,
+                                    },
+                                    _ => None,
+                                })
+                                .collect();
+                            match texts.as_slice() {
+                                [edge, size] if is_edge(edge) => layout
+                                    .push(format!(".bloomPadding(Edge.{edge}, Space.{})", token_name(size))),
+                                [size] => layout.push(format!(".bloomPadding(Space.{})", token_name(size))),
+                                _ => {
+                                    self.unsupported(
+                                        call.callee.span,
+                                        "this `.padding` in a scroll's `.contentView`",
+                                    );
+                                }
+                            }
+                        }
+                        n @ ("padding" | "frame" | "flex" | "grow" | "shrink" | "basis" | "alignSelf") => {
+                            layout.push(self.layout_modifier("ScrollView", n, call));
+                        }
+                        n => {
+                            self.unsupported(
+                                call.callee.span,
+                                format!("`.{n}` in a scroll's `.contentView`"),
+                            );
+                        }
+                    }
+                    e = object.as_ref().clone();
+                }
+                if !matches!(&e.kind, ExprKind::Name(n) if *n == param) {
+                    self.unsupported(m.callee.span, "`.contentView` other than `{ v in v.… }`");
+                    continue;
+                }
+                if !layout.is_empty() {
+                    // Written outermost last, as a view's chain is read.
+                    layout.reverse();
+                    args.push(format!("contentModifier = Modifier{}", layout.concat()));
                 }
                 continue;
             }
@@ -5348,8 +5646,12 @@ impl<'a> Emitter<'a> {
             Some(Ty::Fn(f)) => f.params.iter().map(|p| p.ty.clone()).collect(),
             _ => Vec::new(),
         };
+        let fn_arity = |t: Option<&Ty>| match t {
+            Some(Ty::Fn(f)) => Some(f.params.len()),
+            _ => None,
+        };
         for (k, a) in call.args.iter().enumerate() {
-            let value = self.expr(&a.value);
+            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
@@ -5407,6 +5709,8 @@ impl<'a> Emitter<'a> {
             }
         }
         if let Some(c) = call.trailing.as_deref() {
+            // The trailing closure fills the first function-typed parameter past the arguments.
+            self.closure_arity = callee_params.iter().skip(call.args.len()).find_map(|t| fn_arity(Some(t)));
             let closure = self.closure(c);
             // Swift's rule: the unlabelled trailing closure fills the first parameter no
             // argument named (`row { } label: { }` is `row(action: { }, label: { })`).
@@ -5534,6 +5838,7 @@ impl<'a> Emitter<'a> {
     /// A closure; `annotate`: its parameters typed (a closure bound to a name, which Kotlin cannot
     /// infer them for), from the checker's function type.
     fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
+        let arity = self.closure_arity.take();
         // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
         if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
             return self.view_closure(c, 1);
@@ -5558,7 +5863,17 @@ impl<'a> Emitter<'a> {
                 }
             })
             .collect();
-        let head = if shorthand || params.is_empty() {
+        // Passed where its function type takes more (TS's rule, which the checker follows: `h { a, b
+        // in a }` for a 4-parameter `g`): Kotlin's lambda takes them all, the rest unused (`_`).
+        let mut params = params;
+        if let Some(n) = arity.filter(|&n| n > c.params.len().max(usize::from(shorthand)) && !c.tuple) {
+            if shorthand {
+                params = vec!["it".to_string()];
+            }
+            params.resize(n, "_".to_string());
+        }
+        let padded = params.len() > c.params.len();
+        let head = if (shorthand && !padded) || params.is_empty() {
             String::new()
         } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
             // `{ (i, x) in … }`: one tuple (a `Pair`, `xs.enumerated()`'s), destructured.
@@ -5624,6 +5939,10 @@ impl<'a> Emitter<'a> {
 
     fn implicit(&mut self, e: &Expr, name: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
+        // `.teamLine` where a `Glyph` goes (#1205's `glyphs`): that glyph, as `Icon(.teamLine)` draws it.
+        if self.file.checked.glyphs.contains_key(&e.id) {
+            return format!("{}.{}", token_class("Icon", "icon"), token_name(&name.name));
+        }
         // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
         match self.file.checked.fields.get(&e.id) {
             Some(FieldRes::Static(n)) if let Some(k) = kotlin_static(n) => return k.into(),
@@ -5704,7 +6023,14 @@ impl<'a> Emitter<'a> {
                     && let Some(Ty::Strings(set)) = self.ty_of(e)
                     && set.token =>
             {
-                format!("{}.{}", token_set_class(&set.name), token_name(t))
+                let class = token_set_class(&set.name);
+                // A length's token of the space scale (`.frame(minHeight: "44")`).
+                let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
+                    "Space".to_string()
+                } else {
+                    class
+                };
+                format!("{class}.{}", token_name(t))
             }
             ExprKind::Str { parts, .. } => self.string(parts),
             ExprKind::Name(n) if n == "self" && self.init_mode.is_some() => self.init_result(),
@@ -5748,7 +6074,8 @@ impl<'a> Emitter<'a> {
                 if self.decls.funcs.contains_key(n)
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
-                    && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_))) =>
+                    && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
+                    && !self.untyped_local(e, n) =>
             {
                 format!("::{}", kw(n))
             }
@@ -6313,6 +6640,31 @@ impl<'a> Emitter<'a> {
             let object = object.as_ref().clone();
             return self.bound_non_null(&object, |s| s.call(_e, &plain));
         }
+        // `String(localized: "key", count:, args:, defaultValue:)`: the standard library's lookup
+        // (`String.localized`, Localization.bloom), as the i18n pass lowers it for TypeScript; this
+        // backend emits from the parser's tree, which keeps the call as written. The preferred
+        // locale is snapshot state, so a composable that reads it draws again when it changes.
+        if matches!(&call.callee.kind, ExprKind::Name(n) if n == "String")
+            && call.args.first().is_some_and(|a| a.label.as_ref().is_some_and(|l| l.name == "localized"))
+        {
+            let mut args = vec![self.expr(&call.args[0].value)];
+            for a in &call.args[1..] {
+                let Some(label) = a.label.as_ref().map(|l| l.name.clone()) else {
+                    return self.unsupported(a.value.span, "an unlabelled argument to `String(localized:)`");
+                };
+                let value = self.expr(&a.value);
+                // `count` is a `Double?` (an `Int` widens to it).
+                let value = match (label.as_str(), self.ty_of(&a.value)) {
+                    ("count", Some(Ty::Int)) => format!("({value}).toDouble()"),
+                    ("count", Some(Ty::Option(inner))) if matches!(inner.as_ref(), Ty::Int) => {
+                        format!("({value})?.toDouble()")
+                    }
+                    _ => value,
+                };
+                args.push(format!("{label} = {value}"));
+            }
+            return format!("String__localized({})", args.join(", "));
+        }
         // `reduce(0, +)` in an extension of a built-in type (Swift's implicit `self`): the member
         // on `this`, as `self.reduce(0, +)` is written.
         if let ExprKind::Name(n) = &call.callee.kind
@@ -6685,6 +7037,21 @@ impl<'a> Emitter<'a> {
                     let mut args = self.args_by(params.as_deref(), call);
                     args.extend(self.witness_args(_e.id));
                     return format!("{}({})", static_name(n), args.join(", "));
+                }
+                // `Failure()` of a struct with no fields and no generics: its `data object`
+                // (`struct_decl`), the one value, named.
+                if call.args.is_empty()
+                    && call.trailing.is_none()
+                    && self.decls.structs.get(n).is_some_and(|p| p.is_empty())
+                    && !self.decls.classes.contains(n)
+                    && self
+                        .file
+                        .checked
+                        .defs
+                        .iter()
+                        .any(|d| d.name == *n && d.generics.is_empty() && d.fields().is_empty())
+                {
+                    return kw(n).to_string();
                 }
                 let mut args = self.call_args(n, call);
                 args.extend(self.witness_args(_e.id));
@@ -7229,6 +7596,12 @@ fn token_set_class(set: &str) -> String {
     }
 }
 
+/// A length's token: `Length`'s own (`full`, `auto`), else the space scale's (`.frame(minHeight:
+/// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
+fn length_or_space(class: &'static str, token: &str) -> &'static str {
+    if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
+}
+
 fn is_edge(name: &str) -> bool {
     matches!(name, "all" | "horizontal" | "vertical" | "top" | "bottom" | "leading" | "trailing")
 }
@@ -7236,6 +7609,12 @@ fn is_edge(name: &str) -> bool {
 /// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
 /// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
 /// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
+/// `identifier` → `Identifier` (a JVM accessor's name).
+fn capitalize(name: &str) -> String {
+    let mut c = name.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
 fn token_name(name: &str) -> String {
     let mut flat = String::new();
     let mut upper = false;

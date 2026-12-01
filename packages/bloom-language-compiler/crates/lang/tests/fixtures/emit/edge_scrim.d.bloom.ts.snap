@@ -1,0 +1,6 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface SignInFadeProps {
+  readonly top: boolean;
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(SignInFade())`), or from TSX as `toElement(SignInFade())`. */
+export declare const SignInFade: (props: SignInFadeProps) => ComposedView;

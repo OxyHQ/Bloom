@@ -8,8 +8,8 @@ export {
   MailRow,
   PersonRow,
   SectionedList,
-  VirtualList,
 } from '../controls/list';
+export { VirtualList } from '../controls/virtual-list';
 export type {
   ListItemView,
   ListRow,

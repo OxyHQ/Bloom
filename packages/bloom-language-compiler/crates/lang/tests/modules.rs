@@ -60,6 +60,30 @@ fn a_module_sees_its_other_files() {
     assert!(out.dependencies.iter().any(|d| d.ends_with("Package.bloom")));
 }
 
+/// An `EnvironmentKey` another file of the module declares is in scope for `@Environment(\.key)`:
+/// the key path's name is the module's, imported as any name the file uses (lang-native-host-1:
+/// Mention's `feedMode`, B0202 "no environment value `\.feedMode` in scope").
+#[test]
+fn an_environment_key_of_another_file_is_in_scope() {
+    let root = package(
+        "environment-key",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/FeedSource.bloom",
+                "public enum FeedMode { case api, fixture }\n\npublic let feedMode = EnvironmentKey(\"feedMode\", default: FeedMode.api)\n",
+            ),
+            (
+                "Sources/Feed/Screen.bloom",
+                "public struct Screen: View {\n  @Environment(\\.feedMode) private var mode\n\n  var body: some View {\n    Text(mode == .api ? \"api\" : \"fixture\")\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Screen.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("feedMode } from \"./FeedSource.bloom\""), "{}", out.code);
+}
+
 /// A local named as another file's export (`let total` beside the sibling's `func total`) is the
 /// local: the sibling's name is not imported for it (it was, unused, and could collide).
 #[test]

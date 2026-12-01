@@ -47,8 +47,8 @@
   },
   "scripts": {
     "install": "node-gyp-build",
-    "generate": "npx --yes tree-sitter-cli@0.27.2 generate",
-    "test": "npx --yes tree-sitter-cli@0.27.2 test && node scripts/parse-repo.mjs",
+    "generate": "node scripts/tree-sitter.mjs generate",
+    "test": "node scripts/tree-sitter.mjs test && node scripts/parse-repo.mjs",
     "parse:repo": "node scripts/parse-repo.mjs"
   },
   "tree-sitter": [

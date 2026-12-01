@@ -39,6 +39,7 @@ import {
 } from './resolve';
 import {
   ABSOLUTE_FILL,
+  exactColor,
   type SpreadStyle,
   type StyleRead,
   styleUtilities,
@@ -46,6 +47,7 @@ import {
 } from './style';
 import {
   type Arg,
+  isAppColorArg,
   isPoints,
   LANGUAGE_PACKAGE,
   type Mod,
@@ -523,6 +525,122 @@ export interface TransformOptions {
   /** Write a fixture per region, for the parity proof. */
   readonly fixtures?: boolean;
   readonly name?: string;
+  /**
+   * The source of a module the file imports, by its specifier as written (`./X.styles`,
+   * `@/…`), or undefined: a StyleSheet the file imports from it is read as its own is.
+   */
+  readonly readModule?: (specifier: string) => string | undefined;
+}
+
+/**
+ * A module's exported `const X = StyleSheet.create({…})` sheets (StyleSheet imported from React
+ * Native), by export name: each style's object literal, every value written out (a literal, or
+ * an object or list of them), as a style that reads a name of its module would not be read here.
+ */
+function exportedStyleSheets(source: string): Map<string, Map<string, AnyNode>> {
+  const out = new Map<string, Map<string, AnyNode>>();
+  let ast: AnyNode;
+  try {
+    ast = recast.parse(source, { parser: babelTs });
+  } catch {
+    return out;
+  }
+  let styleSheet: string | undefined;
+  for (const statement of ast.program.body as AnyNode[])
+    if (n.ImportDeclaration.check(statement) && statement.source.value === 'react-native')
+      for (const specifier of statement.specifiers ?? [])
+        if (n.ImportSpecifier.check(specifier) && specifier.imported.name === 'StyleSheet')
+          styleSheet = specifier.local?.name as string;
+  if (!styleSheet) return out;
+  const literal = (value: AnyNode): boolean =>
+    n.StringLiteral.check(value) ||
+    n.NumericLiteral.check(value) ||
+    n.BooleanLiteral.check(value) ||
+    (n.UnaryExpression.check(value) &&
+      value.operator === '-' &&
+      n.NumericLiteral.check(value.argument)) ||
+    (n.ArrayExpression.check(value) && value.elements.every((e: AnyNode) => e && literal(e))) ||
+    (n.ObjectExpression.check(value) &&
+      value.properties.every(
+        (p: AnyNode) =>
+          (n.ObjectProperty.check(p) || n.Property.check(p)) && !p.computed && literal(p.value),
+      ));
+  for (const statement of ast.program.body as AnyNode[]) {
+    if (!n.ExportNamedDeclaration.check(statement)) continue;
+    const declaration = statement.declaration;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const init = declarator.init;
+      if (
+        !n.Identifier.check(declarator.id) ||
+        !n.CallExpression.check(init) ||
+        !n.MemberExpression.check(init.callee) ||
+        !n.Identifier.check(init.callee.object) ||
+        init.callee.object.name !== styleSheet ||
+        !n.Identifier.check(init.callee.property) ||
+        init.callee.property.name !== 'create' ||
+        !n.ObjectExpression.check(init.arguments[0])
+      )
+        continue;
+      const sheet = new Map<string, AnyNode>();
+      for (const property of init.arguments[0].properties)
+        if (
+          (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+          n.Identifier.check(property.key) &&
+          literal(property.value)
+        )
+          sheet.set(property.key.name, property.value);
+      out.set(declarator.id.name, sheet);
+    }
+  }
+  return out;
+}
+
+/** Parsed app modules by specifier, for one transform (`readModule`). */
+const MODULE_CACHE = new WeakMap<
+  (specifier: string) => string | undefined,
+  Map<string, AnyNode | null>
+>();
+
+function moduleAst(
+  specifier: string,
+  readModule: (specifier: string) => string | undefined,
+): AnyNode | null {
+  let cache = MODULE_CACHE.get(readModule);
+  if (!cache) MODULE_CACHE.set(readModule, (cache = new Map()));
+  if (!cache.has(specifier)) {
+    const text = readModule(specifier);
+    let ast: AnyNode | null = null;
+    if (text !== undefined)
+      try {
+        ast = recast.parse(text, { parser: babelTs });
+      } catch {
+        ast = null;
+      }
+    cache.set(specifier, ast);
+  }
+  return cache.get(specifier) ?? null;
+}
+
+/** A module's exported `const NAME = 12` constants, by name. */
+function exportedNumbers(
+  specifier: string,
+  readModule: (specifier: string) => string | undefined,
+): Map<string, number> {
+  const out = new Map<string, number>();
+  const ast = moduleAst(specifier, readModule);
+  if (!ast) return out;
+  for (const statement of ast.program.body as AnyNode[]) {
+    if (!n.ExportNamedDeclaration.check(statement)) continue;
+    const declaration = statement.declaration;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const value = declarator.init ? staticNumber(declarator.init) : undefined;
+      if (n.Identifier.check(declarator.id) && value !== undefined)
+        out.set(declarator.id.name, value);
+    }
+  }
+  return out;
 }
 
 /** Bloom's floating action button. */
@@ -595,6 +713,9 @@ export function cleanJsxText(value: string): string {
  * A condition read without a call: names, properties, literals and their
  * comparisons, negations and logic, so reading it again reads the same.
  */
+/** A string's methods that read it and change nothing, as a condition may call them. */
+const PURE_STRING_READS = new Set(['trim', 'trimStart', 'trimEnd', 'toLowerCase', 'toUpperCase']);
+
 function isPlainRead(node: AnyNode): boolean {
   if (n.Identifier.check(node) || n.Literal.check(node) || n.StringLiteral.check(node)) return true;
   if (n.NumericLiteral.check(node) || n.BooleanLiteral.check(node) || n.NullLiteral.check(node))
@@ -602,9 +723,81 @@ function isPlainRead(node: AnyNode): boolean {
   if (n.MemberExpression.check(node) || n.OptionalMemberExpression.check(node))
     return isPlainRead(node.object) && (!node.computed || isPlainRead(node.property));
   if (n.UnaryExpression.check(node)) return node.operator === '!' && isPlainRead(node.argument);
+  // A string's own pure reading of itself (`name.trim()`), as a condition reads it.
+  if (
+    n.CallExpression.check(node) &&
+    node.arguments.length === 0 &&
+    (n.MemberExpression.check(node.callee) || n.OptionalMemberExpression.check(node.callee)) &&
+    !node.callee.computed &&
+    n.Identifier.check(node.callee.property) &&
+    PURE_STRING_READS.has(node.callee.property.name) &&
+    isPlainRead(node.callee.object)
+  )
+    return true;
   if (n.BinaryExpression.check(node) || n.LogicalExpression.check(node))
     return isPlainRead(node.left) && isPlainRead(node.right);
   return false;
+}
+
+/**
+ * `cn('a b', test ? 'c' : 'd', other && 'e')` / `clsx(…)` of static strings and at most one
+ * choice: a ternary of two static strings (or an absent branch) or `test && 'class'`, by a plain
+ * condition. Its static classes joined (`text`), or the two classNames the choice makes.
+ * `cn` merges conflicting utilities (tailwind-merge); the className table refuses two classes
+ * that set one thing, so a merge never decides what is drawn.
+ */
+function joinedClasses(
+  expression: AnyNode,
+):
+  | { text: string; choice?: undefined }
+  | { text?: undefined; choice: { test: AnyNode; whenTrue: string; whenFalse: string } }
+  | undefined {
+  if (
+    !n.CallExpression.check(expression) ||
+    !n.Identifier.check(expression.callee) ||
+    !['cn', 'clsx'].includes(expression.callee.name)
+  )
+    return undefined;
+  const fixed: string[] = [];
+  let choice: { test: AnyNode; whenTrue: string; whenFalse: string; at: number } | undefined;
+  const absent = (node: AnyNode) =>
+    n.NullLiteral.check(node) ||
+    (n.Identifier.check(node) && node.name === 'undefined') ||
+    (n.BooleanLiteral.check(node) && node.value === false);
+  for (const arg of expression.arguments) {
+    const text = staticString(arg);
+    if (text !== undefined) {
+      fixed.push(text);
+      continue;
+    }
+    if (absent(arg)) continue;
+    let test: AnyNode;
+    let whenTrue: string | undefined;
+    let whenFalse: string | undefined;
+    if (n.ConditionalExpression.check(arg)) {
+      test = arg.test;
+      whenTrue = absent(arg.consequent) ? '' : staticString(arg.consequent);
+      whenFalse = absent(arg.alternate) ? '' : staticString(arg.alternate);
+    } else if (n.LogicalExpression.check(arg) && arg.operator === '&&') {
+      test = arg.left;
+      whenTrue = staticString(arg.right);
+      whenFalse = '';
+    } else return undefined;
+    if (choice || whenTrue === undefined || whenFalse === undefined || !isPlainRead(test))
+      return undefined;
+    choice = { test, whenTrue, whenFalse, at: fixed.length };
+  }
+  const join = (parts: string[]) => parts.filter(Boolean).join(' ');
+  if (!choice) return { text: join(fixed) };
+  const before = fixed.slice(0, choice.at);
+  const after = fixed.slice(choice.at);
+  return {
+    choice: {
+      test: choice.test,
+      whenTrue: join([...before, choice.whenTrue, ...after]),
+      whenFalse: join([...before, choice.whenFalse, ...after]),
+    },
+  };
 }
 
 /** A condition that is a boolean by its form, so `c && x` never renders a value of `c`. */
@@ -701,6 +894,7 @@ function printArg(arg: Arg, carry: (c: Carried) => string): string {
   if (typeof arg === 'string') return quote(arg);
   if (typeof arg === 'number' || typeof arg === 'boolean') return String(arg);
   if (isPoints(arg)) return carry(arg);
+  if (isAppColorArg(arg)) return `${arg.table}.color.${arg.name}`;
   const entries = Object.entries(arg).map(
     ([k, v]) =>
       `${/^[A-Za-z_$][\w$]*$/.test(k) ? k : quote(k)}: ${isPoints(v) ? carry(v) : quote(v)}`,
@@ -827,6 +1021,21 @@ export function transformSource(source: string, options: TransformOptions): File
       styleSheets.set(declarator.id.name, sheet);
     }
   }
+  // A StyleSheet imported from an app module (`import { composeStyles as styles } from
+  // './ComposeScreen.styles'`): its written-out styles, read as the file's own. The module keeps
+  // its declarations (another file may read them).
+  if (options.readModule) {
+    const byModule = new Map<string, Map<string, Map<string, AnyNode>>>();
+    for (const [local, source] of sources) {
+      if (!source.module.startsWith('.') && !source.module.startsWith('@/')) continue;
+      if (!byModule.has(source.module)) {
+        const text = options.readModule(source.module);
+        byModule.set(source.module, text === undefined ? new Map() : exportedStyleSheets(text));
+      }
+      const sheet = byModule.get(source.module)?.get(source.imported);
+      if (sheet && !styleSheets.has(local)) styleSheets.set(local, sheet);
+    }
+  }
   /**
    * Each `theme.colors.key` (`theme` from Bloom's `useTheme()`) and `colors.key`
    * (`const { colors } = useTheme()`) in the file, as the role painted from that
@@ -892,6 +1101,85 @@ export function transformSource(source: string, options: TransformOptions): File
       return 'colors';
     return undefined;
   };
+  /**
+   * Module-level `const useStyles = createTokenStyles((t) => ({ … }))` (Bloom's theme): each
+   * style's object, by the hook's name. `t` is `useColorTokens()`'s, so each `t.key` colour read in
+   * the factory is its role, written `parityTokens.key` on the before side.
+   */
+  const tokenSheets = new Map<string, { sheet: Map<string, AnyNode>; param: string }>();
+  const createTokenStylesLocal = [...sources].find(
+    ([, s]) => s.module === '@oxy.so/bloom/theme' && s.imported === 'createTokenStyles',
+  )?.[0];
+  if (createTokenStylesLocal)
+    for (const statement of ast.program.body as AnyNode[]) {
+      const declaration = n.ExportNamedDeclaration.check(statement)
+        ? statement.declaration
+        : statement;
+      if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+      for (const declarator of declaration.declarations as AnyNode[]) {
+        const init = declarator.init;
+        const factory: AnyNode = n.CallExpression.check(init) ? init.arguments[0] : undefined;
+        const body = n.ArrowFunctionExpression.check(factory) ? factory.body : undefined;
+        if (
+          !n.Identifier.check(declarator.id) ||
+          !n.Identifier.check(init?.callee) ||
+          init.callee.name !== createTokenStylesLocal ||
+          init.arguments.length !== 1 ||
+          factory.params.length !== 1 ||
+          !n.Identifier.check(factory.params[0]) ||
+          !n.ObjectExpression.check(body)
+        )
+          continue;
+        const param = factory.params[0].name as string;
+        const sheet = new Map<string, AnyNode>();
+        for (const property of body.properties)
+          if (
+            (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+            n.Identifier.check(property.key)
+          )
+            sheet.set(property.key.name, property.value);
+        tokenSheets.set(declarator.id.name, { sheet, param });
+        recast.visit(body, {
+          visitMemberExpression(path) {
+            const { object, property } = path.node;
+            const token =
+              !path.node.computed && n.Identifier.check(property)
+                ? ROLE_OF_COLOR_TOKEN.get(property.name)
+                : undefined;
+            if (token && n.Identifier.check(object) && object.name === param) {
+              themeRoles.set(path.node, token);
+              colorTokenReads.add(path.node);
+            }
+            this.traverse(path);
+          },
+        });
+      }
+    }
+  /** Each `styles.x` where `const styles = useStyles()` holds a `createTokenStyles` hook's sheet: that style's object. */
+  const tokenStyleReads = new Map<AnyNode, { object: AnyNode; param: string }>();
+  if (tokenSheets.size > 0)
+    recast.visit(ast, {
+      visitMemberExpression(path) {
+        const { object, property, computed } = path.node;
+        if (!computed && n.Identifier.check(object) && n.Identifier.check(property)) {
+          const bindings = scopeOf(path, object.name)?.getBindings()[object.name];
+          let at = bindings?.length === 1 ? bindings[0] : undefined;
+          while (at && !n.VariableDeclarator.check(at.node)) at = at.parent;
+          const init = at?.node.init;
+          const hook =
+            at?.parent?.node.kind === 'const' &&
+            n.Identifier.check(at.node.id) &&
+            n.CallExpression.check(init) &&
+            init.arguments.length === 0 &&
+            n.Identifier.check(init.callee)
+              ? tokenSheets.get(init.callee.name)
+              : undefined;
+          const style = hook?.sheet.get(property.name);
+          if (hook && style) tokenStyleReads.set(path.node, { object: style, param: hook.param });
+        }
+        this.traverse(path);
+      },
+    });
   /** Each `styles.x` read where `styles` is the module's StyleSheet (not a name that shadows it). */
   const moduleStyleReads = new Set<AnyNode>();
   if (useThemeLocals.size > 0 || useColorTokensLocals.size > 0 || styleSheets.size > 0)
@@ -927,6 +1215,11 @@ export function transformSource(source: string, options: TransformOptions): File
 
   /** A className chosen at runtime, by its expression: both branches' classes, which the parity's stylesheet holds. */
   const choiceClasses = new Map<AnyNode, string>();
+  /** Each converted className that is a `cn()`/`clsx()` call: its classes, or its two choices. */
+  const cnCalls = new Map<
+    AnyNode,
+    { text: string } | { test: AnyNode; whenTrue: string; whenFalse: string }
+  >();
 
   /**
    * Each `insets.top` (`bottom`, `left`, `right`) where `insets` is a `const`
@@ -1379,6 +1672,44 @@ export function transformSource(source: string, options: TransformOptions): File
         colorConstants.set(declarator.id.name, { value, statement });
     }
   }
+  /** Module-level `const NAME = 12`: each number constant, by name. */
+  const numberConstants = new Map<string, number>();
+  for (const statement of ast.program.body as AnyNode[]) {
+    const declaration = n.ExportNamedDeclaration.check(statement)
+      ? statement.declaration
+      : statement;
+    if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+    for (const declarator of declaration.declarations as AnyNode[]) {
+      const value = declarator.init ? staticNumber(declarator.init) : undefined;
+      if (n.Identifier.check(declarator.id) && value !== undefined)
+        numberConstants.set(declarator.id.name, value);
+    }
+  }
+  // A number constant the file imports from an app module (`POST_CONTEXT_ROW_HEIGHT`).
+  if (options.readModule)
+    for (const [local, source] of sources) {
+      if (numberConstants.has(local)) continue;
+      if (!source.module.startsWith('.') && !source.module.startsWith('@/')) continue;
+      const value = exportedNumbers(source.module, options.readModule).get(source.imported);
+      if (value !== undefined) numberConstants.set(local, value);
+    }
+  /** Each name that reads a number constant of the module's (not a name that shadows it), with its value. */
+  const numberConstantReads = new Map<AnyNode, number>();
+  if (numberConstants.size > 0)
+    recast.visit(ast, {
+      visitIdentifier(path) {
+        const value = numberConstants.get(path.node.name);
+        if (value !== undefined && scopeOf(path, path.node.name)?.isGlobal)
+          numberConstantReads.set(path.node, value);
+        this.traverse(path);
+      },
+    });
+  /** A number written out, or a module number constant read by its name (`CAROUSEL_ICON_SIZE`). */
+  const knownNumber = (value: AnyNode | undefined): number | undefined => {
+    if (value === undefined) return undefined;
+    const expression = n.JSXExpressionContainer.check(value) ? value.expression : value;
+    return staticNumber(expression) ?? numberConstantReads.get(expression);
+  };
   /** Each name that reads a string constant of the module's (not a name that shadows it). */
   const colorConstantReads = new Set<AnyNode>();
   if (colorConstants.size > 0)
@@ -1389,11 +1720,48 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
+  /**
+   * The names the file types as React nodes (`meta?: ReactNode`, `icon: JSX.Element`): a text's
+   * child of one may be an element, so it is embedded as it is, never a run of text.
+   */
+  const nodeTypedNames = new Set(
+    [
+      ...source.matchAll(
+        /\b([A-Za-z_$][\w$]*)\??\s*:\s*(?:React\.)?(?:ReactNode|ReactElement|JSX\.Element)\b/g,
+      ),
+    ].map((m) => m[1] as string),
+  );
+  const isNodeTyped = (expression: AnyNode): boolean =>
+    (n.Identifier.check(expression) && nodeTypedNames.has(expression.name)) ||
+    (n.MemberExpression.check(expression) &&
+      !expression.computed &&
+      n.Identifier.check(expression.property) &&
+      nodeTypedNames.has(expression.property.name));
   /** The local name of the file's app colour table, free in the file. */
   let appColorTable = 'appColors';
   for (let i = 2; declared.has(appColorTable); i++) appColorTable = `appColors${i}`;
   /** The app colours the converted regions paint with, by token name: the file's table. */
   const appColors = new Map<string, AppColor>();
+  /** The app colours styles paint with (`backgroundColor: LIVE`), by token name: their mods carry the name only. */
+  const styleAppColors = new Map<string, AppColor>();
+  /**
+   * A style's colour as an app colour: a colour written out, or a module constant holding one,
+   * that is no colour every theme shares (`exactColor` writes those as their tokens).
+   */
+  function styleAppColor(value: AnyNode): AppColor | undefined {
+    const constant =
+      n.Identifier.check(value) && colorConstantReads.has(value)
+        ? (value.name as string)
+        : undefined;
+    const text = constant ? colorConstants.get(constant)?.value : staticString(value);
+    if (text === undefined || !isAppColorValue(text) || exactColor(text) !== undefined)
+      return undefined;
+    const name = constant ?? appColorName(text);
+    if (!constant && colorConstants.has(name)) return undefined;
+    const known = styleAppColors.get(name);
+    if (known && known.value !== text) return undefined;
+    return constant ? { name, value: text, constant, read: value } : { name, value: text };
+  }
 
   /** A `style` whose objects are the parity's before side, where `styles.x` is not in scope. */
   const styleLiterals = new Map<AnyNode, string>();
@@ -1616,17 +1984,22 @@ export function transformSource(source: string, options: TransformOptions): File
         !part.computed &&
         n.Identifier.check(part.object) &&
         n.Identifier.check(part.property);
+      const tokenStyle = referenced ? tokenStyleReads.get(part) : undefined;
       if (referenced) {
         const { object: sheet, property } = part as AnyNode;
         object = moduleStyleReads.has(part)
           ? styleSheets.get(sheet.name)?.get(property.name)
-          : undefined;
+          : tokenStyle?.object;
       }
       const style = object
         ? styleUtilities(object, {
             read,
             spreadOf,
-            numberOf: bloomTokenNumber,
+            // An inline object's module number constant is its number (written so on the before
+            // side); a StyleSheet's style is printed whole there, so its names stay unread.
+            numberOf: referenced
+              ? bloomTokenNumber
+              : (value) => bloomTokenNumber(value) ?? numberConstantReads.get(value),
             computed: computedAtRender,
             compiled: referenced,
           })
@@ -1639,13 +2012,21 @@ export function transformSource(source: string, options: TransformOptions): File
       // react-native-web compiles a StyleSheet's `pointerEvents` into its prop's classes, where an
       // inline object's is written as it is: on the before side that style is compiled again,
       // through the corpus's own React Native.
-      if (referenced)
+      if (referenced) {
+        // A token style's colours are the corpus's tokens (`t.border` is `parityTokens.border`).
+        const literal = tokenStyle
+          ? style.literal.replace(
+              new RegExp(`\\b${tokenStyle.param}\\.(?=[A-Za-z_$])`, 'g'),
+              'parityTokens.',
+            )
+          : style.literal;
         literals.set(
           part,
           style.mods.some((mod) => mod.subject === 'pointerEvents')
-            ? `RN.StyleSheet.create({ style: ${style.literal} }).style`
-            : style.literal,
+            ? `RN.StyleSheet.create({ style: ${literal} }).style`
+            : literal,
         );
+      }
     }
     for (const [part, literal] of literals) styleLiterals.set(part, literal);
     return { ok: true, classes, mods, choice };
@@ -2211,8 +2592,12 @@ export function transformSource(source: string, options: TransformOptions): File
         continue;
       }
       if (name === 'className') {
-        const text = staticString(value);
+        const joined = joinedClasses(expression);
+        const text = staticString(value) ?? joined?.text;
         const choice = text === undefined ? classNameChoice(expression) : undefined;
+        // A `cn()`/`clsx()` call is its classes on the before side, where `cn` is not in scope.
+        if (joined?.text !== undefined) cnCalls.set(expression, { text: joined.text });
+        else if (joined?.choice) cnCalls.set(expression, joined.choice);
         if (text !== undefined) className = text;
         else if (choice) {
           className = choice.whenTrue;
@@ -2361,6 +2746,24 @@ export function transformSource(source: string, options: TransformOptions): File
           }
           // A role, or a role at an opacity (`withAlpha(colors.primary, 0.1)`).
           const role = roleOf(read);
+          // A colour written out (or a module constant holding one) that no role or shared colour
+          // is: an app colour of the file's table, as an icon's fill is.
+          if (
+            typeof role !== 'string' &&
+            (key === 'backgroundColor' ||
+              (key === 'color' && (kind === 'bloomText' || kind === 'rnText')))
+          ) {
+            const color = styleAppColor(read);
+            // A constant is its colour on the before side only where the element writes it inline
+            // (a StyleSheet's style is printed whole there).
+            const inline =
+              !color?.read || (color.read.start >= node.start && color.read.end <= node.end);
+            if (color && inline) {
+              styleAppColors.set(color.name, color);
+              const arg = { hole: 'appColor' as const, table: appColorTable, name: color.name };
+              return { name: key === 'backgroundColor' ? 'background' : 'foreground', args: [arg] };
+            }
+          }
           if (typeof role !== 'string' || insideOf(node, [COLOR_SCOPE])) return undefined;
           if (key === 'backgroundColor') return { name: 'background', args: [role] };
           // Every edge's colour, which the edges' widths beside it draw in.
@@ -2486,7 +2889,7 @@ export function transformSource(source: string, options: TransformOptions): File
       const width = iconProps.get('width');
       const height = iconProps.get('height');
       if (width !== undefined || height !== undefined) {
-        const side = staticNumber(width);
+        const side = knownNumber(width);
         if (size !== undefined || side === undefined)
           fail('width', 'icon-size', 'an icon height with no static width, or beside a size');
         else size = width;
@@ -2494,7 +2897,7 @@ export function transformSource(source: string, options: TransformOptions): File
       if (size !== undefined) {
         // A rung by name, or a number of points that is a rung's (Bloom draws a number as its side).
         const named = staticString(size);
-        const number = staticNumber(size);
+        const number = knownNumber(size);
         const rung = ICON_SIZES.find(([k, v]) => k === named || v === number);
         if (!rung)
           fail('size', 'icon-size', 'an icon size that is no icon rung, or set at runtime');
@@ -2585,7 +2988,7 @@ export function transformSource(source: string, options: TransformOptions): File
             runs.push({ type: 'string', value: child.expression.value });
           // An expression that draws elements (`authors.map((a) => <Link …/>)`) is no run of text
           // (a string or number): it is drawn as it is inside the text, as an element child is.
-          else if (hasJsx(child.expression))
+          else if (hasJsx(child.expression) || isNodeTyped(child.expression))
             runs.push({ type: 'embed', content: { node: child.expression, hole: 'element' } });
           else runs.push({ type: 'expr', value: { node: child.expression, hole: 'text' } });
         } else if (n.JSXElement.check(child)) {
@@ -2737,6 +3140,8 @@ export function transformSource(source: string, options: TransformOptions): File
   function classNameChoice(
     expression: AnyNode,
   ): { test: AnyNode; whenTrue: string; whenFalse: string } | undefined {
+    const joined = joinedClasses(expression);
+    if (joined?.choice) return joined.choice;
     const template = n.TemplateLiteral.check(expression) && expression.expressions.length === 1;
     const choice = template ? expression.expressions[0] : expression;
     if (!n.ConditionalExpression.check(choice) || !isPlainRead(choice.test)) return undefined;
@@ -5146,6 +5551,17 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
+    // A `cn()` className is its classes on the before side (a choice: the branch the region's
+    // condition takes, as a string the corpus's NativeWind reads like any other).
+    for (const [call, classes] of cnCalls)
+      if (call.start >= node.start && call.end <= node.end)
+        spans.push({
+          start: call.start,
+          end: call.end,
+          text: quote(
+            'text' in classes ? classes.text : conditions ? classes.whenTrue : classes.whenFalse,
+          ),
+        });
     // A StyleSheet's style is its object literal on the before side.
     for (const [read, literal] of styleLiterals)
       if (read.start >= node.start && read.end <= node.end)
@@ -5172,7 +5588,11 @@ export function transformSource(source: string, options: TransformOptions): File
         spans.push({ start: read.start, end: read.end, text: `PARITY_INSETS.${side}` });
       }
     // A theme colour the chain names by its role is read from the theme the before side is drawn in.
-    let themed = false;
+    // A token style written out on the before side reads the corpus's tokens.
+    let themed = [...styleLiterals].some(
+      ([read, literal]) =>
+        read.start >= node.start && read.end <= node.end && literal.includes('parityTokens.'),
+    );
     for (const [read] of themeRoles)
       if (read.start >= node.start && read.end <= node.end) {
         themed = true;
@@ -5229,6 +5649,15 @@ export function transformSource(source: string, options: TransformOptions): File
     for (const color of colors)
       if (color.read)
         spans.push({ start: color.read.start, end: color.read.end, text: quote(color.value) });
+    // A module number constant (an icon's `width={SIZE}`) is its number on the before side.
+    for (const [read, value] of numberConstantReads)
+      if (
+        read.start >= node.start &&
+        read.end <= node.end &&
+        !carried.some((c) => c.node.start <= read.start && read.end <= c.node.end) &&
+        !spans.some((span) => span.start <= read.start && read.end <= span.end)
+      )
+        spans.push({ start: read.start, end: read.end, text: String(value) });
     spans.sort((a, b) => a.start - b.start);
     for (const span of spans) {
       if (span.start < at) continue;
@@ -5302,8 +5731,24 @@ export function transformSource(source: string, options: TransformOptions): File
         inValue(value.otherwise);
       }
     };
+    const inMods = (mods: readonly Mod[]) => {
+      for (const mod of mods)
+        for (const arg of mod.args)
+          if (isAppColorArg(arg)) {
+            const color = styleAppColors.get(arg.name);
+            if (color) found.push(color);
+          }
+    };
     const visit = (at: Ir) => {
       if (at.type === 'icon' && at.color) found.push(at.color);
+      if ('resolved' in at && at.resolved) {
+        inMods(at.resolved.mods);
+        for (const variant of at.resolved.variants) inMods(variant.mods);
+      }
+      if ('choice' in at && at.choice) {
+        if ('mods' in at.choice) inMods(at.choice.mods);
+        else inMods([...at.choice.only.whenTrue, ...at.choice.only.whenFalse]);
+      }
       if ('props' in at) for (const prop of at.props) for (const arg of prop.args) inValue(arg);
       for (const child of childrenOf(at)) visit(child);
     };

@@ -25,7 +25,10 @@ import {
   Menu,
   Section,
   Divider,
+  EdgeScrim,
   m$checked,
+  m$color,
+  m$frame,
   m$destructive,
   m$keepOpen,
   m$selection,
@@ -34,6 +37,7 @@ import {
   Loading,
   m$background,
   m$border,
+  m$corner,
   m$disabled,
   m$font,
   m$leading,
@@ -41,6 +45,8 @@ import {
   m$header,
   m$label,
   m$onDismissed,
+  m$message,
+  m$buttons,
   m$onPress,
   m$padding,
   m$presented,
@@ -48,6 +54,7 @@ import {
   m$trailing,
   m$wrapControl,
   mount,
+  $observe,
   $observed,
   Observable,
   $onChange,
@@ -66,6 +73,7 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import type { Observation } from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -310,6 +318,20 @@ function Greeting(props: { name: string }) {
   return Text($r(() => `Hello ${props.name}`));
 }
 
+describe('.corner', () => {
+  test("`.infinite` is the view's infinite radius, as React's INFINITE_RADIUS; a token its points", () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$corner(Text('chip'), 'infinite'), m$corner(Text('card'), 'lg')),
+      root,
+    );
+    const [chip, card] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(chip!.style.borderRadius).toBe('calc(infinity * 1px)');
+    expect(card!.style.borderRadius).toBe('16px');
+    dispose();
+  });
+});
+
 describe('the environment', () => {
   test('a value set around what a chain holds reaches a view inside, and its writes', async () => {
     const Density = defineEnvironment('density', 'regular');
@@ -428,6 +450,87 @@ describe('the environment', () => {
     }, host());
     expect(read).toBeUndefined();
     expect(() => defineEnvironment('disabled', false)).toThrow(/built-in/);
+  });
+});
+
+describe("A view's query on the DOM: $observe", () => {
+  /** A stand-in for the std's `observeKeyedQuery`'s observation: its key, its data, its log. */
+  interface Stand extends Observation<string> {
+    key: string;
+    arrive(data: string): void;
+  }
+  function observer(log: string[]) {
+    let made = 0;
+    return (key: string, onChange: () => void, prev?: Stand): Stand => {
+      const reused = prev;
+      if (reused && key.startsWith('same:')) {
+        reused.key = key;
+        log.push(`reuse ${key}`);
+        return reused;
+      }
+      const id = ++made;
+      let data = 'loading';
+      const o: Stand = {
+        key,
+        state: () => `${o.key}=${data}#${id}`,
+        dispose: () => log.push(`dispose #${id}`),
+        arrive: (next) => {
+          data = next;
+          onChange();
+        },
+      };
+      log.push(`make #${id} ${key}`);
+      return o;
+    };
+  }
+
+  test('made now; its arguments tracked; a new one replaces the old, which is disposed', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('a');
+    const root = host();
+    let read: (() => string) | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => observe(key(), onChange, prev));
+      read = q;
+      return Text(q);
+    }, root);
+    expect(log).toEqual(['make #1 a']);
+    expect(root.textContent).toBe('a=loading#1');
+    setKey('b');
+    await flush();
+    expect(log).toEqual(['make #1 a', 'make #2 b', 'dispose #1']);
+    expect(root.textContent).toBe('b=loading#2');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #2');
+    expect(read?.()).toBeUndefined();
+  });
+
+  test('onChange makes each reader read state() again; one updated in place (reusing) is kept', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('same:a');
+    const root = host();
+    let current: Stand | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => {
+        current = observe(key(), onChange, prev);
+        return current;
+      });
+      return Text(q);
+    }, root);
+    current?.arrive('3 posts');
+    await flush();
+    expect(root.textContent).toBe('same:a=3 posts#1');
+    setKey('same:b');
+    await flush();
+    expect(log).toEqual(['make #1 same:a', 'reuse same:b']);
+    expect(root.textContent).toBe('same:b=3 posts#1');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #1');
+    // After its end, a late change reaches nothing and throws nothing.
+    expect(() => current?.arrive('late')).not.toThrow();
+    await flush();
   });
 });
 
@@ -952,6 +1055,94 @@ describe('Dialog: presented by its binding, modal over the page', () => {
   });
 });
 
+describe("Dialog's declarative chrome: .title, .message and .buttons (DialogContent)", () => {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  function confirm() {
+    const [open, setOpen] = $signal(false);
+    const log: string[] = [];
+    const root = host();
+    const dispose = mount(() => {
+      let d = Dialog(Text('Removed from every device.'));
+      d = m$title(d, 'Delete this draft?');
+      d = m$message(d, "This can't be undone.");
+      d = m$buttons(d, [
+        { label: 'Delete', color: 'destructive', onPress: () => log.push('delete') },
+        { label: 'Keep editing', color: 'cancel' },
+        { label: 'Save a copy', shouldCloseOnPress: false, onPress: () => log.push('copy') },
+      ]);
+      d = m$onDismissed(d, () => log.push('dismissed'));
+      return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);
+    }, root);
+    const button = (name: string) =>
+      document.querySelector(`.bl-dialog [aria-label="${name}"]`) as HTMLButtonElement;
+    return { open, setOpen, log, button, dispose };
+  }
+
+  test('the title names the panel, the message describes it; the backdrop is "Dismiss dialog"', async () => {
+    const { setOpen, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    const panel = document.querySelector('.bl-dialog') as HTMLElement;
+    const by = (attr: string) =>
+      document.getElementById(panel.getAttribute(attr) ?? '')?.textContent;
+    expect(by('aria-labelledby')).toBe('Delete this draft?');
+    expect(by('aria-describedby')).toBe("This can't be undone.");
+    const order = [...panel.querySelectorAll('.bl-dialog-content > *')].map((e) => e.className);
+    expect(order[0]).toBe('bl-dialog-chrome-title');
+    expect(order[1]).toBe('bl-dialog-message');
+    expect(order[order.length - 1]).toBe('bl-dialog-actions-row');
+    expect(document.querySelector('.bl-dialog-backdrop')?.getAttribute('aria-label')).toBe(
+      'Dismiss dialog',
+    );
+    dispose();
+  });
+
+  test("each action is Bloom's Button in its colour's recipe, full width at lg", async () => {
+    const { setOpen, button, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    const classes = (name: string) => [...button(name).classList];
+    expect(classes('Delete')).toEqual(
+      expect.arrayContaining(['bl-button-solid', 'bl-tone-danger', 'bl-button-lg']),
+    );
+    expect(classes('Keep editing')).toEqual(
+      expect.arrayContaining(['bl-button-subtle', 'bl-tone-neutral']),
+    );
+    expect(classes('Save a copy')).toEqual(
+      expect.arrayContaining(['bl-button-solid', 'bl-tone-accent']),
+    );
+    dispose();
+  });
+
+  test('a closing action dismisses, and runs once the dialog has closed, after onDismissed', async () => {
+    const { open, setOpen, log, button, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    button('Save a copy').click();
+    expect(log).toEqual(['copy']);
+    expect(open()).toBe(true);
+    button('Delete').click();
+    await flush();
+    expect(open()).toBe(false);
+    expect(log).toEqual(['copy']);
+    await wait(200);
+    expect(log).toEqual(['copy', 'dismissed', 'delete']);
+    setOpen(true);
+    await flush();
+    button('Keep editing').click();
+    await wait(200);
+    expect(log).toEqual(['copy', 'dismissed', 'delete', 'dismissed']);
+    dispose();
+  });
+
+  test('a dialog never presented is never dismissed', async () => {
+    const { log, dispose } = confirm();
+    await wait(200);
+    expect(log).toEqual([]);
+    dispose();
+  });
+});
+
 describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
   const OPTIONS = [
     { value: 'best', label: 'Best' },
@@ -1233,6 +1424,69 @@ describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
     expect(open()).toBe(false);
     await flush();
     expect(menu()).toBeNull();
+    dispose();
+  });
+});
+
+describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
+  const stops = (e: Element) => [...e.querySelectorAll('stop')];
+
+  test('solid at its edge, along the smoothstep ramp, from the surface fill', async () => {
+    const root = host();
+    const [edge, setEdge] = $signal('bottom');
+    const dispose = mount(() => m$frame(EdgeScrim(edge), { height: 96 }), root);
+    const e = root.firstElementChild as HTMLElement;
+    expect(e.style.height).toBe('96px');
+    expect(e.style.pointerEvents).toBe('none');
+    const gradient = e.querySelector('linearGradient') as Element;
+    expect([gradient.getAttribute('y1'), gradient.getAttribute('y2')]).toEqual(['1', '0']);
+    const drawn = stops(e);
+    expect(drawn).toHaveLength(17);
+    expect(drawn.map((s) => s.getAttribute('stop-opacity'))).toEqual([
+      '1',
+      '0.9888',
+      '0.957',
+      '0.9077',
+      '0.8438',
+      '0.7681',
+      '0.6836',
+      '0.5933',
+      '0.5',
+      '0.4067',
+      '0.3164',
+      '0.2319',
+      '0.1563',
+      '0.0923',
+      '0.043',
+      '0.0112',
+      '0',
+    ]);
+    expect(drawn[0]?.style.getPropertyValue('stop-color')).toBe(
+      'var(--bloom-surface, var(--background))',
+    );
+    expect(e.querySelector('rect')?.getAttribute('fill')).toBe(`url(#${gradient.id})`);
+    setEdge('top');
+    await flush();
+    expect([gradient.getAttribute('y1'), gradient.getAttribute('y2')]).toEqual(['0', '1']);
+    dispose();
+  });
+
+  test('.color names its colour, a role at an opacity', () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$color(EdgeScrim('top'), 'primary'), m$color(EdgeScrim('top'), 'error/60')),
+      root,
+    );
+    const [first, second] = [...root.querySelectorAll('linearGradient')];
+    expect(stops(first as Element)[0]?.style.getPropertyValue('stop-color')).toBe('var(--primary)');
+    // A role at an opacity: the role, its opacity under each stop's (an rgba() stop's alpha).
+    const faded = stops(second as Element);
+    expect(faded[0]?.style.getPropertyValue('stop-color')).toBe('var(--error)');
+    expect(faded.map((s) => s.getAttribute('stop-opacity')).slice(0, 2)).toEqual([
+      '0.6',
+      String(0.9888 * 0.6),
+    ]);
+    expect(first?.id).not.toBe(second?.id);
     dispose();
   });
 });

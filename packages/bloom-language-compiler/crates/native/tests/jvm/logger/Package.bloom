@@ -1,0 +1,5 @@
+let package = Package(
+  name: "LoggerJvm",
+  platforms: [.android(26)],
+  targets: [.module("Logs")]
+)

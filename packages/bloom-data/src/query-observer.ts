@@ -34,6 +34,8 @@ export interface KeyedQueryOptions<R, T = R> {
   readonly staleTime?: number;
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
+  /** Default true; false keeps an installed client's copy out of its persister (`QuerySpecValue.persists`). */
+  readonly persists?: boolean;
   /** Milliseconds between reads while observed; 0 or none for never. */
   readonly refetchInterval?: number;
   /** Default true: coming to the front (or back online) reads a stale value again. */
@@ -123,6 +125,11 @@ export class KeyedQueryObserver<R, T = R> {
     return hashKey(this.options.key);
   }
 
+  /** The reader's own `staleTime`, or the cache's default (0). */
+  private get staleTime(): number {
+    return this.options.staleTime ?? this.cache.defaults.staleTime ?? 0;
+  }
+
   /** Hears the key's changes, and holds the key, until the returned stop. */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -152,9 +159,9 @@ export class KeyedQueryObserver<R, T = R> {
       cache: this.cache,
       hash: this.hash,
       enabled: this.options.enabled ?? true,
-      staleTime: this.options.staleTime ?? 0,
+      staleTime: this.staleTime,
       interval: this.options.refetchInterval ?? 0,
-      onFocus: this.options.refetchOnFocus ?? true,
+      onFocus: this.options.refetchOnFocus ?? this.cache.defaults.refetchOnFocus ?? true,
     };
     const was = this.applied;
     this.applied = now;
@@ -191,7 +198,7 @@ export class KeyedQueryObserver<R, T = R> {
     const options = this.options;
     const state = this.state();
     const hash = this.hash;
-    const staleTime = options.staleTime ?? 0;
+    const staleTime = this.staleTime;
     let value: T | undefined;
     if (state.hasData) {
       const select = options.select;
@@ -219,8 +226,9 @@ export class KeyedQueryObserver<R, T = R> {
     }
     return {
       value,
-      // The first read is due or in flight: not once it failed for good (until read again).
-      isLoading: !state.hasData && !isPlaceholder && (state.fetching || state.error === undefined),
+      // A first read that failed is no longer loading (react-query's `status: 'error'`, not
+      // `'pending'`): the view draws the error. A read again keeps the error until it answers.
+      isLoading: !state.hasData && !isPlaceholder && state.error === undefined,
       isStale: !state.hasData || state.invalidated || Date.now() - state.updatedAt >= staleTime,
       updatedAt: state.hasData ? new Date(state.updatedAt) : undefined,
       isFetching: state.fetching,
@@ -232,8 +240,8 @@ export class KeyedQueryObserver<R, T = R> {
   }
 
   private run(force: boolean): Promise<unknown> {
-    const { key, fetch, retry, gcTime } = this.options;
-    return this.cache.run(key, fetch, { retry, gcTime, force });
+    const { key, fetch, retry, gcTime, persists } = this.options;
+    return this.cache.run(key, fetch, { retry, gcTime, force, persists });
   }
 
   private readIfDue(now: Applied): void {
@@ -296,13 +304,23 @@ export interface PagedQueryOptions<T, P> {
   readonly key: QueryKey;
   readonly fetch: (page: P, signal: AbortSignal) => Promise<T>;
   readonly initialPage: P;
-  /** The page after `last`, or `undefined` when `last` is the last. */
-  readonly nextPage: (last: T, pages: readonly T[]) => P | undefined;
+  /**
+   * The page after `last`, or `undefined` when `last` is the last: TanStack
+   * Query's `getNextPageParam` (the last page, every page, the last page's
+   * param, every page's param).
+   */
+  readonly nextPage: (
+    last: T,
+    pages: readonly T[],
+    lastParam: P,
+    params: readonly P[],
+  ) => P | undefined;
   readonly enabled?: boolean;
   readonly staleTime?: number;
   readonly gcTime?: number;
   readonly retry?: QueryRetry;
   readonly refetchOnFocus?: boolean;
+  readonly persists?: boolean;
   readonly cache?: QueryCache;
 }
 
@@ -361,12 +379,16 @@ export class PagedQueryObserver<T, P> {
   view(): PagedQueryView<T, P> {
     const query = this.keyed.view();
     const pages = query.value?.pages ?? [];
+    const pageParams = query.value?.pageParams ?? [];
     const last = pages[pages.length - 1];
-    const next = last === undefined ? undefined : this.options.nextPage(last, pages);
+    const next =
+      last === undefined
+        ? undefined
+        : this.options.nextPage(last, pages, pageParams[pageParams.length - 1] as P, pageParams);
     return {
       ...query,
       pages,
-      pageParams: query.value?.pageParams ?? [],
+      pageParams,
       hasMore: next !== undefined,
       isLoadingMore: this.loading(),
       handle: this.handle,
@@ -379,10 +401,10 @@ export class PagedQueryObserver<T, P> {
 
   private keyedOptions(): KeyedQueryOptions<PagedValue<T, P>> {
     const options = this.options;
-    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, cache } = options;
+    const { key, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache } = options;
     // Bound to these options' key: a refetch of this key never reads another's pages.
     const fetch: QueryFetch<PagedValue<T, P>> = (signal) => this.fetchAll(options, signal);
-    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, cache };
+    return { key, fetch, enabled, staleTime, gcTime, retry, refetchOnFocus, persists, cache };
   }
 
   /** Every page held, read again in order (one page the first time). */
@@ -400,7 +422,7 @@ export class PagedQueryObserver<T, P> {
       const page = await fetch(param as P, signal);
       pages.push(page);
       pageParams.push(param as P);
-      param = nextPage(page, pages);
+      param = nextPage(page, pages, param as P, pageParams);
     }
     return { pages, pageParams };
   }
@@ -418,7 +440,12 @@ export class PagedQueryObserver<T, P> {
     const held = cache.get<PagedValue<T, P>>(key);
     const tail = held?.pages[held.pages.length - 1];
     if (!held || tail === undefined) return Promise.resolve(undefined);
-    const param = nextPage(tail, held.pages);
+    const param = nextPage(
+      tail,
+      held.pages,
+      held.pageParams[held.pageParams.length - 1] as P,
+      held.pageParams,
+    );
     if (param === undefined) return Promise.resolve(undefined);
     return cache.runBeside(
       key,

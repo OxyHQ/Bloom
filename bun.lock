@@ -100,7 +100,7 @@
     },
     "packages/bloom-data": {
       "name": "@oxy.so/bloom-data",
-      "version": "0.2.0",
+      "version": "0.3.0",
       "devDependencies": {
         "fake-indexeddb": "6.0.1",
       },
@@ -127,7 +127,7 @@
     },
     "packages/bloom-language": {
       "name": "@oxy.so/bloom-language",
-      "version": "2.9.0",
+      "version": "2.10.1",
       "peerDependencies": {
         "@expo/ui": ">=58.0.0",
         "@oxy.so/bloom": ">=23.9.1",
@@ -153,7 +153,7 @@
     },
     "packages/bloom-language-codemod": {
       "name": "@oxy.so/bloom-language-codemod",
-      "version": "0.10.0",
+      "version": "0.11.0",
       "bin": {
         "bloom-language-codemod": "lib/cli.js",
       },
@@ -176,7 +176,7 @@
     },
     "packages/bloom-language-compiler": {
       "name": "@oxy.so/bloom-language-compiler",
-      "version": "1.16.0",
+      "version": "1.18.0",
       "dependencies": {
         "@jridgewell/trace-mapping": "0.3.31",
       },
@@ -206,23 +206,23 @@
     },
     "packages/bloom-language-compiler/npm/darwin-arm64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-arm64",
-      "version": "1.16.0",
+      "version": "1.18.0",
     },
     "packages/bloom-language-compiler/npm/darwin-x64": {
       "name": "@oxy.so/bloom-language-compiler-darwin-x64",
-      "version": "1.16.0",
+      "version": "1.18.0",
     },
     "packages/bloom-language-compiler/npm/linux-arm64-gnu": {
       "name": "@oxy.so/bloom-language-compiler-linux-arm64-gnu",
-      "version": "1.16.0",
+      "version": "1.18.0",
     },
     "packages/bloom-language-compiler/npm/linux-x64-gnu": {
       "name": "@oxy.so/bloom-language-compiler-linux-x64-gnu",
-      "version": "1.16.0",
+      "version": "1.18.0",
     },
     "packages/bloom-language-compiler/npm/wasm32-wasi": {
       "name": "@oxy.so/bloom-language-compiler-wasm32-wasi",
-      "version": "1.16.0",
+      "version": "1.18.0",
       "dependencies": {
         "@emnapi/core": "2.0.0-beta.3",
         "@emnapi/runtime": "2.0.0-beta.3",
@@ -231,7 +231,7 @@
     },
     "packages/bloom-language-compiler/npm/win32-x64-msvc": {
       "name": "@oxy.so/bloom-language-compiler-win32-x64-msvc",
-      "version": "1.16.0",
+      "version": "1.18.0",
     },
     "packages/bloom-lens": {
       "name": "@oxy.so/bloom-lens",
@@ -316,12 +316,14 @@
     "@tiptap/pm": "3.31.4",
     "@tiptap/react": "3.31.4",
     "basic-ftp": "5.2.2",
+    "cross-spawn": "7.1.0",
     "defu": "6.1.7",
-    "handlebars": "4.7.9",
+    "handlebars": "4.7.10",
     "lightningcss": "1.30.1",
     "lightningcss-linux-x64-gnu": "1.30.1",
     "lightningcss-linux-x64-musl": "1.30.1",
     "lodash": "4.18.1",
+    "shell-quote": "1.11.0",
   },
   "packages": {
     "2g": ["2g@1.0.1", "", { "peerDependencies": { "typescript": ">=5.8.0" }, "optionalPeers": ["typescript"], "bin": { "2g": "bin/cli.js" } }, "sha512-+uViadKOS/wwR4pFu5g8TPn3QHpKqoX19JHCnp8k/3cLpImdcXozwvZA6Q/5PeW3AcU8neL8faaMidBcv7o8CA=="],
@@ -1646,7 +1648,7 @@
 
     "cross-fetch": ["cross-fetch@3.2.0", "", { "dependencies": { "node-fetch": "^2.7.0" } }, "sha512-Q+xVJLoGOeIMXZmbUK4HYk+69cQH6LudR0Vu/pRm2YlU/hDV9CiS0gKUMaWY5f2NeUH9C1nV3bsTlCo0FsTV1Q=="],
 
-    "cross-spawn": ["cross-spawn@7.0.6", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA=="],
+    "cross-spawn": ["cross-spawn@7.1.0", "", { "dependencies": { "path-key": "^3.1.0", "shebang-command": "^2.0.0", "which": "^2.0.1" } }, "sha512-/PHUIV1x/hZLpJN8KmyV2aYkT8pll4RjQ59TmhwkL/9B4HdOtlBQ2pos6iB2cfVRzpGHk3HXlRa8sdVYrPjIYw=="],
 
     "css-in-js-utils": ["css-in-js-utils@3.1.0", "", { "dependencies": { "hyphenate-style-name": "^1.0.3" } }, "sha512-fJAcud6B3rRu+KHYk+Bwf+WFL2MDCJJ1XG9x137tJQ0xYxor7XziQtuGFbWNdqrvF4Tk26O3H73nfVqXt/fW1A=="],
 
@@ -1878,7 +1880,7 @@
 
     "graceful-fs": ["graceful-fs@4.2.11", "", {}, "sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ=="],
 
-    "handlebars": ["handlebars@4.7.9", "", { "dependencies": { "minimist": "^1.2.5", "neo-async": "^2.6.2", "source-map": "^0.6.1", "wordwrap": "^1.0.0" }, "optionalDependencies": { "uglify-js": "^3.1.4" }, "bin": { "handlebars": "bin/handlebars" } }, "sha512-4E71E0rpOaQuJR2A3xDZ+GM1HyWYv1clR58tC8emQNeQe3RH7MAzSbat+V0wG78LQBo6m6bzSG/L4pBuCsgnUQ=="],
+    "handlebars": ["handlebars@4.7.10", "", { "dependencies": { "minimist": "^1.2.8", "neo-async": "^2.6.2", "source-map": "^0.6.1", "wordwrap": "^1.0.0" }, "optionalDependencies": { "uglify-js": "^3.1.4" }, "bin": { "handlebars": "bin/handlebars" } }, "sha512-P5VJMVM7qgBn6vjXMw8WG9uVI+ncf2pi72j4de4yz5ZULLj2RGqLYaKOYGsgyrViQ0tePOVlN1tDCCXXtFqXKg=="],
 
     "has-flag": ["has-flag@4.0.0", "", {}, "sha512-EykJT/Q1KjTWctppgIAgfSO0tKVuZUjhgMr17kqTumMl6Afv3EISleU7qZUzoXDFTAHTDC4NOoG/ZxU3EvlMPQ=="],
 
@@ -2476,7 +2478,7 @@
 
     "shebang-regex": ["shebang-regex@3.0.0", "", {}, "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A=="],
 
-    "shell-quote": ["shell-quote@1.8.3", "", {}, "sha512-ObmnIF4hXNg1BqhnHmgbDETF8dLPCggZWBjkQfhZpbszZnYur5DUljTcCHii5LC3J5E0yeO/1LIMyH+UvHQgyw=="],
+    "shell-quote": ["shell-quote@1.11.0", "", {}, "sha512-JdxDPD0DBTyu08pq0kPC0xSNet/qsU07qT6IsX1AS8oO2ICNRY4ldNa8OAI6PuwAH8tG3lxEhbqmyp4Dw4036g=="],
 
     "shiki": ["shiki@4.6.0", "", { "dependencies": { "@shikijs/core": "4.6.0", "@shikijs/engine-javascript": "4.6.0", "@shikijs/engine-oniguruma": "4.6.0", "@shikijs/langs": "4.6.0", "@shikijs/themes": "4.6.0", "@shikijs/types": "4.6.0", "@shikijs/vscode-textmate": "^10.1.0", "@types/hast": "^3.0.5" } }, "sha512-imjLsVHgPuWhvpU3P+zOekvMYqnel7QmKsFC4Sn0fCuAvaaalBsxwKEsrU8Ko5BdFnZA6Go/8a0RzahS634UgA=="],
 

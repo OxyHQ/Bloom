@@ -750,6 +750,33 @@ fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
 }
 
+/// `Pasteboard` compiled for the DOM reaches no TurboModule bridge (its interface is
+/// PasteboardNative.bloom, which only the native sidecar calls); the web's sidecar names none.
+#[test]
+fn a_dom_build_reaches_no_native_bridge_for_the_pasteboard() {
+    let root = package(
+        "pasteboard",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Copy.bloom",
+                "public func copy(_ text: String) async -> String? {\n  await Pasteboard.general.setString(text)\n  return await Pasteboard.general.string()\n}\n",
+            ),
+        ],
+    );
+    bloom_lang::stdlib::ensure(&root);
+    let web = build(&root, "./.bloom/std/Bloom/Pasteboard.bloom", &dom());
+    assert!(web.diagnostics.is_empty(), "{:?}", web.diagnostics);
+    assert!(!web.code.contains("NativeBloom"), "{}", web.code);
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("system-clipboard.ts")).unwrap();
+    assert!(native.contains("./NativeBloomPasteboardBridge"), "{native}");
+    let web_sidecar = std::fs::read_to_string(dir.join("system-clipboard.web.ts")).unwrap();
+    assert!(!web_sidecar.contains("NativeBloom"), "{web_sidecar}");
+    let app = build(&root, "Sources/Settings/Copy.bloom", &dom());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+}
+
 /// `@Environment(\.openURL)` (#1155): the runtime's action, a function and not a getter, so a press
 /// calls it as SwiftUI's `OpenURLAction` is called (`openURL(url)`, `openURL(url) { accepted in }`).
 #[test]
@@ -811,4 +838,71 @@ fn a_menu_draws_its_rows() {
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
+}
+
+/// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
+/// before the branch, a later clause's read only once the clauses before it hold, the name read
+/// `$t()!` where the arm uses it; the arm is chosen by the tests alone.
+#[test]
+fn if_let_unwraps_into_a_getter_the_arm_reads() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Unwrapped.bloom");
+    let root =
+        package("unwrapped", &[("Package.bloom", MANIFEST), ("Sources/Settings/Unwrapped.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Unwrapped.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const $t0 = $derive(() => names());"), "{js}");
+    assert!(js.contains("$switch(() => (($t0() != null) && ($t0()!.length > 0)) ? 0 : "), "{js}");
+    assert!(js.contains("Text($r(() => `${$t0()!.length} names`))"), "{js}");
+    assert!(js.contains("$each(() => $t0()!,"), "{js}");
+    // `if let note`: the shorthand, its own computation.
+    assert!(js.contains("$derive(() => note())"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// Bloom's `EdgeScrim` (the bench's Scrims screen): its edge a token, its colour the node's own
+/// `.color`, its height a named Double through `.frame(height:)`.
+#[test]
+fn an_edge_scrim_is_the_runtimes_node() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Scrims.bloom");
+    let root = package("scrims", &[("Package.bloom", MANIFEST), ("Sources/Settings/Scrims.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Scrims.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$frame(EdgeScrim(\"bottom\"), { height: scrimHeight })"), "{js}");
+    assert!(
+        js.contains("m$frame(m$color(EdgeScrim(\"top\"), \"foreground\"), { height: scrimHeight })"),
+        "{js}"
+    );
+    assert!(js.contains("m$color(EdgeScrim(\"bottom\"), \"error/60\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// `if case` in a body stays B0960, naming it.
+#[test]
+fn if_case_in_a_body_is_named() {
+    let source = "public enum Load { case idle\n case ready(Int) }\n\npublic struct Shown: View {\n  @State private var load: Load = .idle\n  var body: some View {\n    if case .ready(let n) = load { Text(\"\\(n)\") }\n  }\n}\n";
+    let root = package("if-case", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shown.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Shown.bloom", &dom());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("`if case`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}
+
+/// A dialog's declarative chrome (`DialogContent`): the bench's Confirm screen, its `.title`,
+/// `.message` and `.buttons` lowered to the runtime's own modifiers, each action an object.
+#[test]
+fn a_dialogs_title_message_and_buttons_draw() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Confirm.bloom");
+    let root = package("confirm", &[("Package.bloom", MANIFEST), ("Sources/Settings/Confirm.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Confirm.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$buttons(m$message(m$title(Dialog("), "{js}");
+    assert!(js.contains("\"Delete this draft?\"), \"This can't be undone.\"), ["), "{js}");
+    assert!(js.contains("label: \"Delete\", color: \"destructive\", onPress: () => {"), "{js}");
+    assert!(js.contains("shouldCloseOnPress: false"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
 }

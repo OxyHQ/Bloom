@@ -21,9 +21,25 @@ export interface PointsArg {
   readonly hole: 'points';
 }
 
+/** A colour of the file's app colour table (`appColors.color.LIVE`), by its table and token name. */
+export interface AppColorArg {
+  readonly hole: 'appColor';
+  readonly table: string;
+  readonly name: string;
+}
+
 export type Arg =
   /** `undefined` written out: an argument the modifier takes as none (a border's colour). */
-  undefined | string | number | boolean | PointsArg | Readonly<Record<string, string | PointsArg>>;
+  | undefined
+  | string
+  | number
+  | boolean
+  | PointsArg
+  | AppColorArg
+  | Readonly<Record<string, string | PointsArg>>;
+
+export const isAppColorArg = (arg: unknown): arg is AppColorArg =>
+  typeof arg === 'object' && arg !== null && (arg as { hole?: unknown }).hole === 'appColor';
 
 export const isPoints = (arg: unknown): arg is PointsArg =>
   typeof arg === 'object' && arg !== null && (arg as { hole?: unknown }).hole === 'points';

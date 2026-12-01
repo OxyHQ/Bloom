@@ -186,6 +186,9 @@ struct Emitter<'a> {
     temps: usize,
     imports: BTreeMap<&'static str, BTreeSet<String>>,
     type_imports: BTreeMap<String, BTreeSet<String>>,
+    /// Top-level `let`s under the name of a language value the module imports: each bound as
+    /// `name$module` and exported under its name.
+    own_bindings: HashSet<String>,
     /// The feature families the module's modifiers draw with (`.animation` → `motion`, `.alert` →
     /// `overlays`): each imported for its effect, `import "@oxy.so/bloom-language/motion";`, which
     /// registers the family's drawing. A view without it throws, naming the import.
@@ -440,17 +443,44 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .collect(),
         dom: None,
         dom_imports: BTreeSet::new(),
+        own_bindings: HashSet::default(),
     };
     let mut body = Frag::default();
     for import in &file.imports {
         body.f(emitter.import(import));
     }
-    let mut items = Frag::default();
+    let mut pieces: Vec<(Vec<Frag>, Frag)> = Vec::with_capacity(file.items.len());
     for (index, item) in file.items.iter().enumerate() {
         emitter.item_start = item.span.start;
         emitter.statics = emitter.static_exprs(item);
         let emitted = emitter.item(index, item);
-        for hoisted in std::mem::take(&mut emitter.hoisted) {
+        pieces.push((std::mem::take(&mut emitter.hoisted), emitted));
+    }
+    // A top-level `let` under the name of a language value the module imports (`public let
+    // EmptyState = EmptyStateView` beside `EmptyState(…)`, the node): emitted again under a name
+    // of its own, as no two declarations of a name may meet in a module.
+    let imported = |e: &Emitter, name: &str| {
+        e.imports.iter().any(|(m, names)| m.starts_with(LANGUAGE) && names.contains(name))
+            || e.dom_imports.contains(name)
+    };
+    let clashes: Vec<usize> = file
+        .items
+        .iter()
+        .enumerate()
+        .filter(|(_, i)| matches!(&i.kind, ItemKind::Const(c) if imported(&emitter, &c.name.name)))
+        .map(|(index, _)| index)
+        .collect();
+    for index in clashes {
+        let item = &file.items[index];
+        emitter.own_bindings.insert(item.kind.name().name.clone());
+        emitter.item_start = item.span.start;
+        emitter.statics = emitter.static_exprs(item);
+        let emitted = emitter.item(index, item);
+        pieces[index] = (std::mem::take(&mut emitter.hoisted), emitted);
+    }
+    let mut items = Frag::default();
+    for (hoisted, emitted) in pieces {
+        for hoisted in hoisted {
             items.f(hoisted).s("\n");
         }
         if !emitted.text.is_empty() {
@@ -573,7 +603,7 @@ fn key_path_names(path: &[Ident], chained: &[bool]) -> String {
     }
 }
 
-fn js_name(name: &str) -> String {
+pub(crate) fn js_name(name: &str) -> String {
     if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
 
@@ -1415,6 +1445,18 @@ impl<'a> Emitter<'a> {
             return format!("readonly {}{optional}: {} | null;", prop_key(&field.name), self.ts_type(inner));
         }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
+        // A declared record's optional view field also takes TS's `null` (`ReactElement | null`),
+        // which Bloom draws as nothing, as a view's optional slot does (`ts_input`).
+        if self.slot_inputs
+            && let Ty::Option(inner) = &field.ty
+            && matches!(**inner, Ty::View(_))
+        {
+            return format!(
+                "readonly {}{optional}: {} | null;",
+                prop_key(&field.name),
+                self.ts_type(&field.ty)
+            );
+        }
         format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
     }
 
@@ -1548,10 +1590,21 @@ impl<'a> Emitter<'a> {
                     value.s(" as const");
                 }
                 let keyword = if c.mutable { "let" } else { "const" };
-                let mut out = Frag::at(
-                    item.span,
-                    format!("{export}{keyword} {}{annotation} = ", js_name(&c.name.name)),
-                );
+                let name = js_name(&c.name.name);
+                // `public let EmptyState = EmptyStateView` (a view under a language node's name,
+                // which the module's own `EmptyState(…)` still draws, so the node is imported):
+                // the binding is the module's own (`EmptyState$module`), exported under its name,
+                // beside the node's import (`own_bindings`).
+                if self.own_bindings.contains(&c.name.name) {
+                    let own = format!("{name}$module");
+                    let mut out = Frag::at(item.span, format!("{keyword} {own}{annotation} = "));
+                    out.f(value).s(";\n");
+                    if !export.is_empty() {
+                        out.s(&format!("export {{ {own} as {name} }};\n"));
+                    }
+                    return out;
+                }
+                let mut out = Frag::at(item.span, format!("{export}{keyword} {name}{annotation} = "));
                 out.f(value).s(";\n");
                 out
             }
@@ -1622,7 +1675,8 @@ impl<'a> Emitter<'a> {
         let mut out = Frag::at(c.name.span, "");
         if declare {
             if observable {
-                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Observable".into());
+                let module = if self.options.library { crate::LIBRARY_OBSERVABLE } else { LANGUAGE };
+                self.type_imports.entry(module.into()).or_default().insert("Observable".into());
             }
             let extends = if observable { " extends Observable" } else { "" };
             let name = js_name(&c.name.name);
@@ -1661,7 +1715,9 @@ impl<'a> Emitter<'a> {
         let extends = if observable {
             // One class either way: the DOM runtime's, which the React path re-exports, imported
             // from `/dom` on the DOM, where a page without React resolves nothing else.
-            if self.options.renderer == crate::Renderer::Dom {
+            if self.options.library {
+                self.import_name(crate::LIBRARY_OBSERVABLE, "Observable");
+            } else if self.options.renderer == crate::Renderer::Dom {
                 self.dom_import("Observable");
             } else {
                 self.import_name(LANGUAGE, "Observable");
@@ -8458,8 +8514,11 @@ impl<'a> Emitter<'a> {
     fn scoped_child(&mut self, expr: &Expr) -> Frag {
         let Some(parent) = self.scope.clone() else { return self.child(expr) };
         // A conditional keeps its slot; its branches are cached on their own. A name is
-        // already one value (a member `let` is cached where it is defined): no slot of its own.
+        // already one value (a member `let` is cached where it is defined): no slot of its own,
+        // nor for a view that calls nothing (`liked ? RiHeartFill : RiHeartLine`, references to
+        // components), whether or not the components' declarations resolve.
         if matches!(expr.kind, ExprKind::If(_) | ExprKind::Match(_) | ExprKind::Name(_))
+            || !contains_call(expr)
             || self.reads_body_local(expr)
         {
             return self.child(expr);
@@ -8499,10 +8558,14 @@ impl<'a> Emitter<'a> {
     /// A node and its modifiers with no view among their arguments, no builder and no closure.
     fn leaf_node(&self, expr: &Expr) -> bool {
         let ExprKind::Call(call) = &expr.kind else { return false };
-        // Its arguments are cheap to compute again: reads, literals and operators, no call.
+        // Its arguments are cheap to compute again: reads, literals and operators, no call. A view
+        // read by name (a component, `RiHeartFill`; a prop holding one) is a reference, cheap as
+        // any read: whether a TS component's declaration resolves (Bloom's built `lib`) must not
+        // change the memo the view compiles to.
         let plain = call.trailing.is_none()
             && call.args.iter().all(|a| {
-                let mut cheap = !matches!(self.ck.types.get(&a.value.id), Some(Ty::View(_)));
+                let mut cheap =
+                    !matches!(self.ck.types.get(&a.value.id), Some(Ty::View(_))) || !contains_call(&a.value);
                 crate::analysis::walk_expr(&a.value, &mut |node| {
                     let crate::analysis::Node::Expr(e) = node else { return };
                     // A computed property (an extension's, a witness's) is a call too.
@@ -10189,7 +10252,13 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             match &item.kind {
-                ItemKind::Struct(s) => out.push_str(&self.struct_decl(s, "export ").text),
+                // A record TS builds: a view field takes a React element too (`headerActions:
+                // <Button />`), as a view's slot does; the runtime draws either.
+                ItemKind::Struct(s) => {
+                    let slots = std::mem::replace(&mut self.slot_inputs, true);
+                    out.push_str(&self.struct_decl(s, "export ").text);
+                    self.slot_inputs = slots;
+                }
                 ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
                 ItemKind::Alias(_) => out.push_str(&self.item(index, item).text),
                 ItemKind::Class(c) => {
@@ -10494,4 +10563,17 @@ fn reads_outer_witness(text: &str, own: &[Ident]) -> bool {
 /// Whether a class declares an `init` (its `T$$init`).
 fn has_init(c: &ClassDecl) -> bool {
     c.body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
+}
+
+/// Whether `expr` calls anything (outside nothing: a closure's body counts, as building it does).
+fn contains_call(expr: &Expr) -> bool {
+    let mut found = false;
+    crate::analysis::walk_expr(expr, &mut |node| {
+        if let crate::analysis::Node::Expr(e) = node
+            && matches!(e.kind, ExprKind::Call(_) | ExprKind::Closure(_) | ExprKind::Await(_))
+        {
+            found = true;
+        }
+    });
+    found
 }

@@ -1,0 +1,22 @@
+// A record TS builds with elements (ProfileShell's chrome: `headerActions: <Button />`, a
+// `summary` it may leave out): in its declaration a view field, and a callback field's result,
+// take a React element too, as a view's slot does; its callback's parameters stay nodes.
+
+public struct Chrome {
+  public let title: String
+  public let headerActions: View?
+  public let summary: View
+  public let renderTab: (String) -> View
+}
+
+public struct Shell: View {
+  let chrome: Chrome
+
+  var body: some View {
+    VStack {
+      Text(chrome.title)
+      chrome.summary
+      chrome.renderTab("posts")
+    }
+  }
+}

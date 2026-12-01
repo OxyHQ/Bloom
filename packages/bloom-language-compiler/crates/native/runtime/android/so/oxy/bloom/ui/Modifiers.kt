@@ -3,6 +3,7 @@
 // emitter writes them in reverse order.
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.runtime.remember
@@ -15,6 +16,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.zIndex
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.getValue
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -27,6 +29,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,6 +64,18 @@ fun Modifier.bloomPadding(value: Dp): Modifier = gridPadding(value, value, value
 fun Modifier.bloomPadding(edge: Edge, value: Double): Modifier = bloomPadding(edge, value.dp)
 
 fun Modifier.bloomPadding(value: Double): Modifier = bloomPadding(value.dp)
+
+/**
+ * `.margin(.leading, .xs)`: room outside the view, before its border and background (React
+ * Native's `margin`). Compose draws a modifier chain outside in, so it is this point's padding.
+ */
+fun Modifier.bloomMargin(edge: Edge, value: Dp): Modifier = bloomPadding(edge, value)
+
+fun Modifier.bloomMargin(value: Dp): Modifier = bloomPadding(value)
+
+fun Modifier.bloomMargin(edge: Edge, value: Double): Modifier = bloomPadding(edge, value.dp)
+
+fun Modifier.bloomMargin(value: Double): Modifier = bloomPadding(value.dp)
 
 /** A length: a token (`Dp`, `Length.full`) or points computed as the view renders. */
 private fun length(value: Any?): Dp? = when (value) {
@@ -248,19 +264,32 @@ fun Modifier.bloomOnPress(
   action: () -> Unit,
   onLongPress: (() -> Unit)? = null,
   onDoubleTap: (() -> Unit)? = null,
+  pressFade: Float? = null,
 ): Modifier = composed {
   val placed = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
   val anchor = { placed[0]?.takeIf { it.isAttached }?.let { PressAnchor.record(it.boundsInWindow()) } }
   val tick = rememberLongPressTick()
+  // `.pressFade(…)`: React Native's TouchableOpacity, the view at that opacity while pressed (in
+  // 150 ms, back in 250 ms).
+  val source = if (pressFade != null) remember { androidx.compose.foundation.interaction.MutableInteractionSource() } else null
+  val faded = if (pressFade != null && source != null) {
+    val pressed by source.collectIsPressedAsState()
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+      if (pressed) pressFade else 1f,
+      androidx.compose.animation.core.tween(if (pressed) 150 else 250, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+      label = "pressFade",
+    )
+    Modifier.graphicsLayer { this.alpha = alpha }
+  } else Modifier
   if (onLongPress == null && onDoubleTap == null) {
-    onPlaced { placed[0] = it }.clickable(interactionSource = null, indication = null) {
+    then(faded).onPlaced { placed[0] = it }.clickable(interactionSource = source, indication = null) {
       anchor()
       action()
     }
   } else {
     // `.onDoubleTap`: a tap then waits out the double-tap window before it runs.
-    onPlaced { placed[0] = it }.combinedClickable(
-      interactionSource = null,
+    then(faded).onPlaced { placed[0] = it }.combinedClickable(
+      interactionSource = source,
       indication = null,
       onLongClick = onLongPress?.let { hold ->
         {
@@ -275,6 +304,27 @@ fun Modifier.bloomOnPress(
       anchor()
       action()
     }
+  }
+}
+
+/** `.role(…)`: what a screen reader calls the view (React Native's `accessibilityRole`). */
+enum class AccessibilityRole {
+  button, link, header, image, text, none, checkbox, radio, tab, radiogroup, tablist, list, alert,
+  progressbar, imagebutton, summary, option, listbox,
+}
+
+/** The view's role, as Compose's semantics name it; a role Compose has no name for adds nothing. */
+fun Modifier.bloomRole(role: AccessibilityRole): Modifier = semantics {
+  when (role) {
+    AccessibilityRole.button, AccessibilityRole.link, AccessibilityRole.imagebutton, AccessibilityRole.summary ->
+      this.role = androidx.compose.ui.semantics.Role.Button
+    AccessibilityRole.image -> this.role = androidx.compose.ui.semantics.Role.Image
+    AccessibilityRole.checkbox -> this.role = androidx.compose.ui.semantics.Role.Checkbox
+    AccessibilityRole.radio, AccessibilityRole.option -> this.role = androidx.compose.ui.semantics.Role.RadioButton
+    AccessibilityRole.tab -> this.role = androidx.compose.ui.semantics.Role.Tab
+    AccessibilityRole.listbox -> this.role = androidx.compose.ui.semantics.Role.DropdownList
+    AccessibilityRole.header -> heading()
+    else -> {}
   }
 }
 
@@ -353,6 +403,47 @@ object Environment {
       androidx.compose.ui.platform.LocalConfiguration.current
       return so.oxy.bloom.std.useLocaleIdentifier()
     }
+
+  /**
+   * `@Environment(\.safeAreaInsets)`: the window's safe area (`WindowInsets.safeDrawing`: bars,
+   * cutout, keyboard) in points (dp), leading and trailing by the layout direction.
+   */
+  val safeArea: SafeAreaPoints
+    @androidx.compose.runtime.Composable get() {
+      val density = androidx.compose.ui.platform.LocalDensity.current
+      val direction = androidx.compose.ui.platform.LocalLayoutDirection.current
+      val insets = androidx.compose.foundation.layout.WindowInsets.safeDrawing
+      val left = insets.getLeft(density, direction) / density.density.toDouble()
+      val right = insets.getRight(density, direction) / density.density.toDouble()
+      val rtl = direction == androidx.compose.ui.unit.LayoutDirection.Rtl
+      return SafeAreaPoints(
+        top = insets.getTop(density) / density.density.toDouble(),
+        leading = if (rtl) right else left,
+        bottom = insets.getBottom(density) / density.density.toDouble(),
+        trailing = if (rtl) left else right,
+      )
+    }
+
+  /** `@Environment(\.openURL)`'s opener: whether an app took the link (`false`: none could). */
+  val openUri: (String) -> Boolean
+    @androidx.compose.runtime.Composable get() {
+      val handler = androidx.compose.ui.platform.LocalUriHandler.current
+      return { href -> runCatching { handler.openUri(href) }.isSuccess }
+    }
+}
+
+/** The safe area's insets in points, the std's `EdgeInsets`' fields. */
+class SafeAreaPoints(val top: Double, val leading: Double, val bottom: Double, val trailing: Double)
+
+/**
+ * `@Environment(\.openURL)` (SwiftUI's `OpenURLAction`): called with a URL, and optionally a
+ * completion told whether anything could open it. `href` reads the std's `URL` as text.
+ */
+class BloomOpenURL<U>(private val open: (String) -> Boolean, private val href: (U) -> String) {
+  operator fun invoke(url: U, completion: ((Boolean) -> Unit)? = null) {
+    val accepted = open(href(url))
+    completion?.invoke(accepted)
+  }
 }
 
 /** The scroll a view is in, in px from its top, read where it is drawn; `null` outside one. */

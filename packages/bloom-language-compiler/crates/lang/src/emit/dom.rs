@@ -49,6 +49,8 @@ pub(crate) const NODES: &[&str] = &[
     "Checkbox",
     "Icon",
     "Dialog",
+    // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
+    "EdgeScrim",
     // A menu (`menu.ts`): its trigger and rows.
     "Menu",
     "Item",
@@ -102,11 +104,12 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "controlSize",
     "style",
     "tint",
+    "color",
     "shape",
     "loading",
     "readOnly",
     "indeterminate",
-    // A dialog's own (`Dialog`): what DeckAddPanel presents.
+    // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
     "presented",
     "header",
     "dismissOnBackdrop",
@@ -121,6 +124,9 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tag",
     "selection",
     "menuStyle",
+    // A dialog's own (`Dialog`): its alert content.
+    "message",
+    "buttons",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -901,17 +907,15 @@ impl Emitter<'_> {
                 let mut tests = Vec::new();
                 let mut arms = Vec::new();
                 let mut at = if_expr;
-                let reactive_test = |this: &Self, cond: &Cond| match cond {
-                    Cond::Expr(e) => this.dom_reactive(e),
-                    _ => true,
-                };
                 let mut reactive = false;
                 loop {
-                    if matches!(at.cond, Cond::Let(..) | Cond::Case(..) | Cond::List(_)) {
-                        return self.dom_unsupported(expr.span, "`if let` and `if case` in a view's body");
-                    }
-                    reactive |= reactive_test(self, &at.cond);
-                    let test = self.condition(&at.cond);
+                    let Some((test, test_reactive)) = self.dom_condition(&at.cond) else {
+                        return self.dom_unsupported(
+                            expr.span,
+                            "`if case`, and an `if let` that destructures, in a view's body",
+                        );
+                    };
+                    reactive |= test_reactive;
                     tests.push(test);
                     arms.push(self.dom_branch(&at.then.stmts));
                     match at.otherwise.as_deref() {
@@ -974,6 +978,66 @@ impl Emitter<'_> {
             }
             _ => self.expr(expr),
         }
+    }
+
+    /// A branch's test and whether it reads anything reactive; `None` for what the DOM does not
+    /// draw yet (`if case`, an `if let` with a pattern other than a name).
+    ///
+    /// `if let x = v` (with Swift's condition list, `if let x = v, x.count > 0`): each unwrapped
+    /// value is a computation made before the branch (`const $t = $derive(() => v)`; a later
+    /// clause's only once the clauses before it hold), its test `$t() != null`, and `x` reads
+    /// `$t()!`: a getter, so what the arm draws from `x` follows `v` while the arm stays drawn,
+    /// and the arm is drawn again only when the test changes.
+    fn dom_condition(&mut self, cond: &Cond) -> Option<(Frag, bool)> {
+        let clauses: Vec<&Cond> = match cond {
+            Cond::List(clauses) => clauses.iter().collect(),
+            other => vec![other],
+        };
+        let single = clauses.len() == 1;
+        let mut tests: Vec<Frag> = Vec::new();
+        let mut reactive = false;
+        for clause in clauses {
+            match clause {
+                Cond::Expr(e) => {
+                    reactive |= self.dom_reactive(e);
+                    let test = self.condition(clause);
+                    // One clause is the test as it is (`if a`); a list's are each parenthesized.
+                    tests.push(if single { test } else { test.wrap("(", ")") });
+                }
+                Cond::Let(pattern, value) => {
+                    let PatternKind::Bind(name) = &pattern.kind else { return None };
+                    let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                    if !matches!(ty, Ty::Option(_)) {
+                        return None;
+                    }
+                    let value_reactive = self.dom_reactive(value);
+                    reactive |= value_reactive;
+                    let derive = self.dom_import("$derive");
+                    let (prelude, read) = self.dom_with_prelude(|this| this.expr(value));
+                    // A later clause's value is read only once the clauses before it hold.
+                    let read = if tests.is_empty() {
+                        read
+                    } else {
+                        let mut guarded = Frag::join(tests.clone(), " && ").wrap("(", ") ? ");
+                        guarded.f(read).s(" : undefined");
+                        guarded
+                    };
+                    let temp = self.temp();
+                    let mut line = Frag::at(value.span, format!("const {temp} = {derive}("));
+                    line.f(Self::dom_thunk(prelude, read)).s(");");
+                    self.push_stmt(line);
+                    if let Some(local) = self.ck.pattern_locals.get(&name.span).copied() {
+                        self.aliases.insert(local, format!("{temp}()!"));
+                        if value_reactive {
+                            self.dom.as_mut().expect("the view").getters.insert(local);
+                        }
+                    }
+                    tests.push(Frag::of(format!("({temp}() != null)")));
+                }
+                Cond::Case(..) | Cond::List(_) => return None,
+            }
+        }
+        Some((Frag::join(tests, " && "), reactive))
     }
 
     /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the

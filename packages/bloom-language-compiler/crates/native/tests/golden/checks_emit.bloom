@@ -1,0 +1,43 @@
+// Four constructs oxy's sign-in checks (OxyAccountUIChecks) use that the Kotlin backend got wrong:
+// a `var` named as a function of the program (`digits`) is the local, also as the target of `+=`;
+// a class's `static let` is hoisted as a struct's is; `private(set) var identifier` beside
+// `func setIdentifier(_:)` gives the setter another JVM name (they were the same method); and
+// `do { }` with no `catch` is a scope.
+private func digits(_ n: Int) -> String { "\(n)" }
+
+public func onlyDigits(_ code: String) -> String {
+  var digits = ""
+  for ch in code {
+    if ch.isNumber { digits += String(ch) }
+  }
+  let n = digits
+  digits = digits + "!"
+  return n + digits
+}
+
+public final class Budget {
+  public static let limit = 10
+  public static let windowMs = 60000.0
+  public private(set) var identifier = ""
+  public init() {}
+  public func setIdentifier(_ value: String) { identifier = value }
+  public func left(_ used: Int) -> Int { Budget.limit - used }
+}
+
+public func scoped() -> Int {
+  var total = 0
+  do {
+    let x = 2
+    total = x
+  }
+  return total
+}
+
+@Observable
+public final class Flow {
+  public private(set) var code = ""
+  public private(set) var step = 0
+  public init() {}
+  public func setCode(_ value: String) { code = value }
+  public func getStep() -> Int { step }
+}

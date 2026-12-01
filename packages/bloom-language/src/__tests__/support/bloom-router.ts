@@ -3,7 +3,14 @@
  * router as values a test sets: what the router's hosts hand them is the
  * contract under test.
  */
-import { createElement, useImperativeHandle, type ReactNode, type Ref } from 'react';
+import {
+  createContext,
+  createElement,
+  useContext,
+  useImperativeHandle,
+  type ReactNode,
+  type Ref,
+} from 'react';
 
 /** A host of that name that also draws the slots it is given, as the real one does. */
 function slotted(name: string, slots: readonly string[]) {
@@ -14,7 +21,16 @@ function slotted(name: string, slots: readonly string[]) {
 }
 
 export const AppShell = slotted('AppShell', ['bottomBar', 'children']);
-export const Screen = slotted('Screen', ['header', 'children', 'bottomBar']);
+/** A Screen around a point, as Bloom's own context says (`useScreenContext`): null outside one. */
+const ScreenAround = createContext<object | null>(null);
+const SCREEN = {};
+const ScreenHost = slotted('Screen', ['header', 'children', 'bottomBar']);
+export function Screen(props: Record<string, unknown>) {
+  return createElement(ScreenAround.Provider, { value: SCREEN }, createElement(ScreenHost, props));
+}
+export function useScreenContext(): object | null {
+  return useContext(ScreenAround);
+}
 export const ScreenScrollView = 'ScreenScrollView';
 /** The pages each `ScreenPager` was asked to scroll to, through its handle, in order. */
 export const pagerScrolls: number[] = [];
