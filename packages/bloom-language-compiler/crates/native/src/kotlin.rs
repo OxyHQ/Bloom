@@ -69,6 +69,14 @@ pub fn package_of(app: &str, module: &str) -> String {
     format!("bloom.{}.{}", app.to_lowercase(), module.to_lowercase())
 }
 
+/// The Kotlin package of the module an `import` names, beside `package` (`bloom.<app>.<module>`).
+fn package_of_import(package: &str, module: &str) -> String {
+    match package.rsplit_once('.') {
+        Some((app, _)) => format!("{app}.{}", module.to_lowercase()),
+        None => module.to_lowercase(),
+    }
+}
+
 pub fn emit(program: &Program) -> Result<Vec<Emitted>, Vec<Problem>> {
     let (out, problems) = emit_all(program);
     if problems.is_empty() { Ok(out) } else { Err(problems) }
@@ -1373,8 +1381,23 @@ impl<'a> Emitter<'a> {
         } else {
             out.push_str("import androidx.compose.runtime.*\nimport androidx.compose.ui.Modifier\nimport kotlinx.coroutines.launch\nimport so.oxy.bloom.ui.*\nimport so.oxy.bloom.std.*\n");
         }
-        // The standard library sees no app module.
+        // The standard library sees no app module; an app file sees the modules it imports (Swift's
+        // rule), so two modules' same names (`renderURL`, `PostUser`) never meet in one file. A
+        // package whose modules are not named by imports (one module, the islands' host) sees them
+        // all, as before.
+        let imported: Vec<String> = self
+            .file
+            .ast
+            .imports
+            .iter()
+            .map(|i| package_of_import(package, &i.source))
+            .filter(|p| packages.contains(p))
+            .collect();
+        let scoped = !imported.is_empty();
         for other in packages.iter().filter(|p| p.as_str() != package && package != "so.oxy.bloom.std") {
+            if scoped && !imported.contains(other) {
+                continue;
+            }
             let _ = writeln!(out, "import {other}.*");
         }
         out.push('\n');
