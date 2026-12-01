@@ -560,6 +560,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("TreeItem", "@oxy.so/bloom-language/sidebar"),
     ("TreeSection", "@oxy.so/bloom-language/sidebar"),
     ("TripCard", "@oxy.so/bloom-language/booking"),
+    ("TrustBadge", "@oxy.so/bloom-language/media"),
     ("TypingBubble", "@oxy.so/bloom-language/message-bubble"),
     ("TypingDots", "@oxy.so/bloom-language/chat"),
     ("UsageCard", "@oxy.so/bloom-language/agents"),
