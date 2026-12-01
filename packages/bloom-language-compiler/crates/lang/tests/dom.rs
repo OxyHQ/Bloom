@@ -957,8 +957,16 @@ fn a_called_navigate_goes_there_on_the_dom_and_on_react() {
     let react = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = build(&root, "Sources/Settings/Trends.bloom", &react);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("import { navigate } from \"@oxy.so/bloom-language/router\";"), "{}", out.code);
-    assert!(out.code.contains("navigate(\"/t/[name]\", { name: term })();"), "{}", out.code);
+    assert!(
+        out.code.contains("import { navigate, useNavigator } from \"@oxy.so/bloom-language/router\";"),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code.contains("navigate(\"/t/[name]\", { name: term }, undefined, bloom$router)();"),
+        "{}",
+        out.code
+    );
 
     let bad = "public struct Bad: View {\n  var body: some View {\n    VStack {\n      Button(\"A\") { navigate(\"/x\")(1) }\n      VStack { navigate(\"/y\")() }\n    }\n  }\n}\n";
     let root =
@@ -991,11 +999,53 @@ fn navigate_replace_is_an_option() {
     let react = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
     let out = build(&root, "Sources/Settings/Find.bloom", &react);
     assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("navigate(\"/search\", { q: q }, { replace: true })()"), "{}", out.code);
+    assert!(
+        out.code.contains("navigate(\"/search\", { q: q }, { replace: true }, bloom$router)()"),
+        "{}",
+        out.code
+    );
 
     let bad = "public struct Bad: View {\n  var body: some View {\n    Button(\"Go\") { navigate(\"/x\", replace: \"yes\")() }\n  }\n}\n";
     let root =
         package("navigate-replace-bad", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bad.bloom", bad)]);
     let out = build(&root, "Sources/Settings/Bad.bloom", &dom());
     assert!(out.diagnostics.iter().any(|d| d.code == "B0201"), "{:#?}", out.diagnostics);
+}
+
+/// A React view that goes somewhere reads its router once (`useNavigator()`, as a TSX component's
+/// `useRouter()`), and each `navigate` in it goes through it (the 4th argument), in its handlers
+/// too, never hoisted out of the view. A view drawn inline keeps no hook (its presses go through
+/// the navigator they are drawn under); a free function and the DOM have none.
+#[test]
+fn a_react_views_navigate_goes_through_its_router() {
+    let source = "public struct Row: View {\n  let id: String\n  var body: some View {\n    Text(id).onPress(navigate(\"/p/[id]\", id: id))\n  }\n}\n\npublic struct Back: View {\n  var body: some View {\n    Button(\"Back\") { navigate(\"/\")() }\n  }\n}\n\npublic struct Find: View {\n  let q: String\n  @State private var n = 0\n  var body: some View {\n    VStack {\n      Button(\"Go\") { n += 1; navigate(\"/search\", q: q, replace: true)() }\n      Button(\"Home\").onPress(navigate(\"/\"))\n    }\n  }\n}\n\npublic func goHome() { navigate(\"/\")() }\n";
+    let root =
+        package("navigate-router", &[("Package.bloom", MANIFEST), ("Sources/Settings/Rows.bloom", source)]);
+    let react = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = build(&root, "Sources/Settings/Rows.bloom", &react);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let ts = out.code;
+    assert!(ts.contains("import { navigate, useNavigator } from \"@oxy.so/bloom-language/router\";"), "{ts}");
+    // Inline: no hook, the press as before.
+    assert!(ts.contains("export const Row = inlineView("), "{ts}");
+    assert!(ts.contains("Text(id).onPress(navigate(\"/p/[id]\", { id: id }))"), "{ts}");
+    // A called navigate makes a component that reads its router, its memo keyed on it.
+    assert!(ts.contains("export const Back = view("), "{ts}");
+    assert!(ts.contains("const bloom$router = useNavigator();"), "{ts}");
+    assert!(
+        ts.contains("$view2.onPress(() => navigate(\"/\", undefined, undefined, bloom$router)())")
+            || ts.contains("onPress(() => navigate(\"/\", undefined, undefined, bloom$router)())"),
+        "{ts}"
+    );
+    assert!(ts.contains("!== bloom$router"), "{ts}");
+    assert!(ts.contains("navigate(\"/search\", { q: q }, { replace: true }, bloom$router)();"), "{ts}");
+    assert!(ts.contains("onPress(navigate(\"/\", undefined, undefined, bloom$router))"), "{ts}");
+    // Never a module constant: `bloom$router` is the view's.
+    assert!(!ts.lines().any(|l| l.starts_with("const $fn") && l.contains("bloom$router")), "{ts}");
+    // A free function keeps the fallback.
+    assert!(ts.contains("export function goHome(): void {\nnavigate(\"/\")();"), "{ts}");
+
+    let out = build(&root, "Sources/Settings/Rows.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(!out.code.contains("useNavigator") && !out.code.contains("bloom$router"), "{}", out.code);
 }

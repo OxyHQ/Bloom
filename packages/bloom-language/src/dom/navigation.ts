@@ -46,16 +46,18 @@ export function setNavigator(navigate: Navigate | undefined): Navigate | undefin
 }
 
 /**
- * Goes to `href` now: through the router an app set (`setNavigator`), else the renderer's own
- * (`through`: expo-router's on React), else the browser's location.
+ * Goes to `href` now: through the view's own router (`router`: a React view's `useNavigator()`),
+ * else the router an app set (`setNavigator`), else the renderer's own (`through`: expo-router's
+ * on React), else the browser's location.
  */
 export function navigateTo(
   href: string,
   params: Readonly<Record<string, string | number>> | undefined,
   options?: NavigateOptions,
   through?: Navigate,
+  router?: Navigate,
 ): void {
-  const navigate = slot().navigate ?? through;
+  const navigate = router ?? slot().navigate ?? through;
   if (navigate !== undefined) {
     navigate(href, params, options);
     return;
@@ -89,15 +91,19 @@ export interface Navigation {
 }
 // biome-ignore lint/suspicious/noUnsafeDeclarationMerging: the call signature is the constructor's returned function's
 export class Navigation {
-  /** `through`: the renderer's router, when the app set none (`setNavigator`). */
+  /**
+   * `through`: the renderer's router, when the app set none (`setNavigator`). `router`: the view's
+   * own, before both (a React view's `useNavigator()`, its panel's on the web).
+   */
   constructor(
     href: string,
     params: Readonly<Record<string, string | number>> | undefined,
     options?: NavigateOptions,
     through?: Navigate,
+    router?: Navigate,
   ) {
     const go = function navigation(): void {
-      navigateTo(href, params, options, through);
+      navigateTo(href, params, options, through, router);
     };
     Object.setPrototypeOf(go, new.target.prototype);
     Object.defineProperty(go, 'href', { value: href, enumerable: true });
