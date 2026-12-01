@@ -410,6 +410,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
         ("AvatarGroup", "ringColor") => "Colors",
+        ("Avatar", "shape") => "AvatarShape",
         ("AvatarGroup", "layout") => "AvatarGroupLayout",
         ("AvatarGroup", "overflow") => "AvatarGroupOverflow",
         ("Icon", "size") => "IconSize",
@@ -5434,14 +5435,23 @@ impl<'a> Emitter<'a> {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
                 // A group's diameter and gap: a token's length, a number of dp, or an app's own token.
                 ("AvatarGroup", "size" | "spacing", Some(a)) => self.dp_arg(node, name, &a.value),
+                // `.size(small ? .lg : appTokens.avatarSize.row)`: a token and an app's `Dp`, so
+                // both as a diameter in dp (Avatar's `Dp` overload).
+                ("Avatar", "size", Some(a)) if matches!(a.value.kind, ExprKind::Ternary(..)) => {
+                    self.dp_arg(node, name, &a.value)
+                }
+                // `.shape(.squircle)`: the circle and the squircle are drawn; Bloom's other shapes not yet.
+                ("Avatar", "shape", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(m) if matches!(m.name.as_str(), "circle" | "squircle")) =>
+                {
+                    self.unsupported(a.value.span, "an avatar shape other than `.circle` and `.squircle`");
+                    continue;
+                }
+                // A rendition for an image resolver (`"thumb"`): Kotlin loads the URL as it is.
+                ("AvatarGroup", "variant", _) => continue,
                 ("AvatarGroup", "initials", _) => "true".to_string(),
                 // The cluster layouts, a press on a member, its hover card and its rendition are
                 // not drawn on Kotlin yet.
-                (
-                    "AvatarGroup",
-                    "onPressItem" | "hoverCard" | "itemAction" | "variant" | "motion" | "shape",
-                    _,
-                ) => {
+                ("AvatarGroup", "onPressItem" | "hoverCard" | "itemAction" | "motion" | "shape", _) => {
                     self.unsupported(m.callee.span, format!("AvatarGroup's `.{name}`"));
                     continue;
                 }
@@ -5621,6 +5631,11 @@ impl<'a> Emitter<'a> {
     /// A length in dp: a token of the parameter's scale (`.md` is `AvatarSize.md.dp`, `.sm` of
     /// spacing `Space.sm`), or a `Dp` the app declares (`feedCardSizes.avatarSize.member`).
     fn dp_arg(&mut self, node: &str, param: &str, e: &Expr) -> String {
+        if let ExprKind::Ternary(c, a, b) = &e.kind {
+            let c = self.expr(c);
+            let (a, b) = (self.dp_arg(node, param, a), self.dp_arg(node, param, b));
+            return format!("(if ({c}) {a} else {b})");
+        }
         let text = self.token_or_expr(node, param, e);
         if text.starts_with("AvatarSize.") { format!("{text}.dp") } else { text }
     }
