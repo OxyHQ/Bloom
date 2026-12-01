@@ -1,16 +1,18 @@
 import { Array$$decode, Array$$encode, type Codec, type JSONValue, String$$decode, String$$encode, decodeCaseOr, encodeCase, encodingFailure, jsonField, jsonObject, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
 
-export type PostKind = "post" | "reply" | "quote_post" | "other";
+export type PostKind = "post" | "reply" | "quote_post";
 
 export function PostKind$$decode(value: unknown, at: string): PostKind {
-return decodeCaseOr(value, at, ["post", "reply", "quote_post", "other"], "one of \"post\", \"reply\", \"quote\", \"other\"", "other", "PostKind");
+return decodeCaseOr(value, at, ["post", "reply", "quote_post", ("other" as string as PostKind)], "one of \"post\", \"reply\", \"quote\", \"other\"", ("other" as string as PostKind), "PostKind");
 }
 
 export function PostKind$$encode(value: PostKind): unknown {
-return ((value === "other") ? encodingFailure("PostKind", "`.other` is the unknown case, with no value of its own to encode") : encodeCase(value));
+return ((value === ("other" as string)) ? encodingFailure("PostKind", "`.other` is the unknown case, with no value of its own to encode") : encodeCase(value));
 }
 
 export const PostKind$$self: Codec<PostKind> = { decode: PostKind$$decode, encode: PostKind$$encode };
+
+export const PostKind$$allCases: readonly PostKind[] = ["post", "reply", "quote_post"];
 
 export interface WirePost {
   readonly id: string;
@@ -41,6 +43,18 @@ return post.kind;
 }
 
 export function isUnknownKind(post: WirePost): boolean {
-return post.kind === ("other");
+return post.kind === (("other" as string as PostKind));
+}
+
+export function pickerKinds(): readonly string[] {
+return PostKind$$allCases.map(($0: PostKind) => $0);
+}
+
+export function kindLabel(post: WirePost): string {
+return ((post.kind === "post") ? "Post" : (post.kind === "reply") ? "Reply" : (post.kind === "quote_post") ? "Quote" : "Something new");
+}
+
+export function unknownPost(id: string): WirePost {
+return { id: id, kind: ("other" as string as PostKind), kinds: ["post", ("other" as string as PostKind)] };
 }
 
