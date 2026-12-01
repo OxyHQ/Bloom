@@ -6,12 +6,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 /** `Card.style` (spec `appearance`): the preset; each sets a default border and elevation. */
@@ -29,8 +25,7 @@ enum class CardBorder { none, hairline, thin, medium }
  * surface), painted as the material with its rim when it has no border; `plain` is the bare
  * surface (no fill). The style's defaults: `solid` raises it (shadow-s: Android elevation 2),
  * `outline` gives it a 1 border in the border colour, `subtle` and `plain` neither; `.outline()`
- * and `.elevation()` override them (hairline 0.5, thin 1, medium 2; `m` elevation 6, `floating`
- * its two soft shadows). The corner is `radius` (the card's rung, 20, by default). `contentModifier`
+ * and `.elevation()` override them (hairline 0.5, thin 1, medium 2; `m` elevation 6). The corner is `radius` (the card's rung, 20, by default). `contentModifier`
  * is the caller's padding, inside the card as React Native's style puts it. `.clipped()` clips the
  * content to the corner. The content is a column (stretched, as a React Native view's children
  * are) or, with `.axis(.horizontal)`, a row, `spacing` apart. Only the neutral tone is drawn.
@@ -58,9 +53,9 @@ fun Card(
     CardElevation.none -> card
     CardElevation.s -> card.shadow(2.dp, shape, clip = false)
     CardElevation.m -> card.shadow(6.dp, shape, clip = false)
-    CardElevation.floating -> card
-      .dropShadow(shape, Shadow(radius = 1.dp, color = Color.Black.copy(alpha = 0.12f)))
-      .dropShadow(shape, Shadow(radius = 8.dp, color = Color.Black.copy(alpha = 0.12f), offset = DpOffset(0.dp, 4.dp)))
+    // React Native draws `floating` as its two box shadows; Kotlin's emitter reports it, and the
+    // runtime raises the card at elevation 4 in the meantime.
+    CardElevation.floating -> card.shadow(4.dp, shape, clip = false)
   }
   if (fill != null) card = card.bloomMaterial(shape, fill, rim = border == CardBorder.none)
   val width = when (border) {
