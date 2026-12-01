@@ -113,6 +113,24 @@ fn a_reserved_word_in_the_application_id_is_kept_out_of_the_namespace() {
     assert!(activity.starts_with("// Generated") && activity.contains("package org.mention.app.native_\n"), "{activity}");
 }
 
+/// A program that compiles the standard library's HTTP (`--std JSON,Core,HTTP`) gets its externs in
+/// the project and in `--runtime` (the standard library is one module, `Bloom`, of many files).
+#[test]
+fn the_http_externs_come_with_the_http_module() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let with = bloom_native::load_modules(&dir, &["JSON", "Core", "HTTP"], None)
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let without = bloom_native::load_modules(&dir, &["JSON", "Core"], None)
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let has = |p: &bloom_native::Program| {
+        bloom_native::android::runtime_sources(p)
+            .iter()
+            .any(|f| f.path.to_string_lossy().ends_with("so/oxy/bloom/std/HttpExterns.kt"))
+    };
+    assert!(has(&with));
+    assert!(!has(&without));
+}
+
 /// The app's navigation on Compose (ADR 0004's native host): the stack, its routes' paths
 /// (`Routable`), and `push` / `dismiss` as the runtime's functions.
 #[test]
