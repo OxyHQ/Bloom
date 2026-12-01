@@ -51,7 +51,9 @@ def demangle(sym):
     else:
         names = [n for n, _ in cands]
     names = sorted(set(names))
-    return f"{orig}.{'/'.join(names) if names else meth}"
+    # R8 merges classes: a bare name can stand for many methods.
+    shown = '/'.join(names[:3]) + (f'/…({len(names)})' if len(names) > 3 else '')
+    return f"{orig}.{shown if names else meth}"
 
 
 def samples(path):
@@ -78,7 +80,7 @@ def threads(path):
     for line in open(path):
         m = re.match(r'^\s*[\d.]+%\s+(\d+)\s+(\d+)\s+(.+)$', line)
         if m:
-            out[re.sub(r'[-:]\d+$', '', m.group(3).strip())] += int(m.group(1))
+            out[re.sub(r'(:\d+_\d+|[-:]\d+)$', '', m.group(3).strip())] += int(m.group(1))
     return out
 
 
