@@ -6,6 +6,9 @@ export interface Counter {
   on: boolean;
   offset: number;
 }
+export function Counter$$default$title(): string {
+  return `Hi ${1}`;
+}
 
 export function make(): number {
 let c: Counter = { count: 0, ratio: 0.5, title: `Hi ${1}`, on: false, offset: -3 };

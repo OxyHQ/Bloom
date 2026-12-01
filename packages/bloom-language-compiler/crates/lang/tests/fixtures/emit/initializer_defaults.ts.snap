@@ -11,6 +11,21 @@ export interface Draft {
   size: number;
   note: Note;
 }
+export function Draft$$default$tags(): readonly string[] {
+  return ([] as string[]);
+}
+export function Draft$$default$counts(): Readonly<Record<string, number>> {
+  return ({} as Record<string, number>);
+}
+export function Draft$$default$seen(): ReadonlySet<number> {
+  return new Set<number>();
+}
+export function Draft$$default$size(): number {
+  return 3;
+}
+export function Draft$$default$note(): Note {
+  return { text: "" };
+}
 
 export function blank(): number {
 const d = { tags: (([] as string[]) as string[]), counts: ({} as Record<string, number>), seen: new Set<number>(), size: 3, note: { text: "" } };

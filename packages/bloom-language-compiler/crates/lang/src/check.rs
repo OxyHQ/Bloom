@@ -4716,12 +4716,20 @@ impl<'o> Checker<'o> {
                     let Some(TypeName::Def(def)) = self.type_names.get(&s.name.name).cloned() else {
                         continue;
                     };
+                    // A default that is no literal is the function the file exports for it
+                    // (`emit::struct_defaults`); a private struct's is no other file's to build.
+                    let exported = item.visibility.exported(self.options.modules);
                     if let DefKind::Struct(fields) = &mut self.out.defs[def].kind {
                         for (field, decl) in fields.iter_mut().zip(&s.fields) {
                             field.default = match &decl.default {
-                                Some(expr) => {
-                                    literal_text(expr).map_or(FieldDefault::None, FieldDefault::Literal)
-                                }
+                                Some(expr) => match literal_text(expr) {
+                                    Some(text) => FieldDefault::Literal(text),
+                                    None if exported => FieldDefault::Foreign {
+                                        owner: s.name.name.clone(),
+                                        field: decl.name.name.clone(),
+                                    },
+                                    None => FieldDefault::None,
+                                },
                                 None => FieldDefault::None,
                             };
                         }
@@ -12458,7 +12466,7 @@ pub fn plain_text(parts: &[StrPart]) -> String {
 }
 
 /// A literal default as TS text, for a struct imported from another module.
-fn literal_text(expr: &Expr) -> Option<String> {
+pub(crate) fn literal_text(expr: &Expr) -> Option<String> {
     Some(match &expr.kind {
         ExprKind::Int(v) => v.to_string(),
         ExprKind::Float(v) => v.to_string(),

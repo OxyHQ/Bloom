@@ -302,6 +302,11 @@ struct Emitter<'a> {
     dom: Option<dom::DomView>,
     /// What the file imports from the DOM runtime (`@oxy.so/bloom-language/dom`).
     dom_imports: BTreeSet<String>,
+    /// Where the file imports each `.bloom` name from (`FeedPost`: `"../Feed/FeedData.bloom"`).
+    bloom_sources: HashMap<String, String>,
+    /// Another file's default functions a construction calls (`FeedPost$$default$warningLabels`),
+    /// by the file its struct is imported from.
+    default_imports: BTreeMap<String, BTreeSet<String>>,
 }
 
 pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, options: &Options) -> Emitted {
@@ -447,6 +452,17 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         dom: None,
         dom_imports: BTreeSet::new(),
         own_bindings: HashSet::default(),
+        bloom_sources: file
+            .imports
+            .iter()
+            .flat_map(|import| match &import.kind {
+                ImportKind::Named(specs) => {
+                    specs.iter().map(|spec| (spec.name.name.clone(), import.source.clone())).collect()
+                }
+                _ => Vec::new(),
+            })
+            .collect(),
+        default_imports: BTreeMap::new(),
     };
     let mut body = Frag::default();
     for import in &file.imports {
@@ -985,6 +1001,10 @@ impl<'a> Emitter<'a> {
             if names.is_empty() {
                 continue;
             }
+            out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
+        }
+        for (module, names) in &self.default_imports {
+            let names: Vec<&str> = names.iter().map(String::as_str).collect();
             out.s(&format!("import {{ {} }} from {};\n", names.join(", "), string_literal(module)));
         }
         if !self.dom_imports.is_empty() {
@@ -1568,7 +1588,7 @@ impl<'a> Emitter<'a> {
             FieldDefault::Undefined => true,
             FieldDefault::Literal(text) => text == "undefined",
             FieldDefault::Expr(id) => self.defaults.get(id).is_some_and(|e| matches!(e.kind, ExprKind::None)),
-            FieldDefault::None => false,
+            FieldDefault::None | FieldDefault::Foreign { .. } => false,
         }
     }
 
@@ -1643,7 +1663,13 @@ impl<'a> Emitter<'a> {
     fn item(&mut self, index: usize, item: &Item) -> Frag {
         let export = if !item.visibility.exported(self.options.modules) { "" } else { "export " };
         match &item.kind {
-            ItemKind::Struct(s) => self.struct_decl(s, export),
+            ItemKind::Struct(s) => {
+                let mut out = self.struct_decl(s, export);
+                if !export.is_empty() {
+                    out.s(&self.struct_defaults(s, export, false));
+                }
+                out
+            }
             ItemKind::Enum(e) => self.enum_decl(e, export),
             ItemKind::Alias(a) => {
                 let generics = self.generics(&a.generics);
@@ -2301,11 +2327,7 @@ impl<'a> Emitter<'a> {
                         if self.may_be_absent(field) {
                             continue;
                         }
-                        let value = match &field.default {
-                            FieldDefault::Expr(id) => self.default_expr(*id),
-                            FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
-                            FieldDefault::Undefined | FieldDefault::None => None,
-                        };
+                        let value = self.field_default(field);
                         if let Some(value) = value {
                             entries.push(format!("{}: {}", prop_key(&field.name), value.text));
                         }
@@ -7095,11 +7117,7 @@ impl<'a> Emitter<'a> {
             if let Some(arg) = call.args.iter().find(|a| a.spread) {
                 return self.expr(&arg.value);
             }
-            if let Some(value) = fields.first().and_then(|f| match &f.default {
-                FieldDefault::Expr(id) => self.default_expr(*id),
-                FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
-                FieldDefault::Undefined | FieldDefault::None => None,
-            }) {
+            if let Some(value) = fields.first().and_then(|f| self.field_default(f)) {
                 return value;
             }
         }
@@ -7137,12 +7155,11 @@ impl<'a> Emitter<'a> {
                 if spreads.is_empty() && self.may_be_absent(field) {
                     continue;
                 }
-                let mut value = match &field.default {
-                    // A `@jsNull` field defaulted to `none` is written `null`.
-                    _ if field.null && self.defaults_to_none(field) => Some(Frag::of("null")),
-                    FieldDefault::Expr(id) => self.default_expr(*id),
-                    FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
-                    FieldDefault::Undefined | FieldDefault::None => None,
+                // A `@jsNull` field defaulted to `none` is written `null`.
+                let mut value = if field.null && self.defaults_to_none(field) {
+                    Some(Frag::of("null"))
+                } else {
+                    self.field_default(field)
                 };
                 for (subject, patch, optional) in &spreads {
                     let read = format!("{subject}{}{}", if *optional { "?." } else { "." }, field.name);
@@ -7204,6 +7221,58 @@ impl<'a> Emitter<'a> {
     fn default_expr(&mut self, id: ExprId) -> Option<Frag> {
         let expr = self.defaults.get(&id).copied()?;
         Some(self.expr(expr))
+    }
+
+    /// A field's default where its struct is built: this file's own expression, another file's
+    /// literal, or the function another file exports for its default (`struct_defaults`), called
+    /// and imported from the file the struct is.
+    fn field_default(&mut self, field: &FieldDef) -> Option<Frag> {
+        match &field.default {
+            FieldDefault::Expr(id) => self.default_expr(*id),
+            FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
+            FieldDefault::Foreign { owner, field } => {
+                let name = crate::types::default_fn(owner, field);
+                if let Some(source) = self.bloom_sources.get(owner) {
+                    self.default_imports.entry(source.clone()).or_default().insert(name.clone());
+                }
+                Some(Frag::of(format!("{name}()")))
+            }
+            FieldDefault::Undefined | FieldDefault::None => None,
+        }
+    }
+
+    /// The functions another file's construction calls for this struct's defaults that are no
+    /// literal (`export function FeedPost$$default$warningLabels(): WarningLabels`): only this
+    /// file can evaluate them (its private names, its imports). A literal is written where the
+    /// struct is built (`FieldDefault::Literal`), as Swift's memberwise init evaluates a default
+    /// at each call.
+    fn struct_defaults(&mut self, s: &StructDecl, export: &str, declare: bool) -> String {
+        let Some(def) = self.def_of(&s.name.name) else { return String::new() };
+        if self.ck.transparent.contains(&def) {
+            return String::new();
+        }
+        let generics = self.generics(&s.generics);
+        let fields = self.ck.defs[def].fields().to_vec();
+        let mut out = String::new();
+        for decl in &s.fields {
+            let Some(expr) = &decl.default else { continue };
+            if crate::check::literal_text(expr).is_some() {
+                continue;
+            }
+            let Some(field) = fields.iter().find(|f| f.name == decl.name.name) else { continue };
+            let ty = self.ts_type(&field.ty);
+            let name = crate::types::default_fn(&s.name.name, &decl.name.name);
+            if declare {
+                out.push_str(&format!("{export}declare function {name}{generics}(): {ty};\n"));
+            } else {
+                let value = self.value_expr(expr);
+                out.push_str(&format!(
+                    "{export}function {name}{generics}(): {ty} {{\n  return {};\n}}\n",
+                    value.text
+                ));
+            }
+        }
+        out
     }
 
     fn method(&mut self, expr: &Expr, call: &Call, recv: Recv, name: &str) -> Frag {
@@ -10449,6 +10518,7 @@ impl<'a> Emitter<'a> {
                     let slots = std::mem::replace(&mut self.slot_inputs, true);
                     out.push_str(&self.struct_decl(s, "export ").text);
                     self.slot_inputs = slots;
+                    out.push_str(&self.struct_defaults(s, "export ", true));
                 }
                 ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
                 // An alias TS builds or calls (`NestedPostRenderer`, a function whose result is a

@@ -8,4 +8,9 @@ export interface Draft {
   size: number;
   note: Note;
 }
+export declare function Draft$$default$tags(): readonly string[];
+export declare function Draft$$default$counts(): Readonly<Record<string, number>>;
+export declare function Draft$$default$seen(): ReadonlySet<number>;
+export declare function Draft$$default$size(): number;
+export declare function Draft$$default$note(): Note;
 export declare function blank(): number;
