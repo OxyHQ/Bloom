@@ -256,7 +256,9 @@ export function Menu(trigger: Child, ...rows: Child[]): BloomElement {
 
   // A dropdown trigger toggles. Enter and Space press it (a keyboard open lands on the first
   // row); ArrowDown and ArrowUp open it too, and move focus into a menu the pointer opened.
-  control.addEventListener('click', () => {
+  control.addEventListener('click', (event) => {
+    // The trigger is the innermost pressable: a row it sits in does not take the press too.
+    event.stopPropagation();
     if ((control as HTMLButtonElement).disabled) return;
     if (!floating && keyboard) edge = 'first';
     keyboard = false;
