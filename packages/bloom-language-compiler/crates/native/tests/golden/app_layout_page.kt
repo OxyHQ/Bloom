@@ -22,6 +22,7 @@ val contextFrom: Double = 990.0
 inline fun FeedShell(noinline content: @Composable () -> Unit, modifier: Modifier = Modifier) {
   AppLayout(
     drawer = ShellDrawer.reveal,
+    gutter = Space.sm,
     modifier = modifier,
   ) {
     content()
