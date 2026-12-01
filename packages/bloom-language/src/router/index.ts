@@ -11,3 +11,5 @@ export { routeParam, routeParams } from './route-params';
 export { usePathname } from '@oxy.so/bloom/panel-routing/expo-router';
 export type { RouteParamKind } from './route-params';
 export type { PrimaryDestination } from './primary';
+export { useShellSidebar } from './shell-sidebar';
+export type { ShellSidebar } from './shell-sidebar';

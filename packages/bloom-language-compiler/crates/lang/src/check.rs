@@ -3636,6 +3636,13 @@ impl<'o> Checker<'o> {
                         .into(),
                 ),
             }),
+            // The app shell's sidebar as a view below it sees it (Bloom's `useAppShell()`): whether
+            // it is a drawer now and open, and the actions that open and close it. Outside a shell
+            // it is unavailable and its actions do nothing.
+            "sidebar" => Some(Ty::Foreign(
+                "{ readonly isAvailable: boolean; readonly isOpen: boolean; readonly toggle: () => void; readonly open: () => void; readonly close: () => void }"
+                    .into(),
+            )),
             "controlSize" | "buttonStyle" => Some(Ty::Foreign(
                 format!(
                     "(typeof import(\"@oxy.so/bloom-language\").environmentValues)[\"{}\"][\"defaultValue\"]",

@@ -1446,7 +1446,10 @@ keyboard, the safe area alone outside a screen; and
 `locale`, the `Locale` the view is drawn in: the provider's, `locale.identifier` its BCP 47 tag,
 drawn again when it changes; `pathname`, the path of the route on screen (`/post/42`, expo-router's
 `usePathname()`) as a `String`, drawn again when the route changes; `openURL`, SwiftUI's `OpenURLAction`, a `(URL) -> Void` (or `openURL(url) { accepted in … }`, told whether the system opened it) that opens
-a link with the system, React Native's `Linking` on TS, the same function in every render) or the
+a link with the system, React Native's `Linking` on TS, the same function in every render;
+`sidebar`, the app shell's sidebar as the view sees it, Bloom's `useAppShell()`: `isAvailable`
+whether it is a drawer here, `isOpen` whether it is open, and `toggle()`, `open()` and `close()`,
+which do nothing outside a shell) or the
 environment key named `k` that the file declares or imports, typed by the key's default: an app
 declares one at module level as `public let session = EnvironmentKey("session", default: Session.signedOut)`. A call takes more trailing closures
 after the first, each labelled on the same line (`Button { … } label: { … }`, Swift's form); they
