@@ -4845,6 +4845,9 @@ impl<'a> Emitter<'a> {
                 },
             );
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
+        // A chain starts with no `.when` options: one a chain left that never drew its node (a
+        // view it could not draw) never lands on the next text.
+        self.when_args.clear();
         // `.pressFade(…)`: the view's own press at that opacity while pressed (React Native's
         // TouchableOpacity; its `activeOpacity`, 0.2, without one).
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
