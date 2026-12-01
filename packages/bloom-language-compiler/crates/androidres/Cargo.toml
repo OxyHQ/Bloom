@@ -1,0 +1,13 @@
+[package]
+name = "bloom_android_res"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+# The Android resources a Bloom app's manifest names (its launcher icon), written into a Gradle
+# project's `res/`: kept out of `bloom_lang`, which the napi addon and the wasm build carry, so
+# no image codec rides in a Jest or Metro run.
+[dependencies]
+bloom_lang = { path = "../lang" }
+png.workspace = true

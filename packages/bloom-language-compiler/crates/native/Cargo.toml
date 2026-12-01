@@ -12,8 +12,9 @@ path = "src/main.rs"
 
 [dependencies]
 bloom_lang = { path = "../lang" }
+bloom_android_res = { path = "../androidres" }
 bloom_language_compiler = { path = "../compiler" }
 
 [dev-dependencies]
 # The launcher icon test writes real PNGs for Bloom to scale.
-png = "0.18"
+png.workspace = true

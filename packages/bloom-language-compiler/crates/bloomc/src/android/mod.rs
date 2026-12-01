@@ -618,7 +618,7 @@ fn write_launcher_icon(
     root: &Path,
     res: &Path,
 ) -> Result<(), String> {
-    bloom_lang::package::write_android_resources(&app.android_launcher_icon(root), root, res)
+    bloom_android_res::write_android_resources(&app.android_launcher_icon(root), root, res)
 }
 
 /// Bloom's fonts in the APK's assets (`assets/fonts/<family>.ttf`, which React Native finds

@@ -37,6 +37,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "bloom_android_res"
+version = "0.0.0"
+dependencies = [
+ "bloom_lang",
+ "png",
+]
+
+[[package]]
 name = "bloom_fmt"
 version = "0.0.0"
 dependencies = [
@@ -63,7 +71,6 @@ dependencies = [
  "oxc_parser",
  "oxc_sourcemap",
  "oxc_span",
- "png",
  "rustc-hash",
 ]
 
@@ -97,6 +104,7 @@ dependencies = [
 name = "bloom_native"
 version = "0.0.0"
 dependencies = [
+ "bloom_android_res",
  "bloom_lang",
  "bloom_language_compiler",
  "png",
@@ -106,6 +114,7 @@ dependencies = [
 name = "bloomc"
 version = "0.0.0"
 dependencies = [
+ "bloom_android_res",
  "bloom_fmt",
  "bloom_ir",
  "bloom_lang",
@@ -169,9 +178,9 @@ checksum = "417bef24afe1460300965a25ff4a24b8b45ad011948302ec221e8a0a81eb2c79"
 
 [[package]]
 name = "crc32fast"
-version = "1.5.6"
+version = "1.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fd9ae8fcb3ea71b0b26338b4ffb13006bb175de8fd07921089a906ce7e5e6945"
+checksum = "5f97d3416d5337d15c4b0d78c8c91df922ca143f57ec20e2d1c188333047ef04"
 dependencies = [
  "cfg-if",
 ]
@@ -1308,9 +1317,9 @@ dependencies = [
 
 [[package]]
 name = "zlib-rs"
-version = "0.6.9"
+version = "0.6.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa76918995d776d9dd34d371030be228d021137449771493d56e29f77e4148ac"
+checksum = "b268e58e7c693d7c271f93ffc4ba3b380412554231c85bf61ca7af91042a4112"
 
 [[package]]
 name = "zmij"

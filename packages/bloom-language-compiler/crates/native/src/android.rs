@@ -431,7 +431,7 @@ dependencies {{
     )?;
     // The launcher icon, as every Android build of the app writes it (`adaptiveIcon:`, `icon:`,
     // else Bloom's own).
-    bloom_lang::package::write_android_resources(
+    bloom_android_res::write_android_resources(
         &app.android_launcher_icon(&program.root),
         &program.root,
         &dir.join("app/src/main/res"),
