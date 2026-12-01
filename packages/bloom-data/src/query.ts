@@ -243,7 +243,8 @@ export interface ClientQuery {
   readonly state?: ClientQueryState;
   /** `'infinite'` for a `useInfiniteQuery`'s (TanStack 5.80 and later). */
   readonly queryType?: string;
-  readonly options?: { readonly getNextPageParam?: unknown };
+  /** Read for `getNextPageParam` (an infinite query's, before TanStack 5.80's `queryType`). */
+  readonly options?: object;
   getObserversCount?(): number;
 }
 
@@ -924,7 +925,9 @@ export class QueryCache {
   private sharesRead(key: QueryKey): boolean {
     if (!this.client?.fetchQuery) return false;
     const query = this.clientQuery(key);
-    const infinite = query?.queryType === 'infinite' || query?.options?.getNextPageParam;
+    const infinite =
+      query?.queryType === 'infinite' ||
+      (query?.options as { readonly getNextPageParam?: unknown } | undefined)?.getNextPageParam;
     return !infinite || query?.state?.fetchStatus === 'fetching';
   }
 

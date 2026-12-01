@@ -52,7 +52,7 @@ beforeEach(() => {
   resetEnvironmentForTests();
   client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 0 } } });
   cache = new QueryCache();
-  uninstall = cache.install(client as unknown as InstalledClient);
+  uninstall = cache.install(client);
 });
 
 afterEach(() => {
@@ -461,7 +461,7 @@ describe('install', () => {
     expect(Object.keys(client)).toEqual(own.filter((k) => !k.endsWith('Queries') && k !== 'clear'));
     expect(client.getQueryCache().hasListeners()).toBe(false);
     // Reinstalled for afterEach's uninstall.
-    uninstall = cache.install(client as unknown as InstalledClient);
+    uninstall = cache.install(client);
   });
 
   it('connectQueryClient before the cache loads installs it when it does', () => {
@@ -469,7 +469,7 @@ describe('install', () => {
       const { connectQueryClient } = require('../query-client') as typeof import('../query-client');
       const other = new QueryClient();
       other.setQueryData(['me'], 'from TS');
-      const disconnect = connectQueryClient(other as unknown as InstalledClient);
+      const disconnect = connectQueryClient(other);
       const { queryCache } = require('../query') as typeof import('../query');
       expect(queryCache.get(['me'])).toBe('from TS');
       disconnect();
