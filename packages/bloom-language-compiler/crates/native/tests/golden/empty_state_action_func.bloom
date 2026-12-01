@@ -1,0 +1,56 @@
+// An empty state's action given by the view's own func (Mention's `EmptyState`:
+// `.action(actionButton())`): the func's `if`s choose the button, or none. A button's content
+// written as a builder (a glyph shown when there is one), and a press that waits, as an action.
+public struct Failure {
+  let title: String
+  var onRetry: (() async throws -> Void)? = none
+}
+
+public struct Act {
+  let label: String
+  var icon: Glyph? = none
+  var disabled: Bool? = none
+  var onPress: (() -> Void)? = none
+}
+
+public struct Empty: View {
+  var title: String? = none
+  var error: Failure? = none
+  var action: Act? = none
+  @State private var isRetrying = false
+
+  func retry() async throws {
+    guard let onRetry = error?.onRetry, !isRetrying else { return }
+    isRetrying = true
+    defer { isRetrying = false }
+    try await onRetry()
+  }
+
+  var body: some View {
+    VStack {
+      EmptyState(title ?? "Nothing here")
+        .action(actionButton())
+      EmptyState("Offline")
+        .action(
+          Button {
+            if let icon = action?.icon { Icon(icon) }
+            Text("Reload")
+          }
+          .loading(isRetrying)
+          .onPress { try await retry() }
+        )
+    }
+  }
+
+  /// The retry of an error, else the caller's action.
+  func actionButton() -> View? {
+    if let error {
+      if error.onRetry != none {
+        Button("Try again") { isRetrying = true }.loading(isRetrying)
+      }
+    } else if let action {
+      Button(action.label) { action.onPress?() }
+        .disabled(action.disabled ?? false)
+    }
+  }
+}

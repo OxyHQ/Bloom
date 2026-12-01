@@ -221,6 +221,10 @@ struct Emitter<'a> {
     /// A body's views held in a `let` (`let row = HStack { … }.padding(…)`), drawn where they are
     /// used, with the modifiers each use adds (`row.border(…)` in one branch, `row` in the other).
     view_lets: HashMap<String, Expr>,
+    /// The view's own funcs that take nothing (`func actionButton() -> View?`), by name: a call of
+    /// one where a node takes a value it reads off a view (an empty state's action) is read from
+    /// the func's body in place.
+    view_funcs: HashMap<String, FnDecl>,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -549,6 +553,7 @@ impl<'a> Emitter<'a> {
             nest: Vec::new(),
             chained: HashMap::new(),
             view_lets: HashMap::new(),
+            view_funcs: HashMap::new(),
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -3169,6 +3174,16 @@ impl<'a> Emitter<'a> {
         self.locals.push(scope);
         let mut body = String::new();
         self.class_states.clear();
+        self.view_funcs = v
+            .members
+            .iter()
+            .filter_map(|m| match m {
+                Member::Fn(f) if f.params.is_empty() && f.generics.is_empty() => {
+                    Some((f.name.name.clone(), f.clone()))
+                }
+                _ => None,
+            })
+            .collect();
         for m in &v.members {
             match m {
                 Member::State(s) if s.attr == StateAttr::State => {
@@ -5983,13 +5998,26 @@ impl<'a> Emitter<'a> {
 
     /// `.action(Button("Retry") { … })`, a suggestion: the runtime's `EmptyStateAction`, the
     /// button's label, leading glyph, press, `.disabled()`, `.loading()`, `.label()` and `.id()`.
+    /// The view's own func that gives the button (`.action(actionButton())`, Mention's
+    /// `EmptyState`) is read in place: its `if`s choose an action or none (`null`).
     fn empty_state_action(&mut self, e: &Expr) -> String {
+        if let ExprKind::Call(call) = &e.kind
+            && call.args.is_empty()
+            && call.trailing.is_none()
+            && let ExprKind::Name(n) = &call.callee.kind
+            && let Some(f) = self.view_funcs.remove(n)
+        {
+            let text = self.empty_state_action_block(&f.body.stmts, e.span);
+            self.view_funcs.insert(n.clone(), f);
+            return text;
+        }
         let Some(chain) = unwind(e).filter(|c| c.name == "Button") else {
             return self
                 .unsupported(e.span, "an empty state's action or suggestion that is not a `Button(…)`");
         };
         let mut items = Vec::new();
         let mut press = None;
+        let mut icon = None;
         for a in &chain.call.args {
             match a.label.as_ref().map(|l| l.name.as_str()) {
                 Some("action") => {
@@ -6005,12 +6033,32 @@ impl<'a> Emitter<'a> {
                 None => items.push(&a.value),
             }
         }
-        if let Some(c) = chain.call.trailing.as_deref() {
-            press = Some(self.closure(c));
+        match chain.call.trailing.as_deref() {
+            // `Button { Icon(.refresh); Text("Retry") }`: the builder is the button's content, its
+            // glyph a line of its own or one shown when it is there (`if let icon { Icon(icon) }`).
+            Some(c) if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) => {
+                for line in &c.body {
+                    match &line.kind {
+                        StmtKind::Expr(x) if let ExprKind::If(i) = &x.kind => match self.empty_state_glyph(i)
+                        {
+                            Some(g) => icon = Some(g),
+                            None => {
+                                self.unsupported(x.span, "this `if` in an empty state's button");
+                            }
+                        },
+                        StmtKind::Expr(x) => items.push(x),
+                        _ => {
+                            self.unsupported(line.span, "this statement in an empty state's button");
+                        }
+                    }
+                }
+            }
+            Some(c) => press = Some(self.press_closure(c)),
+            None => {}
         }
         let parts = self.chip_parts(&items, 0, false);
         let mut fields = vec![format!("label = {}", parts.label().unwrap_or_else(|| "\"\"".into()))];
-        if let Some(icon) = parts.leading_icon {
+        if let Some(icon) = parts.leading_icon.or(icon) {
             fields.push(format!("icon = {icon}"));
         }
         for (name, call) in &chain.mods {
@@ -6018,7 +6066,7 @@ impl<'a> Emitter<'a> {
             match *name {
                 "onPress" => {
                     press = Some(match call.trailing.as_deref() {
-                        Some(c) => self.closure(c),
+                        Some(c) => self.press_closure(c),
                         None => value.unwrap_or_default(),
                     })
                 }
@@ -6034,6 +6082,77 @@ impl<'a> Emitter<'a> {
             fields.push(format!("onPress = {press}"));
         }
         format!("EmptyStateAction({})", fields.join(", "))
+    }
+
+    /// A view func's body read as an empty state's action: its one statement, an `if` over
+    /// buttons (an `EmptyStateAction?`); no statement is no action.
+    fn empty_state_action_block(&mut self, stmts: &[Stmt], at: Span) -> String {
+        match stmts {
+            [] => "null".into(),
+            [Stmt { kind: StmtKind::Expr(e), .. }] => self.empty_state_action_value(e),
+            _ => self.unsupported(at, "an empty state's action from a func of more than one statement"),
+        }
+    }
+
+    /// `if let error { … } else if let action { Button { … } }` as an `EmptyStateAction?`: each
+    /// branch's button, `null` where a branch draws none. Anything else is a button itself.
+    fn empty_state_action_value(&mut self, e: &Expr) -> String {
+        let ExprKind::If(i) = &e.kind else { return self.empty_state_action(e) };
+        let head = match &i.cond {
+            Cond::Let(pat, value) if let PatternKind::Bind(n) = &pat.kind => {
+                let name = kw(&n.name);
+                Some((format!("val {name} = {}; ", self.expr(value)), format!("{name} != null")))
+            }
+            Cond::Expr(c) => Some((String::new(), self.expr(c))),
+            _ => None,
+        };
+        let Some((bind, test)) = head else {
+            return self.unsupported(e.span, "this condition in an empty state's action");
+        };
+        let then = self.empty_state_action_block(&i.then.stmts, e.span);
+        let otherwise = match i.otherwise.as_deref() {
+            Some(Else::Block(b)) => self.empty_state_action_block(&b.stmts, e.span),
+            Some(Else::If(x)) => self.empty_state_action_value(x),
+            None => "null".into(),
+        };
+        format!("run {{ {bind}if ({test}) {then} else {otherwise} }}")
+    }
+
+    /// A glyph a button's content shows when it is there: `if let icon = action.icon { Icon(icon) }`
+    /// (or `if c { Icon(.x) }`) as the glyph or `null`.
+    fn empty_state_glyph(&mut self, i: &IfExpr) -> Option<String> {
+        if i.otherwise.is_some() {
+            return None;
+        }
+        let [Stmt { kind: StmtKind::Expr(x), .. }] = i.then.stmts.as_slice() else { return None };
+        let chain = unwind(x).filter(|c| c.name == "Icon" && c.mods.is_empty())?;
+        let [a] = chain.call.args.as_slice() else { return None };
+        match &i.cond {
+            Cond::Let(pat, value) if let PatternKind::Bind(n) = &pat.kind => {
+                let name = kw(&n.name);
+                let v = self.expr(value);
+                let glyph = self.token_or_expr("Icon", "icon", &a.value);
+                Some(format!("run {{ val {name} = {v}; if ({name} != null) {glyph} else null }}"))
+            }
+            Cond::Expr(c) => {
+                let test = self.expr(c);
+                let glyph = self.token_or_expr("Icon", "icon", &a.value);
+                Some(format!("(if ({test}) {glyph} else null)"))
+            }
+            _ => None,
+        }
+    }
+
+    /// A press written as a closure: an `async` one (`.onPress { try await retry() }`) runs in the
+    /// view's coroutine scope, as a press cannot wait.
+    fn press_closure(&mut self, c: &Closure) -> String {
+        let info = self.file.checked.closures.get(&c.span);
+        if c.params.is_empty() && info.is_some_and(|i| i.is_async && !i.builder) {
+            self.needs_scope = true;
+            let body = self.block(&c.body, 2, Mode::Unit);
+            return format!("{{ scope.launch {{\n{body}  }} }}");
+        }
+        self.closure(c)
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
