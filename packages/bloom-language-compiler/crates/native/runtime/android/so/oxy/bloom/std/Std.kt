@@ -64,6 +64,18 @@ inline fun <T> bloomNative(call: () -> T): T =
 /** A platform failure inside an `extern native` call, as a Bloom error (its message the cause's). */
 class BloomNativeError(cause: Throwable) : Exception(cause.message ?: cause.toString(), cause)
 
+/**
+ * Where an `extern native` module's events are delivered: the main thread on Android (Platform.kt's
+ * `BloomPlatformInit` installs a main-`Looper` poster as the app starts), so a listener may write
+ * state a view reads; in place elsewhere (the JVM conformance programs).
+ */
+object BloomMain {
+  @Volatile var post: (Runnable) -> Unit = { it.run() }
+}
+
+/** An `extern native` event listener as the object calls it: delivered through [BloomMain]. */
+fun <T> bloomOnMain(listener: (T) -> Unit): (T) -> Unit = { value -> BloomMain.post(Runnable { listener(value) }) }
+
 /** `try? f()`: its value, or `none` when it throws (a trap goes on, [bloomUncatchable]). */
 inline fun <T> bloomTry(block: () -> T): T? =
   try {

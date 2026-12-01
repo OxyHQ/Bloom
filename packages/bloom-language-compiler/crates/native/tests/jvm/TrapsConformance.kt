@@ -50,6 +50,17 @@ fun main() {
   val io = runCatching { so.oxy.bloom.std.bloomNative<Long> { throw java.io.IOException("offline") } }.exceptionOrNull()
   check("bloomNative of an IOException", io?.javaClass?.simpleName, "IOException")
   check("bloomNative's value", so.oxy.bloom.std.bloomNative { 41L + 1L }, 42L)
+  // `bloomOnMain` (an `extern native` event): through `BloomMain.post`, in place off Android.
+  var heard = 0L
+  so.oxy.bloom.std.bloomOnMain<Long> { heard = it }(7L)
+  check("bloomOnMain delivers", heard, 7L)
+  val posted = mutableListOf<Runnable>()
+  so.oxy.bloom.std.BloomMain.post = { posted.add(it) }
+  so.oxy.bloom.std.bloomOnMain<Long> { heard = it }(9L)
+  check("bloomOnMain waits for its poster", heard, 7L)
+  posted.forEach { it.run() }
+  check("then delivers", heard, 9L)
+  so.oxy.bloom.std.BloomMain.post = { it.run() }
   println("traps (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
 }
