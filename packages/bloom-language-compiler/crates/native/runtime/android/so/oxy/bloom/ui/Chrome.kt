@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -423,10 +424,15 @@ private fun GroupSegments(content: @Composable () -> Unit) {
  * 12 in from each side.
  */
 @Composable
-internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier) {
+internal fun ChromeButton(content: @Composable () -> Unit, onPress: () -> Unit, modifier: Modifier = Modifier, pressed: Boolean? = null) {
   val m = ChromeMetrics
   val grouped = LocalButtonGroup.current
-  val body = if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())
+  // Pressed (`.pressed(on)`): the segment's selected paint, the muted fill under the group's glass
+  // (Profile's poke, pixel-checked against React Native on the 8a).
+  val on = pressed == true
+  val state = if (pressed != null) Modifier.semantics { this.toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier
+  val fill = if (on) Modifier.background(Colors.mutedFill, androidx.compose.foundation.shape.CircleShape) else Modifier
+  val body = (if (grouped) modifier else modifier.bloomGlass(GlassValue.regular.interactive())).then(fill).then(state)
   Layout(
     content = {
       CompositionLocalProvider(
