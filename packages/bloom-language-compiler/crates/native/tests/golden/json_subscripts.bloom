@@ -1,0 +1,9 @@
+// A `JSONValue` read by a `String` key or an `Int` index, through an optional chain: the member or
+// the element, `none` when there is none there (`bloomJsonRead`).
+
+func firstTitle(_ text: String) -> String {
+  let page = JSON.parse(text)
+  let items = page["data"]?["items"]?.array ?? []
+  let first = page["data"]?["items"]?[0]
+  return first?["title"]?.string ?? "\(items.count)"
+}
