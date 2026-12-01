@@ -36,3 +36,12 @@ public struct SendButton: View {
     Button("Send").onPress(onSend).label("Send the post").hint("Posts it now").testID("send")
   }
 }
+
+public struct Labelled: View {
+  var body: some View {
+    VStack {
+      HStack { Text("12"); Text("posts") }.role(.header).label("12 posts")
+      HStack { Text("Plain") }.label("A plain group")
+    }
+  }
+}
