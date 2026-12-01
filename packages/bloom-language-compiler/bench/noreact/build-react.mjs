@@ -68,6 +68,12 @@ const rnWeb = {
 };
 
 const entry = join(out, 'entry.tsx');
+// A page that draws a video gets expo-video's web players, as an app's Metro bundle does by
+// \`require\`: an ESM bundle hands the language's pool its factory (\`provideVideoPlayers\`).
+// Only there, so no other page carries expo-video.
+const videoPlayers = /\bVideo\(/.test(readFileSync(join(pkg, 'Sources', `${view}.bloom`), 'utf8'))
+  ? "import { createVideoPlayer } from 'expo-video';\nimport { provideVideoPlayers } from '@oxy.so/bloom-language/video-view';\nprovideVideoPlayers(createVideoPlayer);\n"
+  : '';
 writeFileSync(
   entry,
   `import { createElement } from 'react';
@@ -78,7 +84,7 @@ import { BloomProvider } from '@oxy.so/bloom/provider';
 import { Screen } from '@oxy.so/bloom/screen';
 import { toElement } from '@oxy.so/bloom-language';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
-
+${videoPlayers}
 // bloomc's single_root (crates/bloomc/src/expo.rs), on the web.
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },
@@ -123,6 +129,8 @@ const result = await build({
   define: {
     'process.env.NODE_ENV': '"production"',
     'process.env.EXPO_OS': '"web"',
+    // expo's runtime (expo-video pulls it in) asks whether it is a server render: a page is not.
+    'process.env.EXPO_SERVER': 'undefined',
     __DEV__: 'false',
     global: 'globalThis',
   },

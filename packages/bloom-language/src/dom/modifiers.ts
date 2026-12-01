@@ -605,6 +605,15 @@ export function m$aspectRatio(node: Node, v: Value<number | null | undefined>): 
   bindStyle(e, v, (r) => ({ 'aspect-ratio': r == null ? undefined : `${r} / 1` }));
   return e;
 }
+// A video's own (`Video`), and its election's (`VideoPlayback`'s `.autoplay`).
+export const m$muted = /* @__PURE__ */ ownModifier('muted');
+export const m$loops = /* @__PURE__ */ ownModifier('loops');
+export const m$autoplay = /* @__PURE__ */ ownModifier('autoplay');
+export const m$poster = /* @__PURE__ */ ownModifier('poster');
+export const m$nativeControls = /* @__PURE__ */ ownModifier('nativeControls');
+export const m$controls = /* @__PURE__ */ ownModifier('controls');
+export const m$allowsPictureInPicture = /* @__PURE__ */ ownModifier('allowsPictureInPicture');
+export const m$videoGravity = /* @__PURE__ */ ownModifier('videoGravity');
 // A ZStack's own (`ZStack`).
 export const m$alignment = /* @__PURE__ */ ownModifier('alignment');
 // A field's own (`Field`).

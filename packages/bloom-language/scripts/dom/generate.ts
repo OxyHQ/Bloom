@@ -128,6 +128,8 @@ const DOM_CONSTRUCTORS = [
   'Action',
   'ActionBar',
   'Image',
+  'Video',
+  'VideoPlayback',
 ];
 const domKinds = new Set(
   Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)

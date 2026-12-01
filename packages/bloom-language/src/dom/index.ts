@@ -35,6 +35,7 @@ export { Field } from './field';
 export { TrustBadge } from './trust-badge';
 export { Action, ActionBar } from './action-bar';
 export { Image } from './image';
+export { Video, VideoPlayback } from './video';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

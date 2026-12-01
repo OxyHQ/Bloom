@@ -123,4 +123,9 @@ if [ "$view" = "Settings/Images" ]; then
   node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
     --steps 'press:swap;press:swap' --expect '1:out=wide=false' --expect '2:out=wide=true' | tail -1
 fi
+# A screen of videos: the post row's mute button, there and back, on both paths.
+if [ "$view" = "Settings/Videos" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:mute;press:mute' --expect '1:out=muted=false' --expect '2:out=muted=true' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

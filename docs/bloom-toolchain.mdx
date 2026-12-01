@@ -337,6 +337,13 @@ the picture under what it paints at its `.contentFit` (`cover` by default, `cont
 `.aspectRatio` and no width or height of its own, a column gives it its width. `.tint`,
 `.crossFade`, `.onLoad` and `.onError` are B0960.
 
+**A Video** (`Video(url:, poster:)`) is expo-video's web view: an inline `<video>` with the
+browser's controls (`.controls(.hidden)` or `.nativeControls(false)` hide them), fitted by
+`.contentFit` or `.videoGravity`, its poster over what it is placed in until it plays. Its player
+decodes only while it plays, one at a time, as Bloom's pool does. `.autoplay()` plays it while half
+of it is on screen, as `VideoPlayback { … }` (once, at the app's root) elects: silent ones whenever
+visible, the audible one nearest the line 1/2.5 down the window. `Video(player:)` is B0960.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

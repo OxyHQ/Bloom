@@ -73,6 +73,9 @@ pub(crate) const NODES: &[&str] = &[
     "Action",
     // An image (`image.ts`).
     "Image",
+    // A video of a URL, and the election of the one that plays (`video.ts`).
+    "Video",
+    "VideoPlayback",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -203,8 +206,17 @@ const NODE_MODIFIERS: &[(&str, &[&str])] = &[
     ("alignment", &["ZStack"]),
     // A text's lines (`modifiers.ts`, `m$textAlign`).
     ("textAlign", &["Text"]),
-    // How an image's picture fills its box (`image.ts`).
-    ("contentFit", &["Image"]),
+    // How an image's picture, or a video's, fills its box (`image.ts`, `video.ts`).
+    ("contentFit", &["Image", "Video"]),
+    // A video's own player and view (`video.ts`); `.autoplay` is its election's too.
+    ("muted", &["Video"]),
+    ("loops", &["Video"]),
+    ("autoplay", &["Video", "VideoPlayback"]),
+    ("poster", &["Video"]),
+    ("nativeControls", &["Video"]),
+    ("controls", &["Video"]),
+    ("allowsPictureInPicture", &["Video"]),
+    ("videoGravity", &["Video"]),
 ];
 
 /// Modifiers the DOM applies on other nodes that these nodes do not draw yet (by constructor): one
@@ -1255,6 +1267,13 @@ impl Emitter<'_> {
                 if ctor == "Action" && call.args.len() > 2 {
                     return Some(self.dom_unsupported(call.args[2].span, "`Action`'s options"));
                 }
+                // A `VideoPlayer` model's view: an `@Observable` model the DOM does not drive yet.
+                if ctor == "Video"
+                    && let Some(arg) = call.args.first()
+                    && arg.label.as_ref().is_some_and(|l| l.name == "player")
+                {
+                    return Some(self.dom_unsupported(arg.span, "`Video(player:)`"));
+                }
                 let name = self.dom_import(ctor);
                 let signature = crate::ui::signature(ctor);
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
@@ -1443,7 +1462,8 @@ impl Emitter<'_> {
     }
 
     /// The node a chain's modifiers apply to (its base, through the modifiers and parentheses), by
-    /// constructor; `None` when the base is not a node (a view, a branch).
+    /// constructor; a base that is not a call (a `let` holding a node) by its checked view kind;
+    /// `None` when the base is not a node (a view, a branch).
     fn dom_chain_node(&self, receiver: &Expr) -> Option<&'static str> {
         let mut at = unparen(receiver);
         while let ExprKind::Call(call) = &at.kind {
@@ -1456,7 +1476,13 @@ impl Emitter<'_> {
                 _ => return None,
             }
         }
-        None
+        let Some(Ty::View(Some(kind))) = self.ck.types.get(&at.id) else { return None };
+        let node = bloom_language_compiler::spec::NODES.iter().find(|node| node.kind == *kind)?;
+        node.constructors
+            .iter()
+            .copied()
+            .find(|ctor| NODES.contains(ctor))
+            .or(node.constructors.first().copied())
     }
 
     /// A Bloom view's props as an object: a prop that reads something reactive, or that is a

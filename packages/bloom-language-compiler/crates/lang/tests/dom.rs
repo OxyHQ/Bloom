@@ -1142,3 +1142,40 @@ fn an_images_tint_is_named_on_the_dom() {
     assert_eq!(out.diagnostics.iter().map(|d| d.code).collect::<Vec<_>>(), ["B0960"], "{messages:#?}");
     assert!(messages[0].contains("`.tint` on `Image`"), "{messages:#?}");
 }
+
+/// A node held by a `let` is still that node: its tint is named too (core30).
+#[test]
+fn a_let_bound_images_tint_is_named_on_the_dom() {
+    let source = "public struct Tinted: View {\n  var body: some View {\n    let picture = Image(\"a.png\")\n    picture.tint(.primary)\n  }\n}\n";
+    let root =
+        package("let-tinted", &[("Package.bloom", MANIFEST), ("Sources/Settings/Tinted.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Tinted.bloom", &dom());
+    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(messages.iter().any(|m| m.contains("`.tint` on `Image`")), "{messages:#?}");
+}
+
+/// Videos (the bench's Videos screen): `Video(url:poster:)` and `VideoPlayback` are the runtime's
+/// nodes, a video's player and view modifiers its own.
+#[test]
+fn videos_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Videos.bloom");
+    let root = package("videos", &[("Package.bloom", MANIFEST), ("Sources/Settings/Videos.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Videos.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("VideoPlayback(ScrollView("), "{js}");
+    assert!(js.contains("m$autoplay(m$loops(m$muted(Video("), "{js}");
+    assert!(js.contains("m$controls(m$contentFit(m$loops(m$muted(Video("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// A `VideoPlayer` model's view (`Video(player:)`) is an error naming it on the DOM.
+#[test]
+fn a_video_players_view_is_named_on_the_dom() {
+    let source = "public struct Clip: View {\n  let player: VideoPlayer\n  var body: some View {\n    Video(player: player)\n  }\n}\n";
+    let root =
+        package("video-player", &[("Package.bloom", MANIFEST), ("Sources/Settings/Clip.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Clip.bloom", &dom());
+    let messages: Vec<&str> = out.diagnostics.iter().map(|d| d.message.as_str()).collect();
+    assert!(messages.iter().any(|m| m.contains("`Video(player:)`")), "{messages:#?}");
+}
