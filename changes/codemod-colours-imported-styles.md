@@ -16,3 +16,6 @@ section: Added
 - A module-level number constant, or one that an app module exports, counts as its number: an icon's
   `width={SIZE}` becomes `.size(…)`, and an inline style's `height: ROW_HEIGHT` becomes `.frame(…)`.
   The parity corpus writes the number in the constant's place.
+- A module-level `createTokenStyles((t) => ({ … }))` hook's styles are read where a component holds
+  the hook's sheet (`const styles = useStyles()`, `styles.intro`). A colour token in the factory is
+  its role, so `color: t.mutedForeground` becomes `.foreground('muted')`.
