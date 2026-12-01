@@ -21,7 +21,7 @@ fun describe(error: Throwable): String {
 
 fun send(ok: Boolean): FlowMessage {
   if (!ok) {
-    throw BloomError(Failure())
+    throw BloomError(Failure)
   }
   return FlowMessage.sent
 }
