@@ -12268,6 +12268,12 @@ fn import_defs_into(here_defs: &mut Vec<Def>, defs: &[Def]) -> Vec<DefId> {
     }
     for (index, d) in defs.iter().enumerate() {
         let id = map[index];
+        // A conformance the module declares (`struct RuntimeError: Error`) holds of the type read
+        // here before, through another import (lang-land4: format-app's `describe(RuntimeError(…))`
+        // was "expected `Error`" when the std's Core was read first without its own marking).
+        if d.error {
+            here_defs[id].error = true;
+        }
         if empty_kind(&here_defs[id].kind) && !empty_kind(&d.kind) {
             let whole = remap_def(d, &map);
             here_defs[id].kind = whole.kind;
