@@ -1,0 +1,15 @@
+// Bloom's SettingsValue on Kotlin (Mention's Oxy identity rows): a stored value in a grey field,
+// muted when unset, pressed through the view around it.
+public struct IdentityRow: View {
+  let text: String?
+  let edit: () -> Unit
+
+  var body: some View {
+    VStack {
+      VStack { SettingsValue(text ?? "Not set").muted(text == none) }
+        .onPress { edit() }
+        .role(.button)
+      SettingsValue("nate@oxy.so")
+    }
+  }
+}

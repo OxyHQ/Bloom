@@ -4,16 +4,21 @@
 // `textTertiary`).
 package so.oxy.bloom.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -67,5 +72,40 @@ fun SettingsSection(
       heading?.invoke()
     }
     content()
+  }
+}
+
+/**
+ * `SettingsValue(text)`: a stored value shown in a settings row, Bloom's `SettingsValueField`: a
+ * grey field 202 wide and 32 tall (radius 10, 6 from its sides), the value in `body-regular` on one
+ * line, 4 after an optional 20 glyph (`.icon`, the secondary text). `.muted()` draws the value in
+ * the secondary text. A read-only value, not an input.
+ */
+@Composable
+fun SettingsValue(
+  text: String,
+  icon: IconData? = null,
+  muted: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  Row(
+    modifier
+      .width(202.dp)
+      .height(32.dp)
+      .clip(RoundedCornerShape(10.dp))
+      .background(Colors.popover)
+      .padding(horizontal = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(2.dp),
+  ) {
+    if (icon != null) Icon(icon, IconSize.md, Colors.muted)
+    BasicText(
+      text,
+      Modifier.weight(1f, fill = false).padding(start = 4.dp),
+      style = textStyleOf(Font.bodyRegular, androidx.compose.ui.unit.TextUnit.Unspecified)
+        .copy(color = if (muted) Colors.muted else Colors.foreground, fontFamily = BloomFonts.sans()),
+      maxLines = 1,
+      overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+    )
   }
 }

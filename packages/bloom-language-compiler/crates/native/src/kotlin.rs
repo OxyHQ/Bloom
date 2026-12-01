@@ -363,6 +363,7 @@ const NODES: &[&str] = &[
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",
+    "SettingsValue",
     "ActionBar",
     "Action",
     "NavigationStack",
