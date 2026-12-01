@@ -308,7 +308,10 @@ fun ScrollView(
  * scrolled to it, each until the next pushes it off, as FlashList's `stickyHeaderIndices` do.
  * `.refreshable({ refreshing, onRefresh })`: a pull past the top refreshes ([PullToRefresh]).
  * `.scrollTargetBehavior(.paging)`: a row a page ([PagingList]), with `.scrollPosition(id:)`'s
- * binding as [position].
+ * binding as [position]. On a list that does not page, [position] is a request: the row whose id
+ * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
+ * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
+ * again. An id no row has yet waits for the rows to arrive.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -333,13 +336,26 @@ fun <T : Identifiable> VirtualList(
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, row = row)
+      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, row = row)
     }
     return
   }
   val state = rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
+  }
+  if (position != null) {
+    val target = position.value
+    val latest by rememberUpdatedState(items)
+    val write by rememberUpdatedState(position)
+    val headed = headerContent != null
+    LaunchedEffect(target, items.size) {
+      if (target == null) return@LaunchedEffect
+      val at = latest.indexOfFirst { it.id == target }
+      if (at < 0) return@LaunchedEffect
+      state.animateScrollToItem(at + if (headed) 1 else 0)
+      write.set(null)
+    }
   }
   // The list's scroll for `.scrollLinked` inside it, read in a draw layer only (no recomposition).
   val offset = remember(state) { ScrollOffset { listScrollOffset(state) } }

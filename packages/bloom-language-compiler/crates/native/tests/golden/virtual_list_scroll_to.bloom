@@ -1,0 +1,24 @@
+// A profile's list as Mention's ProfileScreen writes it: `.screen()` (the window's scroll on the
+// web; the screen's first scroll already on Kotlin), and `.scrollPosition(id: $top)` on a list that
+// does not page: writing a row's id scrolls it to the top, under `.refreshable` too.
+
+public struct Entry: Identifiable, Equatable {
+  public let id: String
+  public let text: String
+}
+
+public struct Profile: View {
+  let name: String
+  let entries: [Entry]
+  @State var top: String? = none
+  @State var refreshing = false
+
+  var body: some View {
+    VirtualList(entries, { row in Text(row.item.text).onPress { top = "\u{0}tabs" } })
+      .headerContent(Text(name))
+      .stickyIndices([0])
+      .scrollPosition(id: $top)
+      .refreshable({ refreshing: refreshing, onRefresh: { refreshing = true } })
+      .screen()
+  }
+}
