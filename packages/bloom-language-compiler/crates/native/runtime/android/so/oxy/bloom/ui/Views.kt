@@ -250,12 +250,30 @@ fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundat
 /** A scroll's direction (`.axis()`). */
 enum class Axis { horizontal, vertical }
 
-/** `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis. */
+/**
+ * `ScrollArea { … }.axis(.horizontal)`: its content scrolled along the axis, laid out along it as
+ * React Native's content container lays it (a column, or a row when horizontal), `.spacing()`
+ * apart, inside `.contentMargins()` (`contentModifier`, the container's padding, which scrolls
+ * with the content).
+ */
 @Composable
-fun ScrollArea(axis: Axis = Axis.vertical, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun ScrollArea(
+  axis: Axis = Axis.vertical,
+  spacing: Dp = 0.dp,
+  contentModifier: Modifier = Modifier,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
   val state = rememberScrollState()
-  val scrolled = if (axis == Axis.horizontal) modifier.horizontalScroll(state) else modifier.verticalScroll(state)
-  Box(scrolled) { content() }
+  if (axis == Axis.horizontal) {
+    Row(modifier.horizontalScroll(state).then(contentModifier), horizontalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  } else {
+    Column(modifier.verticalScroll(state).then(contentModifier), verticalArrangement = Arrangement.spacedBy(spacing)) {
+      content()
+    }
+  }
 }
 
 /** `ScrollView { … }`: a vertical scroll of a column. */

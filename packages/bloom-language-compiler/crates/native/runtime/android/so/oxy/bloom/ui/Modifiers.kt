@@ -46,6 +46,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.shape.AbsoluteRoundedCornerShape
 import androidx.compose.ui.graphics.Color
@@ -131,6 +135,20 @@ fun Modifier.bloomOffset(x: Any? = null, y: Any? = null): Modifier =
 /** A border's edge: every side, or one. */
 enum class BorderEdge { all, top, bottom, leading, trailing, left, right }
 
+/**
+ * `.borderStyle()`: a border's line. Dashes and dots are as React Native's Android drawable draws
+ * them: dashes three widths long with three-width gaps, dots one width with one-width gaps.
+ */
+enum class BorderStyle {
+  solid, dashed, dotted;
+
+  internal fun pathEffect(stroke: Float): PathEffect? = when (this) {
+    solid -> null
+    dashed -> PathEffect.dashPathEffect(floatArrayOf(stroke * 3, stroke * 3))
+    dotted -> PathEffect.dashPathEffect(floatArrayOf(stroke, stroke))
+  }
+}
+
 /** The corners `.corner(_, side)` rounds: every one, a side's two, or one. */
 enum class CornerSide {
   all, top, bottom, leading, trailing, topLeading, topTrailing, bottomLeading, bottomTrailing,
@@ -197,8 +215,25 @@ fun Modifier.bloomBorder(
   edge: BorderEdge = BorderEdge.all,
   corner: Dp = 0.dp,
   cornerSide: CornerSide = CornerSide.all,
+  style: BorderStyle = BorderStyle.solid,
 ): Modifier {
-  if (edge == BorderEdge.all) return border(width, color, cornerShape(corner, cornerSide))
+  if (edge == BorderEdge.all && style == BorderStyle.solid) return border(width, color, cornerShape(corner, cornerSide))
+  if (edge == BorderEdge.all) {
+    // A dashed or dotted outline, over what the view draws, on the stroke's centre line inside the
+    // box, its corners rounded as the solid one's shape is.
+    return drawWithContent {
+      drawContent()
+      val stroke = if (width == Dp.Hairline) 1f else width.toPx()
+      val half = stroke / 2
+      val shape = cornerShape(corner, cornerSide)
+      val inner = Size(size.width - stroke, size.height - stroke)
+      val outline = shape.createOutline(inner, layoutDirection, this)
+      val path = Path().apply { addOutline(outline) }
+      translate(half, half) {
+        drawPath(path, color, style = Stroke(stroke, pathEffect = style.pathEffect(stroke)))
+      }
+    }
+  }
   // Over what the view draws, as the whole border (`border`) is: a background chained after it
   // (`.background(…).border(…, .bottom)`, a row's rule under its fill) would cover a line drawn
   // behind.
@@ -206,6 +241,7 @@ fun Modifier.bloomBorder(
     drawContent()
     val stroke = if (width == Dp.Hairline) 1f else width.toPx()
     val half = stroke / 2
+    val effect = style.pathEffect(stroke)
     val rtl = layoutDirection == LayoutDirection.Rtl
     val w = size.width
     val h = size.height
@@ -226,7 +262,7 @@ fun Modifier.bloomBorder(
         else -> half to (h - half - d)
       }
       val start = floatArrayOf(180f, 270f, 0f, 90f)[i]
-      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke))
+      drawArc(color, start, 90f, false, Offset(x, y), Size(d, d), style = Stroke(stroke, pathEffect = effect))
     }
     val physical = when (edge) {
       BorderEdge.leading -> if (rtl) BorderEdge.right else BorderEdge.left
@@ -234,14 +270,14 @@ fun Modifier.bloomBorder(
       else -> edge
     }
     when (physical) {
-      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke)
-      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke)
+      BorderEdge.top -> drawLine(color, Offset(at(0), half), Offset(w - at(1), half), stroke, pathEffect = effect)
+      BorderEdge.bottom -> drawLine(color, Offset(at(3), h - half), Offset(w - at(2), h - half), stroke, pathEffect = effect)
       BorderEdge.left -> {
-        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke)
+        drawLine(color, Offset(half, at(0)), Offset(half, h - at(3)), stroke, pathEffect = effect)
         arc(0); arc(3)
       }
       BorderEdge.right -> {
-        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke)
+        drawLine(color, Offset(w - half, at(1)), Offset(w - half, h - at(2)), stroke, pathEffect = effect)
         arc(1); arc(2)
       }
       else -> Unit
