@@ -88,6 +88,12 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/data/Realtime.kt",
         include_str!("../runtime/android/so/oxy/bloom/data/Realtime.kt"),
     ),
+    ("Data", "so/oxy/bloom/data/Sqlite.kt", include_str!("../runtime/android/so/oxy/bloom/data/Sqlite.kt")),
+    (
+        "Data",
+        "so/oxy/bloom/data/android/AndroidSqlite.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/android/AndroidSqlite.kt"),
+    ),
     (
         "Data",
         "so/oxy/bloom/std/DataExterns.kt",
