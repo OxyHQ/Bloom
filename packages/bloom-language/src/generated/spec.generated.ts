@@ -1632,6 +1632,7 @@ export const READS_NOTHING: readonly string[] = [
   "accessibilityElement",
   "focusable",
   "collapsable",
+  "avoidsKeyboard",
   "ref",
   "onLayout"
 ];
@@ -1949,7 +1950,8 @@ export type NodeModifiers = {
     "wrap",
     "axis",
     "hoverHighlight",
-    "listMarker"
+    "listMarker",
+    "avoidsKeyboard"
   ],
   "zstack": [
     "padding",
