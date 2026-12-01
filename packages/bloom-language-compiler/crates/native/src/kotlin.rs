@@ -447,6 +447,8 @@ const NODES: &[&str] = &[
     "Video",
     "LinearGradient",
     "EdgeScrim",
+    "Skeleton",
+    "SkeletonGroup",
     "FollowButton",
     "RawText",
     "TextEditor",
@@ -5138,6 +5140,8 @@ impl<'a> Emitter<'a> {
         // A list row's press is its own (its pressed presence), not the view's.
         let pressable = !matches!(chain.name, "Button" | "Action")
             && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+        // `Skeleton(…)`, the language's (a view the app declares under its name is the app's).
+        let skeleton = chain.name == "Skeleton" && !self.decls.views.contains_key(chain.name);
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -5165,6 +5169,16 @@ impl<'a> Emitter<'a> {
         // by its `.border`.
         let mut border_style: Option<String> = None;
         for (name, call) in &chain.mods {
+            // A skeleton draws its frame and corner as its size, and a text line's font and leading
+            // as its height, and nothing else of its chain (the TypeScript runtime's
+            // `drawSkeleton`): those are its parameters, the rest is not drawn. Its effects and
+            // identity are kept.
+            if skeleton && !matches!(*name, "task" | "onAppear" | "onChange" | "id") {
+                if matches!(*name, "frame" | "corner" | "font" | "leading" | "testID") {
+                    node_mods.push((name, call));
+                }
+                continue;
+            }
             match *name {
                 "borderStyle"
                     if let [a] = call.args.as_slice()
@@ -5298,6 +5312,18 @@ impl<'a> Emitter<'a> {
                 let sep = if m.ends_with('(') { "" } else { ", " };
                 m.push_str(&format!("{sep}corner = {radius})"));
             }
+        }
+        // A text line's skeleton is `flex: 1` (`Skeleton.Text`'s `textOuter`): in a row it takes
+        // the room left, up to its frame's width (no wider than its content: `fill = false`).
+        if skeleton
+            && self.scopes.last() == Some(&"row")
+            && chain
+                .call
+                .args
+                .first()
+                .is_some_and(|a| skeleton_shape(&self.file.checked, &a.value).as_deref() == Some("text"))
+        {
+            layout.push(".weight(1f, fill = false)".into());
         }
         // A view of the app whose body's root grows (`.grow()` there, React Native's root
         // `flex: 1`): the weight is the caller's stack's, so the call passes it in, unless the
@@ -5715,6 +5741,10 @@ impl<'a> Emitter<'a> {
                 ("EdgeScrim", None) if positional == 0 => {
                     format!("edge = {}", self.token_or_expr(node, "edge", &a.value))
                 }
+                // `Skeleton("pill")`: the shape, a `SkeletonShape`.
+                ("Skeleton", None) if positional == 0 => {
+                    format!("shape = {}", self.skeleton_shape_arg(&a.value))
+                }
                 ("VStack" | "HStack" | "ZStack", Some(l)) => {
                     format!("{} = {}", kw(l), self.token_or_expr(node, l, &a.value))
                 }
@@ -5877,8 +5907,12 @@ impl<'a> Emitter<'a> {
         }
         // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
         let mut content_margins: Vec<String> = Vec::new();
+        if node == "Skeleton" {
+            let size = self.skeleton_size(mods);
+            args.extend(size);
+        }
         // The node's own modifiers, as its parameters.
-        for (name, m) in mods {
+        for (name, m) in mods.iter().filter(|_| node != "Skeleton") {
             let arg = m.args.first();
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
@@ -6318,7 +6352,7 @@ impl<'a> Emitter<'a> {
                 }
                 self.scopes.push(match node {
                     "HStack" => "row",
-                    "VStack" | "ScrollView" => "column",
+                    "VStack" | "ScrollView" | "SkeletonGroup" => "column",
                     _ => "other",
                 });
                 let body = self.view_block(&c.body, indent + 1, None);
@@ -6365,6 +6399,74 @@ impl<'a> Emitter<'a> {
             .map(|f| format!("{n} = it.{k}", n = f.name, k = kw(&f.name)))
             .collect();
         format!("{list}.map {{ AvatarFace({}) }}", named.join(", "))
+    }
+
+    /// A skeleton's shape (`"pill"`, a condition of them): the runtime's `SkeletonShape`; a shape
+    /// computed as it renders, by its name.
+    fn skeleton_shape_arg(&mut self, e: &Expr) -> String {
+        if let Some(shape) = skeleton_shape(&self.file.checked, e) {
+            return format!("SkeletonShape.{}", token_name(&shape));
+        }
+        match &e.kind {
+            ExprKind::Paren(inner) => self.skeleton_shape_arg(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let a = self.skeleton_shape_arg(a);
+                let b = self.skeleton_shape_arg(b);
+                format!("(if ({cond}) {a} else {b})")
+            }
+            _ => format!("SkeletonShape.valueOf({})", self.expr(e)),
+        }
+    }
+
+    /// A skeleton's size from its own modifiers, as `drawSkeleton` reads them: its frames' `width`
+    /// and `height` (a later frame's side winning), its last corner's radius (none when it is
+    /// `.concentric`), a text line's font and leading, and its test ID.
+    fn skeleton_size(&mut self, mods: &[(&str, &Call)]) -> Vec<String> {
+        let mut width = None;
+        let mut height = None;
+        let mut corner = None;
+        let mut font = None;
+        let mut leading = None;
+        let mut test_id = None;
+        for (name, m) in mods {
+            match *name {
+                "frame" => {
+                    for a in &m.args {
+                        match a.label.as_ref().map(|l| l.name.as_str()) {
+                            Some("width") => width = Some(self.token_or_expr("Skeleton", "length", &a.value)),
+                            Some("height") => {
+                                height = Some(self.token_or_expr("Skeleton", "length", &a.value))
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+                "corner" => {
+                    corner = m.args.first().and_then(|a| match &a.value.kind {
+                        ExprKind::ImplicitMember(c) if c.name == "concentric" => None,
+                        _ => Some(self.token_or_expr("Skeleton", "corner", &a.value)),
+                    });
+                }
+                "font" => font = m.args.first().map(|a| self.token_or_expr("Skeleton", "font", &a.value)),
+                "leading" => {
+                    leading = m.args.first().map(|a| self.token_or_expr("Skeleton", "leading", &a.value))
+                }
+                "testID" => test_id = m.args.first().map(|a| self.expr(&a.value)),
+                _ => {}
+            }
+        }
+        [
+            ("width", width),
+            ("height", height),
+            ("corner", corner),
+            ("font", font),
+            ("leading", leading),
+            ("testID", test_id),
+        ]
+        .into_iter()
+        .filter_map(|(param, value)| value.map(|v| format!("{param} = {v}")))
+        .collect()
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
@@ -8455,6 +8557,19 @@ fn token_set_class(set: &str) -> String {
 
 /// A length's token: `Length`'s own (`full`, `auto`), else the space scale's (`.frame(minHeight:
 /// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
+/// A skeleton's shape when it is written (`"text"`, a token the checker gave), by name.
+fn skeleton_shape(checked: &bloom_lang::backend::CheckResult, e: &Expr) -> Option<String> {
+    let shape = checked.swift_tokens.get(&e.id).cloned().or_else(|| match &e.kind {
+        ExprKind::ImplicitMember(m) => Some(m.name.clone()),
+        ExprKind::Str { parts, .. } => match parts.as_slice() {
+            [StrPart::Text(t)] => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    })?;
+    matches!(shape.as_str(), "text" | "circle" | "pill" | "box").then_some(shape)
+}
+
 fn length_or_space(class: &'static str, token: &str) -> &'static str {
     if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
 }
