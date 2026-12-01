@@ -257,7 +257,6 @@
       "LineChartCard",
       "RadarChartCard",
       "SleepScoreCard",
-      "Sparkline",
       "StageBarsCard",
       "StepsCard",
       "TokensChartCard"
@@ -639,6 +638,7 @@
       "MeterRing",
       "ProgressBar",
       "ProgressRing",
+      "Sparkline",
       "SplitBar",
       "StatBar"
     ],

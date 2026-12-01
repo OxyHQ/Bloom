@@ -141,11 +141,11 @@ import type {
   LineChartCardView,
   RadarChartCardView,
   SleepScoreCardView,
-  SparklineView,
   StageBarsCardView,
   StepsCardView,
   TokensChartCardView,
 } from '../controls/chart-cards';
+import type { SparklineView } from '../controls/sparkline';
 import type {
   ComposerPanelView,
   ComposerPillView,

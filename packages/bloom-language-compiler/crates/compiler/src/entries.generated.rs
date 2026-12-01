@@ -504,7 +504,7 @@ pub const FAMILY_EXPORTS: &[(&str, &str)] = &[
     ("SortableChipRow", "@oxy.so/bloom-language/sortable-chip-row"),
     ("SortablePhotoGrid", "@oxy.so/bloom-language/sortable-media"),
     ("Spacer", "@oxy.so/bloom-language/core"),
-    ("Sparkline", "@oxy.so/bloom-language/chart-cards"),
+    ("Sparkline", "@oxy.so/bloom-language/stat-bar"),
     ("SpinnerIcon", "@oxy.so/bloom-language/spinner-icon"),
     ("SplitBar", "@oxy.so/bloom-language/stat-bar"),
     ("Stack", "@oxy.so/bloom-language/router"),
