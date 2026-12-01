@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { Text, VStack, useLiveState, view } from "@oxy.so/bloom-language/core";
 import { TextField } from "@oxy.so/bloom-language/inputs";
 import { useEffect, useRef, useState } from "react";
 import { fetchCount } from "@/api";
@@ -23,7 +23,7 @@ return 2;
 export const Search = view(function Search() {
 "use no memo";
 const $ = $c(5);
-const [query, setQuery] = useState<string>("");
+const [query, setQuery, query$live] = useLiveState<string>("");
 const [draft, setDraft] = useState<Draft>(() => ({ text: "", tags: [] }));
 const [saved, setSaved] = useState<boolean>(true);
 const [total, setTotal] = useState<number>(0.0);
@@ -62,7 +62,7 @@ if ($signal.aborted) return;
 let $t3!: readonly [number, number];
 let $t4: Error | undefined;
 try {
-$t3 = await Promise.all([fetchCount(query), fetchCount("all")]);
+$t3 = await Promise.all([fetchCount(query$live.current), fetchCount("all")]);
 } catch ($error) {
 $t4 = $error instanceof Error ? $error : new Error(String($error));
 }

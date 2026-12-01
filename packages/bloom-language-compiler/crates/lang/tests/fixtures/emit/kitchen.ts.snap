@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Button, HStack, Spacer, Text, VStack, inlineView, toast, view } from "@oxy.so/bloom-language/core";
+import { Button, HStack, Spacer, Text, VStack, inlineView, toast, useLiveState, view } from "@oxy.so/bloom-language/core";
 import { TextField, Toggle } from "@oxy.so/bloom-language/inputs";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { useEffect, useState } from "react";
@@ -77,9 +77,9 @@ export const Composer = view(function Composer(props: ComposerProps) {
 "use no memo";
 const $ = $c(29);
 const { maxLength = 280, onSend } = props;
-const [draft, setDraft] = useState<Draft>(() => ({ text: "", sensitive: false, tags: [] }));
+const [draft, setDraft, draft$live] = useLiveState<Draft>(() => ({ text: "", sensitive: false, tags: [] }));
 const [sending, setSending] = useState<boolean>(false);
-const [sent, setSent] = useState<number>(0);
+const [sent, setSent, sent$live] = useLiveState<number>(0);
 const left = maxLength - $characterCount(draft.text);
 const canSend = ((!sending) && (left >= 0)) && (!(draft.text.length === 0));
 let tone: Tone;
@@ -95,7 +95,7 @@ if ($[2] !== onSend || $[3] !== draft) {
 send = async (): Promise<void> => {
 setSending(true);
 try {
-const $t2 = await (onSend(draft));
+const $t2 = await (onSend(draft$live.current));
 if ($t2.ok) {
 setDraft({ text: "", sensitive: false, tags: [] });
 setSent((sent) => sent + (1));
@@ -116,7 +116,7 @@ useEffect(() => {
 const $controller = new AbortController();
 const $signal = $controller.signal;
 void (async () => {
-if (sent > 0) {
+if (sent$live.current > 0) {
 await (new Promise<void>((resolve) => setTimeout(resolve, 1000)));
 }
 })();
