@@ -86,6 +86,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "lines",
     // Interaction and accessibility.
     "onPress",
+    "pressFade",
     "disabled",
     "role",
     "label",

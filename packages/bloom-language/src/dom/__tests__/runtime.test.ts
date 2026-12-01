@@ -42,7 +42,9 @@ import {
   m$label,
   m$onDismissed,
   m$onPress,
+  m$opacity,
   m$padding,
+  m$pressFade,
   m$presented,
   m$size,
   m$trailing,
@@ -597,6 +599,45 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('.pressFade', () => {
+  test('fades while pressed, as TouchableOpacity: 150 ms in on a pointer, at once on a key, 250 ms back', () => {
+    const root = host();
+    const dispose = mount(
+      () =>
+        m$pressFade(
+          m$onPress(VStack(Text('a')), () => {}),
+          '70',
+        ),
+      root,
+    );
+    const row = root.firstElementChild as HTMLElement;
+    expect(row.style.getPropertyValue('transition-property')).toBe('opacity');
+    row.dispatchEvent(new MouseEvent('pointerdown', { button: 0 }));
+    expect(row.style.getPropertyValue('opacity')).toBe('0.7');
+    expect(row.style.getPropertyValue('transition-duration')).toBe('0.15s');
+    row.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
+    expect(row.style.getPropertyValue('opacity')).toBe('');
+    expect(row.style.getPropertyValue('transition-duration')).toBe('0.25s');
+    row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(row.style.getPropertyValue('opacity')).toBe('0.7');
+    expect(row.style.getPropertyValue('transition-duration')).toBe('0s');
+    row.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter' }));
+    expect(row.style.getPropertyValue('opacity')).toBe('');
+    dispose();
+  });
+
+  test("comes back to the view's own opacity, and fades to 0.2 without a value", () => {
+    const root = host();
+    const dispose = mount(() => m$pressFade(m$opacity(VStack(Text('a')), 'half')), root);
+    const row = root.firstElementChild as HTMLElement;
+    row.dispatchEvent(new MouseEvent('pointerdown', { button: 0 }));
+    expect(row.style.getPropertyValue('opacity')).toBe('0.2');
+    row.dispatchEvent(new MouseEvent('pointerleave'));
+    expect(row.style.getPropertyValue('opacity')).toBe('0.5');
     dispose();
   });
 });
