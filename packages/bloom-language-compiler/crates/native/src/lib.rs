@@ -119,6 +119,17 @@ pub struct ParamInfo {
     pub label: Option<String>,
     pub name: String,
     pub has_default: bool,
+    /// Its type is a function's (or an optional one): what a trailing closure can fill.
+    pub closure: bool,
+}
+
+/// Whether `ty` is a function type, or an optional one (`(() -> Void)?`).
+fn is_closure_type(ty: &TypeExpr) -> bool {
+    match &ty.kind {
+        TypeKind::Fn { .. } => true,
+        TypeKind::Optional(inner) => is_closure_type(inner),
+        _ => false,
+    }
 }
 
 /// An enum's cases and their payloads' field names.
@@ -142,6 +153,8 @@ impl EnumInfo {
 #[derive(Debug, Clone, Default)]
 pub struct Decls {
     pub structs: BTreeMap<String, Vec<ParamInfo>>,
+    /// The parameters of every file's lowered static functions (`QuerySpec$$init$key$…`).
+    pub lowered_params: BTreeMap<String, Vec<ParamInfo>>,
     pub enums: BTreeMap<String, EnumInfo>,
     pub funcs: BTreeMap<String, Vec<ParamInfo>>,
     /// Free functions overloaded by their labels (Swift's, `stride(from:to:)` beside
@@ -288,7 +301,12 @@ fn param_info(p: &Param, func: bool) -> ParamInfo {
         None if func => Some(p.name.name.clone()),
         None => None,
     };
-    ParamInfo { label, name: p.name.name.clone(), has_default: p.default.is_some() }
+    ParamInfo {
+        label,
+        name: p.name.name.clone(),
+        has_default: p.default.is_some(),
+        closure: is_closure_type(&p.ty),
+    }
 }
 
 impl Decls {
@@ -319,6 +337,7 @@ impl Decls {
                             label: Some(f.name.name.clone()),
                             name: f.name.name.clone(),
                             has_default: f.default.is_some(),
+                            closure: is_closure_type(&f.ty),
                         })
                         .collect();
                     self.structs.insert(s.name.name.clone(), fields);
@@ -426,6 +445,16 @@ impl Decls {
                 }
                 ItemKind::Fn(f) if f.name.name.contains("$$") => {
                     self.static_fns.insert(f.name.name.clone());
+                    // Its parameters, for a call in another file (`QuerySpec(key:, staleTime:) { … }`
+                    // of the standard library's `init`), which reads them by the checker's order.
+                    self.lowered_params.insert(
+                        f.name.name.clone(),
+                        f.params
+                            .iter()
+                            .filter(|p| p.name.name != "self")
+                            .map(|p| param_info(p, true))
+                            .collect(),
+                    );
                     if let Some((owner, member, _)) = bloom_lang::backend::demangle(&f.name.name)
                         && is_synthetic(f.span)
                     {
