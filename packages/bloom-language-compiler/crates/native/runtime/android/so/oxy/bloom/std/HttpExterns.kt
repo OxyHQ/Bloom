@@ -11,6 +11,16 @@ import java.net.URI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/**
+ * The app host's answer to a request before the network, as an OkHttp interceptor or the React
+ * Native bench's `fetch` gives one: a bench build's fixture, a test's server. `null` (the default,
+ * and the interceptor's answer for a request it does not know): the network.
+ */
+object BloomHttp {
+  @Volatile
+  var intercept: ((method: String, url: String, body: String?) -> HTTPReply?)? = null
+}
+
 internal suspend fun request(
   method: String,
   url: String,
@@ -19,6 +29,7 @@ internal suspend fun request(
   signal: TaskSignal?,
   timeoutMs: Double,
 ): HTTPReply = withContext(Dispatchers.IO) {
+  BloomHttp.intercept?.invoke(method, url, body)?.let { return@withContext it }
   val connection = URI(url).toURL().openConnection() as HttpURLConnection
   try {
     connection.requestMethod = method
