@@ -293,6 +293,9 @@ struct Emitter<'a> {
     /// Inside a `.when`'s `{ v in v.… }`, whose `v` the checker leaves untyped: a token written as
     /// text (`"background/80"`, `"sm"`) is read as the parameter's token.
     text_tokens: bool,
+    /// A text's own options set by a `.when` (`.when(c, { v in v.textAlign("center") })`): its
+    /// parameter, the condition and the value, read by the node the chain draws.
+    when_args: Vec<(String, String, String)>,
     /// Emitting one of the checker's lowered member functions (`Counter$bump(inout self, …)`,
     /// `Gauge$set$level($self, newValue)`): its `self` is a parameter like any other, not `this`.
     lowered_fn: bool,
@@ -668,6 +671,7 @@ impl<'a> Emitter<'a> {
             chained: HashMap::new(),
             view_lets: HashMap::new(),
             text_tokens: false,
+            when_args: Vec::new(),
             lowered_fn: false,
             type_subst: HashMap::new(),
             assoc_scope: Vec::new(),
@@ -5371,6 +5375,9 @@ impl<'a> Emitter<'a> {
                 },
             );
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
+        // A chain starts with no `.when` options: one a chain left that never drew its node (a
+        // view it could not draw) never lands on the next text.
+        self.when_args.clear();
         // `.pressFade(…)`: the view's own press at that opacity while pressed (React Native's
         // TouchableOpacity; its `activeOpacity`, 0.2, without one).
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
@@ -5443,6 +5450,19 @@ impl<'a> Emitter<'a> {
                             self.text_tokens = true;
                             chosen.push(self.layout_modifier(chain.name, n, inner));
                             self.text_tokens = false;
+                        } else if n == "textAlign"
+                            && matches!(chain.name, "Text" | "RawText")
+                            && let [a] = inner.args.as_slice()
+                        {
+                            // A text's alignment is its own parameter (none: its natural one), so
+                            // the condition chooses it: `textAlign = if (c) center else none`.
+                            let value = match &a.value.kind {
+                                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                                    format!("TextAlignment.{}", token_name(t))
+                                }
+                                _ => self.token_or_expr("Text", "textAlign", &a.value),
+                            };
+                            self.when_args.push(("textAlign".to_string(), cond.clone(), value));
                         } else {
                             self.unsupported(inner.callee.span, format!("`.{n}` in a `.when`"));
                         }
@@ -6478,9 +6498,18 @@ impl<'a> Emitter<'a> {
             .map(|(i, a)| {
                 let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
                     // `.border(color, width, edge)`.
-                    ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
+                    ("border", None) => {
+                        ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value")
+                    }
+                    // An edge as a member (`.top`) or as written text (`"top"`, in a `.when`'s closure).
                     ("padding" | "margin", _)
-                        if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) =>
+                        if match &a.value.kind {
+                            ExprKind::ImplicitMember(m) => is_edge(&m.name),
+                            ExprKind::Str { parts, .. } => {
+                                matches!(parts.as_slice(), [StrPart::Text(t)] if is_edge(t))
+                            }
+                            _ => false,
+                        } =>
                     {
                         "edge"
                     }
@@ -6693,6 +6722,8 @@ impl<'a> Emitter<'a> {
         let node = if chain.name == "RawText" { "Text" } else { chain.name };
         let call = chain.call;
         let mut args: Vec<String> = Vec::new();
+        // This chain's `.when` options, taken before any view inside it is drawn.
+        let when_args = std::mem::take(&mut self.when_args);
         // `Text("a ", Text("b").foregroundStyle(.primary))`, `Text(..runs.map { … })`: one text
         // of runs (an `AnnotatedString`), each run a string or a styled `Text`.
         let runs = node == "Text"
@@ -7294,6 +7325,15 @@ impl<'a> Emitter<'a> {
                 other => other,
             };
             args.push(format!("{param} = {value}"));
+        }
+        // A `.when`'s own option over the chain's (or the node's default, none).
+        for (param, cond, value) in when_args {
+            let prefix = format!("{param} = ");
+            let other = match args.iter().position(|a| a.starts_with(&prefix)) {
+                Some(i) => args.remove(i)[prefix.len()..].to_string(),
+                None => "null".to_string(),
+            };
+            args.push(format!("{param} = (if ({cond}) {value} else {other})"));
         }
         if !children.is_empty() {
             let mut inner = String::new();
@@ -9801,6 +9841,9 @@ fn token_set_class(set: &str) -> String {
         "tone" => "Tone".into(),
         "controlSize" | "size" => "ControlSize".into(),
         "weight" | "fontWeight" => "Weight".into(),
+        // A text's alignment (spec `textAlign`) is the runtime's `TextAlignment` (Compose has its
+        // own `TextAlign`).
+        "textAlign" => "TextAlignment".into(),
         other => upper_first(other),
     }
 }

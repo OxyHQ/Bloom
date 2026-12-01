@@ -1,0 +1,18 @@
+// A text's alignment chosen by a `.when` on Kotlin (Mention's AccountCategoryLine): its own option,
+// none (its natural alignment) when the condition fails, or the chain's own when it sets one.
+public struct CategoryLine: View {
+  let label: String
+  let align: String
+
+  var body: some View {
+    VStack {
+      RawText(label)
+        .foregroundStyle(.muted)
+        .font(.sm)
+        .when(align == "center", { v in v.textAlign("center").margin("top", "xs") })
+        .when((align != "center"), { v in v.margin("bottom", "md") })
+        .lineLimit(1)
+      Text(label).textAlign("start").when(align == "end", { v in v.textAlign("end") })
+    }
+  }
+}
