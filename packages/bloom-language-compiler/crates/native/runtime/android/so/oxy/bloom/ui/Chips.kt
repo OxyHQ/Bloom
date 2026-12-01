@@ -326,6 +326,32 @@ internal fun quietText(surface: Rgba, text: Rgba, minRatio: Double): Rgba {
   return text
 }
 
+/**
+ * `quietTextOver(surfaces, text, minRatio)`: one quiet colour for several surfaces. Each surface
+ * proposes its own rung (`quietText`) and the one with the best worst case over all of them wins;
+ * `text` when none clears `minRatio` on every surface.
+ */
+internal fun quietTextOver(surfaces: List<Rgba>, text: Rgba, minRatio: Double): Rgba {
+  var best = text
+  var bestWorstCase = -1.0
+  for (surface in surfaces) {
+    val candidate = quietText(surface, text, minRatio)
+    val worstCase = surfaces.minOf { contrastRatio(candidate, it) }
+    if (worstCase > bestWorstCase) {
+      bestWorstCase = worstCase
+      best = candidate
+    }
+  }
+  return if (bestWorstCase >= minRatio) best else text
+}
+
+/**
+ * `surfaceFillOn(theme, parent)` (`src/styles/surface-levels.ts`): the next surface up from
+ * `parent`, the theme's text mixed in at `FILL_STEP` (7% light, 10% dark).
+ */
+internal fun surfaceFillOn(parent: Rgba, text: Rgba, dark: Boolean): Rgba =
+  mixColors(parent, text, if (dark) 0.1 else 0.07)
+
 /** Bloom's OKLCH ramps (`src/theme/color-space.ts`, `src/button/shared.ts`, `src/stat-cards/tones.ts`). */
 internal object HueMath {
   class Oklch(val l: Double, val c: Double, val h: Double)

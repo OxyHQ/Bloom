@@ -1,0 +1,20 @@
+// Bloom's `Sparkline` on Kotlin: React Native's default (72×28, the accent's chart blue, curved,
+// filled, hidden from assistive technology), every tone and shape, the fill off, a size of the
+// space scale, a thicker stroke, a name (then an image), and a frame around it.
+public struct Trends: View {
+  let revenue: [Double]
+  let visits: [Int]
+  let up: Bool
+
+  var body: some View {
+    VStack {
+      Sparkline(revenue)
+      Sparkline(visits).tint(.positive)
+      Sparkline(revenue).tint(.negative).shape(.sharp)
+      Sparkline(revenue).tint(.neutral).filled(false)
+      Sparkline(visits).tint(up ? .positive : .negative).filled()
+      Sparkline(revenue, { width: "96", height: "36", strokeWidth: 2 }).tint(.accent).shape(.curved)
+      Sparkline([3, 1, 4, 1, 5, 9, 2, 6]).label("Visits this week").frame(width: "96")
+    }
+  }
+}
