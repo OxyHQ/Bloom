@@ -100,4 +100,3 @@ export function nativeDatabase(bridge: SqlBridge, name: string) {
     },
   };
 }
-
