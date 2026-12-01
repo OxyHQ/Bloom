@@ -211,6 +211,17 @@ class VerifiedDownloads(unittest.TestCase):
         self.assertTrue(restored and saved)
         self.assertEqual(set(restored) | set(saved), {'~/.m2/repository/org/robolectric/android-all-instrumented'})
 
+    def test_kotlin_cache_is_saved_under_the_path_it_is_restored_and_read_from(self):
+        github = Path(__file__).parents[1]
+        workflow = (github / 'workflows' / 'validate.yml').read_text()
+        action = (github / 'actions' / 'android-native-check' / 'action.yml').read_text()
+        restored = re.findall(r'path: (\S*bloom-verified-kotlin)$', action, re.M)
+        saved = re.findall(r"paths=(\S*bloom-verified-kotlin)'?$", workflow, re.M)
+        filled = re.findall(r'kotlin-cache --directory (\S+)$', workflow, re.M)
+        read = re.findall(r'--cache (\S+)$', action, re.M)
+        self.assertTrue(restored and saved and filled and len(read) == 3)
+        self.assertEqual(set(restored) | set(saved) | set(filled) | set(read), {'~/.cache/bloom-verified-kotlin'})
+
     def test_probe_retries_transient_failures_but_not_its_healthy_refusal(self):
         import subprocess
         with patch.object(module.subprocess, 'run', return_value=subprocess.CompletedProcess([], 63, stdout='200', stderr='')) as run:
@@ -410,6 +421,92 @@ class VerifiedDownloads(unittest.TestCase):
             self.assertEqual((copied / pins['kotlin-pom-2.2.0']['filename']).read_bytes(), pom)
             module.prepare_kotlin(self.root / 'artifacts', home, lambda *_: self.fail('healthy transport downloaded'), probe=lambda _: True)
             self.assertFalse(init.exists())
+
+    def kotlin_pins(self):
+        pins = {}
+        for version in ('2.2.0', '2.2.10', '2.2.21'):
+            for suffix, key in [('jar', 'kotlin-compiler-embeddable'), ('pom', 'kotlin-pom')]:
+                pins[f'{key}-{version}'] = artifact(f'{version}-{suffix}'.encode(), f'kotlin-compiler-embeddable-{version}.{suffix}')
+        return pins
+
+    def test_a_cached_kotlin_copy_installs_with_no_network(self):
+        # Bloom #1156 and #1183: Maven Central answered the probe with 429 and the
+        # fallback rate-limited too. A verified cached copy needs neither.
+        pins = self.kotlin_pins()
+        cache, home = self.root / 'cache', self.root / 'home'
+        cache.mkdir()
+        for name in ('kotlin-compiler-embeddable-2.2.10', 'kotlin-pom-2.2.10'):
+            (cache / pins[name]['filename']).write_bytes(b'2.2.10-' + pins[name]['filename'].rsplit('.', 1)[1].encode())
+        with patch.dict(module.MANIFEST, pins):
+            route = module.prepare_kotlin(self.root / 'repo', home, lambda *_: self.fail('downloaded'),
+                                          probe=lambda _: self.fail('probed'), version='2.2.10', cache=cache)
+        self.assertEqual(route, 'cache')
+        init = (home / 'init.d/bloom-verified-kotlin-2.2.10.init.gradle').read_text()
+        self.assertIn("includeVersion('org.jetbrains.kotlin', 'kotlin-compiler-embeddable', '2.2.10')", init)
+        module_dir = self.root / 'repo/maven/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.2.10'
+        self.assertEqual((module_dir / 'kotlin-compiler-embeddable-2.2.10.jar').read_bytes(), b'2.2.10-jar')
+        self.assertEqual((module_dir / 'kotlin-compiler-embeddable-2.2.10.pom').read_bytes(), b'2.2.10-pom')
+
+    def test_a_corrupt_cached_kotlin_copy_fails_and_never_downloads(self):
+        pins = self.kotlin_pins()
+        cache = self.root / 'cache'
+        cache.mkdir()
+        (cache / 'kotlin-compiler-embeddable-2.2.0.jar').write_bytes(b'2.2.0-jaR')
+        (cache / 'kotlin-compiler-embeddable-2.2.0.pom').write_bytes(b'2.2.0-pom')
+        with patch.dict(module.MANIFEST, pins), self.assertRaisesRegex(ValueError, 'Integrity check failed'):
+            module.prepare_kotlin(self.root / 'repo', self.root / 'home', lambda *_: self.fail('downloaded'),
+                                  probe=lambda _: self.fail('probed'), cache=cache)
+
+    def test_a_partial_kotlin_cache_takes_the_usual_route(self):
+        pins = self.kotlin_pins()
+        cache = self.root / 'cache'
+        cache.mkdir()
+        (cache / 'kotlin-compiler-embeddable-2.2.0.jar').write_bytes(b'2.2.0-jar')  # no POM
+        with patch.dict(module.MANIFEST, pins):
+            route = module.prepare_kotlin(self.root / 'repo', self.root / 'home', lambda *_: self.fail('downloaded'),
+                                          probe=lambda _: True, cache=cache)
+        self.assertEqual(route, 'primary-available')
+
+    def test_the_warm_job_fills_every_pinned_kotlin_artifact_verified(self):
+        pins = self.kotlin_pins()
+        def transport(url, output):
+            if 'primary' in url:
+                raise module.DownloadFailure('HTTP 429')
+            version = output.name.removeprefix('kotlin-compiler-embeddable-').rsplit('.', 1)[0]
+            output.write_bytes(f'{version}-{output.suffix[1:]}'.encode())
+        with patch.dict(module.MANIFEST, pins):
+            module.fill_kotlin_cache(self.root / 'cache', transport)
+            for version in ('2.2.0', '2.2.10', '2.2.21'):
+                self.assertIsNotNone(module.cached_kotlin(self.root / 'cache', version))
+
+    def test_the_kotlin_cache_key_follows_the_pins(self):
+        pins = self.kotlin_pins()
+        with patch.dict(module.MANIFEST, pins):
+            key = module.kotlin_cache_key()
+            self.assertTrue(key.startswith('kotlin-compiler-2.2.0_2.2.10_2.2.21-'), key)
+            pins['kotlin-pom-2.2.21'] = artifact(b'another', 'kotlin-compiler-embeddable-2.2.21.pom')
+            with patch.dict(module.MANIFEST, pins):
+                self.assertNotEqual(module.kotlin_cache_key(), key)
+
+    def test_the_github_api_gets_the_token_from_a_header_file_only(self):
+        import subprocess
+        seen = []
+        def run(args, **_kwargs):
+            header = [a for a in args if a.startswith('@')]
+            seen.append((args, Path(header[0][1:]).read_text() if header else None))
+            Path(args[args.index('--output') + 1]).write_bytes(b'official')
+            return subprocess.CompletedProcess(args, 0, stdout='200\n', stderr='')
+        with patch.object(module.subprocess, 'run', side_effect=run), \
+             patch.dict(module.os.environ, {'GITHUB_TOKEN': 'ghs_secret'}):
+            module.download('https://api.github.com/repos/JetBrains/kotlin/releases/assets/1', self.root / 'a.jar')
+            module.download('https://repo1.maven.org/maven2/x.pom', self.root / 'x.pom')
+        (github_args, github_header), (maven_args, maven_header) = seen
+        self.assertEqual(github_header, 'Authorization: Bearer ghs_secret\n')
+        self.assertFalse(any('ghs_secret' in arg for arg in github_args))
+        self.assertIsNone(maven_header)
+        self.assertFalse(any('ghs_secret' in arg for arg in maven_args))
+        # The header file does not outlive the download.
+        self.assertFalse(Path([a for a in github_args if a.startswith('@')][0][1:]).exists())
 
 
 class TreeSitterCli(unittest.TestCase):
