@@ -1,0 +1,123 @@
+---
+title: Bloom stores
+description: Where an app's shared state lives when .bloom files, TS code and the Kotlin backend all read it. Server data is a keyed query, app state an @Observable store, and a zustand store becomes a facade.
+---
+
+# Bloom stores
+
+An app that is moving to the Bloom language has state that three kinds of code read: `.bloom`
+views on the web (React or the DOM renderer), the same views on Android (Kotlin), and the TS code
+that has not moved yet. Each piece of shared state has **one source of truth, in `.bloom`**, and TS
+reads that source through a facade. Kotlin cannot read a TS store (a zustand store, a TanStack
+cache), so the source can never be one; a bridge from a TS store would leave Android without it.
+
+## The rule: one home per kind of state
+
+| The state | Its home | Read from `.bloom` | Read from TS |
+|---|---|---|---|
+| Server data, read by request (a feed, a profile, settings) | A keyed query: `@Query`, `@PagedQuery`, `QuerySpec`, changed by `Mutation` | `@Query(key: …)` | `useQuery` with the same key |
+| App or viewer state with behaviour (a poll, hidden items, the reader's languages, a reset) | An `@Observable` store: a class with `static let shared` | `Store.shared.field`, `Store.shared.method()` | The old store's file, now a facade |
+| Records by id that many lists share | Bloom data's entities (`@Model`, [Bloom data](bloom-data.mdx)) | `@Model` stores | `useEntity`, `useList` |
+
+## Server data: keyed queries, one cache with TanStack
+
+Keys come from one place (Mention: `lib/queryKeys.bloom`, with a TS facade calling the same
+builders), so a `.bloom` `@Query` and a TS `useQuery` name a key the same way.
+
+While TS code still uses TanStack Query, the app calls `connectQueryClient(queryClient)` from
+`@oxy.so/bloom-data` once, where it makes its client:
+
+```ts
+import { connectQueryClient } from '@oxy.so/bloom-data';
+
+export const queryClient = new QueryClient(QUERY_CLIENT_CONFIG);
+connectQueryClient(queryClient);
+```
+
+From then on Bloom Data's `QueryCache` and the client are one cache:
+
+- **One request per key.** A key's read runs in the client's query, so a TS `useQuery` and a
+  `.bloom` `@Query` of one key join each other's read.
+- **Calls reach both.** `invalidateQueries`, `refetchQueries`, `cancelQueries`, `removeQueries`,
+  `resetQueries` and `clear` on either side reach both caches by TanStack's own filters.
+- **Values flow both ways.** `setQueryData`, optimistic edits and rollbacks reach both caches.
+  `@PagedQuery` and `useInfiniteQuery` share one `InfiniteData` value.
+- **Nothing at boot.** The call loads none of the cache; it is installed when the first `.bloom`
+  query loads.
+
+On Android there is no TanStack, so Bloom Data's cache is the only one. The proof against a real
+`QueryClient` is `packages/bloom-data/src/__tests__/query-bridge.test.ts`.
+
+**Keys.** The hash is TanStack's: JSON with sorted object keys, where `none` equals `null` in an
+array position but not inside an object. A prefix match follows TanStack's `partialMatchKey`, where
+`undefined` and `null` differ. So a `none` in a key that TS also writes as `null` must be emitted as
+a literal JSON `null`, or kept out of prefixes.
+
+## App state: an `@Observable` store
+
+The store is a class in the module that owns the state (`Sources/MentionTrends/TrendsStore.bloom`):
+
+```bloom
+@Observable
+public final class TrendsStore {
+  public static let shared = TrendsStore()
+
+  public private(set) var trends: [Trend] = []
+  public private(set) var hiddenTrendIds: [String] = []
+
+  /// IO Bloom cannot do yet (the app's authenticated client): the TS facade sets it at load.
+  @ObservationIgnored public var reader: ([String]) async throws -> TrendsPage = { languages in
+    try await fetchTrends(client: mentionPublicClient(language: languages.first ?? ""), languages: languages)
+  }
+
+  public func hideTrend(_ id: String) {
+    if !hiddenTrendIds.contains(id) { hiddenTrendIds = hiddenTrendIds + [id] }
+  }
+
+  public func resetViewerState() { trends = []; hiddenTrendIds = [] }
+}
+```
+
+It emits as an `Observable` on TS and the DOM, where a view subscribes only to the fields it reads,
+and as `mutableStateOf` fields in Kotlin. A `.bloom` view reads `TrendsStore.shared.trends` and calls
+`TrendsStore.shared.hideTrend(id)`, with no TS import.
+
+- **Port the rules, not only the fields.** Leases, epochs, ordering of overlapping reads and
+  "unchanged, so no re-render" all belong to the store. Assign a field only when the new value
+  differs (`if page.trends != trends { trends = page.trends }`); `==` on a struct is deep.
+- **Inject IO, don't fork it.** A read or write that needs a TS service (the authenticated `api`,
+  storage only TS has) is an `@ObservationIgnored` closure with a Bloom default. The TS facade
+  replaces it once, at load.
+- **Resets are methods.** The account switch calls `resetViewerState()` through the facade, as it
+  called the old store.
+- **Data helpers live with the data.** A store's file and its reader import no view file. A view
+  file pulls its UI into everything that imports it, and a store sits on the boot path.
+
+## The TS facade
+
+The old store's file keeps its exports and API for its TS readers and their tests, built on the
+class (Mention: `lib/observableStore.ts`):
+
+```ts
+export const useTrendsStore = observableStore(
+  store,
+  ['trends', 'summary', 'isLoading', 'hasFetched', 'error', 'hiddenTrendIds', 'readerLanguages'],
+  () => ({ trends: store.trends, error: store.error ?? null, /* …fields, then actions… */ }),
+);
+// useTrendsStore(selector), useTrendsStore.getState(), .setState(partial), .subscribe(listener)
+```
+
+The snapshot is rebuilt only after a listed field changes, so a selector that returns a field keeps
+its reference across draws. `none` reads as `null` on the TS side, as the old store had it. When the
+last TS reader has moved, the facade goes.
+
+## Checklist for moving a zustand store
+
+1. Write the class in the owning module, porting its tests' rules. The TS tests are the contract.
+2. Turn the zustand file into the facade. Its tests must pass unchanged. The only allowed edits are
+   ones that counted exact microtask ticks, or that mocked a whole Bloom module the `.bloom`
+   runtime now loads.
+3. Point the `.bloom` readers at `Store.shared`, and drop their own `@State` copies and timers.
+4. Run the app's web boot budget before and after. A facade on the boot path brings the store's
+   `.bloom` code into the boot chunk, and nothing ships over budget.
+5. Build the Android module against it (`compileDebugKotlin`).
