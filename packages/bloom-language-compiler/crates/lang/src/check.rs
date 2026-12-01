@@ -1844,18 +1844,31 @@ impl<'o> Checker<'o> {
             TypeKind::Tuple(items, labels) => {
                 Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect(), written_labels(labels))
             }
-            TypeKind::Fn { is_async, throws, params, ret } => {
+            TypeKind::Fn { is_async, throws, params, ret, nulls } => {
                 let params = params
                     .iter()
-                    .map(|p| ParamTy {
-                        labelled: false,
-                        positional: false,
-                        name: None,
-                        ty: self.resolve_type(p),
-                        optional: false,
-                        rest: false,
-                        inout: false,
-                        null: false,
+                    .enumerate()
+                    .map(|(i, p)| {
+                        let ty = self.resolve_type(p);
+                        let null = nulls.contains(&i);
+                        if null && !matches!(ty, Ty::Option(_) | Ty::Unknown) {
+                            self.report(
+                                Diagnostic::error("B0106", p.span, "`@jsNull` is for an optional parameter")
+                                    .label("not `T?`")
+                                    .help("declare it `T?`, or remove `@jsNull`")
+                                    .spec("47-the-foreign-boundary"),
+                            );
+                        }
+                        ParamTy {
+                            labelled: false,
+                            positional: false,
+                            name: None,
+                            ty,
+                            optional: false,
+                            rest: false,
+                            inout: false,
+                            null,
+                        }
                     })
                     .collect();
                 let ret = self.resolve_type(ret);
@@ -2155,6 +2168,14 @@ impl<'o> Checker<'o> {
                     let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
                     substitute(&ty, &args)
                 }
+                // A generic TS type given its arguments (`Ref<MentionTextInputHandle>`, React's
+                // `Ref<T>`): TS's type with them, where it was the bare name (`Ref`), which a
+                // view's declarations then gave its callers (lang-mention-31).
+                TypeName::Ty(Ty::Foreign(text)) if !args.is_empty() && !text.is_empty() => {
+                    let args: Vec<Ty> = args.iter().map(|a| self.resolve_type(a)).collect();
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    Ty::Foreign(format!("{text}<{}>", args.join(", ")).into())
+                }
                 TypeName::Ty(ty) => ty,
             };
         }
@@ -2193,6 +2214,47 @@ impl<'o> Checker<'o> {
         }
         self.report(diagnostic);
         Ty::Unknown
+    }
+
+    /// A type argument of a TS type (`Ref<T>`'s `T`), as TS writes it: the declarations import
+    /// what it names (a TS or Bloom type imported by name). A type TS has no name for here is
+    /// `unknown`.
+    fn foreign_argument(&self, ty: &Ty) -> String {
+        match self.resolve(ty) {
+            Ty::Int | Ty::Float => "number".into(),
+            Ty::Bool => "boolean".into(),
+            Ty::Str => "string".into(),
+            Ty::Unit => "undefined".into(),
+            Ty::Never => "never".into(),
+            Ty::Date => "Date".into(),
+            Ty::JsError => "Error".into(),
+            Ty::Foreign(text) if !text.is_empty() => text.to_string(),
+            Ty::Strings(set) => {
+                set.values.iter().map(|v| crate::emit::string_literal(v)).collect::<Vec<_>>().join(" | ")
+            }
+            Ty::Option(inner) => format!("{} | undefined", self.foreign_argument(&inner)),
+            Ty::List(inner) => {
+                let item = self.foreign_argument(&inner);
+                if item.contains(' ') { format!("readonly ({item})[]") } else { format!("readonly {item}[]") }
+            }
+            Ty::Any(def) => crate::emit::js_name(&self.out.defs[def].name),
+            Ty::Adt(def, args) => {
+                let d = &self.out.defs[def];
+                let name = match &d.origin {
+                    Origin::Record => return "unknown".into(),
+                    Origin::Ts { path } if !self.out.type_imports.contains(&d.name) => return path.clone(),
+                    Origin::Ts { .. } => return d.name.clone(),
+                    Origin::Local | Origin::Bloom { .. } => crate::emit::js_name(&d.name),
+                };
+                if args.is_empty() {
+                    name
+                } else {
+                    let args: Vec<String> = args.iter().map(|a| self.foreign_argument(a)).collect();
+                    format!("{name}<{}>", args.join(", "))
+                }
+            }
+            _ => "unknown".into(),
+        }
     }
 
     /// Whether a value of `ty` is a dictionary's key or a set's element (Swift's `Hashable`):
@@ -2365,9 +2427,12 @@ impl<'o> Checker<'o> {
                 _ => DefKind::Enum(Vec::new()),
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             self.out.defs.push(Def {
@@ -2405,6 +2470,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
+            self.js_class_rules(item);
             self.transparent_rules(item);
         }
         for item in &file.items {
@@ -3114,6 +3180,60 @@ impl<'o> Checker<'o> {
             shapes,
             ret_null: false,
         }))
+    }
+
+    /// `@jsClass` (a JS interop attribute): a `class` or `actor` of no type parameters, whose
+    /// public methods have one form each, and whose `init` does not fail: its JS class has one
+    /// constructor, giving the object, and one method per name.
+    fn js_class_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsClass") else { return };
+        let ItemKind::Class(c) = &item.kind else {
+            self.report(
+                Diagnostic::error("B0106", attr.name.span, "`@jsClass` makes a class's JS class")
+                    .label("not a class")
+                    .help("declare it `final class` (or `actor`); a struct crosses to TS as a plain object, copied as a value")
+                    .spec("47-the-foreign-boundary"),
+            );
+            return;
+        };
+        if !c.generics.is_empty() {
+            self.report(
+                Diagnostic::error("B0106", c.name.span, "a `@jsClass` class takes no type parameters")
+                    .label("generic")
+                    .help("make the class concrete, or keep it without `@jsClass` (TS then calls its functions)")
+                    .spec("47-the-foreign-boundary"),
+            );
+        }
+        let mut seen: std::collections::HashMap<(&str, bool), Span> = Default::default();
+        for member in &c.body.members {
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            // `new` gives an object: an `init?`'s `none` would be the half-made one.
+            if f.name.name == "init" && f.ret.is_some() {
+                self.report(
+                    Diagnostic::error("B0106", f.name.span, "a `@jsClass` class's `init` cannot fail")
+                        .label("an `init?`")
+                        .help("make it `init`, and give the failing form as a `static func` that returns an optional")
+                        .spec("47-the-foreign-boundary"),
+                );
+            }
+            if member.visibility != Visibility::Public {
+                continue;
+            }
+            if let Some(first) = seen.insert((f.name.name.as_str(), member.modifiers.is_static), f.name.span)
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        f.name.span,
+                        format!("a `@jsClass` class's `{}` has one form", f.name.name),
+                    )
+                    .label("a second form")
+                    .with_label(first, "the first")
+                    .help("a JS class has one method per name: give this one a name of its own")
+                    .spec("47-the-foreign-boundary"),
+                );
+            }
+        }
     }
 
     /// `@jsNull public func f() -> Date?`: its `none` is TS's `null` (a TS contract of `Date |
@@ -4495,9 +4615,12 @@ impl<'o> Checker<'o> {
                 _ => continue,
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             let def = self.out.defs.len();
@@ -9706,7 +9829,23 @@ impl<'o> Checker<'o> {
                     .spec("8-effects-tasks-and-concurrency"),
             );
         }
+        // A member read on a call (`try await api.get(…).data`, `await load().next?.uppercased()`):
+        // Swift's `await` covers the whole postfix expression, so each Bloom async call in it is
+        // awaited where it is, and the member read on its value. With none (a TS promise at the
+        // end of a chain), the value is awaited as any other.
+        let member = reads_a_call(core);
+        let before = self.out.implicit_awaits.len();
+        if member {
+            self.covering += 1;
+        }
         let ty = self.expr(inner, None);
+        if member {
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+        }
         match self.resolve(&ty) {
             Ty::Async(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Bloom);
@@ -11356,9 +11495,12 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             kind,
             origin: Origin::Bloom { specifier: specifier.to_string() },
             class: match &item.kind {
-                ItemKind::Class(c) => {
-                    Some(ClassDef { observable: c.observable, actor: c.actor, ..ClassDef::default() })
-                }
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             },
             tagged: None,
@@ -12394,6 +12536,32 @@ pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
         Ty::Foreign(text) => format!("Foreign<{}>", crate::emit::string_literal(text)),
         other => Display { ty: other, defs }.to_string(),
     })
+}
+
+/// A member read (or subscript, or method call) whose receiver is, or reads from, a call:
+/// `api.get(…).data`, `load().items[0]`, `fetch().next?.uppercased()`. Under `await` each async
+/// call in it is awaited, not only the outermost.
+fn reads_a_call(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Call(call) => match &call.callee.kind {
+            ExprKind::Field(object, _) | ExprKind::OptField(object, _) => {
+                let mut object = &**object;
+                while let ExprKind::Paren(e) = &object.kind {
+                    object = e;
+                }
+                matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+            }
+            _ => false,
+        },
+        ExprKind::Field(object, _) | ExprKind::OptField(object, _) | ExprKind::Index(object, _) => {
+            let mut object = &**object;
+            while let ExprKind::Paren(e) = &object.kind {
+                object = e;
+            }
+            matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

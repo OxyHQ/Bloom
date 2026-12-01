@@ -1,0 +1,19 @@
+// A module declaring `MenuProps` beside `struct Menu: View`: the view's props interface is
+// `MenuViewProps`, so TS does not merge the two (their `profile` types differ: a record's
+// field is `T | undefined`, a view's prop also takes `null`). Its slots take a React element.
+public struct MenuProps {
+  let profile: String?
+  let children: View
+}
+
+public struct Menu: View {
+  let profile: String?
+  let children: View
+
+  var body: some View {
+    VStack {
+      Text(profile ?? "")
+      children
+    }
+  }
+}

@@ -24,6 +24,8 @@ export {
   type EnvironmentKey,
   environmentValues,
 } from './environment';
+export { openURLAction } from './open-url';
+export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {
   Admonition,
@@ -51,6 +53,7 @@ export { Observable } from './observable';
 export {
   $derive,
   $effect,
+  $observe,
   $observed,
   $onChange,
   $r,
@@ -59,6 +62,7 @@ export {
   $uniqueId,
   $v,
   type Getter,
+  type Observation,
   root,
   untrack,
   type Value,

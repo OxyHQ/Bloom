@@ -1,0 +1,262 @@
+// An access token's claims, as HttpService fences local work on them.
+//
+// Decoded, never verified: a claim here fences the response cache, the transport and a refresh's
+// result; it never authorizes anything. The host decodes the JWT's payload (base64url and JSON
+// are the platform's: `jwt-decode` on TypeScript) into `TokenClaims`, and everything decided from
+// them is here, once, for every backend.
+
+/// One claim as the token's JSON carries it.
+public enum Claim: Equatable {
+  case absent
+  case text(String)
+  case number(Double)
+  case flag(Bool)
+  case empty
+  /// An object or an array: never the same as another decode's (JS's `===` of two parses).
+  case composite
+}
+
+extension Claim {
+  /// Whether two decodes carry the same value, as JS's `===` compares them.
+  public func same(_ other: Claim) -> Bool {
+    switch self {
+    case .absent:
+      return other == .absent
+    case .empty:
+      return other == .empty
+    case .text(let a):
+      if case .text(let b) = other {
+        return a == b
+      }
+      return false
+    case .number(let a):
+      if case .number(let b) = other {
+        return a == b
+      }
+      return false
+    case .flag(let a):
+      if case .flag(let b) = other {
+        return a == b
+      }
+      return false
+    case .composite:
+      return false
+    }
+  }
+
+  /// Whether JS reads the value as true.
+  public var truthy: Bool {
+    switch self {
+    case .absent, .empty:
+      return false
+    case .text(let s):
+      return !s.isEmpty
+    case .number(let n):
+      // `n == n` is `!n.isNaN` (the Kotlin backend reads `isNaN` as a property it lacks).
+      return n != 0.0 && n == n
+    case .flag(let b):
+      return b
+    case .composite:
+      return true
+    }
+  }
+
+  /// The claim when it is a string with something in it.
+  public var known: String? {
+    if case .text(let s) = self {
+      return s.isEmpty ? none : s
+    }
+    return none
+  }
+
+  /// Whether the claim is a string, empty or not.
+  public var isText: Bool {
+    if case .text(_) = self {
+      return true
+    }
+    return false
+  }
+}
+
+/// The claims HttpService reads from an access token.
+public struct TokenClaims: Equatable {
+  /// Seconds since the epoch.
+  public let exp: Claim
+  /// `"service"` for a service token.
+  public let type: Claim
+  public let userId: Claim
+  public let id: Claim
+  public let sub: Claim
+  public let sessionId: Claim
+  public let operatorId: Claim
+  public let clientId: Claim
+  public let appId: Claim
+  public let authMethodId: Claim
+  public let deviceId: Claim
+  /// `act.sub`, when `act` is an object.
+  public let actorSub: Claim
+  /// `device_context_id`.
+  public let deviceContextId: Claim
+  /// `device_session_id`.
+  public let deviceSessionId: Claim
+  public let credentialId: Claim
+  public let ownerAccountId: Claim
+  public let environment: Claim
+  public let aud: Claim
+  public let iss: Claim
+  public let authority: Claim
+  /// `JSON.stringify(scopes)`; none when the token has no `scopes`.
+  public let scopesJSON: String?
+}
+
+/// Decodes a token's claims; none for an opaque or undecodable token.
+public typealias ClaimsDecoder = (String) -> TokenClaims?
+
+/// Lead time (seconds) before access-token expiry at which a preflight refresh
+/// is triggered. A token within this window of `exp` is treated as effectively
+/// expired so the request carries a fresh bearer rather than racing the clock.
+public let TOKEN_REFRESH_LEAD_SECONDS: Double = 60.0
+
+extension TokenClaims {
+  /// Whether this is a service token.
+  public var isService: Bool {
+    self.type.same(.text("service"))
+  }
+
+  /// `exp` when it is a number.
+  public var expSeconds: Double? {
+    if case .number(let n) = self.exp {
+      return n
+    }
+    return none
+  }
+}
+
+/// The local context a token names: its device, actor, device context and device session.
+public struct SessionBinding: Equatable {
+  public let device: String?
+  public let actor: String?
+  public let context: String?
+  public let deviceSession: String?
+}
+
+/// A binding that names nothing.
+public func unknownBinding() -> SessionBinding {
+  SessionBinding(device: none, actor: none, context: none, deviceSession: none)
+}
+
+/// The context `claims` name (`knownTokenContext`, `knownTokenDeviceId`); a service token and an
+/// undecodable one name none.
+public func bindingOf(_ claims: TokenClaims?) -> SessionBinding {
+  guard let c = claims else {
+    return unknownBinding()
+  }
+  if c.isService {
+    return unknownBinding()
+  }
+  return SessionBinding(
+    device: c.deviceId.known,
+    actor: c.actorSub.known,
+    context: c.deviceContextId.known,
+    deviceSession: c.deviceSessionId.known,
+  )
+}
+
+/// Whether two known values say different things (an unknown side says nothing).
+public func conflicts(_ a: String?, _ b: String?) -> Bool {
+  if let x = a, let y = b {
+    return x != y
+  }
+  return false
+}
+
+func sameServiceClaim(_ a: Claim, _ b: Claim) -> Bool {
+  // Bound first: `if let` of a computed property re-reads it on TS (bloomc G5).
+  let known = a.known
+  if let x = known {
+    return b.same(.text(x))
+  }
+  return false
+}
+
+func sameSessionClaim(_ a: Claim, _ b: Claim) -> Bool {
+  (a == .absent || a.isText) && a.same(b)
+}
+
+/// Whether two tokens are one session of one account (a refresh may rotate `exp`, `iat` and
+/// `jti` and keep it). It fences local async work only; it never validates a token.
+public func sameTokenSession(_ left: String?, _ right: String?, _ claims: ClaimsDecoder) -> Bool {
+  if left == right {
+    return true
+  }
+  guard let l = left, let r = right else {
+    return false
+  }
+  if l.isEmpty || r.isEmpty {
+    return false
+  }
+  guard let a = claims(l), let b = claims(r) else {
+    return false
+  }
+  if a.isService || b.isService {
+    if !(a.isService && b.isService) {
+      return false
+    }
+    return sameServiceClaim(a.appId, b.appId)
+      && sameServiceClaim(a.credentialId, b.credentialId)
+      && sameServiceClaim(a.ownerAccountId, b.ownerAccountId)
+      && sameServiceClaim(a.environment, b.environment)
+      && sameServiceClaim(a.aud, b.aud)
+      && sameServiceClaim(a.iss, b.iss)
+      && a.authority.same(b.authority)
+      && a.scopesJSON == b.scopesJSON
+  }
+  if !(a.userId.truthy || a.id.truthy || a.sub.truthy) || !(b.userId.truthy || b.id.truthy || b.sub.truthy) {
+    return false
+  }
+  let lb = bindingOf(a)
+  let rb = bindingOf(b)
+  if conflicts(lb.actor, rb.actor) || conflicts(lb.context, rb.context) || conflicts(lb.deviceSession, rb.deviceSession) {
+    return false
+  }
+  // A legacy bearer may omit deviceId; two known, different devices are distinct contexts.
+  if conflicts(a.deviceId.known, b.deviceId.known) {
+    return false
+  }
+  return sameSessionClaim(a.userId, b.userId)
+    && sameSessionClaim(a.id, b.id)
+    && sameSessionClaim(a.sub, b.sub)
+    && sameSessionClaim(a.sessionId, b.sessionId)
+    && sameSessionClaim(a.operatorId, b.operatorId)
+    && sameSessionClaim(a.clientId, b.clientId)
+    && sameSessionClaim(a.appId, b.appId)
+    && sameSessionClaim(a.authMethodId, b.authMethodId)
+}
+
+/// Whole seconds since the epoch at `nowMs`.
+public func epochSeconds(_ nowMs: Double) -> Double {
+  // Truncation is the floor for the positive epoch times this reads; `.floor()` is a `Long` on
+  // the Kotlin backend yet.
+  Double(Int(nowMs / 1000.0))
+}
+
+/// Whether a token is still valid but already inside the refresh lead window; false for an
+/// expired, opaque or `exp`-less one.
+public func isInsideRefreshLeadWindow(_ claims: TokenClaims?, nowMs: Double) -> Bool {
+  let seconds = claims?.expSeconds
+  guard let exp = seconds else {
+    return false
+  }
+  let now = epochSeconds(nowMs)
+  // `<=`: the proactive scheduler fires at exactly `exp - lead`.
+  return exp > now && exp - now <= TOKEN_REFRESH_LEAD_SECONDS
+}
+
+/// Whether a token is past its `exp`; false for an opaque or `exp`-less one (no proof).
+public func isTokenExpired(_ claims: TokenClaims?, nowMs: Double) -> Bool {
+  let seconds = claims?.expSeconds
+  guard let exp = seconds else {
+    return false
+  }
+  return exp <= epochSeconds(nowMs)
+}

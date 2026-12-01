@@ -232,6 +232,16 @@ struct Emitter<'a> {
     /// Writing an alias's own body: a `Foreign` alias's text, never its name.
     alias_body: bool,
     uses_key_path: bool,
+    /// Writing a view's declared props (`.d.bloom.ts`): a view slot there also takes a React
+    /// element, which the runtime draws as an `Embed` of it (`embedded` in render.tsx), so a TS
+    /// importer may hand one (`renderRow={(i) => <Row />}`). Not in a callback's parameters.
+    slot_inputs: bool,
+    /// Writing a declared view prop callback's parameters (`.d.bloom.ts`): a list there is
+    /// `T[]`, a fresh array Bloom hands it, so a TS callback typed `(rows: T[]) => void` fits.
+    fresh_lists: bool,
+    /// The declaration file's own item names: a view's props interface never takes one
+    /// (`struct ProfileMoreMenuProps` beside `view ProfileMoreMenu`, which TS would merge).
+    dts_items: HashSet<String>,
     /// A pattern's bindings: each name is the path it binds (`post`, `$t0.value`), never a copy.
     aliases: HashMap<LocalId, String>,
     /// An awaited TS promise matched as a `Result`: its error temp → its value temp (none for `Unit`).
@@ -274,6 +284,9 @@ struct Emitter<'a> {
     /// The names of the file's own module-level views and constants: one of them is defined
     /// only below its declaration (an imported one is defined from the start).
     own_items: HashSet<String>,
+    /// The names of the file's lowered functions (`Client$send$0$to`): a `@jsClass` member's
+    /// is found among them (`Self::lowered_member`).
+    own_fns: HashSet<String>,
     /// The file's own views with TS hooks (`let user = useAuth()`): on the DOM, a view calling one
     /// draws it through the React host that runs them (`$hooked`).
     hooked_views: HashSet<String>,
@@ -357,6 +370,9 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
         uses_result: false,
         alias_body: false,
         uses_key_path: false,
+        slot_inputs: false,
+        fresh_lists: false,
+        dts_items: HashSet::default(),
         aliases: HashMap::default(),
         splits: HashMap::default(),
         eq_helpers: Vec::new(),
@@ -381,6 +397,14 @@ pub fn emit(file: &File, ck: &CheckResult, _source: &str, filename: &str, option
             .iter()
             .filter(|i| matches!(i.kind, ItemKind::View(_) | ItemKind::Const(_)))
             .map(|i| i.kind.name().name.clone())
+            .collect(),
+        own_fns: file
+            .items
+            .iter()
+            .filter_map(|i| match &i.kind {
+                ItemKind::Fn(f) => Some(f.name.name.clone()),
+                _ => None,
+            })
             .collect(),
         hooked_views: file
             .items
@@ -549,7 +573,7 @@ fn key_path_names(path: &[Ident], chained: &[bool]) -> String {
     }
 }
 
-fn js_name(name: &str) -> String {
+pub(crate) fn js_name(name: &str) -> String {
     if RESERVED.contains(&name) { format!("{name}_") } else { crate::nested::js(name).into_owned() }
 }
 
@@ -643,6 +667,10 @@ fn bit_helper(op: BinaryOp) -> Option<&'static str> {
 
 fn helper_text(name: &str) -> &'static str {
     match name {
+        // `@jsClass`: the marker its `init` makes the bare object with (the constructor runs
+        // `init` otherwise), and a method's parameters after `self`.
+        "jsRaw" => "const $jsRaw: unique symbol = Symbol(\"jsRaw\");",
+        "jsTail" => "type $Tail<F> = F extends (self: never, ...rest: infer R) => unknown ? R : never;",
         // `Int`'s 64-bit two's complement bit and overflow operators. JS's `&`, `|`, `^` are
         // 32-bit: two 32-bit operands take them, any other through BigInt. A result is exact
         // within ±(2^53 − 1), where an `Int` is exact on JS.
@@ -1171,6 +1199,7 @@ impl<'a> Emitter<'a> {
             Ty::Never => "never".into(),
             Ty::JsError => "Error".into(),
             Ty::Date => "Date".into(),
+            Ty::List(t) if self.fresh_lists => format!("{}[]", self.ts_operand(t)),
             Ty::List(t) => format!("readonly {}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Readonly<Record<string, {}>>", self.ts_type(v)),
             Ty::JsMap(k, v) | Ty::Dict(k, v) => {
@@ -1249,6 +1278,10 @@ impl<'a> Emitter<'a> {
                 format!("$KeyPath<{}, {}>", self.ts_type(root), self.ts_type(value))
             }
             Ty::Fn(f) => {
+                // A callback's parameters are what Bloom hands it: nodes, never an element.
+                let slots = std::mem::replace(&mut self.slot_inputs, false);
+                // A declared prop's callback is handed fresh lists (its parameters only).
+                let fresh = std::mem::replace(&mut self.fresh_lists, slots);
                 let params: Vec<String> = f
                     .params
                     .iter()
@@ -1259,10 +1292,19 @@ impl<'a> Emitter<'a> {
                             return format!("...{name}: {}[]", self.ts_type(&p.ty));
                         }
                         let optional = if p.optional { "?" } else { "" };
+                        // `(@jsNull String?) -> Void`: TS's `string | null`.
+                        if p.null
+                            && let Ty::Option(inner) = &p.ty
+                        {
+                            return format!("{name}{optional}: {} | null", self.ts_type(inner));
+                        }
                         format!("{name}{optional}: {}", self.ts_type(&p.ty))
                     })
                     .collect();
+                self.slot_inputs = slots;
+                self.fresh_lists = false;
                 let ret = self.ts_return(&f.ret, f.is_async);
+                self.fresh_lists = fresh;
                 format!("({}) => {ret}", params.join(", "))
             }
             Ty::Async(t) | Ty::Promise(t) => format!("Promise<{}>", self.ts_return(t, false)),
@@ -1282,6 +1324,11 @@ impl<'a> Emitter<'a> {
                     self.type_imports.entry(LANGUAGE.into()).or_default().insert("ScrollViewNode".into());
                 }
                 "ScrollViewNode".into()
+            }
+            Ty::View(_) if self.slot_inputs => {
+                self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
+                self.type_imports.entry("react".into()).or_default().insert("ReactElement".into());
+                "Child | ReactElement".into()
             }
             Ty::View(_) => {
                 self.type_imports.entry(LANGUAGE.into()).or_default().insert("Child".into());
@@ -1358,13 +1405,28 @@ impl<'a> Emitter<'a> {
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.
-        // `@jsNull`: `T | null`, always written (a `none` is `null`, never left out).
+        // `@jsNull`: `T | null`, written by Bloom's own construction (a `none` is `null`, never
+        // left out). Defaulted to `none` (TS's `boosts?: number | null`), a TS caller may also
+        // leave it out, which Bloom reads as `none` too.
         if field.null
             && let Ty::Option(inner) = &field.ty
         {
-            return format!("readonly {}: {} | null;", prop_key(&field.name), self.ts_type(inner));
+            let optional = if self.defaults_to_none(field) { "?" } else { "" };
+            return format!("readonly {}{optional}: {} | null;", prop_key(&field.name), self.ts_type(inner));
         }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
+        // A declared record's optional view field also takes TS's `null` (`ReactElement | null`),
+        // which Bloom draws as nothing, as a view's optional slot does (`ts_input`).
+        if self.slot_inputs
+            && let Ty::Option(inner) = &field.ty
+            && matches!(**inner, Ty::View(_))
+        {
+            return format!(
+                "readonly {}{optional}: {} | null;",
+                prop_key(&field.name),
+                self.ts_type(&field.ty)
+            );
+        }
         format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
     }
 
@@ -1382,6 +1444,11 @@ impl<'a> Emitter<'a> {
         if field.null && field.ty != Ty::Unknown && matches!(field.ty, Ty::Option(_)) {
             return false;
         }
+        self.defaults_to_none(field)
+    }
+
+    /// Whether a field's default is `none` (or TS's absent).
+    fn defaults_to_none(&self, field: &FieldDef) -> bool {
         match &field.default {
             FieldDefault::Undefined => true,
             FieldDefault::Literal(text) => text == "undefined",
@@ -1521,7 +1588,7 @@ impl<'a> Emitter<'a> {
                 self.dom_view_decl(index, item, v)
             }
             ItemKind::View(v) => self.view_decl(index, item, v),
-            ItemKind::Class(c) => self.class_decl(c, export, false),
+            ItemKind::Class(c) => self.class_decl(c, export, false, &[]),
             ItemKind::Protocol(p) => self.protocol_decl(p, export),
         }
     }
@@ -1557,7 +1624,9 @@ impl<'a> Emitter<'a> {
 
     /// A class: a TS class (over `Observable` when it is one) with its fields and their
     /// values; `init` and its members are the lowered functions.
-    fn class_decl(&mut self, c: &ClassDecl, export: &str, declare: bool) -> Frag {
+    /// A class: its JS class, or (`declare`) its declaration, a `@jsClass`'s with `declared`, its
+    /// members as TS reads them.
+    fn class_decl(&mut self, c: &ClassDecl, export: &str, declare: bool, declared: &[String]) -> Frag {
         let Some(def) = self.def_of(&c.name.name) else { return Frag::default() };
         let d = self.ck.defs[def].clone();
         let observable = d.class.as_ref().is_some_and(|k| k.observable);
@@ -1569,6 +1638,31 @@ impl<'a> Emitter<'a> {
             }
             let extends = if observable { " extends Observable" } else { "" };
             let name = js_name(&c.name.name);
+            // `@jsClass`: the JS class TS constructs and calls (`new Gate().refresh(…)`), with its
+            // public fields only; Bloom's own callers use the functions declared beside it.
+            if d.class.as_ref().is_some_and(|k| k.js_class) {
+                out.s(&format!("export declare class {name}{extends} {{\n"));
+                for member in &c.body.members {
+                    if let TypeMemberKind::Stored { name: field, .. } = &member.kind
+                        && member.visibility == Visibility::Public
+                        && let Some(f) = d.fields().iter().find(|f| f.name == field.name)
+                    {
+                        let readonly =
+                            if matches!(&member.kind, TypeMemberKind::Stored { mutable: false, .. }) {
+                                "readonly "
+                            } else {
+                                ""
+                            };
+                        out.s(&format!("  {readonly}{}: {};\n", prop_key(&f.name), self.ts_type(&f.ty)));
+                    }
+                }
+                // Its members, spelled out (`js_class_dts_members`).
+                for member in declared {
+                    out.s(&format!("  {member};\n"));
+                }
+                out.s("}\n");
+                return out;
+            }
             out.s(&format!("export interface {name}{generics}{extends} {{\n"));
             for field in d.fields() {
                 out.s(&format!("  {}: {};\n", prop_key(&field.name), self.ts_type(&field.ty)));
@@ -1607,6 +1701,24 @@ impl<'a> Emitter<'a> {
                 _ => {
                     out.s(&format!("  {}!: {ty};\n", prop_key(&field.name)));
                 }
+            }
+        }
+        // `@jsClass`: a constructor that runs `init` on the object `new` made (`init` makes its
+        // own, Bloom's call, with the module's `$jsRaw`), and the public members on the
+        // prototype, each the function Bloom calls (`Gate$refresh(this, …)`). An `@Observable`
+        // one is its base's first.
+        if d.class.as_ref().is_some_and(|k| k.js_class) {
+            self.helpers.insert("jsTail");
+            if has_init(c) {
+                self.helpers.insert("jsRaw");
+                let init = crate::extensions::mangle(&c.name.name, "init", true);
+                let base = if observable { "    super();\n" } else { "" };
+                out.s(&format!(
+                    "  constructor(...args: any[]) {{\n{base}    if (args[0] === $jsRaw) return;\n    return {init}.call(this, ...(args as Parameters<typeof {init}>));\n  }}\n"
+                ));
+            }
+            for line in self.js_class_members(c) {
+                out.s(&format!("  {line}\n"));
             }
         }
         out.s("}\n");
@@ -2026,6 +2138,7 @@ impl<'a> Emitter<'a> {
         // An `init`: makes `self`, runs, and returns it. A class's `self` is the new object; a
         // value type's starts as its fields' defaults (or unset, for an enum or a built-in type)
         // and is set field by field or whole.
+        let mut js_receiver = false;
         let body = if crate::extensions::is_init(&f.name.name) {
             let made = match &ret_ty {
                 Ty::Option(inner) => (**inner).clone(),
@@ -2033,6 +2146,17 @@ impl<'a> Emitter<'a> {
             };
             let text = self.ts_type(&made);
             let start = match &made {
+                Ty::Adt(def, _)
+                    if as_arrow.is_none()
+                        && self.ck.defs[*def].class.as_ref().is_some_and(|k| k.js_class) =>
+                {
+                    // A `@jsClass`'s constructor runs `init` on the object `new` made (its `this`),
+                    // its field defaults run once; Bloom's call makes the bare object.
+                    self.helpers.insert("jsRaw");
+                    js_receiver = true;
+                    let name = &self.ck.defs[*def].name;
+                    format!("const self: {text} = this instanceof {name} ? this : new {name}($jsRaw);")
+                }
                 Ty::Adt(def, _) if self.ck.defs[*def].class.is_some() => {
                     format!("const self: {text} = new {}();", self.ck.defs[*def].name)
                 }
@@ -2100,6 +2224,9 @@ impl<'a> Emitter<'a> {
             }
         };
         self.inout_ret = outer_inout;
+        if js_receiver {
+            list.insert(0, Frag::of("this: unknown"));
+        }
         let mut out = Frag::at(f.span, "");
         match as_arrow {
             None => {
@@ -3778,9 +3905,15 @@ impl<'a> Emitter<'a> {
             out.s(&string_literal(token));
             return out;
         }
-        // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file.
+        // `.teamLine` where a `Glyph` goes: the icon set's glyph component, imported one per file;
+        // on the DOM, its path from the DOM's own table (`/dom/glyphs`), as a written icon import is.
         if let Some(glyph) = self.ck.glyphs.get(&expr.id).cloned() {
-            self.imports.entry(icon_module(&glyph)).or_default().insert(glyph.clone());
+            let module = if self.options.renderer == crate::Renderer::Dom {
+                crate::dom_runtime::GLYPHS
+            } else {
+                icon_module(&glyph)
+            };
+            self.imports.entry(module).or_default().insert(glyph.clone());
             out.s(&glyph);
             return out;
         }
@@ -5928,8 +6061,9 @@ impl<'a> Emitter<'a> {
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
         // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
         // crosses as `null`.
+        // A Bloom function type's `@jsNull` parameter (a TS callback handed in) takes `null` too.
         let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
-            Ty::Fn(f) if f.ts => f.params.clone(),
+            Ty::Fn(f) if f.ts || f.params.iter().any(|p| p.null) => f.params.clone(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order
@@ -6815,6 +6949,8 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 let mut value = match &field.default {
+                    // A `@jsNull` field defaulted to `none` is written `null`.
+                    _ if field.null && self.defaults_to_none(field) => Some(Frag::of("null")),
                     FieldDefault::Expr(id) => self.default_expr(*id),
                     FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
                     FieldDefault::Undefined | FieldDefault::None => None,
@@ -9815,14 +9951,18 @@ impl<'a> Emitter<'a> {
         let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { return };
         let mut props_name = format!("{}Props", v.name.name);
         let spreads = self.ck.views.get(&index).map(|i| i.spreads.clone()).unwrap_or_default();
-        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name) {
-            // `view PostCard(..PostCardProps)`: its own name is taken.
+        if spreads.iter().any(|(ty, _)| self.ts_type(ty) == props_name)
+            || self.dts_items.contains(&props_name)
+        {
+            // `view PostCard(..PostCardProps)`, or a `PostCardProps` the module declares: its own
+            // name is taken.
             props_name = format!("{}ViewProps", v.name.name);
         }
         let witness_props = self.witness_params(v.span, &v.generics);
         let generics = self.shaped_generics(&v.generics, v.span);
         let has_props = !fn_ty.params.is_empty() || !witness_props.is_empty();
         if has_props {
+            self.slot_inputs = true;
             let mut fields: Vec<String> = fn_ty
                 .params
                 .iter()
@@ -9835,6 +9975,7 @@ impl<'a> Emitter<'a> {
                     )
                 })
                 .collect();
+            self.slot_inputs = false;
             fields.extend(witness_props.iter().map(|w| format!("  readonly {w};")));
             out.push_str(&format!(
                 "{export}interface {props_name}{generics} {{\n{}\n}}\n",
@@ -9901,7 +10042,156 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A function's declaration: its type parameters, parameters and result, as TS reads them.
+    fn fn_dts_signature(&mut self, index: usize, f: &FnDecl) -> Option<(String, Vec<String>, String)> {
+        let local = *self.ck.items.get(&index)?;
+        let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { return None };
+        let mut params: Vec<String> = f
+            .params
+            .iter()
+            .zip(&fn_ty.params)
+            .map(|(p, t)| {
+                if t.rest {
+                    return format!("...{}: {}[]", js_name(&p.name.name), self.ts_type(&t.ty));
+                }
+                format!(
+                    "{}{}: {}",
+                    js_name(&p.name.name),
+                    if p.default.is_some() { "?" } else { "" },
+                    self.ts_input(&t.ty)
+                )
+            })
+            .collect();
+        if fn_ty.options && !params.is_empty() {
+            let types: Vec<Ty> = fn_ty.params.iter().map(|t| t.ty.clone()).collect();
+            let every_optional = f.params.iter().all(|p| p.default.is_some());
+            params = vec![format!(
+                "options{}: {}",
+                if every_optional { "?" } else { "" },
+                self.options_type(f, &types, true)
+            )];
+        }
+        params.extend(self.witness_params(f.span, &f.generics));
+        let ret = if self.ck.js_null.contains(&f.span) {
+            self.ts_null_return(&fn_ty.ret, fn_ty.is_async)
+        } else {
+            self.ts_return(&fn_ty.ret, fn_ty.is_async)
+        };
+        let generics = self.shaped_generics(&f.generics, f.span);
+        Some((generics, params, ret))
+    }
+
+    /// The function a `@jsClass`'s member `f` was lowered to: `Client$send`, or, with another
+    /// form of its name (a private one), its overload's (`Client$send$0$to`).
+    fn lowered_member(&self, owner: &str, f: &FnDecl, is_static: bool) -> Option<String> {
+        let plain = crate::extensions::mangle(owner, &f.name.name, is_static);
+        if self.own_fns.contains(&plain) {
+            return Some(plain);
+        }
+        let labels = crate::extensions::overload_labels(f);
+        let overload = crate::extensions::overload_name(&plain, labels.iter().map(String::as_str));
+        self.own_fns.contains(&overload).then_some(overload)
+    }
+
+    /// A `@jsClass`'s public members as its JS class has them: each method calls the function
+    /// Bloom lowers it to (`refresh(...args) { return Gate$refresh(this, ...args); }`), a computed
+    /// property is a getter (and setter), a static member a static method. Their types are the
+    /// functions' (`$Tail`, `ReturnType`); the `.d.ts` spells them out (`js_class_dts_members`).
+    fn js_class_members(&self, c: &ClassDecl) -> Vec<String> {
+        let owner = &c.name.name;
+        let mut out = Vec::new();
+        for member in &c.body.members {
+            if member.visibility != Visibility::Public {
+                continue;
+            }
+            let is_static = member.modifiers.is_static;
+            match &member.kind {
+                TypeMemberKind::Func(f) if f.name.name != "init" && f.name.name != "==" => {
+                    let Some(func) = self.lowered_member(owner, f, is_static) else { continue };
+                    let name = prop_key(&f.name.name);
+                    let (args, call, prefix) = if is_static {
+                        (format!("Parameters<typeof {func}>"), format!("{func}(...args)"), "static ")
+                    } else {
+                        (format!("$Tail<typeof {func}>"), format!("{func}(this, ...args)"), "")
+                    };
+                    out.push(format!(
+                        "{prefix}{name}(...args: {args}): ReturnType<typeof {func}> {{ return {call}; }}"
+                    ));
+                }
+                TypeMemberKind::Computed { name, setter, .. } if !is_static => {
+                    let get = crate::extensions::mangle(owner, &name.name, false);
+                    let key = prop_key(&name.name);
+                    out.push(format!("get {key}(): ReturnType<typeof {get}> {{ return {get}(this); }}"));
+                    if setter.is_some() {
+                        let set = crate::extensions::mangle(owner, &format!("set${}", name.name), false);
+                        out.push(format!(
+                            "set {key}(value: ReturnType<typeof {get}>) {{ {set}(this, value); }}"
+                        ));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// A `@jsClass`'s members as its `.d.ts` declares them, each type spelled out (the public
+    /// API an editor shows and a review diffs): the constructor, the methods, the statics and
+    /// the computed properties, read from the functions Bloom lowers them to.
+    fn js_class_dts_members(&mut self, file: &File, c: &ClassDecl) -> Vec<String> {
+        let owner = c.name.name.clone();
+        let lowered = |name: &str| {
+            file.items.iter().enumerate().find_map(|(i, item)| match &item.kind {
+                ItemKind::Fn(f) if f.name.name == name => Some((i, f.clone())),
+                _ => None,
+            })
+        };
+        let mut out = Vec::new();
+        if has_init(c)
+            && let Some((i, f)) = lowered(&crate::extensions::mangle(&owner, "init", true))
+            && let Some((_, params, _)) = self.fn_dts_signature(i, &f)
+        {
+            out.push(format!("constructor({})", params.join(", ")));
+        }
+        for member in &c.body.members {
+            if member.visibility != Visibility::Public {
+                continue;
+            }
+            let is_static = member.modifiers.is_static;
+            match &member.kind {
+                TypeMemberKind::Func(m) if m.name.name != "init" && m.name.name != "==" => {
+                    let Some(func) = self.lowered_member(&owner, m, is_static) else { continue };
+                    let Some((i, f)) = lowered(&func) else { continue };
+                    let Some((generics, mut params, ret)) = self.fn_dts_signature(i, &f) else { continue };
+                    if !is_static && !params.is_empty() {
+                        params.remove(0);
+                    }
+                    let prefix = if is_static { "static " } else { "" };
+                    out.push(format!(
+                        "{prefix}{}{generics}({}): {ret}",
+                        prop_key(&m.name.name),
+                        params.join(", ")
+                    ));
+                }
+                TypeMemberKind::Computed { name, setter, .. } if !is_static => {
+                    let Some((i, f)) = lowered(&crate::extensions::mangle(&owner, &name.name, false)) else {
+                        continue;
+                    };
+                    let Some((_, _, ret)) = self.fn_dts_signature(i, &f) else { continue };
+                    let key = prop_key(&name.name);
+                    out.push(format!("get {key}(): {ret}"));
+                    if setter.is_some() {
+                        out.push(format!("set {key}(value: {ret})"));
+                    }
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
     fn dts(&mut self, file: &File) -> String {
+        self.dts_items = file.items.iter().map(|item| item.kind.name().name.clone()).collect();
         let mut out = String::new();
         let mut uses_composed = false;
         for (index, item) in file.items.iter().enumerate() {
@@ -9911,10 +10201,19 @@ impl<'a> Emitter<'a> {
                 continue;
             }
             match &item.kind {
-                ItemKind::Struct(s) => out.push_str(&self.struct_decl(s, "export ").text),
+                // A record TS builds: a view field takes a React element too (`headerActions:
+                // <Button />`), as a view's slot does; the runtime draws either.
+                ItemKind::Struct(s) => {
+                    let slots = std::mem::replace(&mut self.slot_inputs, true);
+                    out.push_str(&self.struct_decl(s, "export ").text);
+                    self.slot_inputs = slots;
+                }
                 ItemKind::Enum(e) => out.push_str(&self.enum_decl(e, "export ").text),
                 ItemKind::Alias(_) => out.push_str(&self.item(index, item).text),
-                ItemKind::Class(c) => out.push_str(&self.class_decl(c, "export ", true).text),
+                ItemKind::Class(c) => {
+                    let members = self.js_class_dts_members(file, c);
+                    out.push_str(&self.class_decl(c, "export ", true, &members).text);
+                }
                 ItemKind::Protocol(p) => out.push_str(&self.protocol_decl(p, "export ").text),
                 ItemKind::Extension(_) | ItemKind::Extern(_) | ItemKind::Test(_) => {}
                 ItemKind::Const(c) => {
@@ -9958,41 +10257,7 @@ impl<'a> Emitter<'a> {
                     ));
                 }
                 ItemKind::Fn(f) => {
-                    let local = self.ck.items[&index];
-                    let Ty::Fn(fn_ty) = self.ck.locals[local].ty.clone() else { continue };
-                    let params: Vec<String> = f
-                        .params
-                        .iter()
-                        .zip(&fn_ty.params)
-                        .map(|(p, t)| {
-                            if t.rest {
-                                return format!("...{}: {}[]", js_name(&p.name.name), self.ts_type(&t.ty));
-                            }
-                            format!(
-                                "{}{}: {}",
-                                js_name(&p.name.name),
-                                if p.default.is_some() { "?" } else { "" },
-                                self.ts_input(&t.ty)
-                            )
-                        })
-                        .collect();
-                    let mut params = params;
-                    if fn_ty.options && !params.is_empty() {
-                        let types: Vec<Ty> = fn_ty.params.iter().map(|t| t.ty.clone()).collect();
-                        let every_optional = f.params.iter().all(|p| p.default.is_some());
-                        params = vec![format!(
-                            "options{}: {}",
-                            if every_optional { "?" } else { "" },
-                            self.options_type(f, &types, true)
-                        )];
-                    }
-                    params.extend(self.witness_params(f.span, &f.generics));
-                    let ret = if self.ck.js_null.contains(&f.span) {
-                        self.ts_null_return(&fn_ty.ret, fn_ty.is_async)
-                    } else {
-                        self.ts_return(&fn_ty.ret, fn_ty.is_async)
-                    };
-                    let generics = self.shaped_generics(&f.generics, f.span);
+                    let Some((generics, params, ret)) = self.fn_dts_signature(index, f) else { continue };
                     out.push_str(&format!(
                         "export declare function {}{generics}({}): {ret};\n",
                         js_name(&f.name.name),
@@ -10242,4 +10507,9 @@ fn reads_outer_witness(text: &str, own: &[Ident]) -> bool {
             text[at + 3..].chars().take_while(|c| *c != '_' && (c.is_alphanumeric())).collect();
         !param.is_empty() && !own.iter().any(|g| g.name == param)
     })
+}
+
+/// Whether a class declares an `init` (its `T$$init`).
+fn has_init(c: &ClassDecl) -> bool {
+    c.body.members.iter().any(|m| matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init"))
 }

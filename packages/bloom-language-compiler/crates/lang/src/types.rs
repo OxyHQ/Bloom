@@ -270,6 +270,9 @@ pub struct ClassDef {
     pub constants: Vec<String>,
     /// `actor`: its `var`s are isolated, read from outside with `await` (Swift's).
     pub actor: bool,
+    /// `@jsClass` (a JS interop attribute, as `@jsOptions`): emitted as a JS class whose
+    /// prototype has the public members and whose constructor runs `init`.
+    pub js_class: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

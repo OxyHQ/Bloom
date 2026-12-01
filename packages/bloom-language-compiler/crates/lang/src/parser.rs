@@ -684,7 +684,7 @@ impl<'s, 'i> Parser<'s, 'i> {
         let mut modifiers = Modifiers::default();
         loop {
             match self.tok().clone() {
-                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "available" | "propertyWrapper")) =>
+                Tok::P(P::At) if matches!(self.nth(1), Tok::Ident(n) if is_upper(n) || matches!(n.as_str(), "extern" | "jsOptions" | "jsNull" | "jsTag" | "jsClass" | "available" | "propertyWrapper")) =>
                 {
                     let start = self.bump();
                     let name = self.ident("an attribute");
@@ -1293,7 +1293,14 @@ impl<'s, 'i> Parser<'s, 'i> {
     /// spec` is `useQuerySpec(spec)`, and `@PagedQuery(…) var x: T = fetch` is `usePagedQuery(fetch,
     /// …)`. A fetch closure that leaves out its trailing parameters (the cancellation signal, a
     /// page's) takes them unnamed, as `{ _ in … }` would.
-    fn keyed_query(&mut self, attr: &Attr, prop: &Ident, value: Option<Expr>, paged: bool) -> Option<Expr> {
+    fn keyed_query(
+        &mut self,
+        attr: &Attr,
+        prop: &Ident,
+        value: Option<Expr>,
+        paged: bool,
+        typed: bool,
+    ) -> Option<Expr> {
         let wrapper = if paged { "PagedQuery" } else { "Query" };
         let Some(mut value) = value else {
             self.error(
@@ -1352,8 +1359,13 @@ impl<'s, 'i> Parser<'s, 'i> {
             };
             // A closure is the call's trailing closure (the last function parameter, `_ fetch`),
             // checked after the options, so `initialPage: none` and the declared type give its
-            // parameters theirs; another value is the first argument.
-            if let ExprKind::Closure(closure) = value.kind {
+            // parameters theirs. A page's fetch with no declared type is the first argument,
+            // checked first: its result is the page `nextPage:`'s `lastPage` is
+            // (`lastPage.nextCursor`), and the page parameter it passes on (`list(id, pageParam)`)
+            // is what `initialPage:` and `nextPage:` give. Another value is the first argument.
+            if (typed || !paged)
+                && let ExprKind::Closure(closure) = value.kind
+            {
                 let callee = self.expr_node(ExprKind::Name(callee.into()), attr.name.span);
                 let call = Call {
                     callee: Box::new(callee),
@@ -1497,7 +1509,8 @@ impl<'s, 'i> Parser<'s, 'i> {
                     {
                         let attr = attr.expect("an attribute").clone();
                         let paged = name == "PagedQuery";
-                        let Some(value) = self.keyed_query(&attr, prop, value.clone(), paged) else {
+                        let Some(value) = self.keyed_query(&attr, prop, value.clone(), paged, ty.is_some())
+                        else {
                             continue;
                         };
                         let ty = ty.clone().map(|inner| {
@@ -2790,7 +2803,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                 let mut items = Vec::new();
                 // `(key: String, value: Int)` (Swift's labelled tuple): each element's label.
                 let mut labels = Vec::new();
+                // `(@jsNull String?) -> Void`: a parameter whose `none` is TS's `null`.
+                let mut nulls = Vec::new();
+                let mut null_at = None;
                 while !self.at(P::RParen) && !matches!(self.tok(), Tok::Eof) {
+                    if matches!(self.tok(), Tok::P(P::At))
+                        && matches!(self.nth(1), Tok::Ident(n) if n == "jsNull")
+                    {
+                        let at = self.span();
+                        self.bump();
+                        self.bump();
+                        nulls.push(items.len());
+                        null_at.get_or_insert(at);
+                    }
                     if matches!(self.tok(), Tok::Ident(_)) && matches!(self.nth(1), Tok::P(P::Colon)) {
                         labels.push(self.ident("a label"));
                         self.bump();
@@ -2812,11 +2837,19 @@ impl<'s, 'i> Parser<'s, 'i> {
                     let ret = self.type_expr();
                     return TypeExpr {
                         span: start.to(ret.span),
-                        kind: TypeKind::Fn { is_async, throws, params: items, ret: Box::new(ret) },
+                        kind: TypeKind::Fn { is_async, throws, params: items, ret: Box::new(ret), nulls },
                     };
                 }
                 if is_async {
                     self.unexpected("`->` and the result type of the async function");
+                }
+                if let Some(at) = null_at {
+                    self.error(
+                        Diagnostic::error("B0106", at, "`@jsNull` is for a function type's parameter")
+                            .label("not in a function type")
+                            .help("write it in a callback's parameters: `(@jsNull String?) -> Void`")
+                            .spec("47-the-foreign-boundary"),
+                    );
                 }
                 let span = start.to(Span::new(self.prev_end(), self.prev_end()));
                 if items.len() == 1 {

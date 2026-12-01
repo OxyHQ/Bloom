@@ -1,0 +1,6 @@
+/// A module importing another of its library's (`./Gate.js` in the output).
+public func twice(_ gate: Gate) async throws -> [String] {
+  let x = try await gate.refresh { "token" }
+  let y = try await gate.refresh { "token" }
+  return [x, y, "refreshes \(await gate.count())"]
+}

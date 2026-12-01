@@ -21,10 +21,22 @@ import {
   environmentValues,
   GroupedSectionItem,
   HStack,
+  Item,
+  Menu,
+  Section,
+  Divider,
+  m$checked,
+  m$destructive,
+  m$keepOpen,
+  m$selection,
+  m$tag,
+  m$title,
   Loading,
   m$background,
   m$border,
   m$disabled,
+  m$font,
+  m$leading,
   m$dismissOnBackdrop,
   m$header,
   m$label,
@@ -36,9 +48,11 @@ import {
   m$trailing,
   m$wrapControl,
   mount,
+  $observe,
   $observed,
   Observable,
   $onChange,
+  openURLAction,
   $provide,
   $r,
   $react,
@@ -53,6 +67,7 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import type { Observation } from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -418,6 +433,87 @@ describe('the environment', () => {
   });
 });
 
+describe("A view's query on the DOM: $observe", () => {
+  /** A stand-in for the std's `observeKeyedQuery`'s observation: its key, its data, its log. */
+  interface Stand extends Observation<string> {
+    key: string;
+    arrive(data: string): void;
+  }
+  function observer(log: string[]) {
+    let made = 0;
+    return (key: string, onChange: () => void, prev?: Stand): Stand => {
+      const reused = prev;
+      if (reused && key.startsWith('same:')) {
+        reused.key = key;
+        log.push(`reuse ${key}`);
+        return reused;
+      }
+      const id = ++made;
+      let data = 'loading';
+      const o: Stand = {
+        key,
+        state: () => `${o.key}=${data}#${id}`,
+        dispose: () => log.push(`dispose #${id}`),
+        arrive: (next) => {
+          data = next;
+          onChange();
+        },
+      };
+      log.push(`make #${id} ${key}`);
+      return o;
+    };
+  }
+
+  test('made now; its arguments tracked; a new one replaces the old, which is disposed', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('a');
+    const root = host();
+    let read: (() => string) | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => observe(key(), onChange, prev));
+      read = q;
+      return Text(q);
+    }, root);
+    expect(log).toEqual(['make #1 a']);
+    expect(root.textContent).toBe('a=loading#1');
+    setKey('b');
+    await flush();
+    expect(log).toEqual(['make #1 a', 'make #2 b', 'dispose #1']);
+    expect(root.textContent).toBe('b=loading#2');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #2');
+    expect(read?.()).toBeUndefined();
+  });
+
+  test('onChange makes each reader read state() again; one updated in place (reusing) is kept', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('same:a');
+    const root = host();
+    let current: Stand | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => {
+        current = observe(key(), onChange, prev);
+        return current;
+      });
+      return Text(q);
+    }, root);
+    current?.arrive('3 posts');
+    await flush();
+    expect(root.textContent).toBe('same:a=3 posts#1');
+    setKey('same:b');
+    await flush();
+    expect(log).toEqual(['make #1 same:a', 'reuse same:b']);
+    expect(root.textContent).toBe('same:b=3 posts#1');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #1');
+    // After its end, a late change reaches nothing and throws nothing.
+    expect(() => current?.arrive('late')).not.toThrow();
+    await flush();
+  });
+});
+
 describe('@Observable on the DOM: $observed', () => {
   class Feed extends Observable {
     count = 0;
@@ -483,6 +579,25 @@ describe('@Observable on the DOM: $observed', () => {
       Observable: unknown;
     };
     expect(ReactObservable).toBe(Observable);
+  });
+});
+
+describe("a stack's text traits", () => {
+  test('.font and .leading on a stack hand their texts the size and leading (--bl-text-*)', async () => {
+    const [size, setSize] = $signal<string | number>(17);
+    const root = host();
+    const dispose = mount(() => m$leading(m$font(VStack(Text('a')), size), 'relaxed'), root);
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.style.getPropertyValue('--bl-text-size')).toBe('17px');
+    expect(stack.style.getPropertyValue('font-size')).toBe('17px');
+    expect(stack.style.getPropertyValue('--bl-text-leading')).toBe(
+      stack.style.getPropertyValue('line-height'),
+    );
+    expect(stack.style.getPropertyValue('--bl-text-leading')).not.toBe('');
+    setSize('not a size');
+    await flush();
+    expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
   });
 });
 
@@ -1004,9 +1119,203 @@ describe("SettingsSelect: a trigger and its list (Bloom's web Select)", () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(trigger);
     trigger.click();
-    (document.querySelector('.bl-listbox-backdrop') as HTMLElement).click();
+    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
     expect(trigger.getAttribute('aria-expanded')).toBe('false');
     expect(pressed).toBe(0);
     behind.remove();
+  });
+});
+
+describe("@Environment(\\.openURL): openURLAction, as react-native-web's Linking opens a link", () => {
+  test('a link opens in a new tab, resolved against the page; the completion is told after', async () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const told: boolean[] = [];
+    openURLAction({ absoluteString: 'https://mention.org/help' });
+    openURLAction({ absoluteString: '/settings?tab=1' }, (accepted) => told.push(accepted));
+    expect(open.mock.calls).toEqual([
+      ['https://mention.org/help', '_blank', 'noopener'],
+      [new URL('/settings?tab=1', window.location.href).toString(), '_blank', 'noopener'],
+    ]);
+    // As SwiftUI's completion and the React path's (a promise) are: never during the call.
+    expect(told).toEqual([]);
+    await flush();
+    expect(told).toEqual([true]);
+    open.mockRestore();
+  });
+
+  test('a link that is not a URL opens nothing and is told false', async () => {
+    const open = jest.spyOn(window, 'open').mockReturnValue(null);
+    const told: boolean[] = [];
+    openURLAction({ absoluteString: 'http://[' }, (accepted) => told.push(accepted));
+    await flush();
+    expect(open).not.toHaveBeenCalled();
+    expect(told).toEqual([false]);
+    open.mockRestore();
+  });
+});
+
+describe("Menu: a trigger and its rows (Bloom's web DropdownMenu)", () => {
+  // The open menu (a closing one leaves after its exit).
+  const menu = () => document.querySelector('[role=menu]:not(.bl-floating-out)');
+  const key = (target: Element, k: string) =>
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const named = (name: string) =>
+    [...(menu()?.querySelectorAll('.bl-menu-item') ?? [])].find(
+      (r) => r.textContent === name,
+    ) as HTMLElement;
+
+  function build() {
+    const [last, setLast] = $signal('none');
+    const [pinned, setPinned] = $signal(false);
+    const [sort, setSort] = $signal('best');
+    const root = host();
+    const dispose = mount(
+      () =>
+        Menu(
+          m$label(Button(Text('More')), 'More'),
+          m$onPress(Item('Copy link'), () => setLast('copy')),
+          m$onPress(
+            m$checked(
+              Item('Pinned'),
+              $r(() => pinned()),
+            ),
+            () => setPinned(!pinned()),
+          ),
+          m$onPress(m$disabled(Item('Archived')), () => setLast('archived')),
+          Divider(),
+          m$selection(
+            m$title(
+              Section(m$tag(Item('Best'), 'best'), m$tag(Item('Newest'), 'newest')),
+              'Sort by',
+            ),
+            [sort, setSort] as const,
+          ),
+          Section(
+            m$onPress(m$keepOpen(Item('Keep open')), () => setLast('kept')),
+            m$onPress(m$destructive(Item('Delete')), () => setLast('delete')),
+          ),
+        ),
+      root,
+    );
+    const trigger = root.querySelector('button') as HTMLButtonElement;
+    return { last, pinned, sort, trigger, dispose };
+  }
+
+  test('the trigger toggles a menu of rows with their roles and states', async () => {
+    const { trigger, dispose } = build();
+    expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
+    expect(menu()).toBeNull();
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(menu()?.getAttribute('aria-label')).toBe('Menu');
+    const rows = [...(menu()?.querySelectorAll('.bl-menu-item') ?? [])].map(
+      (r) => `${r.textContent}:${r.getAttribute('role')}:${r.getAttribute('aria-checked') ?? ''}`,
+    );
+    expect(rows).toEqual([
+      'Copy link:menuitem:',
+      'Pinned:menuitemcheckbox:false',
+      'Archived:menuitem:',
+      'Best:menuitemradio:true',
+      'Newest:menuitemradio:false',
+      'Keep open:menuitem:',
+      'Delete:menuitem:',
+    ]);
+    expect(named('Archived').getAttribute('aria-disabled')).toBe('true');
+    expect(menu()?.querySelector('.bl-menu-label')?.textContent).toBe('Sort by');
+    trigger.click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    dispose();
+  });
+
+  test('choosing runs the row and closes, unless it keeps the menu open; a disabled row does nothing', async () => {
+    const { last, pinned, sort, trigger, dispose } = build();
+    trigger.click();
+    named('Copy link').click();
+    await flush();
+    expect(last()).toBe('copy');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    trigger.click();
+    named('Pinned').click();
+    await flush();
+    expect(pinned()).toBe(true);
+    trigger.click();
+    expect(named('Pinned').getAttribute('aria-checked')).toBe('true');
+    named('Newest').click();
+    await flush();
+    expect(sort()).toBe('newest');
+    trigger.click();
+    expect(named('Newest').getAttribute('aria-checked')).toBe('true');
+    expect(named('Best').getAttribute('aria-checked')).toBe('false');
+    named('Archived').click();
+    expect(last()).toBe('copy');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    named('Keep open').click();
+    expect(last()).toBe('kept');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    dispose();
+    expect(menu()).toBeNull();
+  });
+
+  test('keys: arrows open it into the first or last row, move past a disabled row and wrap', () => {
+    const { last, trigger, dispose } = build();
+    trigger.focus();
+    key(trigger, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Copy link');
+    key(document.activeElement as Element, 'ArrowDown');
+    key(document.activeElement as Element, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Best');
+    key(document.activeElement as Element, 'End');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'ArrowDown');
+    expect(document.activeElement?.textContent).toBe('Copy link');
+    key(document.activeElement as Element, 'ArrowUp');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'Enter');
+    expect(last()).toBe('delete');
+    expect(document.activeElement).toBe(trigger);
+    key(trigger, 'ArrowUp');
+    expect(document.activeElement?.textContent).toBe('Delete');
+    key(document.activeElement as Element, 'Escape');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    dispose();
+  });
+
+  test('a press opens it with focus left on the trigger; Tab and a press outside close it', () => {
+    const { trigger, dispose } = build();
+    let pressed = 0;
+    const behind = document.createElement('button');
+    behind.addEventListener('click', () => (pressed += 1));
+    document.body.appendChild(behind);
+    trigger.focus();
+    trigger.click();
+    expect(document.activeElement).toBe(trigger);
+    key(trigger, 'Tab');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(trigger);
+    trigger.click();
+    (document.querySelector('.bl-floating-backdrop') as HTMLElement).click();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    expect(pressed).toBe(0);
+    behind.remove();
+    dispose();
+  });
+
+  test('.presented binds whether it is open', async () => {
+    const [open, setOpen] = $signal(false);
+    const root = host();
+    const dispose = mount(
+      () => m$presented(Menu(Button(Text('More')), Item('One')), [open, setOpen] as const),
+      root,
+    );
+    expect(menu()).toBeNull();
+    setOpen(true);
+    await flush();
+    expect(menu()).not.toBeNull();
+    (root.querySelector('button') as HTMLButtonElement).click();
+    expect(open()).toBe(false);
+    await flush();
+    expect(menu()).toBeNull();
+    dispose();
   });
 });

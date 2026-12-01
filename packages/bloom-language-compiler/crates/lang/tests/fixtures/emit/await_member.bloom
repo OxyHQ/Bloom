@@ -1,0 +1,17 @@
+// Swift's `await` covers the whole postfix expression: `try await api.get(…).data` awaits the
+// call, then reads the member of its value, where it was "`async Answer` has no member `data`"
+// (lang-native-host-1, Mention's native host). A subscript and a chain read the same way.
+struct Answer {
+  let data: [String]
+  let next: String?
+}
+
+func fetch(_ page: Int) async throws -> Answer { Answer(data: ["a"], next: none) }
+func count() async -> [Int] { [1, 2] }
+
+public func firstPage() async throws -> [String] {
+  let items = try await fetch(1).data
+  let first = await count()[0]
+  let next = try await fetch(2).next?.uppercased()
+  return items + [String(first), next ?? ""]
+}

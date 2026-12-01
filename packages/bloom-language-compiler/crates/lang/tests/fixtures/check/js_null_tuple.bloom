@@ -1,0 +1,3 @@
+// `@jsNull` in a tuple type: it marks a function type's parameter only.
+
+public func pair() -> (@jsNull Int?, Int) { (none, 1) }

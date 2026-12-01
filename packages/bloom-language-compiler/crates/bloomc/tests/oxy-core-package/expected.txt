@@ -1,0 +1,52 @@
+same user=a|session=s1|exp=1 ~ user=a|session=s1|exp=2: true
+same user=a|session=s1 ~ user=a|session=s2: false
+same user=a|session=s1|device=d1 ~ user=a|session=s1: true
+same user=a|session=s1|device=d1 ~ user=a|session=s1|device=d2: false
+same user=a|actor=x ~ user=a|actor=y: false
+same user=a ~ opaque: false
+same session=s1 ~ session=s1|exp=5: false
+same type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=["r"] ~ type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=["r"]: true
+same type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=["r"] ~ type=service|app=p|credential=c|owner=o|env=prod|aud=api|iss=oxy|scopes=["w"]: false
+same type=service|app=p ~ user=a|app=p: false
+install a: epoch 0, device d1
+rotate a without device: epoch 0, device d1
+rotate a on another device: epoch 1, device d2
+switch to b: epoch 2
+clear: epoch 3, token none
+end with no token: epoch 4, ended true
+install c: epoch 4, ended false
+preflight none: anonymous
+preflight opaque: unusable
+preflight no exp: send user=a
+preflight far: send user=a|exp=2000
+preflight due: refresh, else user=a|exp=1030
+preflight due, nothing fresher: send user=a|exp=1030
+preflight expired: refresh, else nothing
+plan GET: auth true proof false cache true dedupe true retry true
+plan GET, cache off: auth true proof false cache false dedupe true retry true
+plan POST: auth true proof false cache false dedupe false retry false
+plan PUT, retry off: auth true proof false cache false dedupe false retry false
+plan GET with Authorization: auth false proof false cache false dedupe false retry true
+plan GET with a proof header: auth true proof true cache false dedupe false retry true
+plan pinned POST: auth true proof false cache false dedupe false retry false
+plan pinned GET: refused
+plan skipAuth GET, cache asked off: auth false proof false cache false dedupe true retry true
+401 anonymous: next bearer true, refresh true
+401 session: next bearer false, refresh true, switched false
+401 on the retry: refresh false
+cors GET accept: false
+cors POST text/plain: false
+cors GET json: true
+cors GET authorization: true
+cors DELETE: true
+linked: install a, keep, clear, keep
+concurrent: user=a|session=s1|exp=5000, user=a|session=s1|exp=5000, user=a|session=s1|exp=5000, handler 1
+after: token user=a|session=s1|exp=5000, epoch 0
+failed: none, at once none, handler 1
+valid token after 1 s: handler 1
+valid token after 15 s: handler 2
+expired token, 1 s apart: handler 4
+429, after 59 s: handler 1
+429, after 60 s: handler 2
+sign-out during refresh: none, token none
+echoed: true, awaiting expiry true, header true, handler 1

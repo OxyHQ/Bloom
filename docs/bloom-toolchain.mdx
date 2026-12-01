@@ -126,6 +126,26 @@ nothing published in the last week resolves, except first-party packages.
 `bloomc` is the same program, kept as an alias while apps migrate; its 0.x
 `bloomc build <dir> --out <dir>` still works.
 
+`bloomc build <package> --out <dir> --lib` builds a package that draws no view as a plain npm
+library, as `@oxy.so/core` is (ADR 0004):
+- Each module becomes `X.js` (its TypeScript with the types erased) and `X.d.ts`.
+- The standard library files it reaches are compiled into `<dir>/std/Bloom/`, along with the
+  language's string helpers and the few types its declarations name. The library needs no
+  `@oxy.so/bloom-language`, React, React Native or Expo installed.
+- Every relative specifier names a `.js` file.
+- A `package.json` with `"type": "module"` is written when the output has none. One already
+  there must declare `"type": "module"`, or the build stops before writing anything.
+- A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+- The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
+  library's own runtime, so `String(localized:)` finds them.
+
+Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
+(`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
+`.js` specifiers and the standard library as TypeScript too. A package whose own tsc builds its
+CommonJS and ES outputs takes it as its sources. A module that draws a view still imports the language,
+so build a library of view-free modules.
+
 | Command | Does |
 |---|---|
 | `bloom new <Name> [--template app\|module]` | a package with `Package.bloom`, `Sources/`, `Tests/` and a `.gitignore` |
@@ -177,8 +197,10 @@ inside a view every expression is too.
 - **Fine-grained updates.** A node's or a modifier's argument that reads something reactive is a
   getter (`$r(() => …)`) bound by its own computation: a write updates that text or attribute and
   nothing else. `if` and `switch` in a body are branches drawn again only when the arm that holds
-  changes; `for` is a list keyed by its row's `.id()` (else its item), a kept row reading its
-  item's new value.
+  changes. In `if let x = v` (and a condition list, `if let x = v, x.count > 0`), `x` reads `v`
+  where it is used, so what the arm draws from it follows `v` while the arm stays drawn; `if case`
+  is B0960 for now. `for` is a list keyed by its row's `.id()` (else its item), a kept row
+  reading its item's new value.
 - **The environment** (spec §7.4). A view builds what it holds before its chain's modifiers run.
   So a chain that sets a value (`.environment(key, v)`, `.controlSize`, `.buttonStyle`, or a
   `.disabled` that the view hands down) builds what it holds under `$provide`, and the node
@@ -206,8 +228,23 @@ in Bloom's floating material with its header (the close button, a large title th
 the bar as the body scrolls). The page under it is inert and does not scroll, and its scroll
 offset is where it was after the dialog closes. Escape (never an IME composition's), the close
 button and a press on the backdrop write the binding false. Focus moves into the panel, Tab stays
-in it, and focus goes back to the opener on close. `.header`, `.label`, `.frame`, `.padding`,
-`.dismissOnBackdrop` and `.onDismissed` are drawn; its other modifiers are B0960 for now.
+in it, and focus goes back to the opener on close. What is on the panel paints on the panel, as
+Bloom's card publishes it (the page's fill at level 1, its materials live), and a surface inside
+it one level up; a surface two levels deep paints as on the page for now. `.header`, `.label`,
+`.frame`, `.padding`, `.dismissOnBackdrop` and `.onDismissed` are drawn; its other modifiers are
+B0960 for now.
+
+**A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
+menu palette's floating material, placed under it as a select's list is (flipped above when it
+does not fit, kept 8px inside the viewport, above any surface open now, or inside an open dialog's
+layer). Its rows are `Item`s (`.icon` with a `Glyph`, `.destructive`, `.disabled`, `.checked`,
+`.keepOpen`, `.onPress`), `Divider()`s and `Section`s (`.title`, and `.selection($value)` over
+rows that are each an `Item(…).tag(value)`); a section is set apart from the rows beside it by a
+line. The keys are the ARIA menu button's: Enter, Space and ArrowDown on the trigger open it into
+the first row, ArrowUp into the last; in it the arrows move between enabled rows and wrap, Home
+and End jump, Enter and Space choose. Choosing closes it unless the row keeps it open; Escape,
+Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
+`.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:

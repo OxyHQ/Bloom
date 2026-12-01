@@ -1,0 +1,8 @@
+error[B0106]: `@jsNull` is for an optional parameter
+ --> check/js_null_callback_args.bloom:4:24
+  |
+4 |   let onPick: (@jsNull String) -> Void
+  |                        ^^^^^^ not `T?`
+  |
+help: declare it `T?`, or remove `@jsNull`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary

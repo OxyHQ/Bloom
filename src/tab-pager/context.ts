@@ -84,11 +84,26 @@ export function useTabPagerContext(): TabPagerContextValue {
  * not re-render on every navigation, a pushed post included.
  */
 export function useTabPagerActions(): TabPagerActions {
-  const { pages, progress, chromeProgress, selectTab, leaveTab, selectDestination } =
-    useTabPagerContext();
+  const {
+    pages,
+    progress,
+    chromeProgress,
+    selectTab,
+    leaveTab,
+    selectDestination,
+    prepareDestination,
+  } = useTabPagerContext();
   return useMemo(
-    () => ({ pages, progress, chromeProgress, selectTab, leaveTab, selectDestination }),
-    [pages, progress, chromeProgress, selectTab, leaveTab, selectDestination],
+    () => ({
+      pages,
+      progress,
+      chromeProgress,
+      selectTab,
+      leaveTab,
+      selectDestination,
+      prepareDestination,
+    }),
+    [pages, progress, chromeProgress, selectTab, leaveTab, selectDestination, prepareDestination],
   );
 }
 

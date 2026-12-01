@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 /// The `@oxy.so/bloom-language` release this compiler emits for, the one that publishes the runtime
 /// it imports: an app that bundles the modules itself (Metro) must resolve this version
 /// (`bloomc`'s `expo::RUNTIME` pins it, and its test keeps it equal to the language's version).
-pub const LANGUAGE_VERSION: &str = "2.8.0";
+pub const LANGUAGE_VERSION: &str = "2.9.0";
 
 /// Where emitted modules import the runtime from.
 pub const MODULE: &str = "@oxy.so/bloom-language/dom";
@@ -42,8 +42,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("icons.generated.ts", include_str!("../../../../bloom-language/src/dom/icons.generated.ts")),
     ("glyphs.generated.ts", include_str!("../../../../bloom-language/src/dom/glyphs.generated.ts")),
     ("overlay.ts", include_str!("../../../../bloom-language/src/dom/overlay.ts")),
+    ("floating.ts", include_str!("../../../../bloom-language/src/dom/floating.ts")),
     ("listbox.ts", include_str!("../../../../bloom-language/src/dom/listbox.ts")),
     ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts")),
+    ("open-url.ts", include_str!("../../../../bloom-language/src/dom/open-url.ts")),
+    ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.

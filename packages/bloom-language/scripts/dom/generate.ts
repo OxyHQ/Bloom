@@ -198,6 +198,12 @@ function moded(
  */
 const atDepth = (depth: number) => (root: string) =>
   depth === 0 ? root : `:where(${root} ${Array(depth).fill('.bl-surface').join(' ')})`;
+/**
+ * `selector` at depth `depth` inside a dialog: the panel itself, then each `.bl-surface` inside it.
+ * Written after the page's depths, so inside a dialog its own win.
+ */
+const inDialog = (depth: number) => (root: string) =>
+  `:where(${root} ${['.bl-dialog', ...Array(depth).fill('.bl-surface')].join(' ')})`;
 
 const BUTTON_STYLES = spec.enums.buttonStyle as string[];
 const TONES = spec.enums.tone as string[];
@@ -218,68 +224,108 @@ const looks = {
   dark: parseLook(resolveSurfaceOptics(true).filter),
 };
 
-/** What each depth paints and sits on, per mode: Bloom's ladder, as its components walk it. */
+/** A rung of a surface ladder: what a surface there paints, publishes and sits on. */
+interface Step {
+  theme: { colors: Record<string, string>; isDark: boolean };
+  surface: string;
+  level: number;
+  fill: string;
+  paint: string;
+  solid: string;
+  body: RGB;
+}
+
+/**
+ * Bloom's ladder, as its components walk it, from `first`: each `.bl-surface` inside the one
+ * before is a layer over what it publishes (`resolveSurfaceLayer`, `resolveSurfaceMaterial`).
+ */
+function climb(mode: 'light' | 'dark', first: Step, depths: readonly number[]): Step[] {
+  const look = parseLook(resolveSurfaceOptics(mode === 'dark').filter);
+  const steps: Step[] = [first];
+  let { surface, level } = first;
+  for (const depth of depths.slice(1)) {
+    const layer = resolveSurfaceLayer(first.theme, surface, level);
+    const material = resolveSurfaceMaterial({
+      fill: layer.fill,
+      parentFill: surface,
+      parentLevel: level,
+    });
+    surface = material.publishedFill;
+    level = layer.level;
+    // Its body as Bloom bakes it in the flow (`baked-material.ts`): the tint over the backdrop
+    // filtered, the backdrop being the body of what it sits on.
+    const body = over(rgba(material.paintFill), filterColor(steps[depth - 1]!.body, look));
+    steps.push({
+      theme: first.theme,
+      surface,
+      level,
+      fill: layer.fill,
+      paint: material.paintFill,
+      solid: material.solidFill,
+      body,
+    });
+  }
+  return steps;
+}
+
+/** What each depth of the page paints and sits on, per mode. */
 const ladder = Object.fromEntries(
   MODES.map((mode) => {
     const theme = buildTheme('oxy', mode);
-    const look = parseLook(resolveSurfaceOptics(mode === 'dark').filter);
-    const steps: {
-      theme: unknown;
-      surface: string;
-      level: number;
-      fill: string;
-      paint: string;
-      solid: string;
-      body: RGB;
-    }[] = [];
-    let surface = theme.colors.background as string;
-    let level = 0;
-    for (const depth of DEPTHS) {
-      if (depth === 0) {
-        steps.push({
-          theme,
-          surface,
-          level,
-          fill: surface,
-          paint: surface,
-          solid: surface,
-          body: rgb(surface),
-        });
-        continue;
-      }
-      const layer = resolveSurfaceLayer(theme, surface, level);
-      const material = resolveSurfaceMaterial({
-        fill: layer.fill,
-        parentFill: surface,
-        parentLevel: level,
-      });
-      surface = material.publishedFill;
-      level = layer.level;
-      // Its body as Bloom bakes it in the flow (`baked-material.ts`): the tint over the backdrop
-      // filtered, the backdrop being the body of what it sits on.
-      const body = over(rgba(material.paintFill), filterColor(steps[depth - 1]!.body, look));
-      steps.push({
-        theme,
-        surface,
-        level,
-        fill: layer.fill,
-        paint: material.paintFill,
-        solid: material.solidFill,
-        body,
-      });
-    }
-    return [mode, steps];
+    const surface = theme.colors.background as string;
+    const page: Step = {
+      theme,
+      surface,
+      level: 0,
+      fill: surface,
+      paint: surface,
+      solid: surface,
+      body: rgb(surface),
+    };
+    return [mode, climb(mode, page, DEPTHS)];
   }),
-) as Record<
-  'light' | 'dark',
-  {
-    theme: { colors: Record<string, string>; isDark: boolean };
-    surface: string;
-    fill: string;
-    paint: string;
-    solid: string;
-  }[]
->;
+) as Record<'light' | 'dark', Step[]>;
+
+/** A dialog's depths: the panel, then the surfaces inside it. */
+const DIALOG_DEPTHS = [0, 1];
+
+/**
+ * What a dialog's panel publishes to what it holds (`CenteredCard`, `Dialog.web.tsx`): the page's
+ * fill as a material over the page, so its controls read the page's fill at level 1, not the
+ * page's own level 0 nor a raised surface's. The panel is a live material, and so is what is on it.
+ */
+const dialogLadder = Object.fromEntries(
+  MODES.map((mode) => {
+    const theme = buildTheme('oxy', mode);
+    const background = theme.colors.background as string;
+    const material = resolveSurfaceMaterial({ fill: background, parentFill: background, level: 0 });
+    const look = parseLook(resolveSurfaceOptics(mode === 'dark').filter);
+    const panel: Step = {
+      theme,
+      surface: material.publishedFill,
+      level: material.level,
+      fill: background,
+      paint: material.paintFill,
+      solid: material.solidFill,
+      body: over(rgba(material.paintFill), filterColor(rgb(background), look)),
+    };
+    return [mode, climb(mode, panel, DIALOG_DEPTHS)];
+  }),
+) as Record<'light' | 'dark', Step[]>;
+
+/**
+ * Every rung a control can sit on: the page's depths, then a dialog's. `needs` is what a page must
+ * draw for the rung's rules to be in its stylesheet.
+ */
+const RUNGS = [
+  ...DEPTHS.map((depth) => ({ at: atDepth(depth), steps: ladder, depth, needs: [] as string[] })),
+  ...DIALOG_DEPTHS.map((depth) => ({
+    at: inDialog(depth),
+    steps: dialogLadder,
+    depth,
+    needs: ['bl-dialog'],
+  })),
+];
 
 const parts: string[] = [];
 const needs = (names: string[], css: string) =>
@@ -287,36 +333,37 @@ const needs = (names: string[], css: string) =>
 
 // The page and each surface depth: what a surface there paints (`--bl-fill`, its material's
 // tint; `--bloom-surface-solid`, its opaque body) and what its children sit on (`--bl-surface`).
-for (const depth of DEPTHS) {
-  parts.push(
-    moded(atDepth(depth), (mode) => {
-      const step = ladder[mode][depth];
-      const optics = resolveSurfaceOptics(mode === 'dark');
-      const off = resolveSwitchOffPaint({
-        surface: step.surface,
-        text: step.theme.colors.text,
-        isDark: step.theme.isDark,
-      });
-      return {
-        ...(depth === 0 ? surfaceOpticsVars(optics) : {}),
-        '--bl-fill': step.paint,
-        '--bloom-surface-solid': step.solid,
-        '--bl-surface': step.surface,
-        // The material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
-        // its backdrop filtered is a colour. A surface's own (its parent's body) and its
-        // children's (its own body), each through the material's filter.
-        '--bl-backdrop': cssRgb(filterColor(step.body, looks[mode])),
-        '--bl-own-backdrop': cssRgb(
-          filterColor(ladder[mode][Math.max(depth - 1, 0)]!.body, looks[mode]),
-        ),
-        // What the surface sits on: the gap between a grouped section's rows shows it.
-        '--bl-under': depth === 0 ? step.surface : ladder[mode][depth - 1]!.surface,
-        // The track is the material (`SurfacePaint`): its fill at the material's tint.
-        '--bl-switch-off': translucentTint(off.track),
-        '--bl-switch-off-thumb': off.thumb,
-      };
-    }),
-  );
+for (const rung of RUNGS) {
+  const { depth } = rung;
+  const rules = moded(rung.at, (mode) => {
+    const step = rung.steps[mode][depth]!;
+    const optics = resolveSurfaceOptics(mode === 'dark');
+    const off = resolveSwitchOffPaint({
+      surface: step.surface,
+      text: step.theme.colors.text,
+      isDark: step.theme.isDark,
+    });
+    return {
+      ...(depth === 0 && rung.steps === ladder ? surfaceOpticsVars(optics) : {}),
+      '--bl-fill': step.paint,
+      '--bloom-surface-solid': step.solid,
+      '--bl-surface': step.surface,
+      // The material in the flow is baked (`baked-material.ts`): what is behind it is flat, so
+      // its backdrop filtered is a colour. A surface's own (its parent's body) and its
+      // children's (its own body), each through the material's filter.
+      '--bl-backdrop': cssRgb(filterColor(step.body, looks[mode])),
+      '--bl-own-backdrop': cssRgb(
+        filterColor(rung.steps[mode][Math.max(depth - 1, 0)]!.body, looks[mode]),
+      ),
+      // What the surface sits on: the gap between a grouped section's rows shows it.
+      '--bl-under': depth === 0 ? step.surface : rung.steps[mode][depth - 1]!.surface,
+      // The track is the material (`SurfacePaint`): its fill at the material's tint.
+      '--bl-switch-off': translucentTint(off.track),
+      '--bl-switch-off-thumb': off.thumb,
+    };
+  });
+  if (rung.needs.length === 0) parts.push(rules);
+  else needs(rung.needs, rules);
 }
 // The switch's ON paint, per tone (it does not depend on the surface).
 for (const tone of TONES) {
@@ -336,43 +383,52 @@ for (const tone of TONES) {
 for (const style of BUTTON_STYLES) {
   for (const tone of TONES) {
     const key = `${style}-${tone}`;
-    const rules = DEPTHS.map((depth) =>
-      moded(atDepth(depth), (mode) => {
-        const step = ladder[mode][depth];
-        // The glass styles are a button on glass (`render.tsx`'s `GLASS_STYLES`): `glass` the
-        // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
-        const appearance =
-          style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
-        // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
-        // reads that layer's fill.
-        const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
-        const palette = resolveButtonPalette(
-          appearance,
-          step.theme,
-          tone,
-          undefined,
-          layer.fill,
-          'surface',
-        );
-        // On glass the glass casts no button shadow of its own.
-        if (style === 'glass') palette.shadow = false;
-        return {
-          [`--bl-b-${key}`]: palette.rest.background,
-          [`--bl-b-${key}-fg`]: palette.rest.foreground,
-          [`--bl-b-${key}-bd`]: palette.rest.border,
-          [`--bl-b-${key}-bw`]: `${palette.borderWidth}px`,
-          [`--bl-b-${key}-h`]: palette.hover.background,
-          [`--bl-b-${key}-a`]: palette.active.background,
-          [`--bl-b-${key}-d`]: palette.disabled.background,
-          [`--bl-b-${key}-dfg`]: palette.disabled.foreground,
-          [`--bl-b-${key}-sh`]: palette.shadow ? BUTTON_SHADOW[mode] : 'none',
-        };
-      }),
-    ).join('\n');
+    const paints = (rungs: typeof RUNGS) =>
+      rungs
+        .map(({ at, steps, depth }) =>
+          moded(at, (mode) => {
+            const step = steps[mode][depth]!;
+            // The glass styles are a button on glass (`render.tsx`'s `GLASS_STYLES`): `glass` the
+            // `subtle` ink over the glass's own fill, `glassProminent` a `solid` fill tinting it.
+            const appearance =
+              style === 'glass' ? 'subtle' : style === 'glassProminent' ? 'solid' : style;
+            // A button is a surface one step up (`Button.web.tsx`'s `resolveSurfaceLayer`): its palette
+            // reads that layer's fill.
+            const layer = resolveSurfaceLayer(step.theme, step.surface, step.level);
+            const palette = resolveButtonPalette(
+              appearance,
+              step.theme,
+              tone,
+              undefined,
+              layer.fill,
+              'surface',
+            );
+            // On glass the glass casts no button shadow of its own.
+            if (style === 'glass') palette.shadow = false;
+            return {
+              [`--bl-b-${key}`]: palette.rest.background,
+              [`--bl-b-${key}-fg`]: palette.rest.foreground,
+              [`--bl-b-${key}-bd`]: palette.rest.border,
+              [`--bl-b-${key}-bw`]: `${palette.borderWidth}px`,
+              [`--bl-b-${key}-h`]: palette.hover.background,
+              [`--bl-b-${key}-a`]: palette.active.background,
+              [`--bl-b-${key}-d`]: palette.disabled.background,
+              [`--bl-b-${key}-dfg`]: palette.disabled.foreground,
+              [`--bl-b-${key}-sh`]: palette.shadow ? BUTTON_SHADOW[mode] : 'none',
+            };
+          }),
+        )
+        .join('\n');
+    const rules = paints(RUNGS.filter((rung) => rung.needs.length === 0));
     const cls = `.bl-button.bl-button-${style}.bl-tone-${tone}`;
     needs(
       ['bl-button', style, tone],
       `${rules}\n${cls}{--bl-btn-bg:var(--bl-b-${key});--bl-btn-fg:var(--bl-b-${key}-fg);--bl-btn-bd:var(--bl-b-${key}-bd);--bl-btn-bw:var(--bl-b-${key}-bw);--bl-btn-h:var(--bl-b-${key}-h);--bl-btn-a:var(--bl-b-${key}-a);--bl-btn-d:var(--bl-b-${key}-d);--bl-btn-dfg:var(--bl-b-${key}-dfg);--bl-btn-sh:var(--bl-b-${key}-sh)}`,
+    );
+    // On a dialog's panel: its rungs, after the page's.
+    needs(
+      ['bl-dialog', 'bl-button', style, tone],
+      paints(RUNGS.filter((rung) => rung.needs.length > 0)),
     );
   }
 }
@@ -408,16 +464,32 @@ for (const [type, tone] of Object.entries(ADMONITION_TONES)) {
         [`--bl-adm-${type}-bd`]: resolveAccentColors(colors, tone, 'solid').border,
       };
     }) +
-      `\n${DEPTHS.map((depth) =>
-        moded(atDepth(depth), (mode) => {
-          const step = ladder[mode][depth];
+      `\n${RUNGS.filter((rung) => rung.needs.length === 0)
+        .map(({ at, steps, depth }) =>
+          moded(at, (mode) => {
+            const step = steps[mode][depth]!;
+            const subtle = resolveAccentColors(buildTheme('oxy', mode).colors, tone, 'subtle');
+            return {
+              [`--bl-adm-${type}`]: translucentTint(compositeOnto(subtle.background, step.surface)),
+            };
+          }),
+        )
+        .join('\n')}` +
+      `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
+  );
+  needs(
+    ['bl-dialog', 'bl-admonition', type],
+    RUNGS.filter((rung) => rung.needs.length > 0)
+      .map(({ at, steps, depth }) =>
+        moded(at, (mode) => {
+          const step = steps[mode][depth]!;
           const subtle = resolveAccentColors(buildTheme('oxy', mode).colors, tone, 'subtle');
           return {
             [`--bl-adm-${type}`]: translucentTint(compositeOnto(subtle.background, step.surface)),
           };
         }),
-      ).join('\n')}` +
-      `\n.bl-admonition-${type}{--bl-fill:var(--bl-adm-${type});--bl-adm-bd:var(--bl-adm-${type}-bd);color:var(--bl-adm-${type}-fg)}`,
+      )
+      .join('\n'),
   );
 }
 // Dialog (`dialog/Dialog.web.tsx`): its rules (`dialog.css`), and Bloom's display face
@@ -494,10 +566,11 @@ needs(
   }),
 );
 
-// A select's list (`SelectContent`, `FloatingPanel`): the menu palette's surface, edge shadow, row
-// highlight and inks, and its rules (`listbox.css`), only on a page that opens one.
+// An anchored surface (`FloatingPanel`), a select's list and a menu open in: the menu palette's
+// surface, edge shadow, row highlight and inks, and its rules (`floating.css`), only on a
+// page that opens one.
 needs(
-  ['bl-listbox'],
+  ['bl-floating'],
   [
     moded(atDepth(0), (mode) => {
       const palette = resolveMenuPalette(buildTheme('oxy', mode));
@@ -509,7 +582,28 @@ needs(
         '--bl-menu-text2': palette.textSecondary,
       };
     }),
-    minify(readFileSync(join(out, 'listbox.css'), 'utf8')),
+    minify(readFileSync(join(out, 'floating.css'), 'utf8')),
+  ].join('\n'),
+);
+// A select's list (`SelectContent`): its rules (`listbox.css`), only on a page that opens one.
+needs(['bl-listbox'], minify(readFileSync(join(out, 'listbox.css'), 'utf8')));
+// A menu (`DropdownMenu`): the menu palette's line and its disabled and negative inks, a radio
+// row's dot, and its rows' rules (`menu.css`), only on a page that draws one.
+needs(
+  ['bl-menu'],
+  [
+    moded(atDepth(0), (mode) => {
+      const theme = buildTheme('oxy', mode);
+      const palette = resolveMenuPalette(theme);
+      return {
+        '--bl-menu-border': palette.border,
+        '--bl-menu-disabled': palette.textDisabled,
+        '--bl-menu-destructive': palette.destructive,
+        // A radio row's dot (`useRadioDotStyles`: the theme's foreground).
+        '--bl-menu-dot': theme.colors.text,
+      };
+    }),
+    minify(readFileSync(join(out, 'menu.css'), 'utf8')),
   ].join('\n'),
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
@@ -539,10 +633,11 @@ const css = [
   minify(surfaceMaterialCss('.bl-material', 'var(--bl-fill)')),
   // Baked in the flow, as Bloom bakes it: the body is the tint over the backdrop filtered, and
   // the edge light the same layer brightened, with no backdrop filter to run every frame. A
-  // floating material (`bl-live`, over content that moves) keeps the live filter.
-  minify(`.bl-material:not(.bl-live)::before,.bl-material:not(.bl-live)::after{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:var(--bl-backdrop);background-image:linear-gradient(var(--bl-fill),var(--bl-fill))}
-.bl-material.bl-surface:not(.bl-live)::before,.bl-material.bl-surface:not(.bl-live)::after{background-color:var(--bl-own-backdrop)}
-.bl-material:not(.bl-live)::after{filter:var(--bloom-surface-highlight-filter)}`),
+  // floating material (`bl-live`, over content that moves) keeps the live filter, and so does what
+  // is on it (a dialog's controls: what is behind them moves with it).
+  minify(`.bl-material:not(.bl-live, .bl-live *)::before,.bl-material:not(.bl-live, .bl-live *)::after{backdrop-filter:none;-webkit-backdrop-filter:none;background-color:var(--bl-backdrop);background-image:linear-gradient(var(--bl-fill),var(--bl-fill))}
+.bl-material.bl-surface:not(.bl-live, .bl-live *)::before,.bl-material.bl-surface:not(.bl-live, .bl-live *)::after{background-color:var(--bl-own-backdrop)}
+.bl-material:not(.bl-live, .bl-live *)::after{filter:var(--bloom-surface-highlight-filter)}`),
   ...parts,
   minify(readFileSync(join(out, 'nodes.css'), 'utf8')),
   '',

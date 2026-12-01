@@ -1222,6 +1222,9 @@ pub enum TypeKind {
         throws: bool,
         params: Vec<TypeExpr>,
         ret: Box<TypeExpr>,
+        /// `(@jsNull String?) -> Void`: the parameters (by index) whose `none` is TS's `null`
+        /// (`p0: string | null`), as a TS callback handed in reads it (`useState<T | null>`'s setter).
+        nulls: Vec<usize>,
     },
     Optional(Box<TypeExpr>),
     /// `"a" | "b"`: a union of string literals (TS-shaped data; an enum is Bloom's own choice).

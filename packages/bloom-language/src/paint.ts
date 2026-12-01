@@ -344,16 +344,25 @@ export function readPalette(): Palette {
 /**
  * What a tree is handed when nothing in it paints from the theme (`readsOf`):
  * reading it is a renderer bug, named rather than painted from a theme that was
- * never read.
+ * never read. Its getters are not enumerable, so a printer walking an element's
+ * props (Jest's diff of a failed assertion) shows it rather than throwing.
  */
-export const NO_PALETTE: Palette = Object.freeze({
-  get paint(): ThemeColors {
-    throw new Error('[Bloom language] a tree that reads no theme painted from it (readsOf)');
-  },
-  get theme(): Theme {
-    throw new Error('[Bloom language] a tree that reads no theme painted from it (readsOf)');
-  },
-});
+export const NO_PALETTE: Palette = Object.freeze(
+  Object.defineProperties(
+    {},
+    {
+      paint: { get: unread, enumerable: false },
+      theme: { get: unread, enumerable: false },
+      // What a test's printer shows of an element drawn with it (Jest's diff of a failed
+      // assertion walks its props), in place of reading the getters, which throw.
+      toJSON: { value: () => '[Bloom language: no palette]', enumerable: false },
+    },
+  ) as Palette,
+);
+
+function unread(): never {
+  throw new Error('[Bloom language] a tree that reads no theme painted from it (readsOf)');
+}
 
 export interface PaintedProps {
   host: ComponentType<Record<string, unknown>> | string;

@@ -292,6 +292,9 @@ struct Emitter<'a> {
     /// The closure about to be emitted is a binding's value (`let add = { tag in … }`): its
     /// parameters' Kotlin types, which Kotlin cannot infer there.
     annotate_closure: Option<Vec<String>>,
+    /// The parameter count the closure about to be emitted is passed where (its call's function
+    /// type), when it takes fewer: Kotlin's lambda is given the rest as `_` (`fit_arity`).
+    closure_arity: Option<usize>,
     /// `extension Titled where Self: Pinned`: its members extend a `Self` with these bounds.
     ext_where: Vec<String>,
     /// The type an `extension` being emitted extends (its members' IR symbols name it).
@@ -426,6 +429,7 @@ const NODES: &[&str] = &[
     "TabItem",
     "Video",
     "LinearGradient",
+    "FollowButton",
     "RawText",
     "TextEditor",
     "Menu",
@@ -473,7 +477,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Avatar", "size") => "AvatarSize",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
-        ("Button", "style" | "buttonStyle") => "ButtonStyle",
+        ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
@@ -537,6 +541,7 @@ impl<'a> Emitter<'a> {
             assoc_scope: Vec::new(),
             observed_stores: HashMap::new(),
             annotate_closure: None,
+            closure_arity: None,
             ext_where: Vec::new(),
             ext_of: None,
             unsafe_variance: Vec::new(),
@@ -1271,6 +1276,8 @@ impl<'a> Emitter<'a> {
             Ty::Strings(set) if !set.token => "String".into(),
             // `C.Item` (an associated type of `C`) is the function's own `C_Item`.
             Ty::Param(_, name) => name.replace('.', "_"),
+            // A glyph (`Glyph`, TS's `IconComponent`): the runtime's `IconData`.
+            Ty::Foreign(text) if text.contains("IconComponent") => "IconData".into(),
             Ty::Foreign(_) => "Any?".into(),
             Ty::Adt(id, _) if self.is_record(*id) => {
                 Self::record_class(&self.file.checked.defs.get(*id)?.name)
@@ -1602,6 +1609,13 @@ impl<'a> Emitter<'a> {
                     }
                     // What `throw` throws and `catch` binds.
                     "Error" if args.is_empty() => return "Throwable".into(),
+                    // A glyph as a value (#1205's `Glyph`, the std's alias of an icon component):
+                    // the runtime's `IconData`, what `Icon` draws, unless the file names its own.
+                    "Glyph"
+                        if args.is_empty() && !self.file.checked.defs.iter().any(|d| d.name == "Glyph") =>
+                    {
+                        return "IconData".into();
+                    }
                     other => other.to_string(),
                 };
                 // `Page` in `Paged<T>`'s members (a nested type capturing `T`): `Page<T>`.
@@ -3223,6 +3237,24 @@ impl<'a> Emitter<'a> {
                                 kw(&s.name.name)
                             );
                         }
+                        // `\.safeAreaInsets` (#1204): the std's `EdgeInsets` of the window's safe area as
+                        // the view is drawn, in points (Compose's `WindowInsets.safeDrawing` in dp).
+                        Some(k) if k == "safeAreaInsets" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = Environment.safeArea.let {{ EdgeInsets(top = it.top, leading = it.leading, bottom = it.bottom, trailing = it.trailing) }}",
+                                kw(&s.name.name)
+                            );
+                        }
+                        // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
+                        // whether anything could open it; the std's `URL` by its `absoluteString`.
+                        Some(k) if k == "openURL" => {
+                            let _ = writeln!(
+                                body,
+                                "  val {} = BloomOpenURL<URL>(Environment.openUri) {{ it.absoluteString }}",
+                                kw(&s.name.name)
+                            );
+                        }
                         Some(k) => {
                             let _ = writeln!(body, "  val {} = Environment.{}", kw(&s.name.name), kw(&k));
                         }
@@ -3367,6 +3399,32 @@ impl<'a> Emitter<'a> {
             Some(t) => matches!(t, Ty::Int),
             None => matches!(self.ty_of(&a.value), Some(Ty::Int)),
         }
+    }
+
+    /// An argument where a function type of `want` parameters goes: a closure that takes fewer is
+    /// given the rest as `_` (`closure_with`), and a function value that takes fewer (`h(two)` for a
+    /// 4-parameter `g`) is called from a lambda that takes them all, as TS's extra arguments go unread.
+    fn fit_arity(&mut self, e: &Expr, want: Option<usize>) -> String {
+        let Some(n) = want else { return self.expr(e) };
+        if let ExprKind::Closure(_) = &e.kind {
+            self.closure_arity = Some(n);
+            let text = self.expr(e);
+            self.closure_arity = None;
+            return text;
+        }
+        let have = match self.ty_of(e) {
+            Some(Ty::Fn(f)) if f.params.len() < n => f.params.len(),
+            _ => return self.expr(e),
+        };
+        let value = self.expr(e);
+        let names: Vec<String> = (0..have).map(|i| format!("p{i}")).collect();
+        let mut params = names.clone();
+        params.resize(n, "_".to_string());
+        let callee = match value.strip_prefix("::") {
+            Some(name) => name.to_string(),
+            None => wrap_postfix(&value),
+        };
+        format!("{{ {} -> {callee}({}) }}", params.join(", "), names.join(", "))
     }
 
     /// A closure returning a view, as a Kotlin function type (`@Composable (Person) -> Unit`).
@@ -5220,6 +5278,41 @@ impl<'a> Emitter<'a> {
                 }
                 // `Video(url:, poster:)` take the stdlib's `URL`s; the runtime plays their text.
                 ("Video", Some(l @ ("url" | "poster"))) => format!("{l} = {}", self.url_text(&a.value)),
+                // `FollowButton($following, { label:, followingLabel:, … })`: its labels, what it
+                // says to assistive technology, and whether it is disabled.
+                ("FollowButton", None) if positional == 1 => {
+                    positional += 1;
+                    if let ExprKind::Record(entries) = &a.value.kind {
+                        for entry in entries {
+                            match entry {
+                                RecordEntry::Field { key, value }
+                                    if matches!(
+                                        key.name.as_str(),
+                                        "label"
+                                            | "followingLabel"
+                                            | "accessibilityLabel"
+                                            | "accessibilityHint"
+                                            | "disabled"
+                                    ) =>
+                                {
+                                    args.push(format!("{} = {}", key.name, self.expr(value)));
+                                }
+                                RecordEntry::Field { key, .. } => {
+                                    self.unsupported(
+                                        key.span,
+                                        format!("the follow button option `{}`", key.name),
+                                    );
+                                }
+                                RecordEntry::Spread(value) => {
+                                    self.unsupported(value.span, "a spread follow button option");
+                                }
+                            }
+                        }
+                    } else {
+                        self.unsupported(a.value.span, "follow button options that are not a record literal");
+                    }
+                    continue;
+                }
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.
                 ("Avatar", None) if positional == 1 => {
                     positional += 1;
@@ -5311,6 +5404,11 @@ impl<'a> Emitter<'a> {
             }
             let value = match (node, *name, arg) {
                 ("GroupedSectionItem", "wrapControl", _) => "true".to_string(),
+                // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
+                ("FollowButton", "material" | "iconOnly", _) => {
+                    self.unsupported(m.callee.span, format!("the follow button's `.{name}()`"));
+                    continue;
+                }
                 // `.onError { error, info in … }`: called with what was thrown.
                 ("ErrorBoundary", "onError", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
@@ -5531,8 +5629,12 @@ impl<'a> Emitter<'a> {
             Some(Ty::Fn(f)) => f.params.iter().map(|p| p.ty.clone()).collect(),
             _ => Vec::new(),
         };
+        let fn_arity = |t: Option<&Ty>| match t {
+            Some(Ty::Fn(f)) => Some(f.params.len()),
+            _ => None,
+        };
         for (k, a) in call.args.iter().enumerate() {
-            let value = self.expr(&a.value);
+            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
@@ -5590,6 +5692,8 @@ impl<'a> Emitter<'a> {
             }
         }
         if let Some(c) = call.trailing.as_deref() {
+            // The trailing closure fills the first function-typed parameter past the arguments.
+            self.closure_arity = callee_params.iter().skip(call.args.len()).find_map(|t| fn_arity(Some(t)));
             let closure = self.closure(c);
             // Swift's rule: the unlabelled trailing closure fills the first parameter no
             // argument named (`row { } label: { }` is `row(action: { }, label: { })`).
@@ -5717,6 +5821,7 @@ impl<'a> Emitter<'a> {
     /// A closure; `annotate`: its parameters typed (a closure bound to a name, which Kotlin cannot
     /// infer them for), from the checker's function type.
     fn closure_with(&mut self, c: &Closure, annotate: Option<Vec<String>>) -> String {
+        let arity = self.closure_arity.take();
         // A builder (`{ Text("a"); Text("b") }` where a `() -> View` goes): its lines are drawn.
         if self.file.checked.closures.get(&c.span).is_some_and(|i| i.builder) {
             return self.view_closure(c, 1);
@@ -5741,7 +5846,17 @@ impl<'a> Emitter<'a> {
                 }
             })
             .collect();
-        let head = if shorthand || params.is_empty() {
+        // Passed where its function type takes more (TS's rule, which the checker follows: `h { a, b
+        // in a }` for a 4-parameter `g`): Kotlin's lambda takes them all, the rest unused (`_`).
+        let mut params = params;
+        if let Some(n) = arity.filter(|&n| n > c.params.len().max(usize::from(shorthand)) && !c.tuple) {
+            if shorthand {
+                params = vec!["it".to_string()];
+            }
+            params.resize(n, "_".to_string());
+        }
+        let padded = params.len() > c.params.len();
+        let head = if (shorthand && !padded) || params.is_empty() {
             String::new()
         } else if c.tuple || self.file.checked.splat_closures.contains(&c.span) {
             // `{ (i, x) in … }`: one tuple (a `Pair`, `xs.enumerated()`'s), destructured.
@@ -5807,6 +5922,10 @@ impl<'a> Emitter<'a> {
 
     fn implicit(&mut self, e: &Expr, name: &Ident) -> String {
         use bloom_lang::backend::FieldRes;
+        // `.teamLine` where a `Glyph` goes (#1205's `glyphs`): that glyph, as `Icon(.teamLine)` draws it.
+        if self.file.checked.glyphs.contains_key(&e.id) {
+            return format!("{}.{}", token_class("Icon", "icon"), token_name(&name.name));
+        }
         // `.dateTime` where a `DateFormat` goes: the type's static (`DateFormat__dateTime`).
         match self.file.checked.fields.get(&e.id) {
             Some(FieldRes::Static(n)) if let Some(k) = kotlin_static(n) => return k.into(),

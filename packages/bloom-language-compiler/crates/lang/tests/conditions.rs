@@ -99,6 +99,36 @@ fn a_build_without_a_platform_reports_an_os_test() {
     assert!(out.code.contains("verbose = true"), "{}", out.code);
 }
 
+/// `bloom-lang-dts` names no platform: it builds a file that tests `os(…)` for each one and writes
+/// their declarations when they agree (js/dts.js). A view that tests it inside its body declares
+/// the same on every platform (Mention's AccountInfoScreen and FeedHeader, compiler 1.16.0).
+#[test]
+fn a_view_that_tests_os_in_its_body_declares_the_same_on_every_platform() {
+    let source = r#"public struct Greeting: View {
+  let name: String
+
+  var body: some View {
+    #if os(web)
+    Text("Hello, \(name), on the web")
+    #else
+    Text("Hello, \(name)")
+    #endif
+  }
+}
+"#;
+    let dts = |platform| {
+        let out = build(source, Some(platform), false);
+        assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+        out.dts.expect("declarations")
+    };
+    let web = dts(Platform::Web);
+    assert!(web.contains("export declare const Greeting"), "{web}");
+    assert_eq!(dts(Platform::Android), web);
+    assert_eq!(dts(Platform::Ios), web);
+    // Without a platform, the build reports the test (B0112), which is what js/dts.js reads.
+    assert!(build(source, None, false).diagnostics.iter().any(|d| d.code == "B0112"));
+}
+
 #[test]
 fn a_check_without_a_platform_checks_every_branch() {
     let source =

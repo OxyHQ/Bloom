@@ -30,3 +30,13 @@ fun label(s: Schedule): String {
   return (if (s.startsAt == null) "unscheduled" else s.name)
 }
 
+@Immutable
+data class Engagement(
+  val likes: Long,
+  val boosts: Double? = null,
+)
+
+fun fresh(): Engagement {
+  return Engagement(1L)
+}
+

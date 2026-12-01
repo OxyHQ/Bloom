@@ -49,6 +49,10 @@ pub(crate) const NODES: &[&str] = &[
     "Checkbox",
     "Icon",
     "Dialog",
+    // A menu (`menu.ts`): its trigger and rows.
+    "Menu",
+    "Item",
+    "Section",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -107,6 +111,16 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "header",
     "dismissOnBackdrop",
     "onDismissed",
+    // A menu's own (`Menu`, `Item`, `Section`).
+    "icon",
+    "iconSize",
+    "iconForeground",
+    "destructive",
+    "checked",
+    "keepOpen",
+    "tag",
+    "selection",
+    "menuStyle",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -542,6 +556,12 @@ impl Emitter<'_> {
                             "`@list` and `@record` (Bloom Data on the DOM)",
                         );
                     }
+                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
+                    // function, the same for the view's life: no getter, read `openURL(url)`.
+                    StateAttr::Env if self.open_url(state) => {
+                        let action = self.dom_import("openURLAction");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {action};")));
+                    }
                     // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
                     // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {
@@ -881,17 +901,15 @@ impl Emitter<'_> {
                 let mut tests = Vec::new();
                 let mut arms = Vec::new();
                 let mut at = if_expr;
-                let reactive_test = |this: &Self, cond: &Cond| match cond {
-                    Cond::Expr(e) => this.dom_reactive(e),
-                    _ => true,
-                };
                 let mut reactive = false;
                 loop {
-                    if matches!(at.cond, Cond::Let(..) | Cond::Case(..) | Cond::List(_)) {
-                        return self.dom_unsupported(expr.span, "`if let` and `if case` in a view's body");
-                    }
-                    reactive |= reactive_test(self, &at.cond);
-                    let test = self.condition(&at.cond);
+                    let Some((test, test_reactive)) = self.dom_condition(&at.cond) else {
+                        return self.dom_unsupported(
+                            expr.span,
+                            "`if case`, and an `if let` that destructures, in a view's body",
+                        );
+                    };
+                    reactive |= test_reactive;
                     tests.push(test);
                     arms.push(self.dom_branch(&at.then.stmts));
                     match at.otherwise.as_deref() {
@@ -954,6 +972,66 @@ impl Emitter<'_> {
             }
             _ => self.expr(expr),
         }
+    }
+
+    /// A branch's test and whether it reads anything reactive; `None` for what the DOM does not
+    /// draw yet (`if case`, an `if let` with a pattern other than a name).
+    ///
+    /// `if let x = v` (with Swift's condition list, `if let x = v, x.count > 0`): each unwrapped
+    /// value is a computation made before the branch (`const $t = $derive(() => v)`; a later
+    /// clause's only once the clauses before it hold), its test `$t() != null`, and `x` reads
+    /// `$t()!`: a getter, so what the arm draws from `x` follows `v` while the arm stays drawn,
+    /// and the arm is drawn again only when the test changes.
+    fn dom_condition(&mut self, cond: &Cond) -> Option<(Frag, bool)> {
+        let clauses: Vec<&Cond> = match cond {
+            Cond::List(clauses) => clauses.iter().collect(),
+            other => vec![other],
+        };
+        let single = clauses.len() == 1;
+        let mut tests: Vec<Frag> = Vec::new();
+        let mut reactive = false;
+        for clause in clauses {
+            match clause {
+                Cond::Expr(e) => {
+                    reactive |= self.dom_reactive(e);
+                    let test = self.condition(clause);
+                    // One clause is the test as it is (`if a`); a list's are each parenthesized.
+                    tests.push(if single { test } else { test.wrap("(", ")") });
+                }
+                Cond::Let(pattern, value) => {
+                    let PatternKind::Bind(name) = &pattern.kind else { return None };
+                    let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                    if !matches!(ty, Ty::Option(_)) {
+                        return None;
+                    }
+                    let value_reactive = self.dom_reactive(value);
+                    reactive |= value_reactive;
+                    let derive = self.dom_import("$derive");
+                    let (prelude, read) = self.dom_with_prelude(|this| this.expr(value));
+                    // A later clause's value is read only once the clauses before it hold.
+                    let read = if tests.is_empty() {
+                        read
+                    } else {
+                        let mut guarded = Frag::join(tests.clone(), " && ").wrap("(", ") ? ");
+                        guarded.f(read).s(" : undefined");
+                        guarded
+                    };
+                    let temp = self.temp();
+                    let mut line = Frag::at(value.span, format!("const {temp} = {derive}("));
+                    line.f(Self::dom_thunk(prelude, read)).s(");");
+                    self.push_stmt(line);
+                    if let Some(local) = self.ck.pattern_locals.get(&name.span).copied() {
+                        self.aliases.insert(local, format!("{temp}()!"));
+                        if value_reactive {
+                            self.dom.as_mut().expect("the view").getters.insert(local);
+                        }
+                    }
+                    tests.push(Frag::of(format!("({temp}() != null)")));
+                }
+                Cond::Case(..) | Cond::List(_) => return None,
+            }
+        }
+        Some((Frag::join(tests, " && "), reactive))
     }
 
     /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the
@@ -1574,5 +1652,34 @@ mod tests {
         kinds.sort_unstable();
         keepers.sort_unstable();
         assert_eq!(kinds, keepers);
+    }
+
+    /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
+    /// `modifiers.ts` (but the ones lowered to the environment around their chain): a name in the
+    /// tables with nothing behind it would be a bundle that fails to link, not B0960.
+    #[test]
+    fn every_node_and_modifier_the_emitter_lowers_is_the_runtimes() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom");
+        let index = std::fs::read_to_string(format!("{dir}/index.ts")).expect("the runtime's index");
+        let words: std::collections::HashSet<&str> =
+            index.split(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == '_')).collect();
+        for node in super::NODES {
+            assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
+        }
+        let modifiers = std::fs::read_to_string(format!("{dir}/modifiers.ts")).expect("modifiers.ts");
+        for name in super::MODIFIERS {
+            if matches!(*name, "environment" | "buttonStyle") {
+                continue;
+            }
+            let exported = [
+                format!("export function m${name}("),
+                format!("export function m${name}<"),
+                format!("export const m${name} ="),
+            ];
+            assert!(
+                exported.iter().any(|e| modifiers.contains(e.as_str())),
+                "`.{name}` has no `m${name}` in src/dom/modifiers.ts"
+            );
+        }
     }
 }

@@ -749,3 +749,99 @@ fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
     let app = build(&root, "Sources/Settings/Attach.bloom", &dom());
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
 }
+
+/// `@Environment(\.openURL)` (#1155): the runtime's action, a function and not a getter, so a press
+/// calls it as SwiftUI's `OpenURLAction` is called (`openURL(url)`, `openURL(url) { accepted in }`).
+#[test]
+fn open_url_is_the_runtimes_action() {
+    let source = include_str!("../../../test/packages/format-app/Sources/App/Links.bloom");
+    let root = package("open-url", &[("Package.bloom", MANIFEST), ("Sources/Settings/Links.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Links.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const openURL = openURLAction;"), "{js}");
+    assert!(!js.contains("$env(environmentValues.openURL)"), "{js}");
+    assert!(
+        js.contains("import { $r, $signal, Button, Text, m$onPress, openURLAction } from \"@oxy.so/bloom-language/dom\";"),
+        "{js}"
+    );
+    assert!(js.contains("openURL($t0);"), "{js}");
+    assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
+}
+
+/// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
+/// selection a binding, its glyphs the DOM's own; and what the runtime does not draw yet named.
+#[test]
+fn a_menu_draws_its_rows() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Menus.bloom");
+    let root = package("menu", &[("Package.bloom", MANIFEST), ("Sources/Settings/Menus.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Menus.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("Menu(m$label(m$style(Button(Text(\"More\")), \"subtle\"), \"More\"), "), "{js}");
+    assert!(js.contains("m$onPress(m$icon(Item(\"Copy link\"), linkGlyph), () => {"), "{js}");
+    assert!(js.contains("m$checked(Item(\"Pinned\"), $r(() => pinned()))"), "{js}");
+    assert!(js.contains("m$selection(m$title(Section(m$tag(Item(\"Best\"), \"best\"), "), "{js}");
+    assert!(js.contains("\"Sort by\"), [sort, setSort] as const)"), "{js}");
+    assert!(js.contains("m$keepOpen(Item(\"Keep open\"))"), "{js}");
+    // A `Glyph` value in a DOM module is the DOM's glyph (its path), not Bloom's React icon.
+    assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\";"), "{js}");
+    assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
+
+    let root = package(
+        "menu_unsupported",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/More.bloom",
+                r#"public struct More: View {
+  var body: some View {
+    Menu(Text("More")) {
+      Submenu("Share") {
+        Item("Copy link")
+      }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/More.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
+}
+
+/// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
+/// before the branch, a later clause's read only once the clauses before it hold, the name read
+/// `$t()!` where the arm uses it; the arm is chosen by the tests alone.
+#[test]
+fn if_let_unwraps_into_a_getter_the_arm_reads() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Unwrapped.bloom");
+    let root =
+        package("unwrapped", &[("Package.bloom", MANIFEST), ("Sources/Settings/Unwrapped.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Unwrapped.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const $t0 = $derive(() => names());"), "{js}");
+    assert!(js.contains("$switch(() => (($t0() != null) && ($t0()!.length > 0)) ? 0 : "), "{js}");
+    assert!(js.contains("Text($r(() => `${$t0()!.length} names`))"), "{js}");
+    assert!(js.contains("$each(() => $t0()!,"), "{js}");
+    // `if let note`: the shorthand, its own computation.
+    assert!(js.contains("$derive(() => note())"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// `if case` in a body stays B0960, naming it.
+#[test]
+fn if_case_in_a_body_is_named() {
+    let source = "public enum Load { case idle\n case ready(Int) }\n\npublic struct Shown: View {\n  @State private var load: Load = .idle\n  var body: some View {\n    if case .ready(let n) = load { Text(\"\\(n)\") }\n  }\n}\n";
+    let root = package("if-case", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shown.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Shown.bloom", &dom());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("`if case`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}

@@ -88,9 +88,12 @@ jobs:
   # cancels a pull request run stuck on an offline Seldon and re-runs it, which
   # attempt 2 sends hosted. A heavy job that fails on Seldon, whatever the
   # reason (the house network drops connections in bursts), reruns hosted in
-  # its `-rescue` job (the same name, strategy and steps), which fails again on
-  # a genuine failure; CI complete judges each family on the rescue verdict.
-  # Nothing races and there are no twins.
+  # its `-rescue` job (the same strategy and steps), which fails again on a
+  # genuine failure; CI complete judges each family on the rescue verdict.
+  # Nothing races and there are no twins. A rescue is named `… · hosted
+  # rescue`, never its job's own name: a job that failed hosted has no rescue,
+  # and a skipped twin of the same name hid that failure in the pull request's
+  # checks (#1160, a clippy lint read as `Language packages: skipped`).
   build:
     name: Build, package and types
     needs: provenance
@@ -196,7 +199,7 @@ jobs:
 
   # build's rescue: reruns it hosted when it failed on Seldon.
   build-rescue:
-    name: Build, package and types
+    name: Build, package and types · hosted rescue
     needs: [provenance, build]
     if: ${{ !cancelled() && needs.build.result == 'failure' && (needs.build.outputs.lane == 'seldon' || (needs.build.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -210,6 +213,9 @@ jobs:
   # suite), Bloom data and the className codemod (its transform, and its sample
   # app's corpus proven before and after, native and web). Their suites outgrow
   # the build job's budget, so they run beside it.
+  # The language's web weight is its own job below (`language-bundle`): it bundles
+  # 107 family entries one after another (~18 of this job's ~32 minutes) and needs
+  # only the built Bloom and language, so it runs beside this one.
   language:
     name: Language packages
     needs: provenance
@@ -270,6 +276,24 @@ jobs:
       # "Generated sources are committed" step below fails otherwise), its corpus and
       # highlight assertions pass, and every .bloom file in the repository parses with no
       # ERROR or MISSING node, so a construct bloomc gains that the grammar lacks fails here.
+      # The tree-sitter CLI, pinned and verified, from the entry Warm Android
+      # caches saves on main: no network on a hit. tree-sitter-cli's npm install
+      # script downloads the same GitHub release asset on every run, with no
+      # retry; it answered HTTP 618 or 429 and failed this job five times on
+      # 2026-11-30, ejecting Bloom #1259 from the merge queue. A miss downloads
+      # with backoff (primary, then the GitHub API with the job's token).
+      - name: tree-sitter CLI cache key
+        id: tree-sitter
+        run: echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)" >> "$GITHUB_OUTPUT"
+      - name: Restore the verified tree-sitter CLI
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bloom-tree-sitter
+          key: ${{ steps.tree-sitter.outputs.key }}
+      - name: Prepare the verified tree-sitter CLI
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
       - name: Bloom tree-sitter grammar
         run: cd packages/tree-sitter-bloom && bun run generate && bun run test
       # The same grammar for the web's highlighters, each in its real engine: the Shiki
@@ -293,10 +317,6 @@ jobs:
           if-no-files-found: error
           # A hosted rescue of this job uploads it again under the same name.
           overwrite: true
-      # The language's web weight: the root reaches no family of nodes, and stays
-      # within its budget; each family is an entry an app pays for by importing it.
-      - name: Language bundle weight
-        run: cd packages/bloom-language && bun run verify:bundle
       # The codemod as an app installs it: packed as the release packs it, with
       # the language, installed outside the repository, run on Node.
       - name: Codemod CLI runs from its packed tarball
@@ -318,7 +338,7 @@ jobs:
 
   # language's rescue: reruns it hosted when it failed on Seldon.
   language-rescue:
-    name: Language packages
+    name: Language packages · hosted rescue
     needs: [provenance, language]
     if: ${{ !cancelled() && needs.language.result == 'failure' && (needs.language.outputs.lane == 'seldon' || (needs.language.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -326,6 +346,58 @@ jobs:
     permissions: *lane-permissions
     outputs: *lane-outputs
     steps: *language-steps
+
+  # The language's web weight (`verify:bundle`, formerly the 11th step of
+  # `language`): the root reaches no family of nodes, and stays within its
+  # budget; each family is an entry an app pays for by importing it. It bundles
+  # the BUILT Bloom and language (`lib/module`) and needs nothing else of the
+  # job above (no Rust addon, no tests), so it runs beside it: measured over 14
+  # runs, 18 minutes of one serial bundle per family (107 of them), which was
+  # more than half of `language`'s 32. Same routing, rescue and gate as every
+  # heavy job.
+  language-bundle:
+    name: Language bundle weight
+    needs: provenance
+    if: ${{ !cancelled() && needs.provenance.outputs.verified != 'true' && github.event.pull_request.draft != true }}
+    runs-on: *seldon-lane
+    timeout-minutes: 35
+    permissions: *lane-permissions
+    outputs: *lane-outputs
+    steps: &language-bundle-steps
+      - *lane-step
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile --ignore-scripts
+      # The bundle check reads the built Bloom and the built language.
+      - run: bun run build
+      - name: Build the language
+        run: cd packages/bloom-language && bun run build
+      - name: Language bundle weight
+        run: cd packages/bloom-language && bun run verify:bundle
+      # What `language` ends with: the check must leave the tree as it found it.
+      - name: Generated sources are committed
+        run: |
+          git diff --exit-code
+          test -z "$(git ls-files --others --exclude-standard)"
+
+  # language-bundle's rescue: reruns it hosted when it failed on Seldon.
+  language-bundle-rescue:
+    name: Language bundle weight
+    needs: [provenance, language-bundle]
+    if: ${{ !cancelled() && needs.language-bundle.result == 'failure' && (needs.language-bundle.outputs.lane == 'seldon' || (needs.language-bundle.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions: *lane-permissions
+    outputs: *lane-outputs
+    steps: *language-bundle-steps
 
   # The language's parity suite: every family rendered as the language and as
   # hand-written Bloom, native and web, light and dark. Alone it takes about
@@ -364,7 +436,7 @@ jobs:
 
   # language-parity's rescue: reruns it hosted when it failed on Seldon.
   language-parity-rescue:
-    name: Language parity (${{ matrix.shard }}/2)
+    name: Language parity (${{ matrix.shard }}/2) · hosted rescue
     needs: [provenance, language-parity]
     if: ${{ !cancelled() && needs.language-parity.result == 'failure' && (needs.language-parity.outputs.lane == 'seldon' || (needs.language-parity.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -410,7 +482,7 @@ jobs:
 
   # tests's rescue: reruns it hosted when it failed on Seldon.
   tests-rescue:
-    name: Tests (${{ matrix.shard }}/5)
+    name: Tests (${{ matrix.shard }}/5) · hosted rescue
     needs: [provenance, tests]
     if: ${{ !cancelled() && needs.tests.result == 'failure' && (needs.tests.outputs.lane == 'seldon' || (needs.tests.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -470,7 +542,7 @@ jobs:
 
   # android's rescue: reruns it hosted when it failed on Seldon.
   android-rescue:
-    name: Android (${{ matrix.variant }})
+    name: Android (${{ matrix.variant }}) · hosted rescue
     needs: [provenance, android]
     if: ${{ !cancelled() && needs.android.result == 'failure' && (needs.android.outputs.lane == 'seldon' || (needs.android.outputs.lane == '' && vars.SELDON_CI_ROUTE == 'seldon-ci')) && github.run_attempt == 1 && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && !github.event.pull_request.head.repo.fork && needs.provenance.outputs.verified != 'true' }}
     runs-on: ubuntu-latest
@@ -545,7 +617,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cache: [native, sdk-current, sdk-minimum, robolectric]
+        cache: [native, sdk-current, sdk-minimum, robolectric, tree-sitter]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -580,6 +652,11 @@ jobs:
               # from Maven Central, which then rate-limited the runners.
               echo 'paths=~/.m2/repository/org/robolectric/android-all-instrumented'
               ;;
+            tree-sitter)
+              # The tree-sitter CLI Language packages restores (the same literal path).
+              echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)"
+              echo 'paths=~/.cache/bloom-tree-sitter'
+              ;;
           esac >> "$GITHUB_OUTPUT"
       - name: Is it already cached?
         id: lookup
@@ -589,7 +666,7 @@ jobs:
           key: ${{ steps.entry.outputs.key }}
           lookup-only: true
       - name: Install the SDK packages
-        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric'
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric' && matrix.cache != 'tree-sitter'
         env:
           PACKAGES: ${{ steps.entry.outputs.packages }}
         # Word splitting is the package list.
@@ -597,6 +674,11 @@ jobs:
       - name: Fetch the verified Robolectric runtimes
         if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'robolectric'
         run: python3 .github/scripts/verified-android-downloads.py robolectric --directory ~/.m2/repository
+      - name: Fetch the verified tree-sitter CLI
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'tree-sitter'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
       - name: Save it
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -622,6 +704,8 @@ jobs:
         build-rescue,
         language,
         language-rescue,
+        language-bundle,
+        language-bundle-rescue,
         language-parity,
         language-parity-rescue,
         tests,
@@ -674,11 +758,11 @@ jobs:
             verified=
           fi
 
-          for job in build language language-parity tests android; do
+          for job in build language language-bundle language-parity tests android; do
             case "$job" in
               # The family {job, job-rescue} stands on the route verdict:
               # passed or rescued is a pass, skipped is a skip.
-              build | language | language-parity | tests | android)
+              build | language | language-bundle | language-parity | tests | android)
                 case "$(jq -r --arg job "$job" '.[$job] // "missing"' <<<"$FAMILIES")" in
                   passed | rescued) result=success ;;
                   skipped) result=skipped ;;

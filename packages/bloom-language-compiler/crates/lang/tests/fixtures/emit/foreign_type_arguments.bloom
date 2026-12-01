@@ -1,0 +1,17 @@
+// A generic TS type given its arguments keeps them: React's `Ref<T>` was `Ref` in a view's
+// declarations, so a TSX caller's `textInputRef={(el) => …}` had an implicit-any parameter
+// (TS7006). Mention: components/Compose/VariantEditor.bloom (lang-mention-31).
+import { type Ref } from "react"
+import { type Keyed, type MentionTextInputHandle } from "@/text-input-handle"
+
+public enum Tone: String { case calm, loud }
+
+public struct VariantEditor: View {
+  var textInputRef: Ref<MentionTextInputHandle>? = none
+  var counter: Ref<Int>? = none
+  var pair: Keyed<String, [Tone]>? = none
+
+  var body: some View {
+    Text("Variant")
+  }
+}

@@ -1,0 +1,8 @@
+error[B0405]: `init` ends before it sets `self`
+  --> check/empty_type_init.bloom:23:10
+   |
+23 |   public init(loud: Bool) {}
+   |          ^^^^ this `init`
+   |
+help: set every stored field on every path (or give the field a default)
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#44-structs

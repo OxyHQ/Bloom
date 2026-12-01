@@ -1,0 +1,50 @@
+// A menu on the DOM (ADR 0004): Bloom's own dropdown (`DropdownMenu.web.tsx` in a `FloatingPanel`),
+// its rows as an app writes them: plain items with a glyph, a destructive one, a disabled one, a
+// checked one, a section of choices (`.selection`), a titled section, and a divider. What each
+// choice does is written to a line under the trigger, so a gate reads it.
+
+let linkGlyph: Glyph = .link
+let shareGlyph: Glyph = .shareForward
+let deleteGlyph: Glyph = .deleteBin
+
+public struct Menus: View {
+  @State private var last = "none"
+  @State private var pinned = false
+  @State private var sort = "best"
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .lg) {
+        SettingsSection("Menu") {
+          HStack {
+            Menu(Button(Text("More")).style(.subtle).label("More")) {
+              Item("Copy link").icon(linkGlyph).onPress { last = "copy" }
+              Item("Share").icon(shareGlyph).onPress { last = "share" }
+              Item("Pinned").checked(pinned).onPress { pinned = !pinned }
+              Item("Archived").disabled().onPress { last = "archived" }
+              Divider()
+              Section {
+                Item("Best").tag("best")
+                Item("Newest").tag("newest")
+                Item("Oldest").tag("oldest")
+              }
+              .title("Sort by")
+              .selection($sort)
+              Section {
+                Item("Keep open").keepOpen().onPress { last = "kept" }
+                Item("Delete").icon(deleteGlyph).destructive().onPress { last = "delete" }
+              }
+            }
+            Spacer()
+          }
+          .padding(.horizontal, .lg)
+          Text("Last: \(last), sort: \(sort), pinned: \(pinned)")
+            .padding(.horizontal, .lg)
+            .foregroundStyle(.muted)
+            .testID("menu-result")
+        }
+      }
+      .padding(.vertical, .lg)
+    }
+  }
+}

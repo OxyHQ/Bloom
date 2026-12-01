@@ -88,6 +88,9 @@ pub enum Refusal {
     Caller { callee: String, caller: String },
     /// P050: the patch names something the store build does not have (an internal check).
     Missing { symbol: String, problem: String },
+    /// P043: a view's body (or a builder of one) the store build's VM cannot draw yet: a node,
+    /// modifier, hook, embedded view or environment read its view driver does not perform.
+    VmDraw { symbol: String, what: Vec<String> },
     /// P060: a function that runs in a loop while the app starts (`crate::startup`) changed.
     StartupLoop { symbol: String },
 }
@@ -106,6 +109,7 @@ impl Refusal {
             Refusal::Uncovered { .. } => "P040",
             Refusal::Caller { .. } => "P041",
             Refusal::Missing { .. } => "P050",
+            Refusal::VmDraw { .. } => "P043",
             Refusal::StartupLoop { .. } => "P060",
         }
     }
@@ -155,6 +159,11 @@ impl std::fmt::Display for Refusal {
             Refusal::Caller { callee, caller } => write!(
                 f,
                 "{code}: `{callee}`'s signature changed and its caller `{caller}` cannot be patched with it"
+            ),
+            Refusal::VmDraw { symbol, what } => write!(
+                f,
+                "{code}: `{symbol}` draws what the store build's Bloom VM cannot draw yet ({}); it would trap on the device, so it ships in a store release",
+                what.join(", ")
             ),
             Refusal::StartupLoop { symbol } => write!(
                 f,
@@ -409,6 +418,14 @@ pub fn compile(store: &Abi, program: &Program, lowered: &Lowered, now: &Abi, opt
                 }
             },
             None => refusals.push(Refusal::Missing { symbol: sym.clone(), problem: "no code for it".into() }),
+        }
+    }
+    // A body the store build's VM cannot draw would trap on the device.
+    for u in &units {
+        let Ok(m) = &u.ir else { continue };
+        let what = crate::abi::vm_cannot_draw(&store.platform, m);
+        if !what.is_empty() {
+            refusals.push(Refusal::VmDraw { symbol: u.symbol.clone(), what });
         }
     }
     let patched: BTreeSet<String> = functions.keys().cloned().collect();
