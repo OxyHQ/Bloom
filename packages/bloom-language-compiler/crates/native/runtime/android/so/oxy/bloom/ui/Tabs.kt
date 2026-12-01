@@ -187,7 +187,7 @@ fun TabItem(
   Box(
     modifier
       .then(TabValue(value))
-      .clickable(interactionSource = null, indication = null) { select() },
+      .bloomHitTestable { clickable(interactionSource = null, indication = null) { select() } },
     contentAlignment = Alignment.Center,
   ) {
     androidx.compose.foundation.layout.Row(

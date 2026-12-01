@@ -102,6 +102,16 @@ object Corner {
   val infinite: Dp = full
 }
 
+/** How far a press reaches past a view's edge (`spec.scales.hitSlop`), `.hitSlop(…)`'s side. */
+object HitSlop {
+  val _4: Dp = 4.dp
+  val _5: Dp = 5.dp
+  val none: Dp = 0.dp
+  val sm: Dp = 6.dp
+  val md: Dp = 8.dp
+  val lg: Dp = 12.dp
+}
+
 /** An icon's size (`spec.scales.iconSize`). */
 enum class IconSize(val dp: Dp) { _10(10.dp), _11(11.dp), _13(13.dp), _14(14.dp), _15(15.dp), _17(17.dp), _18(18.dp), _21(21.dp), _22(22.dp), _40(40.dp), _44(44.dp), _64(64.dp), _96(96.dp), _2xs(8.dp), xs(12.dp), sm(16.dp), md(20.dp), lg(24.dp), xl(28.dp), _2xl(32.dp), _3xl(48.dp) }
 

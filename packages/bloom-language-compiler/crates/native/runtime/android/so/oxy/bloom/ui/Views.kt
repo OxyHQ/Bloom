@@ -993,13 +993,15 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
       .size(width = 48.dp, height = 28.dp)
       .clip(RoundedCornerShape(14.dp))
       .background(track)
-      .toggleable(
-        value = on,
-        interactionSource = remember { MutableInteractionSource() },
-        indication = null,
-        role = Role.Switch,
-        onValueChange = { isOn.set(it) },
-      )
+      .bloomHitTestable {
+        toggleable(
+          value = on,
+          interactionSource = remember { MutableInteractionSource() },
+          indication = null,
+          role = Role.Switch,
+          onValueChange = { isOn.set(it) },
+        )
+      }
       .semantics { contentDescription = label },
   ) {
     Box(Modifier.offset(x = thumb, y = 2.dp).size(24.dp).clip(CircleShape).background(Colors.white))
@@ -1118,7 +1120,7 @@ fun Button(
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
     named.height(h).then(material).then(if (on && glassy(style)) Modifier.background(bg, shape) else Modifier)
-      .clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
+      .clip(shape).bloomHitTestable { clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress) }
       .semantics { if (loading) stateDescription = "busy" }
       .then(if (pressed != null) Modifier.semantics { toggleableState = androidx.compose.ui.state.ToggleableState(on) } else Modifier)
       .padding(horizontal = padX),
@@ -1222,7 +1224,7 @@ fun GroupedSectionItem(
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  val press = if (onPress != null) Modifier.clickable(onClick = onPress) else Modifier
+  val press = if (onPress != null) Modifier.bloomHitTestable { clickable(onClick = onPress) } else Modifier
   Row(
     modifier.fillMaxWidth().then(press).padding(horizontal = Space.lg, vertical = Space.md),
     verticalAlignment = Alignment.CenterVertically,
@@ -1410,9 +1412,11 @@ fun Action(
   val body = modifier
     .clip(RoundedCornerShape(50))
     .background(if (pressed) wash else Color.Transparent)
-    .clickable(interactionSource = interaction, indication = null) {
-      pressedOn = !active
-      onPress?.invoke()
+    .bloomHitTestable {
+      clickable(interactionSource = interaction, indication = null) {
+        pressedOn = !active
+        onPress?.invoke()
+      }
     }
     .semantics { contentDescription = label }
   val glyphBox: @Composable () -> Unit = {
@@ -1682,7 +1686,7 @@ fun FollowButton(
         // Android's hint is the action's label ("double-tap to …").
         if (!inert) onClick(label = accessibilityHint) { following.set(!on); true }
       }
-      .clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) }
+      .bloomHitTestable { clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) } }
       .padding(horizontal = padX)
       .graphicsLayer { alpha = if (disabled) 0.5f else 1f },
     contentAlignment = Alignment.Center,

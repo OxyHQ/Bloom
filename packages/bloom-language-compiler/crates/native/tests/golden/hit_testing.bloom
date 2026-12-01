@@ -1,0 +1,56 @@
+// How far a press reaches and which views take touches, on Kotlin as React Native's props:
+// `.hitSlop` is the press's `hitSlop` insets (each physical side, a later side over an earlier),
+// and `.allowsHitTesting(false)` is `pointerEvents="none"` (no press in the view takes a touch,
+// which goes on to the views behind). `.children` is a Compose view with no press of its own.
+public struct DismissX: View {
+  let onPress: () -> Unit
+
+  var body: some View {
+    VStack { Icon(.moreFill).size("14") }
+      .onPress(onPress)
+      .hitSlop(.md)
+      .role(.button)
+  }
+}
+
+// A rounded view's slop reaches past its corner, wherever the chain rounds it: the press sits
+// outside the clip.
+public struct RoundPresses: View {
+  let onPress: () -> Unit
+
+  var body: some View {
+    HStack {
+      VStack { Icon(.moreFill) }.corner(.full).hitSlop(.md).onPress(onPress)
+      VStack { Icon(.moreFill) }.onPress(onPress).hitSlop(.md).corner(.full)
+      VStack { Icon(.moreFill) }.onPress(onPress).corner(.full)
+    }
+  }
+}
+
+public struct CreatorLine: View {
+  let name: String
+  let onPress: () -> Unit
+
+  var body: some View {
+    HStack { Text(name) }
+      .onPress(onPress)
+      .hitSlop(.vertical, "4")
+      .hitSlop(.horizontal, .none)
+      .pressFade("60")
+  }
+}
+
+public struct Preview: View {
+  let title: String
+  let interactive: Bool
+  let onOpen: () -> Unit
+
+  var body: some View {
+    VStack {
+      VStack { Text(title) }.onPress(onOpen).allowsHitTesting(false)
+      HStack { Button("Open").onPress(onOpen) }.allowsHitTesting(interactive)
+      VStack { Button("Show").onPress(onOpen) }.allowsHitTesting(.children)
+      Text(title).allowsHitTesting(true)
+    }
+  }
+}
