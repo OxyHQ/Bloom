@@ -1082,6 +1082,32 @@ pub fn fix(source: &str, diagnostics: &[Diagnostic], ts: &str) -> Option<String>
             {
                 index_test(source, start, end, text)
             }
+            // A component chosen by a condition (`const Glyph = playing ? RiPauseFill : RiPlayFill`),
+            // then drawn (`<Glyph size="sm" />`): each branch's component drawn with those
+            // arguments, `playing ? RiPauseFill(size: "sm") : RiPlayFill(size: "sm")`.
+            ("B0208", _)
+                if d.message == "`View` cannot be called"
+                    && !text.is_empty()
+                    && text.chars().all(|c| c.is_alphanumeric() || c == '_')
+                    && source[end..].starts_with('(')
+                    && let Some(at) = source[..start].rfind(&format!("let {text} = "))
+                    && let Some((test, a, b)) = {
+                        let value = at + format!("let {text} = ").len();
+                        let line = &source[value..value + source[value..].find('\n').unwrap_or(0)];
+                        let ident =
+                            |s: &str| !s.is_empty() && s.chars().all(|c| c.is_alphanumeric() || c == '_');
+                        line.rsplit_once(" : ").and_then(|(head, b)| {
+                            let (test, a) = head.rsplit_once(" ? ")?;
+                            (ident(a.trim()) && ident(b.trim()) && !test.contains(['?', ':'])).then(|| {
+                                (test.trim().to_string(), a.trim().to_string(), b.trim().to_string())
+                            })
+                        })
+                    }
+                    && let Some(close) = matching_paren(source, end) =>
+            {
+                let args = &source[end..close];
+                Some((start, close, format!("({test} ? {a}{args} : {b}{args})")))
+            }
             // A function read from a `Record<K, F>` that TS typed present (`const Glyph =
             // ICONS[mode]`), then called: JS calls it as it is, so the read is `ICONS[mode]!`.
             ("B0208", _)
