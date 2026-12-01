@@ -16,8 +16,9 @@
 //
 // Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
 // or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
-// `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes from its case name. A value of the wrong type
-// throws a `DecodingError` naming the type and the field.
+// `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
+// from its case name. A value of the wrong type throws a `DecodingError` naming the type and the
+// field.
 
 /// A JSON value as parsed: what the derived decoders read.
 public typealias JSONValue = Foreign<"unknown">

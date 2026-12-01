@@ -19,11 +19,11 @@ data class GeoPoint(
 )
 
 fun GeoPoint__decode(value: JSONValue, at: String): GeoPoint {
-  return GeoPoint(String__decode(jsonField(value, "type", at), "GeoPoint.type"), decodeTuple2(jsonField(value, "coordinates", at), "GeoPoint.coordinates", Double__decode, Double__decode), Array__decode(jsonField(value, "route", at), "GeoPoint.route", tuple2Decoder(Double__decode, Double__decode)), Optional__decode(jsonField(value, "bounds", at), "GeoPoint.bounds", tuple4Decoder(Double__decode, Double__decode, Double__decode, Double__decode)), decodeTuple3(jsonField(value, "label", at), "GeoPoint.label", String__decode, Int__decode, Bool__decode))
+  return GeoPoint(String__decode(jsonField(value, "type", at), "GeoPoint.type"), decodeTuple2(jsonField(value, "coordinates", at), "GeoPoint.coordinates", ::Double__decode, ::Double__decode), Array__decode(jsonField(value, "route", at), "GeoPoint.route", tuple2Decoder(::Double__decode, ::Double__decode)), Optional__decode(jsonField(value, "bounds", at), "GeoPoint.bounds", tuple4Decoder(::Double__decode, ::Double__decode, ::Double__decode, ::Double__decode)), decodeTuple3(jsonField(value, "label", at), "GeoPoint.label", ::String__decode, ::Int__decode, ::Bool__decode))
 }
 
 fun GeoPoint__encode(value: GeoPoint): JSONValue {
-  return jsonObject(mapOf("type" to String__encode(value.type), "coordinates" to encodeTuple2(value.coordinates, Double__encode, Double__encode), "route" to Array__encode(value.route, tuple2Encoder(Double__encode, Double__encode)), "bounds" to Optional__encode(value.bounds, tuple4Encoder(Double__encode, Double__encode, Double__encode, Double__encode)), "label" to encodeTuple3(value.label, String__encode, Int__encode, Bool__encode)))
+  return jsonObject(mapOf("type" to String__encode(value.type), "coordinates" to encodeTuple2(value.coordinates, ::Double__encode, ::Double__encode), "route" to Array__encode(value.route, tuple2Encoder(::Double__encode, ::Double__encode)), "bounds" to Optional__encode(value.bounds, tuple4Encoder(::Double__encode, ::Double__encode, ::Double__encode, ::Double__encode)), "label" to encodeTuple3(value.label, ::String__encode, ::Int__encode, ::Bool__encode)))
 }
 
 val GeoPoint__self: Codec<GeoPoint> = Codec(decode = ::GeoPoint__decode, encode = ::GeoPoint__encode)
