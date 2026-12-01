@@ -15,6 +15,7 @@
 //! by bloomc (`bloom_lang::compile`); a file that does not compile with 0
 //! errors is refused too, with bloomc's first error as the reason.
 
+mod bindings;
 mod comments;
 mod dates;
 mod enums;
@@ -487,7 +488,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
     }
     // i18next's `t("k")` as `String(localized: "k")`, string tokens as typed ones (`.padding("md")` → `.padding(.md)`), then SwiftUI's names
     // (`VStack(spacing: .sm) { … }`): each kept when the file still checks.
-    let passes: [Pass; 20] = [
+    let passes: [Pass; 21] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -498,6 +499,8 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         // (#1159), where the file sees the standard library.
         &|text| runtime_errors(text),
         &|text| stdlib::globals(text, &target),
+        // Bloom's `toast` from `@oxy.so/bloom/toast` as the language's builtin (no TS import).
+        &|text| bindings::toast_builtin(text, &target),
         &|text| tokens::typed(text, &target, options),
         &|text| swiftui::names(text, &target),
         &|text| swiftui::icons(text, &target),
