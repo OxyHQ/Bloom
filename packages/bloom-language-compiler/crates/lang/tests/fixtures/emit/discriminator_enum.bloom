@@ -1,0 +1,36 @@
+// `@discriminator("type")`: each case's struct is the value itself, its tag beside its fields:
+// TS's `({ type: "image" } & ImageMedia) | …`, built `{ ...media, type: "image" }`, matched by
+// the tag with the value bound as the struct, compared case then struct.
+public struct ImageMedia: Equatable {
+  public let url: String
+  public var width: Int? = none
+}
+
+public struct VideoMedia: Equatable {
+  public let url: String
+  public let seconds: Double
+}
+
+@discriminator("type")
+public enum Media: Equatable {
+  case image(ImageMedia)
+  case video(VideoMedia)
+}
+
+public func urlOf(_ media: Media) -> String {
+  switch media {
+  case .image(let image): image.url
+  case .video(let video): video.url
+  }
+}
+
+public func cover(_ url: String) -> Media { .image(ImageMedia(url: url, width: 640)) }
+
+public func clip(_ video: VideoMedia) -> Media { Media.video(video) }
+
+public func same(_ a: Media, _ b: Media) -> Bool { a == b }
+
+public func isVideo(_ media: Media) -> Bool {
+  if case .video = media { return true }
+  return false
+}

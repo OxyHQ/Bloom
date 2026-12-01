@@ -1,0 +1,44 @@
+// `@discriminator("type")`: a Codable enum flat on the wire, each case its struct's object with
+// the tag beside its fields.
+
+public struct PhotoAttachment: Codable, Equatable {
+  public let url: String
+  public var width: Int? = none
+}
+
+public struct ClipAttachment: Codable, Equatable {
+  public let url: String
+  public let seconds: Double
+}
+
+@discriminator("type")
+public enum Attachment: Codable, Equatable {
+  case photo(PhotoAttachment)
+  case clip(ClipAttachment)
+}
+
+/// `text` decoded as attachments and encoded back.
+public func attachmentsRoundTrip(_ text: String) throws -> String {
+  JSON.encode(Array.codec(Attachment.self), try JSON.decode(Array.codec(Attachment.self), from: text))
+}
+
+/// A photo, as Bloom builds it.
+public func photo(_ url: String) -> Attachment { .photo(PhotoAttachment(url: url, width: 640)) }
+
+/// The URL of either case.
+public func urlOf(_ attachment: Attachment) -> String {
+  switch attachment {
+  case .photo(let photo): photo.url
+  case .clip(let clip): clip.url
+  }
+}
+
+/// The error of an unknown tag.
+public func unknownTag() -> String {
+  do {
+    _ = try JSON.decode(Attachment.self, from: "{\"type\":\"gif\",\"url\":\"u\"}")
+    return "decoded"
+  } catch {
+    return error.localizedDescription
+  }
+}

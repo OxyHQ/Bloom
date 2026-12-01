@@ -2511,6 +2511,7 @@ impl<'a> Emitter<'a> {
         }
         let tag = prop_key(&self.enum_tag(def));
         let plain = self.ck.defs[def].is_fieldless();
+        let flat = self.ck.flat_enums.contains(&def);
         variants
             .iter()
             // `@unknownCase(other)`: TS's union is the known values (a TS contract's), the unknown
@@ -2519,6 +2520,14 @@ impl<'a> Emitter<'a> {
             .map(|v| {
                 if plain {
                     return case_literal(v);
+                }
+                // `@discriminator`: the case's struct, its tag beside its fields.
+                if flat && let [(_, payload)] = v.payload.as_slice() {
+                    return format!(
+                        "({{ readonly {tag}: {} }} & {})",
+                        string_literal(&v.name),
+                        self.ts_operand(payload)
+                    );
                 }
                 let mut fields = vec![format!("readonly {tag}: {}", string_literal(&v.name))];
                 fields.extend(
@@ -4220,8 +4229,13 @@ impl<'a> Emitter<'a> {
                                 member_path(subject, &tag),
                                 string_literal(case)
                             ));
-                            for index in 0..variant.payload.len() {
-                                sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                            // `@discriminator`: the case's struct is the value itself.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                sub(self, 0, subject.to_string(), &mut tests);
+                            } else {
+                                for index in 0..variant.payload.len() {
+                                    sub(self, index, format!("{subject}.{}", variant.key(index)), &mut tests);
+                                }
                             }
                         }
                     }
@@ -7239,6 +7253,16 @@ impl<'a> Emitter<'a> {
             CallRes::EnumCase(def, index) => {
                 let variant = self.ck.defs[def].variants()[index].clone();
                 let tag = prop_key(&self.enum_tag(def));
+                // `@discriminator`: the struct's fields, then the tag (`{ ...media, type: "image" }`).
+                if self.ck.flat_enums.contains(&def)
+                    && let [arg] = call.args.as_slice()
+                    && call.trailing.is_none()
+                {
+                    let mut out = Frag::of("{ ...");
+                    out.f(self.operand(&arg.value));
+                    out.s(&format!(", {tag}: {} as const }}", string_literal(&variant.name)));
+                    return out;
+                }
                 let mut out = Frag::of(format!("{{ {tag}: {} as const", string_literal(&variant.name)));
                 for (position, arg) in call.args.iter().enumerate() {
                     let slot = match &arg.label {
@@ -8879,6 +8903,12 @@ impl Emitter<'_> {
                         let mut arms = String::new();
                         for variant in variants.iter() {
                             let tag = string_literal(&variant.name);
+                            // `@discriminator`: the values are the case's structs themselves.
+                            if self.ck.flat_enums.contains(def) && variant.payload.len() == 1 {
+                                let same = self.equal(a, b, &substitute(&variant.payload[0].1, args), seen);
+                                arms.push_str(&format!("{ta} === {tag} && {tb} === {tag} ? {same} : "));
+                                continue;
+                            }
                             let parts = (0..variant.payload.len())
                                 .map(|i| {
                                     let key = variant.key(i);

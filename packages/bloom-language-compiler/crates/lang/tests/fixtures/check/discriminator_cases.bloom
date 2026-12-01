@@ -1,0 +1,24 @@
+// `@discriminator`: each case holds one unlabelled struct, none of whose fields is the tag; and
+// it is an enum's.
+public struct ImageMedia {
+  public let url: String
+}
+
+public struct Tagged {
+  public let type: String
+}
+
+@discriminator("type")
+public enum Media {
+  case image(ImageMedia)
+  case labelled(media: ImageMedia)
+  case two(ImageMedia, ImageMedia)
+  case text(String)
+  case empty
+  case clash(Tagged)
+}
+
+@discriminator("type")
+public struct NotAnEnum {
+  public let a: Int
+}

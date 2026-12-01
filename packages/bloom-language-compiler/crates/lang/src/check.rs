@@ -677,6 +677,9 @@ pub struct CheckResult {
     /// The structs written Swift's way (2.0: `let` and `var` stored properties), whose `var`s the
     /// emitted TS has as mutable properties; a 0.x struct's fields, `var`s too, stay `readonly`.
     pub swift_structs: HashSet<DefId>,
+    /// `@discriminator("type")` enums: each case one unlabelled struct, flat on the wire and in TS
+    /// (`{ type: "image" } & ImageMedia`), the case's tag beside the struct's own fields.
+    pub flat_enums: HashSet<DefId>,
     /// `UniqueID()` as a `@State`'s initial value (a view's, or a hook function's): the call's
     /// id. A stable identity for the view's life, React's `useId()` on the TS backend; the
     /// state has no setter.
@@ -2543,6 +2546,9 @@ impl<'o> Checker<'o> {
             if is_transparent(item) {
                 self.out.transparent.insert(def);
             }
+            if is_discriminated(item) {
+                self.out.flat_enums.insert(def);
+            }
             self.type_names.insert(name.name.clone(), TypeName::Def(def));
             self.span_type((name.span, Ty::Adt(def, Vec::new())));
         }
@@ -2569,6 +2575,10 @@ impl<'o> Checker<'o> {
             self.main_actor_rules(item);
             self.transparent_rules(item);
             self.unknown_case_rules(item);
+        }
+        // Once every struct's fields are known (a case's struct may be declared below the enum).
+        for item in &file.items {
+            self.discriminator_rules(item);
         }
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
@@ -5071,6 +5081,80 @@ impl<'o> Checker<'o> {
         }
     }
 
+    /// `@discriminator("type") enum Media { case image(ImageMedia) … }`: each case holds one
+    /// unlabelled struct, whose fields sit beside the tag (flat on the wire and in TS), so none of
+    /// them may be the tag's field.
+    fn discriminator_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "discriminator") else { return };
+        let ItemKind::Enum(e) = &item.kind else {
+            self.report(
+                Diagnostic::error("B0106", attr.span, "`@discriminator` is an enum's")
+                    .label("not an enum")
+                    .help("write it on an enum whose every case holds one struct: `@discriminator(\"type\") enum Media { case image(ImageMedia) }`")
+                    .spec("45-enums-option-and-result"),
+            );
+            return;
+        };
+        let Some(tag) = js_tag_of(item) else {
+            self.report(
+                Diagnostic::error("B0106", attr.span, "`@discriminator` names its tag field")
+                    .label("no field named")
+                    .help("name the field that holds the case: `@discriminator(\"type\")`")
+                    .spec("45-enums-option-and-result"),
+            );
+            return;
+        };
+        let Some(TypeName::Def(def)) = self.type_names.get(&e.name.name).cloned() else { return };
+        let variants = self.out.defs[def].variants().to_vec();
+        for (variant, written) in variants.iter().zip(&e.variants) {
+            let one = match variant.payload.as_slice() {
+                [(None, Ty::Adt(target, _))] => {
+                    let d = &self.out.defs[*target];
+                    (matches!(d.kind, DefKind::Struct(_))
+                        && d.class.is_none()
+                        && !self.out.transparent.contains(target))
+                    .then_some(*target)
+                }
+                _ => None,
+            };
+            let Some(target) = one else {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        written.name.span,
+                        format!("a `@discriminator` enum's case holds one struct, and `{}` does not", variant.name),
+                    )
+                    .label("one unlabelled struct here")
+                    .help(format!(
+                        "give the case one struct of its fields: `case {}({}Fields)`, or drop `@discriminator`",
+                        variant.name,
+                        upper_first(&variant.name)
+                    ))
+                    .spec("45-enums-option-and-result"),
+                );
+                continue;
+            };
+            if self.out.defs[target].fields().iter().any(|f| *f.name == *tag) {
+                let name = self.out.defs[target].name.clone();
+                self.report(
+                    Diagnostic::error(
+                        "B0217",
+                        written.name.span,
+                        format!(
+                            "`{tag}` is this enum's tag, and a field of `{name}`, which case `{}` holds",
+                            variant.name
+                        ),
+                    )
+                    .label("the struct's fields sit beside the tag")
+                    .help(format!(
+                        "rename `{name}.{tag}`, or tag the enum by another field: `@discriminator(\"kind\")`"
+                    ))
+                    .spec("45-enums-option-and-result"),
+                );
+            }
+        }
+    }
+
     fn transparent_rules(&mut self, item: &Item) {
         let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "Transparent") else { return };
         let ItemKind::Struct(s) = &item.kind else {
@@ -5197,6 +5281,9 @@ impl<'o> Checker<'o> {
             });
             if is_transparent(item) {
                 self.out.transparent.insert(def);
+            }
+            if is_discriminated(item) {
+                self.out.flat_enums.insert(def);
             }
             self.type_names.insert(name.name.clone(), TypeName::Def(def));
         }
@@ -12508,6 +12595,18 @@ fn is_json(text: &str) -> bool {
 }
 
 /// `@Transparent struct X { let field: T }`: a struct emitted as its one stored field.
+/// An enum `@discriminator("type")` makes flat (`Checked::flat_enums`).
+fn is_discriminated(item: &Item) -> bool {
+    matches!(item.kind, ItemKind::Enum(_))
+        && item.modifiers.attrs.iter().any(|a| a.name.name == "discriminator")
+}
+
+/// `name` with its first letter upper-cased (`image` → `Image`).
+fn upper_first(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
 fn is_transparent(item: &Item) -> bool {
     matches!(item.kind, ItemKind::Struct(_))
         && item.modifiers.attrs.iter().any(|a| a.name.name == "Transparent")
@@ -12833,9 +12932,11 @@ pub(crate) fn is_element(ty: &Ty) -> bool {
     }
 }
 
-/// An enum's `@jsTag("type")`: the field its TS discriminated union is tagged by (else `kind`).
+/// An enum's `@jsTag("type")` (or `@discriminator("type")`): the field its TS discriminated union
+/// is tagged by (else `kind`).
 fn js_tag_of(item: &Item) -> Option<Rc<str>> {
-    let attr = item.modifiers.attrs.iter().find(|a| a.name.name == "jsTag")?;
+    let attr =
+        item.modifiers.attrs.iter().find(|a| matches!(a.name.name.as_str(), "jsTag" | "discriminator"))?;
     match &attr.args.first()?.value.kind {
         ExprKind::Str { parts, .. } if parts.iter().all(|p| matches!(p, StrPart::Text(_))) => {
             Some(plain_text(parts).into())
