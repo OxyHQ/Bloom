@@ -1,7 +1,10 @@
 import { createElement, useState } from 'react';
+import { create } from 'react-test-renderer';
 
 import { act, mount, only, quietRenderer } from './support/mount';
 import { Text, VStack } from '../primitives';
+import { Node } from '../node';
+import { createRisingStore, RisingContext, risingOf, useRisingChrome } from '../rising-chrome';
 import { drawScreen } from '../screen-host';
 import { view } from '../view';
 
@@ -30,13 +33,22 @@ const Host = view(function Host({ loaded }: { loaded: boolean }) {
   return Profile({ loaded });
 });
 
+/** A view's chrome as the drawn view writes it: placement plus a Back. */
+function Declares({ onBack }: { onBack: (() => void) | null }) {
+  useRisingChrome({ headerPlacement: 'overlay', onBack });
+  return null;
+}
+
 describe('the chrome that rises from a drawn view', () => {
   it('header placement, Back and reselect reach the screen through views', () => {
     const r = mount(createElement(() => drawScreen(Host({ loaded: true }))));
     const screen = only(r, 'Screen');
     expect(screen.props.headerPlacement).toBe('overlay');
-    expect(screen.props.reselect?.refresh).toBe(reselect);
-    expect(only(r, 'PageHeader').props.onBack).toBe(back);
+    // They rise through a stable trampoline that calls the view's newest closure.
+    screen.props.reselect?.refresh();
+    expect(reselect).toHaveBeenCalledTimes(1);
+    only(r, 'PageHeader').props.onBack();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   it('follows the view as it changes', () => {
@@ -59,5 +71,35 @@ describe('the chrome that rises from a drawn view', () => {
     );
     expect(only(r, 'Screen').props.headerPlacement).toBe('inset');
     expect(only(r, 'PageHeader').props.onBack).toBe(own);
+  });
+
+  it('a re-render with a new closure redraws nothing and calls the newest', () => {
+    const store = createRisingStore();
+    const listener = jest.fn();
+    store.subscribe(listener);
+    const first = jest.fn();
+    const newest = jest.fn();
+    const at = (onBack: (() => void) | null) =>
+      createElement(RisingContext.Provider, { value: store }, createElement(Declares, { onBack }));
+    let r!: ReturnType<typeof create>;
+    act(() => {
+      r = create(at(first));
+    });
+    expect(listener).toHaveBeenCalledTimes(1);
+    const call = store.snapshot().onBack;
+    act(() => r.update(at(newest)));
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(store.snapshot().onBack).toBe(call);
+    (store.snapshot().onBack as () => void)();
+    expect(newest).toHaveBeenCalledTimes(1);
+    expect(first).not.toHaveBeenCalled();
+    // A hidden Back (`onBack(null)`) still rises as itself.
+    act(() => r.update(at(null)));
+    expect(listener).toHaveBeenCalledTimes(2);
+    expect(store.snapshot().onBack).toBeNull();
+  });
+
+  it('an AppLayout’s reselect is its own and does not rise', () => {
+    expect(risingOf(new Node('appLayout', {}, []).onReselect(reselect))).toBeUndefined();
   });
 });
