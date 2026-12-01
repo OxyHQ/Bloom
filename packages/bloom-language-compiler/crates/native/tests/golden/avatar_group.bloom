@@ -27,3 +27,18 @@ public struct Faces: View {
     }
   }
 }
+
+// Avatar's squircle, a size chosen by a condition, and a group's rendition (no effect on Kotlin).
+public struct Mark: View {
+  let small: Bool
+  let face: String
+  let wide: Face
+
+  var body: some View {
+    HStack {
+      Avatar(face).shape(.squircle).size(.lg)
+      Avatar(face).size(small ? .lg : .xl)
+      AvatarGroup([wide]).variant("thumb")
+    }
+  }
+}
