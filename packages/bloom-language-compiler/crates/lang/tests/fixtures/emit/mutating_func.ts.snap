@@ -1,6 +1,6 @@
 
 export interface Counter {
-  readonly n: number;
+  n: number;
 }
 
 export function Counter$bump(self: Counter, k: number): Counter {
@@ -15,8 +15,8 @@ return [was, self];
 }
 
 export interface Pair {
-  readonly left: Counter;
-  readonly right: Counter;
+  left: Counter;
+  right: Counter;
 }
 
 export function m(): number {

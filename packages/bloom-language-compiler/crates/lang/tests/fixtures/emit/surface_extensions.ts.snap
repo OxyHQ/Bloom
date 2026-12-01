@@ -2,8 +2,8 @@ import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 
 export interface Post {
   readonly id: string;
-  readonly likes: number;
-  readonly isLiked: boolean;
+  likes: number;
+  isLiked: boolean;
 }
 
 export function Post$liked(self: Post, on: boolean): Post {

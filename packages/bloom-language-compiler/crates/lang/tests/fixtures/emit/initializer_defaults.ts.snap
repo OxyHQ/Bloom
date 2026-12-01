@@ -1,15 +1,15 @@
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 
 export interface Note {
-  readonly text: string;
+  text: string;
 }
 
 export interface Draft {
-  readonly tags: readonly string[];
-  readonly counts: Readonly<Record<string, number>>;
-  readonly seen: ReadonlySet<number>;
-  readonly size: number;
-  readonly note: Note;
+  tags: string[];
+  counts: Record<string, number>;
+  seen: ReadonlySet<number>;
+  size: number;
+  note: Note;
 }
 export function Draft$$default$tags(): readonly string[] {
   return ([] as string[]);
@@ -28,7 +28,7 @@ export function Draft$$default$note(): Note {
 }
 
 export function blank(): number {
-const d = { tags: ([] as string[]), counts: ({} as Record<string, number>), seen: new Set<number>(), size: 3, note: { text: "" } };
+const d = { tags: (([] as string[]) as string[]), counts: ({} as Record<string, number>), seen: new Set<number>(), size: 3, note: { text: "" } };
 return (((d.tags.length + Object.keys(d.counts).length) + d.seen.size) + Math.trunc(d.size)) + $characterCount(d.note.text);
 }
 

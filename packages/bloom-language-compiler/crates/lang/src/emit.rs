@@ -1450,8 +1450,13 @@ impl<'a> Emitter<'a> {
         if is_async { format!("Promise<{inner}>") } else { inner }
     }
 
-    /// The emitted type of a field: optional fields are written `name?:`.
-    fn ts_field(&mut self, field: &FieldDef) -> String {
+    /// The emitted type of a field: optional fields are written `name?:`. A `let` is `readonly`; a
+    /// `var` is a mutable property, its list or string-keyed dictionary a mutable one (`T[]`,
+    /// `Record<string, V>`), as a TS reader that writes the struct (a backend's document) has it.
+    /// `vars`: the struct is written Swift's way (`Checked::swift_structs`).
+    fn ts_field(&mut self, field: &FieldDef, vars: bool) -> String {
+        let mutable = vars && field.mutable;
+        let readonly = if mutable { "" } else { "readonly " };
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.
@@ -1462,7 +1467,8 @@ impl<'a> Emitter<'a> {
             && let Ty::Option(inner) = &field.ty
         {
             let optional = if self.defaults_to_none(field) { "?" } else { "" };
-            return format!("readonly {}{optional}: {} | null;", prop_key(&field.name), self.ts_type(inner));
+            let ty = self.ts_field_type(inner, mutable);
+            return format!("{readonly}{}{optional}: {ty} | null;", prop_key(&field.name));
         }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
         // A declared record's optional view field also takes TS's `null` (`ReactElement | null`),
@@ -1472,12 +1478,79 @@ impl<'a> Emitter<'a> {
             && matches!(**inner, Ty::View(_))
         {
             return format!(
-                "readonly {}{optional}: {} | null;",
+                "{readonly}{}{optional}: {} | null;",
                 prop_key(&field.name),
                 self.ts_type(&field.ty)
             );
         }
-        format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
+        let ty = self.ts_field_type(&field.ty, mutable);
+        format!("{readonly}{}{optional}: {ty};", prop_key(&field.name))
+    }
+
+    /// A field's type: a `var`'s list or `[String: V]` (through its optional) is TS's mutable one.
+    fn ts_field_type(&mut self, ty: &Ty, mutable: bool) -> String {
+        if !mutable {
+            return self.ts_type(ty);
+        }
+        match ty {
+            Ty::List(t) => format!("{}[]", self.ts_operand(t)),
+            Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
+            Ty::Option(inner) if matches!(**inner, Ty::List(_) | Ty::Map(_)) => {
+                let text = self.ts_field_type(inner, true);
+                let text = if ts_atomic(&text) { text } else { format!("({text})") };
+                format!("{text} | undefined")
+            }
+            _ => self.ts_type(ty),
+        }
+    }
+
+    /// The type a value written to the field `name` of an `owner` is cast to: a Bloom struct's
+    /// `var` list (`ts_field_type`), which Bloom's own lists (`readonly T[]`) are not assignable
+    /// to. A list Bloom hands over is never written in place by Bloom (a write copies it).
+    fn mutable_cast(&mut self, owner: &Ty, name: &str) -> Option<String> {
+        let Ty::Adt(def, args) = owner else { return None };
+        let d = &self.ck.defs[*def];
+        if !matches!(d.kind, DefKind::Struct(_))
+            || d.class.is_some()
+            || !matches!(d.origin, Origin::Local | Origin::Bloom { .. })
+            || !self.ck.swift_structs.contains(def)
+        {
+            return None;
+        }
+        let field = d.fields().iter().find(|f| f.name == name)?;
+        if !field.mutable {
+            return None;
+        }
+        let null = field.null;
+        let ty = substitute(&field.ty, args);
+        let list = |t: &Ty| matches!(t, Ty::List(_));
+        match &ty {
+            // `@jsNull var tags: [String]?`: `string[] | null`.
+            Ty::Option(inner) if null && list(inner) => {
+                Some(format!("{} | null", self.ts_field_type(inner, true)))
+            }
+            Ty::Option(inner) if list(inner) => Some(self.ts_field_type(&ty, true)),
+            _ if list(&ty) => Some(self.ts_field_type(&ty, true)),
+            _ => None,
+        }
+    }
+
+    /// [`Self::mutable_cast`] of each field of `fields`, a path from a `root`.
+    fn mutable_casts(&mut self, root: &Ty, fields: &[String]) -> Vec<Option<String>> {
+        let mut at = root.clone();
+        let mut casts = Vec::new();
+        for name in fields {
+            casts.push(self.mutable_cast(&at, name));
+            at = match &at {
+                Ty::Adt(def, args) => self.ck.defs[*def]
+                    .fields()
+                    .iter()
+                    .find(|f| &f.name == name)
+                    .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
+                _ => Ty::Unknown,
+            };
+        }
+        casts
     }
 
     /// A declared input's TS type (a view's prop, a function's parameter): a `T?` also takes
@@ -2041,8 +2114,13 @@ impl<'a> Emitter<'a> {
                 format!("{export}type {}{} = {ty};\n", js_name(&s.name.name), self.generics(&s.generics)),
             );
         }
-        let fields: Vec<String> =
-            self.ck.defs[def].fields().to_vec().iter().map(|f| format!("  {}", self.ts_field(f))).collect();
+        let vars = self.ck.swift_structs.contains(&def);
+        let fields: Vec<String> = self.ck.defs[def]
+            .fields()
+            .to_vec()
+            .iter()
+            .map(|f| format!("  {}", self.ts_field(f, vars)))
+            .collect();
         Frag::at(
             s.name.span,
             format!(
@@ -3125,7 +3203,8 @@ impl<'a> Emitter<'a> {
             AssignRes::Place { local, model, raw } => {
                 // The place's segments from its root: fields, and elements (each index once).
                 enum Seg {
-                    Field(String),
+                    /// A field, and the cast a value written to it takes (`mutable_cast`).
+                    Field(String, Option<String>),
                     /// An element: its index (or key), and whether it is a dictionary's.
                     Index(String, bool),
                     /// A `[K: V]`'s value by its key: a `Map`'s `get`/`set`.
@@ -3166,6 +3245,7 @@ impl<'a> Emitter<'a> {
                             }
                         }
                         (_, Some(field)) => {
+                            let cast = self.mutable_cast(&at_ty, &field);
                             at_ty = match &at_ty {
                                 Ty::Adt(def, args) => self.ck.defs[*def]
                                     .fields()
@@ -3174,14 +3254,14 @@ impl<'a> Emitter<'a> {
                                     .map_or(Ty::Unknown, |f| substitute(&f.ty, args)),
                                 _ => Ty::Unknown,
                             };
-                            Seg::Field(field)
+                            Seg::Field(field, cast)
                         }
                         _ => unreachable!(),
                     })
                     .collect();
                 let root = self.local_name(local);
                 let path = |base: &str, seg: &Seg| match seg {
-                    Seg::Field(f) => member_path(base, f),
+                    Seg::Field(f, _) => member_path(base, f),
                     // The element is there (Swift traps when it is not): TS reads it non-null.
                     Seg::Index(i, _) => format!("{base}[{i}]!"),
                     Seg::Key(k) => format!("{base}.get({k})!"),
@@ -3199,7 +3279,7 @@ impl<'a> Emitter<'a> {
                 // An owned class field's element (`self.cache[k] = v`): written in place too.
                 let field_in_place = model == Some(false)
                     && matches!(segs.get(1), Some(Seg::Index(..) | Seg::Key(_)))
-                    && matches!(&segs[0], Seg::Field(f) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
+                    && matches!(&segs[0], Seg::Field(f, _) if self.cow.owns_field(Some(&self.ck.locals[local].ty), f));
                 // Rebuilt from the innermost segment out: a fresh object or list at each.
                 let (base, rest) = match model {
                     Some(_) if field_in_place => (path(&path(&root, &segs[0]), &segs[1]), &segs[2..]),
@@ -3216,10 +3296,10 @@ impl<'a> Emitter<'a> {
                         set_key = Some(format!("{root}.set({k}, "));
                         String::new()
                     }
-                    (Seg::Field(_), Some(Seg::Index(i, _))) if field_in_place => {
+                    (Seg::Field(..), Some(Seg::Index(i, _))) if field_in_place => {
                         format!("{}[{i}]", path(&root, &segs[0]))
                     }
-                    (Seg::Field(_), Some(Seg::Key(k))) if field_in_place => {
+                    (Seg::Field(..), Some(Seg::Key(k))) if field_in_place => {
                         set_key = Some(format!("{}.set({k}, ", path(&root, &segs[0])));
                         String::new()
                     }
@@ -3234,9 +3314,9 @@ impl<'a> Emitter<'a> {
                 for (depth, seg) in rest.iter().enumerate().rev() {
                     let at = &bases[depth];
                     built = match seg {
-                        Seg::Field(f) => {
+                        Seg::Field(f, ty) => {
                             let mut out = Frag::of(format!("{{ ...{at}, {}: ", prop_key(f)));
-                            out.f(built).s(" }");
+                            out.f(cast(built, ty.as_deref())).s(" }");
                             out
                         }
                         Seg::Index(i, true) => {
@@ -3260,7 +3340,7 @@ impl<'a> Emitter<'a> {
                 }
                 let mut line = match (model, raw) {
                     (Some(_), false) => {
-                        let Seg::Field(field) = &segs[0] else { unreachable!("a model's field") };
+                        let Seg::Field(field, _) = &segs[0] else { unreachable!("a model's field") };
                         let mut line = Frag::at(span, format!("{root}.$set({}, ", string_literal(field)));
                         line.f(built).s(")");
                         line
@@ -3286,7 +3366,9 @@ impl<'a> Emitter<'a> {
                 let new = if fields.is_empty() {
                     combine(Frag::of(name.clone()), value)
                 } else {
-                    updated(&name, &fields, combine(Frag::of(field_path(&name, &fields)), value))
+                    let root = self.ck.locals[local].ty.clone();
+                    let casts = self.mutable_casts(&root, &fields);
+                    updated(&name, &fields, &casts, combine(Frag::of(field_path(&name, &fields)), value))
                 };
                 let mut line = Frag::at(span, format!("{setter}("));
                 // A signal's read is its value now: no updater needed for the DOM renderer.
@@ -3314,7 +3396,9 @@ impl<'a> Emitter<'a> {
                 let new = if fields.is_empty() {
                     combine(Frag::of(name.clone()), value)
                 } else {
-                    updated(&name, &fields, combine(Frag::of(field_path(&name, &fields)), value))
+                    let root = self.ck.locals[local].ty.clone();
+                    let casts = self.mutable_casts(&root, &fields);
+                    updated(&name, &fields, &casts, combine(Frag::of(field_path(&name, &fields)), value))
                 };
                 let mut line = Frag::at(span, format!("{name} = "));
                 line.f(new).s(";");
@@ -4320,7 +4404,11 @@ impl<'a> Emitter<'a> {
                         return Frag::of(format!("[{getter}, {setter}] as const"));
                     }
                     let r = self.dom_import("$r");
-                    let new = updated(&name, &fields, Frag::of("value"));
+                    let new = {
+                        let root = self.ck.locals[local].ty.clone();
+                        let casts = self.mutable_casts(&root, &fields);
+                        updated(&name, &fields, &casts, Frag::of("value"))
+                    };
                     let mut out = Frag::of(format!(
                         "[{r}(() => {}), (value: any) => {setter}(",
                         field_path(&name, &fields)
@@ -4336,7 +4424,11 @@ impl<'a> Emitter<'a> {
                     _ => "unknown".into(),
                 };
                 let _ = path;
-                let new = updated(&name, &fields, Frag::of("value"));
+                let new = {
+                    let root = self.ck.locals[local].ty.clone();
+                    let casts = self.mutable_casts(&root, &fields);
+                    updated(&name, &fields, &casts, Frag::of("value"))
+                };
                 let mut out = Frag::of(format!(
                     "[{}, (value: {ty}) => {setter}(({name}) => (",
                     field_path(&name, &fields)
@@ -6504,9 +6596,13 @@ impl<'a> Emitter<'a> {
                 }
                 let mut out = Frag::of("{ ...");
                 out.f(self.operand(object));
+                let owner = self.ck.types.get(&object.id).cloned().unwrap_or(Ty::Unknown);
                 for arg in &call.args {
                     if let Some(label) = &arg.label {
-                        out.s(&format!(", {}: ", prop_key(&label.name))).f(self.expr(&arg.value));
+                        let value = self.expr(&arg.value);
+                        let fresh = matches!(arg.value.kind, ExprKind::List(_) | ExprKind::None);
+                        let to = if fresh { None } else { self.mutable_cast(&owner, &label.name) };
+                        out.s(&format!(", {}: ", prop_key(&label.name))).f(cast(value, to.as_deref()));
                     }
                 }
                 out.s(" }");
@@ -6988,6 +7084,8 @@ impl<'a> Emitter<'a> {
     /// checks take TS's `null`.
     fn construct(&mut self, call: &Call, def: DefId, partial: bool, literal: bool) -> Frag {
         let fields = self.ck.defs[def].fields().to_vec();
+        // The struct, for its `var` lists' casts (`mutable_cast`; a generic one's are its own).
+        let owner = Ty::Adt(def, Vec::new());
         // `UserID(raw: s)` of a `@Transparent` struct: `s` itself (`UserID(..other)`: `other`).
         if self.ck.transparent.contains(&def) && !partial {
             if let Some(arg) = call.args.iter().rev().find(|a| a.label.is_some()) {
@@ -7052,8 +7150,13 @@ impl<'a> Emitter<'a> {
                     });
                 }
                 if let Some(value) = value {
+                    // A default that is not a literal (a constant's list) is cast as a given list
+                    // is; a spread's field is the same struct's, mutable already.
+                    let made = matches!(&field.default, FieldDefault::Expr(id)
+                        if self.defaults.get(id).is_some_and(|e| !matches!(e.kind, ExprKind::List(_) | ExprKind::None)));
+                    let to = if made { self.mutable_cast(&owner, &field.name) } else { None };
                     let mut entry = Frag::of(format!("{}: ", prop_key(&field.name)));
-                    entry.f(value);
+                    entry.f(cast(value, to.as_deref()));
                     entries.push(entry);
                 }
             }
@@ -7074,7 +7177,12 @@ impl<'a> Emitter<'a> {
                 let value = match fields.iter().find(|f| f.name == label.name) {
                     Some(f) => {
                         let (null, ty) = (f.null, f.ty.clone());
-                        self.ts_slot(&arg.value, null, &ty)
+                        let value = self.ts_slot(&arg.value, null, &ty);
+                        // A `var` list given a list Bloom made elsewhere (`readonly T[]`); a
+                        // literal is a fresh one already.
+                        let fresh = matches!(arg.value.kind, ExprKind::List(_) | ExprKind::None);
+                        let to = if fresh { None } else { self.mutable_cast(&owner, &label.name) };
+                        cast(value, to.as_deref())
                     }
                     None => self.expr(&arg.value),
                 };
@@ -8098,16 +8206,52 @@ struct Choice {
 /// A caught value as a JS `Error` (a TS promise may reject with anything).
 const TO_ERROR: &str = "$error instanceof Error ? $error : new Error(String($error))";
 
-/// `{ ...x, a: { ...x.a, b: value } }` for `x.a.b = value`.
-fn updated(name: &str, fields: &[String], value: Frag) -> Frag {
+/// `{ ...x, a: { ...x.a, b: value } }` for `x.a.b = value`; each field's value cast as `casts`
+/// gives (`Emitter::mutable_casts`).
+fn updated(name: &str, fields: &[String], casts: &[Option<String>], value: Frag) -> Frag {
     let mut out = value;
     for depth in (0..fields.len()).rev() {
         let base = field_path(name, &fields[..depth]);
         let mut wrapped = Frag::of(format!("{{ ...{base}, {}: ", prop_key(&fields[depth])));
-        wrapped.f(out).s(" }");
+        wrapped.f(cast(out, casts.get(depth).and_then(|c| c.as_deref()))).s(" }");
         out = wrapped;
     }
     out
+}
+
+/// `value` as a `ty` (`(tags as string[])`, `((a ? b : c) as string[])`), or as it is.
+fn cast(value: Frag, ty: Option<&str>) -> Frag {
+    let Some(ty) = ty else { return value };
+    let value = if cast_operand(&value.text) { value } else { value.wrap("(", ")") };
+    value.wrap("(", &format!(" as {ty})"))
+}
+
+/// Whether emitted text binds tighter than `as`: a path, a call or an index of one, a literal,
+/// a parenthesised expression (nothing at its top level but those).
+fn cast_operand(text: &str) -> bool {
+    let mut depth = 0i32;
+    let mut quote: Option<char> = None;
+    let mut escaped = false;
+    for c in text.chars() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == q {
+                quote = None;
+            }
+            continue;
+        }
+        match c {
+            '"' | '\'' | '`' => quote = Some(c),
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ if depth == 0 && !(c.is_alphanumeric() || matches!(c, '_' | '$' | '.' | '!')) => return false,
+            _ => {}
+        }
+    }
+    !text.is_empty()
 }
 
 fn field_path(name: &str, fields: &[String]) -> String {

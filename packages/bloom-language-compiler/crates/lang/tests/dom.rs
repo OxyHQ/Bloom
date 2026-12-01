@@ -937,3 +937,20 @@ public struct Nav: View {
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
 }
+
+/// A struct's `var` is a mutable TS property on the DOM too, as on React's TS
+/// (`fixtures/emit/struct_var_fields`): a `let` stays `readonly`, and a list Bloom gives a `var`
+/// list is cast (`readonly T[]` is not a `T[]`).
+#[test]
+fn a_structs_var_fields_are_mutable_properties() {
+    let source = include_str!("fixtures/emit/struct_var_fields.bloom");
+    let root =
+        package("var-fields", &[("Package.bloom", MANIFEST), ("Sources/Settings/Draft.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Draft.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("  readonly id: string;\n  title: string;\n  tags: string[];\n"), "{js}");
+    assert!(js.contains("  counts: Record<string, number>;\n  mentions?: string[] | undefined;\n"), "{js}");
+    assert!(js.contains("  readonly frozen: readonly string[];\n"), "{js}");
+    assert!(js.contains("tags: (tags as string[])"), "{js}");
+}

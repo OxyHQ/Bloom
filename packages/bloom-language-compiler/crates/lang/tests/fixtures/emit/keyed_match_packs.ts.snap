@@ -10,8 +10,8 @@ interface Post {
 }
 
 interface Shelf {
-  readonly featured: Titled;
-  readonly latest: Titled;
+  featured: Titled;
+  latest: Titled;
 }
 
 type Slot = "featured" | "latest";
@@ -21,8 +21,8 @@ return ((slot === "featured") ? { featured: { self: post, w: Post$$Titled } } : 
 }
 
 interface Prefs {
-  readonly likes: boolean;
-  readonly boosts: boolean;
+  likes: boolean;
+  boosts: boolean;
 }
 
 type Key = "likes" | "boosts";
