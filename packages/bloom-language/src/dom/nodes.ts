@@ -237,6 +237,9 @@ export function Button(...content: Child[]): BloomElement {
   let size = 'md';
   const setStyle = (v: string) => {
     setStyleClass(v);
+    // A plain button is no surface (`button/shared.ts`: `appearance !== 'plain'`): its fill, when
+    // it has one (hovered, pressed), is flat.
+    e.classList.toggle('bl-material', v !== 'plain');
     glass = v === 'glass' || v === 'glassProminent';
     e.classList.toggle('bl-surface', glass);
     // A button on glass is at the input's size, whatever its chain says (`render.tsx`).

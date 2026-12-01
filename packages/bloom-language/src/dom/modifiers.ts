@@ -106,6 +106,42 @@ export function m$padding(node: Node, a: Value<unknown> = 'md', b?: Value<unknow
   return e;
 }
 
+/** The sides `.safeAreaPadding(edge)` pads (`style.ts`'s `SAFE_AREA_BITS`). */
+const SAFE_AREA_SIDES: Record<string, readonly string[]> = {
+  all: ['top', 'bottom', 'left', 'right'],
+  top: ['top'],
+  bottom: ['bottom'],
+  horizontal: ['left', 'right'],
+  vertical: ['top', 'bottom'],
+  left: ['left'],
+  right: ['right'],
+};
+
+/**
+ * `.safeAreaPadding(.bottom)`: the device's safe-area inset on each side it names
+ * (`env(safe-area-inset-*)`, what react-native-safe-area-context reads on the web), as
+ * `SafeAreaPadded` pads: a top or bottom inset adds to the view's own padding there, a left or
+ * right one is the padding. After a paint it is outside it, as a padding is. The content's safe
+ * area (`.safeAreaPadding(edge, .content)`) is the device's on a page the DOM draws: no frame
+ * around the page takes any of it.
+ */
+export function m$safeAreaPadding(node: Node, edge: string = 'all'): BloomElement {
+  let e = element(node);
+  if (e.$painted) {
+    const outer: BloomElement = el('div', 'bl-v');
+    outer.appendChild(e);
+    outer.$control = e.$control ?? e;
+    e = outer;
+  }
+  for (const side of SAFE_AREA_SIDES[edge] ?? SAFE_AREA_SIDES.all!) {
+    const inset = `env(safe-area-inset-${side}, 0px)`;
+    const own =
+      side === 'top' || side === 'bottom' ? e.style.getPropertyValue(`padding-${side}`) : '';
+    e.style.setProperty(`padding-${side}`, own ? `calc(${own} + ${inset})` : inset);
+  }
+  return e;
+}
+
 export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): BloomElement {
   const e = element(node);
   edged('margin', a, b)(e);
@@ -630,6 +666,21 @@ export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
 export const m$size = /* @__PURE__ */ ownModifier('size');
+/**
+ * `.inverted()` on a `Button`: Bloom's `inverted`, its fill the page's text colour and its label
+ * the page's background (`bl-button-inverted`, whose paints the stylesheet keeps only for a page
+ * that names it).
+ */
+export function m$inverted(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  const control = e.$control ?? e;
+  if (!control.classList.contains('bl-button')) {
+    if (globalThis.console) console.warn('Bloom DOM: .inverted() does nothing on this node');
+    return e;
+  }
+  bind(v, (on) => control.classList.toggle('bl-button-inverted', !!on));
+  return e;
+}
 /**
  * `.controlSize()` sets the size every control inside takes when it names none: the compiler
  * lowers it to the environment around the chain (`$provide`), and the node itself does not take it,
