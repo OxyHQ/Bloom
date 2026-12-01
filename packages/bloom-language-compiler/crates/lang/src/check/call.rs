@@ -3753,7 +3753,8 @@ impl Checker<'_> {
 
     /// `.sidebar(value)` on an `AppLayout`: `value` is a `Sidebar` node, whose rows, look and
     /// footer Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
-    /// its fix the view as the `Sidebar`'s content. (A destination's `.sidebar(Bool)` is another.)
+    /// with no machine fix: a `Sidebar`'s arguments are its rows' data, never a view. (A
+    /// destination's `.sidebar(Bool)` is another.)
     fn shell_sidebar(&mut self, value: &Expr) {
         self.child_slots.insert(value.id);
         // A node's chain keeps its kind (`Sidebar().surface(.plain)` is a `sidebar` view), and so
@@ -3762,12 +3763,10 @@ impl Checker<'_> {
         if matches!(self.resolve(&ty), Ty::View(Some("sidebar")) | Ty::Unknown) {
             return;
         }
-        let text = self.source[value.span.start as usize..value.span.end as usize].to_string();
         self.report(
             Diagnostic::error("B0502", value.span, "an `AppLayout`'s `.sidebar` takes a `Sidebar`")
                 .label("not a `Sidebar` node")
                 .help("the shell draws a `Sidebar` as its sidebar, rail and drawer: `.sidebar(Sidebar()…)`")
-                .fix(value.span, format!("Sidebar({text})"))
                 .docs(ui::modifier_docs("sidebar")),
         );
     }
