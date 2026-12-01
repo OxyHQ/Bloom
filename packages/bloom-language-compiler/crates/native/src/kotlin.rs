@@ -4990,6 +4990,10 @@ impl<'a> Emitter<'a> {
                         _ => {}
                     }
                 }
+                // `.sticky(.top)`: held at its scroll's edge on the web (CSS `position: sticky`). React
+                // Native has no sticky position and draws the view in place (the language's
+                // `sticky`), and so does Compose; a scroll's own sticky rows are `.stickyIndices()`.
+                "sticky" => {}
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
