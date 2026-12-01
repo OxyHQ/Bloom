@@ -24,6 +24,10 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "externalLink", "sparkling",
          # Profile: the pinned post's context line, and a community's badge.
          "pushpin", "group",
+         # A post's "Liked by …" context line.
+         "heartFill",
+         # A room card's live disc.
+         "broadcast",
          # Notifications: the action badges (notificationDescriptors).
          "chat3", "at", "doubleQuotesL", "userAddFill", "editBox", "calendar", "groupFill",
          # Notifications: a collaboration invite's answer.
