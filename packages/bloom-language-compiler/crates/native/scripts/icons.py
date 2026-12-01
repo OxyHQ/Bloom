@@ -35,7 +35,9 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A secure field's reveal button; an admonition's glyph by its style.
          "eye", "eyeOff", "information", "lightbulb", "alert", "forbid", "emotionUnhappy",
          # A date picker's month steps.
-         "arrowLeftS"]
+         "arrowLeftS",
+         # Mention's feed: a suggestion's dismiss (DismissButton) and the new-posts pill.
+         "close", "arrowUp"]
 
 def component(name):
     name = ALIASES.get(name, name)

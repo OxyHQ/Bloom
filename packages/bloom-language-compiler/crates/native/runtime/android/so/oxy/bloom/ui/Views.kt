@@ -837,6 +837,16 @@ private fun buttonType(size: ControlSize) = when (size) {
   ControlSize.lg -> Font.headline to androidx.compose.ui.text.font.FontWeight.Medium
 }
 
+/**
+ * `Button { Icon(.arrowUp); Text("New") }`: a button's views side by side, centred on the line and
+ * 2 apart (`BUTTON_GEOMETRY`'s gap, src/button/shared.ts), as React Native's button lays its
+ * children.
+ */
+@Composable
+fun ButtonRow(content: @Composable RowScope.() -> Unit) {
+  Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically, content = content)
+}
+
 /** `Button(Text("Like")).onPress { … }`: a button whose content is a view; its text takes the button's foreground. */
 @Composable
 fun Button(
