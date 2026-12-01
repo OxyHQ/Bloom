@@ -39,10 +39,16 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # serialised and re-entrant at `await`, as Swift's is.
 # main-actor: format-app's MainActorLane.bloom (copied in, so both backends run one source), with
 # Concurrency and the main actor's runtime (MainActor.kt); its harness is the main thread's dispatcher.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance; do
+# regex: format-app's RegexSwift.bloom (test/regex-swift.test.ts's program), with the standard
+# library's Regex compiled beside it and its externs (RegexExterns.kt).
+mkdir -p "$OUT/regex-pkg/Sources/RegexSwift"
+printf 'let package = Package(\n  name: "RegexJvm",\n  platforms: [.android(26)],\n  targets: [.module("RegexSwift")]\n)\n' > "$OUT/regex-pkg/Package.bloom"
+cp "$C/test/packages/format-app/Sources/App/RegexSwift.bloom" "$OUT/regex-pkg/Sources/RegexSwift/"
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance regex:RegexConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
+  [ "$dir" = regex ] && src="$OUT/regex-pkg"
   std=(); extra=()
   if [ "$dir" = actor-reentrancy ]; then
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
@@ -58,6 +64,9 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     rm -rf "$OUT/main-actor-pkg" && cp -r "$src" "$OUT/main-actor-pkg" && src="$OUT/main-actor-pkg"
     mkdir -p "$src/Sources/MainActor" && cp "$C/test/packages/format-app/Sources/App/MainActorLane.bloom" "$src/Sources/MainActor/"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt" "$STD/MainActor.kt")
+  fi
+  if [ "$dir" = regex ]; then
+    std=(--std Regex); extra=("$STD/RegexExterns.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
