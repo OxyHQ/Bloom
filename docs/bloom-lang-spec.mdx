@@ -1726,7 +1726,10 @@ in those closures throws the same way (4.5).
 ## 9. Navigation
 
 `navigate("/settings/notifications/subscriptions")` returns a press handler (the embedded
-language's panel-aware `navigate`); `navigate("/posts/[id]", id: post.id)` fills params.
+language's panel-aware `navigate`); `navigate("/posts/[id]", id: post.id)` fills params. Any
+other label is the URL's query (`navigate("/search", q: text)` is `/search?q=…`), each a string
+or a number as a `[param]` is; a label one edit from a `[param]` the call leaves out is B0702
+(did you mean).
 Phase 1: the route table is read from the app's `app/` tree and routes become a generated enum,
 so a wrong path is a compile error.
 
