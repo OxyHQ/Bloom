@@ -12,6 +12,7 @@ import so.oxy.bloom.std.*
 
 @Composable
 fun CaptionClearance(modifier: Modifier = Modifier) {
+  val contentInsets: EdgeInsets = TODO()
   Text("bottom ${jsNumber((contentInsets.bottom + 8.0).toDouble())} leading ${contentInsets.leading}", modifier = modifier)
 }
 

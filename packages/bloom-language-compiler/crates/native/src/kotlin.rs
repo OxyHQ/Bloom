@@ -3043,10 +3043,11 @@ impl<'a> Emitter<'a> {
                         // host measures (lang-native-host-3's `LocalChromeInsets`, #1287): reported
                         // until it is there, never an unresolved name.
                         Some(k) if k == "contentInsets" => {
-                            self.unsupported(
+                            let todo = self.unsupported(
                                 s.value.span,
                                 "`\\.contentInsets` (the native host's chrome insets, coming with the native host)",
                             );
+                            let _ = writeln!(body, "  val {}: EdgeInsets = {todo}", kw(&s.name.name));
                         }
                         // `\.openURL` (#1155): `openURL(url)`, and `openURL(url) {{ accepted in … }}` told
                         // whether anything could open it; the std's `URL` by its `absoluteString`.
