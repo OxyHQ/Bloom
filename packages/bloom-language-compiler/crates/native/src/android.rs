@@ -297,7 +297,13 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
 fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     STD_RUNTIME
         .iter()
-        .filter(|(module, _, _)| program.modules.iter().any(|m| m.std && m.name == *module))
+        // The standard library is one module (`Bloom`), its files named after its modules.
+        .filter(|(module, _, _)| {
+            program.modules.iter().any(|m| {
+                m.std
+                    && m.files.iter().any(|f| std::path::Path::new(&f.path).file_stem().is_some_and(|s| s == *module))
+            })
+        })
         .map(|(_, path, text)| (*path, *text))
 }
 
