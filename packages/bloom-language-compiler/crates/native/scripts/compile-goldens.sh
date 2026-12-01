@@ -16,8 +16,11 @@ unset TMPDIR
 TARGET=${CARGO_TARGET_DIR:-$C/target}
 cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
 rm -rf "$W/app/src/main/kotlin"
-# The standard library's Bloom modules compile through the backend beside the bench.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core --android-project "$W" --app-id so.bloom.goldens
+# The standard library's Bloom modules compile through the backend beside the bench, Regex with
+# Core and Localization as an app loads them: the language's `Regex` lands in the package of their
+# hand-written externs, which name Kotlin's own in full (`kotlin.text.Regex`) or kotlinc reads the
+# language's there (native-screens-search-2). The JVM programs' stubs have no Compose or ICU.
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Localization,Regex --android-project "$W" --app-id so.bloom.goldens
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
