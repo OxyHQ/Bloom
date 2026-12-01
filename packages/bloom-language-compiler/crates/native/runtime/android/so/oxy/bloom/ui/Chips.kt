@@ -205,7 +205,7 @@ private fun pressedSurface(surface: Color, layer: Color): Color {
   val top = Rgba.of(layer)
   val a = PRESS_LAYER_ALPHA
   val outA = a + base.a * (1 - a)
-  fun mix(l: Int, b: Int) = jsRound((l * a + b * base.a * (1 - a)) / outA)
+  fun mix(l: Int, b: Int) = jsRoundInt((l * a + b * base.a * (1 - a)) / outA)
   return Rgba(mix(top.r, base.r), mix(top.g, base.g), mix(top.b, base.b), if (outA >= 1) 1.0 else outA).color
 }
 
@@ -270,20 +270,20 @@ private fun chipHueColors(hue: ChipHue, surface: Color): Pair<Color, Color> {
 
 /** An 8-bit sRGB colour and its alpha, as Bloom's colour strings carry one. */
 internal class Rgba(val r: Int, val g: Int, val b: Int, val a: Double = 1.0) {
-  val color: Color get() = Color(r, g, b, jsRound(a * 255).coerceIn(0, 255))
+  val color: Color get() = Color(r, g, b, jsRoundInt(a * 255).coerceIn(0, 255))
 
   companion object {
     fun of(c: Color): Rgba =
-      Rgba(jsRound(c.red * 255.0), jsRound(c.green * 255.0), jsRound(c.blue * 255.0), c.alpha.toDouble())
+      Rgba(jsRoundInt(c.red * 255.0), jsRoundInt(c.green * 255.0), jsRoundInt(c.blue * 255.0), c.alpha.toDouble())
   }
 }
 
 /** JavaScript's `Math.round`: half up, toward positive infinity. */
-internal fun jsRound(x: Double): Int = floor(x + 0.5).toInt()
+private fun jsRoundInt(x: Double): Int = floor(x + 0.5).toInt()
 
 /** `mixColors(base, top, alpha)`: `top` at `alpha` over `base`, per channel (CSS `color-mix`). */
 internal fun mixColors(base: Rgba, top: Rgba, alpha: Double): Rgba {
-  fun ch(x: Int, y: Int) = jsRound(y * alpha + x * (1 - alpha))
+  fun ch(x: Int, y: Int) = jsRoundInt(y * alpha + x * (1 - alpha))
   return Rgba(ch(base.r, top.r), ch(base.g, top.g), ch(base.b, top.b))
 }
 
@@ -443,7 +443,7 @@ internal object HueMath {
     val lr = 4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc
     val lg = -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc
     val lb = -0.0041960863 * lc - 0.7034186147 * mc + 1.707614701 * sc
-    fun ch(v: Double) = jsRound(gamma(v).coerceIn(0.0, 1.0) * 255)
+    fun ch(v: Double) = jsRoundInt(gamma(v).coerceIn(0.0, 1.0) * 255)
     return Rgba(ch(lr), ch(lg), ch(lb))
   }
 
