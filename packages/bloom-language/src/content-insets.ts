@@ -7,9 +7,21 @@
  * same object while the insets hold, so a view that reads it draws again only when they change.
  */
 import { useMemo } from 'react';
-import { useScreenInsets } from '@oxy.so/bloom/screen';
+import * as bloomScreen from '@oxy.so/bloom/screen';
 
 import { type SafeAreaEdgeInsets, useSafeAreaEdgeInsets } from './safe-area-insets';
+
+type ScreenInsets = { readonly top: number; readonly bottom: number } | null;
+
+const noScreen = (): ScreenInsets => null;
+
+/**
+ * Bloom's `useScreenInsets` (`@oxy.so/bloom/screen`); an app on a Bloom from before it has none,
+ * and reads the safe area alone, never a TypeError. Chosen once, so the hooks a view calls are the
+ * same on every render.
+ */
+const useScreenInsets: () => ScreenInsets =
+  (bloomScreen as { useScreenInsets?: () => ScreenInsets }).useScreenInsets ?? noScreen;
 
 export function useContentEdgeInsets(): SafeAreaEdgeInsets {
   const safe = useSafeAreaEdgeInsets();
