@@ -1,0 +1,38 @@
+// Bloom's `Skeleton` shapes and `Skeleton.Region` (`SkeletonGroup`): a shape's frame is its size
+// (a text line's width the most, a circle's and a pill's height, a box's width and height), a
+// box's corner its radius, and a text line as tall as its font and leading make it; nothing else
+// of its chain is drawn, as the TypeScript runtime's `drawSkeleton` draws it. A text line in a
+// row takes the room left. A group shimmers its shapes as one and is announced once.
+import Bloom
+
+let dot: Double = 20
+
+public struct TrendRowSkeleton: View {
+  let wide: Bool
+  let shape: String
+
+  var body: some View {
+    SkeletonGroup {
+      HStack {
+        VStack {
+          Skeleton("text").frame(width: "120").leading("16px").margin(.bottom, .xxs)
+          Skeleton("text").frame(width: "160").font(.caption1)
+        }
+        .grow()
+        Skeleton("circle").frame(width: dot, height: dot).padding(.all, .xs)
+      }
+      HStack(spacing: .sm) {
+        Skeleton("circle").frame(height: .xl)
+        Skeleton("text").frame(width: "240")
+      }
+      Skeleton("text")
+      Skeleton("pill").frame(height: .xl)
+      Skeleton("box").frame(width: .full, height: "120").corner(.lg)
+      Skeleton("box").frame(width: "48", height: "48").corner(.concentric)
+      Skeleton(wide ? "box" : "circle").frame(width: "36", height: "36")
+      Skeleton(shape).frame(height: "28")
+    }
+    .label("Loading trends")
+    .padding(.all, .md)
+  }
+}
