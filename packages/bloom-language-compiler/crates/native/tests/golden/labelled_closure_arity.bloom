@@ -1,0 +1,20 @@
+// A labelled closure past a defaulted closure prop takes its own parameter's arity: `onClose`
+// is `() -> Void` though the second declared prop, `onPick`, takes one value.
+public struct Panel: View {
+  let name: String
+  var onPick: (String) -> Void = { _ in }
+  var onClose: () -> Void = {}
+
+  var body: some View {
+    Button(name) { onClose() }
+  }
+}
+
+public struct Host: View {
+  var body: some View {
+    VStack {
+      Panel(name: "a", onClose: { print("closed") })
+      Panel(name: "b", onPick: { v in print(v) }, onClose: { print("closed") })
+    }
+  }
+}
