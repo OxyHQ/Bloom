@@ -1,0 +1,45 @@
+// Bloom (I/O): the system pasteboard, UIKit's `UIPasteboard.general`.
+//
+//     await Pasteboard.general.setString(profileLink)
+//     if let text = await Pasteboard.general.string() { draft = text }
+//
+// It is Bloom's own on every platform, with no Expo module: Android's `ClipboardManager` and
+// iOS's `UIPasteboard` through Bloom's `BloomPasteboard` module, the web's `navigator.clipboard`,
+// and a pasteboard in memory for a test or a server. During a port to Bloom only, an app on
+// React Native without Bloom's native layer hands its own clipboard to
+// `Pasteboard.install(clipboard)` from a TS module.
+
+// Bloom's native pasteboard is `extern native "BloomPasteboard"` (PasteboardNative.bloom), which
+// only the native sidecar (`system-clipboard.ts`) reaches: a web build never imports its
+// TurboModule bridge (the DOM renderer's bundle has no React Native).
+
+extern module "./system-clipboard" {
+  private func pasteboardSet(_ text: String) async throws
+  private func pasteboardGet() async throws -> String?
+  private func pasteboardHasString() async throws -> Bool
+  private func pasteboardInstall(_ clipboard: JSONValue)
+}
+
+/// The system's pasteboard, written and read as text.
+public final class Pasteboard {
+  /// The general pasteboard, the one copy and paste share.
+  public static let general = Pasteboard()
+
+  /// Puts `text` on the pasteboard, as Copy does (a platform that refuses it leaves it as it was).
+  public func setString(_ text: String) async { try? await pasteboardSet(text) }
+
+  /// The text on the pasteboard, or `none` when it holds none (or the platform refuses to
+  /// read it: a browser asks the person first).
+  public func string() async -> String? {
+    guard let text = try? await pasteboardGet() else { return none }
+    return text
+  }
+
+  /// Whether the pasteboard holds text, without reading it.
+  public func hasStrings() async -> Bool { (try? await pasteboardHasString()) ?? false }
+
+  /// During a port only: the app's own clipboard, a TS value with `setStringAsync(text)`,
+  /// `getStringAsync()` and `hasStringAsync()` (each a promise), which the pasteboard uses where
+  /// Bloom's native module is not in the build (React Native without Bloom's native layer).
+  public static func install(_ clipboard: JSONValue) { pasteboardInstall(clipboard) }
+}

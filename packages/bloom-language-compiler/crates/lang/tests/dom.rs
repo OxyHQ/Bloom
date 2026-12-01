@@ -750,6 +750,33 @@ fn a_dom_build_reaches_no_native_bridge_for_the_document_picker() {
     assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
 }
 
+/// `Pasteboard` compiled for the DOM reaches no TurboModule bridge (its interface is
+/// PasteboardNative.bloom, which only the native sidecar calls); the web's sidecar names none.
+#[test]
+fn a_dom_build_reaches_no_native_bridge_for_the_pasteboard() {
+    let root = package(
+        "pasteboard",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Copy.bloom",
+                "public func copy(_ text: String) async -> String? {\n  await Pasteboard.general.setString(text)\n  return await Pasteboard.general.string()\n}\n",
+            ),
+        ],
+    );
+    bloom_lang::stdlib::ensure(&root);
+    let web = build(&root, "./.bloom/std/Bloom/Pasteboard.bloom", &dom());
+    assert!(web.diagnostics.is_empty(), "{:?}", web.diagnostics);
+    assert!(!web.code.contains("NativeBloom"), "{}", web.code);
+    let dir = root.join(".bloom/std/Bloom");
+    let native = std::fs::read_to_string(dir.join("system-clipboard.ts")).unwrap();
+    assert!(native.contains("./NativeBloomPasteboardBridge"), "{native}");
+    let web_sidecar = std::fs::read_to_string(dir.join("system-clipboard.web.ts")).unwrap();
+    assert!(!web_sidecar.contains("NativeBloom"), "{web_sidecar}");
+    let app = build(&root, "Sources/Settings/Copy.bloom", &dom());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+}
+
 /// `@Environment(\.openURL)` (#1155): the runtime's action, a function and not a getter, so a press
 /// calls it as SwiftUI's `OpenURLAction` is called (`openURL(url)`, `openURL(url) { accepted in }`).
 #[test]

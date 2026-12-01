@@ -889,6 +889,32 @@ Larger values (documents, caches of responses), by path within the app's storage
 - `func delete(_ path: String)`: Deletes the file at `path`.
 - `var paths: [String]`: The paths of every file, in no order.
 
+## Pasteboard
+
+Bloom (I/O): the system pasteboard, UIKit's `UIPasteboard.general`.
+
+```swift
+await Pasteboard.general.setString(profileLink)
+if let text = await Pasteboard.general.string() { draft = text }
+
+```
+
+It is Bloom's own on every platform, with no Expo module: Android's `ClipboardManager` and
+iOS's `UIPasteboard` through Bloom's `BloomPasteboard` module, the web's `navigator.clipboard`,
+and a pasteboard in memory for a test or a server. During a port to Bloom only, an app on
+React Native without Bloom's native layer hands its own clipboard to
+`Pasteboard.install(clipboard)` from a TS module.
+
+### `final class Pasteboard`
+
+The system's pasteboard, written and read as text.
+
+## PasteboardNative
+
+Bloom (I/O): the native side of `Pasteboard` (Pasteboard.bloom), its own file so that no module
+imports it: the native sidecar (`system-clipboard.ts`) calls the generated bridge itself, and a
+web build (whose sidecar is `system-clipboard.web.ts`) carries no TurboModule.
+
 ## Image
 
 Bloom (UI): the native image view behind `Image`, and its cache.

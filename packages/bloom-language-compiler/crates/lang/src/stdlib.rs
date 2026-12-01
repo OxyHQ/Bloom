@@ -24,6 +24,10 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("JSON.bloom", include_str!("../../../stdlib/Bloom/JSON.bloom")),
     ("HTTP.bloom", include_str!("../../../stdlib/Bloom/HTTP.bloom")),
     ("Storage.bloom", include_str!("../../../stdlib/Bloom/Storage.bloom")),
+    ("Pasteboard.bloom", include_str!("../../../stdlib/Bloom/Pasteboard.bloom")),
+    // `Pasteboard`'s native interface, which no module imports (`system-clipboard.ts` calls its
+    // bridge), so a web build carries no TurboModule.
+    ("PasteboardNative.bloom", include_str!("../../../stdlib/Bloom/PasteboardNative.bloom")),
     ("Image.bloom", include_str!("../../../stdlib/Bloom/Image.bloom")),
     ("Video.bloom", include_str!("../../../stdlib/Bloom/Video.bloom")),
     ("Splash.bloom", include_str!("../../../stdlib/Bloom/Splash.bloom")),
@@ -48,6 +52,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     // Its native store modules, a file of their own so that the web's (`.web.ts`) requires none.
     ("native-storage.ts", include_str!("../../../stdlib/Bloom/native-storage.ts")),
     ("native-storage.web.ts", include_str!("../../../stdlib/Bloom/native-storage.web.ts")),
+    // The pasteboard's (not `pasteboard.ts`, which a case-blind file system reads as
+    // `Pasteboard.ts`): Bloom's `BloomPasteboard` (or the app's, during a port), `navigator.clipboard`
+    // on the web.
+    ("system-clipboard.ts", include_str!("../../../stdlib/Bloom/system-clipboard.ts")),
+    ("system-clipboard.web.ts", include_str!("../../../stdlib/Bloom/system-clipboard.web.ts")),
     ("routing.ts", include_str!("../../../stdlib/Bloom/routing.ts")),
     ("players.ts", include_str!("../../../stdlib/Bloom/players.ts")),
     ("routing-expo.ts", include_str!("../../../stdlib/Bloom/routing-expo.ts")),
@@ -196,6 +205,22 @@ pub const NATIVE_SOURCES: &[(&str, &str)] = &[
     (
         "Native/BloomDocuments/ios/BloomDocuments.swift",
         include_str!("../../../stdlib/Bloom/Native/BloomDocuments/ios/BloomDocuments.swift"),
+    ),
+    (
+        "Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardModule.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardModule.kt"
+        ),
+    ),
+    (
+        "Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardPackage.kt",
+        include_str!(
+            "../../../stdlib/Bloom/Native/BloomPasteboard/android/so/oxy/bloom/pasteboard/BloomPasteboardPackage.kt"
+        ),
+    ),
+    (
+        "Native/BloomPasteboard/ios/BloomPasteboard.swift",
+        include_str!("../../../stdlib/Bloom/Native/BloomPasteboard/ios/BloomPasteboard.swift"),
     ),
     (
         "Native/BloomSplash/android/so/oxy/bloom/splash/SplashHold.kt",
