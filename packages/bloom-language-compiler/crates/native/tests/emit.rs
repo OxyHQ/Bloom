@@ -110,7 +110,10 @@ fn a_reserved_word_in_the_application_id_is_kept_out_of_the_namespace() {
     let _ = std::fs::remove_dir_all(&dir);
     assert!(gradle.contains("namespace = \"org.mention.app.native_\""), "{gradle}");
     assert!(gradle.contains("applicationId = \"org.mention.app.native\""), "{gradle}");
-    assert!(activity.starts_with("// Generated") && activity.contains("package org.mention.app.native_\n"), "{activity}");
+    assert!(
+        activity.starts_with("// Generated") && activity.contains("package org.mention.app.native_\n"),
+        "{activity}"
+    );
 }
 
 /// A program that compiles the standard library's HTTP (`--std JSON,Core,HTTP`) gets its externs in
