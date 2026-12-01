@@ -599,6 +599,10 @@ fn token_class(node: &str, param: &str) -> &'static str {
         // A grid's narrowest cell (a rung of the space scale) and its flow (spec `gridFlow`).
         ("Grid", "minCellWidth") => "Space",
         ("Grid", "flow") => "GridFlow",
+        // A grouped section's card fill and what sets its rows apart (spec `groupedSectionStyle`,
+        // `groupedSeparator`).
+        ("GroupedSection", "style") => "GroupedSectionStyle",
+        ("GroupedSection", "separator") => "GroupedSeparator",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar" | "AvatarGroup", "size") => "AvatarSize",
@@ -5424,10 +5428,12 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
-        // these, of a TrustBadge (which it makes a button) and of a menu's `Item` (its row) is the
-        // node's own `onPress`. A list row's press is its own (its pressed presence), not the view's.
-        let pressable = !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item")
-            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+        // these, of a TrustBadge (which it makes a button), of a menu's `Item` (its row) and of a
+        // grouped section's row (its chevron and pressed paint are the row's) is the node's own
+        // `onPress`. A list row's press is its own (its pressed presence), not the view's.
+        let pressable =
+            !matches!(chain.name, "Button" | "Action" | "TrustBadge" | "Item" | "GroupedSectionItem")
+                && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -6771,7 +6777,13 @@ impl<'a> Emitter<'a> {
                         format!("MenuSelection({{ {b}.get() }}, {{ {b}.set(it) }})")
                     }
                 },
-                (_, "trailing", Some(a)) => {
+                // A grouped section's density and radius are not drawn on Kotlin yet (the
+                // comfortable card, radius 28).
+                ("GroupedSection", "density" | "radius", _) => {
+                    self.unsupported(m.callee.span, format!("GroupedSection's `.{name}`"));
+                    continue;
+                }
+                (_, "trailing" | "leadingView", Some(a)) => {
                     // `.trailing(if isActive { Icon(…) })`: drawn when its condition holds.
                     let inner = match &a.value.kind {
                         ExprKind::If(i) => self.if_stmt(i, indent + 1, Mode::View, None),
