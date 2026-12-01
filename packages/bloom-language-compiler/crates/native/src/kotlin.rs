@@ -4689,6 +4689,14 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.hint(…)`: what the view's press does, said by a screen reader (React Native's
+        // `accessibilityHint`), as the press's click label; a view with no press has none to say.
+        let hint = chain
+            .mods
+            .iter()
+            .find(|(name, _)| *name == "hint")
+            .and_then(|(_, call)| call.args.first())
+            .map(|a| self.expr(&a.value));
         for (name, call) in &chain.mods {
             match *name {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
@@ -4732,6 +4740,27 @@ impl<'a> Emitter<'a> {
                     let inner = self.block(&body, indent + 1, Mode::Unit);
                     let _ = write!(effects, "{p}OnChange({of}) {{ {names} ->\n{inner}{p}}}\n");
                 }
+                // What a screen reader says for the view and a UI test finds it by (React Native's
+                // `accessibilityLabel` and `testID`).
+                "label" | "testID" if let [a] = call.args.as_slice() => {
+                    let value = self.expr(&a.value);
+                    layout.push(format!(".bloom{}({value})", upper_first(name)));
+                }
+                // Read with the view's `.onPress` (above); a node that takes its own press (`Button`)
+                // and a view with none say nothing more.
+                "hint" => {}
+                // `.liveRegion(.polite)`: a screen reader announces the view's changes; `.none`
+                // announces nothing, React Native's default.
+                "liveRegion"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    match m.name.as_str() {
+                        "polite" => layout.push(".bloomLiveRegion()".into()),
+                        "assertive" => layout.push(".bloomLiveRegion(assertive = true)".into()),
+                        _ => {}
+                    }
+                }
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
@@ -4764,6 +4793,12 @@ impl<'a> Emitter<'a> {
                     {
                         press.pop();
                         press.push_str(&format!(", onDoubleTap = {action})"));
+                    }
+                    if let Some(label) = &hint
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        press.push_str(&format!(", onClickLabel = {label})"));
                     }
                     if let Some(fade) = &press_fade
                         && press.ends_with(')')
