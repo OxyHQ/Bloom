@@ -38,6 +38,8 @@ import {
   m$background,
   m$border,
   m$corner,
+  m$sticky,
+  m$zIndex,
   m$disabled,
   m$font,
   m$leading,
@@ -328,6 +330,51 @@ describe('.corner', () => {
     const [chip, card] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
     expect(chip!.style.borderRadius).toBe('calc(infinity * 1px)');
     expect(card!.style.borderRadius).toBe('16px');
+    dispose();
+  });
+});
+
+describe('.sticky and .zIndex', () => {
+  test('a sticky view is held at its edge (the top by default), as the React path draws it on the web', () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$sticky(Text('bar')), m$sticky(Text('foot'), 'bottom')),
+      root,
+    );
+    const [bar, foot] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(bar!.style.position).toBe('sticky');
+    expect(bar!.style.top).toBe('0px');
+    expect(foot!.style.position).toBe('sticky');
+    expect(foot!.style.bottom).toBe('0px');
+    expect(foot!.style.top).toBe('');
+    dispose();
+  });
+
+  test("a z-index is a level of Bloom's scale by name, a number, or auto; it follows its value", async () => {
+    const root = host();
+    const [level, setLevel] = $signal<string | number>('floating');
+    const dispose = mount(
+      () =>
+        VStack(
+          m$zIndex(
+            Text('raised'),
+            $r(() => level()),
+          ),
+          m$zIndex(Text('under'), -1),
+          m$zIndex(Text('auto'), 'auto'),
+        ),
+      root,
+    );
+    const [raised, under, auto] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(raised!.style.zIndex).toBe('10');
+    expect(under!.style.zIndex).toBe('-1');
+    expect(auto!.style.zIndex).toBe('auto');
+    setLevel('dropdown');
+    await flush();
+    expect(raised!.style.zIndex).toBe('40');
+    setLevel(3);
+    await flush();
+    expect(raised!.style.zIndex).toBe('3');
     dispose();
   });
 });

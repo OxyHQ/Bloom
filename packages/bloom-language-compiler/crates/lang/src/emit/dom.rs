@@ -71,6 +71,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "shrink",
     "alignSelf",
     "wrap",
+    "sticky",
+    "zIndex",
     // Paint.
     "foreground",
     "foregroundStyle",
