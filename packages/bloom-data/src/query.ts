@@ -146,7 +146,6 @@ export function partialMatchKey(a: unknown, b: unknown): boolean {
   return false;
 }
 
-/** `next` where it differs from `previous`, else `previous`'s own parts (structural sharing). */
 /** `PagedValue`'s shape (TanStack's `InfiniteData`): a paged key's value. */
 function isPagedValue(value: unknown): boolean {
   if (!isPlainObject(value)) return false;
@@ -154,6 +153,7 @@ function isPagedValue(value: unknown): boolean {
   return Array.isArray(paged.pages) && Array.isArray(paged.pageParams);
 }
 
+/** `next` where it differs from `previous`, else `previous`'s own parts (structural sharing). */
 export function replaceEqualDeep<T>(previous: unknown, next: T): T {
   if (previous === next) return previous as T;
   const both = Array.isArray(previous) && Array.isArray(next);
