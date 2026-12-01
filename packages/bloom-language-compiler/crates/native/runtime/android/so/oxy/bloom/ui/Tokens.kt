@@ -142,9 +142,77 @@ object EngineThemes {
     return colors
   }
 
+  /**
+   * The colour engine's palette of a `#rrggbb` seed in a scheme, by field name. Bounded as the
+   * TypeScript engine's cache is (`buildThemeFromSeed`): every profile has its own colour.
+   */
+  fun seeded(hex: String, dark: Boolean): Map<String, Long> {
+    val key = "$hex/$dark"
+    synchronized(seeds) { seeds[key]?.let { return it } }
+    val colors = seedPaletteColors(hex, dark)
+    synchronized(seeds) { seeds[key] = colors }
+    return colors
+  }
+
+  private const val SEED_LIMIT = 128
+  private val seeds = object : LinkedHashMap<String, Map<String, Long>>(16, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Map<String, Long>>?) =
+      size > SEED_LIMIT
+  }
+
   /** Solves `preset` off the main thread, so a composition finds it ready. */
   fun warm(preset: String, dark: Boolean) {
     Thread({ palette(preset, dark) }, "bloom-engine-theme").start()
+  }
+}
+
+/**
+ * A view's own colours (`.colorPreset(…)`, `.seed(…)`; Bloom `Screen`'s): a screen draws its
+ * content, its header and the surface behind them with them, and the theme in scope returns when
+ * it leaves. The preset is one of Bloom's by its persisted name (the colour engine's derivation on
+ * the device, or its drawn scheme); the seed, a `#rrggbb` a person chose (a profile's colour), gives
+ * the colour engine's roles over it. An unknown preset, or a seed that is no colour, keeps the
+ * theme in scope.
+ */
+@Composable
+fun BloomColorScope(
+  colorPreset: String? = null,
+  seed: String? = null,
+  content: @Composable () -> Unit,
+) {
+  val dark = LocalDark.current
+  val preset = colorPreset?.let { name ->
+    remember(name, dark) {
+      val drawn = BloomPresets.palette(name, dark)
+      val derived = EngineThemes.palette(name, dark)
+      if (derived == null) drawn else (drawn ?: BloomTheme.defaultPalette(dark)).with(derived)
+    }
+  }
+  val hex = seed?.let(::seedHex)
+  if (preset == null && hex == null) {
+    content()
+    return
+  }
+  val base = preset ?: LocalPalette.current ?: BloomTheme.defaultPalette(dark)
+  val palette = if (hex == null) base else remember(base, hex, dark) { base.with(EngineThemes.seeded(hex, dark)) }
+  CompositionLocalProvider(
+    LocalPalette provides palette,
+    // The host's surface fill is the theme's it left: a lens in the scope samples its own.
+    LocalBacking provides null,
+    content = content,
+  )
+}
+
+/** `#rrggbb`, or `#rgb` widened, lower-cased; none for anything else. */
+internal fun seedHex(text: String): String? {
+  val t = text.trim().lowercase()
+  if (!t.startsWith("#")) return null
+  val digits = t.substring(1)
+  if (digits.any { it !in "0123456789abcdef" }) return null
+  return when (digits.length) {
+    6 -> t
+    3 -> "#" + digits.map { "$it$it" }.joinToString("")
+    else -> null
   }
 }
 

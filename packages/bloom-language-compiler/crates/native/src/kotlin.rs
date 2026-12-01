@@ -4734,6 +4734,8 @@ impl<'a> Emitter<'a> {
         let mut identity: Option<String> = None;
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut screen_mods: Vec<(&str, &Call)> = Vec::new();
+        // `.colorPreset(…)` and `.seed(…)`: the colours the view (a screen with its chrome) draws with.
+        let mut colors: Vec<String> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet. A press of
@@ -4811,6 +4813,16 @@ impl<'a> Emitter<'a> {
                 }
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
+                // `.colorPreset(.rose)`: one of Bloom's presets, by its persisted name.
+                "colorPreset" if call.args.len() == 1 => {
+                    let preset = self.preset_name(&call.args[0].value);
+                    colors.push(format!("colorPreset = {preset}"));
+                }
+                // `.seed(color)`: the colour engine's roles from one RGB seed, over the preset.
+                "seed" if call.args.len() == 1 => {
+                    let seed = self.expr(&call.args[0].value);
+                    colors.push(format!("seed = {seed}"));
+                }
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
                 // `.toolbar`) becomes a native title, header and toolbar there. On the island target
                 // the host's screen (React Native's) draws it, so an island's view ignores it; on any
@@ -4922,6 +4934,14 @@ impl<'a> Emitter<'a> {
         // The screen's chrome (ADR 0004's native host): its header floating over it.
         let drawn =
             if screen_mods.is_empty() { drawn } else { self.screen_chrome(&screen_mods, drawn, indent) };
+        // Its own colours, around the view and, on a screen, its chrome too (Bloom `Screen`'s
+        // `colorPreset` and `seed`: the content, its header and the surface behind them).
+        let drawn = if colors.is_empty() {
+            drawn
+        } else {
+            let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
+            format!("{p}BloomColorScope({}) {{\n{inner}{p}}}\n", colors.join(", "))
+        };
         let drawn = match identity {
             Some(k) => {
                 let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
@@ -5349,6 +5369,24 @@ impl<'a> Emitter<'a> {
     }
 
     /// An argument that may be a token (`.lg`): the runtime's token constant, by where it is.
+    /// A `.colorPreset` value as the preset's persisted name (`.forestFire` is "forest-fire"), or
+    /// the expression a computed one is.
+    fn preset_name(&mut self, value: &Expr) -> String {
+        if let Some(token) = self.file.checked.swift_tokens.get(&value.id) {
+            return format!("{token:?}");
+        }
+        match &value.kind {
+            ExprKind::ImplicitMember(m) => format!("{:?}", m.name),
+            ExprKind::Ternary(c, a, b) => {
+                let cond = self.expr(c);
+                let a = self.preset_name(a);
+                let b = self.preset_name(b);
+                format!("(if ({cond}) {a} else {b})")
+            }
+            _ => self.expr(value),
+        }
+    }
+
     fn token_or_expr(&mut self, node: &str, param: &str, value: &Expr) -> String {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
