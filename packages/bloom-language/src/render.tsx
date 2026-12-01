@@ -3082,8 +3082,9 @@ function renderHost(
     // layout family's toolbar, auto-hide bar, resize handle and sticky section) is drawn by
     // the host its family's module registers beside its constructors (`chrome/command.ts`…),
     // as a control is (the default case): it loads only with the nodes that need it.
-    // Navigators are drawn by the router's layout(); placed in a view, they draw nothing.
-    case 'appLayout':
+    // Navigators are drawn by the router's layout(); placed in a view, they draw nothing. An
+    // `AppLayout` in a shell view (`AppLayout { content }`) is drawn by the host the router
+    // registers beside its constructor (the default case).
     case 'navStack':
     case 'route':
     case 'tabView':
