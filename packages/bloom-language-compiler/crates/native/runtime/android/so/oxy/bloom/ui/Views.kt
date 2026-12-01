@@ -827,7 +827,9 @@ fun Avatar(
   name: String? = null,
   initials: String? = null,
   shape: AvatarShape = AvatarShape.circle,
-) = Avatar(source, size.dp, modifier, name, initials, shape)
+  // The rendition an id resolves at (Bloom's `Avatar` `variant`, `thumb` by default).
+  variant: String = "thumb",
+) = Avatar(source, size.dp, modifier, name, initials, shape, variant)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable
@@ -838,9 +840,11 @@ fun Avatar(
   name: String? = null,
   initials: String? = null,
   shape: AvatarShape = AvatarShape.circle,
+  variant: String = "thumb",
 ) {
-  // No picture (`none`, or an empty URL): the initials disc, or the plain fill.
-  val source = source.orEmpty()
+  // No picture (`none`, or an empty URL): the initials disc, or the plain fill. An id (an Oxy file
+  // id) loads through the app's resolver; with none, it is no picture.
+  val source = resolveImageSource(source.orEmpty(), variant)
   val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
@@ -957,7 +961,8 @@ private fun avatarInitialsType(size: Float): TextStyle = when {
 /** `Image(url)`: decoded off the main thread at its drawn size, through [ImagePipeline]. */
 @Composable
 fun Image(source: String, contentFit: ContentFit = ContentFit.cover, modifier: Modifier = Modifier) {
-  BloomImage(source, contentFit, modifier)
+  // An id (a profile's banner, an Oxy file id) loads through the app's resolver, at full size.
+  BloomImage(resolveImageSource(source), contentFit, modifier)
 }
 
 // ---- controls ------------------------------------------------------------------------
