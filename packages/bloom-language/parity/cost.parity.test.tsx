@@ -41,7 +41,7 @@ import type { Child, ViewNode } from '../src/node';
 import * as L from '../src/primitives';
 import { defineTokens } from '../src/tokens';
 import { Card as LCard } from '../src/controls/containers';
-import { VirtualList as LVirtualList } from '../src/controls/list';
+import { VirtualList as LVirtualList } from '../src/controls/virtual-list';
 import { InlineMarkdown as LInlineMarkdown } from '../src/controls/markdown';
 import { LanguageRoot, toElement } from '../src/render';
 import { view } from '../src/view';
