@@ -39,6 +39,31 @@ fun bloomUncatchable(caught: Throwable) {
   }
 }
 
+/**
+ * A call into an app's `extern native` object (`Name.member(…)`): a failure of the platform code
+ * crosses into Bloom as an error a `catch` sees (docs/bloom-ir.mdx, "Semantics"), so an exception
+ * that is a trap in Bloom code (a `NullPointerException` in the object) is wrapped in
+ * [BloomNativeError]. Any other exception (an `IOException`, a `BloomError`) passes as it is, and
+ * the JVM's `Error`s and a coroutine's cancellation pass on.
+ */
+inline fun <T> bloomNative(call: () -> T): T =
+  try {
+    call()
+  } catch (caught: Throwable) {
+    throw if (caught is NullPointerException ||
+      caught is IndexOutOfBoundsException ||
+      caught is ArithmeticException ||
+      caught is ClassCastException
+    ) {
+      BloomNativeError(caught)
+    } else {
+      caught
+    }
+  }
+
+/** A platform failure inside an `extern native` call, as a Bloom error (its message the cause's). */
+class BloomNativeError(cause: Throwable) : Exception(cause.message ?: cause.toString(), cause)
+
 /** `try? f()`: its value, or `none` when it throws (a trap goes on, [bloomUncatchable]). */
 inline fun <T> bloomTry(block: () -> T): T? =
   try {
