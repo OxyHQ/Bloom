@@ -278,8 +278,42 @@ impl InitMode {
 /// in source order (innermost first).
 struct Chain<'e> {
     name: &'e str,
+    /// The base call's expression (`EmptyState(t)`), whose resolution the checker keeps.
+    id: bloom_lang::backend::ExprId,
     call: &'e Call,
     mods: Vec<(&'e str, &'e Call)>,
+}
+
+/// A chip's content (`Emitter::chip_parts`): the label's texts, and what leads and trails it.
+#[derive(Default)]
+struct ChipParts {
+    text: Vec<String>,
+    leading_icon: Option<String>,
+    trailing_icon: Option<String>,
+    leading: Option<String>,
+    trailing: Option<String>,
+}
+
+impl ChipParts {
+    /// The label: its one text, or its texts joined by a space.
+    fn label(&self) -> Option<String> {
+        match self.text.as_slice() {
+            [] => None,
+            [one] => Some(one.clone()),
+            many => Some(format!("listOf({}).joinToString(\" \")", many.join(", "))),
+        }
+    }
+
+    /// The runtime `Chip`'s arguments.
+    fn args(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        out.extend(self.label().map(|l| format!("text = {l}")));
+        out.extend(self.leading_icon.as_ref().map(|i| format!("leadingIcon = {i}")));
+        out.extend(self.trailing_icon.as_ref().map(|i| format!("trailingIcon = {i}")));
+        out.extend(self.leading.as_ref().map(|v| format!("leading = {v}")));
+        out.extend(self.trailing.as_ref().map(|v| format!("trailing = {v}")));
+        out
+    }
 }
 
 fn unwind(expr: &Expr) -> Option<Chain<'_>> {
@@ -294,7 +328,7 @@ fn unwind(expr: &Expr) -> Option<Chain<'_>> {
             }
             ExprKind::Name(name) => {
                 mods.reverse();
-                return Some(Chain { name, call, mods });
+                return Some(Chain { name, id: at.id, call, mods });
             }
             _ => return None,
         }
@@ -379,6 +413,9 @@ const NODES: &[&str] = &[
     "Section",
     "Item",
     "ErrorBoundary",
+    "Chip",
+    "ChipRow",
+    "EmptyState",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -419,6 +456,10 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Search", "disabled")
             // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
             | ("Search", "label")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            // A chip dims itself and takes no press (its close button neither); a chip row's
+            // disabled state is what it says to assistive technology, as React Native's.
+            | ("Chip" | "ChipRow", "disabled")
     )
 }
 
@@ -433,6 +474,15 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
+        // The chips' and the empty state's own tokens (spec `enums`).
+        ("Chip", "size") => "ChipSize",
+        ("Chip", "style") => "ChipStyle",
+        ("Chip", "hue") => "ChipHue",
+        ("ChipRow", "contentInset" | "ringInset") => "Space",
+        ("ChipRow", "fade") => "Colors",
+        ("ChipRow", "keyboardTaps") => "KeyboardTaps",
+        ("EmptyState", "media") => "EmptyStateMedia",
+        ("EmptyState", "style") => "EmptyStateStyle",
         ("Icon", "size") => "IconSize",
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
@@ -4700,6 +4750,11 @@ impl<'a> Emitter<'a> {
         {
             return self.view_stmt(&inlined, indent, modifier);
         }
+        // `(if t { EmptyState(t) } else { EmptyState() }).style(.compact)`: the chain on each
+        // branch's view, as the branch drawn wears it.
+        if let Some(spread) = chain_into_branches(e) {
+            return self.view_stmt(&spread, indent, modifier);
+        }
         match &e.kind {
             ExprKind::None => String::new(),
             ExprKind::If(i) => self.if_stmt(i, indent, Mode::View, modifier),
@@ -4796,8 +4851,9 @@ impl<'a> Emitter<'a> {
         let mut node_mods: Vec<(&str, &Call)> = Vec::new();
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
-        // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        let pressable = !matches!(chain.name, "Button" | "Action");
+        // tap), or, with none, a hold alone. Button and Action take no long press yet; a Chip's
+        // press and long press are its own (its pressed fill).
+        let pressable = !matches!(chain.name, "Button" | "Action" | "Chip");
         // `Skeleton(…)`, the language's (a view the app declares under its name is the app's).
         let skeleton = chain.name == "Skeleton" && !self.decls.views.contains_key(chain.name);
         let long_press =
@@ -5022,8 +5078,17 @@ impl<'a> Emitter<'a> {
             (None, true) => None,
             (None, false) => Some(format!("Modifier{}", layout.concat())),
         };
-        // A view the program declares under a node's name (its own `Section`) is the program's.
-        let drawn = if NODES.contains(&chain.name) && !self.decls.views.contains_key(chain.name) {
+        // A view the program declares under a node's name (its own `Section`) is the program's; a
+        // constant naming one of its views (`let EmptyState = EmptyStateView`) is not, where the
+        // checker reads the call as the language's node (that module's own `EmptyState(t)`).
+        let node = NODES.contains(&chain.name)
+            && (!self.decls.views.contains_key(chain.name)
+                || self.decls.view_aliases.contains_key(chain.name)
+                    && matches!(
+                        self.file.checked.calls.get(&chain.id),
+                        Some(bloom_lang::backend::CallRes::Node(_))
+                    ));
+        let drawn = if node {
             self.node(&chain, &node_mods, modifier, indent)
         } else if self.decls.views.contains_key(chain.name) || self.is_local_view_fn(chain.name) {
             for (name, call) in &node_mods {
@@ -5379,12 +5444,33 @@ impl<'a> Emitter<'a> {
         if runs {
             args.push(self.text_runs(&call.args));
         }
+        // `Chip("All")`, `Chip(Icon(.link), Text("Links"))`: its label and the glyphs or views
+        // before and after it, as Bloom's TypeScript runtime reads them (`chipContent`).
+        let chip = node == "Chip";
+        if chip {
+            let mut items: Vec<&Expr> = call.args.iter().map(|a| &a.value).collect();
+            if let Some(c) = call.trailing.as_deref() {
+                items.extend(c.body.iter().filter_map(|s| match &s.kind {
+                    StmtKind::Expr(e) => Some(e),
+                    _ => None,
+                }));
+            }
+            let parts = self.chip_parts(&items, indent, true);
+            args.extend(parts.args());
+        }
         // The constructor's own arguments.
         let mut positional = 0;
         let mut children: Vec<&Expr> = Vec::new();
-        for a in call.args.iter().filter(|_| !runs) {
+        for a in call.args.iter().filter(|_| !runs && !chip) {
             let label = a.label.as_ref().map(|l| l.name.as_str());
             let text = match (node, label) {
+                // `EmptyState("No relations yet", Text("…"))`: its title, then its content.
+                ("EmptyState", None) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
+                    positional += 1;
+                    children.push(&a.value);
+                    continue;
+                }
+                ("EmptyState", None) if positional == 0 => format!("title = {}", self.expr(&a.value)),
                 ("Icon" | "Action", None) if positional == 0 => self.token_or_expr(node, "icon", &a.value),
                 // `EdgeScrim(.bottom)`: the edge its colour is solid at, an `Edge`.
                 ("EdgeScrim", None) if positional == 0 => {
@@ -5758,10 +5844,40 @@ impl<'a> Emitter<'a> {
                     ExprKind::Name(n) if self.decls.funcs.contains_key(n.as_str()) => format!("::{}", kw(n)),
                     _ => self.expr(&a.value),
                 },
-                (_, "onPress", _) => match m.trailing.as_deref() {
+                (_, "onPress", _) | ("Chip", "onLongPress", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
                     None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
                 },
+                ("Chip", "onDoubleTap", _) => {
+                    self.unsupported(m.callee.span, "a chip's `.onDoubleTap`");
+                    continue;
+                }
+                // `.onClose(remove, "Remove Rust")`: the close button's action, and its name.
+                ("Chip", "onClose", _) => {
+                    if let Some(l) = m.args.get(1) {
+                        let l = self.expr(&l.value);
+                        args.push(format!("closeLabel = {l}"));
+                    }
+                    match m.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    }
+                }
+                // An empty state's actions and suggestions: `Button(…)`s, read as the TypeScript
+                // runtime reads them (`emptyStateAction`, `suggestion`).
+                ("EmptyState", "action" | "secondaryAction", Some(a)) => self.empty_state_action(&a.value),
+                ("EmptyState", "suggestions", _) => {
+                    let mut items = Vec::new();
+                    for a in &m.args {
+                        if a.spread {
+                            items.push(self.unsupported(a.value.span, "spread suggestions"));
+                        } else {
+                            items.push(self.empty_state_action(&a.value));
+                        }
+                    }
+                    format!("listOf({})", items.join(", "))
+                }
+                ("EmptyState", "illustration" | "caption", Some(a)) => self.view_arg(&a.value, indent),
                 // A list's slots (`.headerContent(FocalPost(…))`): a view, a composable lambda,
                 // drawn as the list's first or last item, or in place of its rows when it has none.
                 ("VirtualList", "headerContent" | "footerContent" | "emptyState", Some(a)) => {
@@ -5814,9 +5930,11 @@ impl<'a> Emitter<'a> {
         }
         if !children.is_empty() {
             let mut inner = String::new();
+            self.scopes.push("other");
             for child in children {
                 inner.push_str(&self.view_expr(child, indent + 1, None).unwrap_or_default());
             }
+            self.scopes.pop();
             args.push(format!("content = {{\n{inner}{p}}}"));
         }
         if let Some(m) = modifier {
@@ -5825,6 +5943,8 @@ impl<'a> Emitter<'a> {
         // Children: a trailing builder, or a Button's action.
         let trailing = call.trailing.as_deref();
         match (node, trailing) {
+            // A chip's builder is its content, read above.
+            ("Chip", Some(_)) => format!("{p}Chip({})\n", args.join(", ")),
             ("Button", Some(c)) => {
                 args.push(format!("onPress = {}", self.closure(c)));
                 format!("{p}Button({})\n", args.join(", "))
@@ -5955,6 +6075,111 @@ impl<'a> Emitter<'a> {
         .into_iter()
         .filter_map(|(param, value)| value.map(|v| format!("{param} = {v}")))
         .collect()
+    }
+
+    /// A chip's content (or a button's, read as an empty state's action), as Bloom's TypeScript
+    /// runtime reads it (`chipContent`): its texts are the label, joined by a space; a bare glyph
+    /// before the label leads it and one after trails it; any other view (drawn only when `views`)
+    /// leads or trails it as it is.
+    fn chip_parts(&mut self, items: &[&Expr], indent: usize, views: bool) -> ChipParts {
+        let mut parts = ChipParts::default();
+        for e in items {
+            if let Some(chain) = unwind(e) {
+                if chain.name == "Text"
+                    && chain.call.trailing.is_none()
+                    && let [a] = chain.call.args.as_slice()
+                    && !a.spread
+                    && a.label.is_none()
+                    && !matches!(self.ty_of(&a.value), Some(Ty::View(_)))
+                {
+                    parts.text.push(self.expr(&a.value));
+                    continue;
+                }
+                if chain.name == "Icon"
+                    && chain.mods.is_empty()
+                    && let [a] = chain.call.args.as_slice()
+                {
+                    let icon = self.token_or_expr("Icon", "icon", &a.value);
+                    let slot = if parts.text.is_empty() {
+                        &mut parts.leading_icon
+                    } else {
+                        &mut parts.trailing_icon
+                    };
+                    slot.get_or_insert(icon);
+                    continue;
+                }
+            }
+            if matches!(self.ty_of(e), Some(Ty::View(_))) {
+                let before = parts.text.is_empty();
+                let free = if before { parts.leading.is_none() } else { parts.trailing.is_none() };
+                if views && free {
+                    let view = self.view_arg(e, indent);
+                    if before {
+                        parts.leading = Some(view);
+                    } else {
+                        parts.trailing = Some(view);
+                    }
+                }
+            } else {
+                parts.text.push(self.expr(e));
+            }
+        }
+        parts
+    }
+
+    /// `.action(Button("Retry") { … })`, a suggestion: the runtime's `EmptyStateAction`, the
+    /// button's label, leading glyph, press, `.disabled()`, `.loading()`, `.label()` and `.id()`.
+    fn empty_state_action(&mut self, e: &Expr) -> String {
+        let Some(chain) = unwind(e).filter(|c| c.name == "Button") else {
+            return self
+                .unsupported(e.span, "an empty state's action or suggestion that is not a `Button(…)`");
+        };
+        let mut items = Vec::new();
+        let mut press = None;
+        for a in &chain.call.args {
+            match a.label.as_ref().map(|l| l.name.as_str()) {
+                Some("action") => {
+                    press = Some(match &a.value.kind {
+                        ExprKind::Closure(c) => self.closure(c),
+                        _ => self.expr(&a.value),
+                    })
+                }
+                Some(l) => {
+                    let what = format!("the button argument `{l}:` in an empty state");
+                    self.unsupported(a.value.span, what);
+                }
+                None => items.push(&a.value),
+            }
+        }
+        if let Some(c) = chain.call.trailing.as_deref() {
+            press = Some(self.closure(c));
+        }
+        let parts = self.chip_parts(&items, 0, false);
+        let mut fields = vec![format!("label = {}", parts.label().unwrap_or_else(|| "\"\"".into()))];
+        if let Some(icon) = parts.leading_icon {
+            fields.push(format!("icon = {icon}"));
+        }
+        for (name, call) in &chain.mods {
+            let value = call.args.first().map(|a| self.expr(&a.value));
+            match *name {
+                "onPress" => {
+                    press = Some(match call.trailing.as_deref() {
+                        Some(c) => self.closure(c),
+                        None => value.unwrap_or_default(),
+                    })
+                }
+                "disabled" => fields.push(format!("disabled = {}", value.unwrap_or_else(|| "true".into()))),
+                "loading" => fields.push(format!("loading = {}", value.unwrap_or_else(|| "true".into()))),
+                "label" => fields.extend(value.map(|v| format!("accessibilityLabel = {v}"))),
+                "id" => fields.extend(value.map(|v| format!("id = {v}"))),
+                // What else a button says (its style, size, tone) is the empty state's to choose.
+                _ => {}
+            }
+        }
+        if let Some(press) = press {
+            fields.push(format!("onPress = {press}"));
+        }
+        format!("EmptyStateAction({})", fields.join(", "))
     }
 
     /// A view value as an argument: `{ Text("Like") }`.
@@ -8038,6 +8263,81 @@ fn app_color(text: &str) -> Option<String> {
         "white" => Some("androidx.compose.ui.graphics.Color.White".into()),
         "black" => Some("androidx.compose.ui.graphics.Color.Black".into()),
         "transparent" => Some("androidx.compose.ui.graphics.Color.Transparent".into()),
+        _ => None,
+    }
+}
+
+/// `(if c { A } else { B }).m(…)` (or `c ? A : B`): the `if` with `.m(…)` on each branch's view
+/// (`if c { A.m(…) } else { B.m(…) }`), or `None` when `e` is no modifier chain on a condition.
+fn chain_into_branches(e: &Expr) -> Option<Expr> {
+    let mut mods: Vec<&Call> = Vec::new();
+    let mut base = e;
+    while let ExprKind::Call(call) = &base.kind
+        && let ExprKind::Field(object, _) = &call.callee.kind
+    {
+        mods.push(call);
+        base = object;
+    }
+    if mods.is_empty() {
+        return None;
+    }
+    while let ExprKind::Paren(inner) = &base.kind {
+        base = inner;
+    }
+    if !matches!(base.kind, ExprKind::If(_) | ExprKind::Ternary(..)) {
+        return None;
+    }
+    // Each modifier call rebuilt around `view`, innermost first (as written, left to right).
+    let wear = |view: &Expr| -> Expr {
+        let mut out = view.clone();
+        for call in mods.iter().rev() {
+            let mut c = (*call).clone();
+            if let ExprKind::Field(_, name) = &call.callee.kind {
+                c.callee = Box::new(Expr {
+                    id: call.callee.id,
+                    kind: ExprKind::Field(Box::new(out), name.clone()),
+                    span: call.callee.span,
+                });
+            }
+            out = Expr { id: e.id, kind: ExprKind::Call(c), span: e.span };
+        }
+        out
+    };
+    fn block_wearing(b: &Block, wear: &dyn Fn(&Expr) -> Expr) -> Block {
+        let mut b = b.clone();
+        if let Some(Stmt { kind: StmtKind::Expr(last), .. }) = b.stmts.last_mut() {
+            *last = wear(last);
+        }
+        b
+    }
+    fn if_wearing(i: &IfExpr, wear: &dyn Fn(&Expr) -> Expr) -> IfExpr {
+        IfExpr {
+            cond: i.cond.clone(),
+            then: block_wearing(&i.then, wear),
+            otherwise: i.otherwise.as_ref().map(|o| {
+                Box::new(match o.as_ref() {
+                    Else::Block(b) => Else::Block(block_wearing(b, wear)),
+                    Else::If(x) => match &x.kind {
+                        ExprKind::If(inner) => Else::If(Expr {
+                            id: x.id,
+                            kind: ExprKind::If(if_wearing(inner, wear)),
+                            span: x.span,
+                        }),
+                        _ => Else::If(x.clone()),
+                    },
+                })
+            }),
+        }
+    }
+    match &base.kind {
+        ExprKind::If(i) => {
+            Some(Expr { id: base.id, kind: ExprKind::If(if_wearing(i, &wear)), span: base.span })
+        }
+        ExprKind::Ternary(c, a, b) => Some(Expr {
+            id: base.id,
+            kind: ExprKind::Ternary(c.clone(), Box::new(wear(a)), Box::new(wear(b))),
+            span: base.span,
+        }),
         _ => None,
     }
 }
