@@ -1,0 +1,29 @@
+// Bloom's `AvatarGroup` on Kotlin, as Mention's cards write it (FeedCard, StarterPackCard): the
+// app's own members (a struct with `id` and `uri`) as the group's items, a size token, `.max`,
+// `.total`, `.ringColor`, the row layout and its spacing, `.overflow` and the members' initials.
+public struct Face {
+  public var id: String
+  public var uri: String? = none
+}
+
+public struct Person {
+  public var id: String
+  public var name: String
+  public var initials: String? = none
+}
+
+public struct Faces: View {
+  let faces: [Face]
+  let people: [Person]
+  let total: Int
+
+  var body: some View {
+    VStack(spacing: .md) {
+      AvatarGroup(faces)
+      AvatarGroup(faces).size(.md).max(6).total(total).ringColor(.card)
+      AvatarGroup(faces).size(.xs).max(3)
+      AvatarGroup(people).size(.sm).layout(.row).spacing(.sm).initials()
+      AvatarGroup(people).overflow(.truncate).max(2)
+    }
+  }
+}

@@ -676,6 +676,16 @@ fun Avatar(
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
+) = Avatar(source, size.dp, modifier, name, initials)
+
+/** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
+@Composable
+fun Avatar(
+  source: String,
+  size: Dp,
+  modifier: Modifier = Modifier,
+  name: String? = null,
+  initials: String? = null,
 ) {
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
@@ -686,7 +696,7 @@ fun Avatar(
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size.dp).clip(CircleShape).background(tint.first),
+        modifier.size(size).clip(CircleShape).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
         BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
@@ -694,7 +704,7 @@ fun Avatar(
       return
     }
   }
-  val box = modifier.size(size.dp).clip(CircleShape).background(Colors.surface)
+  val box = modifier.size(size).clip(CircleShape).background(Colors.surface)
   if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
 }
 
