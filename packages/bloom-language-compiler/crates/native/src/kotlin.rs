@@ -5690,6 +5690,47 @@ impl<'a> Emitter<'a> {
         }
     }
 
+    /// A view built where a value is passed (a view's `header: View?`, a function's `View`
+    /// parameter): the composable lambda that draws it, `null` for `none`, and a ternary of those
+    /// (`on ? (Group { … }) : none`). `None` when `e` builds no view, so it is an expression as
+    /// any other (a view prop passed on is already a lambda).
+    fn view_value(&mut self, e: &Expr) -> Option<String> {
+        match &e.kind {
+            ExprKind::Paren(inner) => self.view_value(inner),
+            ExprKind::Ternary(c, a, b) => {
+                let (a_view, b_view) = (self.builds_view(a), self.builds_view(b));
+                if !a_view && !b_view {
+                    return None;
+                }
+                let cond = self.expr(c);
+                // A lambda in a branch is parenthesised: `if (c) { … }` would be the branch's block.
+                let mut branch = |e: &Expr| match self.view_value(e) {
+                    Some(v) if v.starts_with('{') => format!("({v})"),
+                    Some(v) => v,
+                    None => self.expr(e),
+                };
+                let (a, b) = (branch(a), branch(b));
+                Some(format!("(if ({cond}) {a} else {b})"))
+            }
+            ExprKind::Call(_) if matches!(self.ty_of(e), Some(Ty::View(_))) => {
+                let text = self.view_expr(e, 2, None)?;
+                Some(format!("{{\n{text}  }}"))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether `e` (through parentheses and ternaries) builds a view by a call, as [view_value]
+    /// draws it.
+    fn builds_view(&self, e: &Expr) -> bool {
+        match &e.kind {
+            ExprKind::Paren(inner) => self.builds_view(inner),
+            ExprKind::Ternary(_, a, b) => self.builds_view(a) || self.builds_view(b),
+            ExprKind::Call(_) => matches!(self.ty_of(e), Some(Ty::View(_))),
+            _ => false,
+        }
+    }
+
     /// A closure that draws a view: `{ post -> PostRow(…) }`.
     fn view_closure(&mut self, c: &Closure, indent: usize) -> String {
         let p = pad(indent);
@@ -5743,7 +5784,11 @@ impl<'a> Emitter<'a> {
             _ => None,
         };
         for (k, a) in call.args.iter().enumerate() {
-            let value = self.fit_arity(&a.value, fn_arity(callee_params.get(k)));
+            // A view passed as a value (`Slot(header: Group { … })`): the lambda that draws it.
+            let value = match self.view_value(&a.value) {
+                Some(v) if !a.spread => v,
+                _ => self.fit_arity(&a.value, fn_arity(callee_params.get(k))),
+            };
             // `f(..xs)` into a variadic parameter: Kotlin's spread of an array.
             let value = if a.spread {
                 let to = match self.ty_of(&a.value) {
