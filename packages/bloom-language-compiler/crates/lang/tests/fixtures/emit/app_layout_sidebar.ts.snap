@@ -1,0 +1,34 @@
+import { Text, inlineView } from "@oxy.so/bloom-language/core";
+import { AppLayout } from "@oxy.so/bloom-language/router";
+import { Sidebar } from "@oxy.so/bloom-language/sidebar";
+import type { Child } from "@oxy.so/bloom-language";
+
+const $view0 = Sidebar().surface("plain").size("md").contentAlignment("center").searchable(false).themeToggle(false);
+const $view1 = Text("In");
+const $view2 = Text("Sign in");
+const $view3 = Text("Create account");
+export interface FeedShellProps {
+  readonly content: Child;
+}
+export const FeedShell = inlineView(function FeedShell(props: FeedShellProps) {
+"use no memo";
+const { content } = props;
+return AppLayout(content).navigationSidebar($view0.footer((collapsed: boolean): Child => [(collapsed) ? $view1 : [$view2, $view3]]));
+});
+
+const $view4 = Sidebar().surface("card").footer(Text("v1"));
+export interface PlainShellProps {
+  readonly content: Child;
+}
+export const PlainShell = inlineView(function PlainShell(props: PlainShellProps) {
+"use no memo";
+const { content } = props;
+return AppLayout(content).navigationSidebar($view4);
+});
+
+const $view5 = FeedShell({ content: Text("Feed") });
+export const App = inlineView(function App() {
+"use no memo";
+return $view5;
+});
+

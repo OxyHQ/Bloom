@@ -1919,6 +1919,7 @@
     "destinations": ["children"],
     "panelRole": ["panelRole"],
     "drawer": ["shellDrawer"],
+    "navigationSidebar": ["view"],
     "gutter": ["space"],
     "panelGap": ["space"],
     "reserveBottomBarSpace": ["value?"],
@@ -3140,6 +3141,7 @@
         "panelGap",
         "reserveBottomBarSpace",
         "onBack",
+        "navigationSidebar",
         "id"
       ],
       "params": { "gutter": ["space"], "panelGap": ["space"] }
@@ -3402,9 +3404,11 @@
         "onboarding",
         "query",
         "onDrop",
+        "contentAlignment",
         "id"
       ],
-      "size": "sidebarSize"
+      "size": "sidebarSize",
+      "params": { "footer": ["view"] }
     },
     "navItem": {
       "constructors": ["NavItem"],

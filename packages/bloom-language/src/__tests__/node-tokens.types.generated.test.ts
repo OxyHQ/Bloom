@@ -857,6 +857,7 @@ type appLayoutChecks = [
   Expect<"appLayout.panelGap arity", Same<Lengths<View<'AppLayout'>['panelGap']>, 1>>,
   Expect<"appLayout.panelGap(space)", Ok<At<View<'AppLayout'>['panelGap'], '0'>, S['space']>>,
   Expect<"appLayout.panelGap(space) takes AppToken<'space'>", Takes<At<View<'AppLayout'>['panelGap'], '0'>, AppToken<'space'>>>,
+  Expect<"appLayout.navigationSidebar(view)", Ok<At<View<'AppLayout'>['navigationSidebar'], '0'>, never>>,
 ];
 
 type textFieldChecks = [
@@ -995,11 +996,14 @@ type bottomSheetChecks = [
 ];
 
 type sidebarChecks = [
+  Expect<"sidebar.footer arity", Same<Lengths<View<'Sidebar'>['footer']>, 1>>,
+  Expect<"sidebar.footer(view)", Ok<At<View<'Sidebar'>['footer'], '0'>, never>>,
   Expect<"sidebar.variant(sidebarVariant)", Ok<At<View<'Sidebar'>['variant'], '0'>, S['sidebarVariant']>>,
   Expect<"sidebar.surface(sidebarSurface)", Ok<At<View<'Sidebar'>['surface'], '0'>, S['sidebarSurface']>>,
   Expect<"sidebar.size(size: sidebarSize)", Ok<At<View<'Sidebar'>['size'], '0'>, S['sidebarSize']>>,
   Expect<"sidebar.modePresentation(modePresentation)", Ok<At<View<'Sidebar'>['modePresentation'], '0'>, S['modePresentation']>>,
   Expect<"sidebar.teamPlacement(teamPlacement)", Ok<At<View<'Sidebar'>['teamPlacement'], '0'>, S['teamPlacement']>>,
+  Expect<"sidebar.contentAlignment(contentAlignment)", Ok<At<View<'Sidebar'>['contentAlignment'], '0'>, S['contentAlignment']>>,
 ];
 
 type navItemChecks = [

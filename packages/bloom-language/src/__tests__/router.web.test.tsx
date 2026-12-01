@@ -6,6 +6,7 @@ import { pager } from './support/bloom-router';
 import { Text } from '../primitives';
 import { AppLayout, layout, Panel, screen, Sheet, Stack, TabView } from '../router';
 import { toElement } from '../render';
+import { Sidebar } from '../chrome/sidebar';
 import { ExpandedPanelContext } from '../router/shell-preference';
 
 jest.mock('../router/stack', () => jest.requireActual('../router/stack.web.tsx'));
@@ -91,5 +92,39 @@ describe('the router on the web', () => {
     );
     expect(only(screen, 'PageHeader').props.title).toBe('Insights');
     expect(reported).toEqual(['main']);
+  });
+
+  it("a shell's .navigationSidebar is AppShell's sidebar: its look, and a footer of whether it is folded", () => {
+    const sidebar = Sidebar()
+      .surface('plain')
+      .size('md')
+      .contentAlignment('center')
+      .searchable(false)
+      .themeToggle(false)
+      .footer((collapsed: boolean) => Text(collapsed ? 'In' : 'Sign in'));
+    const r = mount(toElement(AppLayout(Text('a')).navigationSidebar(sidebar)));
+    const props = only(r, 'AppShell').props.sidebar;
+    expect(props).toMatchObject({
+      surface: 'plain',
+      size: 'md',
+      contentAlignment: 'center',
+      showSearch: false,
+      showThemeToggle: false,
+    });
+    // Its rows stay the destinations': the sidebar names none of its own.
+    expect(props.items).toBeUndefined();
+    const folded = mount(<>{props.footer({ collapsed: true })}</>);
+    expect(hosts(folded, 'Text').map((t) => t.props.children)).toContain('In');
+    const open = mount(<>{props.footer({ collapsed: false })}</>);
+    expect(hosts(open, 'Text').map((t) => t.props.children)).toContain('Sign in');
+  });
+
+  it('a footer that is a view stays a view', () => {
+    const r = mount(
+      toElement(AppLayout(Text('a')).navigationSidebar(Sidebar().footer(Text('v1')))),
+    );
+    const props = only(r, 'AppShell').props.sidebar;
+    expect(typeof props.footer).not.toBe('function');
+    expect(props.footer).toBeTruthy();
   });
 });

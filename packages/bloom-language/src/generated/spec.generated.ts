@@ -7149,6 +7149,7 @@ export type NodeModifiers = {
     "panelGap",
     "reserveBottomBarSpace",
     "onBack",
+    "navigationSidebar",
     "id"
   ],
   "navStack": [
@@ -9227,6 +9228,7 @@ export type NodeModifiers = {
     "onboarding",
     "query",
     "onDrop",
+    "contentAlignment",
     "id"
   ],
   "navItem": [
