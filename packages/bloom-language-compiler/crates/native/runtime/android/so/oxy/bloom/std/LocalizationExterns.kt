@@ -23,8 +23,19 @@ internal fun registerCatalog(locale: String, catalog: JSONValue) {
   (catalog as? Map<String, Any?>)?.let { catalogs[locale] = it }
 }
 
+/** What reads the preferred locale with no renderer (`observeLocale`), told when it changes. */
+private val localeListeners = LinkedHashSet<() -> Unit>()
+
+/** Listens for the preferred locale's changes (`observeLocale`), as the TypeScript runtime's. */
+internal fun subscribeLocale(listener: () -> Unit): () -> Unit {
+  localeListeners.add(listener)
+  return { localeListeners.remove(listener) }
+}
+
 internal fun setPreferredLocale(locale: String) {
+  val before = preferredLocale()
   preferred = locale.ifEmpty { null }
+  if (preferredLocale() != before) localeListeners.toList().forEach { it() }
 }
 
 internal fun preferredLocale(): String = preferred ?: deviceLocale()
