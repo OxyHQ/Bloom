@@ -167,4 +167,26 @@ describe("a shell's sidebar", () => {
     expect(css).toContain('[data-bloom-nav-collapsed]');
     remove();
   });
+
+  test('below md: the top bar opens the drawer; the bottom bar holds the .bar() tabs and the FAB', () => {
+    const root = host();
+    const remove = mountShell(Shell, () => VStack(Text('feed')), root);
+    const shell = root.querySelector('.bl-shell') as HTMLElement;
+    const menu = root.querySelector(
+      '.bl-shell-topbar [aria-label="Open navigation"]',
+    ) as HTMLElement;
+    menu.click();
+    expect(shell.hasAttribute('data-bloom-drawer-open')).toBe(true);
+    const bar = root.querySelector('[data-bloom-shell-bar]') as HTMLElement;
+    const tabs = [...bar.querySelectorAll<HTMLAnchorElement>('[role=tab]')];
+    // Only Home is `.bar()`: Explore is a sidebar row alone, Write a page.
+    expect(tabs.map((t) => t.getAttribute('href'))).toEqual(['/']);
+    expect(tabs[0]?.getAttribute('aria-selected')).toBe('true');
+    expect(bar.querySelector('.bl-tb-highlight')).not.toBeNull();
+    expect(bar.querySelector('.bl-tb-fab')?.getAttribute('aria-label')).toBe('Compose');
+    // The bar's room: the panel's footer sits above it, and the panel keeps it free at its end.
+    const css = rules();
+    expect(css).toMatch(/--bloom-panel-sticky-bottom:\s*78px/);
+    remove();
+  });
 });

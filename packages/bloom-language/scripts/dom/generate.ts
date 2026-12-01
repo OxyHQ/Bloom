@@ -680,6 +680,21 @@ needs(
         ),
       };
     }),
+    // The bottom bar (`tab-bar/shared.ts`'s `resolveTabBarTheme`), over the page, outside any
+    // panel: its capsule the card's material, the selected tab's pill the card darkened by the
+    // theme's shadow.
+    moded(
+      (root) => root,
+      (mode) => {
+        const { colors } = panelLadder[mode][0]!.theme;
+        return {
+          '--bl-tab-fill': translucentTint(colors.card as string),
+          '--bl-tab-highlight': translucentTint(
+            cssRgb(over(rgba(colors.shadow as string), rgb(colors.card as string))),
+          ),
+        };
+      },
+    ),
     minify(readFileSync(join(out, 'shell.css'), 'utf8')),
   ].join('\n'),
 );

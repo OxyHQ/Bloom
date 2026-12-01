@@ -18,7 +18,9 @@ import { $signal, $v, effect, onCleanup, root, untrack, type Value } from './rea
 import {
   type DestinationOptions,
   destinationsOf,
+  drawBottomBar,
   drawSidebar,
+  drawTopBar,
   type PrimaryAction,
   type SidebarOptions,
   sidebarOf,
@@ -38,6 +40,8 @@ const BREAKPOINTS: Readonly<Record<string, number>> = {
 const GUTTER = 16;
 /** A panel with no width of its own (`DEFAULT_PANEL_WIDTH`). */
 const PANEL_WIDTH = 400;
+/** The bottom bar's room: the 62 bar and the 16 below it (`BottomBar`'s footprint). */
+const BAR_ROOM = 78;
 /** A framed panel's corner (`ContentPanel`'s radius). */
 const PANEL_RADIUS = 28;
 
@@ -70,6 +74,8 @@ interface ShellOptions {
   panels: PanelOptions[];
   destinations: DestinationOptions[];
   primary?: PrimaryAction;
+  /** Whether it draws a bottom bar below md (`.bottomBar(false)` says none). */
+  barShown: boolean;
   sidebar?: SidebarOptions;
   back?: () => void;
   testID?: string;
@@ -178,6 +184,7 @@ export function AppLayout(content: Node): BloomElement {
     reserveBottomBarSpace: false,
     panels: [],
     destinations: [],
+    barShown: true,
   };
   element.$shell = shell;
   (element as ShellElement & { $page?: Node }).$page = content;
@@ -200,9 +207,8 @@ export function AppLayout(content: Node): BloomElement {
     reserveBottomBarSpace: (v?: Value<boolean>) => {
       shell.reserveBottomBarSpace = v === undefined || read(v) !== false;
     },
-    // No bar is drawn yet: `.bottomBar(false)` is what a signed-out shell says.
     bottomBar: (v: Value<boolean>) => {
-      if (read(v) !== false) unsupported('the bottom bar')();
+      shell.barShown = read(v) !== false;
     },
     panels: (...panels: Node[]) => {
       shell.panels = panels.flat(Number.POSITIVE_INFINITY as 1).flatMap((p) => {
@@ -250,6 +256,11 @@ const NAV_EXPANDED: Readonly<Record<string, number>> = { sm: 232, md: 260, lg: 3
 function navCollapsed(shell: ShellOptions): number {
   const square = { sm: 30, md: 40, lg: 44 }[shell.sidebar?.size ?? 'md'] ?? 40;
   return Math.max(square + 7 * 2 + 2, shell.primary ? 64 : 0);
+}
+
+/** Whether it draws a bottom bar below md: tabs (`.bar()`) or a primary action, and no `.bottomBar(false)`. */
+function drawsBar(shell: ShellOptions): boolean {
+  return shell.barShown && (shell.primary !== undefined || shell.destinations.some((d) => d.bar));
 }
 
 /** Whether the shell draws a navigation: its destinations, or its own sidebar. */
@@ -307,6 +318,11 @@ function shellCss(scope: string, shell: ShellOptions, expanded: string | undefin
           : '0px';
       let rules = `${frame}{--bl-frame:${outer}px;--bl-frame-block:${flush ? 0 : outer}px;--bl-body-block:${flush ? outer : 0}px;--bl-frame-end:${outer}px;--bl-panel-radius:${framed ? PANEL_RADIUS : 0}px;--bl-framed-display:${framed ? 'flex' : 'none'};--bl-gap:${gap}px;--bl-envelope:${framed ? `${room}px` : '100%'};--bl-frame-start:${centred};--bl-nav-display:${inFlow ? 'flex' : 'none'};--bl-nav-width:${navWidth}px;--bl-nav-gap:${navGap}px;--bl-nav-capacity:${capacity ? 1 : 0}}`;
       if (nav) {
+        rules += `${root} > .bl-shell-topbar{display:${inFlow ? 'none' : 'flex'}}${root} > .bl-shell-bar{display:${inFlow ? 'none' : 'flex'}}`;
+        // Below md the bar floats over the page: its footer sits above it, and the panel keeps
+        // the bar's room at its end (`reserveBottomBarSpace`).
+        if (!inFlow && drawsBar(shell))
+          rules += `${root} .bl-panel{--bloom-panel-sticky-bottom:${BAR_ROOM}px}${shell.reserveBottomBarSpace ? `${root} .bl-panel-content{padding-bottom:${BAR_ROOM}px}` : ''}`;
         rules += `${root} [data-bloom-sidebar-form="${collapsed ? 'expanded' : 'collapsed'}"]{display:none}${root} [data-bloom-sidebar-form="${collapsed ? 'collapsed' : 'expanded'}"]{display:flex}`;
         if (capacity) rules += `${root} .bl-sb-collapse{pointer-events:none}`;
       }
@@ -368,7 +384,12 @@ export function mountShell<P>(
     const envelopeEl = el('div', 'bl-shell-envelope');
     const row = el('div', 'bl-shell-row');
     envelopeEl.appendChild(row);
-    if (hasNavigation(options)) frame.appendChild(navigation(host, frame, options));
+    if (hasNavigation(options)) {
+      host.appendChild(drawTopBar(() => host.setAttribute('data-bloom-drawer-open', '')));
+      frame.appendChild(navigation(host, frame, options));
+    }
+    if (hasNavigation(options) && drawsBar(options))
+      host.appendChild(drawBottomBar(options.destinations, options.primary));
     frame.appendChild(envelopeEl);
     host.appendChild(frame);
     // The page's panel: the first with no content of its own, or the first.

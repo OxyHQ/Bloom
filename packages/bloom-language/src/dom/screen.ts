@@ -221,7 +221,7 @@ let scrims = 0;
  * top, eased out (smoothstep) in 16 segments, as the same SVG gradient React draws, so the two
  * rasterize the same.
  */
-function scrimSvg(): SVGSVGElement {
+export function scrimSvg(): SVGSVGElement {
   const id = `bl-ph-scrim-${++scrims}`;
   const svgEl = doc().createElementNS(SVG_NS, 'svg');
   svgEl.setAttribute('width', '100%');

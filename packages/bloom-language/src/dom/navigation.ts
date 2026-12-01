@@ -7,6 +7,7 @@
 import { el, insert, type Child, type Node } from './core';
 import { Button, type BloomElement, svg } from './nodes';
 import { $v, onCleanup, untrack, type Value } from './reactive';
+import { scrimSvg } from './screen';
 
 const read = <T>(value: Value<T>): T => untrack(() => $v(value));
 
@@ -271,4 +272,109 @@ function panel({ options, destinations, primary, onToggle }: SidebarDraw, collap
     aside.appendChild(foot);
   }
   return aside;
+}
+
+/** Bloom's menu glyph (`RiMenuLine`), the drawer's trigger. */
+const MENU_GLYPH = 'M3 4H21V6H3V4ZM3 11H21V13H3V11ZM3 18H21V20H3V18Z';
+
+/**
+ * The shell's top bar below the navigation's breakpoint (`AppShellHeader`): the drawer's trigger
+ * in its own capsule of the floating material, as a page header's Back is, and the scroll edge,
+ * the page's colour fading in over the first 20px scrolled. It sticks to the top; the panels start
+ * below it.
+ */
+export function drawTopBar(onOpen: () => void): HTMLElement {
+  const bar = el('div', 'bl-shell-topbar');
+  const header = el('div', 'bl-ph');
+  const scrim = el('div', 'bl-ph-scrim');
+  scrim.appendChild(scrimSvg());
+  const row = el('div', 'bl-ph-bar');
+  const start = el('div', 'bl-ph-start');
+  const button = el('button', 'bl-ph-back bl-material bl-live');
+  button.type = 'button';
+  button.setAttribute('aria-label', 'Open navigation');
+  const icon = el('span', 'bl-icon');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.appendChild(glyph(MENU_GLYPH, 20));
+  button.appendChild(icon);
+  button.addEventListener('click', onOpen);
+  start.appendChild(button);
+  row.appendChild(start);
+  header.append(scrim, row);
+  bar.appendChild(header);
+  const view = globalThis.window;
+  const onScroll = () => {
+    const y = view?.scrollY ?? 0;
+    header.style.setProperty('--bl-ph-scroll', String(Math.min(1, Math.max(0, y / 20))));
+  };
+  onScroll();
+  view?.addEventListener('scroll', onScroll, { passive: true });
+  onCleanup(() => view?.removeEventListener('scroll', onScroll));
+  return bar;
+}
+
+/**
+ * The bottom bar below the navigation's breakpoint (`BottomBar` with Bloom's tab bar): the
+ * destinations marked `.bar()` as tabs in a capsule of the floating material, the selected one on
+ * a pill of it darkened, its glyph the active one in the accent; the primary action beside it, a
+ * FAB the bar's height. Pinned to the viewport's bottom, 16 above it.
+ */
+export function drawBottomBar(
+  destinations: readonly DestinationOptions[],
+  primary: PrimaryAction | undefined,
+): HTMLElement {
+  const bar = el('div', 'bl-shell-bar');
+  bar.setAttribute('data-bloom-shell-bar', '');
+  const row = el('div', 'bl-tb-row');
+  const tabs = destinations.filter((d) => d.bar && !d.page);
+  const selected = selectedDestination(destinations);
+  if (tabs.length > 0) {
+    const capsule = el('div', 'bl-tb');
+    capsule.appendChild(el('div', 'bl-tb-surface bl-material bl-live'));
+    const at = tabs.findIndex((d) => d.name === selected);
+    if (at >= 0) {
+      const pill = el('div', 'bl-tb-highlight bl-material bl-live');
+      pill.style.setProperty('--bl-tb-at', String(at));
+      capsule.appendChild(pill);
+    }
+    const list = el('div', 'bl-tb-list');
+    list.setAttribute('role', 'tablist');
+    for (const d of tabs) {
+      const on = d.name === selected;
+      const tab = el('a', on ? 'bl-tb-tab bl-tb-tab-selected' : 'bl-tb-tab');
+      tab.href = d.href;
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-selected', String(on));
+      tab.setAttribute('aria-label', d.label ?? d.name);
+      // Bloom's tab draws its glyph in the foreground and, over it, the active one in the accent
+      // (faded in when selected): a selected tab shows both, stacked.
+      const icon = el('span', 'bl-tb-icon');
+      const layers = [d.icon, on ? (d.activeIcon ?? d.icon) : undefined];
+      layers.forEach((path, index) => {
+        if (!path) return;
+        const s = glyph(path, 24);
+        s.setAttribute('height', '21');
+        s.classList.add(index === 0 ? 'bl-tb-glyph' : 'bl-tb-glyph-active');
+        icon.appendChild(s);
+      });
+      const label = el('span', 'bl-tb-label');
+      label.textContent = d.label ?? d.name;
+      tab.append(icon, label);
+      list.appendChild(tab);
+    }
+    capsule.appendChild(list);
+    row.appendChild(capsule);
+  }
+  if (primary) {
+    const target = destinations.find((d) => d.name === primary.destination);
+    const icon = el('span', 'bl-sb-action-icon');
+    icon.appendChild(glyph(primary.icon, 26));
+    const fab = Button(icon);
+    fab.classList.add('bl-tb-fab', 'bl-live');
+    fab.setAttribute('aria-label', primary.label);
+    if (target) fab.addEventListener('click', () => globalThis.location?.assign(target.href));
+    row.appendChild(fab);
+  }
+  bar.appendChild(row);
+  return bar;
 }
