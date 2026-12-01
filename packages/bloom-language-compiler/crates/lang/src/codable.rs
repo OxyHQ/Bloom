@@ -176,8 +176,22 @@ impl Gen {
                 let f = self.member("Dictionary", "decoder");
                 self.call(f, vec![(None, inner)])
             }
+            TypeKind::Tuple(items, _) if tuple_arity(items) => {
+                let args = self.each(items, Self::decoder)?;
+                let f = self.name(&format!("tuple{}Decoder", items.len()));
+                self.call(f, args)
+            }
             _ => return Err(written(ty)),
         })
+    }
+
+    /// `f` of each of a tuple's item types, as arguments.
+    fn each(
+        &mut self,
+        items: &[TypeExpr],
+        f: fn(&mut Self, &TypeExpr) -> Result<Expr, String>,
+    ) -> Result<Vec<(Option<&'static str>, Expr)>, String> {
+        items.iter().map(|t| f(self, t).map(|e| (None, e))).collect()
     }
 
     /// `value` (a `JSONValue`) decoded as a `ty`, `at` naming it for errors.
@@ -199,6 +213,13 @@ impl Gen {
                 let f = self.member("Dictionary", "decode");
                 self.call(f, vec![(None, value), (None, at), (None, inner)])
             }
+            // A JSON array of its items (`[lng, lat]`).
+            TypeKind::Tuple(items, _) if tuple_arity(items) => {
+                let mut args = vec![(None, value), (None, at)];
+                args.extend(self.each(items, Self::decoder)?);
+                let f = self.name(&format!("decodeTuple{}", items.len()));
+                self.call(f, args)
+            }
             _ => return Err(written(ty)),
         };
         Ok(self.expr(ExprKind::Throwing(TryKind::Plain, Box::new(call))))
@@ -218,6 +239,11 @@ impl Gen {
                 let inner = self.encoder(v)?;
                 let f = self.member("Dictionary", "encoder");
                 self.call(f, vec![(None, inner)])
+            }
+            TypeKind::Tuple(items, _) if tuple_arity(items) => {
+                let args = self.each(items, Self::encoder)?;
+                let f = self.name(&format!("tuple{}Encoder", items.len()));
+                self.call(f, args)
             }
             _ => return Err(written(ty)),
         })
@@ -240,6 +266,12 @@ impl Gen {
                 let inner = self.encoder(v)?;
                 let f = self.member("Dictionary", "encode");
                 self.call(f, vec![(None, value), (None, inner)])
+            }
+            TypeKind::Tuple(items, _) if tuple_arity(items) => {
+                let mut args = vec![(None, value)];
+                args.extend(self.each(items, Self::encoder)?);
+                let f = self.name(&format!("encodeTuple{}", items.len()));
+                self.call(f, args)
             }
             _ => return Err(written(ty)),
         })
@@ -280,6 +312,11 @@ impl Gen {
     }
 }
 
+/// A tuple the standard library codes: of 2 to 4 items (`decodeTuple2` …).
+fn tuple_arity(items: &[TypeExpr]) -> bool {
+    (2..=4).contains(&items.len())
+}
+
 fn is_string(ty: &TypeExpr) -> bool {
     matches!(&ty.kind, TypeKind::Named { name, args, .. } if name.name == "String" && args.is_empty())
 }
@@ -292,7 +329,7 @@ fn written(ty: &TypeExpr) -> String {
         TypeKind::List(e) => format!("[{}]", written(e)),
         TypeKind::Optional(e) => format!("{}?", written(e)),
         TypeKind::Map(k, v) => format!("[{}: {}]", written(k), written(v)),
-        TypeKind::Tuple(_, _) => "a tuple".into(),
+        TypeKind::Tuple(items, _) => format!("a tuple of {} (2 to 4 items are coded)", items.len()),
         TypeKind::Fn { .. } => "a function".into(),
         TypeKind::Record(_) => "a record".into(),
         TypeKind::Strings(_) => "a string union".into(),
