@@ -1,0 +1,8 @@
+export type FeedCategory = "public" | "followers" | "list-only";
+export declare const FeedCategory: { readonly PUBLIC: "public"; readonly followers: "followers"; readonly listOnly: "list-only" };
+export declare const FeedCategory$$allCases: readonly ["public", "followers", "list-only"];
+export type Mode = "fast" | "slow";
+export declare const Mode: { readonly fast: "fast"; readonly slow: "slow" };
+export type Level = 1 | 2;
+export declare function everyCategory(): readonly FeedCategory[];
+export declare function isPublic(category: FeedCategory): boolean;

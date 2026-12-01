@@ -1,0 +1,25 @@
+
+export type FeedCategory = "public" | "followers" | "list-only";
+export const FeedCategory = { PUBLIC: "public", followers: "followers", listOnly: "list-only" } as const;
+
+export const FeedCategory$$allCases = ["public", "followers", "list-only"] as const;
+
+export type Mode = "fast" | "slow";
+export const Mode = { fast: "fast", slow: "slow" } as const;
+
+export type Level = 1 | 2;
+
+type Hidden = "a" | "b";
+
+export function everyCategory(): readonly FeedCategory[] {
+return FeedCategory$$allCases;
+}
+
+export function isPublic(category: FeedCategory): boolean {
+return category === ("public");
+}
+
+function hidden(): Hidden {
+return "a";
+}
+

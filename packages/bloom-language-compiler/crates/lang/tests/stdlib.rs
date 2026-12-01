@@ -326,6 +326,39 @@ fn codable_is_derived_at_compile_time() {
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
+const STRING_ENUM: &str = r#"public enum FeedCategory: String, Codable, CaseIterable {
+  case PUBLIC = "public"
+  case followers
+}
+
+public struct Feed: Codable {
+  public let category: FeedCategory
+}
+"#;
+
+#[test]
+fn a_string_enum_is_a_value_of_its_name_and_its_cases_a_tuple() {
+    // Ruling 10 and 5 (shared types): beside its Codable codec, a String-raw enum is the const
+    // object of its name and its `allCases` the `as const` tuple of its raw values, on React's TS
+    // and on the DOM's alike.
+    let root = package("string-enum", &[("Sources/Model/Feed.bloom", STRING_ENUM)]);
+    let path = root.join("Sources/Model/Feed.bloom");
+    let dom = Options {
+        renderer: bloom_lang::Renderer::Dom,
+        platform: Some(bloom_lang::Platform::Web),
+        ..Options::default()
+    };
+    for (options, name) in [(Options::default(), "string-enum.ts.snap"), (dom, "string-enum.dom.ts.snap")] {
+        let out = compile(STRING_ENUM, &path.to_string_lossy(), &options);
+        assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib").join(name);
+        if std::env::var_os("BLOOM_BLESS").is_some() {
+            std::fs::write(&golden, &out.code).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code, "{name}");
+    }
+}
+
 const FEED_TITLE: &str = r#"public struct FeedTitle: View {
   let count: Int
 

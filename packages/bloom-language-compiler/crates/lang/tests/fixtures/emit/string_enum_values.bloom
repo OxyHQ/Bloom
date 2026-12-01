@@ -1,0 +1,27 @@
+// A String-raw enum is also a value of its name in TS (`FeedCategory.PUBLIC`, as the TS enum or
+// const object it replaces), and a `CaseIterable` one's `allCases` is its raw values as a literal
+// tuple (`as const`), still a `readonly FeedCategory[]`. An `Int` enum, an enum with payloads and
+// a private enum have no value.
+public enum FeedCategory: String, CaseIterable {
+  case PUBLIC = "public"
+  case followers
+  case listOnly = "list-only"
+}
+
+public enum Mode: String {
+  case fast, slow
+}
+
+public enum Level: Int {
+  case low = 1, high
+}
+
+enum Hidden: String {
+  case a, b
+}
+
+public func everyCategory() -> [FeedCategory] { FeedCategory.allCases }
+
+public func isPublic(_ category: FeedCategory) -> Bool { category == .PUBLIC }
+
+func hidden() -> Hidden { .a }
