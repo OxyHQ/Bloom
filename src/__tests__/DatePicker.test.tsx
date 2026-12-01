@@ -339,6 +339,8 @@ describe('DatePicker', () => {
     );
     const chip = getByTestId('dp-chip');
     expect(chip.props.value).toBe('16/09/2026');
+    // Focus selects the whole date: a tap's caret mid-text would take digits unmasked.
+    expect(chip.props.selectTextOnFocus).toBe(true);
     act(() => {
       fireEvent.changeText(chip, '');
     });

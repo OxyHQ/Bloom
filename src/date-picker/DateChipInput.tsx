@@ -18,7 +18,9 @@ import type { CalendarPalette } from './palette';
  * Keeps its own draft while typing; commits on blur or submit, and reverts to
  * the last valid day when the draft does not parse. The keyboard is the number
  * pad, which has no `/`: typing inserts the separators as each field fills
- * (`maskChipDraft`), and eight bare digits parse too.
+ * (`maskChipDraft`), and eight bare digits parse too. Focus selects the whole
+ * date, so the first digit typed starts a new one: a tap would otherwise put
+ * the caret mid-text, where digits go in unmasked and the date cannot parse.
  */
 /** `transition-colors duration-100 ease-out` on the border. Web only. */
 const CHIP_TRANSITION: WebCssStyle | null =
@@ -98,6 +100,7 @@ export function DateChipInput({
         if (event.nativeEvent.key === 'Escape') setText(formatted);
       }}
       inputMode="numeric"
+      selectTextOnFocus
       accessibilityLabel={label}
       style={[CHIP_TRANSITION, style]}
       testID={testID}

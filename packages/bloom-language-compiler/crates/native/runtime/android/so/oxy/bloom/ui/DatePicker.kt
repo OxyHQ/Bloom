@@ -832,6 +832,11 @@ private fun DateChipInput(day: LocalDate, name: String, locale: String, onCommit
   var draft by remember(formatted) { mutableStateOf(TextFieldValue(formatted, TextRange(formatted.length))) }
   val text = draft.text
   var focused by remember { mutableStateOf(false) }
+  // Focus selects the whole date (React Native's `selectTextOnFocus`), so the first digit typed
+  // starts a new one: the tap that focuses the chip would put the caret mid-text, where digits go
+  // in unmasked and the date cannot parse. The tap's own caret arrives after the focus, as a change
+  // of the selection alone, and is replaced by the whole date.
+  var selectAll by remember { mutableStateOf(false) }
   val focusManager = LocalFocusManager.current
   val commit = {
     val parsed = parseChipDate(text, order)
@@ -843,8 +848,14 @@ private fun DateChipInput(day: LocalDate, name: String, locale: String, onCommit
     BasicTextField(
       value = draft,
       onValueChange = { next ->
+        val caretOnly = selectAll && next.text == draft.text
+        selectAll = false
         val masked = maskChipDraft(draft.text, next.text, order)
-        draft = if (masked == next.text) next else TextFieldValue(masked, TextRange(masked.length))
+        draft = when {
+          caretOnly -> next.copy(selection = TextRange(0, next.text.length))
+          masked == next.text -> next
+          else -> TextFieldValue(masked, TextRange(masked.length))
+        }
       },
       singleLine = true,
       textStyle = inputStyle(Font.bodyMedium, palette.text),
@@ -860,6 +871,10 @@ private fun DateChipInput(day: LocalDate, name: String, locale: String, onCommit
         .border(1.dp, if (focused) palette.chipBorderFocused else palette.chipBorder, shape)
         .onFocusChanged {
           if (focused && !it.isFocused) commit()
+          if (!focused && it.isFocused) {
+            selectAll = true
+            draft = draft.copy(selection = TextRange(0, draft.text.length))
+          }
           focused = it.isFocused
         }
         .semantics { contentDescription = name },
