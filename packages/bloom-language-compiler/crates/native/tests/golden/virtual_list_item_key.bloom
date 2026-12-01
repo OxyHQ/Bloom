@@ -1,0 +1,33 @@
+// `VirtualList(rows, row).itemKey { … }.itemType { … }` on Kotlin: rows that are not
+// `Identifiable` (an enum of row kinds, as Mention's feed list draws posts and cards), keyed and
+// recycled by type as FlashList's `keyExtractor` and `getItemType` do.
+public enum FeedEntry {
+  case post(id: String, text: String)
+  case card(variant: String)
+}
+
+func entryKey(_ entry: FeedEntry) -> String {
+  switch entry {
+  case .post(let id, _): return "post:\(id)"
+  case .card(let variant): return "card:\(variant)"
+  }
+}
+
+func entryType(_ entry: FeedEntry) -> String {
+  switch entry {
+  case .post: return "post"
+  case .card: return "card"
+  }
+}
+
+public struct Feed: View {
+  let rows: [FeedEntry]
+  let onMore: () -> Void
+
+  var body: some View {
+    VirtualList(rows) { entry in Text(entryKey(entry)) }
+      .itemKey { row, _ in entryKey(row) }
+      .itemType { row, _ in entryType(row) }
+      .onEndReached(onMore)
+  }
+}

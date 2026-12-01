@@ -312,10 +312,19 @@ fun ScrollView(
  * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
  * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
  * again. An id no row has yet waits for the rows to arrive.
+ *
+ * `.itemKey { item, index in … }` keys the rows (FlashList's `keyExtractor`; an item's `id` when it
+ * is `Identifiable`, else its index, when there is none), so rows that are not `Identifiable` (an
+ * enum of row kinds) are a list too, and `.itemType { item, index in … }` is each row's recycling
+ * type (FlashList's `getItemType`, Compose's `contentType`): a row is only ever reused for a row of
+ * its type. A paging list pages by the same keys. `.scrollPosition(id:)` names a row by its key's
+ * text (an index-keyed row by its index's digits). Index keys move with the rows, so they cannot
+ * hold a paging list's settled page, or a scroll position, across rows put in front: such a list
+ * needs `.itemKey` or `Identifiable` rows.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun <T : Identifiable> VirtualList(
+fun <T> VirtualList(
   items: List<T>,
   modifier: Modifier = Modifier,
   headerContent: (@Composable () -> Unit)? = null,
@@ -328,18 +337,28 @@ fun <T : Identifiable> VirtualList(
   onRefresh: (() -> Unit)? = null,
   paging: Boolean = false,
   position: so.oxy.bloom.std.Binding<String?>? = null,
+  itemKey: ((T, Long) -> String)? = null,
+  itemType: ((T, Long) -> Any?)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  // A row's key: `.itemKey`'s, else the item's id, else its index.
+  val keyOf: (T, Int) -> Any = { item, index ->
+    itemKey?.invoke(item, index.toLong()) ?: (item as? Identifiable)?.id ?: index
+  }
   if (paging) {
-    PagingList(items, modifier, position, onEndReached, endThreshold, row)
+    PagingList(items, modifier, position, onEndReached, endThreshold, keyOf, row)
     return
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, row = row)
+      VirtualList(
+        items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices,
+        position = position, itemKey = itemKey, itemType = itemType, row = row,
+      )
     }
     return
   }
+  val typeOf: (T, Int) -> Any = { item, index -> itemType?.invoke(item, index.toLong()) ?: 0 }
   val state = rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
@@ -351,7 +370,7 @@ fun <T : Identifiable> VirtualList(
     val headed = headerContent != null
     LaunchedEffect(target, items.size) {
       if (target == null) return@LaunchedEffect
-      val at = latest.indexOfFirst { it.id == target }
+      val at = latest.indices.indexOfFirst { keyOf(latest[it], it).toString() == target }
       if (at < 0) return@LaunchedEffect
       state.animateScrollToItem(at + if (headed) 1 else 0)
       write.set(null)
@@ -368,13 +387,17 @@ fun <T : Identifiable> VirtualList(
     for (at in sticky + items.size) {
       if (at > from) {
         val start = from
-        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { i, item ->
+        itemsIndexed(
+          items.subList(from, at),
+          key = { i, item -> keyOf(item, start + i) },
+          contentType = { i, item -> typeOf(item, start + i) },
+        ) { i, item ->
           row(VirtualListRow(item, (start + i).toLong()))
         }
       }
       if (at < items.size) {
         val item = items[at]
-        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+        stickyHeader(key = keyOf(item, at), contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
       }
       from = at + 1
     }
@@ -417,12 +440,13 @@ fun <T : Identifiable> VirtualList(
  * each length of the list.
  */
 @Composable
-private fun <T : Identifiable> PagingList(
+private fun <T> PagingList(
   items: List<T>,
   modifier: Modifier,
   position: so.oxy.bloom.std.Binding<String?>?,
   onEndReached: (() -> Unit)?,
   endThreshold: Double,
+  keyOf: (T, Int) -> Any,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   // No pager until the list has a height: a host laid out at zero first (an island before React
@@ -430,19 +454,21 @@ private fun <T : Identifiable> PagingList(
   // Bloom's ScreenPager waits for its height the same way.
   androidx.compose.foundation.layout.BoxWithConstraints(modifier.fillMaxSize()) {
     if (constraints.hasBoundedHeight && constraints.maxHeight > 0) {
-      SizedPagingList(items, position, onEndReached, endThreshold, row)
+      SizedPagingList(items, position, onEndReached, endThreshold, keyOf, row)
     }
   }
 }
 
 @Composable
-private fun <T : Identifiable> SizedPagingList(
+private fun <T> SizedPagingList(
   items: List<T>,
   position: so.oxy.bloom.std.Binding<String?>?,
   onEndReached: (() -> Unit)?,
   endThreshold: Double,
+  keyOf: (T, Int) -> Any,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  val latestKey by rememberUpdatedState(keyOf)
   val state = remember { PagingState() }
   val latest by rememberUpdatedState(items)
   val write by rememberUpdatedState(position)
@@ -450,7 +476,7 @@ private fun <T : Identifiable> SizedPagingList(
   val settled = remember { arrayOfNulls<String>(1) }
   LaunchedEffect(state) {
     androidx.compose.runtime.snapshotFlow { state.settledPage }.collect { page ->
-      val id = latest.getOrNull(page)?.id ?: return@collect
+      val id = latest.getOrNull(page)?.let { latestKey(it, page).toString() } ?: return@collect
       if (id != settled[0]) {
         settled[0] = id
         write?.set?.invoke(id)
@@ -460,13 +486,13 @@ private fun <T : Identifiable> SizedPagingList(
   val target = position?.value
   LaunchedEffect(target, items.size) {
     if (target == null || target == settled[0]) return@LaunchedEffect
-    val page = latest.indexOfFirst { it.id == target }
+    val page = latest.indices.indexOfFirst { latestKey(latest[it], it).toString() == target }
     if (page >= 0) {
       settled[0] = target
       state.animateScrollToPage(page)
     }
   }
-  PagedList(items, state, Modifier.fillMaxSize(), row)
+  PagedList(items, state, Modifier.fillMaxSize(), keyOf, row)
   if (onEndReached != null) {
     val action by rememberUpdatedState(onEndReached)
     var ranFor by remember { mutableStateOf(-1) }

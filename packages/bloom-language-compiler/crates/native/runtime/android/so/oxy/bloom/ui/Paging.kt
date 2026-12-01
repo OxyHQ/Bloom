@@ -50,7 +50,6 @@ import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
-import so.oxy.bloom.std.Identifiable
 
 /**
  * A paging list's place: [position] in pages from the first (fractional mid-swipe), the page
@@ -224,12 +223,14 @@ internal class PagingPrefetch(private val view: View) : PrefetchScheduler, Runna
  * the window is ready: the work is done between swipes, never in one long run as a swipe starts.
  */
 @Composable
-internal fun <T : Identifiable> PagedList(
+internal fun <T> PagedList(
   items: List<T>,
   state: PagingState,
   modifier: Modifier,
+  keyOf: (T, Int) -> Any,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
+  val latestKey by rememberUpdatedState(keyOf)
   val latest by rememberUpdatedState(items)
   val latestRow by rememberUpdatedState(row)
   state.pageCount = items.size
@@ -248,17 +249,17 @@ internal fun <T : Identifiable> PagedList(
           }
         }
 
-        override fun getKey(index: Int): Any = list[index].id
+        override fun getKey(index: Int): Any = latestKey(list[index], index)
 
-        override fun getIndex(key: Any): Int = list.indexOfFirst { it.id == key }
+        override fun getIndex(key: Any): Int = list.indices.indexOfFirst { latestKey(list[it], it) == key }
       }
     }
   }
   // The page it rests on keeps its place when rows come or go before it.
-  val anchor = remember(state) { arrayOfNulls<String>(1) }
+  val anchor = remember(state) { arrayOfNulls<Any>(1) }
   LaunchedEffect(items) {
     val key = anchor[0] ?: return@LaunchedEffect
-    val index = items.indexOfFirst { it.id == key }
+    val index = items.indices.indexOfFirst { latestKey(items[it], it) == key }
     if (index >= 0 && index != state.settledPage && !state.scrollable.isScrollInProgress) {
       state.position = index.toFloat()
       state.settledPage = index
@@ -279,7 +280,7 @@ internal fun <T : Identifiable> PagedList(
       val page = position.roundToInt().coerceIn(0, (state.pageCount - 1).coerceAtLeast(0))
       if (page != state.settledPage) forward = page > state.settledPage
       state.settledPage = page
-      anchor[0] = latest.getOrNull(page)?.id
+      anchor[0] = latest.getOrNull(page)?.let { latestKey(it, page) }
       val ahead = listOf(if (forward) page + 2 else page - 2).filter { it in 0 until state.pageCount }
       for ((index, handle) in handles.entries.toList()) {
         if (index in ahead) continue
