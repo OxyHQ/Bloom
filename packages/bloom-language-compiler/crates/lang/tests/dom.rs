@@ -906,3 +906,34 @@ fn a_dialogs_title_message_and_buttons_draw() {
     assert!(js.contains("shouldCloseOnPress: false"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// `navigate(…)` on the DOM: a press that goes to the place in this tab (the runtime's
+/// `$navigate`), its place read when it is pressed; never the React router.
+#[test]
+fn navigate_is_a_document_navigation() {
+    let source = r#"
+public struct Nav: View {
+  @State private var tag = "eurovision"
+
+  var body: some View {
+    VStack {
+      Text("Open eurovision").onPress(navigate("/t/eurovision"))
+      Text("Open the tag").onPress(navigate("/t/[tag]", ["tag": tag]))
+    }
+  }
+}
+"#;
+    let root = package("navigate", &[("Package.bloom", MANIFEST), ("Sources/Settings/Nav.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Nav.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(!js.contains("bloom-language/router"), "{js}");
+    assert!(!js.contains("expo-router"), "{js}");
+    assert!(
+        js.contains("m$onPress(Text(\"Open eurovision\"), $navigate(() => [\"/t/eurovision\"] as const))"),
+        "{js}"
+    );
+    // Not a reactive value: the place is read when it is pressed.
+    assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
+    assert!(js.contains("$navigate"), "{js}");
+}

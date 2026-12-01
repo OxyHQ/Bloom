@@ -24,6 +24,7 @@ export {
   type EnvironmentKey,
   environmentValues,
 } from './environment';
+export { $navigate, routeHref } from './navigate';
 export { openURLAction } from './open-url';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
