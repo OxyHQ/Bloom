@@ -1,0 +1,56 @@
+// Mention's row modifiers on Kotlin: `.justify(…)` spreads a stack's children over the room it has
+// (CSS's `justify-content` beside the spacing), `.margin(…)` is room outside the view, `.role(…)`
+// what a screen reader calls it, `.frame(minHeight: "44")` a length of the space scale,
+// `.pressFade(…)` its opacity while pressed (TouchableOpacity's, 0.2 without a token), and a
+// scroll's `.contentView { v in … }` the layout of its content.
+public struct TermRow: View {
+  let label: String
+  let pressed: () -> Void
+
+  var body: some View {
+    HStack {
+      Text(label).lines(1)
+      Text("12 posts").foreground(.muted)
+    }
+    .align(.baseline)
+    .justify(.between)
+    .frame(minHeight: "44")
+    .padding(.vertical, "6")
+    .role(.button)
+    .onPress { pressed() }
+    .pressFade("70")
+  }
+}
+
+public struct Section: View {
+  let rows: [String]
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .sm) {
+        Text("Title").role(.header).margin(.bottom, .sm)
+        for row in rows {
+          TermRow(label: row, pressed: {}).margin(.leading, .xs)
+        }
+        HStack {
+          Text("a")
+          Text("b")
+        }
+        .justify(.evenly)
+        .onPress {}
+        .pressFade()
+      }
+      .justify(.center)
+    }
+    .contentView { v in v.padding("bottom", "64") }
+  }
+}
+
+public struct Spaced: View {
+  var body: some View {
+    ScrollView {
+      Text("x")
+    }
+    .contentView { v in v.padding("horizontal", "lg").spacing("md").align("center") }
+  }
+}

@@ -102,11 +102,32 @@ val currentForeground: Color
 
 // ---- layout ---------------------------------------------------------------------------
 
+/**
+ * `.justify(…)` on a stack: where its children sit along it when it has room to spare, as CSS's
+ * `justify-content` places them beside the `gap` (`between`, `around` and `evenly` add to it).
+ */
+enum class Justify { start, center, end, between, around, evenly }
+
+/** The room before the first child and the room added between children, for [free] to spare. */
+internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Float, Float> {
+  if (free <= 0f || count == 0) return 0f to 0f
+  return when (justify) {
+    Justify.start -> 0f to 0f
+    Justify.center -> free / 2f to 0f
+    Justify.end -> free to 0f
+    // One child: at the start, as `space-between` places it.
+    Justify.between -> 0f to if (count > 1) free / (count - 1) else 0f
+    Justify.around -> free / count / 2f to free / count
+    Justify.evenly -> free / (count + 1) to free / (count + 1)
+  }
+}
+
 @Composable
 fun VStack(
   alignment: HAlign = HAlign.leading,
   spacing: Dp = 0.dp,
   foreground: Color? = null,
+  justify: Justify = Justify.start,
   modifier: Modifier = Modifier,
   // In a row, as wide as its content, its full-width children stretched to that (React Native's
   // column in a row), not to the row's room. The emitter sets it when a child fills the width.
@@ -119,7 +140,7 @@ fun VStack(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  val column = @Composable { FlexColumn(spacing, across, modifier, content) }
+  val column = @Composable { FlexColumn(spacing, across, modifier, justify = justify, content = content) }
   if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
 }
 
@@ -135,6 +156,7 @@ fun HStack(
   spacing: Dp = 0.dp,
   foreground: Color? = null,
   wrap: Boolean = false,
+  justify: Justify = Justify.start,
   modifier: Modifier = Modifier,
   content: @Composable RowScope.() -> Unit,
 ) {
@@ -152,7 +174,7 @@ fun HStack(
         itemVerticalAlignment = across,
       ) { content() }
     } else {
-      FlexRow(spacing, across, modifier, content)
+      FlexRow(spacing, across, modifier, justify = justify, content = content)
     }
   }
   if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
@@ -241,8 +263,26 @@ fun ScrollArea(axis: Axis = Axis.vertical, modifier: Modifier = Modifier, conten
 
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
-fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = content)
+fun ScrollView(
+  modifier: Modifier = Modifier,
+  // `.contentView { v in … }`: the layout of the view inside the content container (its padding,
+  // its spacing and alignment), as React Native's `contentContainerStyle` holds it.
+  contentModifier: Modifier = Modifier,
+  contentSpacing: Dp = 0.dp,
+  contentAlignment: HAlign = HAlign.leading,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val across = when (contentAlignment) {
+    HAlign.center -> Alignment.CenterHorizontally
+    HAlign.trailing, HAlign.end -> Alignment.End
+    else -> Alignment.Start
+  }
+  Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(contentModifier),
+    verticalArrangement = Arrangement.spacedBy(contentSpacing),
+    horizontalAlignment = across,
+    content = content,
+  )
 }
 
 /**

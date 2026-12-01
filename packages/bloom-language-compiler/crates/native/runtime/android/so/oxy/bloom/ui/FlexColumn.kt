@@ -43,6 +43,7 @@ fun FlexColumn(
   spacing: Dp,
   across: Alignment.Horizontal,
   modifier: Modifier = Modifier,
+  justify: Justify = Justify.start,
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val ref = remember { GridRef() }
@@ -112,7 +113,13 @@ fun FlexColumn(
       (placeables.maxOfOrNull { it?.width ?: 0 } ?: 0),
       gridRound(cx0 + contentW).toInt(),
     ).coerceIn(constraints.minWidth, constraints.maxWidth)
-    val height = maxOf(bottom, gridRound(cy0 + contentH).toInt()).coerceIn(constraints.minHeight, if (boundedH) maxH else Int.MAX_VALUE)
+    var height = maxOf(bottom, gridRound(cy0 + contentH).toInt()).coerceIn(constraints.minHeight, if (boundedH) maxH else Int.MAX_VALUE)
+    // `.justify(…)` other than `start`: the column takes the height it has and spreads what is left.
+    if (justify != Justify.start && boundedH) {
+      height = maxH
+      val (lead, extra) = justifySpread(justify, height - (cy0 + contentH), n)
+      for (i in 0 until n) ys[i] = gridRound(cy0 + lead + extra * i + (ys[i] - gridRound(cy0))).toInt()
+    }
     own.uw = contentW
     own.uh = contentH
     layout(width, height) {
