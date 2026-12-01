@@ -461,6 +461,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             // A chip dims itself and takes no press (its close button neither); a chip row's
             // disabled state is what it says to assistive technology, as React Native's.
             | ("Chip" | "ChipRow", "disabled")
+            // A menu's `.label` names it; a menu row's `.disabled` is its own (no press, quiet).
+            | ("Menu", "label")
+            | ("Item", "disabled" | "subtitle")
     )
 }
 
@@ -491,6 +494,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
@@ -4856,8 +4862,10 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet; a Chip's
-        // press and long press are its own (its pressed fill).
-        let pressable = !matches!(chain.name, "Button" | "Action" | "Chip");
+        // press and long press are its own (its pressed fill). A menu row's press is its own (it
+        // closes the menu after), not the view's.
+        let pressable = !matches!(chain.name, "Button" | "Action" | "Chip")
+            && !(chain.name == "Item" && !self.decls.views.contains_key("Item"));
         // `Skeleton(…)`, the language's (a view the app declares under its name is the app's).
         let skeleton = chain.name == "Skeleton" && !self.decls.views.contains_key(chain.name);
         let long_press =
@@ -5823,6 +5831,15 @@ impl<'a> Emitter<'a> {
                 ("AvatarGroup", "layout", Some(a)) if !matches!(&a.value.kind, ExprKind::ImplicitMember(l) if matches!(l.name.as_str(), "stack" | "row")) =>
                 {
                     self.unsupported(a.value.span, "AvatarGroup's cluster and conversation layouts");
+                    continue;
+                }
+                // A menu row's subtitle, check, staying open and key chord are not drawn yet.
+                ("Item", "subtitle" | "checked" | "keepOpen" | "shortcut", _) => {
+                    self.unsupported(m.callee.span, format!("a menu row's `.{name}`"));
+                    continue;
+                }
+                ("Menu", "actions" | "presented", _) => {
+                    self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.
