@@ -196,6 +196,39 @@ fn an_app_target_builds_natively_without_its_native_excludes() {
     assert!(text.contains("return feedTitle() + helper()"), "{text}");
 }
 
+/// A struct another module declares, built without a field whose default is a struct value
+/// (`FeedPost.warningLabels = WarningLabels()`): the data class's own default (lang-native-host-1,
+/// Mention #2290's B0206).
+#[test]
+fn a_struct_valued_default_of_another_module_is_taken() {
+    let root = std::env::temp_dir().join(format!("bloom-native-struct-default-{}", std::process::id()));
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Defaults\",\n  platforms: [.android(26)],\n  targets: [.module(\"Feed\"), .module(\"Rows\", dependencies: [\"Feed\"])]\n)\n",
+        ),
+        (
+            "Sources/Feed/FeedData.bloom",
+            "public struct WarningLabels {\n  public var show: String = \"Show\"\n}\n\npublic struct FeedPost {\n  public var id: String\n  public var warningLabels: WarningLabels = WarningLabels()\n}\n",
+        ),
+        (
+            "Sources/Rows/Rows.bloom",
+            "import Feed\n\npublic func made() -> FeedPost {\n  FeedPost(id: \"1\")\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("val warningLabels: WarningLabels = WarningLabels()"), "{text}");
+    assert!(text.contains("return FeedPost(\"1\")"), "{text}");
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]
@@ -289,4 +322,29 @@ fn the_android_project_takes_the_apps_name_version_and_launcher_icon() {
     assert!(strings.contains(">Mention<"), "{strings}");
     assert!(present.iter().all(|p| *p), "{present:?}");
     assert_eq!(sizes, (48, 432));
+}
+
+#[test]
+fn a_program_of_the_data_module_is_written_its_runtime() {
+    // The standard library is one module, `Bloom`: `--std Data` is its Data.bloom, and the data
+    // layer's Kotlin (`so.oxy.bloom.data`, `DataExterns.kt`) is written beside a program that has it.
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let paths = |std: &[&str]| -> Vec<String> {
+        let program =
+            bloom_native::load_modules(&dir, std, None).unwrap_or_else(|p| panic!("{}", p[0].message));
+        bloom_native::android::runtime_sources(&program)
+            .into_iter()
+            .map(|f| f.path.display().to_string())
+            .collect()
+    };
+    let with = paths(&["Data"]);
+    for file in [
+        "so/oxy/bloom/data/Environment.kt",
+        "so/oxy/bloom/data/Query.kt",
+        "so/oxy/bloom/data/QueryObserver.kt",
+        "so/oxy/bloom/std/DataExterns.kt",
+    ] {
+        assert!(with.iter().any(|p| p == file), "{file} is not written for --std Data");
+    }
+    assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
 }

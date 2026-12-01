@@ -1,0 +1,9 @@
+# TanStack's key hash and prefix match: equal keys share one entry on every backend.
+hash ["feed",{"b":1,"a":2}]
+hash ["feed",{"a":2,"b":1}]
+hash ["post",1,true,null,"a\"b"]
+hash ["n",1.5,-0.25,100]
+prefix ["feed","home",1] ["feed"]
+prefix ["feed","home"] ["feed","home",1]
+prefix ["posts"] ["feed"]
+prefix ["feed",{"a":1}] ["feed",{"a":1}]

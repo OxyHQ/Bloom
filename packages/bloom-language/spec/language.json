@@ -2363,7 +2363,7 @@
     "phases"
   ],
   "modifierFamilies": {
-    "$comment": "The modifiers whose drawing is a feature family of its own, by family: an entry, `@oxy.so/bloom-language/<family>`, that registers it. The core renderer draws a node chaining one of these only once its family is loaded, and throws, naming the import, when it is not (in every environment, production included). bloomc imports the family into every module that chains one (spec.generated.rs, MODIFIER_FAMILIES). motion: everything that plays (render.tsx's motion layer and text rolls), and the geometry a MotionValue can drive. overlays and confirmation-dialog: what a view presents (render.tsx, presentAround and ConfirmationHost).",
+    "$comment": "The modifiers whose drawing is a feature family of its own, by family: an entry, `@oxy.so/bloom-language/<family>`, that registers it. The core renderer draws a node chaining one of these only once its family is loaded, and throws, naming the import, when it is not (in every environment, production included). bloomc imports the family into every module that chains one (spec.generated.rs, MODIFIER_FAMILIES). motion: everything that plays (render.tsx's motion layer and text rolls), and the geometry a MotionValue can drive; not `.pressScale()`, whose press alone the core renderer draws itself (motion/press-scale.tsx), so a page whose only motion is a button's press loads no motion layer. overlays and confirmation-dialog: what a view presents (render.tsx, presentAround and ConfirmationHost).",
     "motion": [
       "animation",
       "animatesColors",
@@ -2373,7 +2373,6 @@
       "matchedGeometry",
       "glassID",
       "glassTransition",
-      "pressScale",
       "drag",
       "swipe",
       "pinch",
@@ -3532,7 +3531,15 @@
     "pageFooter": {
       "constructors": ["PageFooter"],
       "universal": false,
-      "modifiers": ["toolbar", "pinning", "scrollEdge", "ignoresSafeArea", "testID", "id"]
+      "modifiers": [
+        "toolbar",
+        "pinning",
+        "scrollEdge",
+        "ignoresSafeArea",
+        "contentMargins",
+        "testID",
+        "id"
+      ]
     },
     "scrollArea": {
       "constructors": ["ScrollArea"],

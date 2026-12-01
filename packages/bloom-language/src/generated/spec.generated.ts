@@ -1657,7 +1657,6 @@ export const MODIFIER_FAMILY: Readonly<Record<string, string>> = {
   "matchedGeometry": "motion",
   "glassID": "motion",
   "glassTransition": "motion",
-  "pressScale": "motion",
   "drag": "motion",
   "swipe": "motion",
   "pinch": "motion",
@@ -9305,6 +9304,7 @@ export type NodeModifiers = {
     "pinning",
     "scrollEdge",
     "ignoresSafeArea",
+    "contentMargins",
     "testID",
     "id"
   ],

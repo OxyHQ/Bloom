@@ -1,0 +1,28 @@
+> fetcher v value "v"
+> observe a ["g","a"] v gc=1000
+call v #1
+> drop a
+> holds ["g","a"]
+["g","a"] held: true
+> advance 999
+> holds ["g","a"]
+["g","a"] held: true
+> advance 1
+> holds ["g","a"]
+["g","a"] held: false
+> observe b ["g","b"] v
+call v #2
+> advance 600000
+> holds ["g","b"]
+["g","b"] held: true
+> drop b
+> advance 299999
+> holds ["g","b"]
+["g","b"] held: true
+> advance 1
+> holds ["g","b"]
+["g","b"] held: false
+> set ["g","c"] 1
+> advance 300000
+> holds ["g","c"]
+["g","c"] held: false

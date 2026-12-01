@@ -51,6 +51,7 @@ import { Portal } from '@oxy.so/bloom/portal';
 import type { DragSpec, PinchSpec, SwipeDirection } from '../node';
 import { type Geometry, type Palette, withSurface } from '../paint';
 import type { Frame, Lander, Namespace } from './namespace';
+import { anchorStyle } from './press-scale';
 import { motionKey, resolveMotion, type MotionToken } from './tokens';
 import {
   pressesOnly,
@@ -62,6 +63,7 @@ import {
 } from './plan';
 
 export { pressesOnly, scopeOf };
+export { PressScaleNode } from './press-scale';
 export type { AnimationScope, MotionPlan, Outer };
 
 /** How far through its range `offset` is: 0 at `from`, 1 at `to`, clamped. A worklet. */
@@ -96,16 +98,6 @@ const ORIGIN_TOP_LEFT = { transformOrigin: 'left top' };
 const AWAITING = { opacity: 0 };
 /** A loop's playing: one id of its own, so it starts over after any other. */
 const LOOP_ID = -2;
-
-const anchors = new Map<string, object>();
-function anchorStyle(origin: string): object {
-  let style = anchors.get(origin);
-  if (style === undefined) {
-    style = Object.freeze({ transformOrigin: origin });
-    anchors.set(origin, style);
-  }
-  return style;
-}
 
 /** Whether a scope animates this render, given the value the last commit saw. */
 function animates(scope: AnimationScope | undefined, last: { value: unknown } | undefined) {
@@ -486,34 +478,6 @@ export function PressMotionNode(props: MotionNodeProps): ReactNode {
   );
 }
 PressMotionNode.displayName = 'BloomPressMotion';
-
-const PRESS_REF: RefObject<unknown> = Object.freeze({ current: null });
-const NO_PRESS_PROPS = Object.freeze({});
-
-/**
- * A node whose only motion is `.pressScale()`: the hooks Bloom's
- * `PressableScale` holds (reduced motion and the press's one shared value and
- * mapper) and nothing else, so a pressable chain costs what the component it
- * stands for does. It draws what `PressMotionNode` draws when nothing plays.
- */
-export function PressScaleNode({ motion, content }: MotionNodeProps): ReactNode {
-  const reduced = usePrefersReducedMotion();
-  const press = usePressScale(!reduced, motion.transform, SCALE.pressed);
-  const owns = press.onPressIn !== undefined;
-  const style: unknown[] = [];
-  // Native: the press's mapper writes the resting transform before its scale.
-  if (motion.transform.length > 0 && !owns) style.push({ transform: motion.transform });
-  if (motion.anchor !== undefined) style.push(anchorStyle(motion.anchor));
-  style.push(press.style);
-  return content({
-    ref: PRESS_REF,
-    style,
-    props: owns ? { onPressIn: press.onPressIn, onPressOut: press.onPressOut } : NO_PRESS_PROPS,
-    active: true,
-    playId: undefined,
-  });
-}
-PressScaleNode.displayName = 'BloomPressScale';
 
 const NO_SWIPE = () => {};
 

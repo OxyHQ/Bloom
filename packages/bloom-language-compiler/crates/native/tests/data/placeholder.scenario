@@ -1,0 +1,18 @@
+# keepsPrevious shows the previous key's value while the new key's first read is in flight;
+# placeholder gives a value from it.
+fetcher page manual
+observe p ["list",1] page keep
+resolve page "one"
+view p
+options p ["list",2] page keep
+view p
+resolve page "two"
+view p
+drop p
+observe q ["other",1] page placeholder="…"
+view q
+resolve page "first"
+view q
+options q ["other",2] page placeholder="…"
+view q
+drop q
