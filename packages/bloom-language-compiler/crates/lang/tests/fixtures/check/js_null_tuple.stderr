@@ -1,0 +1,8 @@
+error[B0106]: `@jsNull` is for a function type's parameter
+ --> check/js_null_tuple.bloom:3:24
+  |
+3 | public func pair() -> (@jsNull Int?, Int) { (none, 1) }
+  |                        ^ not in a function type
+  |
+help: write it in a callback's parameters: `(@jsNull String?) -> Void`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#47-the-foreign-boundary

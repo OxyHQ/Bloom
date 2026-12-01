@@ -1844,18 +1844,31 @@ impl<'o> Checker<'o> {
             TypeKind::Tuple(items, labels) => {
                 Ty::Tuple(items.iter().map(|t| self.resolve_type(t)).collect(), written_labels(labels))
             }
-            TypeKind::Fn { is_async, throws, params, ret } => {
+            TypeKind::Fn { is_async, throws, params, ret, nulls } => {
                 let params = params
                     .iter()
-                    .map(|p| ParamTy {
-                        labelled: false,
-                        positional: false,
-                        name: None,
-                        ty: self.resolve_type(p),
-                        optional: false,
-                        rest: false,
-                        inout: false,
-                        null: false,
+                    .enumerate()
+                    .map(|(i, p)| {
+                        let ty = self.resolve_type(p);
+                        let null = nulls.contains(&i);
+                        if null && !matches!(ty, Ty::Option(_) | Ty::Unknown) {
+                            self.report(
+                                Diagnostic::error("B0106", p.span, "`@jsNull` is for an optional parameter")
+                                    .label("not `T?`")
+                                    .help("declare it `T?`, or remove `@jsNull`")
+                                    .spec("47-the-foreign-boundary"),
+                            );
+                        }
+                        ParamTy {
+                            labelled: false,
+                            positional: false,
+                            name: None,
+                            ty,
+                            optional: false,
+                            rest: false,
+                            inout: false,
+                            null,
+                        }
                     })
                     .collect();
                 let ret = self.resolve_type(ret);

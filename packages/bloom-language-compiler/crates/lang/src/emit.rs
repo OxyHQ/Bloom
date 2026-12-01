@@ -1292,6 +1292,12 @@ impl<'a> Emitter<'a> {
                             return format!("...{name}: {}[]", self.ts_type(&p.ty));
                         }
                         let optional = if p.optional { "?" } else { "" };
+                        // `(@jsNull String?) -> Void`: TS's `string | null`.
+                        if p.null
+                            && let Ty::Option(inner) = &p.ty
+                        {
+                            return format!("{name}{optional}: {} | null", self.ts_type(inner));
+                        }
                         format!("{name}{optional}: {}", self.ts_type(&p.ty))
                     })
                     .collect();
@@ -1399,11 +1405,14 @@ impl<'a> Emitter<'a> {
         // A field whose default is `none` may be left out (`readonly boosts?: number`), as a TS
         // caller that builds the record does; any other default is written by Bloom's own
         // construction, so it stays required.
-        // `@jsNull`: `T | null`, always written (a `none` is `null`, never left out).
+        // `@jsNull`: `T | null`, written by Bloom's own construction (a `none` is `null`, never
+        // left out). Defaulted to `none` (TS's `boosts?: number | null`), a TS caller may also
+        // leave it out, which Bloom reads as `none` too.
         if field.null
             && let Ty::Option(inner) = &field.ty
         {
-            return format!("readonly {}: {} | null;", prop_key(&field.name), self.ts_type(inner));
+            let optional = if self.defaults_to_none(field) { "?" } else { "" };
+            return format!("readonly {}{optional}: {} | null;", prop_key(&field.name), self.ts_type(inner));
         }
         let optional = if self.may_be_absent(field) { "?" } else { "" };
         format!("readonly {}{optional}: {};", prop_key(&field.name), self.ts_type(&field.ty))
@@ -1423,6 +1432,11 @@ impl<'a> Emitter<'a> {
         if field.null && field.ty != Ty::Unknown && matches!(field.ty, Ty::Option(_)) {
             return false;
         }
+        self.defaults_to_none(field)
+    }
+
+    /// Whether a field's default is `none` (or TS's absent).
+    fn defaults_to_none(&self, field: &FieldDef) -> bool {
         match &field.default {
             FieldDefault::Undefined => true,
             FieldDefault::Literal(text) => text == "undefined",
@@ -6035,8 +6049,9 @@ impl<'a> Emitter<'a> {
     fn ordered_args(&mut self, call: &Call, order: &[Option<usize>], rest: &[usize]) -> Vec<Frag> {
         // A TS parameter typed `T | null` (no `undefined`), or a callback giving one: `none`
         // crosses as `null`.
+        // A Bloom function type's `@jsNull` parameter (a TS callback handed in) takes `null` too.
         let slots: Vec<ParamTy> = match self.expr_ty(&call.callee) {
-            Ty::Fn(f) if f.ts => f.params.clone(),
+            Ty::Fn(f) if f.ts || f.params.iter().any(|p| p.null) => f.params.clone(),
             _ => Vec::new(),
         };
         let mut values: Vec<Frag> = order
@@ -6922,6 +6937,8 @@ impl<'a> Emitter<'a> {
                     continue;
                 }
                 let mut value = match &field.default {
+                    // A `@jsNull` field defaulted to `none` is written `null`.
+                    _ if field.null && self.defaults_to_none(field) => Some(Frag::of("null")),
                     FieldDefault::Expr(id) => self.default_expr(*id),
                     FieldDefault::Literal(text) => Some(Frag::of(text.clone())),
                     FieldDefault::Undefined | FieldDefault::None => None,

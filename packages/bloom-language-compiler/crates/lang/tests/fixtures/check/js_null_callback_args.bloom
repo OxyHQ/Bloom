@@ -1,0 +1,7 @@
+// `@jsNull` is for a function type's optional parameter.
+
+public struct Bad: View {
+  let onPick: (@jsNull String) -> Void
+
+  var body: some View { Text("x") }
+}
