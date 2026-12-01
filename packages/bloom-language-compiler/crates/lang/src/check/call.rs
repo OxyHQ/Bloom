@@ -3996,9 +3996,12 @@ impl Checker<'_> {
                     self.boundary(value, ty.as_ref());
                 }
                 ParamKind::Any => {
-                    // `.icon(.group)` (a badge's glyph, an `IconComponent`): a glyph of Bloom's set by
-                    // its name, as `Icon(.group)` names one.
-                    if name.name == "icon" && matches!(value.kind, ExprKind::ImplicitMember(_)) {
+                    // A badge's `.icon(.group)` (an `IconComponent`): a glyph of Bloom's set by its
+                    // name, as `Icon(.group)` names one.
+                    if ctor == "Badge"
+                        && name.name == "icon"
+                        && matches!(value.kind, ExprKind::ImplicitMember(_))
+                    {
                         self.expr(value, Some(&Ty::Foreign("IconComponent".into())));
                     } else {
                         self.boundary(value, None);
