@@ -177,6 +177,20 @@ fn keyed_queries_call_the_data_layer_by_its_parameters() {
         text.contains("QuerySpec__init_key_enabled_staleTime_gcTime_retry__(listOf(\"kfeed\", id), staleTime = Duration__seconds(60.0), fetch = { signal -> load(id) })"),
         "{text}"
     );
+    // The standard library's Data.kt as kotlinc reads it (lang-data-kotlin-1's list): Data brings
+    // the modules it names (`Duration` is Time's, `JSONValue` JSON's), a generic alias keeps its
+    // parameters, and a class's `static let` is the top-level value its reads name.
+    let data: String = files.iter().filter(|f| f.path.ends_with("Data.kt")).map(|f| f.text.clone()).collect();
+    assert!(
+        files.iter().any(|f| f.path.ends_with("Time.kt"))
+            && files.iter().any(|f| f.path.ends_with("JSON.kt"))
+    );
+    assert!(data.contains("typealias ModelHandle<T> = Any?"), "{data}");
+    assert!(
+        data.contains("\nval QueryCache__shared: QueryCache = QueryCache(handle = queryCacheShared())"),
+        "{data}"
+    );
+    assert!(!data.contains("  val shared"), "{data}");
 }
 
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its

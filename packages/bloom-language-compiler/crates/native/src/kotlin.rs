@@ -1611,7 +1611,14 @@ impl<'a> Emitter<'a> {
             }
             ItemKind::Alias(a) => {
                 let ty = self.ty(&a.ty);
-                format!("{vis}typealias {} = {ty}\n", a.name.name)
+                // `typealias ModelHandle<T> = Foreign<"any">`: its parameters even where the type
+                // does not use them, as its uses write them (`ModelHandle<T>`).
+                let generics = if a.generics.is_empty() {
+                    String::new()
+                } else {
+                    format!("<{}>", a.generics.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(", "))
+                };
+                format!("{vis}typealias {}{generics} = {ty}\n", a.name.name)
             }
             // The standard library's externs are the runtime's, hand-written in Kotlin under their
             // Bloom names (`so.oxy.bloom.std`'s `Externs.kt`).
@@ -2146,6 +2153,11 @@ impl<'a> Emitter<'a> {
             }
         }
         for m in &members {
+            // `static let shared = …`: the type's top-level value (`QueryCache__shared`, as its
+            // reads name it), with its other statics (`class_body`).
+            if m.modifiers.is_static {
+                continue;
+            }
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
                 body.push_str(&self.stored(
@@ -2170,7 +2182,7 @@ impl<'a> Emitter<'a> {
         let rest: Vec<TypeMember> = members
             .iter()
             .filter(|m| {
-                !matches!(&m.kind, TypeMemberKind::Stored { .. })
+                (m.modifiers.is_static || !matches!(&m.kind, TypeMemberKind::Stored { .. }))
                     && !matches!(&m.kind, TypeMemberKind::Func(f) if f.name.name == "init")
             })
             .cloned()

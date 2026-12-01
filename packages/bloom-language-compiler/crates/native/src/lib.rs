@@ -551,6 +551,8 @@ const STD_DEPENDS: &[(&str, &[&str])] = &[
     ("URL", &["Core"]),
     ("Time", &["Core", "Localization"]),
     ("Localization", &["Core"]),
+    // BloomData's keys are `JSONValue`s, its times `Duration`s, its fetches take a `TaskSignal`.
+    ("Data", &["Core", "JSON", "Time", "Concurrency"]),
 ];
 
 /// `std` and the standard library modules they depend on, in a stable order.
