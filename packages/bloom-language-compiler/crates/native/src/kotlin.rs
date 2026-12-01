@@ -2187,7 +2187,10 @@ impl<'a> Emitter<'a> {
             let route = |fields: &[String]| {
                 let mut segments = vec![format!("{:?}", v.name.name)];
                 segments.extend(fields.iter().map(|f| format!("{f}.toString()")));
-                format!(" {{ override val routeSegments: List<String> get() = listOf({}) }}", segments.join(", "))
+                format!(
+                    " {{ override val routeSegments: List<String> get() = listOf({}) }}",
+                    segments.join(", ")
+                )
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
