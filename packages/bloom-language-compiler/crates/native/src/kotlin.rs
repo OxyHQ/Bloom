@@ -569,6 +569,7 @@ const NODES: &[&str] = &[
     "InputOtp",
     "DatePicker",
     "Admonition",
+    "Search",
     "Button",
     "VStack",
     "HStack",
@@ -631,12 +632,14 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem" | "Section", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control; a menu row's is its own (no press, the quiet text).
-            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label" | "Item" | "Search", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
             // A menu's `.label` names it (not the screen's chrome); a menu row's `.subtitle` is its own.
             | ("Menu", "label")
             | ("Item", "subtitle")
+            // A search's `.label` is its name and its placeholder (Bloom's `label` prop).
+            | ("Search", "label")
     )
 }
 
@@ -6766,6 +6769,23 @@ impl<'a> Emitter<'a> {
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
+            // A collapsible search (its button, `.presented`), its tokens and its trailing action
+            // are not drawn yet; the field is.
+            if node == "Search"
+                && matches!(
+                    *name,
+                    "collapsible"
+                        | "presented"
+                        | "tokens"
+                        | "trigger"
+                        | "trailing"
+                        | "inputRef"
+                        | "onSelectionChange"
+                )
+            {
+                self.unsupported(m.callee.span, format!("Search's `.{name}`"));
+                continue;
+            }
             // `.refreshable({ refreshing: r, onRefresh: { … } })`: the list's `refreshing` and
             // `onRefresh`. (A binding, or Swift's `.refreshable { await … }`, not yet.)
             if node == "VirtualList" && *name == "refreshable" {
