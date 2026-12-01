@@ -2,13 +2,14 @@
  * `@unknownCase(other)` on a String-raw Codable enum (shared types' wire enums): a raw value the
  * enum does not list decodes to `.other`, logged once per value (`.debug`, category "codable"),
  * so a new server value does not fail the whole object. Encoding `.other` throws an
- * `EncodingError`. TS's type is still the union of the raw values.
+ * `EncodingError`. TS's type is the union of the known raw values (core31's ruling), and
+ * `allCases` leaves `.other` out.
  */
 
 // A module, so its names are its own (tsc checks the tests together).
 export {};
 
-type PostKind = 'post' | 'reply' | 'quote_post' | 'other';
+type PostKind = 'post' | 'reply' | 'quote_post';
 
 interface WirePost {
   readonly id: string;
@@ -21,6 +22,9 @@ const m = require('./packages/format-app/Sources/App/UnknownCases.bloom') as {
   encodeWirePost: (post: WirePost) => string;
   kindOf: (post: WirePost) => string;
   isUnknownKind: (post: WirePost) => boolean;
+  pickerKinds: () => readonly string[];
+  kindLabel: (post: WirePost) => string;
+  unknownPost: (id: string) => WirePost;
 };
 
 // The standard library's runtime, the instance the program's std modules log through.
@@ -84,4 +88,12 @@ it('throws an EncodingError for the unknown case, and encodes the others', () =>
   expect(thrown(() => m.encodeWirePost({ id: 'p5', kind: 'other', kinds: [] }))).toBe(
     'PostKind: `.other` is the unknown case, with no value of its own to encode',
   );
+});
+
+it('lists the known kinds only, and matches and builds the unknown one', () => {
+  expect(m.pickerKinds()).toEqual(['post', 'reply', 'quote_post']);
+  const unknown = m.unknownPost('p6');
+  expect(unknown).toEqual({ id: 'p6', kind: 'other', kinds: ['post', 'other'] });
+  expect(m.kindLabel(unknown)).toBe('Something new');
+  expect(m.kindLabel(m.decodeWirePost('{"id":"p7","kind":"reply","kinds":[]}'))).toBe('Reply');
 });

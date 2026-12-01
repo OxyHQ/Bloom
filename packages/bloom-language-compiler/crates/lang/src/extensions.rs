@@ -1792,10 +1792,12 @@ fn all_cases(e: &EnumDecl, item: &Item, ids: &mut Ids, out: &mut Vec<Item>) {
         return;
     }
     let span = e.name.span;
+    // `@unknownCase(other)`'s case is no case to list (a picker never offers it).
+    let unknown = crate::codable::unknown_case(&item.modifiers.attrs);
     let cases = e
         .variants
         .iter()
-        .filter(|v| v.payload.is_empty())
+        .filter(|v| v.payload.is_empty() && unknown.as_deref() != Some(v.name.name.as_str()))
         .map(|v| {
             let ty = Expr { id: ids.next(), kind: ExprKind::Name(e.name.name.clone()), span };
             Expr { id: ids.next(), kind: ExprKind::Field(Box::new(ty), v.name.clone()), span: v.name.span }
