@@ -1,5 +1,5 @@
 // A shell's sidebar is a `Sidebar` node (`.sidebar(Sidebar()…)`), never another view;
-// the fix makes the view the `Sidebar`'s content.
+// it has no machine fix: a `Sidebar`'s arguments are its rows' data, never a view.
 
 public struct Shell: View {
   let content: View
