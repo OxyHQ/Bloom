@@ -1342,7 +1342,7 @@ The screen's own bar at its foot (a reply composer), over or under its content.
 - Parameters: a value; a value (optional)
 - Signature: `.footer(content: Child, options?: ScreenFooter)`
 - Taken by: every node (universal), and [dialog](bloom-language-nodes.mdx#dialog), [group](bloom-language-nodes.mdx#group), [bottomSheet](bloom-language-nodes.mdx#bottomsheet), [sidebar](bloom-language-nodes.mdx#sidebar), [rail](bloom-language-nodes.mdx#rail), [panel](bloom-language-nodes.mdx#panel)
-- Narrower on: [panel](bloom-language-nodes.mdx#panel) (a view, no token)
+- Narrower on: [sidebar](bloom-language-nodes.mdx#sidebar) (a view, no token), [panel](bloom-language-nodes.mdx#panel) (a view, no token)
 
 ### `headingLevel`
 
@@ -5864,7 +5864,7 @@ The sidebar's edge: a `card`, `plain` or `docked`.
 - Category: `node`, an option of the node it is chained on, read by that node's own implementation
 - Parameters: [contentAlignment](bloom-language-tokens.mdx#contentalignment)
 - Signature: `.contentAlignment(value: ContentAlignment)`
-- Taken by: [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
+- Taken by: [sidebar](bloom-language-nodes.mdx#sidebar), [conversationSidebar](bloom-language-nodes.mdx#conversationsidebar)
 - `contentAlignment` tokens: `'start'`, `'center'`
 
 ### `primaryActionPlacement`
