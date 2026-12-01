@@ -10,8 +10,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
+// A runtime the verified cache holds (30, 31, 34): unpinned, Robolectric took the
+// target SDK's and downloaded it from Maven Central on every run, which failed
+// Android (predictive) with an IOException on 2026-12-01 (Bloom #1272).
+@Config(sdk = [34])
 class AvatarLoopsTest {
   @Test
   fun parsesTheRenderersPathCommands() {
