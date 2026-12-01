@@ -1,0 +1,29 @@
+// `Segmented($choice) { Option(value, label) … }` on Kotlin: Bloom's segmented control, as
+// Mention's job form picks a workplace type (a fixed option and one per value) and a salary
+// interval (`.size(.sm)`).
+private let KINDS: [String] = ["remote", "hybrid", "onsite"]
+
+public struct JobKind: View {
+  @State var kind = "unset"
+  @State var interval = "year"
+  let locked: Bool
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Segmented(Binding(get: kind, set: { value in kind = value })) {
+        Option("unset", "Not specified")
+        for value in KINDS { Option(value, "Kind \(value)") }
+      }
+      .label("Workplace type")
+      Segmented($interval) {
+        Option("year", "Year")
+        Option("hour", "Hour").disabled(locked)
+      }
+      .label("Per")
+      .size(.sm)
+      .style(.plain)
+      .tabs()
+      .disabled(locked)
+    }
+  }
+}

@@ -378,6 +378,8 @@ const NODES: &[&str] = &[
     "Section",
     "Item",
     "ErrorBoundary",
+    "Segmented",
+    "Option",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -409,7 +411,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "Segmented" | "Option", "disabled")
     )
 }
 
@@ -461,6 +463,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Divider", "lineStyle") => "DividerStyle",
         ("Divider", "align") => "DividerAlign",
         ("Admonition", "style") => "AdmonitionStyle",
+        ("Segmented", "style") => "SegmentedStyle",
         (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
     }
