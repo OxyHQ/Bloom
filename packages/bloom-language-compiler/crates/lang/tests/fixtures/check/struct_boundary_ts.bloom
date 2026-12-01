@@ -1,0 +1,15 @@
+// A TS value whose type Bloom reads as another than the struct it is given to (a missing field,
+// a field of another type): the field it fails on is named.
+import { loadPost } from "@/schedule"
+
+public struct Author: Equatable {
+  public let id: String
+}
+
+public struct Post: Equatable {
+  public let id: String
+  public let rank: Int
+  public let author: Author
+}
+
+public func load(_ id: String) -> Post { loadPost(id) }

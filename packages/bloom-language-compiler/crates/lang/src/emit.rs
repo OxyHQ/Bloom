@@ -4118,6 +4118,11 @@ impl<'a> Emitter<'a> {
                 name
             };
             out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+            // A field Bloom reads as of another type: TypeScript checks the copy.
+            if self.ck.ts_unchecked.contains(&expr.id) {
+                let ty = self.ts_type(&dst);
+                out = out.wrap("(", &format!(" satisfies {ty})"));
+            }
         }
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
@@ -5969,6 +5974,13 @@ impl<'a> Emitter<'a> {
                         let inner = match have.iter().find(|h| h.name == f.name) {
                             Some(h) => self.ts_projection(&read, &h.ty, &f.ty, depth + 1),
                             None => "undefined".to_string(),
+                        };
+                        // A TS `T | null` read as it is into a `T?`: its `null` is Bloom's `none`
+                        // (`undefined`), unless the field keeps TS's `null` (`@jsNull`).
+                        let inner = if inner == read && !f.null && matches!(f.ty, Ty::Option(_)) {
+                            format!("({read} ?? undefined)")
+                        } else {
+                            inner
                         };
                         format!("{}: {inner}", prop_key(&f.name))
                     })

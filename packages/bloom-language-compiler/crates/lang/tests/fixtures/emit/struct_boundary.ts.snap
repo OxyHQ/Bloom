@@ -1,0 +1,40 @@
+import { isPastDue, loadPost, scheduledDate } from "@/schedule";
+
+export interface PostAuthor {
+  readonly id: string;
+  readonly handle: string;
+}
+
+export interface Post {
+  readonly id: string;
+  readonly scheduledAt?: string | undefined;
+  readonly tags: readonly string[];
+  readonly author: PostAuthor;
+  readonly visibility: Audience;
+}
+
+export function isScheduled(post: Post): boolean {
+return scheduledDate((post satisfies Parameters<typeof isPastDue>[0][number])) != null;
+}
+
+export function anyPastDue(posts: readonly Post[]): boolean {
+return isPastDue((posts satisfies readonly Parameters<typeof isPastDue>[0][number][]));
+}
+
+export function load(id: string): Post {
+const $t0 = loadPost(id);
+return (({ id: $t0.id, scheduledAt: ($t0.scheduledAt ?? undefined), tags: $t0.tags, author: ({ id: $t0.author.id, handle: $t0.author.handle }), visibility: $t0.visibility }) satisfies Post);
+}
+
+export type Audience = "public" | "followers";
+
+export interface Scheduled {
+  readonly id: string;
+  readonly visibility: Audience;
+}
+
+export function scheduled(id: string): Scheduled {
+const $t1 = loadPost(id);
+return (({ id: $t1.id, visibility: $t1.visibility }) satisfies Scheduled);
+}
+

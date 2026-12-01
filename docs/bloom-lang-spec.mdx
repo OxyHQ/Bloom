@@ -1821,8 +1821,17 @@ TS boundary only: a Bloom struct to another is nominal, as in Swift. The struct 
 declared fields alone, a copy (`{ id: user.id, username: user.username }`): a field the TS object
 carries and the struct does not declare never reaches its `==` or `Hashable`, its Codable
 encoding, its `description` or a copy of it, and a write to the struct never reaches the TS
-object (value semantics). A field that does not fit is B0201, naming it. Natively it is a
-construction of the struct, field by field.
+object (value semantics). A field the struct requires and the TS type lacks is B0201, naming it;
+one it has, of a type Bloom reads as another (a TS enum for a `String`, a tuple for a list), is
+TypeScript's to check: the copy is emitted `satisfies` the struct. A TS `null` in an optional field
+is `none`. Natively it is a construction of the struct, field by field.
+
+**A Bloom struct where a TS struct is expected** (a TS function's `post: Post`, a shared types
+package's own type): it fits as TS checks it, when each field the TS type requires is one of the
+struct's stored fields of a fitting type. One it has, of a type Bloom reads as another, is
+TypeScript's to check (`(post satisfies Post)`, tsc's error at the `.bloom` span under `bloom check
+--tsc`); a required field the struct lacks is B0201, naming it. TS's weak type (every field
+optional) needs one field in common.
 
 ## 11. What bloomc emits
 
