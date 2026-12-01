@@ -39,6 +39,43 @@ fun bloomUncatchable(caught: Throwable) {
   }
 }
 
+/**
+ * A call into an app's `extern native` object (`Name.member(…)`): a failure of the platform code
+ * crosses into Bloom as an error a `catch` sees (docs/bloom-ir.mdx, "Semantics"), so an exception
+ * that is a trap in Bloom code (a `NullPointerException` in the object) is wrapped in
+ * [BloomNativeError]. Any other exception (an `IOException`, a `BloomError`) passes as it is, and
+ * the JVM's `Error`s and a coroutine's cancellation pass on.
+ */
+inline fun <T> bloomNative(call: () -> T): T =
+  try {
+    call()
+  } catch (caught: Throwable) {
+    throw if (caught is NullPointerException ||
+      caught is IndexOutOfBoundsException ||
+      caught is ArithmeticException ||
+      caught is ClassCastException
+    ) {
+      BloomNativeError(caught)
+    } else {
+      caught
+    }
+  }
+
+/** A platform failure inside an `extern native` call, as a Bloom error (its message the cause's). */
+class BloomNativeError(cause: Throwable) : Exception(cause.message ?: cause.toString(), cause)
+
+/**
+ * Where an `extern native` module's events are delivered: the main thread on Android (Platform.kt's
+ * `BloomPlatformInit` installs a main-`Looper` poster as the app starts), so a listener may write
+ * state a view reads; in place elsewhere (the JVM conformance programs).
+ */
+object BloomMain {
+  @Volatile var post: (Runnable) -> Unit = { it.run() }
+}
+
+/** An `extern native` event listener as the object calls it: delivered through [BloomMain]. */
+fun <T> bloomOnMain(listener: (T) -> Unit): (T) -> Unit = { value -> BloomMain.post(Runnable { listener(value) }) }
+
 /** `try? f()`: its value, or `none` when it throws (a trap goes on, [bloomUncatchable]). */
 inline fun <T> bloomTry(block: () -> T): T? =
   try {

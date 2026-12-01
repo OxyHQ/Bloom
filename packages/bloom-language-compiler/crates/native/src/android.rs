@@ -11,6 +11,7 @@ use crate::Program;
 const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/std/Std.kt", include_str!("../runtime/android/so/oxy/bloom/std/Std.kt")),
     ("so/oxy/bloom/std/Externs.kt", include_str!("../runtime/android/so/oxy/bloom/std/Externs.kt")),
+    ("so/oxy/bloom/std/Platform.kt", include_str!("../runtime/android/so/oxy/bloom/std/Platform.kt")),
     ("so/oxy/bloom/std/TimeExterns.kt", include_str!("../runtime/android/so/oxy/bloom/std/TimeExterns.kt")),
     ("so/oxy/bloom/std/Builtins.kt", include_str!("../runtime/android/so/oxy/bloom/std/Builtins.kt")),
     ("so/oxy/bloom/std/InPlace.kt", include_str!("../runtime/android/so/oxy/bloom/std/InPlace.kt")),
@@ -414,6 +415,8 @@ dependencies {{
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
     </activity>
+    <!-- BloomPlatform.context, set as the app starts (so/oxy/bloom/std/Platform.kt). -->
+    <provider android:name="so.oxy.bloom.std.BloomPlatformInit" android:authorities="${applicationId}.bloom-platform" android:exported="false" />
   </application>
 </manifest>
 "#,
