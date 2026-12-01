@@ -1,0 +1,47 @@
+// `@MainActor`: a class's state on the main thread. Its synchronous members are called in place
+// from code isolated there; its async ones, a `@MainActor` async function, and an `await` from
+// off the main actor run on the main dispatcher (`mainIsolated`).
+@MainActor
+public final class Ledger {
+  public let name: String = "ledger"
+  var count: Int = 0
+
+  public init() {}
+
+  public func bump() {
+    self.count += 1
+  }
+
+  public func value() -> Int {
+    self.count
+  }
+
+  public func settle(_ work: () async -> Int) async -> Int {
+    let result = await work()
+    self.count = result
+    return result
+  }
+}
+
+func two() async -> Int {
+  2
+}
+
+@MainActor
+public func onMain(_ ledger: Ledger) async -> Int {
+  ledger.bump()
+  async let a = two()
+  async let b = two()
+  let x = await a
+  let y = await b
+  return ledger.value() + x + y
+}
+
+public func offMain(_ ledger: Ledger) async -> String {
+  await ledger.bump()
+  let total = await ledger.value()
+  let settled = await ledger.settle({ 3 })
+  async let later = ledger.settle({ 4 })
+  let last = await later
+  return "\(ledger.name) \(total) \(settled) \(last)"
+}

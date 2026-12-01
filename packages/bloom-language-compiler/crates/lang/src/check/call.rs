@@ -151,6 +151,11 @@ impl Checker<'_> {
                 if let Some(local) = found {
                     let declared = self.out.locals[local].name.clone();
                     self.used_value(&declared, local, call.callee.span);
+                    if matches!(self.out.locals[local].kind, LocalKind::ModuleFn)
+                        && self.main_fns.contains(&declared)
+                    {
+                        self.main_hop(call.callee.span, &format!("`{declared}`"));
+                    }
                     self.out.names.insert(call.callee.id, NameRes::Local(local));
                     let info = self.out.locals[local].clone();
                     self.out.types.insert(call.callee.id, info.ty.clone());
@@ -646,14 +651,37 @@ impl Checker<'_> {
                         return self.component_call(expr, call, &props);
                     }
                 }
+                // `Task.run { … }`: its work keeps the main actor (`task_work`).
+                let outer_work = self.task_work;
+                if matches!(&object.kind, ExprKind::Name(t) if t == "Task")
+                    && member.name == "run"
+                    && self.lookup("Task").is_none()
+                {
+                    let work = call.trailing.as_deref().map(|c| c.span).or_else(|| match call.args.first() {
+                        Some(Arg { value: Expr { kind: ExprKind::Closure(c), .. }, .. }) => Some(c.span),
+                        _ => None,
+                    });
+                    self.task_work = work.or(outer_work);
+                }
                 // `Type.m(…)`: an extension's static function.
                 if let ExprKind::Name(type_name) = &object.kind
                     && self.lookup(type_name).is_none()
                     && let Some(ty) = self.static_call_member(call, type_name, member)
                 {
+                    // `Task.run { … }` on the main actor: its work runs there too (Swift's
+                    // `Task { }` inherits its actor).
+                    if type_name == "Task"
+                        && member.name == "run"
+                        && self.frames.last().is_some_and(|f| f.main)
+                    {
+                        self.out.main_tasks.insert(call.callee.id);
+                    }
                     self.out.types.insert(call.callee.id, ty.clone());
-                    return self.value_call(expr, call, &ty);
+                    let ty = self.value_call(expr, call, &ty);
+                    self.task_work = outer_work;
+                    return ty;
                 }
+                self.task_work = outer_work;
                 // `Result.success(v)` / `Result.failure(e)` (Swift's), `Result.ok(v)`: the constructor.
                 if let ExprKind::Name(type_name) = &object.kind
                     && type_name == "Result"
@@ -699,10 +727,13 @@ impl Checker<'_> {
                 let recv = self.expr(object, None);
                 self.task_allowed = false;
                 if let Some(inner) = self.unchain(object, &recv) {
+                    let inner = self.resolve(&inner);
+                    self.main_member(&inner, member);
                     let ret = self.member_call(expr, call, &inner, member, object.span, false, false);
                     return self.rechain(expr, ret);
                 }
                 let recv = self.resolve(&recv);
+                self.main_member(&recv, member);
                 self.member_call(expr, call, &recv, member, object.span, task_allowed, false)
             }
             ExprKind::ImplicitMember(name) => {

@@ -1701,6 +1701,27 @@ in those closures throws the same way (4.5).
   concurrent `refresh()` calls refresh five times; one shared in-flight `Task` that later
   callers await refreshes once, Swift's idiom). The actor's own members call each other
   directly (`m$isolated`), so a call from inside never waits on itself.
+- **`@MainActor`** (Swift's global actor) on a `final class` (with `@jsClass` or without) or a
+  `func`: its state and work are confined to the main thread. Main-isolated code calls a
+  `@MainActor` class's members and reads its `var`s in place, synchronously: the class's own
+  members, a `@MainActor` function, a view's body, members and handlers, and any synchronous
+  closure, nested function, `task { }` or `Task.run` started in one (a task inherits the actor,
+  as Swift's `Task { }` does). Anywhere else, a member call or `var` read is `await`ed, which hops
+  onto the main actor (an `async let`'s value counts: its child task awaits it); in a
+  synchronous function off it, it is an error (B0404). A `let` is read
+  anywhere. An async closure written on the main actor is not isolated (it may be run
+  elsewhere: an actor awaits it on its own thread), so it reaches the class with `await`;
+  `Task.run`'s work and `task { }` keep the actor. A module function is not isolated unless
+  declared so, and an `actor` or a struct cannot be (B0106). These rules cover a class's
+  instance members; its `static` ones are not checked yet.
+  - **TS:** one thread, the main actor's. A `@MainActor` class is the plain class byte for
+    byte, so a `@jsClass` one keeps a synchronous TS API (`getAccessToken()`), and a hop is an
+    `await`: a suspension point, as Swift's is.
+  - **Kotlin:** the main dispatcher (`BloomMain.dispatcher`, Android's
+    `Dispatchers.Main.immediate`; a JVM program sets a thread of its own). An `await`ed hop, a
+    `@MainActor` class's async method and a `@MainActor async func` run there
+    (`mainIsolated`), and so does a `Task.run` started on the main actor (`spawnMain`).
+  - **Swift:** `@MainActor`, as written (the Swift backend is not built yet).
 
 ## 9. Navigation
 
