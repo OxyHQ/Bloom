@@ -102,6 +102,14 @@ fn main() -> ExitCode {
         }
     }
     let mut emitted = emitted;
+    // The app's native modules' objects (`Native/<Name>/compose/`), beside the code that calls them.
+    match bloom_native::android::native_sources(&program) {
+        Ok(natives) => emitted.extend(natives),
+        Err(e) => {
+            eprintln!("bloom-native: {e}");
+            return ExitCode::FAILURE;
+        }
+    }
     if runtime {
         emitted.extend(bloom_native::android::runtime_sources(&program));
     }

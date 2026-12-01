@@ -224,12 +224,21 @@ fn a_native_module_is_built_where_it_is_imported_and_needs_its_object() {
         "Native/Haptics/compose/Haptics.kt",
         "package bloom.natives.haptics\n\nobject Haptics : HapticsSpec {\n  override fun impact(style: String) {}\n}\n",
     );
+    write(
+        "Native/Haptics/compose/support/Feedback.kt",
+        "package bloom.natives.haptics\n\ninternal fun pulse() {}\n",
+    );
     let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    // The object (and what it uses) is part of the emitted sources, beside the code calling it.
+    let natives = bloom_native::android::native_sources(&program).expect("natives");
     let _ = std::fs::remove_dir_all(&root);
     let names: Vec<&str> = program.modules.iter().map(|m| m.name.as_str()).collect();
     assert_eq!(names, ["Haptics", "Probe"]);
     assert_eq!(program.natives.len(), 1);
     assert!(program.natives[0].1.ends_with("Native/Haptics"), "{:?}", program.natives);
+    let paths: Vec<String> = natives.iter().map(|f| f.path.display().to_string()).collect();
+    assert_eq!(paths, ["natives/Haptics/Haptics.kt", "natives/Haptics/support/Feedback.kt"]);
+    assert!(natives[0].text.contains("object Haptics : HapticsSpec"));
 }
 
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its

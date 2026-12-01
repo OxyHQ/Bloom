@@ -292,6 +292,40 @@ pub fn runtime_sources(program: &Program) -> Vec<crate::Emitted> {
         .collect()
 }
 
+/// The app's native modules' Kotlin (`Native/<Name>/compose/**/*.kt`, the app's
+/// `object <Name> : <Name>Spec` and whatever it uses), as sources of the emitted set under
+/// `natives/<Name>/`: compiled with the program on both hosts, the pure Compose project and the
+/// React Native app's `:bloom-islands` source set (`--out`, `--runtime`). Its package is the file's
+/// own (the spec's), so where it sits does not change what it is.
+pub fn native_sources(program: &Program) -> Result<Vec<crate::Emitted>, String> {
+    let mut out = Vec::new();
+    for (name, dir) in &program.natives {
+        let compose = dir.join("compose");
+        let mut files = Vec::new();
+        collect_kotlin(&compose, &mut files)?;
+        files.sort();
+        for file in files {
+            let rel = file.strip_prefix(&compose).map_err(|e| e.to_string())?;
+            let text = std::fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+            out.push(crate::Emitted { path: std::path::Path::new("natives").join(name).join(rel), text });
+        }
+    }
+    Ok(out)
+}
+
+fn collect_kotlin(dir: &Path, out: &mut Vec<std::path::PathBuf>) -> Result<(), String> {
+    let Ok(entries) = std::fs::read_dir(dir) else { return Ok(()) };
+    for entry in entries {
+        let path = entry.map_err(|e| e.to_string())?.path();
+        if path.is_dir() {
+            collect_kotlin(&path, out)?;
+        } else if path.extension().is_some_and(|x| x == "kt") {
+            out.push(path);
+        }
+    }
+    Ok(())
+}
+
 /// The standard library modules' externs `program` compiles (`STD_RUNTIME`).
 fn std_runtime(program: &Program) -> impl Iterator<Item = (&'static str, &'static str)> + '_ {
     STD_RUNTIME

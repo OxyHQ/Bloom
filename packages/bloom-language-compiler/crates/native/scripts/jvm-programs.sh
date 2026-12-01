@@ -46,8 +46,8 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
   fi
-  # native-module: the app's object for its `extern native` module, as its native target holds it.
-  [ "$dir" = native-module ] && extra=("$src/Native/Keychain/compose/Keychain.kt")
+  # native-module: the app's object for its `extern native` module is emitted with the program
+  # (`natives/Keychain/`, from `Native/Keychain/compose/`).
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
