@@ -132,6 +132,12 @@ export class RouterStore {
     this.set({ ...this.state, entries: [...this.state.entries.slice(0, -1), this.entry(route)] });
   }
 
+  /** Whether `back` would go somewhere: a route over the first, or a tab other than the root. */
+  canGoBack(): boolean {
+    const { entries, tab } = this.state;
+    return entries.length > 1 || (this.spec.tabs.length > 0 && tab !== this.spec.root);
+  }
+
   /** Back: the route in front, then the first tab. False when there is nowhere to go back to. */
   back(): boolean {
     const { entries, tab } = this.state;
@@ -351,6 +357,7 @@ export function bloomRouter(spec: RouterSpec): NavigationTable {
     back: () => {
       store.back();
     },
+    canGoBack: () => store.canGoBack(),
   };
   // biome-ignore lint/correctness/noComponentHookFactories: one navigator per app, made once at startup
   function BloomNavigator(): ReactNode {
