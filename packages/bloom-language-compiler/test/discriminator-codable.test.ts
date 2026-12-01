@@ -26,7 +26,9 @@ it('codes a discriminated enum flat', () => {
   ];
   expect(JSON.parse(m.attachmentsRoundTrip(JSON.stringify(wire)))).toEqual(wire);
   // The tag is written first.
-  expect(m.attachmentsRoundTrip('[{"url":"c","seconds":1,"type":"clip"}]')).toBe('[{"type":"clip","url":"c","seconds":1}]');
+  expect(m.attachmentsRoundTrip('[{"url":"c","seconds":1,"type":"clip"}]')).toBe(
+    '[{"type":"clip","url":"c","seconds":1}]',
+  );
   expect(m.photo('a.jpg')).toEqual({ type: 'photo', url: 'a.jpg', width: 640 });
   // A value TS built reads as Bloom's.
   expect(m.urlOf({ type: 'clip', url: 'z.mp4', seconds: 3 })).toBe('z.mp4');
