@@ -31,6 +31,12 @@ if [ ! -f "$out/dom/InterVariable.woff2" ]; then
   { echo "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
   mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
 fi
+# The display face (a header's title, a dialog's), where the page's stylesheet names it.
+if grep -q BlomusModernus "$out/dom/bloom.css" && [ ! -f "$out/dom/BlomusModernus-Regular.woff2" ]; then
+  cp "$bloom_checkout/src/fonts/assets/BlomusModernus-Regular.woff2" "$bloom_checkout/src/fonts/assets/BlomusModernus-Bold.woff2" "$out/dom/"
+  { echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Regular.woff2) format('woff2');font-weight:400;font-display:swap}"; echo "@font-face{font-family:BlomusModernus;src:url(BlomusModernus-Bold.woff2) format('woff2');font-weight:700;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
+  mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
+fi
 node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" --out "$out/react" >/dev/null
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
@@ -53,4 +59,10 @@ if [ "$view" = "Settings/Unwrapped" ]; then
     --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
     --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
 fi
+# A page drawn as a screen: its pixels at rest and scrolled, the header sticking, its scroll edge,
+# and Back by key and by press, against the React path.
+case "$view" in
+  Settings/Titled) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" --after-back "Back pressed 1 times" | tail -1 ;;
+  Settings/Framed) node "$here/verify-screen.mjs" --react "$out/react" --dom "$out/dom" | tail -1 ;;
+esac
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

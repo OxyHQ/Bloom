@@ -246,6 +246,17 @@ and End jump, Enter and Space choose. Choosing closes it unless the row keeps it
 Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
 `.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
+**The page is a screen** (Bloom's `Screen`, as the language's router draws a route): the build's
+entry draws the view with `mountScreen`. The screen paints the page (`.screenBackground(role)` gives
+it a fill of its own), is one viewport tall at least, and the document scrolls it under Bloom's own
+scrollbar, the browser's hidden. Its header is Bloom's floating `PageHeader`: `.title`, `.onBack`
+(`nil`: no Back) and `.backLabel` from any node the view draws (as SwiftUI's preferences rise; the
+outer declaration wins, and it goes with the node that made it), the Back in its own capsule of the
+floating material, the title in the display face. It sticks to the top as the content scrolls under
+it, and its scroll edge, the page's colour fading out across it, fades in over the first 20px
+scrolled. `.header(false)` draws none. A node with a `.title` of its own (a section, a dialog)
+keeps it. The header's toolbar, subtitle and large title are B0960 for now.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

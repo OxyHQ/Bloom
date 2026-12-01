@@ -50,6 +50,7 @@ export {
   ZStack,
 } from './nodes';
 export { Observable } from './observable';
+export { mountScreen } from './screen';
 export {
   $derive,
   $effect,

@@ -34,6 +34,8 @@ export interface Context {
   readonly react?: ReactHost;
   /** The environment values set above (`$provide`, `environment.ts`), by name. */
   readonly env?: ReadonlyMap<string, Value<unknown>>;
+  /** The screen the view is drawn in (`screen.ts`), which its chrome declarations reach. */
+  readonly screen?: { set(name: string, value: Value<unknown>): void; get(name: string): unknown };
 }
 
 /** What a React host does for the DOM views it mounted: their TS components, through portals. */

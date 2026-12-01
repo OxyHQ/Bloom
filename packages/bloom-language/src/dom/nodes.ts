@@ -287,7 +287,7 @@ export { $v };
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** An SVG of one path: a glyph (`fill`) or a stroke. */
-function svg(
+export function svg(
   size: number,
   viewBox: number,
   path: string,

@@ -9,6 +9,7 @@ import { bind, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { disable, ownCall, stopInherited } from './environment';
 import { $v, type Value } from './reactive';
+import { currentScreen } from './screen';
 import * as tokens from './tokens.generated';
 
 type Css = Partial<Record<string, string>>;
@@ -469,19 +470,21 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
  * `.name(…)` as the node's own handler. Each is `@__PURE__`: a page that never calls one leaves it
  * out of its bundle.
  */
-function ownModifier(name: string) {
+function ownModifier(name: string, screen = false) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
     const control = e.$control ?? e;
     stopInherited(control, name);
-    if (!ownCall(control, name, args) && globalThis.console) {
-      console.warn(`Bloom DOM: .${name}() does nothing on this node`);
-    }
+    if (ownCall(control, name, args)) return e;
+    // A node with no `.title` (`.header`) of its own declares the screen's (`screen.ts`).
+    const declared = screen ? currentScreen() : undefined;
+    if (declared) declared.set(name, args[0] as Value<unknown>);
+    else if (globalThis.console) console.warn(`Bloom DOM: .${name}() does nothing on this node`);
     return e;
   };
 }
 
-export const m$title = /* @__PURE__ */ ownModifier('title');
+export const m$title = /* @__PURE__ */ ownModifier('title', true);
 export const m$description = /* @__PURE__ */ ownModifier('description');
 export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
 export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
@@ -501,7 +504,7 @@ export const m$loading = /* @__PURE__ */ ownModifier('loading');
 export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
 export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
 export const m$presented = /* @__PURE__ */ ownModifier('presented');
-export const m$header = /* @__PURE__ */ ownModifier('header');
+export const m$header = /* @__PURE__ */ ownModifier('header', true);
 export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
 export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
 // A menu's own (`Menu`, `Item`, `Section`).
@@ -514,3 +517,24 @@ export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+
+// ---- the screen's ---------------------------------------------------------------------
+
+/**
+ * A modifier that declares the screen's chrome (`screen.ts`): from any node of the page's view, as
+ * SwiftUI's preferences rise, the outer declaration winning; outside a screen it does nothing.
+ */
+function screenModifier(name: string) {
+  return (node: Node, value?: unknown): BloomElement => {
+    const e = element(node);
+    currentScreen()?.set(name, value as Value<unknown>);
+    return e;
+  };
+}
+
+/** `.screenBackground(role)`: the screen's own fill, over the page's. */
+export const m$screenBackground = /* @__PURE__ */ screenModifier('screenBackground');
+/** `.onBack(action)`: what the header's Back does; `nil` shows no Back. */
+export const m$onBack = /* @__PURE__ */ screenModifier('onBack');
+/** `.backLabel(text)`: Back's accessible name. */
+export const m$backLabel = /* @__PURE__ */ screenModifier('backLabel');

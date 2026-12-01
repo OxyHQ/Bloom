@@ -270,7 +270,17 @@ export function drawScreen(root: Child, options?: ScreenHostOptions): ReactNode 
   if (root === null || root === undefined || root === false) return null;
   if (options?.throughViews && isNode(root) && root.kind === 'view') {
     const view = root.props as ViewNodeProps;
-    if (view.component !== undefined && view.body)
+    // An inlined view (`inlineView`, one with no state of its own) is its body already built:
+    // its root is the screen, the view's own modifiers after its body's, as a component view's.
+    if (view.component === undefined) {
+      const body = view.body;
+      const drawn =
+        root.modifiers.length > 0 && isNode(body)
+          ? new Node(body.kind, body.props, body.children, [...body.modifiers, ...root.modifiers])
+          : body;
+      return drawScreen(drawn, options);
+    }
+    if (view.body)
       return (
         <ViewScreen
           key={viewKey(view.component)}
