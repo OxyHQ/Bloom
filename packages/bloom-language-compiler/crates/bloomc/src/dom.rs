@@ -50,6 +50,12 @@ const result = await Bun.build({
           if (!file) return { errors: [{ text: `${args.path}: not a module of the DOM runtime` }] };
           return { path: `${import.meta.dir}/.bloom/dom/${file}` };
         });
+        // The language's router is React's (expo-router's stacks and sheets): the DOM draws the
+        // page alone, and `navigate()` is its own (`$navigate`). Said here, not where Bun fails
+        // inside it.
+        build.onResolve({ filter: /^@oxy\.so\/bloom-language\/router(\/.*)?$/ }, (args) => ({
+          errors: [{ text: `${args.importer}: imports the React router (${args.path}), which the DOM does not draw; a place to go is navigate("/path")` }],
+        }));
       },
     },
     {

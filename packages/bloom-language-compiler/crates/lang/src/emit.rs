@@ -6664,9 +6664,17 @@ impl<'a> Emitter<'a> {
                 out
             }
             CallRes::Toast | CallRes::Navigate => {
-                let (module, name) =
-                    if res == CallRes::Toast { (LANGUAGE, "toast") } else { (ROUTER, "navigate") };
-                self.import_name(module, name);
+                // On the DOM, a place to go is a document's: the runtime's `$navigate`, never the
+                // React router (the page is the only one the DOM draws).
+                let name = if res == CallRes::Navigate && self.options.renderer == crate::Renderer::Dom {
+                    self.dom_import("$navigate");
+                    "$navigate"
+                } else {
+                    let (module, name) =
+                        if res == CallRes::Toast { (LANGUAGE, "toast") } else { (ROUTER, "navigate") };
+                    self.import_name(module, name);
+                    name
+                };
                 let mut values: Vec<Frag> =
                     call.args.iter().filter(|a| a.label.is_none()).map(|a| self.expr(&a.value)).collect();
                 let named: Vec<Frag> = call
@@ -6683,7 +6691,12 @@ impl<'a> Emitter<'a> {
                     values.push(Frag::join(named, ", ").wrap("{ ", " }"));
                 }
                 let mut out = Frag::at(call.callee.span, name);
-                out.f(Frag::join(values, ", ").wrap("(", ")"));
+                if name == "$navigate" {
+                    // Read when it is pressed: a place built from state goes where the state is then.
+                    out.f(Frag::join(values, ", ").wrap("(() => [", "] as const)"));
+                } else {
+                    out.f(Frag::join(values, ", ").wrap("(", ")"));
+                }
                 out
             }
             CallRes::Binding if self.in_dom_view() => {
