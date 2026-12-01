@@ -305,6 +305,33 @@ floating material, the title in the display face. It sticks to the top as the co
 it, and its scroll edge, the page's colour fading out across it, fades in over the first 20px
 scrolled. `.header(false)` draws none. A node with a `.title` of its own (a section, a dialog)
 keeps it. The header's toolbar, subtitle and large title are B0960 for now.
+**An Avatar** (`Avatar(source, options?)`) is Bloom's: the photo in its shape (a circle is a
+clipped box with the picture as its background and a hidden `<img>` that names it, `.label`; any
+other `.shape` the outline's SVG clipping it), the theme's tertiary fill until it arrives. A photo
+that fails shows `fallbackSource`, then the initials (`initials`, else the name's or the account's
+first letter) on the tint's disc (`.tint`, else the name's own) or the app's `placeholderColor`,
+else Bloom's default picture; a transient failure is asked for again 2 s and 8 s later. `.size` is
+a rung or an app token in points, and `.cornerRadius` is drawn. A source is a URL: a bare file id
+draws what stands in for it (the DOM has no image resolver yet), and a bot's character face draws
+its photo or initials for now. `.live`, `.liveBadge`, `.presence` and `.verified` are B0960.
+
+**An AvatarGroup** (`AvatarGroup(items)`) is Bloom's, its members drawn by the DOM's Avatar: a
+stack of rings (each member over the next), a `row` apart by `.spacing`, a `cluster` packed round
+the first, or a `conversation`'s grid of up to four (hidden from assistive technology unless
+`.label` names it). Past `.max` the rest is a `+N` disc (`.total` is the count it says;
+`.overflow(.truncate)` leaves it out); `.initials()`, `.ringColor`, `.shape` (each member's ring
+over its own edge), `.size` and `.variant` are drawn. `.onPressItem`, `.hoverCard`, `.itemAction`
+and `.motion` are B0960.
+
+**A Sparkline** (`Sparkline(values, options?)`) is Bloom's: the same points and the same path
+text (d3's monotone or linear curve), filled to the floor in its line's colour from 24% to clear
+unless `.filled(false)`. Its line is `.foreground(role)` when it names one, else `.tint`'s tone;
+`.label` names it, and it is hidden from assistive technology otherwise.
+
+**App tokens** (`defineTokens`) are the runtime's own table on the DOM: a space, icon or avatar
+size is its points, a leading its ratio, a colour as written (and `.opacity("half")` that colour at
+an opacity, as on the React path). They are imported from the runtime, and what else the same
+import names stays where it is written from.
 
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:

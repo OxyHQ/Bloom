@@ -40,6 +40,7 @@ import type {
   CardRadius,
   ChartShape,
   ColorToken,
+  InkToken,
   RadarLegend,
   RadarVariant,
   SparklineTone,
@@ -279,6 +280,15 @@ export function TokensChartCard(
   return new Node('tokensChartCard', { data, options }, []);
 }
 
+/** The node's own `.foreground()` (the last one chained), not one handed down from above. */
+function ownForeground(d: ControlDraw): InkToken | undefined {
+  for (let i = d.node.modifiers.length - 1; i >= 0; i--) {
+    const modifier = d.node.modifiers[i];
+    if (modifier?.kind === 'foreground') return modifier.value;
+  }
+  return undefined;
+}
+
 /** A card's own colours, painted from their roles. */
 const inks = (d: ControlDraw) => ({
   color: d.own('tint')?.value as ColorToken | undefined,
@@ -340,6 +350,9 @@ const CHART_CARDS: Record<ChartCardKind, ControlRenderer> = {
   }),
   sparkline: product(BloomSparkline, {
     lengths: ['width', 'height'],
+    // `.foreground(role)` paints the line (a chart's mark, as SwiftUI's `.foregroundStyle`): its
+    // own, not one handed down, and over `.tint`'s tone.
+    colors: (d) => ({ color: ownForeground(d) }),
     own: (d) => ({
       tone: d.own('tint')?.value,
       shape: d.own('shape')?.value,

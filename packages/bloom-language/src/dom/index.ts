@@ -27,6 +27,10 @@ export {
 export { $navigate, routeHref } from './navigate';
 export { openURLAction } from './open-url';
 export { $theme, type PageTheme } from './theme';
+export { defineTokens } from './app-tokens';
+export { Avatar, type AvatarAccount, type AvatarOptions, type AvatarSource } from './avatar';
+export { AvatarGroup, type AvatarGroupItem } from './avatar-group';
+export { Sparkline, type SparklineOptions } from './sparkline';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

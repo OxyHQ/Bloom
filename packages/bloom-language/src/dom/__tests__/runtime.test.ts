@@ -1445,6 +1445,9 @@ describe("EmptyState: Bloom's, nothing to show said once", () => {
     m$style(empty, 'compact');
     expect(empty.classList.contains('bl-empty-compact')).toBe(true);
     expect(primary!.className).toContain('bl-button-sm');
+  });
+});
+
 describe("EdgeScrim: Bloom's scrim, an SVG gradient over its box", () => {
   const stops = (e: Element) => [...e.querySelectorAll('stop')];
 

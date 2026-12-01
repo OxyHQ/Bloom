@@ -153,6 +153,7 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  // A node whose spacing is its own (an avatar group's row gap) takes it.
   if (ownCall(e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
@@ -274,6 +275,8 @@ export function m$wrap(node: Node, v: Value<boolean> = true): BloomElement {
 
 export function m$foreground(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
+  // A node whose foreground is its own (a sparkline's line) takes it.
+  if (ownCall(e, 'foreground', [v])) return e;
   bindStyle(e, v, (c) => ({ color: color(c) }));
   return e;
 }
@@ -774,3 +777,15 @@ export const m$expandedPanel = /* @__PURE__ */ screenModifier('expandedPanel');
 export const m$axis = /* @__PURE__ */ ownModifier('axis');
 export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
 export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');
+// An avatar's own (`Avatar`).
+export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
+// An avatar group's own (`AvatarGroup`).
+export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$max = /* @__PURE__ */ ownModifier('max');
+export const m$total = /* @__PURE__ */ ownModifier('total');
+export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
+export const m$initials = /* @__PURE__ */ ownModifier('initials');
+export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
+export const m$variant = /* @__PURE__ */ ownModifier('variant');
+// A sparkline's own (`Sparkline`).
+export const m$filled = /* @__PURE__ */ ownModifier('filled');

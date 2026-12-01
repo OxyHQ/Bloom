@@ -179,14 +179,14 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
             ("Package.bloom", MANIFEST),
             (
                 "Sources/Settings/Chart.bloom",
-                "public struct Chart: View {\n  var body: some View {\n    Avatar(\"a.png\")\n  }\n}\n",
+                "public struct Chart: View {\n  var body: some View {\n    Badge(\"New\")\n  }\n}\n",
             ),
         ],
     );
     let out = build(&root, "Sources/Settings/Chart.bloom", &dom());
     let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
-    assert!(out.diagnostics[0].message.contains("`Avatar`"), "{}", out.diagnostics[0].message);
+    assert!(out.diagnostics[0].message.contains("`Badge`"), "{}", out.diagnostics[0].message);
     // The same module for React compiles.
     let react = build(&root, "Sources/Settings/Chart.bloom", &Options::default());
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
@@ -952,4 +952,94 @@ fn empty_states_are_the_runtimes_node() {
         "{:#?}",
         out.diagnostics
     );
+/// Avatars (the bench's Avatars screen): `Avatar` is the runtime's node, its own modifiers its
+/// handlers, and an app's sizes in points (`defineTokens`) the DOM runtime's own table, not the
+/// React path's `/core`.
+#[test]
+fn avatars_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Avatars.bloom");
+    let root = package("avatars", &[("Package.bloom", MANIFEST), ("Sources/Settings/Avatars.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Avatars.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    // The runtime's own `defineTokens`, among the module's other runtime names.
+    let runtime = js.lines().find(|l| l.ends_with("from \"@oxy.so/bloom-language/dom\";")).unwrap_or("");
+    assert!(runtime.contains(" defineTokens"), "{js}");
+    assert!(!js.contains("bloom-language/core"), "{js}");
+    assert!(js.contains("m$size(Avatar(PHOTO), \"xs\")"), "{js}");
+    assert!(js.contains("m$shape(Avatar(PHOTO), \"squircle\")"), "{js}");
+    assert!(js.contains("Avatar(\"\", { name: \"Ivo\", placeholderColor: \"#7C3AED\" })"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// An import of BloomUI's recipes that names `defineTokens` beside another (`defineModifier`):
+/// on the DOM `defineTokens` is the runtime's, and the other stays where it was written from.
+#[test]
+fn define_tokens_is_split_from_the_other_recipes_on_the_dom() {
+    let source =
+        "let card = defineModifier { v in v }\nlet sizes = defineTokens({ avatarSize: { card: 36 } })\n";
+    let root = package("tokens", &[("Package.bloom", MANIFEST), ("Sources/Settings/Tokens.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Tokens.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("import { defineTokens } from \"@oxy.so/bloom-language/dom\";"), "{js}");
+    assert!(js.contains("import { defineModifier } from \"@oxy.so/bloom-language/core\";"), "{js}");
+}
+
+/// An app colour (`defineTokens({ color: … })`) and the same colour at an opacity paint a view on
+/// the DOM: the runtime's colour token, its `.opacity` a value the paint modifiers read.
+#[test]
+fn an_app_colour_at_an_opacity_paints_on_the_dom() {
+    let source = r##"private let brand = defineTokens({ color: { blue: "#1877f2" } })
+
+public struct Brand: View {
+  var body: some View {
+    Text("Brand").foreground(brand.color.blue).background(brand.color.blue.opacity("half"))
+  }
+}
+"##;
+    let root = package("brand", &[("Package.bloom", MANIFEST), ("Sources/Settings/Brand.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Brand.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("brand.color.blue.opacity(\"half\")"), "{js}");
+    assert!(!js.contains("bloom-language/core"), "{js}");
+}
+
+/// Avatar groups (the bench's AvatarGroups screen): `AvatarGroup` is the runtime's node, its
+/// layout, overflow, ring and initials its own modifiers, and `.spacing` its row gap.
+#[test]
+fn avatar_groups_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/AvatarGroups.bloom");
+    let root = package(
+        "avatar-groups",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/AvatarGroups.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/AvatarGroups.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$layout(AvatarGroup(people), \"cluster\")"), "{js}");
+    assert!(js.contains("m$spacing(m$layout(AvatarGroup(people), \"row\"), \"xs\")"), "{js}");
+    assert!(js.contains("m$overflow(AvatarGroup(people), \"truncate\")"), "{js}");
+    assert!(js.contains("m$ringColor(AvatarGroup(people), \"primary\")"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// Sparklines (the bench's Sparklines screen): `Sparkline` is the runtime's node, `.tint` its tone,
+/// `.filled` its own, and `.foreground(role)` its line's colour (its own handler, over the tone).
+#[test]
+fn sparklines_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Sparklines.bloom");
+    let root =
+        package("sparklines", &[("Package.bloom", MANIFEST), ("Sources/Settings/Sparklines.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Sparklines.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("m$foreground(m$shape(Sparkline(rising, { width: sizes.space.trendW, height: sizes.space.trendH }), \"sharp\"), \"primary\")"),
+        "{js}"
+    );
+    assert!(js.contains("m$foreground(m$tint(Sparkline(bumpy), \"positive\"), \"primary\")"), "{js}");
+    assert!(js.contains("m$filled("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
 }

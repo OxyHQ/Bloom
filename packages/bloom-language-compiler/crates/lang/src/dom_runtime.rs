@@ -51,6 +51,11 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("screen.ts", include_str!("../../../../bloom-language/src/dom/screen.ts")),
     ("shell.ts", include_str!("../../../../bloom-language/src/dom/shell.ts")),
     ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
+    ("app-tokens.ts", include_str!("../../../../bloom-language/src/dom/app-tokens.ts")),
+    ("avatar.ts", include_str!("../../../../bloom-language/src/dom/avatar.ts")),
+    ("avatar.generated.ts", include_str!("../../../../bloom-language/src/dom/avatar.generated.ts")),
+    ("avatar-group.ts", include_str!("../../../../bloom-language/src/dom/avatar-group.ts")),
+    ("sparkline.ts", include_str!("../../../../bloom-language/src/dom/sparkline.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.

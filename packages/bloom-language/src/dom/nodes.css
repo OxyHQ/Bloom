@@ -726,5 +726,95 @@ button {
 .bl-empty-compact .bl-empty-description {
   font-size: 13px;
   line-height: 18px;
+/*needs:bl-avatar*/
+/* Avatar (`avatar/Avatar.tsx`): its box centres what it draws; a photo is react-native-web's image
+   (a clipped box, the picture its background, a hidden `<img>` that names it); the disc behind the
+   initials fills the box. A size change eases, as on the web path. */
+.bl-avatar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  box-sizing: border-box;
+  transition-property: width, height, font-size;
+  transition-duration: 200ms;
+  transition-timing-function: ease;
+}
+.bl-avatar-photo {
+  display: flex;
+  position: relative;
+  flex: none;
+  overflow: hidden;
+  z-index: 0;
+  box-sizing: border-box;
+}
+.bl-avatar-image {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background-color: transparent;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  z-index: -1;
+}
+.bl-avatar-a11y,
+.bl-avatar-detector {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  z-index: -1;
+}
+.bl-avatar-detector {
+  width: 1px;
+  height: 1px;
+}
+.bl-avatar-disc {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* What is in front of the disc is positioned, so it paints over it (Bloom's foreground view). */
+.bl-avatar > svg:not(.bl-avatar-disc, .bl-avatar-ring) {
+  position: relative;
+  flex: none;
+}
+/* A ring over the edge, above what the avatar draws (`AvatarRing`, raised). */
+.bl-avatar-ring {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-style: solid;
+  pointer-events: none;
+  z-index: 1;
+}
+svg.bl-avatar-ring {
+  border: 0;
+}
+.bl-avatar-initials {
+  position: relative;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+}
+/*end*/
+
+/*needs:bl-avatar-group*/
+/* AvatarGroup (`avatar-group/AvatarGroupBase.tsx`): a row of members, centred across it; each cell
+   ringed (a solid border in the page's background) and centring its avatar; the `+N` count. */
+.bl-avatar-group.bl-h {
+  align-items: center;
+}
+.bl-avatar-group-cell {
+  align-items: center;
+  justify-content: center;
+  border-style: solid;
+  border-width: 0;
 }
 /*end*/

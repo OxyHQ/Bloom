@@ -1276,8 +1276,9 @@ AvatarGroup(members).layout('row').max(4).total(count).initials()
 
 `Avatar(source, options?)` is Bloom's `Avatar`: the image, else the account's
 character, else initials on a tinted disc. The options are its data: `name`,
-`initials`, `account`, `character`, `fallbackSource` and `variant` (the
-rendition of a file id).
+`initials`, `account`, `character`, `fallbackSource`, `variant` (the
+rendition of a file id) and `placeholderColor` (the app's colour behind the
+initials or the default picture, with a white letter unless `.tint` names one).
 
 - `.size()` is an avatar rung or an app token (`defineTokens({ avatarSize: {
   feed: 48 } })`); with none, Bloom's 40.
@@ -3755,7 +3756,10 @@ binding: Bloom's `activeIndex`, and its `onActiveChange` writing it.
   `LineChartCard`, `StepsCard` and `TokensChartCard` both). A series' or a
   stage's colour is its data's, as Bloom takes it.
 - `Sparkline(values, options?)`: `.tint('accent' | 'positive' | 'negative' |
-  'neutral')`, `.shape('curved' | 'sharp')`, `.filled()`; its `width` and
+  'neutral')`, `.shape('curved' | 'sharp')`, `.filled()`, and
+  `.foreground(role)`, which paints its line in a colour role (or an app
+  colour) over the tint's tone: its own, as SwiftUI's `.foregroundStyle` is a
+  chart mark's, not one handed down from a view around it. Its `width` and
   `height` are space tokens, as are a sleep
   card's `height` and a tokens card's `plotHeight`.
 - `ChartCardSurface(content, options?)`: the card the others are drawn on (a

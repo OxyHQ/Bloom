@@ -92,4 +92,17 @@ fi
 if [ "$view" = "Settings/Skeletons" ]; then
   node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps toggle,toggle --expect '1:loaded=Two posts' | tail -1
 fi
+# A screen of avatars: a source swapped by a press, drawn again in place on both paths.
+if [ "$view" = "Settings/Avatars" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps swap,swap \
+    --expect '0:swapped=S' --expect '1:swapped=' --expect '2:swapped=S' --kept swapped | tail -1
+fi
+# A screen of avatar groups: who is in one swapped by a press, drawn again on both paths.
+if [ "$view" = "Settings/AvatarGroups" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps swap,swap --kept swapped | tail -1
+fi
+# A screen of sparklines: a series swapped by a press, drawn again on both paths.
+if [ "$view" = "Settings/Sparklines" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps next,next --kept swapped | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

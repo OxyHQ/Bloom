@@ -68,6 +68,11 @@ pub(crate) const NODES: &[&str] = &[
     // A shell view's (`shell.ts`).
     "AppLayout",
     "Panel",
+    // An avatar (`avatar.ts`) and a group of them (`avatar-group.ts`).
+    "Avatar",
+    "AvatarGroup",
+    // A sparkline (`sparkline.ts`).
+    "Sparkline",
 ];
 
 /// Modifiers the DOM draws only as a shell panel's own (`Panel`): on any other node they are a
@@ -182,6 +187,18 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "axis",
     "scrollbar",
     "contentMargins",
+    // An avatar's own (`Avatar`).
+    "cornerRadius",
+    // An avatar group's own (`AvatarGroup`).
+    "layout",
+    "max",
+    "total",
+    "overflow",
+    "initials",
+    "ringColor",
+    "variant",
+    // A sparkline's own (`Sparkline`).
+    "filled",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

@@ -1,0 +1,6 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+export interface TrendProps {
+  readonly series: readonly number[];
+}
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(Trend())`), or from TSX as `toElement(Trend())`. */
+export declare const Trend: (props: TrendProps) => ComposedView;
