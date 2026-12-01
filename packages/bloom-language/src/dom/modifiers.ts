@@ -422,6 +422,48 @@ const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 export function m$cursor(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (c) => ({ cursor: c }));
+ * `.pressFade("70")`: the view fades while pressed, as react-native-web's `TouchableOpacity` fades
+ * it: to the opacity (0.2 without one) over 150 ms on a pointer, at once on a key, and back over
+ * 250 ms on release. Its own `.opacity()`, if any, is what it comes back to.
+ */
+export function m$pressFade(node: Node, v?: Value<string | number>): BloomElement {
+  const e = element(node);
+  style(e, {
+    'transition-property': 'opacity',
+    'transition-duration': '0.15s',
+    'user-select': 'none',
+    'touch-action': 'manipulation',
+  });
+  let pressed = false;
+  let rest = '';
+  const to = (opacity: string | null, seconds: number) => {
+    e.style.setProperty('transition-duration', `${seconds}s`);
+    if (opacity === null) {
+      if (rest) e.style.setProperty('opacity', rest);
+      else e.style.removeProperty('opacity');
+    } else e.style.setProperty('opacity', opacity);
+  };
+  const start = (seconds: number) => {
+    if (pressed || e.getAttribute('aria-disabled') === 'true') return;
+    pressed = true;
+    rest = e.style.getPropertyValue('opacity');
+    const o = $v(v) ?? 0.2;
+    to(String(typeof o === 'number' ? o : (tokens.opacity[o] ?? o)), seconds);
+  };
+  const end = () => {
+    if (!pressed) return;
+    pressed = false;
+    to(null, 0.25);
+  };
+  e.addEventListener('pointerdown', (event) => {
+    if (event.button === 0) start(0.15);
+  });
+  for (const type of ['pointerup', 'pointercancel', 'pointerleave']) e.addEventListener(type, end);
+  e.addEventListener('keydown', (event) => {
+    if (!event.repeat && (event.key === 'Enter' || event.key === ' ')) start(0);
+  });
+  e.addEventListener('keyup', end);
+  e.addEventListener('blur', end);
   return e;
 }
 
