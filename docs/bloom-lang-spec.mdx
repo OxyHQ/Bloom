@@ -1978,11 +1978,20 @@ semantics then assume the TS side does not change that object in place after han
 React prop or a query cache's data is not. Elsewhere the struct is made of its declared fields
 alone, a copy (`{ id: user.id, username: user.username }`), each nested part that is its struct
 already passed as it is (within a `Hashable` struct, whose key reads every field, each level is
-copied); a TS `null` in an optional field is `none` there. A field that does not fit is B0201,
-naming it. Natively it is a construction of the struct, field by field. A struct with a fixed `let`
-is always a copy, which writes the literal whatever the TS object holds. A struct with a `@rest`
-field needs no TS field for it and is always a copy that keeps the TS object's other keys, which are
-its own (`{ ...fan, id: fan.id }`).
+copied); a TS `null` in an optional field is `none` there. A field the struct requires and the TS
+type lacks is B0201, naming it; one it has, of a type Bloom reads as another (a TS enum for a
+`String`, a tuple for a list), is TypeScript's to check: the value, passed or copied, is emitted
+`satisfies` the struct. Natively it is a construction of the struct, field by field. A struct with
+a fixed `let` is always a copy, which writes the literal whatever the TS object holds. A struct
+with a `@rest` field needs no TS field for it and is always a copy that keeps the TS object's
+other keys, which are its own (`{ ...fan, id: fan.id }`).
+
+**A Bloom struct where a TS struct is expected** (a TS function's `post: Post`, a shared types
+package's own type): it fits as TS checks it, when each field the TS type requires is one of the
+struct's stored fields of a fitting type. One it has, of a type Bloom reads as another, is
+TypeScript's to check (`(post satisfies Post)`, tsc's error at the `.bloom` span under `bloom check
+--tsc`); a required field the struct lacks is B0201, naming it. TS's weak type (every field
+optional) needs one field in common.
 
 ## 11. What bloomc emits
 

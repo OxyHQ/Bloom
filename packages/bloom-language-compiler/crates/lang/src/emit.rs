@@ -4534,19 +4534,24 @@ impl<'a> Emitter<'a> {
         // already is the struct at runtime, a plain object (`ts_passes`): no copy, so a field the
         // TS object omits is never read, and the object keeps its identity (a memo's input, a
         // cache key). Else the struct of its declared fields alone, a copy.
-        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned()
-            && !self.ts_passes(&src, &dst, &mut Vec::new())
-        {
-            let value = if is_path_text(&out.text) {
-                out.text.clone()
-            } else {
-                let name = self.temp();
-                let mut stmt = Frag::of(format!("const {name} = "));
-                stmt.f(out).s(";");
-                self.push_stmt(stmt);
-                name
-            };
-            out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned() {
+            if !self.ts_passes(&src, &dst, &mut Vec::new()) {
+                let value = if is_path_text(&out.text) {
+                    out.text.clone()
+                } else {
+                    let name = self.temp();
+                    let mut stmt = Frag::of(format!("const {name} = "));
+                    stmt.f(out).s(";");
+                    self.push_stmt(stmt);
+                    name
+                };
+                out = Frag::of(self.ts_projection(&value, &src, &dst, 0));
+            }
+            // A field Bloom reads as of another type: TypeScript checks the value, passed or copied.
+            if self.ck.ts_unchecked.contains(&expr.id) {
+                let ty = self.ts_type(&dst);
+                out = out.wrap("(", &format!(" satisfies {ty})"));
+            }
         }
         // `d.map { … }`: a dictionary's or a set's elements, an array (`elements_of`).
         if let Some(own) = self.ck.elements_of.get(&expr.id) {
