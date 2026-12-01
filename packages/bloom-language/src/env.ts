@@ -58,6 +58,7 @@ export interface Env {
 export type Navigate = (
   href: string,
   params: Readonly<Record<string, string | number>> | undefined,
+  options?: { readonly replace?: boolean },
 ) => void;
 
 export const ROOT_ENV: Env = {
