@@ -10,6 +10,7 @@
 //! bloom test [filter]
 //! bloom add <package> [--from <version>] [--npm <npm-package>]
 //! bloom bind <npm-package>[@version] [--name <Name>]
+//! bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
 //! bloom migrate --from 0.x [--check] [--jobs N] <paths…>
 //! bloom lsp
 //! bloom ir [--platform android|ios] [--text] [--out <dir>]
@@ -38,6 +39,7 @@ mod files;
 mod json;
 mod library;
 mod lsp;
+mod migrate;
 mod navigation;
 mod parallel;
 mod project;
@@ -60,6 +62,7 @@ const USAGE: &str = "usage:
   bloom test [filter]
   bloom add <package> [--from <version>] [--npm <npm-package>]
   bloom bind <npm-package>[@version] [--name <Name>]
+  bloom migrate [--write] [--report] [--print] [--jobs N] <paths…>
   bloom migrate --from 0.x [--check] [--jobs N] <paths…>
   bloom lsp
   bloom ir [--platform android|ios] [--text] [--out <dir>]
@@ -111,6 +114,9 @@ struct Args {
     from: Option<String>,
     npm: Option<String>,
     name: Option<String>,
+    write: bool,
+    report: bool,
+    print: bool,
     /// `patch --abi <record>`: the store build's ABI record the patch is compiled against.
     abi: Option<PathBuf>,
     /// `patch --cold-start`: the patch applies at the next cold start (new layouts allowed).
@@ -136,6 +142,9 @@ fn parse_args(raw: impl IntoIterator<Item = String>) -> Result<Args, String> {
             "--check" => args.check = true,
             "--fix" => args.fix = true,
             "--fix-only" => args.fix_only = true,
+            "--write" => args.write = true,
+            "--report" => args.report = true,
+            "--print" => args.print = true,
             "--no-cache" => args.no_cache = true,
             "--dev" => args.dev = true,
             "--lib" => args.lib = true,
@@ -341,7 +350,11 @@ fn run(args: &Args, jobs: usize) -> Result<bool, String> {
         "migrate" => match args.from.as_deref() {
             Some("0.x") => build::migrate(&args.paths, args.check, jobs),
             Some(other) => Err(format!("migrate --from {other}: only 0.x is known")),
-            None => Err("migrate needs --from 0.x".to_string()),
+            // Embedded-language `.tsx` modules to Bloom 2.0 (ADR 0002, phase D).
+            None => migrate::migrate(
+                &args.paths,
+                &migrate::MigrateOptions { jobs, write: args.write, report: args.report, print: args.print },
+            ),
         },
         "lsp" => lsp::serve(std::io::stdin().lock(), std::io::stdout().lock()),
         "ir" => updates::ir(&project::require(&[])?, args.platform, args.text, args.out.as_deref()),
@@ -422,7 +435,7 @@ mod tests {
 
     #[test]
     fn rejects_unknown_flags_and_bad_counts() {
-        assert!(args("fmt --write x").is_err());
+        assert!(args("fmt --overwrite x").is_err());
         assert!(args("check -j 0 x").is_err());
         assert!(args("new --template").is_err());
         assert!(args("").is_err());

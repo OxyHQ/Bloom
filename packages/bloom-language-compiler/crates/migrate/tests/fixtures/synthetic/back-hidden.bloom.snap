@@ -1,0 +1,14 @@
+// `.onBack(null)` is no Back and `.onBack(undefined)` Bloom's own: Swift's
+// `.navigationBarBackButtonHidden(_:)` says the first; a handler stays `.onBack(handler)`.
+
+public struct Titled: View {
+  let showBack: Bool
+  let close: () -> Unit
+  var body: some View {
+    VStack {
+      Header(Text("Root")).navigationBarBackButtonHidden(!(showBack))
+      Header(Text("Sheet")).navigationBarBackButtonHidden()
+      Header(Text("Closable")).onBack(close).navigationBarBackButtonHidden(!(showBack))
+    }
+  }
+}

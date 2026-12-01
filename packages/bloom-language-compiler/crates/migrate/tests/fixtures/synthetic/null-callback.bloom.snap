@@ -1,0 +1,9 @@
+// A callback prop whose parameter TS declares `T | null`: `(@jsNull String?) -> Unit`, so a TS
+// setter of `string | null` fits and Bloom hands it `null` for nothing.
+
+public struct LanePicker: View {
+  let onSelect: (@jsNull String?) -> Unit
+  var body: some View {
+    Button(Text("None")).onPress { onSelect(none) }
+  }
+}

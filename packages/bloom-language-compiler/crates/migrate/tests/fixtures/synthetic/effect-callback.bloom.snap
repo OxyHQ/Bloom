@@ -1,0 +1,18 @@
+// An effect that lists a `useCallback` re-runs when the callback's own deps change: bloomc's
+// function is a new value each render (it reads `items`, which its loads write), so `.task(id:)`
+// is the callback's deps (`id`), not the function.
+
+private func fetchPage(_ id: String) async -> [String] { [id] }
+
+public struct Loader: View {
+  let id: String
+  @State private var items: [String] = []
+  func load() async {
+    let page = await fetchPage(id)
+    items = [..items, ..page]
+  }
+
+  var body: some View {
+    VStack { Text("\(items.count)") }.task(id: id) { task { await load() } }
+  }
+}
