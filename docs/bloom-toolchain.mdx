@@ -222,6 +222,28 @@ The build checks the package, compiles the view `--view Module/View` names (by d
 target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
 
+**The app's theme.** `bloom.css` is baked from Bloom's default preset (`oxy`) unless the app names
+its own in `Package.bloom`:
+
+```swift
+app: App(id: "org.mention.app", theme: .blue, themeStorageKey: "mention.bloom.theme"),
+```
+
+- `theme:` is one of Bloom's colour presets, the `defaultColorPreset` the app hands its
+  `BloomProvider`. The build bakes the page's stylesheet from it (its variables, the surface ladder,
+  the button, switch and menu paints) with the DOM generator the compiler embeds, run by `bun`
+  against the page's installed `@oxy.so/bloom` (beside the package, above it, or on `NODE_PATH`). A
+  Bloom the compiler's runtime does not match fails the build, naming it.
+- `themeStorageKey:` is where Bloom's theme provider persists the reader's `{ mode, colorPreset }`
+  (`persistKey`). With it, the build also writes a sheet for each other preset,
+  `bloom-theme-<preset>.css` beside the bundle (only what that preset draws differently), and the
+  page reads the saved theme before it mounts: a light or dark mode as Bloom's bootstrap sets it
+  (`data-bloom-theme-mode`), and another preset's sheet, linked and waited for (up to three
+  seconds), so the first frame is the reader's.
+- The page's dark rules follow the system's scheme, `data-theme`, and Bloom's theme bootstrap
+  (`data-bloom-theme-mode`), so a page whose head carries `getThemeBootstrap` draws the reader's
+  mode from its first frame.
+
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
 holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel
 in Bloom's floating material with its header (the close button, a large title that collapses into

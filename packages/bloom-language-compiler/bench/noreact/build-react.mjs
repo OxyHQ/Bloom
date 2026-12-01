@@ -67,6 +67,14 @@ const rnWeb = {
   },
 };
 
+// The app's colour preset and theme storage (`App(theme:themeStorageKey:)` in Package.bloom), as
+// the app hands them to its BloomProvider (with the web's storage, as an app passes it), so both
+// paths draw the app's own theme, and the one the reader saved.
+const manifest = readFileSync(join(pkg, 'Package.bloom'), 'utf8');
+const theme = {
+  defaultColorPreset: /\btheme:\s*\.(\w+)/.exec(manifest)?.[1],
+  persistKey: /\bthemeStorageKey:\s*"([^"]+)"/.exec(manifest)?.[1],
+};
 const entry = join(out, 'entry.tsx');
 writeFileSync(
   entry,
@@ -75,6 +83,7 @@ import { AppRegistry } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { BloomProvider } from '@oxy.so/bloom/provider';
+import { webLocalStorage } from '@oxy.so/bloom/theme';
 import { Screen } from '@oxy.so/bloom/screen';
 import { toElement } from '@oxy.so/bloom-language';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
@@ -83,7 +92,7 @@ import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))}
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },
     createElement(SafeAreaProvider, null,
-      createElement(BloomProvider, null,
+      createElement(BloomProvider, { ...${JSON.stringify(theme)}, storage: webLocalStorage },
         createElement(Screen, null,
           createElement(SafeAreaView, { style: { flex: 1 }, edges: ['top', 'left', 'right'] }, toElement(${name}()))))));
 }
