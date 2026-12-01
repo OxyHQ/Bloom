@@ -320,6 +320,7 @@ export function m$blur(node: Node): BloomElement {
 
 export function m$hidden(node: Node, v: Value<boolean> = true): BloomElement {
   const e = element(node);
+  if (ownCall(e, 'hidden', [v])) return e;
   bind(v, (h) => {
     e.hidden = !!h;
   });
@@ -523,6 +524,26 @@ export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
+// A shell's own (`AppLayout`, `shell.ts`).
+export const m$shellLayout = /* @__PURE__ */ ownModifier('shellLayout');
+export const m$shellPresentation = /* @__PURE__ */ ownModifier('shellPresentation');
+export const m$drawer = /* @__PURE__ */ ownModifier('drawer');
+export const m$gutter = /* @__PURE__ */ ownModifier('gutter');
+export const m$panelGap = /* @__PURE__ */ ownModifier('panelGap');
+export const m$reserveBottomBarSpace = /* @__PURE__ */ ownModifier('reserveBottomBarSpace');
+export const m$bottomBar = /* @__PURE__ */ ownModifier('bottomBar');
+export const m$panels = /* @__PURE__ */ ownModifier('panels');
+// A panel's own (`Panel`): the compiler takes these only on a panel.
+export const m$panelRole = /* @__PURE__ */ ownModifier('panelRole');
+export const m$width = /* @__PURE__ */ ownModifier('width');
+export const m$minWidth = /* @__PURE__ */ ownModifier('minWidth');
+export const m$maxWidth = /* @__PURE__ */ ownModifier('maxWidth');
+export const m$sticky = /* @__PURE__ */ ownModifier('sticky');
+export const m$hideBelow = /* @__PURE__ */ ownModifier('hideBelow');
+export const m$panelAppearance = /* @__PURE__ */ ownModifier('panelAppearance');
+export const m$panelChrome = /* @__PURE__ */ ownModifier('panelChrome');
+export const m$keepMounted = /* @__PURE__ */ ownModifier('keepMounted');
+export const m$footer = /* @__PURE__ */ ownModifier('footer');
 
 // ---- the screen's ---------------------------------------------------------------------
 
@@ -533,6 +554,8 @@ export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
 function screenModifier(name: string) {
   return (node: Node, value?: unknown): BloomElement => {
     const e = element(node);
+    // A shell's own (`AppLayout.onBack`: the app's Back) is not a screen's.
+    if (ownCall(e, name, [value])) return e;
     currentScreen()?.set(name, value as Value<unknown>);
     return e;
   };
@@ -544,3 +567,5 @@ export const m$screenBackground = /* @__PURE__ */ screenModifier('screenBackgrou
 export const m$onBack = /* @__PURE__ */ screenModifier('onBack');
 /** `.backLabel(text)`: Back's accessible name. */
 export const m$backLabel = /* @__PURE__ */ screenModifier('backLabel');
+/** `.expandedPanel(id)`: the shell's panel this page fills the row with (`shell.ts` reads it). */
+export const m$expandedPanel = /* @__PURE__ */ screenModifier('expandedPanel');

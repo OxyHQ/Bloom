@@ -155,7 +155,7 @@ so build a library of view-free modules.
 | `bloom fmt [--check] [paths…]` | formats the package's files |
 | `bloom lsp` | the language server, module-aware: diagnostics with their fix-its as quick fixes, hover types, go to definition (in Bloom and TS files), references and rename in the file (an exported item is renamed where its importers can be read: not yet), completion, signature help (a call's parameters, labels and all), formatting |
 | `bloom build web\|android [--release] [--store] [--with-expo] [--generate]` | checks, generates `.bloom/build/`, installs, and builds: `expo export` for the web (`.bloom/dist/web/`); for Android, Bloom's own Gradle project, no Expo (`.bloom/dist/android/<Name>.apk`, x86_64 by default; below). `--with-expo` builds Android through `expo prebuild` instead; `--generate` writes the Gradle project and stops  `--store` is a store release: the app bundle `<Name>.aab` and one APK per ABI, `<Name>-<abi>.apk` (React Native's four ABIs unless `BLOOM_ANDROID_ABIS` names others) |
-| `bloom build web --renderer dom [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
+| `bloom build web --renderer dom [--layout Module/Shell] [--view Module/View] [--dev]` | the web without React (ADR 0004): the page's views compiled for the DOM renderer and bundled with no React, react-native-web or language runtime (`.bloom/dist/web/`; below) |
 | `bloom run web\|android [--release] [--device <serial>]` | the dev server with fast refresh; with `--release`, the built app, installed and started |
 | `bloom test [filter]` | the `.tests` targets, run by Jest underneath |
 | `bloom add <Package> [--from x.y.z] [--npm <pkg>]` | a Bloom package, recorded in `Package.bloom` and `Package.resolved` |
@@ -224,6 +224,14 @@ every module it reaches, and checks only those: a module the page does not reach
 so a file of the package still in migration mode (TS imports, which the DOM build does not
 allow) fails only a page that draws it. It bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
+
+**A shell** (`--layout Module/Shell --view Module/Page`) draws the page in its shell view, `Shell {
+Page() }`: a view whose body is `AppLayout { content }`. The page is a screen of the panel that
+holds it (its header floating in the panel, the panel's `.footer` along its bottom), the frame and
+panels Bloom's `AppShell` on the web (framed from `md`, the envelope centred, each panel's width,
+`hideBelow` and `sticky`, and the page's `.expandedPanel`, as container queries on the shell's
+width), and the shell owns the document's scrollbar. A sidebar, destinations, a primary action
+and the bottom bar are not drawn yet.
 
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
 holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel

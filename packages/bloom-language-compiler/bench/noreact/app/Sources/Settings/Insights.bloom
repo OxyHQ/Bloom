@@ -1,0 +1,29 @@
+// A page in a shell (Mention's `/insights`): drawn as a screen in the shell's main panel, its
+// header floating; it fills the row with the main panel (`.expandedPanel(.main)`), so the shell
+// draws no context column beside it.
+
+public struct Insights: View {
+  @State private var backs = 0
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Insights about your account, the reach of your posts and who reads them.")
+      for i in 0..<24 {
+        HStack(spacing: .sm) {
+          Text("Row \(i + 1)")
+          Spacer()
+          Text("\(i * 37 % 100)").foreground(.muted)
+        }
+        .padding(.md)
+        .background(.card)
+        .corner(.lg)
+      }
+      Text("Back pressed \(backs) times")
+    }
+    .padding(.horizontal, .lg)
+    .title("Insights")
+    .backLabel("Back")
+    .onBack { backs += 1 }
+    .expandedPanel(.main)
+  }
+}

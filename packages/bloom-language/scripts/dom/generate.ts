@@ -204,6 +204,9 @@ const atDepth = (depth: number) => (root: string) =>
  */
 const inDialog = (depth: number) => (root: string) =>
   `:where(${root} ${['.bl-dialog', ...Array(depth).fill('.bl-surface')].join(' ')})`;
+/** `selector` at depth `depth` inside a shell's solid panel: the panel, then its surfaces. */
+const inPanel = (depth: number) => (root: string) =>
+  `:where(${root} ${['.bl-panel-solid', ...Array(depth).fill('.bl-surface')].join(' ')})`;
 
 const BUTTON_STYLES = spec.enums.buttonStyle as string[];
 const TONES = spec.enums.tone as string[];
@@ -313,8 +316,36 @@ const dialogLadder = Object.fromEntries(
   }),
 ) as Record<'light' | 'dark', Step[]>;
 
+/** A shell panel's depths: the panel, then the surfaces inside it. */
+const PANEL_DEPTHS = [0, 1];
+
 /**
- * Every rung a control can sit on: the page's depths, then a dialog's. `needs` is what a page must
+ * What a shell's panel publishes to what it holds (`ContentPanel`, framed, `ContentPanel.web.tsx`):
+ * the theme's card as a material over the page, baked in the flow (`useBakedMaterial`), so the
+ * page in it, its header's controls and its surfaces read the panel's fill, not the page's.
+ */
+const panelLadder = Object.fromEntries(
+  MODES.map((mode) => {
+    const theme = buildTheme('oxy', mode);
+    const background = theme.colors.background as string;
+    const card = theme.colors.card as string;
+    const material = resolveSurfaceMaterial({ fill: card, parentFill: background, parentLevel: 0 });
+    const look = parseLook(resolveSurfaceOptics(mode === 'dark').filter);
+    const panel: Step = {
+      theme,
+      surface: material.publishedFill,
+      level: material.level,
+      fill: card,
+      paint: material.paintFill,
+      solid: material.solidFill,
+      body: over(rgba(material.paintFill), filterColor(rgb(background), look)),
+    };
+    return [mode, climb(mode, panel, PANEL_DEPTHS)];
+  }),
+) as Record<'light' | 'dark', Step[]>;
+
+/**
+ * Every rung a control can sit on: the page's depths, then a dialog's, then a shell panel's. `needs` is what a page must
  * draw for the rung's rules to be in its stylesheet.
  */
 const RUNGS = [
@@ -324,6 +355,12 @@ const RUNGS = [
     steps: dialogLadder,
     depth,
     needs: ['bl-dialog'],
+  })),
+  ...PANEL_DEPTHS.map((depth) => ({
+    at: inPanel(depth),
+    steps: panelLadder,
+    depth,
+    needs: ['bl-shell'],
   })),
 ];
 
@@ -625,6 +662,25 @@ needs(
       };
     }),
     minify(readFileSync(join(out, 'screen.css'), 'utf8')),
+  ].join('\n'),
+);
+// A shell (`app-shell/AppShell.tsx`): its frame and panels (`shell.css`), and its panel's paint, a
+// material baked in the flow (`--bloom-surface-baked-body`), what the page in it publishes (its
+// header's scroll edge) and its header's controls, a surface over the panel.
+needs(
+  ['bl-shell'],
+  [
+    moded(inPanel(0), (mode) => {
+      const panel = panelLadder[mode][0]!;
+      return {
+        '--bloom-surface-baked-body': cssRgb(panel.body),
+        '--bl-panel-surface': panel.surface,
+        '--bl-panel-control-fill': translucentTint(
+          resolveSurfaceLayer(panel.theme, panel.surface, panel.level).fill,
+        ),
+      };
+    }),
+    minify(readFileSync(join(out, 'shell.css'), 'utf8')),
   ].join('\n'),
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).

@@ -5,7 +5,10 @@
 // from the BUILT packages of a Bloom checkout (`bun run build` at its root and in
 // packages/bloom-language), with React, React DOM and react-native-web in the bundle.
 //
-//   node build-react.mjs --bloom <Bloom checkout> --package <bench package> --view <Module/File> --out <dir>
+//   node build-react.mjs --bloom <Bloom checkout> --package <bench package> --view <Module/File> [--layout <Module/Shell>] --out <dir>
+//
+// With `--layout`, the page is drawn in the shell view, `Shell { Page() }`, as `bloom build web
+// --layout` draws it: the shell's `AppLayout` draws Bloom's `AppShell`, the page a screen in it.
 import { build } from 'esbuild';
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -23,6 +26,8 @@ const source = resolve(arg('package'));
 const view = arg('view') ?? 'Settings/NotificationSettings';
 const out = resolve(arg('out'));
 const name = view.split('/').pop();
+const layout = arg('layout');
+const shell = layout?.split('/').pop();
 mkdirSync(out, { recursive: true });
 const pkg = join(out, 'package');
 rmSync(pkg, { recursive: true, force: true });
@@ -60,7 +65,7 @@ const rnWeb = {
     }));
     b.onLoad({ filter: /.*/, namespace: 'rn-web' }, () => ({
       contents:
-        "export * from 'react-native-web';\nexport const TurboModuleRegistry = { get: () => null, getEnforcing: () => null };\n",
+        "export * from 'react-native-web';\nexport const TurboModuleRegistry = { get: () => null, getEnforcing: () => null };\nexport const requireNativeComponent = () => () => null;\n",
       resolveDir: bloom,
       loader: 'js',
     }));
@@ -77,14 +82,14 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BloomProvider } from '@oxy.so/bloom/provider';
 import { drawScreen } from '@oxy.so/bloom-language/screen-host';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
-
+${layout ? `import { toElement } from '@oxy.so/bloom-language/core';\nimport { ${shell} } from ${JSON.stringify(join(pkg, 'Sources', `${layout}.bloom`))};\n` : ''}
 // bloomc's single_root (crates/bloomc/src/expo.rs), on the web, with the view drawn as the Bloom
 // router draws a route (\`drawScreen\`, through views): a Bloom \`Screen\` whose chrome is its root's.
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },
     createElement(SafeAreaProvider, null,
       createElement(BloomProvider, null,
-        drawScreen(${name}(), { throughViews: true }))));
+        ${layout ? `toElement(${shell}({ content: ${name}() }))` : `drawScreen(${name}(), { throughViews: true })`})));
 }
 performance.mark('bench-start');
 AppRegistry.registerComponent('main', () => Root);
@@ -144,6 +149,6 @@ writeFileSync(join(out, 'meta.json'), JSON.stringify(result.metafile));
 writeFileSync(
   join(out, 'index.html'),
   `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>html,body,#root{height:100%;margin:0}</style></head><body><div id="root"></div><script type="module" src="entry.js"></script></body></html>`,
+<style>html,body,#root{height:100%;margin:0}</style>${layout ? '<script>globalThis.process={env:{},emit(){}}</script>' : ''}</head><body><div id="root"></div><script type="module" src="entry.js"></script></body></html>`,
 );
 console.log(`react: ${out}`);

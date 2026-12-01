@@ -926,3 +926,41 @@ fn a_screens_chrome_is_its_modifiers() {
     assert!(out.code.contains(", \"card\")"), "{}", out.code);
     assert!(out.code.contains("m$screenBackground("), "{}", out.code);
 }
+
+/// A shell view (`shell.ts`): the bench's FeedShell, its `AppLayout` and panels the runtime's own,
+/// a panel's width and footer its own, and the page's `.expandedPanel` a screen's declaration.
+#[test]
+fn a_shell_views_layout_and_panels_draw() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/FeedShell.bloom");
+    let root =
+        package("feed-shell", &[("Package.bloom", MANIFEST), ("Sources/Settings/FeedShell.bloom", source)]);
+    let out = build(&root, "Sources/Settings/FeedShell.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("AppLayout(props.content)") || js.contains("AppLayout(content"), "{js}");
+    assert!(js.contains("m$panels("), "{js}");
+    assert!(js.contains("m$width(m$panelRole(Panel(\"main\"), \"main\"), mainWidth)"), "{js}");
+    assert!(js.contains("m$footer("), "{js}");
+    assert!(js.contains("m$panelGap("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Insights.bloom");
+    let root =
+        package("insights", &[("Package.bloom", MANIFEST), ("Sources/Settings/Insights.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Insights.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$expandedPanel("), "{}", out.code);
+}
+
+/// A panel's own modifiers on any other node are a view's (`.sticky` a CSS sticky edge), which the DOM
+/// does not draw yet (B0960).
+#[test]
+fn a_panels_width_elsewhere_is_named() {
+    let source = "public struct Wide: View {\n  var body: some View {\n    Text(\"a\").sticky()\n  }\n}\n";
+    let root = package("wide", &[("Package.bloom", MANIFEST), ("Sources/Settings/Wide.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Wide.bloom", &dom());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("outside a shell's `Panel`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}

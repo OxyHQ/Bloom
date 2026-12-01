@@ -55,7 +55,15 @@ pub(crate) const NODES: &[&str] = &[
     "Menu",
     "Item",
     "Section",
+    // A shell view's (`shell.ts`).
+    "AppLayout",
+    "Panel",
 ];
+
+/// Modifiers the DOM draws only as a shell panel's own (`Panel`): on any other node they are a
+/// view's (`.width`, `.sticky`, a screen's `.footer`), which the runtime does not draw yet.
+const PANEL_ONLY: &[&str] =
+    &["width", "minWidth", "maxWidth", "sticky", "hideBelow", "keepMounted", "footer", "panelRole"];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
@@ -131,6 +139,27 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "screenBackground",
     "onBack",
     "backLabel",
+    "expandedPanel",
+    // A shell's own (`AppLayout`, `shell.ts`).
+    "shellLayout",
+    "shellPresentation",
+    "drawer",
+    "gutter",
+    "panelGap",
+    "reserveBottomBarSpace",
+    "bottomBar",
+    "panels",
+    // A panel's own (`Panel`): only on a panel (`PANEL_ONLY`).
+    "panelRole",
+    "width",
+    "minWidth",
+    "maxWidth",
+    "sticky",
+    "hideBelow",
+    "panelAppearance",
+    "panelChrome",
+    "keepMounted",
+    "footer",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -1219,6 +1248,16 @@ impl Emitter<'_> {
                 let ExprKind::Field(receiver, name) = &call.callee.kind else { return None };
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
+                }
+                if PANEL_ONLY.contains(&name.name.as_str())
+                    && !matches!(self.ck.types.get(&receiver.id), Some(Ty::View(Some("panel"))))
+                {
+                    return Some(
+                        self.dom_unsupported(
+                            name.span,
+                            format!("`.{}` outside a shell's `Panel`", name.name),
+                        ),
+                    );
                 }
                 let receiver = self.dom_receiver(receiver);
                 // A value for what is inside: its chain is built under `$provide`, which holds it.
