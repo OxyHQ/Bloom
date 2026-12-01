@@ -75,3 +75,29 @@ internal fun localize(
 
 internal fun pluralCategoryOf(n: Double, locale: String): String = pluralRules(locale).select(n)
 
+
+/** Where the Android project carries the package's catalogs (`Resources/Localizable/<locale>.json`). */
+private const val BUNDLED_CATALOGS = "bloom/localizable"
+
+/**
+ * The package's string catalogs, bundled in the app's assets by `bloom-native --android-project`,
+ * registered as `bloom build` registers them on TypeScript (`registerCatalog('en', {…})`): before
+ * the first frame, so a key without a `defaultValue` draws its text, never the key.
+ */
+fun registerBundledCatalogs(assets: android.content.res.AssetManager) {
+  for (name in assets.list(BUNDLED_CATALOGS).orEmpty()) {
+    if (!name.endsWith(".json")) continue
+    val text = assets.open("$BUNDLED_CATALOGS/$name").bufferedReader().use { it.readText() }
+    registerCatalog(name.removeSuffix(".json"), catalogValue(org.json.JSONTokener(text).nextValue()))
+  }
+}
+
+/** A catalog's JSON as the lookup reads it: objects as maps (a key's plural forms), strings as they are. */
+private fun catalogValue(value: Any?): Any? = when (value) {
+  is org.json.JSONObject -> LinkedHashMap<String, Any?>().also { map ->
+    for (key in value.keys()) map[key] = catalogValue(value.get(key))
+  }
+  is org.json.JSONArray -> List(value.length()) { catalogValue(value.get(it)) }
+  org.json.JSONObject.NULL -> null
+  else -> value
+}
