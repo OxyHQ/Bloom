@@ -47,6 +47,7 @@ import { isSurfaceFill, surfaced, themeColor, withSurface } from '../paint';
 import { useTheme } from '@oxy.so/bloom/theme';
 import type { InkToken } from '../tokens';
 import { toElement } from '../render';
+import { useExpandedPanel } from './shell-preference';
 import {
   resolveSpace,
   type ChromePlacement,
@@ -387,6 +388,7 @@ export function ScreenHost({ root, back }: { root: Child } & ScreenHostOptions) 
       ? { refresh: chrome.onReselect, isAtTop: top?.isAtTop, scrollToTop: top?.scrollToTop }
       : undefined;
   const background = values.screenBackground as InkToken | undefined;
+  useExpandedPanel(values.expandedPanel as string | undefined);
   const props: ComponentProps<typeof Screen> = {
     testID: chrome.testID,
     kind: values.screenKind as ScreenKind | undefined,

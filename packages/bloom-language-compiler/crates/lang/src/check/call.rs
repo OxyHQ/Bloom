@@ -3013,8 +3013,25 @@ impl Checker<'_> {
         let row = ctor == "VirtualList"
             && call.args.len() == 1
             && call.trailing.as_ref().is_some_and(|t| t.has_in && !t.params.is_empty());
-        if !row {
+        // A shell's builder is checked for its one page below (B0507).
+        if !row && !(ctor == "AppLayout" && call.trailing.is_some()) {
             self.node_arity(call, ctor, kind, params);
+        }
+        // `AppLayout { content }`: a shell holds one page, the builder's one line.
+        if ctor == "AppLayout"
+            && let Some(trailing) = &call.trailing
+        {
+            let lines: Vec<&Stmt> =
+                trailing.body.iter().filter(|stmt| !matches!(stmt.kind, StmtKind::Let(_))).collect();
+            let one = matches!(lines.as_slice(), [line] if !matches!(line.kind, StmtKind::For(_)));
+            if !one {
+                self.report(
+                    Diagnostic::error("B0507", trailing.span, "a shell holds one page")
+                        .label(if lines.is_empty() { "no page here" } else { "more than one page here" })
+                        .help("give the shell the page it draws, one view: `AppLayout { content }`")
+                        .docs(ui::node_docs(kind)),
+                );
+            }
         }
         let fixed: Vec<&str> = params.iter().filter(|p| !p.starts_with("...")).copied().collect();
         // `Video(player: p)` and `Video(url: u, poster: q)` (AVKit's shape): the standard
@@ -3405,6 +3422,40 @@ impl Checker<'_> {
     /// object parameter against the object; any other value TypeScript checks against the
     /// constructor on the emitted code.
     fn node_arg(&mut self, value: &Expr, param: &str) {
+        // A token set (`Panel(.main)`, a `panelId`): a token by its Swift name, as a modifier's.
+        if !matches!(param, "string" | "number" | "boolean" | "binding" | "value" | "view" | "icon")
+            && crate::ui::token_set(param).is_some()
+        {
+            let set = crate::ui::str_set(param);
+            // Enums only: a node's token is written as one (`.main`), never as a string.
+            if let ExprKind::Str { parts, .. } = &value.kind
+                && parts.iter().all(|p| matches!(p, StrPart::Text(_)))
+            {
+                let text = super::plain_text(parts);
+                let token =
+                    ui::swift_names(&set.name).find(|n| ui::swift_token(&set.name, n) == Some(text.as_str()));
+                let help = match token {
+                    Some(name) => format!("write the token: `.{name}`"),
+                    None => format!("write one of the {} tokens", set.name),
+                };
+                let mut diagnostic = Diagnostic::error(
+                    "B0502",
+                    value.span,
+                    format!("a {} is a token, not a string", set.name),
+                )
+                .label("a string written out")
+                .help(help)
+                .docs(ui::token_docs(&set));
+                if let Some(name) = token {
+                    diagnostic = diagnostic.fix(value.span, format!(".{name}"));
+                }
+                self.report(diagnostic);
+                self.boundary(value, None);
+                return;
+            }
+            self.token_arg(value, &set, param);
+            return;
+        }
         let expected = match param {
             "string" => Some(Ty::Str),
             "number" => Some(Ty::Float),
@@ -3454,6 +3505,51 @@ impl Checker<'_> {
             closure.span,
             ClosureInfo {
                 params: Vec::new(),
+                is_async: false,
+                ret: Ty::View(None),
+                builder: true,
+                null_ret: false,
+                returns_first: false,
+            },
+        );
+    }
+
+    /// `.sidebar(value)` on an `AppLayout`: `value` is a `Sidebar` node, whose rows, look and
+    /// footer Bloom's `AppShell` draws as its sidebar, rail and drawer. Any other view is B0502,
+    /// its fix the view as the `Sidebar`'s content. (A destination's `.sidebar(Bool)` is another.)
+    fn shell_sidebar(&mut self, value: &Expr) {
+        self.child_slots.insert(value.id);
+        // A node's chain keeps its kind (`Sidebar().surface(.plain)` is a `sidebar` view), and so
+        // does a `let` or a property bound to one.
+        let ty = self.expr(value, None);
+        if matches!(self.resolve(&ty), Ty::View(Some("sidebar")) | Ty::Unknown) {
+            return;
+        }
+        let text = self.source[value.span.start as usize..value.span.end as usize].to_string();
+        self.report(
+            Diagnostic::error("B0502", value.span, "an `AppLayout`'s `.sidebar` takes a `Sidebar`")
+                .label("not a `Sidebar` node")
+                .help("the shell draws a `Sidebar` as its sidebar, rail and drawer: `.sidebar(Sidebar()…)`")
+                .fix(value.span, format!("Sidebar({text})"))
+                .docs(ui::modifier_docs("sidebar")),
+        );
+    }
+
+    /// A builder of one parameter of type `ty` (a sidebar's `.footer { collapsed in … }`): each
+    /// line a child, as `builder_closure`'s, drawn again from the value it is handed.
+    fn param_builder(&mut self, closure: &Closure, ty: Ty) {
+        self.push();
+        let params: Vec<LocalId> = closure
+            .params
+            .iter()
+            .map(|param| self.declare(&param.name, ty.clone(), LocalKind::Param))
+            .collect();
+        self.builder(&closure.body);
+        self.pop();
+        self.out.closures.insert(
+            closure.span,
+            ClosureInfo {
+                params,
                 is_async: false,
                 ret: Ty::View(None),
                 builder: true,
@@ -3967,6 +4063,14 @@ impl Checker<'_> {
                 // The trailing closure.
                 let trailing = call.trailing.as_ref().expect("counted");
                 match kind {
+                    // `Sidebar().footer { collapsed in … }`: drawn from whether the sidebar is folded.
+                    ParamKind::View
+                        if name.name == "footer"
+                            && trailing.params.len() == 1
+                            && matches!(self.resolve(recv), Ty::View(Some("sidebar"))) =>
+                    {
+                        self.param_builder(trailing, Ty::Bool)
+                    }
                     ParamKind::Children | ParamKind::View => self.builder_closure(trailing),
                     _ => {
                         let ty = self.closure(trailing, None, true);
@@ -3976,6 +4080,12 @@ impl Checker<'_> {
                 continue;
             }
             let value = positional[index];
+            // An `AppLayout`'s `.sidebar(Sidebar()…)`: the shell's sidebar is a `Sidebar` node, never
+            // any view.
+            if name.name == "sidebar" && matches!(self.resolve(recv), Ty::View(Some("appLayout"))) {
+                self.shell_sidebar(value);
+                continue;
+            }
             match kind {
                 ParamKind::Token(set) => self.token_arg(value, &set, &name.name),
                 ParamKind::TokenOrPoints(set) => self.points_arg(value, &set, &name.name),

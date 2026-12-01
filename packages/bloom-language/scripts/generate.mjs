@@ -88,7 +88,13 @@ for (const kind of spec.reads.handlers)
 for (const kind of spec.reads.hostViews)
   if (!(kind in nodes)) throw new Error(`reads.hostViews: ${kind} is no node`);
 for (const param of pointParams)
-  if (!(param in objects) && !Object.values(modifiers).some((params) => params.includes(param)))
+  if (
+    !(param in objects) &&
+    !Object.values(modifiers).some((params) => params.includes(param)) &&
+    !Object.values(nodes).some((node) =>
+      Object.values(node.params ?? {}).some((params) => params.includes(param)),
+    )
+  )
     throw new Error(`points: ${param} is no object and no modifier's parameter`);
 
 /** A motion token with its easing resolved to its curve: a Bloom `MotionSpec`. */

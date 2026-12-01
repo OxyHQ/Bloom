@@ -442,6 +442,11 @@ import {
   type ShellLayout,
   type ShellPresentation,
   type PanelRole,
+  type PanelId,
+  type ShellDrawer,
+  type BreakpointToken,
+  type PanelSurface,
+  type PanelChromeStyle,
   type TextAlignment,
   type TextCase,
   type TextStyleName,
@@ -507,6 +512,11 @@ export type {
   ShellLayout,
   ShellPresentation,
   PanelRole,
+  PanelId,
+  ShellDrawer,
+  BreakpointToken,
+  PanelSurface,
+  PanelChromeStyle,
 };
 export type { GlassValue };
 export type EngagementTone = Exclude<AccentTone, 'default'>;
@@ -660,6 +670,14 @@ export interface ValueModifiers {
   replacesBottomBar: boolean;
   /** The screen's own fill (Bloom `Screen`'s `style.backgroundColor`): a dark reel's or camera's black. */
   screenBackground: InkToken;
+  /** The shell's panel this page fills the row with (Bloom's `panelLayout.expandedPanel`). */
+  expandedPanel: PanelId;
+  drawer: ShellDrawer;
+  collapsedFooter: SidebarFooter;
+  gutter: SpaceToken;
+  panelGap: SpaceToken;
+  hideBelow: BreakpointToken | number;
+  panelChrome: PanelChromeStyle;
   /** Where a screen that drives its own scroll has its top (Bloom `Screen`'s `reselect`). */
   reselectTop: ReselectTop;
   initialHeaderHeight: SpaceToken;
@@ -724,7 +742,8 @@ export interface ValueModifiers {
   sidebar: boolean | Child;
   sidebarAfter: string;
   activeDestination: string | undefined;
-  panelAppearance: PanelAppearance;
+  /** An app layout's panels (`PanelAppearance`), or one panel's own surface (`PanelSurface`). */
+  panelAppearance: PanelAppearance | PanelSurface;
   navFrom: ShellBreakpoint;
   contentMaxWidth: SpaceToken;
   reserveBottomBarSpace: boolean;
@@ -2864,7 +2883,9 @@ export class Node {
   onReselect(value: ((name: string) => void) | undefined): Node {
     return this.set('onReselect', value);
   }
-  footer(content: Child, options?: ScreenFooter | SheetFooter): Node {
+  footer(content: Child | SidebarFooter, options?: ScreenFooter | SheetFooter): Node {
+    // A sidebar's footer of whether it is folded (`.footer { collapsed in … }`): a value of its own.
+    if (typeof content === 'function') return this.set('collapsedFooter', content);
     return this.with({ kind: 'footer', key: 'footer', content, options });
   }
   screenKind(value: ScreenKind): Node {
@@ -2905,6 +2926,9 @@ export class Node {
   }
   screenBackground(value: InkToken): Node {
     return this.set('screenBackground', value);
+  }
+  expandedPanel(value: PanelId): Node {
+    return this.set('expandedPanel', value);
   }
   reselectTop(isAtTop: () => boolean, scrollToTop: () => void): Node {
     return this.set('reselectTop', { isAtTop, scrollToTop });
@@ -3096,6 +3120,21 @@ export class Node {
   sidebar(value: boolean | Child = true): Node {
     return this.set('sidebar', value);
   }
+  drawer(value: ShellDrawer): Node {
+    return this.set('drawer', value);
+  }
+  gutter(value: SpaceToken): Node {
+    return this.set('gutter', value);
+  }
+  panelGap(value: SpaceToken): Node {
+    return this.set('panelGap', value);
+  }
+  hideBelow(value: BreakpointToken | number): Node {
+    return this.set('hideBelow', value);
+  }
+  panelChrome(value: PanelChromeStyle): Node {
+    return this.set('panelChrome', value);
+  }
   sidebarAfter(value: string): Node {
     return this.set('sidebarAfter', value);
   }
@@ -3204,7 +3243,7 @@ export class Node {
   activeDestination(value: string | undefined): Node {
     return this.set('activeDestination', value);
   }
-  panelAppearance(value: PanelAppearance): Node {
+  panelAppearance(value: PanelAppearance | PanelSurface): Node {
     return this.set('panelAppearance', value);
   }
   navFrom(value: ShellBreakpoint): Node {
@@ -4715,6 +4754,12 @@ export interface ScreenModifiers<Self> {
    */
   screenBackground(value: InkToken): Self;
   /**
+   * The shell's panel this page fills the row with while it is in front (Bloom's
+   * `panelLayout.expandedPanel`): the shell around the page reads it, as the
+   * screen reads `.title`; the other panels give way.
+   */
+  expandedPanel(value: PanelId): Self;
+  /**
    * Where the top is for a screen that drives its own scroll (a reel, whose
    * top is its first slide), and how to go back there: reselecting it away
    * from the top calls `scrollToTop`, and at the top `.onReselect()` (Bloom
@@ -5911,6 +5956,9 @@ export interface BottomSheetView extends ViewNode {
   label(value: string | undefined): BottomSheetView;
 }
 
+/** A sidebar's footer drawn from whether the sidebar is folded to its icons. */
+export type SidebarFooter = (collapsed: boolean) => Child;
+
 /**
  * Bloom `Sidebar`: the app's navigation column. Its rows are `NavItem`s (its
  * destinations; `.secondary()` ones pinned at its foot) and `TreeSection`s
@@ -5929,8 +5977,13 @@ export interface SidebarView extends ViewNode {
   header(value: ViewNode | false): SidebarView;
   /** A row of controls under the header, kept in view. */
   toolbar(...value: Child[]): SidebarView;
-  /** What stays at its foot, under the rows. */
-  footer(content: Child): SidebarView;
+  /**
+   * What stays at its foot, under the rows: a view, or one drawn from whether
+   * the sidebar is folded to its icons (`.footer { collapsed in … }`).
+   */
+  footer(content: Child | SidebarFooter): SidebarView;
+  /** `start` (default) pins the logo at the top; `center` groups the parts. */
+  contentAlignment(value: ContentAlignment): SidebarView;
   /** `panel` (default) or the narrow `rail`. */
   variant(value: SidebarVariant): SidebarView;
   /** `card` (default), `plain` or `docked`. */
@@ -6385,6 +6438,14 @@ export interface AppLayoutView extends ViewNode {
   destinations(...value: DestinationView[]): AppLayoutView;
   /** Pressing the destination in front again, by its name (Bloom's scroll to the top, then reload, by default). */
   onReselect(value: ((name: string) => void) | undefined): AppLayoutView;
+  /** How the sidebar arrives below the navigation's breakpoint: `overlay` (default) or `reveal`. */
+  drawer(value: ShellDrawer): AppLayoutView;
+  /** The room around the shell's framed panels (Bloom's `gutter`, 16 by default). */
+  gutter(value: SpaceToken): AppLayoutView;
+  /** The room between its panels (Bloom's `panelLayout.gap`; the gutter by default, `.none` for none). */
+  panelGap(value: SpaceToken): AppLayoutView;
+  /** The app's Back, for a page that shows Back and names none of its own. */
+  onBack(value: (() => void) | undefined): AppLayoutView;
 }
 /** A panel of the app's shell: the navigator, or a view beside it (a detail, an inspector). */
 export interface PanelView extends ViewNode {
@@ -6394,9 +6455,10 @@ export interface PanelView extends ViewNode {
   panelRole(value: PanelRole): PanelView;
   /** Its name; an inspector's must have one. */
   label(value: string | undefined): PanelView;
-  width(value: SpaceToken): PanelView;
-  minWidth(value: SpaceToken): PanelView;
-  maxWidth(value: SpaceToken): PanelView;
+  /** Its resting width: a space token, or points (`.width(620)`). */
+  width(value: SpaceToken | number): PanelView;
+  minWidth(value: SpaceToken | number): PanelView;
+  maxWidth(value: SpaceToken | number): PanelView;
   /**
    * The reader can drag its edge. A binding is its width as the app's state
    * (Bloom's `width` and `onWidthChange`): the width it rests at, and the one
@@ -6412,6 +6474,16 @@ export interface PanelView extends ViewNode {
   /** An inspector's open state: a column from `lg`, a sheet from the end below it. */
   presented(value: Binding<boolean>): PanelView;
   testID(value: string): PanelView;
+  /** Stays in view while the document scrolls (a context column). */
+  sticky(value?: StickyEdge): PanelView;
+  /** Not drawn while the shell is narrower than this (a breakpoint, or points). */
+  hideBelow(value: BreakpointToken | number): PanelView;
+  /** `plain` paints no surface of its own (Bloom's `ContentPanel` `appearance`). */
+  panelAppearance(value: PanelSurface): PanelView;
+  /** A framed panel's edge: `elevated`, `border` or `none`. */
+  panelChrome(value: PanelChromeStyle): PanelView;
+  /** A bar along the panel's bottom (a sign-in invitation), the page's content clearing it. */
+  footer(value: Child): PanelView;
 }
 /** A destination of the app: a route the pager, the bar and the sidebar know by its name. */
 export interface DestinationView extends ViewNode {
