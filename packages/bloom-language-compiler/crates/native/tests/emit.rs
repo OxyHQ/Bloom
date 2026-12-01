@@ -455,3 +455,33 @@ fn a_menus_rows_take_their_options_and_press_as_parameters() {
     assert!(text.contains("menuStyle = MenuStyle.dropdown, presented = Binding("), "{text}");
     assert!(text.contains("Icon(Icons.moreFill, label = \"More\")"), "{text}");
 }
+
+#[test]
+fn an_own_screen_runs_under_the_status_bar_on_its_own_background() {
+    let root = std::env::temp_dir().join(format!("bloom-native-own-{}", std::process::id()));
+    let module = root.join("Sources/Reels");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Reels\",\n  platforms: [.android(26)],\n  targets: [.module(\"Reels\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Reels.bloom"),
+        "public struct Reels: View {\n  var body: some View {\n    Text(\"Reel\").ownScreen().screenBackground(.black)\n  }\n}\npublic struct Kept: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").screenBackground(.card)\n  }\n}\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(
+        text.contains("ScreenChrome(header = null, ownScreen = true, background = Colors.black)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("PageHeader(title = \"Feed\")") && text.contains(", background = Colors.card)"),
+        "{text}"
+    );
+}
