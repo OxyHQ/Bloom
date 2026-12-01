@@ -1600,6 +1600,9 @@ impl<'a> Emitter<'a> {
                 f.name.name = crate::overload_kotlin(&f.name.name, &crate::fn_labels(&f));
                 self.func(vis, &f, None, 0)
             }
+            // Logger.bloom's `print(_:)`: the runtime's own (`Std.kt`), which every program has,
+            // and which goes to the same sink.
+            ItemKind::Fn(f) if self.is_std() && f.name.name == "print" => String::new(),
             ItemKind::Fn(f) => self.func(vis, f, None, 0),
             ItemKind::View(v) => self.view(vis, v),
             // `public let Row = RowContent`: the view itself, which a call of `Row(…)` draws.

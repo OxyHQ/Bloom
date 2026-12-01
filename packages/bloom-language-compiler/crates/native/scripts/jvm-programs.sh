@@ -37,7 +37,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
 # library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
 # serialised and re-entrant at `await`, as Swift's is.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -45,6 +45,12 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
   if [ "$dir" = actor-reentrancy ]; then
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
+  fi
+  # logger: the standard library's Logger beside its externs (LoggerExterns.kt), its lines read
+  # back through the runtime's sink.
+  if [ "$dir" = logger ]; then
+    rm -rf "$OUT/logger-pkg" && cp -r "$src" "$OUT/logger-pkg" && src="$OUT/logger-pkg"
+    std=(--std Logger); extra=("$STD/LoggerExterns.kt")
   fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \

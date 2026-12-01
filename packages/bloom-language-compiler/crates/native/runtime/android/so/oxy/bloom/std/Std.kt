@@ -48,8 +48,23 @@ inline fun <T> bloomTry(block: () -> T): T? =
     null
   }
 
+/**
+ * Where every `Logger` line and `print` goes instead of Logcat when set (a crash reporter's
+ * binding, a test): level, subsystem, category, message, as the TypeScript runtime's
+ * `setLogSink` gives them.
+ */
+var bloomLogSink: ((String, String, String, String) -> Unit)? = null
+
+/** A development build (debuggable): `Logger.debug` lines are kept. The activity sets it. */
+var bloomDevelopment: Boolean = false
+
 /** `print(_:)`: a log line (logcat tag `Bloom`), as the TypeScript runtime's `console.log`. */
 fun print(message: String) {
+  val sink = bloomLogSink
+  if (sink != null) {
+    sink("info", "print", "", message)
+    return
+  }
   Log.i("Bloom", message)
 }
 

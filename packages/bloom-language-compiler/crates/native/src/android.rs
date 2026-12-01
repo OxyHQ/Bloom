@@ -53,11 +53,18 @@ const RUNTIME: &[(&str, &str)] = &[
 
 /// The runtime's externs of a standard library module that names that module's own types
 /// (`HTTPReply`, `HTTPError`): written only for a program that compiles the module (`--std HTTP`).
-const STD_RUNTIME: &[(&str, &str, &str)] = &[(
-    "HTTP",
-    "so/oxy/bloom/std/HttpExterns.kt",
-    include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
-)];
+const STD_RUNTIME: &[(&str, &str, &str)] = &[
+    (
+        "HTTP",
+        "so/oxy/bloom/std/HttpExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
+    ),
+    (
+        "Logger",
+        "so/oxy/bloom/std/LoggerExterns.kt",
+        include_str!("../runtime/android/so/oxy/bloom/std/LoggerExterns.kt"),
+    ),
+];
 
 /// The lens engine the runtime's material draws through (bloom-lens's `android-engine`, free of
 /// React Native): written beside the runtime, and replaced by the engine's own Gradle project
@@ -427,7 +434,7 @@ dependencies {{
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
+            "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))
