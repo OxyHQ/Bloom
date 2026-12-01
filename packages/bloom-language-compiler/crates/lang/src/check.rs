@@ -557,6 +557,10 @@ pub struct CheckResult {
     /// The views a call builds by name (`Loading()`): a `Screen` among them is mounted as an
     /// element (the emitter binds it to its name).
     pub built_views: HashSet<String>,
+    /// The names in scope that are another module's `struct X: Screen` (or `Layout`): React
+    /// components the router draws, mounted as elements where they are drawn (`built_views`'
+    /// screens are this file's own).
+    pub imported_screens: HashSet<String>,
     /// `lazy { import("./Panel").then { m in ({ default: m.Panel }) } }` (React's): the call
     /// whose loader the emitter wraps in the runtime's `lazyLoader`, so a module's `default` that
     /// is a Bloom view is drawn as a component, not called as one.
@@ -4636,6 +4640,9 @@ impl<'o> Checker<'o> {
                     if let Some(&stateful) = module.modifiers.get(&name.name) {
                         self.modifier_decls.insert(local.name.clone(), stateful);
                     }
+                    if module.screens.contains(&name.name) {
+                        self.out.imported_screens.insert(local.name.clone());
+                    }
                     let id = self.declare_unique(local, remap(ty, &map), kind.clone());
                     // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
                     if let Some(value) = module.key_values.get(&name.name) {
@@ -4861,6 +4868,17 @@ impl<'o> Checker<'o> {
                     }
                     let ty = self.view_type(v);
                     self.declare(&v.name, ty, LocalKind::View);
+                }
+                // `public struct X: Screen` outside the app's routes: its module's named export
+                // (a route's screen is the route's default export, which no module imports).
+                ItemKind::View(v)
+                    if matches!(v.kind, ViewKind::Screen | ViewKind::Layout)
+                        && v.surface.is_some()
+                        && !crate::routes::is_route_file(&self.path.to_string_lossy(), self.options) =>
+                {
+                    let ty = self.view_type(v);
+                    self.declare(&v.name, ty, LocalKind::View);
+                    self.out.imported_screens.insert(v.name.name.clone());
                 }
                 // `public let PostItem = PostItemContent`: the view itself, called as it is.
                 ItemKind::Const(c) if let Some(v) = view_alias(file, &c.value) => {
@@ -11497,6 +11515,8 @@ struct Signatures {
     comparable: HashSet<DefId>,
     /// Its `struct X: ViewModifier`s: whether each keeps state.
     modifiers: HashMap<String, bool>,
+    /// Its screens (`struct X: Screen`), each a React component an importer mounts.
+    screens: HashSet<String>,
     /// Its `@available` declarations, by name.
     available: HashMap<String, Rc<crate::available::Availability>>,
     files: Vec<(PathBuf, ts::Stamp)>,
@@ -11656,6 +11676,7 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         transparent: std::mem::take(&mut sub.out.transparent),
         comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
+        screens: std::mem::take(&mut sub.out.imported_screens),
         available: std::mem::take(&mut sub.available),
         files: files.collect(),
         checked: std::cell::Cell::new(epoch),
@@ -11726,6 +11747,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         transparent,
         comparable: HashSet::default(),
         modifiers: HashMap::default(),
+        screens: HashSet::default(),
         available: HashMap::default(),
         files: vec![(path.to_path_buf(), ts::stamp(path).unwrap_or((None, 0)))],
         checked: std::cell::Cell::new(ts::epoch()),
