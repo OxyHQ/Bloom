@@ -18,3 +18,5 @@ export { push, replace } from './href';
 export type { RouteParamKind } from './route-params';
 export { useNavigator } from './navigator-env';
 export type { PrimaryDestination } from './primary';
+export { useShellSidebar } from './shell-sidebar';
+export type { ShellSidebar } from './shell-sidebar';

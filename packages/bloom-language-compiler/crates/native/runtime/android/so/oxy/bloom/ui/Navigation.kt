@@ -92,7 +92,33 @@ fun interface RouteTable {
 }
 
 /** A tab of a `NavigationStack`: its route, title and icon name. */
-class Tab<T>(val route: T, val title: String, val icon: String)
+class Tab<T>(
+  val route: T,
+  val title: String,
+  val icon: String,
+  /** A destination's glyphs (an `AppLayout`'s bar), in place of [icon]'s name. */
+  internal val glyph: IconData? = null,
+  internal val activeGlyph: IconData? = null,
+  /** A view in the glyph's place (the reader's avatar), told whether its tab is selected. */
+  internal val glyphView: (@Composable (Boolean) -> Unit)? = null,
+)
+
+/** An `AppLayout`'s bar: its `bar` destinations as the stack's tabs, each by the route its address opens. */
+@Suppress("UNCHECKED_CAST")
+private fun <T : Any> shellTabs(shell: AppShellState?, root: T): List<Tab<T>> =
+  shell?.barDestinations.orEmpty().mapNotNull { d ->
+    val route = routeOfHref(root, d.href) ?: return@mapNotNull null
+    Tab(route as T, d.label ?: d.name, "", d.icon, d.activeIcon, d.iconView)
+  }
+
+/** An `AppLayout`'s primary action as the bar's: its destination's route. */
+@Suppress("UNCHECKED_CAST")
+private fun <T : Any> shellAction(shell: AppShellState?, root: T): Tab<T>? {
+  val action = shell?.action ?: return null
+  val destination = shell.destination(action.destination) ?: return null
+  val route = routeOfHref(root, destination.href) ?: return null
+  return Tab(route as T, action.label, "", action.icon)
+}
 
 /** A screen on the stack: its route, the key its saved state is held by, and how far it is out. */
 @Stable
@@ -310,6 +336,12 @@ fun <T : Any> NavigationStack(
   modifier: Modifier = Modifier,
   content: @Composable (T) -> Unit,
 ) {
+  // Inside an `AppLayout` with destinations, its bar and its primary action are the stack's.
+  val shell = LocalAppShell.current
+  @Suppress("NAME_SHADOWING")
+  val tabs = remember(tabs, shell) { tabs.ifEmpty { shellTabs(shell, root) } }
+  @Suppress("NAME_SHADOWING")
+  val action = remember(action, shell) { action ?: shellAction(shell, root) }
   val scope = rememberCoroutineScope()
   val nav = remember {
     Navigator(root, tabs, sheets).also { created ->
@@ -512,9 +544,17 @@ private fun <T : Any> TabPages(
         }
       }
     }
-    val items = remember(tabs) { tabs.map { tab -> barItem(tab.title, tab.icon) } }
+    val items = remember(tabs) {
+      tabs.map { tab ->
+        when {
+          tab.glyphView != null -> BarItem(tab.title, null, null, tab.glyphView)
+          tab.glyph != null -> BarItem(tab.title, tab.glyph, tab.activeGlyph ?: tab.glyph)
+          else -> barItem(tab.title, tab.icon)
+        }
+      }
+    }
     val bar = remember(action) {
-      action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
+      action?.let { a -> BarAction(a.title, a.glyph ?: Icons.named(a.icon).first) { nav.push(a.route) } }
     }
     if (replaced[nav.selected]?.value != true) {
       FloatingBottomBar(

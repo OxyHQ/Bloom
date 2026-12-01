@@ -1,0 +1,1 @@
+The app shell's drawer (Mention's destinations, useMentionDestinations): its rows, their selected forms, its ✕ and the signed-out footer's glyphs.

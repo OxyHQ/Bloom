@@ -1,0 +1,5 @@
+import type { ComposedView } from "@oxy.so/bloom-language";
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(MenuButton())`), or from TSX as `toElement(MenuButton())`. */
+export declare const MenuButton: () => ComposedView;
+/** A Bloom view: a node factory, not a JSX component. Use it in a chain (`VStack(DrawerFooter())`), or from TSX as `toElement(DrawerFooter())`. */
+export declare const DrawerFooter: () => ComposedView;
