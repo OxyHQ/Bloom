@@ -6388,7 +6388,7 @@ impl<'a> Emitter<'a> {
 
     /// `AppLayout { navigator }` with its destinations, primary action, drawer and sidebar: the
     /// runtime's `AppLayout` (Bloom's `AppShell` on a phone): the destinations are the stack's
-    /// bar and the drawer's rows, `.navigationSidebar(Sidebar()…)` the drawer's look and footer.
+    /// bar and the drawer's rows, `.sidebar(Sidebar()…)` the drawer's look and footer.
     fn app_layout(&mut self, chain: &Chain<'_>, indent: usize, outer: Option<&str>) -> String {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
@@ -6422,7 +6422,7 @@ impl<'a> Emitter<'a> {
                         args.push(format!("drawer = {v}"));
                     }
                 }
-                "navigationSidebar" => {
+                "sidebar" => {
                     if let Some(a) = call.args.first() {
                         let v = self.sidebar_spec(&a.value, indent + 1);
                         args.push(format!("sidebar = {v}"));
@@ -6536,7 +6536,7 @@ impl<'a> Emitter<'a> {
         format!("Destination({})", args.join(", "))
     }
 
-    /// `Sidebar()…` given to `.navigationSidebar`: the drawer's look and its footer.
+    /// `Sidebar()…` given to `.sidebar`: the drawer's look and its footer.
     fn sidebar_spec(&mut self, e: &Expr, indent: usize) -> String {
         let p = pad(indent);
         // A sidebar bound to a name: its value, a `SidebarSpec` too.
@@ -6545,7 +6545,7 @@ impl<'a> Emitter<'a> {
         }
         let Some(chain) = unwind(e).filter(|c| c.name == "Sidebar") else {
             return self
-                .unsupported(e.span, "a `.navigationSidebar` other than `Sidebar()…` on the native host");
+                .unsupported(e.span, "a `.sidebar` other than `Sidebar()…` on the native host");
         };
         if !chain.call.args.is_empty() || chain.call.trailing.is_some() {
             self.unsupported(
@@ -8789,7 +8789,7 @@ impl<'a> Emitter<'a> {
 
     fn expr_kind(&mut self, e: &Expr) -> String {
         // A `Sidebar()…` held as a value (`let footerless = Sidebar().surface(.docked)`): the
-        // runtime's `SidebarSpec`, as `.navigationSidebar` takes it.
+        // runtime's `SidebarSpec`, as `.sidebar` takes it.
         if let Some(root) = root_call(e)
             && let Some(bloom_lang::backend::CallRes::Node("Sidebar")) = self.file.checked.calls.get(&root.id)
         {
