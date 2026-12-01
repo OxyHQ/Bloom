@@ -1,0 +1,61 @@
+// FeedShell with the app's navigation (Mention's, signed in): Bloom's `AppShell` around the page it is given,
+// SwiftUI's way, its page the builder's content. The build draws `FeedShell { Page() }`
+// (`--layout Settings/FeedShell --view Settings/<Page>`): a feed layout, framed from the
+// navigation's breakpoint, the page revealed under a drawer; the main panel 620 wide with a
+// sign-in invitation along its bottom; a sticky context column of 350 from 990.
+
+let homeGlyph: Glyph = .home5
+let homeActiveGlyph: Glyph = .home5Fill
+let searchGlyph: Glyph = .search
+let bellGlyph: Glyph = .notification3
+let bookmarkGlyph: Glyph = .bookmark
+let composeGlyph: Glyph = .quillPen
+
+public struct NavShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .shellLayout(.feed)
+      .shellPresentation(.framed)
+      .drawer(.reveal)
+      .gutter(.sm)
+      .panelGap(.none)
+      .destinations(
+        Destination("index", "/").label("Home").icon(homeGlyph).activeIcon(homeActiveGlyph).bar(),
+        Destination("explore", "/explore").label("Explore").icon(searchGlyph),
+        Destination("notifications", "/notifications").label("Notifications").icon(bellGlyph).bar(),
+        Destination("saved", "/saved").label("Saved").icon(bookmarkGlyph),
+        Destination("write", "/write").page()
+      )
+      .primaryAction(composeGlyph, "Compose", "write")
+      .reserveBottomBarSpace()
+      .panels(
+        Panel(.main)
+          .panelRole(.main)
+          .width(mainWidth)
+          .keepMounted()
+          .footer {
+            HStack {
+              Text("Sign in banner").foreground(.onPrimary)
+              Spacer()
+            }
+            .padding(.md)
+            .background(.primary)
+          },
+        Panel(.context) {
+          VStack(alignment: .leading, spacing: .sm) {
+            Text("Right bar").font(.lg)
+            Text("Trends and who to follow.").foreground(.muted)
+          }
+          .padding(.md)
+        }
+        .panelRole(.context)
+        .width(contextWidth)
+        .sticky()
+        .hideBelow(contextFrom)
+        .panelAppearance(.plain)
+        .panelChrome(.none)
+      )
+  }
+}
