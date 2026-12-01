@@ -173,6 +173,9 @@ const DISABLED_KEEPERS: &[&str] =
 /// A view being emitted for the DOM.
 #[derive(Default)]
 pub(super) struct DomView {
+    /// The base calls of function views already inside their region (`$r(() => f(…).padding())`),
+    /// so the chain's receiver is not a second one.
+    regions: HashSet<ExprId>,
     /// Locals read through a getter, `x()`: states, derived members, body `let`s, row items.
     getters: HashSet<LocalId>,
     /// Props, read where they are used: `$props.title`, with its default when absent.
@@ -1004,6 +1007,15 @@ impl Emitter<'_> {
                 }
                 self.dom_select(expr.span, tests, arms, reactive)
             }
+            // A function that returns a view (`filterRow(langs, selected: language)`, a view's
+            // `fn` member) runs once where it is placed: when it reads something reactive, it is a
+            // region built again when that changes, as SwiftUI calls it again with the body.
+            _ if let Some(base) = self.dom_function_view(expr) => {
+                self.dom.as_mut().expect("the view").regions.insert(base);
+                let (prelude, value) = self.dom_with_prelude(|this| this.expr(expr));
+                let r = self.dom_import("$r");
+                Self::dom_thunk(prelude, value).wrap(&format!("{r}("), ")")
+            }
             _ => self.expr(expr),
         }
     }
@@ -1066,6 +1078,34 @@ impl Emitter<'_> {
             }
         }
         Some((Frag::join(tests, " && "), reactive))
+    }
+
+    /// The base call of `expr` when it is a function's view (its chain's base a call that is no node, no Bloom view
+    /// and no TS component) whose call reads something reactive: its arguments, or the view's own
+    /// state through a `fn` member. Modifiers bind their own arguments, so only the base counts.
+    fn dom_function_view(&self, expr: &Expr) -> Option<ExprId> {
+        // A view, or a view that may be nothing (`-> View?`, an `if` with no `else`).
+        match self.ck.types.get(&expr.id) {
+            Some(Ty::View(_)) => {}
+            Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)) => {}
+            _ => return None,
+        }
+        let mut base = expr;
+        loop {
+            match &base.kind {
+                ExprKind::Paren(inner) => base = inner,
+                ExprKind::Call(call) => match self.ck.calls.get(&base.id) {
+                    Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) => {
+                        let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+                        base = receiver;
+                    }
+                    Some(CallRes::Node(_) | CallRes::View { .. } | CallRes::Component) => return None,
+                    _ if self.dom.as_ref().is_some_and(|d| d.regions.contains(&base.id)) => return None,
+                    _ => return self.dom_reactive(base).then_some(base.id),
+                },
+                _ => return None,
+            }
+        }
     }
 
     /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the
