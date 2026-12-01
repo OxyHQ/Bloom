@@ -1,0 +1,25 @@
+// A glyph as a value (#1205): `.repost` where a `Glyph` goes is that glyph, held in a struct
+// and drawn with `Icon(tip.icon)`.
+public struct NoteTip {
+  public let icon: Glyph
+  public let text: String
+}
+
+public struct TipRow: View {
+  let tip: NoteTip
+  var body: some View {
+    HStack {
+      Icon(tip.icon)
+      Text(tip.text)
+    }
+  }
+}
+
+public struct Tips: View {
+  var body: some View {
+    VStack {
+      TipRow(tip: NoteTip(icon: .repost, text: "Reposted"))
+      TipRow(tip: NoteTip(icon: .likeFill, text: "Liked"))
+    }
+  }
+}
