@@ -76,7 +76,7 @@ return jsonObject({ "id": String$$encode(value.id), "text": String$$encode(value
 
 export const Post$$self: Codec<Post> = { decode: Post$$decode, encode: Post$$encode };
 
-export const Post$$store: ModelStore<Post> = modelStore("Post", "id");
+export const Post$$store: ModelStore<Post> = modelStore("Post", "id", Post$$self);
 
 export interface FeedPage {
   readonly items: readonly Post[];
