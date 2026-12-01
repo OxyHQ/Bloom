@@ -44,8 +44,10 @@ fun main() {
   check("a literal {", "a{".contains(Regex("a{", "")), true)
   check("a quantifier", "aaa".wholeMatch(Regex("a{2,3}", "")) != null, true)
   check("[a&&b] is a set", "&".contains(Regex("[a&&b]", "")), true)
-  // A match's start counts characters (grapheme clusters).
-  check("start after an emoji", "👍🏽 x".firstMatch(Regex("x", ""))?.start, 2L)
+  // A match's start counts characters (grapheme clusters): "x" is character 3, code point 4 and
+  // UTF-16 unit 5. Not "👍🏽": the host JVM (CI's JDK 17) clusters an emoji modifier only from
+  // JDK 20 on, while Android's BreakIterator (ICU) always does.
+  check("start after a mark and an emoji", "e\u0301👍 x".firstMatch(Regex("x", ""))?.start, 3L)
   // Replacement: groups, names, the match, `$$`.
   check("\$1", "ab".replacing(Regex("(a)(b)", ""), "\$2\$1"), "ba")
   check("\$<n>", "ab".replacing(Regex("(?<x>a)", ""), "[\$<x>]"), "[a]b")
