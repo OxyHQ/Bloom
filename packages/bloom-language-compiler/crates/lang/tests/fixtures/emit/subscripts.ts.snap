@@ -5,14 +5,14 @@ function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
 }
 
 export interface Grid {
-  readonly cells: readonly number[];
+  cells: number[];
   readonly width: number;
 }
 
 export function Grid$set$subscript($self: Grid, row: number, col: number, newValue: number): Grid {
 let self = $self;
 const $t0 = (row * self.width) + col;
-self = { ...self, cells: $at(self.cells, $t0, newValue) };
+self = { ...self, cells: ($at(self.cells, $t0, newValue) as number[]) };
 return self;
 }
 

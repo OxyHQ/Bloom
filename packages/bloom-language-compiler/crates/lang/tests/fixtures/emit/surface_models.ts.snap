@@ -10,8 +10,8 @@ function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {
 
 export interface Post {
   readonly id: string;
-  readonly likes: number;
-  readonly isLiked: boolean;
+  likes: number;
+  isLiked: boolean;
 }
 
 export class FeedModel extends Observable {

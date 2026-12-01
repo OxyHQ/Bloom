@@ -7,7 +7,7 @@ export declare function grid(): readonly [readonly (readonly number[])[], readon
 export declare function doubled(ys: readonly number[]): readonly number[];
 export declare function captured(): readonly [number, readonly number[]];
 export interface Bag {
-  readonly items: readonly number[];
+  items: number[];
 }
 export declare function nested(b: Bag): readonly [Bag, Bag];
 export declare function escapes(ys: readonly number[]): readonly (readonly number[])[];

@@ -17,14 +17,14 @@ function $keyPathSet<S>(value: S, key: string | readonly string[], next: unknown
 }
 
 export interface Author {
-  readonly name: string;
-  readonly handle?: string | undefined;
+  name: string;
+  handle?: string | undefined;
 }
 
 export interface Post {
-  readonly title: string;
-  readonly author: Author;
-  readonly editor?: Author | undefined;
+  title: string;
+  author: Author;
+  editor?: Author | undefined;
 }
 
 export function names(posts: readonly Post[]): readonly string[] {

@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 
 export interface Reel {
   readonly id: string;
-  readonly title: string;
+  title: string;
 }
 
 const $fn0 = (row: { item: Reel; index: number }) => Text(row.item.title);

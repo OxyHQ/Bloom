@@ -12,9 +12,9 @@ function $int(value: number): number {
 export const Tag$$Named: Named$Witness<Tag> = { name: Tag$name };
 export interface Pair {
   readonly n: number;
-  readonly next?: Pair | undefined;
-  readonly xs: readonly number[];
-  readonly f?: ((p0: number) => number) | undefined;
+  next?: Pair | undefined;
+  xs: number[];
+  f?: ((p0: number) => number) | undefined;
 }
 
 export function Pair$twice(self: Pair, k: number): number {

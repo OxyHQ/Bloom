@@ -1,7 +1,7 @@
 import type { ComposedView } from "@oxy.so/bloom-language";
 export interface Reel {
   readonly id: string;
-  readonly title: string;
+  title: string;
 }
 export interface ReelsProps {
   readonly reels: readonly Reel[];

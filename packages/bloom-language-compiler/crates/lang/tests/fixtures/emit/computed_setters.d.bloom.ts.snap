@@ -1,6 +1,6 @@
 export interface Name {
-  readonly first: string;
-  readonly last: string;
+  first: string;
+  last: string;
 }
 export declare function Name$set$full($self: Name, value: string): Name;
 export declare function Name$full(self: Name): string;

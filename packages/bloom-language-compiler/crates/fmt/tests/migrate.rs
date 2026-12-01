@@ -17,13 +17,47 @@ fn options() -> bloom_lang::Options {
     bloom_lang::Options { root: Some(fixtures()), paths, ..Default::default() }
 }
 
+/// `line` without the casts a `var` list's value takes (`(tags as string[])`: `tags`).
+fn uncast(line: &str) -> String {
+    let mut out = line.to_string();
+    while let Some(at) = out.find(" as ").filter(|&at| {
+        let rest = &out[at + 4..];
+        rest.find(')').is_some_and(|end| rest[..end].contains("[]") && !rest[..end].contains('('))
+    }) {
+        let end = at + 4 + out[at + 4..].find(')').unwrap_or_default();
+        // The `(` that opens the cast: the one the value's own parentheses balance back to.
+        let mut depth = 0;
+        let open = out[..at].char_indices().rev().find(|&(_, c)| {
+            match c {
+                ')' | ']' | '}' => depth += 1,
+                '(' | '[' | '{' if depth > 0 => depth -= 1,
+                '(' => return true,
+                _ => {}
+            }
+            false
+        });
+        let Some((open, _)) = open else { break };
+        out = format!("{}{}{}", &out[..open], &out[open + 1..at], &out[end + 1..]);
+    }
+    out
+}
+
 /// The code without `export`: a migration makes `public` the types a 0.x `pub` declaration
 /// named, which 2.0 exports (0.x declared them beside it, unexported).
 /// A 0.x `screen` is its file's default export; 2.0's `struct X: Screen` is so only in a route
 /// (`bloom migrate` rewrites its importers), and a named export elsewhere.
+/// And without a struct property's mutability: a migration writes a 0.x field (a `var`, emitted
+/// `readonly`) as `let` or `var`, and 2.0 emits a `var` as a mutable property (its lists cast).
 fn unexported(code: &str) -> String {
     code.lines()
         .map(|l| l.strip_prefix("export ").unwrap_or(l))
+        .map(|l| match l.strip_prefix("  ") {
+            Some(property) if l.ends_with(';') && property.contains(": ") => {
+                format!("  {}", property.replace("readonly ", ""))
+            }
+            _ => l.to_string(),
+        })
+        .map(|l| uncast(&l))
         .map(|l| match l.strip_prefix("default screen(function ") {
             Some(rest) => {
                 let name = rest.split('(').next().unwrap_or_default();
@@ -74,7 +108,8 @@ fn migrated_fixtures_compile_to_the_same_typescript() {
             let rendered: Vec<&str> = after.diagnostics.iter().map(|d| d.rendered.as_str()).collect();
             failures.push(format!("{name}: the migration has errors:\n{}", rendered.join("\n")));
         } else if unexported(&before.code) != unexported(&after.code) {
-            let first = before.code.lines().zip(after.code.lines()).find(|(a, b)| a != b);
+            let (before, after) = (unexported(&before.code), unexported(&after.code));
+            let first = before.lines().zip(after.lines()).find(|(a, b)| a != b);
             failures.push(format!("{name}: the migration compiles differently: {first:?}"));
         }
     }
