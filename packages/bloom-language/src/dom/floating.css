@@ -1,0 +1,54 @@
+/* An anchored surface (`floating/FloatingPanel.tsx`): a select's list and a menu open in it, in
+   bloom.css only for a page that opens one (`needs:bl-floating`). Its chrome is the menu
+   surfaces' (`MENU_PANEL_CHROME` and the menu density's 6px of padding at `md`); its colours are
+   the menu palette's (`menu-palette.ts`), baked per mode as `--bl-menu-*`. The part comes before
+   the nodes' rules, so the panel's own outrank the material's (`.bl-material`) by specificity. */
+.bl-floating.bl-material {
+  --bl-fill: var(--bl-menu-surface);
+  --bloom-surface-corner-y: 16px;
+  position: fixed;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 16px;
+  max-width: calc(100vw - 32px);
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  box-shadow: var(--bl-menu-shadow);
+  color: var(--bl-menu-text);
+  outline: none;
+}
+.bl-floating-backdrop {
+  position: fixed;
+  inset: 0;
+}
+/* `MENU_MOTION`: 150ms ease-out from opacity 0, scale .95, blur 2px, and back. */
+.bl-floating-in {
+  animation: bl-floating-in 150ms cubic-bezier(0, 0, 0.2, 1);
+}
+.bl-floating-out {
+  animation: bl-floating-out 150ms cubic-bezier(0, 0, 0.2, 1) forwards;
+  pointer-events: none;
+}
+@keyframes bl-floating-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+    filter: blur(2px);
+  }
+}
+@keyframes bl-floating-out {
+  to {
+    opacity: 0;
+    transform: scale(0.95);
+    filter: blur(2px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bl-floating-in,
+  .bl-floating-out {
+    animation-duration: 0s;
+  }
+}

@@ -387,7 +387,7 @@ const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 /** `.onPress { … }`: a click, and Enter or Space where the element is not a native control. */
 export function m$onPress(node: Node, action: (() => unknown) | null | undefined): BloomElement {
   const e = element(node);
-  if (!action) return e;
+  if (ownCall(e, 'onPress', [action]) || !action) return e;
   e.addEventListener('click', (event) => {
     if (e.getAttribute('aria-disabled') === 'true') return;
     // The innermost pressable takes the press, as a native nested press does.
@@ -453,6 +453,7 @@ export function m$liveRegion(node: Node, v: Value<string> = 'polite'): BloomElem
 
 export function m$testID(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
+  if (ownCall(e, 'testID', [v])) return e;
   bind(v, (id) => e.setAttribute('data-testid', id));
   return e;
 }
@@ -464,6 +465,10 @@ export function m$id<N extends Node>(node: N, _key: unknown): N {
 
 // ---- a node's own --------------------------------------------------------------------
 
+/**
+ * `.name(…)` as the node's own handler. Each is `@__PURE__`: a page that never calls one leaves it
+ * out of its bundle.
+ */
 function ownModifier(name: string) {
   return (node: Node, ...args: unknown[]): BloomElement => {
     const e = element(node);
@@ -476,11 +481,11 @@ function ownModifier(name: string) {
   };
 }
 
-export const m$title = ownModifier('title');
-export const m$description = ownModifier('description');
-export const m$trailing = ownModifier('trailing');
-export const m$wrapControl = ownModifier('wrapControl');
-export const m$size = ownModifier('size');
+export const m$title = /* @__PURE__ */ ownModifier('title');
+export const m$description = /* @__PURE__ */ ownModifier('description');
+export const m$trailing = /* @__PURE__ */ ownModifier('trailing');
+export const m$wrapControl = /* @__PURE__ */ ownModifier('wrapControl');
+export const m$size = /* @__PURE__ */ ownModifier('size');
 /**
  * `.controlSize()` sets the size every control inside takes when it names none: the compiler
  * lowers it to the environment around the chain (`$provide`), and the node itself does not take it,
@@ -489,13 +494,23 @@ export const m$size = ownModifier('size');
 export function m$controlSize(node: Node, _size?: unknown): BloomElement {
   return element(node);
 }
-export const m$style = ownModifier('style');
-export const m$tint = ownModifier('tint');
-export const m$shape = ownModifier('shape');
-export const m$loading = ownModifier('loading');
-export const m$readOnly = ownModifier('readOnly');
-export const m$indeterminate = ownModifier('indeterminate');
-export const m$presented = ownModifier('presented');
-export const m$header = ownModifier('header');
-export const m$dismissOnBackdrop = ownModifier('dismissOnBackdrop');
-export const m$onDismissed = ownModifier('onDismissed');
+export const m$style = /* @__PURE__ */ ownModifier('style');
+export const m$tint = /* @__PURE__ */ ownModifier('tint');
+export const m$shape = /* @__PURE__ */ ownModifier('shape');
+export const m$loading = /* @__PURE__ */ ownModifier('loading');
+export const m$readOnly = /* @__PURE__ */ ownModifier('readOnly');
+export const m$indeterminate = /* @__PURE__ */ ownModifier('indeterminate');
+export const m$presented = /* @__PURE__ */ ownModifier('presented');
+export const m$header = /* @__PURE__ */ ownModifier('header');
+export const m$dismissOnBackdrop = /* @__PURE__ */ ownModifier('dismissOnBackdrop');
+export const m$onDismissed = /* @__PURE__ */ ownModifier('onDismissed');
+// A menu's own (`Menu`, `Item`, `Section`).
+export const m$icon = /* @__PURE__ */ ownModifier('icon');
+export const m$iconSize = /* @__PURE__ */ ownModifier('iconSize');
+export const m$iconForeground = /* @__PURE__ */ ownModifier('iconForeground');
+export const m$destructive = /* @__PURE__ */ ownModifier('destructive');
+export const m$checked = /* @__PURE__ */ ownModifier('checked');
+export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
+export const m$tag = /* @__PURE__ */ ownModifier('tag');
+export const m$selection = /* @__PURE__ */ ownModifier('selection');
+export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');

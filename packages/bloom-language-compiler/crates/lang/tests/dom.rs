@@ -768,3 +768,47 @@ fn open_url_is_the_runtimes_action() {
     assert!(js.contains("openURL($t0);"), "{js}");
     assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
 }
+
+/// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
+/// selection a binding, its glyphs the DOM's own; and what the runtime does not draw yet named.
+#[test]
+fn a_menu_draws_its_rows() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Menus.bloom");
+    let root = package("menu", &[("Package.bloom", MANIFEST), ("Sources/Settings/Menus.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Menus.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("Menu(m$label(m$style(Button(Text(\"More\")), \"subtle\"), \"More\"), "), "{js}");
+    assert!(js.contains("m$onPress(m$icon(Item(\"Copy link\"), linkGlyph), () => {"), "{js}");
+    assert!(js.contains("m$checked(Item(\"Pinned\"), $r(() => pinned()))"), "{js}");
+    assert!(js.contains("m$selection(m$title(Section(m$tag(Item(\"Best\"), \"best\"), "), "{js}");
+    assert!(js.contains("\"Sort by\"), [sort, setSort] as const)"), "{js}");
+    assert!(js.contains("m$keepOpen(Item(\"Keep open\"))"), "{js}");
+    // A `Glyph` value in a DOM module is the DOM's glyph (its path), not Bloom's React icon.
+    assert!(js.contains("from \"@oxy.so/bloom-language/dom/glyphs\";"), "{js}");
+    assert!(!js.contains("@oxy.so/bloom/icons") && !js.contains("\"react"), "{js}");
+
+    let root = package(
+        "menu_unsupported",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/More.bloom",
+                r#"public struct More: View {
+  var body: some View {
+    Menu(Text("More")) {
+      Submenu("Share") {
+        Item("Copy link")
+      }
+    }
+  }
+}
+"#,
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/More.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
+}

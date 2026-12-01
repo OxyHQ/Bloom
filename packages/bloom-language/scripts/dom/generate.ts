@@ -566,10 +566,11 @@ needs(
   }),
 );
 
-// A select's list (`SelectContent`, `FloatingPanel`): the menu palette's surface, edge shadow, row
-// highlight and inks, and its rules (`listbox.css`), only on a page that opens one.
+// An anchored surface (`FloatingPanel`), a select's list and a menu open in: the menu palette's
+// surface, edge shadow, row highlight and inks, and its rules (`floating.css`), only on a
+// page that opens one.
 needs(
-  ['bl-listbox'],
+  ['bl-floating'],
   [
     moded(atDepth(0), (mode) => {
       const palette = resolveMenuPalette(buildTheme('oxy', mode));
@@ -581,7 +582,28 @@ needs(
         '--bl-menu-text2': palette.textSecondary,
       };
     }),
-    minify(readFileSync(join(out, 'listbox.css'), 'utf8')),
+    minify(readFileSync(join(out, 'floating.css'), 'utf8')),
+  ].join('\n'),
+);
+// A select's list (`SelectContent`): its rules (`listbox.css`), only on a page that opens one.
+needs(['bl-listbox'], minify(readFileSync(join(out, 'listbox.css'), 'utf8')));
+// A menu (`DropdownMenu`): the menu palette's line and its disabled and negative inks, a radio
+// row's dot, and its rows' rules (`menu.css`), only on a page that draws one.
+needs(
+  ['bl-menu'],
+  [
+    moded(atDepth(0), (mode) => {
+      const theme = buildTheme('oxy', mode);
+      const palette = resolveMenuPalette(theme);
+      return {
+        '--bl-menu-border': palette.border,
+        '--bl-menu-disabled': palette.textDisabled,
+        '--bl-menu-destructive': palette.destructive,
+        // A radio row's dot (`useRadioDotStyles`: the theme's foreground).
+        '--bl-menu-dot': theme.colors.text,
+      };
+    }),
+    minify(readFileSync(join(out, 'menu.css'), 'utf8')),
   ].join('\n'),
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
