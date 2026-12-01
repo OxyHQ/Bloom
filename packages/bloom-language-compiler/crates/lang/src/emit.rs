@@ -9732,7 +9732,7 @@ impl<'a> Emitter<'a> {
                     StateAttr::Env => {
                         let own_hook = self.ck.env_keys.get(&state.span) == Some(&None)
                             && matches!(&state.value.kind, ExprKind::KeyPath { path, .. }
-                                if path.first().is_some_and(|p| p.name == "locale" || p.name == "safeAreaInsets"));
+                                if path.first().is_some_and(|p| matches!(p.name.as_str(), "locale" | "safeAreaInsets" | "contentInsets")));
                         if !own_hook {
                             self.import_name(LANGUAGE, "useEnvironment");
                         }
@@ -9762,6 +9762,13 @@ impl<'a> Emitter<'a> {
                             {
                                 self.import_name(LANGUAGE, "useSafeAreaEdgeInsets");
                                 line = Frag::at(state.span, format!("const {name} = useSafeAreaEdgeInsets("));
+                            }
+                            // `@Environment(\.contentInsets)`: the safe area plus the screen's chrome.
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| p.name == "contentInsets") =>
+                            {
+                                self.import_name(LANGUAGE, "useContentEdgeInsets");
+                                line = Frag::at(state.span, format!("const {name} = useContentEdgeInsets("));
                             }
                             (Some(None), ExprKind::KeyPath { path, .. }) => {
                                 self.import_name(LANGUAGE, "environmentValues");
