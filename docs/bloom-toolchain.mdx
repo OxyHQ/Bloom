@@ -197,8 +197,10 @@ inside a view every expression is too.
 - **Fine-grained updates.** A node's or a modifier's argument that reads something reactive is a
   getter (`$r(() => …)`) bound by its own computation: a write updates that text or attribute and
   nothing else. `if` and `switch` in a body are branches drawn again only when the arm that holds
-  changes; `for` is a list keyed by its row's `.id()` (else its item), a kept row reading its
-  item's new value.
+  changes. In `if let x = v` (and a condition list, `if let x = v, x.count > 0`), `x` reads `v`
+  where it is used, so what the arm draws from it follows `v` while the arm stays drawn; `if case`
+  is B0960 for now. `for` is a list keyed by its row's `.id()` (else its item), a kept row
+  reading its item's new value.
 - **The environment** (spec §7.4). A view builds what it holds before its chain's modifiers run.
   So a chain that sets a value (`.environment(key, v)`, `.controlSize`, `.buttonStyle`, or a
   `.disabled` that the view hands down) builds what it holds under `$provide`, and the node
