@@ -22,7 +22,7 @@ pub const RUNTIME: &[(&str, &str)] = &[
     ("@oxy.so/bloom", BLOOM_VERSION),
     // The release the DOM renderer's output imports its runtime from (`/dom`): one constant.
     ("@oxy.so/bloom-language", bloom_lang::dom_runtime::LANGUAGE_VERSION),
-    ("@oxy.so/bloom-language-compiler", "1.17.0"),
+    ("@oxy.so/bloom-language-compiler", "1.18.0"),
     ("expo", "~58.0.23"),
     ("expo-blur", "~58.0.5"),
     ("expo-font", "~58.0.11"),

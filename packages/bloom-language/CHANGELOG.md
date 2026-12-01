@@ -1,5 +1,26 @@
 # Changelog
 
+## 2.10.1
+
+### Performance
+
+- A web bundle that tree-shakes keeps only the inputs a page draws. Each input constructor
+  declares its own renderer (`defineControl`), and `Checkbox`, `RadioGroup`, `Segmented` and
+  `Picker` are modules of their own, so a page with a `TextField` no longer carries Bloom's radio,
+  segmented control, select or checkbox. `screen()` is likewise a module apart from `layout()`, so
+  a screen route carries none of the navigators (`AppLayout`, `TabView`, `Stack`). The subpaths are
+  unchanged.
+- A web bundle that tree-shakes keeps only the lists and navigators a page makes. `VirtualList` is
+  a module of its own, and each list constructor declares its renderer, so a page with a
+  `VirtualList` carries no row, `List` or selection bar renderer, nor the Bloom components they
+  draw. `AppLayout`, `Stack` and `TabView` declare their hosts, so a `layout()` that draws a view
+  (a `VStack`) carries no `AppShell`, tab pager or bottom bar. The subpaths are unchanged.
+- A web page boots with no grapheme break table. Every browser Bloom's apps support splits
+  characters with `Intl.Segmenter`, so UAX #29's rules and their tables (about 21 KB minified,
+  6 KB gzip) are a chunk of their own that only a browser without one loads. It starts loading as
+  the strings load, and a character there is a code point until it is in. Native (Hermes) keeps
+  the rules as before.
+
 ## 2.10.0
 
 ### Added

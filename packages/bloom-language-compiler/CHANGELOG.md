@@ -1,5 +1,59 @@
 # Changelog
 
+## 1.18.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.10.1: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler (1.18.0) together.
+
+### Added
+
+- The DOM renderer draws `if let` in a view's body (was B0960), Swift's condition list too
+  (`if let list = names, list.count > 0`) and `if let x` shorthand. Each unwrapped value is a
+  computation, so the arm is drawn again only when the condition changes, and what it draws from
+  the name follows the value while it stays drawn. `if case`, and an `if let` that destructures,
+  are still B0960. (Its code already shipped in 1.17.0, whose notes left it out.)
+- Kotlin: the standard library's `Logger` runs natively (`LoggerExterns.kt`, written into a
+  project that uses it).
+  - A line goes to Logcat under `subsystem:category` at its level's priority.
+  - With a sink installed (`bloomLogSink`, a crash reporter or a test), every line goes there
+    instead, as the TypeScript runtime's `setLogSink` does. `print` goes to the same sink.
+  - `debug` lines are kept only in a debuggable build. The generated activity sets
+    `bloomDevelopment`.
+
+### Changed
+
+- `bloomc build --lib` compiles the language's grapheme rules (`grapheme-rules`, `uax29`) beside
+  its string helpers, as the language now keeps them in modules of their own.
+
+### Fixed
+
+- `bloom build web --renderer dom` checks only the page's own modules: the view `--view` names
+  and every module it reaches. It no longer checks the whole package first without TS imports,
+  so a module still in migration mode elsewhere in the package does not fail a page that never
+  reaches it. The page's warnings are reported as before.
+- `@Environment(\.feedMode)` reads an `EnvironmentKey` that another file of the module declares.
+  It was B0202 ("no environment value `\.feedMode` in scope"), because the key path's name was
+  never imported. The key's value type now crosses the import too, so `mode == .api` resolves the
+  enum without naming it. (Its code already shipped in 1.17.0, whose notes left it out.)
+- A view's memo is the same whether or not a TS component's declarations resolve. A view
+  expression that calls nothing, such as a component named by reference (`liked ? RiHeartFill :
+  RiHeartLine`) or a prop holding a view, is a read like any other: it takes no cache slot of its
+  own, and a node given one is still a leaf. Before, a checkout with Bloom's `lib` built compiled
+  PostRow to `$c(29)` and one without it to `$c(27)`, which read as a flaky golden.
+- Kotlin: an actor's calls run in the order they were made, as on TS. An idle actor starts its
+  serial executor after its caller's turn ends, so three `async let`s queue before the first one
+  runs, and a call that yields goes behind them. Under load, the first call used to run and yield
+  before the others were queued, and the actor-reentrancy traces changed with the runner.
+- Four Kotlin emitter bugs found by oxy's sign-in checks (`OxyAccountUIChecks`), which now print the
+  TypeScript backend's 74 lines on the JVM: `do { }` with no `catch` is a scope (it was a `try` with
+  none, which Kotlin rejects); a `var` that shares its name with a function of the program or the
+  standard library (`var digits` beside `digits(_:)`) is the local when assigned and in `+=`, not a
+  function reference; a class's `static let` is hoisted under the class's name as a struct's is,
+  which is how its uses were already written; and `var x` beside `func setX(_:)` (or `getX()`) gives
+  the accessor another JVM name instead of clashing with the method. (Its code already shipped in 1.17.0, whose notes left it out.)
+
 ## 1.17.0
 
 ### Compatibility
