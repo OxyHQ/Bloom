@@ -964,3 +964,45 @@ fn a_panels_width_elsewhere_is_named() {
         out.diagnostics
     );
 }
+
+#[test]
+fn a_shells_navigation_draws_its_destinations_sidebar_and_footer_of_whether_it_is_folded() {
+    let shell = r#"let homeGlyph: Glyph = .home5
+let composeGlyph: Glyph = .quillPen
+
+public struct NavShell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .destinations(
+        Destination("index", "/").label("Home").icon(homeGlyph).bar(),
+        Destination("write", "/write").page()
+      )
+      .primaryAction(composeGlyph, "Compose", "write")
+      .navigationSidebar(
+        Sidebar()
+          .surface(.plain)
+          .contentAlignment(.center)
+          .searchable(false)
+          .footer { collapsed in
+            if collapsed {
+              Text("In")
+            } else {
+              Text("Sign in")
+            }
+          }
+      )
+  }
+}
+"#;
+    let root =
+        package("navigation", &[("Package.bloom", MANIFEST), ("Sources/Settings/NavShell.bloom", shell)]);
+    let out = build(&root, "Sources/Settings/NavShell.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    for part in ["Destination(\"index\", \"/\")", "m$primaryAction(", "m$navigationSidebar(", "Sidebar()"] {
+        assert!(out.code.contains(part), "{part}:\n{}", out.code);
+    }
+    // The footer of whether it is folded is a function of it, called by the sidebar for each form.
+    assert!(out.code.contains("(collapsed: boolean) => {"), "{}", out.code);
+}

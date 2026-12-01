@@ -52,6 +52,7 @@ export {
 } from './nodes';
 export { Observable } from './observable';
 export { mountScreen } from './screen';
+export { Destination, Sidebar } from './navigation';
 export { AppLayout, mountShell, Panel } from './shell';
 export {
   $derive,

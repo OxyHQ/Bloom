@@ -55,15 +55,35 @@ pub(crate) const NODES: &[&str] = &[
     "Menu",
     "Item",
     "Section",
-    // A shell view's (`shell.ts`).
+    // A shell view's (`shell.ts`), and its navigation (`navigation.ts`): the destinations it draws
+    // as the sidebar's rows and the bottom bar's tabs, and the sidebar's own look and footer.
     "AppLayout",
     "Panel",
+    "Destination",
+    "Sidebar",
 ];
 
-/// Modifiers the DOM draws only as a shell panel's own (`Panel`): on any other node they are a
-/// view's (`.width`, `.sticky`, a screen's `.footer`), which the runtime does not draw yet.
-const PANEL_ONLY: &[&str] =
-    &["width", "minWidth", "maxWidth", "sticky", "hideBelow", "keepMounted", "footer", "panelRole"];
+/// Modifiers the DOM draws only as the own of the nodes named (by their spec kind): on any other
+/// node they are a view's (`.width`, `.sticky`, a screen's `.footer`), which the runtime does not
+/// draw yet.
+const OWNED: &[(&str, &[&str])] = &[
+    ("width", &["panel"]),
+    ("minWidth", &["panel"]),
+    ("maxWidth", &["panel"]),
+    ("sticky", &["panel"]),
+    ("hideBelow", &["panel"]),
+    ("keepMounted", &["panel"]),
+    ("panelRole", &["panel"]),
+    ("footer", &["panel", "sidebar"]),
+    ("activeIcon", &["destination"]),
+    ("bar", &["destination"]),
+    ("page", &["destination"]),
+    ("badge", &["destination"]),
+    ("surface", &["sidebar"]),
+    ("contentAlignment", &["sidebar"]),
+    ("searchable", &["sidebar"]),
+    ("themeToggle", &["sidebar"]),
+];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
@@ -149,7 +169,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "reserveBottomBarSpace",
     "bottomBar",
     "panels",
-    // A panel's own (`Panel`): only on a panel (`PANEL_ONLY`).
+    // A panel's own (`Panel`): only on a panel (`OWNED`).
     "panelRole",
     "width",
     "minWidth",
@@ -160,6 +180,20 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "panelChrome",
     "keepMounted",
     "footer",
+    // The shell's navigation (`navigation.ts`): its destinations, its primary action and its own
+    // sidebar; a destination's and a sidebar's own (`OWNED`).
+    "destinations",
+    "primaryAction",
+    "navigationSidebar",
+    "onReselect",
+    "activeIcon",
+    "bar",
+    "page",
+    "badge",
+    "surface",
+    "contentAlignment",
+    "searchable",
+    "themeToggle",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -216,7 +250,7 @@ impl Emitter<'_> {
         Frag::of("undefined")
     }
 
-    fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
+    pub(super) fn dom_unsupported(&mut self, span: Span, what: impl Into<String>) -> Frag {
         let what = what.into();
         self.dom_error(
             "B0960",
@@ -1249,14 +1283,16 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
-                if PANEL_ONLY.contains(&name.name.as_str())
-                    && !matches!(self.ck.types.get(&receiver.id), Some(Ty::View(Some("panel"))))
+                if let Some((_, owners)) = OWNED.iter().find(|(m, _)| *m == name.name.as_str())
+                    && !matches!(self.ck.types.get(&receiver.id), Some(Ty::View(Some(kind))) if owners.contains(kind))
                 {
+                    let owner = match owners[0] {
+                        "panel" => "a shell's `Panel`",
+                        "destination" => "a `Destination`",
+                        _ => "a `Sidebar`",
+                    };
                     return Some(
-                        self.dom_unsupported(
-                            name.span,
-                            format!("`.{}` outside a shell's `Panel`", name.name),
-                        ),
+                        self.dom_unsupported(name.span, format!("`.{}` outside {owner}", name.name)),
                     );
                 }
                 let receiver = self.dom_receiver(receiver);
@@ -1302,7 +1338,28 @@ impl Emitter<'_> {
                     }
                 }
                 if let Some(trailing) = &call.trailing {
-                    if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
+                    let info = self.ck.closures.get(&trailing.span).cloned();
+                    if let Some(info) = info.filter(|c| c.builder && !c.params.is_empty()) {
+                        // A builder of a parameter (a sidebar's `.footer { collapsed in … }`): a
+                        // function of it, its children built where it is called.
+                        let params: Vec<String> = trailing
+                            .params
+                            .iter()
+                            .zip(&info.params)
+                            .map(|(p, local)| {
+                                let ty = self.ck.locals[*local].ty.clone();
+                                format!("{}: {}", js_name(&p.name.name), self.ts_type(&ty))
+                            })
+                            .collect();
+                        let (prelude, kids) =
+                            self.dom_with_prelude(|this| Frag::join(this.dom_children(&trailing.body), ", "));
+                        let mut out = Frag::of(format!("({}) => {{\n", params.join(", ")));
+                        for line in prelude {
+                            out.f(line).s("\n");
+                        }
+                        out.s("return ").f(kids.wrap("[", "]")).s(";\n}");
+                        values.push(out);
+                    } else if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
                         match &provided {
                             Some(entries) => {
                                 let (prelude, kids) = self.dom_with_prelude(|this| {

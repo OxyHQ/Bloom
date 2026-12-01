@@ -535,6 +535,19 @@ export const m$panelGap = /* @__PURE__ */ ownModifier('panelGap');
 export const m$reserveBottomBarSpace = /* @__PURE__ */ ownModifier('reserveBottomBarSpace');
 export const m$bottomBar = /* @__PURE__ */ ownModifier('bottomBar');
 export const m$panels = /* @__PURE__ */ ownModifier('panels');
+// The shell's navigation (`navigation.ts`), a destination's and a sidebar's own.
+export const m$destinations = /* @__PURE__ */ ownModifier('destinations');
+export const m$primaryAction = /* @__PURE__ */ ownModifier('primaryAction');
+export const m$navigationSidebar = /* @__PURE__ */ ownModifier('navigationSidebar');
+export const m$onReselect = /* @__PURE__ */ ownModifier('onReselect');
+export const m$activeIcon = /* @__PURE__ */ ownModifier('activeIcon');
+export const m$bar = /* @__PURE__ */ ownModifier('bar');
+export const m$page = /* @__PURE__ */ ownModifier('page');
+export const m$badge = /* @__PURE__ */ ownModifier('badge');
+export const m$surface = /* @__PURE__ */ ownModifier('surface');
+export const m$contentAlignment = /* @__PURE__ */ ownModifier('contentAlignment');
+export const m$searchable = /* @__PURE__ */ ownModifier('searchable');
+export const m$themeToggle = /* @__PURE__ */ ownModifier('themeToggle');
 // A panel's own (`Panel`): the compiler takes these only on a panel.
 export const m$panelRole = /* @__PURE__ */ ownModifier('panelRole');
 export const m$width = /* @__PURE__ */ ownModifier('width');

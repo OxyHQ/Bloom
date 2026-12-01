@@ -18,17 +18,21 @@
   flex: 1 0 auto;
   box-sizing: border-box;
   min-width: 0;
-  padding-block: var(--bl-frame, 0px);
+  padding-block: var(--bl-frame-block, var(--bl-frame, 0px));
   padding-inline-start: var(--bl-frame-start, 0px);
-  padding-inline-end: var(--bl-frame, 0px);
+  padding-inline-end: var(--bl-frame-end, var(--bl-frame, 0px));
+  column-gap: var(--bl-nav-gap, 0px);
 }
+/* A plain sidebar is flush with the window: the frame's gutter goes round the panels instead. */
 .bl-shell-envelope {
   display: flex;
   flex-direction: column;
   flex: 0 1 auto;
+  box-sizing: content-box;
   width: var(--bl-envelope, 100%);
   max-width: 100%;
   min-width: 0;
+  padding-block: var(--bl-body-block, 0px);
 }
 .bl-shell-row {
   display: flex;
@@ -157,4 +161,191 @@
   display: flex;
   flex-direction: column;
   margin-top: calc(-1 * var(--bl-footer-height, 0px));
+}
+
+/* The navigation's slot (`data-bloom-shell-nav`): the sidebar, one viewport tall, staying in view
+   as the document scrolls. */
+.bl-shell-nav {
+  display: var(--bl-nav-display, none);
+  flex: none;
+  flex-direction: column;
+  width: var(--bl-nav-width, 0px);
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  height: 100dvh;
+}
+.bl-sb-forms {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+/* Bloom's sidebar panel (`sidebar/Sidebar.tsx`): the fold button's row, the rows and the primary
+   action between (centred where its content is), the footer at its foot; each pinned row on the
+   page's fill as the column scrolls. A folded one is its icons, 7px in from its edges. */
+.bl-sidebar {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+  --bl-sb-inset: 12px;
+  --bl-sb-rows-inset: 2px;
+}
+.bl-sidebar.bl-sb-collapsed {
+  --bl-sb-inset: 7px;
+  --bl-sb-rows-inset: 0px;
+}
+.bl-sb-header,
+.bl-sb-footer {
+  position: sticky;
+  z-index: 1;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--background);
+}
+.bl-sb-header {
+  top: 0;
+  padding: 12px var(--bl-sb-inset);
+  align-items: flex-end;
+}
+.bl-sb-footer {
+  bottom: 0;
+  padding: 0 var(--bl-sb-inset) 12px;
+}
+.bl-sb-footer-content {
+  display: flex;
+  flex-direction: column;
+}
+.bl-sb-collapse {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.bl-sb-collapsed .bl-sb-collapse {
+  width: 100%;
+}
+.bl-sb-collapse-glyph {
+  display: flex;
+}
+.bl-sidebar:not(.bl-sb-collapsed) .bl-sb-collapse-glyph {
+  transform: scaleX(-1);
+}
+.bl-sb-main {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.bl-sb-centred .bl-sb-main {
+  justify-content: center;
+}
+.bl-sb-region {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--bl-sb-inset) 8px;
+}
+.bl-sb-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 var(--bl-sb-rows-inset);
+}
+/* A row (`SidebarItem`, `md`): a 22px glyph and its label, 9px in, a pill; folded, a 40px circle. */
+.bl-sb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 9px;
+  border-radius: 9999px;
+  color: var(--muted-foreground);
+  text-decoration: none;
+  overflow: hidden;
+}
+.bl-sb-collapsed .bl-sb-row {
+  width: 40px;
+  box-sizing: border-box;
+  margin: 0 5px;
+}
+.bl-sb-row:hover {
+  background-color: var(--color-background-tertiary-default, var(--muted));
+}
+.bl-sb-row-selected,
+.bl-sb-row-selected:hover {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+}
+.bl-sb-row-lead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+.bl-sb-row-icon {
+  display: flex;
+  flex: none;
+  width: 22px;
+  height: 22px;
+}
+.bl-sb-row-label {
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+}
+/* The primary action (`SidebarPrimaryAction`): Bloom's accent button, 50 tall, its corner 14;
+   folded, a 50px square with its glyph alone. */
+.bl-sb-action {
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--bl-sb-inset);
+}
+.bl-sb-action-inner {
+  display: flex;
+  flex-direction: column;
+  padding: 12px var(--bl-sb-rows-inset) 0;
+}
+.bl-button.bl-sb-primary {
+  height: 50px;
+  padding: 1px 12px;
+  gap: 0;
+  border-radius: 14px;
+  /* Bloom's FAB corner reads 18 for its edge light, drawn at the button's 14. */
+  --bloom-surface-corner-y: 18px;
+  /* Bloom's web button clips its paint a pixel out (`Button.web.tsx`). */
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  --bl-btn-label-pad: 0px;
+}
+.bl-sb-collapsed .bl-button.bl-sb-primary {
+  width: 50px;
+  padding: 1px 0;
+}
+.bl-sb-action-icon {
+  display: flex;
+  flex: none;
+}
+.bl-sb-action-label {
+  display: flex;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.bl-sb-action-text {
+  flex: none;
+  padding-inline-start: 8px;
+}
+.bl-sb-collapsed .bl-sb-action-label {
+  display: none;
 }

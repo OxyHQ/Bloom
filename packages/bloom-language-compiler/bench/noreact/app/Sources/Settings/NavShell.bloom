@@ -10,6 +10,8 @@ let searchGlyph: Glyph = .search
 let bellGlyph: Glyph = .notification3
 let bookmarkGlyph: Glyph = .bookmark
 let composeGlyph: Glyph = .quillPen
+let createAccountGlyph: Glyph = .userAddFill
+let signInGlyph: Glyph = .loginBoxLine
 
 public struct NavShell: View {
   let content: View
@@ -29,6 +31,27 @@ public struct NavShell: View {
         Destination("write", "/write").page()
       )
       .primaryAction(composeGlyph, "Compose", "write")
+      .navigationSidebar(
+        Sidebar()
+          .surface(.plain)
+          .size(.md)
+          .contentAlignment(.center)
+          .searchable(false)
+          .themeToggle(false)
+          .footer { collapsed in
+            if collapsed {
+              VStack(spacing: .sm) {
+                Button(Icon(createAccountGlyph)).style(.solid).size(.sm).label("Create account")
+                Button(Icon(signInGlyph)).style(.subtle).tint(.neutral).size(.sm).label("Sign in")
+              }
+            } else {
+              VStack(spacing: .sm) {
+                Button(Text("Create account")).style(.solid)
+                Button(Text("Sign in")).style(.subtle).tint(.neutral)
+              }
+            }
+          }
+      )
       .reserveBottomBarSpace()
       .panels(
         Panel(.main)

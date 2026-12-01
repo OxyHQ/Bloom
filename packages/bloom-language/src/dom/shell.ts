@@ -7,13 +7,22 @@
 // `ContentPanel`: its material, baked in the flow, the viewport mask that rounds what scrolls
 // under its corners, and its edge.
 //
-// What the shell does not draw yet is said, not dropped: a sidebar (`.sidebar`), destinations, a
-// primary action and the bottom bar come with the React-free session (signed-in shells), each a
-// slot of this frame (`data-bloom-shell-nav`, `data-bloom-shell-bar`).
+// With destinations it draws Bloom's navigation beside the panels (`navigation.ts`): the sidebar,
+// open where the row has room for it and the panels' envelope, folded to its icons where it has
+// not (or where the reader folds it), from the navigation's breakpoint (`md`). What the shell does
+// not draw yet is said, not dropped: below it, the drawer and the bottom bar.
 
 import { doc, el, insert, type Node } from './core';
 import type { BloomElement } from './nodes';
 import { $signal, $v, effect, onCleanup, root, untrack, type Value } from './reactive';
+import {
+  type DestinationOptions,
+  destinationsOf,
+  drawSidebar,
+  type PrimaryAction,
+  type SidebarOptions,
+  sidebarOf,
+} from './navigation';
 import { documentScrollbar, mountScreen, type ScreenChrome } from './screen';
 import * as tokens from './tokens.generated';
 
@@ -59,6 +68,9 @@ interface ShellOptions {
   gap?: number;
   reserveBottomBarSpace: boolean;
   panels: PanelOptions[];
+  destinations: DestinationOptions[];
+  primary?: PrimaryAction;
+  sidebar?: SidebarOptions;
   back?: () => void;
   testID?: string;
 }
@@ -165,6 +177,7 @@ export function AppLayout(content: Node): BloomElement {
     gutter: GUTTER,
     reserveBottomBarSpace: false,
     panels: [],
+    destinations: [],
   };
   element.$shell = shell;
   (element as ShellElement & { $page?: Node }).$page = content;
@@ -203,9 +216,17 @@ export function AppLayout(content: Node): BloomElement {
     testID: (v: Value<string>) => {
       shell.testID = read(v);
     },
-    primaryAction: unsupported('a primary action'),
-    destinations: unsupported('destinations'),
-    onReselect: unsupported('reselect'),
+    destinations: (...nodes: Node[]) => {
+      shell.destinations = destinationsOf(nodes);
+    },
+    primaryAction: (icon: Value<string>, label: Value<string>, destination: Value<string>) => {
+      shell.primary = { icon: read(icon), label: read(label), destination: read(destination) };
+    },
+    navigationSidebar: (v: Node) => {
+      shell.sidebar = sidebarOf(v);
+    },
+    // A row reselected is the document's own navigation to it again: nothing to scroll back.
+    onReselect: () => {},
     shell: unsupported('the shell options of a TS layout'),
   };
   return element;
@@ -220,22 +241,50 @@ function envelope(panels: readonly PanelOptions[], gap: number): number {
   return widths.reduce((a, b) => a + b, 0) + Math.max(0, panels.length - 1) * gap;
 }
 
+/** The sidebar's open width (`SIDEBAR_METRICS[size].expanded`). */
+const NAV_EXPANDED: Readonly<Record<string, number>> = { sm: 232, md: 260, lg: 300 };
+/**
+ * The sidebar's folded width (`resolveSidebarGeometry(...).collapsedWidth`): its rows' square and
+ * insets, or the primary action's lane where it has one (Bloom's FAB, 50, and the 7px insets).
+ */
+function navCollapsed(shell: ShellOptions): number {
+  const square = { sm: 30, md: 40, lg: 44 }[shell.sidebar?.size ?? 'md'] ?? 40;
+  return Math.max(square + 7 * 2 + 2, shell.primary ? 64 : 0);
+}
+
+/** Whether the shell draws a navigation: its destinations, or its own sidebar. */
+function hasNavigation(shell: ShellOptions): boolean {
+  return shell.destinations.length > 0 || shell.sidebar !== undefined;
+}
+
 /**
  * The shell's rules for its options: one container query per range of its width between the
- * breakpoints that change it (Bloom's `shellLayoutCss` and `panelLayoutCss`, for a shell with no
- * navigation column: framed from `md`, the envelope centred).
+ * breakpoints that change it (Bloom's `shellLayoutCss` and `panelLayoutCss`). Without a
+ * navigation: framed from `md`, the envelope centred. With one: the sidebar in the row from the
+ * navigation's breakpoint (`md`), framed there, folded where the row has no room for it open
+ * beside the envelope; a plain sidebar is flush with the window (the frame's gutter goes round
+ * the panels), and a feed shell centres the sidebar and its panels together.
  */
 function shellCss(scope: string, shell: ShellOptions, expanded: string | undefined): string {
   const root = `.bl-shell[data-bloom-layout="${scope}"]`;
+  const frame = `${root} > .bl-shell-frame`;
+  const nav = hasNavigation(shell);
+  const navFrom = BREAKPOINTS.md!;
   const gap = shell.gap ?? shell.gutter;
   const thresholds = new Set([0, BREAKPOINTS.sm!, BREAKPOINTS.md!]);
   for (const p of shell.panels) if (p.hideBelow !== undefined) thresholds.add(p.hideBelow);
   const ranges = [...thresholds].sort((a, b) => a - b);
+  const plain = shell.sidebar?.surface === 'plain';
+  const aligned = shell.layout === 'feed' || shell.layout === 'focus';
+  const open = NAV_EXPANDED[shell.sidebar?.size ?? 'md'] ?? 260;
+  const folded = navCollapsed(shell);
   let css = '';
   for (let i = 0; i < ranges.length; i++) {
     const width = ranges[i]!;
     const upper = ranges[i + 1];
-    const framed = shell.presentation !== 'continuous' && width >= BREAKPOINTS.md!;
+    const inFlow = nav && width >= navFrom;
+    const framed = shell.presentation !== 'continuous' && (nav ? inFlow : width >= BREAKPOINTS.md!);
+    const flush = inFlow && plain;
     const outer = framed ? shell.gutter : 0;
     const eligible = shell.panels.filter(
       (p) => !p.hidden && (p.hideBelow === undefined || width >= p.hideBelow),
@@ -243,8 +292,29 @@ function shellCss(scope: string, shell: ShellOptions, expanded: string | undefin
     const fills =
       expanded !== undefined && eligible.some((p) => p.id === expanded) ? expanded : undefined;
     const room = envelope(eligible, gap);
+    // The room between the sidebar and the panels: none beside a plain one (its rows carry their
+    // own inset), else the panels' gap.
+    const navGap = inFlow && !plain ? gap : 0;
+    const start = flush ? 0 : outer;
+    const state = (collapsed: boolean, capacity: boolean) => {
+      const navWidth = inFlow ? (collapsed ? folded : open) : 0;
+      const centred = framed
+        ? aligned || !nav
+          ? `max(${start}px, calc((100cqw - ${navWidth + navGap + room + outer - start}px) / 2))`
+          : `${start}px`
+        : nav && aligned
+          ? `max(0px, calc((100cqw - ${room}px) / 2))`
+          : '0px';
+      let rules = `${frame}{--bl-frame:${outer}px;--bl-frame-block:${flush ? 0 : outer}px;--bl-body-block:${flush ? outer : 0}px;--bl-frame-end:${outer}px;--bl-panel-radius:${framed ? PANEL_RADIUS : 0}px;--bl-framed-display:${framed ? 'flex' : 'none'};--bl-gap:${gap}px;--bl-envelope:${framed ? `${room}px` : '100%'};--bl-frame-start:${centred};--bl-nav-display:${inFlow ? 'flex' : 'none'};--bl-nav-width:${navWidth}px;--bl-nav-gap:${navGap}px;--bl-nav-capacity:${capacity ? 1 : 0}}`;
+      if (nav) {
+        rules += `${root} [data-bloom-sidebar-form="${collapsed ? 'expanded' : 'collapsed'}"]{display:none}${root} [data-bloom-sidebar-form="${collapsed ? 'collapsed' : 'expanded'}"]{display:flex}`;
+        if (capacity) rules += `${root} .bl-sb-collapse{pointer-events:none}`;
+      }
+      return rules;
+    };
     // A container query styles what is inside the shell, not the shell itself: the frame.
-    let rules = `${root} > .bl-shell-frame{--bl-frame:${outer}px;--bl-panel-radius:${framed ? PANEL_RADIUS : 0}px;--bl-framed-display:${framed ? 'flex' : 'none'};--bl-gap:${gap}px;--bl-envelope:${framed ? `${room}px` : '100%'};--bl-frame-start:${framed ? `max(${outer}px, calc((100cqw - ${room}px) / 2))` : '0px'}}`;
+    let rules = state(false, false);
+    if (nav) rules += state(true, false).replaceAll(root, `${root}[data-bloom-nav-collapsed]`);
     shell.panels.forEach((p, index) => {
       const item = `${root} .bl-shell-panel[data-bloom-panel-index="${index}"]`;
       const shown = eligible.includes(p) && (fills === undefined || fills === p.id);
@@ -253,13 +323,18 @@ function shellCss(scope: string, shell: ShellOptions, expanded: string | undefin
         return;
       }
       // The page's panel, or one that fills the row, takes the room the others leave; the rest
-      // keep their width.
+      // keep their width, and all of them give it up in proportion where the row is short of it.
       const flexible = fills === p.id || (p.content === undefined && fills === undefined);
       const w = p.width ?? PANEL_WIDTH;
       rules += flexible
         ? `${item}{display:flex;flex:1 1 ${fills === p.id ? '100%' : `${w}px`};min-width:0}`
-        : `${item}{display:flex;flex:0 0 ${w}px}`;
+        : `${item}{display:flex;flex:0 1 ${w}px;min-width:0}`;
     });
+    // The row has no room for the sidebar open beside the envelope: folded, and its button with it.
+    if (inFlow) {
+      const required = open + room + navGap + shell.gutter * 2;
+      rules += `@container ${scope} (width < ${required}px){${state(true, true)}}`;
+    }
     const query = `(min-width:${width}px)${upper === undefined ? '' : ` and (width < ${upper}px)`}`;
     css += `@container ${scope} ${query}{${rules}}\n`;
   }
@@ -293,6 +368,7 @@ export function mountShell<P>(
     const envelopeEl = el('div', 'bl-shell-envelope');
     const row = el('div', 'bl-shell-row');
     envelopeEl.appendChild(row);
+    if (hasNavigation(options)) frame.appendChild(navigation(host, frame, options));
     frame.appendChild(envelopeEl);
     host.appendChild(frame);
     // The page's panel: the first with no content of its own, or the first.
@@ -350,6 +426,45 @@ export function mountShell<P>(
         if (n instanceof globalThis.Node) n.parentNode?.removeChild(n);
     };
   }, true);
+}
+
+/**
+ * The navigation's slot in the frame (`data-bloom-shell-nav`): the sidebar, both its forms, the
+ * shell's queries showing one. Its fold button folds it at every width where it is open (the
+ * reader's choice, `data-bloom-nav-collapsed` on the shell) and does nothing where the row has no
+ * room for it open (`--bl-nav-capacity`), as Bloom's disabled button.
+ */
+function navigation(host: HTMLElement, frame: HTMLElement, options: ShellOptions): HTMLElement {
+  const slot = el('div', 'bl-shell-nav');
+  slot.setAttribute('data-bloom-shell-nav', '');
+  if (globalThis.console)
+    console.warn('Bloom DOM: below md the shell does not draw its drawer or bottom bar yet');
+  const sidebar = drawSidebar({
+    options: options.sidebar ?? {
+      surface: 'card',
+      size: 'md',
+      contentAlignment: 'start',
+      searchable: true,
+      themeToggle: true,
+    },
+    destinations: options.destinations,
+    primary: options.primary,
+    onToggle: () => host.toggleAttribute('data-bloom-nav-collapsed'),
+  });
+  slot.appendChild(sidebar);
+  if (typeof ResizeObserver !== 'undefined') {
+    const read = () => {
+      const capacity = getComputedStyle(frame).getPropertyValue('--bl-nav-capacity').trim() === '1';
+      for (const b of slot.querySelectorAll('.bl-sb-collapse')) {
+        if (capacity) b.setAttribute('aria-disabled', 'true');
+        else b.removeAttribute('aria-disabled');
+      }
+    };
+    const observer = new ResizeObserver(read);
+    observer.observe(host);
+    onCleanup(() => observer.disconnect());
+  }
+  return slot;
 }
 
 /** Where the shell's scrollbar track starts below the viewport's top (with its 2px edge: 10). */
