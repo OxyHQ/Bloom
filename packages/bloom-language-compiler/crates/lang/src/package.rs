@@ -96,8 +96,14 @@ pub struct AppSettings {
     pub display_name: Option<String>,
     /// The URL schemes deep links use (`demo://post/2`); by default the package's name, lowercased.
     pub schemes: Vec<String>,
-    /// A square PNG, relative to the package root; by default Bloom's icon.
+    /// The app's icon, relative to the package root: a square PNG, or an icon pack, a directory
+    /// whose `android/res/` holds the launcher's mipmaps as Android Studio's Image Asset writes
+    /// them (`mipmap-<density>/ic_launcher*.png`, `mipmap-anydpi-v26/ic_launcher.xml`), beside
+    /// `ios/` and `web/`; by default Bloom's icon.
     pub icon: Option<String>,
+    /// Android's adaptive launcher icon (`adaptiveIcon: AdaptiveIcon(…)`), as Expo's
+    /// `android.adaptiveIcon`: what Android 8+ masks to the launcher's shape.
+    pub adaptive_icon: Option<AdaptiveIcon>,
     /// The launch background, `#RRGGBB`; by default white.
     pub splash: Option<String>,
     /// An image centered on the launch background, relative to the package root.
@@ -106,6 +112,308 @@ pub struct AppSettings {
     /// `reactNativeFromSource: true`: React Native's Android libraries built from the app's
     /// installed `react-native` (its patches included) rather than taken prebuilt.
     pub react_native_from_source: bool,
+}
+
+/// `adaptiveIcon: AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`:
+/// Android's adaptive launcher icon, its layers as PNGs relative to the package root (Expo's
+/// `foregroundImage`, `backgroundImage` or `backgroundColor`, and `monochromeImage`, the themed
+/// icon of Android 13+).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct AdaptiveIcon {
+    pub foreground: String,
+    /// A PNG, or a colour (`#RRGGBB`).
+    pub background: Option<String>,
+    pub monochrome: Option<String>,
+}
+
+/// A file of an Android project's `res/`: copied from the package, scaled from one of its PNGs, or
+/// written as it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AndroidResource {
+    /// A file relative to the package root.
+    Copy(String),
+    /// A PNG relative to the package root, scaled to `size` pixels square.
+    Scaled {
+        from: String,
+        size: u32,
+    },
+    Text(String),
+}
+
+/// Android's launcher densities and their scale over `mdpi` (Android Studio's Image Asset set).
+const DENSITIES: [(&str, u32); 5] = [("mdpi", 2), ("hdpi", 3), ("xhdpi", 4), ("xxhdpi", 6), ("xxxhdpi", 8)];
+
+/// A launcher icon before Android 8 is 48dp; an adaptive icon's layer is 108dp.
+const LEGACY_DP: u32 = 48;
+const LAYER_DP: u32 = 108;
+
+/// `name` in each density's `mipmap-…/`, scaled from `from` to `dp` at that density.
+fn mipmaps(name: &str, from: &str, dp: u32) -> Vec<(String, AndroidResource)> {
+    DENSITIES
+        .iter()
+        .map(|(density, half)| {
+            (
+                format!("mipmap-{density}/{name}.png"),
+                AndroidResource::Scaled { from: from.to_string(), size: dp * half / 2 },
+            )
+        })
+        .collect()
+}
+
+/// Writes `files` (`AppSettings::android_launcher_icon`) under an Android project's `res`,
+/// reading the package's images from `root`.
+pub fn write_android_resources(
+    files: &[(String, AndroidResource)],
+    root: &std::path::Path,
+    res: &std::path::Path,
+) -> Result<(), String> {
+    for (path, source) in files {
+        let to = res.join(path);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        match source {
+            AndroidResource::Copy(from) => {
+                let from = root.join(from);
+                std::fs::copy(&from, &to).map_err(|e| format!("the app icon {}: {e}", from.display()))?;
+            }
+            AndroidResource::Scaled { from, size } => {
+                let from = root.join(from);
+                let bytes =
+                    scaled_png(&from, *size).map_err(|e| format!("the app icon {}: {e}", from.display()))?;
+                std::fs::write(&to, bytes).map_err(|e| format!("{}: {e}", to.display()))?;
+            }
+            AndroidResource::Text(text) => {
+                std::fs::write(&to, text).map_err(|e| format!("{}: {e}", to.display()))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The PNG at `path` scaled to `size` pixels square: each output pixel the area-weighted mean of
+/// the source pixels it covers, in premultiplied alpha (so a transparent edge does not darken).
+pub fn scaled_png(path: &std::path::Path, size: u32) -> Result<Vec<u8>, String> {
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::normalize_to_color8());
+    let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    let mut buf = vec![0; reader.output_buffer_size().ok_or("the image is too large")?];
+    let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
+    let (w, h) = (info.width as usize, info.height as usize);
+    let pixels = &buf[..info.buffer_size()];
+    // RGBA, premultiplied, as floats.
+    let mut rgba = vec![0f32; w * h * 4];
+    for i in 0..w * h {
+        let (r, g, b, a) = match info.color_type {
+            png::ColorType::Rgba => (pixels[i * 4], pixels[i * 4 + 1], pixels[i * 4 + 2], pixels[i * 4 + 3]),
+            png::ColorType::Rgb => (pixels[i * 3], pixels[i * 3 + 1], pixels[i * 3 + 2], 255),
+            png::ColorType::GrayscaleAlpha => {
+                (pixels[i * 2], pixels[i * 2], pixels[i * 2], pixels[i * 2 + 1])
+            }
+            png::ColorType::Grayscale => (pixels[i], pixels[i], pixels[i], 255),
+            png::ColorType::Indexed => return Err("an indexed PNG was not expanded".into()),
+        };
+        let alpha = f32::from(a) / 255.0;
+        rgba[i * 4] = f32::from(r) * alpha;
+        rgba[i * 4 + 1] = f32::from(g) * alpha;
+        rgba[i * 4 + 2] = f32::from(b) * alpha;
+        rgba[i * 4 + 3] = f32::from(a);
+    }
+    let n = size as usize;
+    // Rows first, then columns.
+    let across = resample(&rgba, w, h, n, true);
+    let out = resample(&across, n, h, n, false);
+    let mut bytes = Vec::with_capacity(n * n * 4);
+    for px in out.chunks_exact(4) {
+        let a = px[3];
+        let un = if a > 0.0 { 255.0 / a } else { 0.0 };
+        for c in 0..3 {
+            bytes.push((px[c] * un).round().clamp(0.0, 255.0) as u8);
+        }
+        bytes.push(a.round().clamp(0.0, 255.0) as u8);
+    }
+    let mut encoded = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut encoded, size, size);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::High);
+        let mut writer = encoder.write_header().map_err(|e| e.to_string())?;
+        writer.write_image_data(&bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(encoded)
+}
+
+/// `src` (`w` by `h`, four channels) resampled to `n` along one axis by area averaging.
+fn resample(src: &[f32], w: usize, h: usize, n: usize, horizontal: bool) -> Vec<f32> {
+    let (len, other) = if horizontal { (w, h) } else { (h, w) };
+    let (ow, oh) = if horizontal { (n, h) } else { (w, n) };
+    let mut out = vec![0f32; ow * oh * 4];
+    let scale = len as f32 / n as f32;
+    for o in 0..n {
+        let start = o as f32 * scale;
+        let end = start + scale;
+        for k in 0..other {
+            let mut acc = [0f32; 4];
+            let mut weight = 0f32;
+            let mut i = start.floor() as usize;
+            while (i as f32) < end && i < len {
+                let cover = (end.min(i as f32 + 1.0) - start.max(i as f32)).max(0.0);
+                let at = if horizontal { (k * w + i) * 4 } else { (i * w + k) * 4 };
+                for c in 0..4 {
+                    acc[c] += src[at + c] * cover;
+                }
+                weight += cover;
+                i += 1;
+            }
+            let at = if horizontal { (k * ow + o) * 4 } else { (o * ow + k) * 4 };
+            for c in 0..4 {
+                out[at + c] = if weight > 0.0 { acc[c] / weight } else { 0.0 };
+            }
+        }
+    }
+    out
+}
+
+/// Bloom's own launcher icon (the app has none): its four-petal mark on Bloom's blue.
+const BLOOM_ICON_FOREGROUND: &str = "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n  <path android:fillColor=\"#FFFFFF\" android:pathData=\"M54,30a12,12 0,0 1,12 12a12,12 0,0 1,12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 -12a12,12 0,0 1,-12 -12a12,12 0,0 1,12 -12a12,12 0,0 1,12 -12z\" />\n</vector>\n";
+
+impl AppSettings {
+    /// The launcher icon's files under an Android project's `res/`, named as the manifest reads
+    /// them (`android:icon="@mipmap/ic_launcher"`, `android:roundIcon="@mipmap/ic_launcher_round"`).
+    /// One list for every Android build of the app (React Native's, the native host's, a store
+    /// release's):
+    /// - `adaptiveIcon:` is the adaptive icon of Android 8+ (`mipmap-anydpi-v26`), its layers in
+    ///   scaled from its PNGs to 108dp at each density, the monochrome layer the themed icon;
+    /// - `icon:` is the icon before Android 8 (or the only one, masked by the launcher), scaled to
+    ///   48dp at each density; an icon pack's directory gives its own `android/res/` as it is;
+    /// - neither is Bloom's own adaptive icon.
+    pub fn android_launcher_icon(&self, root: &std::path::Path) -> Vec<(String, AndroidResource)> {
+        let mut files = Vec::new();
+        // An icon pack: its Android resources as they are, and the round icon (which the manifest
+        // names) from the launcher icon where the pack has none.
+        if let Some(pack) = self.icon.as_deref().filter(|icon| root.join(icon).is_dir()) {
+            let res = root.join(pack).join("android/res");
+            let mut dirs: Vec<std::path::PathBuf> = std::fs::read_dir(&res)
+                .into_iter()
+                .flatten()
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| {
+                    p.is_dir() && p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("mipmap"))
+                })
+                .collect();
+            dirs.sort();
+            for dir in dirs {
+                let folder = dir.file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let mut names: Vec<String> = std::fs::read_dir(&dir)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|e| e.ok().map(|e| e.file_name().to_string_lossy().into_owned()))
+                    .collect();
+                names.sort();
+                for name in &names {
+                    files.push((
+                        format!("{folder}/{name}"),
+                        AndroidResource::Copy(format!("{pack}/android/res/{folder}/{name}")),
+                    ));
+                }
+                for (launcher, round) in [
+                    ("ic_launcher.png", "ic_launcher_round.png"),
+                    ("ic_launcher.xml", "ic_launcher_round.xml"),
+                ] {
+                    if names.iter().any(|n| n == launcher) && !names.iter().any(|n| n == round) {
+                        files.push((
+                            format!("{folder}/{round}"),
+                            AndroidResource::Copy(format!("{pack}/android/res/{folder}/{launcher}")),
+                        ));
+                    }
+                }
+            }
+            return files;
+        }
+        let adaptive = |background: &str, monochrome: bool| {
+            let mono = if monochrome {
+                "  <monochrome android:drawable=\"@mipmap/ic_launcher_monochrome\" />\n"
+            } else {
+                ""
+            };
+            format!(
+                "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <background android:drawable=\"{background}\" />\n  <foreground android:drawable=\"@mipmap/ic_launcher_foreground\" />\n{mono}</adaptive-icon>\n"
+            )
+        };
+        match (&self.adaptive_icon, &self.icon) {
+            (Some(layers), icon) => {
+                let background = match layers.background.as_deref() {
+                    Some(color) if color.starts_with('#') => {
+                        files.push((
+                            "values/ic_launcher_background.xml".to_string(),
+                            AndroidResource::Text(format!(
+                                "<resources>\n  <color name=\"ic_launcher_background\">{color}</color>\n</resources>\n"
+                            )),
+                        ));
+                        "@color/ic_launcher_background"
+                    }
+                    Some(image) => {
+                        files.extend(mipmaps("ic_launcher_background", image, LAYER_DP));
+                        "@mipmap/ic_launcher_background"
+                    }
+                    None => {
+                        files.push((
+                            "values/ic_launcher_background.xml".to_string(),
+                            AndroidResource::Text(
+                                "<resources>\n  <color name=\"ic_launcher_background\">#FFFFFF</color>\n</resources>\n".into(),
+                            ),
+                        ));
+                        "@color/ic_launcher_background"
+                    }
+                };
+                files.extend(mipmaps("ic_launcher_foreground", &layers.foreground, LAYER_DP));
+                if let Some(mono) = &layers.monochrome {
+                    files.extend(mipmaps("ic_launcher_monochrome", mono, LAYER_DP));
+                }
+                let xml = adaptive(background, layers.monochrome.is_some());
+                files.push((
+                    "mipmap-anydpi-v26/ic_launcher.xml".to_string(),
+                    AndroidResource::Text(xml.clone()),
+                ));
+                files.push((
+                    "mipmap-anydpi-v26/ic_launcher_round.xml".to_string(),
+                    AndroidResource::Text(xml),
+                ));
+                // Before Android 8: the square icon, else the foreground.
+                let legacy = icon.clone().unwrap_or_else(|| layers.foreground.clone());
+                files.extend(mipmaps("ic_launcher", &legacy, LEGACY_DP));
+                files.extend(mipmaps("ic_launcher_round", &legacy, LEGACY_DP));
+            }
+            (None, Some(icon)) => {
+                files.extend(mipmaps("ic_launcher", icon, LEGACY_DP));
+                files.extend(mipmaps("ic_launcher_round", icon, LEGACY_DP));
+            }
+            (None, None) => {
+                files.push((
+                    "values/ic_launcher_background.xml".to_string(),
+                    AndroidResource::Text(
+                        "<resources>\n  <color name=\"ic_launcher_background\">#0B57D0</color>\n</resources>\n".into(),
+                    ),
+                ));
+                files.push((
+                    "drawable/ic_launcher_foreground.xml".to_string(),
+                    AndroidResource::Text(BLOOM_ICON_FOREGROUND.into()),
+                ));
+                let xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <background android:drawable=\"@color/ic_launcher_background\" />\n  <foreground android:drawable=\"@drawable/ic_launcher_foreground\" />\n</adaptive-icon>\n";
+                files.push((
+                    "mipmap-anydpi-v26/ic_launcher.xml".to_string(),
+                    AndroidResource::Text(xml.into()),
+                ));
+                files.push((
+                    "mipmap-anydpi-v26/ic_launcher_round.xml".to_string(),
+                    AndroidResource::Text(xml.into()),
+                ));
+            }
+        }
+        files
+    }
 }
 
 /// A permission the app asks for. Each names the platforms' own: `.camera` is Android's
@@ -903,7 +1211,7 @@ impl Eval<'_> {
         Some(manifest)
     }
 
-    /// `App(id:version:build:displayName:schemes:icon:splash:splashImage:permissions:)`.
+    /// `App(id:version:build:displayName:schemes:icon:adaptiveIcon:splash:splashImage:permissions:)`.
     fn app(&mut self, value: Spanned) -> Option<AppSettings> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "App") {
             self.error(
@@ -921,6 +1229,7 @@ impl Eval<'_> {
             "displayName",
             "schemes",
             "icon",
+            "adaptiveIcon",
             "splash",
             "splashImage",
             "permissions",
@@ -938,6 +1247,9 @@ impl Eval<'_> {
         let splash_image = text(self, "splashImage");
         let mut settings =
             AppSettings { id, version, display_name, icon, splash, splash_image, ..AppSettings::default() };
+        if let Some(v) = self.take(&mut args, "adaptiveIcon") {
+            settings.adaptive_icon = self.adaptive_icon(v);
+        }
         if let Some(v) = self.take(&mut args, "reactNativeFromSource") {
             settings.react_native_from_source = self.boolean(v, "`reactNativeFromSource:`").unwrap_or(false);
         }
@@ -1025,6 +1337,43 @@ impl Eval<'_> {
     }
 
     /// `Expo(entry: "expo-router/entry", overrides: "Native")`.
+    /// `AdaptiveIcon(foreground: "…", background: "…" | "#RRGGBB", monochrome: "…")`.
+    fn adaptive_icon(&mut self, value: Spanned) -> Option<AdaptiveIcon> {
+        if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "AdaptiveIcon") {
+            self.error(
+                Diagnostic::error("B0811", value.span, "`adaptiveIcon:` is an `AdaptiveIcon(…)`")
+                    .label("expected `AdaptiveIcon(foreground: \"…png\", background: \"#RRGGBB\")`")
+                    .help("write `adaptiveIcon: AdaptiveIcon(foreground: \"Resources/IconForeground.png\")`")
+                    .toolchain(SPEC),
+            );
+            return None;
+        }
+        let mut args =
+            self.labeled(value, "AdaptiveIcon", None, &["foreground", "background", "monochrome"])?;
+        let foreground = self
+            .required(&mut args, "foreground", "AdaptiveIcon")
+            .and_then(|v| self.string(v, "`foreground:`"))?
+            .0;
+        let background = self.take(&mut args, "background").and_then(|v| self.string(v, "`background:`"));
+        if let Some((color, span)) = &background
+            && color.starts_with('#')
+            && !(color.len() == 7 && color[1..].chars().all(|c| c.is_ascii_hexdigit()))
+        {
+            self.error(
+                Diagnostic::error("B0811", *span, format!("`background:` \"{color}\" is not a colour"))
+                    .label("expected \"#RRGGBB\", or a PNG")
+                    .help("write a colour as `#rrggbb`, or the background layer's PNG")
+                    .toolchain(SPEC),
+            );
+        }
+        let monochrome = self.take(&mut args, "monochrome").and_then(|v| self.string(v, "`monochrome:`"));
+        Some(AdaptiveIcon {
+            foreground,
+            background: background.map(|(s, _)| s),
+            monochrome: monochrome.map(|(s, _)| s),
+        })
+    }
+
     fn adopt(&mut self, value: Spanned) -> Option<Adopt> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "Expo") {
             self.error(
@@ -1696,6 +2045,66 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// `adaptiveIcon: AdaptiveIcon(…)`: Android's adaptive launcher icon, and the files every
+    /// Android build writes for it (and for an app with only `icon:`, or with neither).
+    #[test]
+    fn reads_the_adaptive_icon_and_lists_the_launcher_icon_files() {
+        let m = parse(
+            r##"let package = Package(
+  name: "Mention",
+  app: App(id: "org.mention.app", icon: "assets/icon.png", adaptiveIcon: AdaptiveIcon(foreground: "assets/fg.png", background: "assets/bg.png", monochrome: "assets/mono.png")),
+  targets: [.app("Mention")]
+)"##,
+            "Package.bloom",
+        )
+        .unwrap();
+        let icon = m.app.adaptive_icon.clone().unwrap();
+        assert_eq!(icon.foreground, "assets/fg.png");
+        assert_eq!(icon.background.as_deref(), Some("assets/bg.png"));
+        assert_eq!(icon.monochrome.as_deref(), Some("assets/mono.png"));
+        let files = m.app.android_launcher_icon(std::path::Path::new("/nonexistent"));
+        let copy = |path: &str| files.iter().find(|(p, _)| p == path).map(|(_, s)| s.clone());
+        let scaled = |from: &str, size: u32| Some(AndroidResource::Scaled { from: from.into(), size });
+        // The sizes of Android Studio's Image Asset set: 108dp layers, a 48dp icon.
+        assert_eq!(copy("mipmap-mdpi/ic_launcher_foreground.png"), scaled("assets/fg.png", 108));
+        assert_eq!(copy("mipmap-hdpi/ic_launcher_background.png"), scaled("assets/bg.png", 162));
+        assert_eq!(copy("mipmap-xxhdpi/ic_launcher_monochrome.png"), scaled("assets/mono.png", 324));
+        assert_eq!(copy("mipmap-xxxhdpi/ic_launcher_foreground.png"), scaled("assets/fg.png", 432));
+        assert_eq!(copy("mipmap-xhdpi/ic_launcher.png"), scaled("assets/icon.png", 96));
+        assert_eq!(copy("mipmap-xxxhdpi/ic_launcher_round.png"), scaled("assets/icon.png", 192));
+        let Some(AndroidResource::Text(xml)) = copy("mipmap-anydpi-v26/ic_launcher_round.xml") else {
+            panic!("no round adaptive icon: {files:?}")
+        };
+        assert!(xml.contains("@mipmap/ic_launcher_background") && xml.contains("<monochrome"), "{xml}");
+
+        let colour = AppSettings {
+            adaptive_icon: Some(AdaptiveIcon {
+                foreground: "fg.png".into(),
+                background: Some("#0B0B0F".into()),
+                monochrome: None,
+            }),
+            ..AppSettings::default()
+        };
+        let files = colour.android_launcher_icon(std::path::Path::new("/nonexistent"));
+        assert!(files.iter().any(|(p, s)| p == "values/ic_launcher_background.xml"
+            && matches!(s, AndroidResource::Text(t) if t.contains("#0B0B0F"))));
+        assert!(
+            files.iter().all(|(_, s)| !matches!(s, AndroidResource::Text(t) if t.contains("<monochrome")))
+        );
+        // Bloom's own icon, round too, when the app has none.
+        let none = AppSettings::default().android_launcher_icon(std::path::Path::new("/nonexistent"));
+        assert!(none.iter().any(|(p, _)| p == "mipmap-anydpi-v26/ic_launcher_round.xml"), "{none:?}");
+
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(adaptiveIcon: AdaptiveIcon(foreground: \"f.png\", background: \"#12\")), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("\"#12\" is not a colour")), "{e:?}");
+        let e = errors(
+            "let package = Package(name: \"A\", app: App(adaptiveIcon: \"f.png\"), targets: [.app(\"A\")])",
+        );
+        assert!(e.iter().any(|e| e.contains("is an `AdaptiveIcon(…)`")), "{e:?}");
     }
 
     /// An adopted Expo app: no targets of its own, its entry and overrides, and the stopgaps.

@@ -606,23 +606,19 @@ fn signing(package: &Package, release: bool) -> Result<Signing, String> {
     Ok(Signing { store, password, alias: "upload".into() })
 }
 
-/// The launcher icon: the package's PNG, else Bloom's (an adaptive vector).
+/// The launcher icon, as every Android build of the app writes it
+/// (`AppSettings::android_launcher_icon`): `adaptiveIcon:`, `icon:`, else Bloom's own.
 fn write_icon(package: &Package, res: &Path) -> Result<(), String> {
-    if let Some(icon) = &package.manifest.app.icon {
-        let from = package.root.join(icon);
-        let to = res.join("mipmap-xxxhdpi/ic_launcher.png");
-        std::fs::create_dir_all(to.parent().unwrap_or(res)).map_err(|e| e.to_string())?;
-        std::fs::copy(&from, &to).map_err(|e| format!("the app icon {}: {e}", from.display()))?;
-        return Ok(());
-    }
-    write(
-        &res.join("mipmap-anydpi-v26/ic_launcher.xml"),
-        "<adaptive-icon xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <background android:drawable=\"@color/ic_launcher_background\" />\n  <foreground android:drawable=\"@drawable/ic_launcher_foreground\" />\n</adaptive-icon>\n",
-    )?;
-    write(
-        &res.join("drawable/ic_launcher_foreground.xml"),
-        "<vector xmlns:android=\"http://schemas.android.com/apk/res/android\" android:width=\"108dp\" android:height=\"108dp\" android:viewportWidth=\"108\" android:viewportHeight=\"108\">\n  <path android:fillColor=\"#FFFFFF\" android:pathData=\"M54,30a12,12 0,0 1,12 12a12,12 0,0 1,12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 12a12,12 0,0 1,-12 -12a12,12 0,0 1,-12 -12a12,12 0,0 1,12 -12a12,12 0,0 1,12 -12z\" />\n</vector>\n",
-    )
+    write_launcher_icon(&package.manifest.app, &package.root, res)
+}
+
+/// Writes `app`'s launcher icon files under `res`, its images read (and scaled) from `root`.
+fn write_launcher_icon(
+    app: &bloom_lang::package::AppSettings,
+    root: &Path,
+    res: &Path,
+) -> Result<(), String> {
+    bloom_lang::package::write_android_resources(&app.android_launcher_icon(root), root, res)
 }
 
 /// Bloom's fonts in the APK's assets (`assets/fonts/<family>.ttf`, which React Native finds
@@ -1027,8 +1023,7 @@ dependencies {{
             )
         })
         .collect();
-    let round =
-        if package.manifest.app.icon.is_some() { "" } else { " android:roundIcon=\"@mipmap/ic_launcher\"" };
+    let round = " android:roundIcon=\"@mipmap/ic_launcher_round\"";
     write(
         &android.join("app/src/main/AndroidManifest.xml"),
         &format!(
@@ -1060,9 +1055,7 @@ dependencies {{
     )?;
     write(
         &res.join("values/colors.xml"),
-        &format!(
-            "<resources>\n  <color name=\"splash_background\">{splash}</color>\n  <color name=\"ic_launcher_background\">#0B57D0</color>\n</resources>\n"
-        ),
+        &format!("<resources>\n  <color name=\"splash_background\">{splash}</color>\n</resources>\n"),
     )?;
     let splash_image = match &package.manifest.app.splash_image {
         Some(image) => {
