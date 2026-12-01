@@ -99,6 +99,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "foregroundStyle",
     "background",
     "corner",
+    "clipped",
     "border",
     "opacity",
     "glass",
@@ -108,6 +109,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "font",
     "weight",
     "leading",
+    "tracking",
     "lines",
     // Interaction and accessibility.
     "onPress",

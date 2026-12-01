@@ -327,6 +327,16 @@ export function m$opacity(node: Node, v: Value<string | number>): BloomElement {
   return e;
 }
 
+/**
+ * `.clipped()`: what it draws is cut to its bounds, rounded by its corner (SwiftUI's); a corner
+ * alone does not clip. `.clipped(false)` lets what overflows show.
+ */
+export function m$clipped(node: Node, v: Value<boolean> = true): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (on) => ({ overflow: on ? 'hidden' : 'visible' }));
+  return e;
+}
+
 /** Bloom's one glass material (`.bl-glass` in `nodes.css`). */
 export function m$glass(node: Node): BloomElement {
   const e = element(node);
@@ -392,6 +402,23 @@ export function m$leading(node: Node, v: Value<string | number>): BloomElement {
   bindStyle(e, v, (l) => {
     const leading = String(typeof l === 'number' ? `${l}px` : (tokens.leading[l] ?? l));
     return { 'line-height': leading, '--bl-text-leading': leading };
+  });
+  return e;
+}
+
+/**
+ * `.tracking(.wide)` (em of the size, Tailwind's `tracking-*`), `.tracking("0.5px")`: its own, and
+ * its texts' (`--bl-text-tracking`). An em is resolved where a text reads it, at that text's size,
+ * as the React path measures each text's tracking from its own font.
+ */
+export function m$tracking(node: Node, v: Value<string | number>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (t) => {
+    const em = typeof t === 'string' ? tokens.tracking[t] : undefined;
+    const exact = typeof t === 'string' ? tokens.trackingPx[t] : t;
+    const tracking =
+      em !== undefined ? `${em}em` : exact !== undefined ? px(exact) : String(t);
+    return { 'letter-spacing': tracking, '--bl-text-tracking': tracking };
   });
   return e;
 }

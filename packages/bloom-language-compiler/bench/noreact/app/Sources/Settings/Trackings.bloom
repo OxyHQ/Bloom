@@ -1,0 +1,61 @@
+// Tracking and clipping on the DOM (ADR 0004), as the shared post row draws them: a link card's
+// site and a warning label in wide tracking, a stack's tracking reaching texts of two sizes, an
+// exact tracking in px; a quote card and a poll card cut to their rounded box (a picture and a
+// bar that overflow it), and `.clipped(false)`. "Tighter" changes a tracking a state reads, and
+// "Unclip" lets a card's overflow show.
+
+private let PICTURE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAUCAYAAADskT9PAAAArUlEQVR4AaXBQU1YARAFwGmym+eiZy6ce6mE3kjQghzkIAITPyugiHgzv75f/v4PgkMQHILgEASHIDi8ffwWHIJDEByC4BAEhyAYq7MqY3VWZazOqoxH51EZq7MqY3VWZazOqoxH51EZq7Mq8/7nUxAcguAQBIcgOATB4ev1n+AQHILgEASHIDgEwVidVRmPzqMyVmdVxuqsylidVRmPzqMyVmdVxuqsylidVfkBXEoiDOws04IAAAAASUVORK5CYII="
+let CARD = 220.0
+let BAR = 300.0
+let ROW = 28.0
+let COVER = 90.0
+let VOTES = 120.0
+
+public struct Trackings: View {
+  @State private var tight = false
+  @State private var clips = true
+
+  var body: some View {
+    ScrollView {
+      VStack(alignment: .leading, spacing: .md) {
+        Text("EXAMPLE.COM").font(.xs).tracking(.wide).foregroundStyle(.muted).testID("site")
+        Text("Sensitive content").font(.sm).weight(.semibold).tracking(.wide)
+        VStack(alignment: .leading, spacing: .xs) {
+          Text("A stack's tracking").font(.lg)
+          Text("reaches each text at its own size").font(.xs)
+        }
+        .tracking(.widest)
+        Text("Exact pixels").tracking("1.5px")
+        Text("Follows a state").font(.md).tracking(tight ? .tight : .wider).testID("follows")
+        VStack(alignment: .leading, spacing: .none) {
+          Image(PICTURE).contentFit(.cover).frame(width: BAR, height: COVER)
+          Text("A quoted post").font(.sm).padding(.all, .sm)
+        }
+        .frame(width: CARD)
+        .border(.border)
+        .corner(.lg)
+        .clipped(clips)
+        .testID("quote")
+        VStack(alignment: .leading, spacing: .none) {
+          HStack {}.frame(width: BAR, height: ROW).background(.primary)
+          HStack {}.frame(width: VOTES, height: ROW).background(.mutedFill)
+        }
+        .frame(width: CARD)
+        .background(.surface)
+        .corner(.md)
+        .clipped()
+        VStack {
+          HStack {}.frame(width: BAR, height: ROW).background(.success)
+        }
+        .frame(width: CARD)
+        .clipped()
+        .clipped(false)
+        HStack(spacing: .sm) {
+          Button("Tighter") { tight = !tight }.testID("tighter")
+          Button("Unclip") { clips = !clips }.testID("unclip")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

@@ -95,10 +95,12 @@ button {
   white-space: pre-wrap;
   overflow-wrap: break-word;
 }
-/* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
+/* A stack's `.font`, `.leading` and `.tracking` reach the texts inside it (`m$font`, `m$leading`,
+   `m$tracking`). The tracking has no fallback: with none set, the text keeps what it inherits. */
 .bl-text {
   font-size: var(--bl-text-size, 13px);
   line-height: var(--bl-text-leading, normal);
+  letter-spacing: var(--bl-text-tracking);
 }
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {
