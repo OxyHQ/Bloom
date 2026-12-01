@@ -1,0 +1,35 @@
+import { type Fan, type FanName } from "@/fans";
+function $rest(value: object, named: readonly string[]): Readonly<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const [key, member] of Object.entries(value)) {
+    if (!named.includes(key)) out[key] = member;
+  }
+  return out;
+}
+
+export type JSONValue = unknown;
+
+export interface Name {
+  readonly first?: string | undefined;
+  readonly displayName?: string | undefined;
+  readonly [key: string]: unknown;
+}
+
+export interface Person {
+  readonly id: string;
+  readonly name?: string | undefined;
+  readonly [key: string]: unknown;
+}
+
+export function nameOf(name: FanName): Name {
+return (name satisfies Name);
+}
+
+export function personOf(fan: Fan): Person {
+return ({ ...fan, id: fan.id, name: fan.name });
+}
+
+export function others(fan: Fan): number {
+return Object.keys($rest(personOf(fan), ["id", "name"])).length;
+}
+

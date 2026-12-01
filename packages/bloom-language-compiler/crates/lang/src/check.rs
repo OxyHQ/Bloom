@@ -1902,6 +1902,7 @@ impl<'o> Checker<'o> {
                             mutable: true,
                             null: false,
                             nullable: false,
+                            rest: false,
                         }
                     })
                     .collect();
@@ -2818,6 +2819,21 @@ impl<'o> Checker<'o> {
                 })
                 .collect()
         });
+        // `@rest let extra: [String: JSONValue]`: the object's other keys (one per struct).
+        let rests: Vec<(&str, Span)> = s.surface.as_ref().map_or_else(Vec::new, |body| {
+            body.members
+                .iter()
+                .filter_map(|m| match &m.kind {
+                    TypeMemberKind::Stored { name, .. } => m
+                        .modifiers
+                        .attrs
+                        .iter()
+                        .find(|a| a.name.name == "rest")
+                        .map(|a| (name.name.as_str(), a.span)),
+                    _ => None,
+                })
+                .collect()
+        });
         for field in &s.fields {
             if fields.iter().any(|f| f.name == field.name.name) {
                 self.duplicate(&field.name);
@@ -2846,17 +2862,54 @@ impl<'o> Checker<'o> {
                 Some(_) => true,
                 None => false,
             };
-            fields.push(FieldDef {
+            let rest = match rests.iter().find(|(n, _)| *n == field.name.name) {
+                Some((_, at)) => self.rest_rules(field, &ty, mutable, *at, fields.iter().any(|f| f.rest)),
+                None => false,
+            };
+                        fields.push(FieldDef {
                 name: field.name.name.clone(),
                 ty,
                 default,
                 mutable,
                 null,
                 nullable: null,
+                rest,
             });
         }
         self.generics.clear();
         self.out.defs[def].kind = DefKind::Struct(fields);
+    }
+
+    /// Whether a `@rest` field is one (B0832 when it is not): a `let` of `[String: JSONValue]`,
+    /// the struct's only one (`earlier`: one came before it).
+    fn rest_rules(&mut self, field: &Field, ty: &Ty, mutable: bool, at: Span, earlier: bool) -> bool {
+        let wrong = if earlier {
+            Some(("a struct has one `@rest` field", "another `@rest` field holds the other keys"))
+        } else if !match ty {
+            // A type not found is reported where it is written.
+            Ty::Unknown => true,
+            Ty::Map(v) => {
+                matches!(&**v, Ty::Unknown) || matches!(&**v, Ty::Foreign(text) if &**text == "unknown")
+            }
+            _ => false,
+        } {
+            Some(("`@rest` is for a `[String: JSONValue]` field", "the object's other keys are JSON values"))
+        } else if mutable {
+            Some(("a `@rest` field is a `let`", "the other keys are set when the struct is made"))
+        } else {
+            None
+        };
+        let Some((message, label)) = wrong else { return true };
+        self.report(
+            Diagnostic::error("B0832", at, message)
+                .label(label)
+                .help(format!(
+                    "declare it `@rest public let {}: [String: JSONValue]`, or remove `@rest`",
+                    field.name.name
+                ))
+                .spec("44-structs"),
+        );
+        false
     }
 
     /// Each stored property of `file`'s structs whose type is its default's (`var title =
@@ -3126,7 +3179,8 @@ impl<'o> Checker<'o> {
             (Ty::Adt(s, _), Ty::Adt(d, args)) if s != d && self.ts_struct(s, d) => {
                 let have = self.out.defs[s].fields().to_vec();
                 seen.push((s, d));
-                for field in self.out.defs[d].fields().to_vec() {
+                // A `@rest` field is the TS object's other keys, whatever they are.
+                for field in self.out.defs[d].fields().to_vec().into_iter().filter(|f| !f.rest) {
                     // A fixed `let` is never read from the TS value (as a decoder does not read
                     // it): the struct is a copy that writes its literal (`plain_struct`).
                     if field.fixed().is_some() {
@@ -3977,6 +4031,7 @@ impl<'o> Checker<'o> {
                     mutable: true,
                     null: false,
                     nullable: false,
+                    rest: false,
                 }
             })
             .collect();

@@ -221,6 +221,10 @@ pub struct FieldDef {
     /// null`), or a `@jsNull` one. A TS value passes through as a struct only where each such field
     /// is `@jsNull` there too (`emit::ts_passes`); else the copy reads its `null` as `none`.
     pub nullable: bool,
+    /// `@rest let extra: [String: JSONValue]`: the object's other keys. On TS they are the
+    /// object's own (`{ …named } & { readonly [key: string]: unknown }`), so a read of the field
+    /// is the object less its named keys, and a construction spreads it under them.
+    pub rest: bool,
 }
 
 impl FieldDef {

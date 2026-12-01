@@ -1,0 +1,31 @@
+// `@rest let extra: [String: JSONValue]`: the object's keys no other field is coded as (Oxy's
+// `UserNameResponse`, `{ first?: string; …; [key: string]: unknown }`). On TS they are the
+// object's own keys; a read of `extra` is the object less its named fields.
+
+public struct PersonName: Codable {
+  public let first: String?
+  @CodingKey("last_name") public let last: String?
+  @rest public let extra: [String: JSONValue] = [:]
+}
+
+/// `text` decoded as a `PersonName`.
+public func decodeName(_ text: String) throws -> PersonName { try JSON.decode(PersonName.self, from: text) }
+
+/// `name` encoded.
+public func encodeName(_ name: PersonName) -> String { JSON.encode(PersonName.self, name) }
+
+/// The keys of `name`'s other members, sorted.
+public func extraKeys(_ name: PersonName) -> [String] { name.extra.sortedEntries.map { $0.0 } }
+
+/// `name`'s member `key` as a string, if it is one.
+public func extraString(_ name: PersonName, _ key: String) -> String? { name.extra[key]?.string }
+
+/// A name built in Bloom, with one other key.
+public func makeName(_ first: String, _ nickname: String) -> PersonName {
+  PersonName(first: first, last: none, extra: ["nickname": String.encode(nickname)])
+}
+
+/// `name` with another first name, its other keys kept.
+public func renamed(_ name: PersonName, _ first: String) -> PersonName {
+  PersonName(first: first, last: name.last, extra: name.extra)
+}
