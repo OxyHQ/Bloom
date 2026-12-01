@@ -207,10 +207,12 @@ pub fn with_to_element(source: &str, filename: &str) -> Option<String> {
     Some(import_to_element(source, &parsed.program))
 }
 
-/// The language's module or its `/core` entry, which both export `toElement`.
-fn is_language(source: Option<&str>) -> bool {
-    source.is_some_and(|s| s == LANGUAGE || s == concat!("@oxy.so/bloom-language", "/core"))
-}
+/// The language's core entry: `toElement`, `Embed` and `isNode` without the root's families. The
+/// root pulls every family (overlays, AutoHideBar, motion, AlertDialog) into an app's common
+/// chunk: +10.85 KiB on Mention, against +0.07 KiB from the core entry (lang-ship-4).
+const CORE: &str = concat!("@oxy.so/bloom-language", "/core");
+/// The names a TS importer takes from the core entry, not the root.
+const CORE_NAMES: &[&str] = &["toElement", "Embed", "isNode"];
 
 /// `source` importing `toElement` from the language (beside its other names when it already
 /// imports from it). `program` is the module before the edits, whose imports come first.
@@ -218,50 +220,104 @@ fn import_to_element(source: &str, program: &oxc_ast::ast::Program) -> String {
     import_language_name(source, program, "toElement")
 }
 
-/// `source` importing the language's `name` (`toElement`, `Embed`) beside its other names.
+/// `source` importing the language's `name` (`toElement`, `Embed`) from its core entry, beside the
+/// module's own core import when it has one; the core names a root import holds move there with
+/// it (a root import of only those becomes the core import).
 fn import_language_name(source: &str, program: &oxc_ast::ast::Program, name: &str) -> String {
-    // Any of the module's imports may name it already (PostDetailScreen imports the language twice).
-    let imports_it = program.body.iter().any(|statement| {
-        let oxc_ast::ast::Statement::ImportDeclaration(import) = statement else { return false };
-        is_language(import.source.value.as_str())
-            && !import.import_kind.is_type()
-            && import.specifiers.iter().flatten().any(|s| {
-                matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == name)
-            })
-    });
-    if imports_it {
-        return source.to_string();
-    }
+    use oxc_ast::ast::{ImportDeclarationSpecifier as Specifier, Statement};
+    let local_is = |s: &Specifier, n: &str| matches!(s, Specifier::ImportSpecifier(i) if i.local.name == n);
+    // Each edit replaces a range: the core names leave a root import, or the import goes.
+    let mut edits: Vec<(usize, usize, String)> = Vec::new();
+    let mut moved: Vec<String> = Vec::new();
+    let mut has_name = false;
+    // Where a name joins the module's own core import (after its last name).
+    let mut core_end: Option<usize> = None;
+    // A root import that held only core names: the core import takes its place.
+    let mut emptied: Option<(usize, usize)> = None;
     let mut last_import_end = 0;
     for statement in &program.body {
-        let oxc_ast::ast::Statement::ImportDeclaration(import) = statement else { continue };
+        let Statement::ImportDeclaration(import) = statement else { continue };
         last_import_end = import.span.end as usize;
-        // `toElement` beside the language's other names, from the module itself; `/core` holds it too.
-        if import.source.value.as_str() != Some(LANGUAGE) || import.import_kind.is_type() {
+        if import.import_kind.is_type() {
             continue;
         }
-        let specifiers: &[oxc_ast::ast::ImportDeclarationSpecifier] = match &import.specifiers {
+        let specifiers: &[Specifier] = match &import.specifiers {
             Some(s) => s,
             None => &[],
         };
-        let named = |n: &str| {
-            specifiers.iter().any(|s| matches!(s, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(i) if i.local.name == n))
-        };
-        if named(name) {
-            return source.to_string();
+        let from = import.source.value.as_str();
+        if from == Some(CORE) {
+            has_name |= specifiers.iter().any(|s| local_is(s, name));
+            if let Some(last @ Specifier::ImportSpecifier(_)) = specifiers.last() {
+                core_end = Some(last.span().end as usize);
+            }
+            continue;
         }
-        // `import { a, b } from '…'`: `toElement` after the last name.
-        if let Some(last) = specifiers.last()
-            && matches!(last, oxc_ast::ast::ImportDeclarationSpecifier::ImportSpecifier(_))
-        {
-            let at = last.span().end as usize;
-            let mut out = source.to_string();
-            out.insert_str(at, &format!(", {name}"));
-            return out;
+        if from != Some(LANGUAGE) {
+            continue;
+        }
+        // A default or namespace import (`import * as L`) stays as it is.
+        if specifiers.iter().any(|s| !matches!(s, Specifier::ImportSpecifier(_))) {
+            has_name |= specifiers.iter().any(|s| local_is(s, name));
+            continue;
+        }
+        let is_core = |s: &Specifier| {
+            matches!(s, Specifier::ImportSpecifier(i)
+                if !i.import_kind.is_type() && CORE_NAMES.contains(&i.imported.name().as_str()))
+        };
+        let (core, kept): (Vec<&Specifier>, Vec<&Specifier>) = specifiers.iter().partition(|s| is_core(s));
+        // A name the core entry does not hold (none today) stays where the module has it.
+        has_name |= kept.iter().any(|s| local_is(s, name));
+        if core.is_empty() {
+            continue;
+        }
+        has_name |= core.iter().any(|s| local_is(s, name));
+        let text = |s: &Specifier| source[s.span().start as usize..s.span().end as usize].to_string();
+        moved.extend(core.iter().map(|s| text(s)));
+        let (start, end) = (import.span.start as usize, import.span.end as usize);
+        if kept.is_empty() {
+            match emptied {
+                None => emptied = Some((start, end)),
+                // A second: removed with its line.
+                Some(_) => {
+                    let end = if source[end..].starts_with('\n') { end + 1 } else { end };
+                    edits.push((start, end, String::new()));
+                }
+            }
+        } else {
+            let first = specifiers[0].span().start as usize;
+            let last = specifiers[specifiers.len() - 1].span().end as usize;
+            edits.push((first, last, kept.iter().map(|s| text(s)).collect::<Vec<_>>().join(", ")));
         }
     }
+    if !has_name {
+        moved.push(name.to_string());
+    }
+    if moved.is_empty() {
+        return source.to_string();
+    }
+    let names = moved.join(", ");
+    match (core_end, emptied) {
+        (Some(at), _) => {
+            edits.push((at, at, format!(", {names}")));
+            if let Some((start, end)) = emptied {
+                let end = if source[end..].starts_with('\n') { end + 1 } else { end };
+                edits.push((start, end, String::new()));
+            }
+        }
+        (None, Some((start, end))) => {
+            edits.push((start, end, format!("import {{ {names} }} from '{CORE}';")))
+        }
+        (None, None) => {
+            edits.push((last_import_end, last_import_end, format!("\nimport {{ {names} }} from '{CORE}';")))
+        }
+    }
+    // Back to front, so each range is still the source's.
+    edits.sort_by_key(|(start, _, _)| std::cmp::Reverse(*start));
     let mut out = source.to_string();
-    out.insert_str(last_import_end, &format!("\nimport {{ {name} }} from '{LANGUAGE}';"));
+    for (start, end, text) in edits {
+        out.replace_range(start..end, &text);
+    }
     out
 }
 
@@ -449,6 +505,57 @@ pub fn draw_fork_slots(source: &str, filename: &str, slots: &[(String, Vec<Strin
 
 #[cfg(test)]
 mod tests {
+    /// A TS importer takes `toElement` from the core entry, never the root (lang-ship-4: the root
+    /// is +10.85 KiB in Mention's common chunk, the core entry +0.07 KiB).
+    #[test]
+    fn to_element_comes_from_the_core_entry() {
+        let out =
+            super::with_to_element("import { View } from 'react-native';\n\nexport const A = 1;\n", "a.tsx")
+                .unwrap();
+        assert_eq!(
+            out,
+            "import { View } from 'react-native';\nimport { toElement } from '@oxy.so/bloom-language/core';\n\nexport const A = 1;\n"
+        );
+    }
+
+    /// The root's core names move with it: a root import of only those becomes the core import,
+    /// and one with other names keeps them.
+    #[test]
+    fn the_roots_core_names_move_to_the_core_entry() {
+        let only = super::with_to_element(
+            "import { Embed } from '@oxy.so/bloom-language';\nconst x = 1;\n",
+            "a.tsx",
+        )
+        .unwrap();
+        assert_eq!(only, "import { Embed, toElement } from '@oxy.so/bloom-language/core';\nconst x = 1;\n");
+        let mixed = super::with_to_element(
+            "import { HStack, Embed, type Child } from '@oxy.so/bloom-language';\nconst x = 1;\n",
+            "a.tsx",
+        )
+        .unwrap();
+        assert_eq!(
+            mixed,
+            "import { HStack, type Child } from '@oxy.so/bloom-language';\nimport { Embed, toElement } from '@oxy.so/bloom-language/core';\nconst x = 1;\n"
+        );
+    }
+
+    /// A module that imports the core entry already gets the name beside its others; one that
+    /// imports `toElement` from it is left alone.
+    #[test]
+    fn an_existing_core_import_takes_the_names() {
+        let joined = super::with_to_element(
+            "import { toElement as el } from '@oxy.so/bloom-language';\nimport { isNode } from '@oxy.so/bloom-language/core';\n",
+            "a.tsx",
+        )
+        .unwrap();
+        assert_eq!(
+            joined,
+            "import { isNode, toElement as el, toElement } from '@oxy.so/bloom-language/core';\n"
+        );
+        let done = "import { toElement } from '@oxy.so/bloom-language/core';\nconst x = 1;\n";
+        assert_eq!(super::with_to_element(done, "a.tsx").unwrap(), done);
+    }
+
     use super::*;
 
     #[test]
@@ -462,7 +569,8 @@ export function Other({ children }: { children: ReactNode }) {\n  return <div>{c
 export const Rail = ({ children }: PanelProps) => VStack(Embed(children));\n";
         let out = draw_fork_slots(fork, "Panel.web.tsx", &slots).unwrap();
         assert!(out.starts_with("import { isValidElement } from 'react';\n"));
-        assert!(out.contains("import { Embed, VStack, toElement } from '@oxy.so/bloom-language';"));
+        assert!(out.contains("import { VStack } from '@oxy.so/bloom-language';"), "{out}");
+        assert!(out.contains("import { Embed, toElement } from '@oxy.so/bloom-language/core';"), "{out}");
         assert!(out.contains("{open ? (isValidElement(children) ? children : toElement(children)) : null}"));
         assert!(out.contains("VStack(Embed((isValidElement(children) ? children : toElement(children))))"));
         // A component of its own whose `children` is a `ReactNode` keeps it.
