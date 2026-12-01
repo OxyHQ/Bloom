@@ -5553,16 +5553,16 @@ export function transformSource(source: string, options: TransformOptions): File
         this.traverse(path);
       },
     });
-    // A `cn()` className is its classes (a choice: its condition's hole picks one) on the before side.
+    // A `cn()` className is its classes on the before side (a choice: the branch the region's
+    // condition takes, as a string the corpus's NativeWind reads like any other).
     for (const [call, classes] of cnCalls)
       if (call.start >= node.start && call.end <= node.end)
         spans.push({
           start: call.start,
           end: call.end,
-          text:
-            'text' in classes
-              ? quote(classes.text)
-              : `(${String(conditions)} ? ${quote(classes.whenTrue)} : ${quote(classes.whenFalse)})`,
+          text: quote(
+            'text' in classes ? classes.text : conditions ? classes.whenTrue : classes.whenFalse,
+          ),
         });
     // A StyleSheet's style is its object literal on the before side.
     for (const [read, literal] of styleLiterals)
