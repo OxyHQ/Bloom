@@ -488,6 +488,37 @@ class TreeSitterCli(unittest.TestCase):
         self.assertIn(f'/v{version}/', pinned['primary'])
 
 
+class RobolectricTestsUseCachedRuntimes(unittest.TestCase):
+    """Every Robolectric test pins an SDK whose runtime the verified cache holds.
+    An unpinned test runs on the target SDK's runtime, which no cache entry has,
+    so Robolectric downloads it from Maven Central inside the test and a dropped
+    connection fails the job (AvatarLoopsTest, Bloom #1272, 2026-12-01)."""
+
+    # android-all-instrumented's Android version, as in ROBOLECTRIC_RUNTIMES, to its API level.
+    API_LEVELS = {'11': 30, '12': 31, '13': 33, '14': 34, '15': 35, '16': 36}
+
+    def test_every_robolectric_test_pins_a_cached_sdk(self):
+        import re
+        root = Path(__file__).resolve().parents[2]
+        cached = {self.API_LEVELS[v.split('-')[0]] for v in module.ROBOLECTRIC_RUNTIMES}
+        files = [p for top in ('android/src', 'scripts/native-check')
+                 for p in (root / top).rglob('*.kt') if 'RobolectricTestRunner::class' in p.read_text()]
+        self.assertGreaterEqual(len(files), 7, 'the scan found fewer Robolectric tests than exist')
+        for path in files:
+            text = path.read_text()
+            name = path.relative_to(root)
+            pins = [int(n) for group in re.findall(r'@Config\([^)]*sdk\s*=\s*\[([^\]]*)\]', text)
+                    for n in re.findall(r'\d+', group)]
+            header = text[text.index('RobolectricTestRunner::class'):]
+            class_level = re.search(r'@Config\([^)]*sdk\s*=', header[:header.index('class ')]) is not None
+            tests = len(re.findall(r'@Test\b', text))
+            pinned_tests = len(re.findall(r'@Test\b[^\n]*@Config\([^)]*sdk\s*=|@Config\([^)]*sdk\s*=[^\n]*\n\s*@Test\b', text))
+            self.assertTrue(class_level or pinned_tests == tests,
+                            f'{name}: pin @Config(sdk = [...]) on the class or every test')
+            self.assertTrue(pins and set(pins) <= cached,
+                            f'{name}: SDK {sorted(set(pins) - cached) or "none"} is not in the verified cache {sorted(cached)}')
+
+
 class RealCurlTransport(unittest.TestCase):
     """Exercise curl itself against a local HTTPS server, not a mocked retry loop."""
     def setUp(self):
