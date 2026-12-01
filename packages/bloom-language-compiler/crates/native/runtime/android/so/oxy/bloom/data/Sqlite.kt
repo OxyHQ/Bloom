@@ -115,6 +115,7 @@ class SqlitePersister(
     db.transaction {
       if (cutoff != null) {
         pruneBefore = null
+        // With no kept type this is `NOT IN ()`, which SQLite accepts (an empty list matches nothing).
         db.run("DELETE FROM bloom_records WHERE updated_at < ? AND type NOT IN (${marks(keep.size)})", listOf(cutoff.toLong()) + keep)
         db.run("DELETE FROM bloom_lists WHERE updated_at < ?", listOf(cutoff.toLong()))
       }

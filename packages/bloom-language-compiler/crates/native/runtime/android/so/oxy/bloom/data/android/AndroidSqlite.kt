@@ -23,6 +23,10 @@ class AndroidSqlDatabase(private val db: SQLiteDatabase) : SqlDatabase {
 
   override fun run(sql: String, params: List<Any?>) = db.execSQL(sql, params.toTypedArray())
 
+  /**
+   * `rawQuery` binds every parameter as text. The persister's queries compare TEXT columns only
+   * (type, id, key); a query comparing an INTEGER column must cast its parameter in SQL.
+   */
   override fun all(sql: String, params: List<Any?>): List<List<Any?>> =
     db.rawQuery(sql, params.map { it?.toString() }.toTypedArray()).use { cursor ->
       val rows = ArrayList<List<Any?>>()
