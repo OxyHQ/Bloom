@@ -1,0 +1,36 @@
+// @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
+import { c as $c } from "react/compiler-runtime";
+import { Button, view } from "@oxy.so/bloom-language/core";
+import { useShellSidebar } from "@oxy.so/bloom-language/router";
+
+export const MenuButton = view(function MenuButton() {
+"use no memo";
+const $ = $c(2);
+const sidebar = useShellSidebar();
+let $t0;
+if ($[0] !== sidebar) {
+$t0 = ((sidebar.isAvailable satisfies boolean)) ? Button((sidebar.isOpen satisfies boolean) ? "Close" : "Menu").onPress(() => sidebar.toggle()) : null;
+$[0] = sidebar;
+$[1] = $t0;
+} else {
+$t0 = $[1];
+}
+return $t0;
+});
+
+const $view0 = Button("Sign in");
+export const DrawerFooter = view(function DrawerFooter() {
+"use no memo";
+const $ = $c(2);
+const sidebar = useShellSidebar();
+let $t1;
+if ($[0] !== sidebar) {
+$t1 = $view0.onPress(() => sidebar.close());
+$[0] = sidebar;
+$[1] = $t1;
+} else {
+$t1 = $[1];
+}
+return $t1;
+});
+
