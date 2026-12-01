@@ -25,9 +25,20 @@ function content(value: ToastContent): ReactNode {
  * Button(Text('Save')).onPress(() => save().then(() => toast.success('Saved')))
  * ```
  */
+const TYPED = new Set(['success', 'error', 'warning', 'info', 'loading'] as const);
+type Typed = 'success' | 'error' | 'warning' | 'info' | 'loading';
+
 export const toast = Object.assign(
-  (value: ToastContent, options?: ToastOptions): string | number =>
-    bloomToast(content(value), options),
+  (value: ToastContent, options?: ToastOptions): string | number => {
+    // `toast(m, type: "error")` (the language's builtin) is Bloom's `toast.error(m)`, the call a
+    // TSX toast made: the same toast, and what an app's tests mock (`toast: { error: jest.fn() }`).
+    const type = options?.type;
+    if (type !== undefined && TYPED.has(type as Typed)) {
+      const { type: _, ...rest } = options as ToastOptions;
+      return bloomToast[type as Typed](content(value), rest);
+    }
+    return bloomToast(content(value), options);
+  },
   {
     success: (value: ToastContent, options?: Options) =>
       bloomToast.success(content(value), options),
