@@ -48,6 +48,7 @@ import {
   m$trailing,
   m$wrapControl,
   mount,
+  $observe,
   $observed,
   Observable,
   $onChange,
@@ -66,6 +67,7 @@ import {
 } from '../index';
 import { installConstructedStyleSheets } from '../../../../../src/__tests__/support/constructed-style-sheets';
 import { $reactView, BloomDomHost } from '../react';
+import type { Observation } from '../index';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -428,6 +430,87 @@ describe('the environment', () => {
     }, host());
     expect(read).toBeUndefined();
     expect(() => defineEnvironment('disabled', false)).toThrow(/built-in/);
+  });
+});
+
+describe("A view's query on the DOM: $observe", () => {
+  /** A stand-in for the std's `observeKeyedQuery`'s observation: its key, its data, its log. */
+  interface Stand extends Observation<string> {
+    key: string;
+    arrive(data: string): void;
+  }
+  function observer(log: string[]) {
+    let made = 0;
+    return (key: string, onChange: () => void, prev?: Stand): Stand => {
+      const reused = prev;
+      if (reused && key.startsWith('same:')) {
+        reused.key = key;
+        log.push(`reuse ${key}`);
+        return reused;
+      }
+      const id = ++made;
+      let data = 'loading';
+      const o: Stand = {
+        key,
+        state: () => `${o.key}=${data}#${id}`,
+        dispose: () => log.push(`dispose #${id}`),
+        arrive: (next) => {
+          data = next;
+          onChange();
+        },
+      };
+      log.push(`make #${id} ${key}`);
+      return o;
+    };
+  }
+
+  test('made now; its arguments tracked; a new one replaces the old, which is disposed', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('a');
+    const root = host();
+    let read: (() => string) | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => observe(key(), onChange, prev));
+      read = q;
+      return Text(q);
+    }, root);
+    expect(log).toEqual(['make #1 a']);
+    expect(root.textContent).toBe('a=loading#1');
+    setKey('b');
+    await flush();
+    expect(log).toEqual(['make #1 a', 'make #2 b', 'dispose #1']);
+    expect(root.textContent).toBe('b=loading#2');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #2');
+    expect(read?.()).toBeUndefined();
+  });
+
+  test('onChange makes each reader read state() again; one updated in place (reusing) is kept', async () => {
+    const log: string[] = [];
+    const observe = observer(log);
+    const [key, setKey] = $signal('same:a');
+    const root = host();
+    let current: Stand | undefined;
+    const dispose = mount(() => {
+      const q = $observe((prev: Stand | undefined, onChange) => {
+        current = observe(key(), onChange, prev);
+        return current;
+      });
+      return Text(q);
+    }, root);
+    current?.arrive('3 posts');
+    await flush();
+    expect(root.textContent).toBe('same:a=3 posts#1');
+    setKey('same:b');
+    await flush();
+    expect(log).toEqual(['make #1 same:a', 'reuse same:b']);
+    expect(root.textContent).toBe('same:b=3 posts#1');
+    dispose();
+    expect(log[log.length - 1]).toBe('dispose #1');
+    // After its end, a late change reaches nothing and throws nothing.
+    expect(() => current?.arrive('late')).not.toThrow();
+    await flush();
   });
 });
 
