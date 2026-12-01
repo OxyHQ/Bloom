@@ -168,8 +168,6 @@ object Icons {
   val searchFill = IconData(listOf("M18.031 16.6168L22.3137 20.8995L20.8995 22.3137L16.6168 18.031C15.0769 19.263 13.124 20 11 20C6.032 20 2 15.968 2 11C2 6.032 6.032 2 11 2C15.968 2 20 6.032 20 11C20 13.124 19.263 15.0769 18.031 16.6168Z"), 24f, 24f, null)
   /** `.film`: RiFilmLine. */
   val film = IconData(listOf("M2 3.9934C2 3.44476 2.45531 3 2.9918 3H21.0082C21.556 3 22 3.44495 22 3.9934V20.0066C22 20.5552 21.5447 21 21.0082 21H2.9918C2.44405 21 2 20.5551 2 20.0066V3.9934ZM8 5V19H16V5H8ZM4 5V7H6V5H4ZM18 5V7H20V5H18ZM4 9V11H6V9H4ZM18 9V11H20V9H18ZM4 13V15H6V13H4ZM18 13V15H20V13H18ZM4 17V19H6V17H4ZM18 17V19H20V17H18Z"), 24f, 24f, null)
-  /** `.broadcast`: RiBroadcastLine. */
-  val broadcast = IconData(listOf("M4.92893 2.92896L6.34315 4.34317C4.89543 5.79088 4 7.79088 4 10C4 12.2092 4.89543 14.2092 6.34315 15.6569L4.92893 17.0711C3.11929 15.2614 2 12.7614 2 10C2 7.2386 3.11929 4.7386 4.92893 2.92896ZM19.0711 2.92896C20.8807 4.7386 22 7.2386 22 10C22 12.7614 20.8807 15.2614 19.0711 17.0711L17.6569 15.6569C19.1046 14.2092 20 12.2092 20 10C20 7.79088 19.1046 5.79088 17.6569 4.34317L19.0711 2.92896ZM7.75736 5.75738L9.17157 7.1716C8.44771 7.89545 8 8.89545 8 10C8 11.1046 8.44771 12.1046 9.17157 12.8285L7.75736 14.2427C6.67157 13.1569 6 11.6569 6 10C6 8.34317 6.67157 6.84317 7.75736 5.75738ZM16.2426 5.75738C17.3284 6.84317 18 8.34317 18 10C18 11.6569 17.3284 13.1569 16.2426 14.2427L14.8284 12.8285C15.5523 12.1046 16 11.1046 16 10C16 8.89545 15.5523 7.89545 14.8284 7.1716L16.2426 5.75738ZM12 12C10.8954 12 10 11.1046 10 10C10 8.89545 10.8954 8.00002 12 8.00002C13.1046 8.00002 14 8.89545 14 10C14 11.1046 13.1046 12 12 12ZM11 14H13V22H11V14Z"), 24f, 24f, null)
   /** `.megaphoneFill`: RiMegaphoneFill. */
   val megaphoneFill = IconData(listOf("M21 10.063V4C21 3.44772 20.5523 3 20 3H19C17.0214 4.97864 13.3027 6.08728 11 6.61281V17.3872C13.3027 17.9127 17.0214 19.0214 19 21H20C20.5523 21 21 20.5523 21 20V13.937C21.8626 13.715 22.5 12.9319 22.5 12 22.5 11.0681 21.8626 10.285 21 10.063ZM5 7C3.89543 7 3 7.89543 3 9V15C3 16.1046 3.89543 17 5 17H6L7 22H9V7H5Z"), 24f, 24f, null)
   /** `.bookmarkLine`: RiBookmarkLine. */
@@ -254,6 +252,8 @@ object Icons {
     "sparkling" -> sparkling to sparkling
     "pushpin" -> pushpin to pushpin
     "group" -> group to groupFill
+    "heartFill" -> heartFill to heartFill
+    "broadcast" -> broadcast to broadcast
     "chat3" -> chat3 to chat3
     "at" -> at to at
     "doubleQuotesL" -> doubleQuotesL to doubleQuotesL
@@ -263,6 +263,11 @@ object Icons {
     "checkboxCircleFill" -> checkboxCircleFill to checkboxCircleFill
     "closeCircle" -> closeCircle to closeCircle
     "music2" -> music2 to music2
+    "spotifyFill" -> spotifyFill to spotifyFill
+    "appleFill" -> appleFill to appleFill
+    "youtubeFill" -> youtubeFill to youtubeFill
+    "radio" -> radio to radio
+    "mic2" -> mic2 to mic2
     "check" -> check to check
     "eye" -> eye to eye
     "eyeOff" -> eyeOff to eyeOff
@@ -284,7 +289,6 @@ object Icons {
     "translate2" -> translate2 to translate2
     "close" -> close to close
     "film" -> film to film
-    "broadcast" -> broadcast to broadcast
     "bookmarkLine" -> bookmarkLine to bookmarkLine
     "hashtag" -> hashtag to hashtag
     "listUnordered" -> listUnordered to listUnordered

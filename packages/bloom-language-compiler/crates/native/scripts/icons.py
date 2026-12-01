@@ -53,7 +53,7 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "arrowLeft", "equalizer", "translate2",
          # The app shell's drawer (Mention's destinations, useMentionDestinations): its rows, their
          # selected forms, its ✕ and the signed-out footer's glyphs.
-         "close", "searchFill", "film", "broadcast", "megaphoneFill", "bookmarkLine", "hashtag",
+         "close", "searchFill", "film", "megaphoneFill", "bookmarkLine", "hashtag",
          "listUnordered", "loginBox", "settings3", "settings3Fill",
          # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
          "arrowDown",
