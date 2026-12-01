@@ -72,4 +72,6 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
 done
 # The data layer (Data.bloom's runtime) against the TypeScript one, scenario by scenario.
 bash "$HERE/scripts/data-conformance.sh" || status=1
+# CappedChipRow's line fitting (wrap-layout.ts).
+bash "$HERE/scripts/chip-wrap-conformance.sh" || status=1
 exit $status

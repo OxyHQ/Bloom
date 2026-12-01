@@ -1,0 +1,29 @@
+// Bloom's CappedChipRow on Kotlin (a profile's link pills): wrapped pills held to `.lines`, the rest
+// behind a "+N" pill, from a loop and as written.
+public struct Link {
+  public let id: String
+  public let title: String
+}
+
+public struct Links: View {
+  let links: [Link]
+  let open: (Link) -> Unit
+
+  var body: some View {
+    VStack {
+      CappedChipRow {
+        for link in links {
+          Chip(Icon(.link), Text(link.title)).size(.md).onPress { open(link) }.id(link.id)
+        }
+      }
+      .lines(2)
+      CappedChipRow {
+        Chip("Design")
+        Chip("Rust")
+        Chip("Kotlin").style(.solid).tint(.success)
+      }
+      .spacing(.xs)
+      .lines(1)
+    }
+  }
+}
