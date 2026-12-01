@@ -202,6 +202,8 @@ fun Section(selection: MenuSelection<*>? = null, title: String? = null, modifier
  * `Item("Anyone").tag("anyone")`: a menu's row: its glyph (`.icon`, 20dp in the menu's quiet ink,
  * or the negative one of a `.destructive()` row), its title, and a tick when it is `.checked(…)` or
  * its section's selection. Choosing it runs `onPress` and closes the menu (not with `.keepOpen()`).
+ * A `.subtitle(…)` is taken and not drawn: Bloom's DropdownMenu, which this sheet draws, has no
+ * second line (the spec: "drawn by the lens menu"), so the lens menu draws it when it lands here.
  */
 @Composable
 fun Item(

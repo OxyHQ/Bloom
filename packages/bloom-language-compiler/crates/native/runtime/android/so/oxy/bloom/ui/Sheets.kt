@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -45,6 +46,7 @@ import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -168,7 +170,15 @@ fun BloomSheet(
     }
     if (window != null) BloomWindowBlur(window) { fade.value * (1f - (drag / (height + 1f)).coerceIn(0f, 1f)) }
     val density = LocalDensity.current
-    val bottomGap = with(density) { maxOf(WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
+    // Above the navigation bar, or above the keyboard while it is up (`EDGE_GAP` over either).
+    val bottomGap = with(density) {
+      maxOf(
+        WindowInsets.navigationBars.getBottom(this).toDp() + SheetGeometry.edgeGap,
+        WindowInsets.ime.getBottom(this).toDp() + SheetGeometry.edgeGap,
+        SheetGeometry.edgeGap,
+      )
+    }
+    val screenHeight = LocalWindowInfo.current.containerSize.height.toFloat()
     val topGap = with(density) { maxOf(WindowInsets.statusBars.getTop(this).toDp() + SheetGeometry.edgeGap, SheetGeometry.edgeGap) }
     val bottomGapPx = with(density) { bottomGap.toPx() }
     Box(
@@ -199,12 +209,20 @@ fun BloomSheet(
               },
               onDragEnd = {
                 val velocity = tracker.calculateVelocity().y
-                if (drag > height * 0.35f || velocity > 1200f * density.density) {
-                  // Leave from where the finger let go.
+                // React Native's `shouldClosePan`: a fling down, or a pull past 140dp (a quarter of
+                // the screen on a tall one) that is not flung back up.
+                val dp = density.density
+                val reach = maxOf(140f * dp, screenHeight * 0.25f)
+                if (velocity > 900f * dp || (drag > reach && velocity > -300f * dp)) {
+                  // Leave from where the finger let go: the card and the backdrop take the drag's
+                  // place first, then the drag is let go, in one frame, so neither flashes back.
                   val from = drag
-                  drag = 0f
-                  scope.launch { out.snapTo(((from) / (height + bottomGapPx)).coerceIn(0f, 1f)) }
-                  close()
+                  scope.launch {
+                    fade.snapTo(fade.value * (1f - (from / (height + 1f)).coerceIn(0f, 1f)))
+                    out.snapTo((from / (height + bottomGapPx)).coerceIn(0f, 1f))
+                    drag = 0f
+                    close()
+                  }
                 } else {
                   val from = drag
                   scope.launch {
