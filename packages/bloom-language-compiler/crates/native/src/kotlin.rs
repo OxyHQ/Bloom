@@ -7260,6 +7260,27 @@ impl<'a> Emitter<'a> {
                     wrap_postfix(&list)
                 );
             }
+            // `navigate("/t/[name]", name: term)`: the runtime's action that opens the route at that
+            // path, its `[param]`s filled from the labelled values.
+            Some(bloom_lang::backend::CallRes::Navigate) => {
+                let path = call
+                    .args
+                    .iter()
+                    .find(|a| a.label.is_none())
+                    .map(|a| self.expr(&a.value))
+                    .unwrap_or_else(|| "\"/\"".into());
+                let params: Vec<String> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| a.label.as_ref().map(|l| (l, a)))
+                    .map(|(l, a)| format!("{:?} to ({})", l.name, self.expr(&a.value)))
+                    .collect();
+                return if params.is_empty() {
+                    format!("navigate({path})")
+                } else {
+                    format!("navigate({path}, mapOf({}))", params.join(", "))
+                };
+            }
             // `.ok(v)`/`.success(v)`, `.err(e)`/`.failure(e)`, `Result.success(v)`: Bloom's Result.
             Some(bloom_lang::backend::CallRes::Ok | bloom_lang::backend::CallRes::Err)
                 if call.args.len() == 1 =>
