@@ -157,6 +157,9 @@ object ChromeMetrics {
   val control = 44.dp
   /** The header's row: below the status bar, and in from the sides. */
   val headerTop = 6.dp
+  /** A pushed screen's header sits this much lower than a tab page's (React Native's stack header on
+   * the 8a: Profile's and Explore's controls 16 px below Home's). */
+  val pushedLift = 6.dp
   val headerStart = 12.dp
   val headerEnd = 20.dp
   /** Between the header's islands. */
@@ -358,6 +361,7 @@ fun PageHeader(
   modifier: Modifier = Modifier,
 ) {
   val m = ChromeMetrics
+  val lift = if (LocalPushedScreen.current) m.pushedLift else 0.dp
   val scroll = LocalScreenScroll.current
   val docks = titleReveal == TitleReveal.onDock && scroll != null
   // Behind the islands, from the window's top (over the status bar) to the header's foot: the
@@ -368,7 +372,7 @@ fun PageHeader(
     Box(
       Modifier.fillMaxWidth().layout { measurable, constraints ->
         val up = status.roundToPx()
-        val tall = up + (m.headerTop + m.control + SCRIM_TAIL).roundToPx()
+        val tall = up + (lift + m.headerTop + m.control + SCRIM_TAIL).roundToPx()
         val placeable = measurable.measure(constraints.copy(minHeight = tall, maxHeight = tall))
         layout(placeable.width, 0) { placeable.place(0, -up) }
       },
@@ -381,7 +385,7 @@ fun PageHeader(
           },
         ) {
           Box(Modifier.fillMaxWidth().height(status).background(fill))
-          EdgeScrim(color = fill, modifier = Modifier.height(m.headerTop + m.control + SCRIM_TAIL))
+          EdgeScrim(color = fill, modifier = Modifier.height(lift + m.headerTop + m.control + SCRIM_TAIL))
         }
       }
       if (docks) {
@@ -389,7 +393,7 @@ fun PageHeader(
         Box(
           Modifier
             .fillMaxWidth()
-            .height(status + m.headerBand)
+            .height(status + lift + m.headerBand)
             .graphicsLayer { alpha = scroll.docked() }
             .background(fill),
         )
@@ -399,7 +403,7 @@ fun PageHeader(
   FloatingRegion {
     CompositionLocalProvider(LocalHeaderControls provides true) {
       Layout(
-        modifier = modifier.fillMaxWidth().padding(top = m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
+        modifier = modifier.fillMaxWidth().padding(top = lift + m.headerTop, start = m.headerStart, end = m.headerEnd).height(m.control),
         content = {
           Row(horizontalArrangement = Arrangement.spacedBy(m.headerGap), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) HeaderIconButton(Icons.arrowLeft, backLabel, onBack)
@@ -606,7 +610,8 @@ fun ScreenChrome(
   // What the header reads of the page: its scroll and its first sticky row's docking.
   val scroll = remember { ScreenScroll() }
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
-  val top = if (header != null) outer.top + ChromeMetrics.headerBand else outer.top
+  val lift = if (LocalPushedScreen.current) ChromeMetrics.pushedLift else 0.dp
+  val top = if (header != null) outer.top + lift + ChromeMetrics.headerBand else outer.top
   Box(filled.fillMaxSize()) {
     CompositionLocalProvider(
       LocalChromeInsets provides outer.copy(
