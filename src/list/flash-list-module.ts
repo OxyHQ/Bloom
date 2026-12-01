@@ -20,6 +20,7 @@ declare const require: (moduleName: string) => unknown;
 /** What a list ref answers, as far as Bloom calls it — FlashList's and FlatList's alike. */
 export interface ListScrollHandle {
   scrollToOffset(params: { offset: number; animated?: boolean }): void;
+  scrollToIndex(params: { index: number; animated?: boolean; viewOffset?: number }): void;
 }
 
 /**

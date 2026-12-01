@@ -304,6 +304,9 @@ function VirtualListWebInner<T>(
     estimateSize: () => estimate,
     overscan: overscan ?? DEFAULT_OVERSCAN,
     scrollMargin,
+    // An item scrolled to (`scrollToIndex`) rests below the header that overlaps the list, where a
+    // sticky row pins.
+    scrollPaddingStart: stickyTop,
     useFlushSync: false,
     rangeExtractor,
     measureElement: rowMeasurement.measure,
@@ -380,8 +383,19 @@ function VirtualListWebInner<T>(
     return {
       scrollToOffset: (params) => scrollOwner(params?.offset ?? 0, params?.animated),
       scrollTo: (params) => scrollOwner(params?.y ?? 0, params?.animated),
+      // The virtualizer's: it lands on the row as the rows it passes measure.
+      scrollToIndex: ({ index, animated }) => {
+        const row = grid
+          ? grid.findIndex((cells) => cells.some((cell) => cell.index === index))
+          : index;
+        if (row < 0 || row >= rowCount) return;
+        virtualizer.scrollToIndex(row, {
+          align: 'start',
+          behavior: animated === false ? 'auto' : 'smooth',
+        });
+      },
     };
-  }, [scroller]);
+  }, [scroller, grid, rowCount, virtualizer]);
 
   // Stable per-key ref factory wiring the virtualizer's measurement ref. A fresh
   // inline arrow each render would make React detach/re-attach (and re-measure)

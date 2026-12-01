@@ -1,5 +1,7 @@
 // Bloom's generic components the language draws as they are (`src/controls`),
 // as named stand-ins: their parity with Bloom is the parity suite's.
+import { createElement, type Ref, useImperativeHandle } from 'react';
+
 export const Calendar = 'Calendar';
 export const DatePicker = 'DatePicker';
 export const DateRangePicker = 'DateRangePicker';
@@ -22,7 +24,16 @@ export const TableCell = 'TableCell';
 export const List = 'List';
 export const ListItem = 'ListItem';
 export const ListSelectionBar = 'ListSelectionBar';
-export const VirtualList = 'VirtualList';
+/** The rows each `VirtualList` was asked to scroll to (`scrollToIndex`), through its handle, in order. */
+export const listScrolls: number[] = [];
+export function VirtualList({ ref, ...props }: { ref?: Ref<unknown> } & Record<string, unknown>) {
+  useImperativeHandle(ref, () => ({
+    scrollToIndex: ({ index }: { index: number }) => listScrolls.push(index),
+    scrollToOffset: () => {},
+    scrollTo: () => {},
+  }));
+  return createElement('VirtualList', props);
+}
 export const Carousel = 'Carousel';
 export const CarouselDots = 'CarouselDots';
 export const CarouselItem = 'CarouselItem';

@@ -69,9 +69,11 @@ export type VirtualListTuning = Pick<
 export type VirtualListScreen = NonNullable<VirtualListProps<unknown>['screen']>;
 
 /**
- * `.scrollPosition(id: $current)`: the id of the item at the list's top (its `itemKey`, else its
- * `id`), SwiftUI's `scrollPosition(id:)`. The list writes it when a scroll settles on another
- * item, and scrolls to the item whose id the app writes there; `undefined` before one settles.
+ * `.scrollPosition(id: $current)`, an item's id being its `itemKey`, else its `id`. On a paging
+ * list, the page in front both ways (SwiftUI's `scrollPosition(id:)`): written when a scroll settles
+ * on another page, and scrolled to when the app writes another id; `undefined` before one settles.
+ * On a list that does not page, a request: the row whose id is written scrolls to the top, then the
+ * list writes `undefined` back, so the same id scrolls again; an id no row has yet waits for it.
  */
 export interface VirtualListScrollPosition {
   // biome-ignore lint/suspicious/noExplicitAny: an item's id is the app's (a string, a number).
@@ -240,8 +242,8 @@ export interface VirtualListView<T = unknown> extends ViewModifiers<VirtualListV
    */
   scrollTargetBehavior(value: ScrollTargetBehavior): VirtualListView<T>;
   /**
-   * The id of the item at the top, both ways (SwiftUI's `scrollPosition(id:)`): written when a
-   * scroll settles on another item, and scrolled to when the app writes another id.
+   * Paging, the id of the page in front, both ways (SwiftUI's `scrollPosition(id:)`). Not paging, a
+   * request: the row whose id is written scrolls to the top, then `undefined` is written back.
    */
   scrollPosition(value: VirtualListScrollPosition): VirtualListView<T>;
   /** A drag `immediately` dismisses the keyboard, or drags it away `interactively`; `never` by default. */

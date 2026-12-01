@@ -134,6 +134,12 @@ export interface VirtualListHandle {
   scrollToOffset: (params?: { offset?: number; animated?: boolean }) => void;
   /** Scroll to a coordinate. Web scrolls the Screen's scroller to `y`. */
   scrollTo: (params?: { x?: number; y?: number; animated?: boolean }) => void;
+  /**
+   * Scroll the item at `index` (of `data`; the header is above it) to the top, just below the
+   * header that overlaps the list (where a sticky row pins). Animated unless `animated: false`.
+   * Web scrolls the Screen's scroller; an item not measured yet is reached as rows measure.
+   */
+  scrollToIndex: (params: { index: number; animated?: boolean }) => void;
 }
 
 /** One command shared by hover, right click, swipe and native accessibility actions. */

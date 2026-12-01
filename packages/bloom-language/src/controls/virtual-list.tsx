@@ -13,7 +13,7 @@ import {
   type ReactElement,
 } from 'react';
 import type { ViewStyle } from 'react-native';
-import { VirtualList as BloomVirtualList } from '@oxy.so/bloom/list';
+import { VirtualList as BloomVirtualList, type VirtualListHandle } from '@oxy.so/bloom/list';
 import { ScreenPager, type ScreenPagerHandle } from '@oxy.so/bloom/screen';
 
 import { type Binding, refreshing } from '../binding';
@@ -52,6 +52,9 @@ const HEADER_FITS_CONTENT: ViewStyle = Object.freeze({
 interface LanguageVirtualListProps {
   readonly row: VirtualListRowFn<unknown>;
   readonly draw: Pick<ControlDraw, 'render' | 'embed' | 'palette'>;
+  /** `.scrollPosition(id:)`: a request, the row whose id is written scrolled to the top. */
+  readonly position: Binding<unknown> | undefined;
+  readonly idOf: (item: never, index: number) => unknown;
   readonly [prop: string]: unknown;
 }
 
@@ -64,9 +67,29 @@ interface LanguageVirtualListProps {
  * a language root (`toElement(chain)`) drawn as part of the list's tree, so a
  * row has no boundary of its own.
  */
-function LanguageVirtualList({ row, draw, ...props }: LanguageVirtualListProps): ReactElement {
+function LanguageVirtualList({
+  row,
+  draw,
+  position,
+  idOf,
+  ...props
+}: LanguageVirtualListProps): ReactElement {
   const latest = useRef(draw);
   latest.current = draw;
+  const list = useRef<VirtualListHandle>(null);
+  // `.scrollPosition(id:)` on a list that does not page is a request, as on Kotlin: the row whose
+  // id is written scrolls to the top (animated, the header above it), then the list writes `none`
+  // back, so writing the same id again scrolls again. An id no row has yet waits for the rows.
+  const target = position?.[0];
+  const write = position?.[1];
+  const data = props.data as readonly unknown[] | null | undefined;
+  useEffect(() => {
+    if (target === undefined || target === null || !data) return;
+    const index = data.findIndex((item, at) => Object.is(idOf(item as never, at), target));
+    if (index < 0) return;
+    list.current?.scrollToIndex({ index });
+    write?.(undefined);
+  }, [target, data, idOf, write]);
   const renderItem = useCallback(
     (info: VirtualListRow<unknown>) => {
       const out = row(info);
@@ -77,7 +100,7 @@ function LanguageVirtualList({ row, draw, ...props }: LanguageVirtualListProps):
     // The palette renews the rows a theme switch repaints; `latest` hands them the renderer that paints with it.
     [row, draw.palette],
   );
-  return createElement(BloomVirtualList as never, { ...props, renderItem });
+  return createElement(BloomVirtualList as never, { ...props, ref: list, renderItem });
 }
 
 const EMPTY: readonly unknown[] = Object.freeze([]);
@@ -214,5 +237,7 @@ const virtualList: ControlRenderer = (d) => {
   if (container !== undefined) props.contentContainerStyle = container;
   props.row = row;
   props.draw = d;
+  props.position = (d.own('scrollPosition')?.value as VirtualListScrollPosition | undefined)?.id;
+  props.idOf = d.own('itemKey')?.value ?? itemId;
   return d.component(LanguageVirtualList, props);
 };
