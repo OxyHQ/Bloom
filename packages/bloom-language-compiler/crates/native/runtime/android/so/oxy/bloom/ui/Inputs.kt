@@ -429,7 +429,8 @@ fun TextField(
 
   val hidden = secure && !revealed
   val keyboardType = when {
-    secure && !revealed -> KeyboardType.Password
+    // A secure field keeps the password keyboard while revealed: no suggestions learn it.
+    secure -> KeyboardType.Password
     inputMode != null -> inputMode.compose()
     keyboard != null -> keyboard.compose()
     else -> KeyboardType.Text
@@ -713,19 +714,25 @@ fun InputOtp(
         if (isInvalid) error(name)
       },
     decorationBox = { inner ->
-      Box {
+      androidx.compose.foundation.layout.BoxWithConstraints {
         // The platform's input, invisible under the boxes: it holds the caret and the IME.
         Box(Modifier.size(1.dp).alpha(0f)) { inner() }
+        val group = groupSize?.toInt() ?: 0
+        fun gapBefore(i: Int) = when {
+          i == 0 -> 0.dp
+          // `marginLeft: GROUP_GAP` on the box, beside the row's 8 gap.
+          group > 0 && i % group == 0 -> 8.dp + 12.dp
+          else -> 8.dp
+        }
+        // 48 wide, every box giving way alike when the row is narrower (`flexShrink: 1`, `minWidth: 0`).
+        val gaps = (0 until n).fold(0.dp) { sum, i -> sum + gapBefore(i) }
+        val boxWidth = if (maxWidth == Dp.Infinity) 48.dp else minOf(48.dp, ((maxWidth - gaps) / n).coerceAtLeast(0.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
           val active = value.length.coerceAtMost(n - 1)
           for (i in 0 until n) {
-            val group = groupSize?.toInt() ?: 0
-            val gap = when {
-              i == 0 -> 0.dp
-              group > 0 && i % group == 0 -> 8.dp + 12.dp
-              else -> 8.dp
-            }
-            if (gap > 0.dp) Spacer(Modifier.width(gap))
+            val gap = gapBefore(i)
+            // The layout Spacer: the runtime's `RowScope.Spacer` is a flexible one.
+            if (gap > 0.dp) androidx.compose.foundation.layout.Spacer(Modifier.width(gap))
             val focusedBox = hasFocus && !isDisabled && i == active
             val border = when {
               focusedBox -> p.primary
@@ -737,18 +744,19 @@ fun InputOtp(
               isInvalid -> p.errorSubtle
               else -> p.surface
             }
-            // 48 wide, giving way when the row is narrower (`flexShrink: 1`); the focused box's
-            // ring is 2 px outside it (`0 0 0 2px`). The box's own surface is the material's (its
-            // edge, as the Kotlin Button draws BUTTON_SHADOW's surface).
-            var box = Modifier.weight(1f, fill = false).width(48.dp).height(48.dp)
+            // The focused box's ring is 2 px outside it (`0 0 0 2px`), a stroke so a translucent
+            // fill (the invalid tint) does not show it through. The box's own surface is the
+            // material's (its edge, as the Kotlin Button draws BUTTON_SHADOW's surface).
+            var box = Modifier.width(boxWidth).height(48.dp)
             if (focusedBox) {
               box = box.drawBehind {
                 val ring = 2.dp.toPx()
                 drawRoundRect(
                   p.primary,
-                  topLeft = androidx.compose.ui.geometry.Offset(-ring, -ring),
-                  size = androidx.compose.ui.geometry.Size(size.width + 2 * ring, size.height + 2 * ring),
-                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(FIELD_RADIUS.toPx() + ring),
+                  topLeft = androidx.compose.ui.geometry.Offset(-ring / 2, -ring / 2),
+                  size = androidx.compose.ui.geometry.Size(size.width + ring, size.height + ring),
+                  cornerRadius = androidx.compose.ui.geometry.CornerRadius(FIELD_RADIUS.toPx() + ring / 2),
+                  style = androidx.compose.ui.graphics.drawscope.Stroke(width = ring),
                 )
               }
             }
