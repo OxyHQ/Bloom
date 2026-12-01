@@ -538,6 +538,11 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-divider{align-self:stretch;flex:none;height:1px;background:var(--border)}
 .bl-h>.bl-divider{height:auto;width:1px}
 .bl-group-contents,.bl-react{display:contents}
+.bl-sa{position:relative;display:flex;flex-direction:column;flex-shrink:1;min-width:0;min-height:0;box-sizing:border-box}
+.bl-sa-viewport{display:flex;flex-direction:column;flex-grow:1;flex-shrink:1;min-height:0;overflow-x:hidden;overflow-y:auto;transform:translateZ(0);-webkit-overflow-scrolling:touch;scrollbar-width:none;position:relative;box-sizing:border-box}
+.bl-sa-h>.bl-sa-viewport{flex-direction:row;overflow-x:auto;overflow-y:hidden}
+.bl-sa-content{display:flex;flex-direction:column;flex-shrink:0;position:relative;box-sizing:border-box}
+.bl-sa-h>.bl-sa-viewport>.bl-sa-content{flex-direction:row}
 .bl-scroll{display:flex;flex-direction:column;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
 .bl-text{font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,normal)}

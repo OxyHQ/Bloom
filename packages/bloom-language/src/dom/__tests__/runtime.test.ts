@@ -23,6 +23,7 @@ import {
   HStack,
   Item,
   Menu,
+  ScrollArea,
   Section,
   Divider,
   m$checked,
@@ -42,6 +43,10 @@ import {
   m$label,
   m$onDismissed,
   m$onPress,
+  m$axis,
+  m$contentMargins,
+  m$scrollbar,
+  m$spacing,
   m$padding,
   m$presented,
   m$size,
@@ -597,6 +602,49 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('ScrollArea', () => {
+  test('a frame, its viewport and its content: axis, spacing and contentMargins reach the content', async () => {
+    const [gap, setGap] = $signal('sm');
+    const root = host();
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const dispose = mount(
+      () =>
+        m$contentMargins(
+          m$spacing(
+            m$scrollbar(m$axis(ScrollArea(Text('a'), Text('b')), 'horizontal'), 'never'),
+            gap,
+          ),
+          'horizontal',
+          'lg',
+        ),
+      root,
+    );
+    const area = root.firstElementChild as HTMLElement;
+    const content = area.querySelector('.bl-sa-content') as HTMLElement;
+    expect(area.classList.contains('bl-sa-h')).toBe(true);
+    expect(area.style.getPropertyValue('gap')).toBe('');
+    expect(content.style.getPropertyValue('gap')).toBe('8px');
+    expect(content.style.getPropertyValue('padding-inline-start')).toBe('16px');
+    expect(content.style.getPropertyValue('padding-inline-end')).toBe('16px');
+    expect(content.children).toHaveLength(2);
+    setGap('md');
+    await flush();
+    expect(content.style.getPropertyValue('gap')).toBe('12px');
+    expect(warn).not.toHaveBeenCalled();
+    warn.mockRestore();
+    dispose();
+  });
+
+  test('a bar it does not draw yet is said, not dropped', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const dispose = mount(() => ScrollArea(Text('a')), host());
+    await flush();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('.scrollbar(.scroll)'));
+    warn.mockRestore();
     dispose();
   });
 });

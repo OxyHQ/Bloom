@@ -113,6 +113,7 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  if (ownCall(e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
 }
@@ -514,3 +515,7 @@ export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+// A scroll area's own (`ScrollArea`).
+export const m$axis = /* @__PURE__ */ ownModifier('axis');
+export const m$scrollbar = /* @__PURE__ */ ownModifier('scrollbar');
+export const m$contentMargins = /* @__PURE__ */ ownModifier('contentMargins');

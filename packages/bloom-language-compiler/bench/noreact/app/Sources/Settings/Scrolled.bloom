@@ -1,0 +1,45 @@
+// A horizontal scroll area (`ScrollArea`): Mention's /trend-graph filter row, pills in a row wider
+// than the screen, 8 apart, 16 in from each edge, no bar. Then a vertical one of a fixed height.
+
+public struct Scrolled: View {
+  @State private var chosen = "All"
+
+  func pill(_ label: String) -> View {
+    Text(label)
+      .font(.sm)
+      .leading("24px")
+      .weight(.medium)
+      .foreground(chosen == label ? .onPrimary : .foreground)
+      .padding(.horizontal, .md)
+      .padding(.vertical, "6")
+      .background(chosen == label ? .primary : .mutedFill)
+      .corner(.full)
+      .role(.button)
+      .onPress { chosen = label }
+  }
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("Languages")
+      ScrollArea {
+        for label in ["All", "ca", "de", "en", "es", "fr", "it", "ja", "nl", "pt", "sv", "uk", "zh"] {
+          pill(label).id(label)
+        }
+      }
+      .axis(.horizontal)
+      .scrollbar(.never)
+      .spacing(.sm)
+      .contentMargins(.horizontal, .lg)
+      Text("A column of a fixed height")
+      ScrollArea {
+        for i in 0..<12 {
+          Text("Row \(i + 1)").padding(.vertical, .xs)
+        }
+      }
+      .scrollbar(.never)
+      .contentMargins(.lg)
+      .frame(height: "120")
+      .background(.card)
+    }
+  }
+}

@@ -40,6 +40,7 @@ pub(crate) const NODES: &[&str] = &[
     "Button",
     "Toggle",
     "ScrollView",
+    "ScrollArea",
     "Loading",
     "GroupedSection",
     "GroupedSectionItem",
@@ -121,6 +122,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tag",
     "selection",
     "menuStyle",
+    // A scroll area's own (`ScrollArea`).
+    "axis",
+    "scrollbar",
+    "contentMargins",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

@@ -135,6 +135,77 @@ export function ScrollView(...children: Child[]): BloomElement {
   return e;
 }
 
+/** Padding edges as a scroll's `contentMargins` names them (the React path's `EDGE_PADDING`). */
+const MARGIN_EDGES: Record<string, readonly string[]> = {
+  all: ['top', 'right', 'bottom', 'left'],
+  horizontal: ['inline-start', 'inline-end'],
+  vertical: ['top', 'bottom'],
+  top: ['top'],
+  bottom: ['bottom'],
+  leading: ['inline-start'],
+  trailing: ['inline-end'],
+  left: ['left'],
+  right: ['right'],
+};
+
+const points = (v: unknown): string | undefined => {
+  if (v == null) return undefined;
+  const t = typeof v === 'number' ? v : space[String(v)];
+  if (t !== undefined) return typeof t === 'number' ? `${t}px` : t;
+  return /^\d+(\.\d+)?$/.test(String(v)) ? `${v}px` : String(v);
+};
+
+/**
+ * Bloom's scroll area (`layout/ScrollArea.web.tsx`): react-native-web's scroll view in a frame,
+ * vertical or `.axis(.horizontal)`, its own content in a stack that takes `.spacing` and
+ * `.contentMargins`. The browser's scrollbar is hidden on both paths. Bloom's own bar (drawn over
+ * the content while it scrolls) is not drawn yet: a chain without `.scrollbar(.never)` says so.
+ */
+export function ScrollArea(...children: Child[]): BloomElement {
+  const e: BloomElement = el('div', 'bl-sa');
+  const viewport = el('div', 'bl-sa-viewport');
+  const content = el('div', 'bl-sa-content');
+  insert(content, children);
+  viewport.appendChild(content);
+  e.appendChild(viewport);
+  let bar = 'scroll';
+  queueMicrotask(() => {
+    if (bar !== 'never' && globalThis.console) {
+      console.warn(`Bloom DOM: a ScrollArea's bar (.scrollbar(.${bar})) is not drawn yet`);
+    }
+  });
+  return own(
+    e,
+    {
+      axis: (axis: Value<string>) =>
+        bind(axis, (a) => e.classList.toggle('bl-sa-h', a === 'horizontal')),
+      spacing: (gap: Value<string | number>) =>
+        bind(gap, (g) => {
+          const length = points(g);
+          if (length === undefined) content.style.removeProperty('gap');
+          else content.style.setProperty('gap', length);
+        }),
+      contentMargins: (a: Value<unknown>, b?: Value<unknown>) => {
+        const edge = b === undefined ? 'all' : String($v(a));
+        const value = b === undefined ? a : b;
+        const sides = MARGIN_EDGES[edge] ?? MARGIN_EDGES.all;
+        bind(value, (v) => {
+          for (const side of sides ?? []) {
+            const length = points(v);
+            if (length === undefined) content.style.removeProperty(`padding-${side}`);
+            else content.style.setProperty(`padding-${side}`, length);
+          }
+        });
+      },
+      scrollbar: (visibility: Value<string>) =>
+        bind(visibility, (v) => {
+          bar = v;
+        }),
+    },
+    'scrollArea',
+  );
+}
+
 /**
  * A button (`button/Button.web.tsx`): its content in a label, the material in its palette's fill
  * (`bl-button-<style>`, `bl-tone-<tone>`, `bl-button-<size>`, the generated paints). The glass

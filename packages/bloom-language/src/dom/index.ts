@@ -40,6 +40,7 @@ export {
   Icon,
   Loading,
   RawText,
+  ScrollArea,
   ScrollView,
   SettingsSection,
   SettingsSelect,
