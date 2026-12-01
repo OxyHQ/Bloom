@@ -9,7 +9,7 @@
 # the same program, the patch's functions keep their source: the store record is resealed with
 # their bodies marked changed, which is what `bloom patch` diffs (PATCH, by default every guarded
 # logic function the IR lowers and the bindings can link).
-#   [PATCH=sym,sym…] [LOAD=background|boot|boot-background] [FIXTURE_IMAGES=<inlined FixtureImages.bloom>] scripts/vm-gate-android.sh
+#   [PATCH=sym,sym…] [LOAD=background|boot|boot-background] [FIXTURE_IMAGES=<inlined FixtureImages.bloom>] [PROFILEABLE=1] scripts/vm-gate-android.sh
 # LOAD: how the patched APK binds at a cold start (tests/android/vm-gate/MainActivity.kt): off the
 # main thread then at the first safe point (a safe-point patch, the default), or before setContent.
 # Prints the two APKs' paths: store, then patched. Builds under ~/.cache (VM_WORK); Gradle runs with
@@ -63,6 +63,11 @@ rm -rf "$P/app/src/main/kotlin" "$P/app/src/main/assets"
 "$BLOOM_NATIVE" emit --target kotlin-compose "$WORK/pkg" --std JSON,Core,Time,URL --patchable --android-project "$P" --app-id "$ID" 2>&1 | grep -v '^bloom-native: emitted'
 cp "$HERE/tests/android/vm-gate/MainActivity.kt" "$P/app/src/main/kotlin/so/oxy/bloom/vmbench/MainActivity.kt"
 sed -i '/android.permission.INTERNET/d' "$P/app/src/main/AndroidManifest.xml"
+# PROFILEABLE=1: `simpleperf` from the shell may profile both APKs (release builds, not debuggable).
+if [ "${PROFILEABLE:-}" = 1 ]; then
+  sed -i 's|^\(  <application[^>]*>\)$|\1\n    <profileable android:shell="true" />|' "$P/app/src/main/AndroidManifest.xml"
+  grep -q profileable "$P/app/src/main/AndroidManifest.xml" || { echo "no <application> line to mark profileable" >&2; exit 1; }
+fi
 unset TMPDIR
 build() {
   (cd "$P" && hangar run --on local --mem 6G -- "$GRADLE" --no-daemon -q assembleRelease)
