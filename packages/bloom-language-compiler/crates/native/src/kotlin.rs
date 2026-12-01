@@ -3769,8 +3769,59 @@ impl<'a> Emitter<'a> {
                     .collect();
                 format!("{}val ({}) = {value}\n", pad(indent), names.join(", "))
             }
+            // `let { user, canPost: allowed } = auth`: the value once, then each field it names.
+            PatternKind::Record(_) => {
+                self.fresh += 1;
+                let tmp = format!("rec{}", self.fresh);
+                let mut out = format!("{}val {tmp} = {value}\n", pad(indent));
+                match self.record_binds(&l.pattern, &tmp, indent) {
+                    Some(binds) => out.push_str(&binds),
+                    None => {
+                        return format!(
+                            "{}{}\n",
+                            pad(indent),
+                            self.unsupported(l.span, "a destructuring `let` of this pattern")
+                        );
+                    }
+                }
+                out
+            }
             _ => format!("{}{}\n", pad(indent), self.unsupported(l.span, "a destructuring `let`")),
         }
+    }
+
+    /// A record pattern's bindings read from `from` (`{ a, b: p, c: { d } }`): `val a = from.a`,
+    /// `val p = from.b`, a nested record through its own value. None for a pattern other than a
+    /// name, `_` or a record inside it.
+    fn record_binds(&mut self, pattern: &Pattern, from: &str, indent: usize) -> Option<String> {
+        let PatternKind::Record(fields) = &pattern.kind else { return None };
+        let mut out = String::new();
+        for (field, sub) in fields {
+            let read = format!("{from}.{}", kw(&field.name));
+            match sub.as_ref().map(|q| &q.kind) {
+                None => {
+                    if let Some(t) = self.type_at(field.span).map(String::from) {
+                        self.bind(&field.name, &t);
+                    }
+                    let _ = writeln!(out, "{}val {} = {read}", pad(indent), kw(&field.name));
+                }
+                Some(PatternKind::Bind(name)) => {
+                    if let Some(t) = self.type_at(name.span).map(String::from) {
+                        self.bind(&name.name, &t);
+                    }
+                    let _ = writeln!(out, "{}val {} = {read}", pad(indent), kw(&name.name));
+                }
+                Some(PatternKind::Wildcard) => {}
+                Some(PatternKind::Record(_)) => {
+                    self.fresh += 1;
+                    let tmp = format!("rec{}", self.fresh);
+                    let _ = writeln!(out, "{}val {tmp} = {read}", pad(indent));
+                    out.push_str(&self.record_binds(sub.as_ref()?, &tmp, indent)?);
+                }
+                _ => return None,
+            }
+        }
+        Some(out)
     }
 
     fn bind(&mut self, name: &str, ty: &str) {

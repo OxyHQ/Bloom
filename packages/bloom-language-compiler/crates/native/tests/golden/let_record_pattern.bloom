@@ -1,0 +1,19 @@
+// A destructuring `let` of a record pattern on Kotlin (Mention's `let { user, canUsePrivateApi } =
+// useAuth()`): the value once, then a `val` for each field it names, a renamed one, a nested record
+// and `_` skipped.
+public struct Profile: Equatable {
+  let handle: String
+  let verified: Bool
+}
+
+public struct Auth: Equatable {
+  let user: String
+  let canPost: Bool
+  let profile: Profile
+}
+
+public func summary(_ auth: Auth) -> String {
+  let { user, canPost: allowed, profile: { handle, verified: _ } } = auth
+  let { x, y } = { x: 1, y: 2 }
+  return allowed ? "\(user) @\(handle) \(x + y)" : user
+}
