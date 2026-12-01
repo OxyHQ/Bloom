@@ -270,6 +270,11 @@ button {
 .bl-button:not(.bl-surface):active:not(:disabled) {
   --bl-fill: var(--bl-btn-a);
 }
+/* A plain button: no material, its palette's fill flat (transparent at rest). */
+.bl-button-plain {
+  position: relative;
+  background-color: var(--bl-fill);
+}
 .bl-button:disabled {
   --bl-fill: var(--bl-btn-d);
   color: var(--bl-btn-dfg);

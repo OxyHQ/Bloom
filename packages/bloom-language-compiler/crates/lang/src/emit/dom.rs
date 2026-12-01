@@ -59,6 +59,7 @@ pub(crate) const NODES: &[&str] = &[
 pub(crate) const MODIFIERS: &[&str] = &[
     // Layout.
     "padding",
+    "safeAreaPadding",
     "margin",
     "spacing",
     "align",
@@ -104,6 +105,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "tint",
     "shape",
     "loading",
+    "inverted",
     "readOnly",
     "indeterminate",
     // A dialog's own (`Dialog`): what DeckAddPanel presents.

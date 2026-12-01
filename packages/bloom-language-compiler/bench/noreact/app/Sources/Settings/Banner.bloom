@@ -1,0 +1,28 @@
+// Mention's sign-in invitation (`SignInBanner`): a fade rising over the page, then a block of the
+// page's fill with a title, a line and two full-width buttons, clear of the device's bottom edge.
+
+public struct Banner: View {
+  @State private var presses = 0
+
+  var body: some View {
+    VStack(spacing: .none) {
+      Spacer()
+      VStack(spacing: .none) {
+        VStack(spacing: .lg) {
+          VStack(spacing: .xs) {
+            Text("See what's happening").font(.title2).weight(.bold)
+            Text("Join Mention to follow people, reply and post.").font(.body).foreground(.muted)
+          }
+          VStack(spacing: .sm) {
+            Button("Create account") { presses += 1 }.style(.solid).tint(.neutral).inverted().size(.lg)
+            Button("Sign in") { presses += 1 }.style(.plain).tint(.neutral).size(.lg)
+          }
+          Text("Pressed \(presses) times").font(.caption1)
+        }
+        .padding(.horizontal, .lg)
+        .safeAreaPadding(.bottom)
+        .background(.background)
+      }
+    }
+  }
+}
