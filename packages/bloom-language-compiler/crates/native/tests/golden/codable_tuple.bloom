@@ -1,0 +1,8 @@
+// A `Codable` tuple is a JSON array of its items (`[lng, lat]`); labels are Bloom's alone.
+public struct GeoPoint: Codable {
+  public let type: String
+  public let coordinates: (lng: Double, lat: Double)
+  public let route: [(Double, Double)]
+  public let bounds: (Double, Double, Double, Double)?
+  public let label: (String, Int, Bool)
+}
