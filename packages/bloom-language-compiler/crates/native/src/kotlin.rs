@@ -4714,9 +4714,13 @@ impl<'a> Emitter<'a> {
             match *name {
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
-                // Read with the view's `.onPress` (below). A view with no press has none to reach
-                // further, and a node that presses itself (`Button`) keeps Android's 48 dp target.
-                "hitSlop" => {}
+                // Read with the view's `.onPress` (below); a view with no press has none to reach
+                // further (React Native's too). A node that presses itself (`Button`) does not take
+                // one yet.
+                "hitSlop" if pressable => {}
+                "hitSlop" => {
+                    self.unsupported(call.callee.span, format!("`.hitSlop(…)` on `{}`", chain.name));
+                }
                 "allowsHitTesting" if let [a] = call.args.as_slice() => match &a.value.kind {
                     ExprKind::Bool(true) => {}
                     // `.children` (React Native's `box-none`): the view takes no touch itself, its
@@ -4727,10 +4731,12 @@ impl<'a> Emitter<'a> {
                         if matches!(parts.as_slice(), [StrPart::Text(t)] if t == "children")
                             && !has_press => {}
                     ExprKind::ImplicitMember(_) | ExprKind::Str { .. } => {
-                        self.unsupported(
-                            call.callee.span,
-                            "`.allowsHitTesting(.children)` on a view with its own press, or `.self`",
-                        );
+                        let what = match &a.value.kind {
+                            ExprKind::ImplicitMember(m) => format!(".{}", m.name),
+                            _ => "\"…\"".to_string(),
+                        };
+                        let on = if has_press { " on a view with its own press" } else { "" };
+                        self.unsupported(call.callee.span, format!("`.allowsHitTesting({what})`{on}"));
                     }
                     _ => {
                         let enabled = self.expr(&a.value);
@@ -4894,6 +4900,17 @@ impl<'a> Emitter<'a> {
                 let sep = if m.ends_with('(') { "" } else { ", " };
                 m.push_str(&format!("{sep}corner = {radius})"));
             }
+        }
+        // A press that reaches past the view (`.hitSlop`) sits outside the view's rounded clip
+        // (`.onPress { }.corner(.full)`), which would cut the slop off: React Native's press is
+        // the whole view's, its `hitSlop` past any corner.
+        if hit_slop.is_some()
+            && let Some(press) = layout.iter().position(|m| m.starts_with(".bloomOnPress("))
+            && let Some(clip) = layout.iter().rposition(|m| m.starts_with(".bloomCorner("))
+            && clip > press
+        {
+            let m = layout.remove(press);
+            layout.insert(clip, m);
         }
         // `.shrink().grow()`: the grow's weight alone.
         if layout.iter().any(|m| m == ".weight(1f)") {

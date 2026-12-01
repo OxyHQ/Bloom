@@ -17,6 +17,21 @@ inline fun DismissX(noinline onPress: () -> Unit, modifier: Modifier = Modifier)
 }
 
 @Composable
+inline fun RoundPresses(noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
+  HStack(modifier = modifier) {
+    VStack(modifier = Modifier.bloomOnPress(onPress, hitSlop = HitSlopInsets(top = HitSlop.md, bottom = HitSlop.md, left = HitSlop.md, right = HitSlop.md)).bloomCorner(Corner.full)) {
+      Icon(Icons.moreFill)
+    }
+    VStack(modifier = Modifier.bloomOnPress(onPress, hitSlop = HitSlopInsets(top = HitSlop.md, bottom = HitSlop.md, left = HitSlop.md, right = HitSlop.md)).bloomCorner(Corner.full)) {
+      Icon(Icons.moreFill)
+    }
+    VStack(modifier = Modifier.bloomCorner(Corner.full).bloomOnPress(onPress)) {
+      Icon(Icons.moreFill)
+    }
+  }
+}
+
+@Composable
 inline fun CreatorLine(name: String, noinline onPress: () -> Unit, modifier: Modifier = Modifier) {
   HStack(modifier = modifier.bloomOnPress(onPress, pressFade = 0.6f, hitSlop = HitSlopInsets(top = HitSlop._4, bottom = HitSlop._4, left = HitSlop.none, right = HitSlop.none))) {
     Text(name)

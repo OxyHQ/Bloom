@@ -13,6 +13,20 @@ public struct DismissX: View {
   }
 }
 
+// A rounded view's slop reaches past its corner, wherever the chain rounds it: the press sits
+// outside the clip.
+public struct RoundPresses: View {
+  let onPress: () -> Unit
+
+  var body: some View {
+    HStack {
+      VStack { Icon(.moreFill) }.corner(.full).hitSlop(.md).onPress(onPress)
+      VStack { Icon(.moreFill) }.onPress(onPress).hitSlop(.md).corner(.full)
+      VStack { Icon(.moreFill) }.onPress(onPress).corner(.full)
+    }
+  }
+}
+
 public struct CreatorLine: View {
   let name: String
   let onPress: () -> Unit
