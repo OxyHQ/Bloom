@@ -2763,8 +2763,7 @@ impl Tr<'_> {
                         self.view_decl_typed("view", name, vis, &f.params, props_ty, body, module, f.span);
                     match f.type_parameters.as_deref() {
                         Some(p) if !p.params.is_empty() => {
-                            let generics: Vec<String> =
-                                p.params.iter().map(|t| t.name.name.to_string()).collect();
+                            let generics = self.type_params(p);
                             self.generic_view(draft, vis, name, &generics)
                         }
                         _ => draft,
