@@ -53,4 +53,7 @@ if [ "$view" = "Settings/Unwrapped" ]; then
     --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
     --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
 fi
+if [ "$view" = "Settings/Skeletons" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps toggle,toggle --expect '1:loaded=Two posts' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

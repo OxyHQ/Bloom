@@ -845,3 +845,22 @@ fn if_case_in_a_body_is_named() {
         out.diagnostics
     );
 }
+
+/// Skeletons (the bench's Skeletons screen): `SkeletonGroup` and `Skeleton(shape)` are the
+/// runtime's nodes, each shape sized through its frame and corner as the React path reads them.
+#[test]
+fn skeletons_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Skeletons.bloom");
+    let root =
+        package("skeletons", &[("Package.bloom", MANIFEST), ("Sources/Settings/Skeletons.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Skeletons.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$frame(Skeleton(\"circle\"), { width: \"44\", height: \"44\" })"), "{js}");
+    assert!(
+        js.contains("m$corner(m$frame(Skeleton(\"box\"), { width: \"1/2\", height: \"14\" }), \"sm\")"),
+        "{js}"
+    );
+    assert!(js.contains("m$label(SkeletonGroup("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

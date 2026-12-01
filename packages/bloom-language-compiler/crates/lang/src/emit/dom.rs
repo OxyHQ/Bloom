@@ -41,6 +41,8 @@ pub(crate) const NODES: &[&str] = &[
     "Toggle",
     "ScrollView",
     "Loading",
+    "Skeleton",
+    "SkeletonGroup",
     "GroupedSection",
     "GroupedSectionItem",
     "SettingsSection",

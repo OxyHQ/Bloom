@@ -222,6 +222,12 @@ The build checks the package, compiles the view `--view Module/View` names (by d
 target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
 
+**Skeletons** are Bloom's `Skeleton.Region` and its shapes: `SkeletonGroup { … }` is one busy
+group named "Loading" (its `.label` names it otherwise), and `Skeleton("circle" | "pill" | "box" |
+"text")` is a muted shape that shimmers (still under reduced motion), sized by its frame as on the
+React path: a circle's and a pill's size is their height (else their width), a box takes its width,
+height and corner (else 8), and a text line is the leading around it (else 14px).
+
 **A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
 holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel
 in Bloom's floating material with its header (the close button, a large title that collapses into
