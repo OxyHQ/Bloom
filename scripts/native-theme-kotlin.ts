@@ -373,7 +373,7 @@ export function renderBloomThemeKotlin(): string {
     dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}, [
       // `.corner(.infinite)` (the spec's `cornerExtra`): a view's `INFINITE_RADIUS`, the scale's `full`
       // (packages/bloom-language/src/tokens.ts), which a shape clamps to a capsule.
-      '  /** `.corner(.infinite)`: a capsule, the scale\'s `full` (`INFINITE_RADIUS`). */',
+      "  /** `.corner(.infinite)`: a capsule, the scale's `full` (`INFINITE_RADIUS`). */",
       '  val infinite: Dp = full',
     ]),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
