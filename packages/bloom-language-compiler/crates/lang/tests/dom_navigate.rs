@@ -66,3 +66,34 @@ fn a_called_navigate_goes_there_on_the_dom_and_on_react() {
     assert!(codes.contains(&"B0207"), "{:#?}", out.diagnostics);
     assert!(codes.contains(&"B0201"), "{:#?}", out.diagnostics);
 }
+
+/// `navigate(…, replace: true)`: in place of the screen in front. `replace` is a Bool option, not a
+/// route parameter (never B0702), passed as the runtime's third argument on the DOM and React.
+#[test]
+fn navigate_replace_is_an_option() {
+    let source = "public struct Find: View {\n  let q: String\n  var body: some View {\n    VStack {\n      Button(\"Go\") { navigate(\"/search\", q: q, replace: true)() }\n      Button(\"Home\").onPress(navigate(\"/\", replace: true))\n    }\n  }\n}\n";
+    let root =
+        package("navigate-replace", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Find.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(
+        out.code.contains("$navigate(() => [\"/search\", { q: props.q }, { replace: true }] as const)()"),
+        "{}",
+        out.code
+    );
+    assert!(
+        out.code.contains("$navigate(() => [\"/\", undefined, { replace: true }] as const)"),
+        "{}",
+        out.code
+    );
+    let react = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
+    let out = build(&root, "Sources/Settings/Find.bloom", &react);
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("navigate(\"/search\", { q: q }, { replace: true })()"), "{}", out.code);
+
+    let bad = "public struct Bad: View {\n  var body: some View {\n    Button(\"Go\") { navigate(\"/x\", replace: \"yes\")() }\n  }\n}\n";
+    let root =
+        package("navigate-replace-bad", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bad.bloom", bad)]);
+    let out = build(&root, "Sources/Settings/Bad.bloom", &dom());
+    assert!(out.diagnostics.iter().any(|d| d.code == "B0201"), "{:#?}", out.diagnostics);
+}
