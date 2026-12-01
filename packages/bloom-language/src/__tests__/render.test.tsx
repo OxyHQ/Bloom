@@ -763,6 +763,25 @@ describe('the cost of a view and of a theme switch', () => {
     expect(hosts(r, 'Text').map((t) => t.props.children)).toEqual(['kept 1', 'Required']);
   });
 
+  it('a string handed to a Button is its label, as a Text of it is (lang-dom-6)', () => {
+    // What `Button(title)` (`title: String`) and `Button(String(localized: …))` compile to: the
+    // string itself as the child, which the label read only from `Text` nodes, so none was drawn.
+    const title: string = 'Add one';
+    const asText = hosts(mount(toElement(Button(Text(title)).onPress(() => {}))), 'BloomButton')[0];
+    const asString = hosts(
+      mount(toElement(Button(title as unknown as Child).onPress(() => {}))),
+      'BloomButton',
+    )[0];
+    expect(asText?.props.children).toBe('Add one');
+    expect(asString?.props.children).toBe('Add one');
+    // Beside a glyph, the string is the label and the glyph leads.
+    const withIcon = hosts(
+      mount(toElement(Button(Icon(Glyph), 'Next' as unknown as Child).onPress(() => {}))),
+      'BloomButton',
+    )[0];
+    expect(withIcon?.props).toMatchObject({ children: 'Next', leadingIcon: Glyph });
+  });
+
   it('a disabled held under a condition known as the view renders reaches what is inside it', () => {
     const save = jest.fn();
     const tree = (saving: boolean) =>

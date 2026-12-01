@@ -3824,20 +3824,31 @@ function buttonContent(children: readonly Child[]): {
   let glyph: Node | undefined;
   let label: string | undefined;
   let trailing: IconProps['icon'] | undefined;
-  const nodes = flatten(children);
-  for (const child of nodes) {
+  // A string (or number) child is the label as a `Text` of it is: `Button(title)` with
+  // `title: String`, `Button(String(localized: …))` (lang-dom-6: drawn with no label).
+  const parts = labelParts(children);
+  const nodes = parts.filter((part): part is Node => typeof part !== 'string');
+  const textOf = (part: Node | string): string | undefined =>
+    typeof part === 'string'
+      ? part
+      : part.kind === 'text'
+        ? (part.props as TextProps).runs
+            .filter((run) => typeof run === 'string' || typeof run === 'number')
+            .join('')
+        : undefined;
+  for (const part of parts) {
+    const text = textOf(part);
+    if (text !== undefined) {
+      label = label === undefined ? text : `${label} ${text}`;
+      continue;
+    }
+    const child = part as Node;
     if (child.kind === 'icon') {
       if (label !== undefined) trailing ??= (child.props as IconProps).icon;
       else if (icon === undefined) {
         icon = (child.props as IconProps).icon;
         glyph = child;
       }
-    }
-    if (child.kind === 'text') {
-      const text = (child.props as TextProps).runs
-        .filter((run) => typeof run === 'string' || typeof run === 'number')
-        .join('');
-      label = label === undefined ? text : `${label} ${text}`;
     }
   }
   const views = nodes.some((child) => child.kind !== 'icon' && child.kind !== 'text');
@@ -3846,11 +3857,11 @@ function buttonContent(children: readonly Child[]): {
   let trailingView: Node | undefined;
   if (views && label !== undefined) {
     let seenLabel = false;
-    for (const child of nodes) {
-      if (child.kind === 'text') seenLabel = true;
-      else if (child.kind !== 'icon') {
-        if (seenLabel) trailingView ??= child;
-        else leadingView ??= child;
+    for (const part of parts) {
+      if (textOf(part) !== undefined) seenLabel = true;
+      else if ((part as Node).kind !== 'icon') {
+        if (seenLabel) trailingView ??= part as Node;
+        else leadingView ??= part as Node;
       }
     }
   }
@@ -3863,6 +3874,17 @@ function buttonContent(children: readonly Child[]): {
     leadingView,
     trailingView,
   };
+}
+
+/** A button's children in order, arrays flattened: its nodes, and its strings and numbers as text. */
+function labelParts(children: readonly Child[]): (Node | string)[] {
+  const out: (Node | string)[] = [];
+  for (const child of children) {
+    if (Array.isArray(child)) out.push(...labelParts(child));
+    else if (isNode(child)) out.push(child);
+    else if (typeof child === 'string' || typeof child === 'number') out.push(String(child));
+  }
+  return out;
 }
 
 /** Content that is one view: a node alone, or a `Group` of modifiers none around one. */
