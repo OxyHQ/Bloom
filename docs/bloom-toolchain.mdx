@@ -327,7 +327,10 @@ Native's own Gradle plugin (ADR 0002, section 7):
   ```
 
   - A link's path names a route of the app's `Routable` enum, the same way the router's table
-    writes it: the case's name, then its values (`/p/42` is `.p(id: "42")`).
+    writes it: the case's name in kebab-case, then its values. `/p/42` is `.p(id: "42")`, and
+    `/trend-graph` is `.trendGraph`.
+  - An Optional last value may be left off: `case search(query: String?)` is both `/search`
+    and `/search/<query>`. Every other value is required.
   - `/` is the root, or the first tab.
   - A link opens the route over the screen in front. A link to a tab selects that tab.
   - The generated activity passes the link to `Navigation.open(uri)`, both at a cold start and

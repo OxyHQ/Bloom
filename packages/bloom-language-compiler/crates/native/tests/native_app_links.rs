@@ -15,7 +15,7 @@ fn a_deep_link_opens_the_route_its_path_names() {
     .expect("manifest");
     std::fs::write(
         module.join("App.bloom"),
-        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n}\n\n\
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n}\n\n\
          public enum Tabbed: Routable {\n  case feed\n  case videos\n}\n\n\
          public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      Text(\"Hi\")\n    }\n  }\n}\n",
     )
@@ -36,7 +36,15 @@ fn a_deep_link_opens_the_route_its_path_names() {
         "if (segments.size == 1 && segments[0] == \"home\") {\n        return Home\n",
         "if (segments.size == 2 && segments[0] == \"post\") {\n        val v0 = segments[1]\n        return Post(v0)\n",
         "val v0 = segments[1].toLongOrNull() ?: return null\n        return Page(v0)",
-        "if (segments.size == 1) entries.firstOrNull { it.name == segments[0] } else null",
+        "if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null",
+        // The one list both route tables hold to (bloomc's navigation tests, routing.ts's): a
+        // case's segment is its kebab name, and an Optional last value may be left off.
+        "data object TrendGraph : Route { override val routeSegments: List<String> get() = listOf(\"trend-graph\") }",
+        "if (segments.size == 1 && segments[0] == \"trend-graph\") {\n        return TrendGraph\n",
+        "get() = listOf(\"search\") + listOfNotNull(query?.toString())",
+        "if ((segments.size == 1 || segments.size == 2) && segments[0] == \"search\") {\n        val v0 = segments.getOrNull(1)\n        return Search(v0)\n",
+        "get() = listOf(\"live-room\", id.toString()) + listOfNotNull(tab?.toString())",
+        "if ((segments.size == 2 || segments.size == 3) && segments[0] == \"live-room\") {\n        val v0 = segments[1]\n        val v1 = segments.getOrNull(2)\n        return LiveRoom(v0, v1)\n",
     ] {
         assert!(kt.contains(want), "{want}\n{kt}");
     }
