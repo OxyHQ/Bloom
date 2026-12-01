@@ -340,6 +340,27 @@ withBloomLanguage(config, { dom: ['components/settings/pages/privacy/online-stat
 - The app must resolve the `@oxy.so/bloom-language` release the compiler emits for (its pin, the
   one `bloom new` writes); another release fails the transform.
 
+**A TextField** (`TextField($text, label)`, `SecureField($text, label)`) is Bloom's: an input the
+shell's height on the field's fill, with its resting outline and the inset ring (the border colour
+under a pointer, the primary while it holds focus, none once `.invalid()` or `.disabled()`). The
+label is its name and its placeholder unless `.placeholder` names one (`nil` shows none). It takes
+react-native-web's attributes: `.keyboard` and `.inputMode` (the input's `type` and `inputmode`),
+`.contentType` (`autocomplete`), `.submitLabel` (`enterkeyhint`), `.autocapitalize`, `.autocorrect`
+and `.maxLength`. Enter calls `.onSubmit`, then the field gives up focus. Typing writes the binding,
+and a binding that refuses the change keeps its text. `.focused($bound)` focuses or blurs the field
+and is written back, `.autoFocus()` takes focus, and `.editable(false)` is the disabled field.
+`.icon` and `.trailingIcon` (a glyph), `.prefix`, `.suffix` and `.size` are drawn, and so is a
+`SecureField`'s `.revealable()` eye (named "Show password" or "Hide password"). A press on the eye
+keeps focus in the input. `.floatingLabel`, `.completion`, `.multiline`, `.inputRef` and
+`.onSelectionChange` are B0960.
+
+**A Search** (`Search($text)`) is the same field as a pill with the magnifier, named "Search" unless
+`.label` names it, with search's own keyboard. While the query isn't empty, its ✕ calls
+`.onClearText` and focuses the field; the app's closure clears the text. As on the React path, its
+own `.size` doesn't size it (a container's `.controlSize` does). `.collapsible`, `.presented`,
+`.tokens`, `.trigger` and `.trailing` are B0960. Their words are Bloom's English catalogs for now.
+
+
 ### Android without Expo
 
 `bloom build android` writes `.bloom/build/android/`, a Gradle project over React

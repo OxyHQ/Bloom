@@ -596,3 +596,24 @@ export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 export const m$message = /* @__PURE__ */ ownModifier('message');
 export const m$buttons = /* @__PURE__ */ ownModifier('buttons');
+
+// A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+export const m$placeholder = /* @__PURE__ */ ownModifier('placeholder');
+export const m$invalid = /* @__PURE__ */ ownModifier('invalid');
+export const m$revealable = /* @__PURE__ */ ownModifier('revealable');
+export const m$prefix = /* @__PURE__ */ ownModifier('prefix');
+export const m$suffix = /* @__PURE__ */ ownModifier('suffix');
+export const m$trailingIcon = /* @__PURE__ */ ownModifier('trailingIcon');
+export const m$keyboard = /* @__PURE__ */ ownModifier('keyboard');
+export const m$inputMode = /* @__PURE__ */ ownModifier('inputMode');
+export const m$autocapitalize = /* @__PURE__ */ ownModifier('autocapitalize');
+export const m$autocorrect = /* @__PURE__ */ ownModifier('autocorrect');
+export const m$contentType = /* @__PURE__ */ ownModifier('contentType');
+export const m$textContentType = /* @__PURE__ */ ownModifier('textContentType');
+export const m$submitLabel = /* @__PURE__ */ ownModifier('submitLabel');
+export const m$onSubmit = /* @__PURE__ */ ownModifier('onSubmit');
+export const m$autoFocus = /* @__PURE__ */ ownModifier('autoFocus');
+export const m$maxLength = /* @__PURE__ */ ownModifier('maxLength');
+export const m$focused = /* @__PURE__ */ ownModifier('focused');
+export const m$editable = /* @__PURE__ */ ownModifier('editable');
+export const m$onClearText = /* @__PURE__ */ ownModifier('onClearText');
