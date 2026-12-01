@@ -39,3 +39,14 @@ public struct Relations: View {
     }
   }
 }
+
+// Mention's EmptyStateView: a chain on a condition's view is on each branch's view.
+public struct EmptyStateView: View {
+  let title: String?
+
+  var body: some View {
+    VStack {
+      (if let t = title { EmptyState(t) } else { EmptyState() }).style(.compact)
+    }
+  }
+}
