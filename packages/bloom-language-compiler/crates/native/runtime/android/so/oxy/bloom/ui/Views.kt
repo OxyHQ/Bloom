@@ -312,10 +312,16 @@ fun ScrollView(
  * is written is scrolled to the top (animated; the header slot is the lazy list's first item when
  * there is one), and the list writes `null` back once it has, so writing the same id again scrolls
  * again. An id no row has yet waits for the rows to arrive.
+ *
+ * `.itemKey { item, index in … }` keys the rows (FlashList's `keyExtractor`; an item's `id` when it
+ * is `Identifiable`, else its index, when there is none), so rows that are not `Identifiable` (an
+ * enum of row kinds) are a list too, and `.itemType { item, index in … }` is each row's recycling
+ * type (FlashList's `getItemType`, Compose's `contentType`): a row is only ever reused for a row of
+ * its type. A paging list's rows are `Identifiable`.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun <T : Identifiable> VirtualList(
+fun <T> VirtualList(
   items: List<T>,
   modifier: Modifier = Modifier,
   headerContent: (@Composable () -> Unit)? = null,
@@ -328,18 +334,37 @@ fun <T : Identifiable> VirtualList(
   onRefresh: (() -> Unit)? = null,
   paging: Boolean = false,
   position: so.oxy.bloom.std.Binding<String?>? = null,
+  itemKey: ((T, Long) -> String)? = null,
+  itemType: ((T, Long) -> Any?)? = null,
   row: @Composable (VirtualListRow<T>) -> Unit,
 ) {
   if (paging) {
-    PagingList(items, modifier, position, onEndReached, endThreshold, row)
+    require(items.all { it is Identifiable }) { "a paging VirtualList's rows are Identifiable" }
+    @Suppress("UNCHECKED_CAST")
+    PagingList(
+      items as List<Identifiable>,
+      modifier,
+      position,
+      onEndReached,
+      endThreshold,
+      row as @Composable (VirtualListRow<Identifiable>) -> Unit,
+    )
     return
   }
   if (onRefresh != null) {
     PullToRefresh(refreshing, onRefresh, modifier) {
-      VirtualList(items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices, position = position, row = row)
+      VirtualList(
+        items, Modifier, headerContent, footerContent, emptyState, onEndReached, endThreshold, stickyIndices,
+        position = position, itemKey = itemKey, itemType = itemType, row = row,
+      )
     }
     return
   }
+  // A row's key: `.itemKey`'s, else the item's id, else its index.
+  val keyOf: (T, Int) -> Any = { item, index ->
+    itemKey?.invoke(item, index.toLong()) ?: (item as? Identifiable)?.id ?: index
+  }
+  val typeOf: (T, Int) -> Any = { item, index -> itemType?.invoke(item, index.toLong()) ?: 0 }
   val state = rememberLazyListState()
   val sticky = remember(stickyIndices, items.size) {
     stickyIndices.orEmpty().map { it.toInt() }.filter { it in items.indices }.distinct().sorted()
@@ -351,7 +376,7 @@ fun <T : Identifiable> VirtualList(
     val headed = headerContent != null
     LaunchedEffect(target, items.size) {
       if (target == null) return@LaunchedEffect
-      val at = latest.indexOfFirst { it.id == target }
+      val at = latest.indices.indexOfFirst { keyOf(latest[it], it) == target }
       if (at < 0) return@LaunchedEffect
       state.animateScrollToItem(at + if (headed) 1 else 0)
       write.set(null)
@@ -368,13 +393,17 @@ fun <T : Identifiable> VirtualList(
     for (at in sticky + items.size) {
       if (at > from) {
         val start = from
-        itemsIndexed(items.subList(from, at), key = { _, item -> item.id }, contentType = { _, _ -> 0 }) { i, item ->
+        itemsIndexed(
+          items.subList(from, at),
+          key = { i, item -> keyOf(item, start + i) },
+          contentType = { i, item -> typeOf(item, start + i) },
+        ) { i, item ->
           row(VirtualListRow(item, (start + i).toLong()))
         }
       }
       if (at < items.size) {
         val item = items[at]
-        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+        stickyHeader(key = keyOf(item, at), contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
       }
       from = at + 1
     }
