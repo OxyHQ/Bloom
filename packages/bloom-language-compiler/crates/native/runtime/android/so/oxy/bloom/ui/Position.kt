@@ -88,11 +88,16 @@ internal fun MeasureScope.measurePinned(
   val b = p.bottom?.roundToPx()
   val roomW = (width - (l ?: 0) - (r ?: 0)).coerceAtLeast(0)
   val roomH = (height - (t ?: 0) - (b ?: 0)).coerceAtLeast(0)
+  // Pinned to both sides, an axis is the room between them. Otherwise its width wraps at the
+  // room (Yoga constrains an absolute view's width to its owner's, so text wraps there) and its
+  // height is its own: a `.frame(height:)` taller than the parent overflows it, as Yoga's does,
+  // rather than being cut to the parent's height.
+  val bothV = t != null && b != null
   val c = Constraints(
     minWidth = if (l != null && r != null) roomW else 0,
     maxWidth = roomW,
-    minHeight = if (t != null && b != null) roomH else 0,
-    maxHeight = roomH,
+    minHeight = if (bothV) roomH else 0,
+    maxHeight = if (bothV) roomH else Constraints.Infinity,
   )
   val placeable = m.measure(c)
   val x = when {
