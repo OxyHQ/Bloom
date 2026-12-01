@@ -107,6 +107,7 @@ describe('Portable image source contract', () => {
       { uri: 'https://example.com/a.png', cache: 'reload' },
       { uri: 'https://example.com/a.png', toString: 'not a function' },
       { uri: '' },
+      { uri: ' \n\t' },
       { uri: 'data:image/png;base64,AA==', scale: NaN },
       0,
     ].map((source) => [source]),

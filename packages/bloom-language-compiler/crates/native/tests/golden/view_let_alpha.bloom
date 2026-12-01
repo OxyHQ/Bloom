@@ -1,0 +1,26 @@
+// Mention's TrendItemRow: a colour token at an opacity written as text, inside a ternary
+// (`"primary/10"`), is the role's colour at that alpha; and a view held in a `let`, modified per
+// branch (`row.border(…)` in one, `row` alone in the other), is drawn at each use with its chain.
+public struct Badge: View {
+  let tone: String
+
+  var body: some View {
+    Text("hot").background(tone == "hot" ? "destructive/10" : tone == "new" ? "primary/10" : "muted")
+  }
+}
+
+public struct TrendRow: View {
+  let showBorder: Bool
+  let onPress: () -> Unit
+
+  var body: some View {
+    let row = HStack { Text("trend") }
+      .align(.center)
+      .padding(.vertical, showBorder ? .md : "6")
+    if showBorder {
+      row.border(.border, "0.5", .bottom).onPress { onPress() }
+    } else {
+      row.onPress { onPress() }
+    }
+  }
+}
