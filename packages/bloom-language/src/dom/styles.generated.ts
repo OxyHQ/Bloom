@@ -708,7 +708,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-sa-h>.bl-sa-viewport>.bl-sa-content{flex-direction:row}
 .bl-scroll{display:flex;flex-direction:column;overflow-y:auto;height:100%;-webkit-overflow-scrolling:touch}
 .bl-text,.bl-raw,.bl-item-title,.bl-item-description,.bl-section-title,.bl-ss-title,.bl-ss-description,.bl-adm-text,.bl-cb-label,.bl-cb-description,.bl-select-value{white-space:pre-wrap;overflow-wrap:break-word}
-.bl-text{font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,normal)}
+.bl-text{font-size:var(--bl-text-size,13px);line-height:var(--bl-text-leading,var(--bl-ramp-leading,normal))}
 .bl-raw{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .bl-pressable{cursor:pointer}
 .bl-pressable:focus-visible,.bl-switch:focus-visible,.bl-button:focus-visible{outline:2px solid var(--ring);outline-offset:2px}

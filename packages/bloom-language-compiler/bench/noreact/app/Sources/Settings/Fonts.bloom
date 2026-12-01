@@ -1,0 +1,38 @@
+// Bloom's type ramp on a page: each family as Bloom's `Text` sets its `variant` (its step at the
+// weight the chain gives, the big titles in the display face), a family a stack hands its texts,
+// a leading of the chain's own over the ramp's, and the faces a font names.
+
+public struct Fonts: View {
+  var body: some View {
+    VStack(alignment: .leading, spacing: .sm) {
+      Text("Large title").font(.largeTitle)
+      Text("Display four").font(.display4).weight(.bold)
+      Text("Title one").font(.title1)
+      Text("Title two bold").font(.title2).weight(.bold)
+      Text("Title three").font(.title3)
+      Text("Title three medium").font(.title3).weight(.medium)
+      Text("Title three semibold first").weight(.semibold).font(.title3)
+      Text("Headline").font(.headline)
+      Text("Headline semibold").font(.headline).weight(.semibold)
+      Text("Body text that runs long enough to wrap onto a second line at the narrow width of a phone screen.").font(.body)
+      Text("Body two").font(.body2)
+      Text("Caption one, tracked").font(.caption1)
+      Text("Caption two, tracked").font(.caption2).foreground(.muted)
+      Text("Headline, a leading of its own").font(.headline).leading(.relaxed)
+      VStack(alignment: .leading, spacing: .xs) {
+        Text("A stack's headline")
+        Text("and its bold child").weight(.bold)
+      }
+      .font(.headline)
+      VStack(alignment: .leading, spacing: .xs) {
+        Text("A stack's bold")
+        Text("and its title three child").font(.title3)
+      }
+      .weight(.bold)
+      Text("Monospaced face").font(.mono)
+      Text("Display face").font(.display)
+      Text("A size rung still").font(.lg)
+    }
+    .padding(.lg)
+  }
+}

@@ -131,7 +131,8 @@ button {
 /* A stack's `.font` and `.leading` reach the texts inside it (`m$font`, `m$leading`). */
 .bl-text {
   font-size: var(--bl-text-size, 13px);
-  line-height: var(--bl-text-leading, normal);
+  /* A leading of its own (`.leading`), else its ramp family's step (`.font(.headline)`). */
+  line-height: var(--bl-text-leading, var(--bl-ramp-leading, normal));
 }
 /* `RawText`: React Native's own text, in react-native-web's face, with no Bloom family. */
 .bl-raw {
