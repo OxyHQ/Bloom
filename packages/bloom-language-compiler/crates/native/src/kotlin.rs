@@ -5891,6 +5891,28 @@ impl<'a> Emitter<'a> {
         !name.is_empty() && name.chars().next().is_some_and(|c| c.is_lowercase())
     }
 
+    /// A press's action given by name (`.onPress(openAbout)`): a view's own `func` is a local
+    /// Kotlin function, which is not a value, so it is called from a lambda (`{ openAbout() }`),
+    /// in the view's coroutine scope when it is `async`. Any other action (a closure, a
+    /// closure-typed prop, a program function's `::f`) is passed as it is.
+    fn press_action(&mut self, e: &Expr) -> String {
+        let text = self.expr(e);
+        let handler = self
+            .local_of(e)
+            .and_then(|l| self.file.checked.locals.get(l))
+            .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Handler));
+        let is_async = match (&e.kind, self.ty_of(e)) {
+            (ExprKind::Name(_), Some(Ty::Fn(f))) if handler && f.params.is_empty() => f.is_async,
+            _ => return text,
+        };
+        if is_async {
+            self.needs_scope = true;
+            format!("{{ scope.launch {{ {}() }} }}", wrap_postfix(&text))
+        } else {
+            format!("{{ {}() }}", wrap_postfix(&text))
+        }
+    }
+
     fn layout_modifier(&mut self, node: &str, name: &str, call: &Call) -> String {
         // `.disabled(busy)`: no input, at Bloom's disabled opacity (`DISABLED_OPACITY`).
         if name == "disabled" {
@@ -5977,7 +5999,11 @@ impl<'a> Emitter<'a> {
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
                 };
-                let value = self.token_or_expr(node, param, &a.value);
+                let value = if matches!(name, "onTapGesture" | "onPress") && a.label.is_none() {
+                    self.press_action(&a.value)
+                } else {
+                    self.token_or_expr(node, param, &a.value)
+                };
                 match &a.label {
                     Some(l) => format!("{} = {value}", kw(&l.name)),
                     None => value,
@@ -6655,7 +6681,7 @@ impl<'a> Emitter<'a> {
                 },
                 (_, "onPress", _) | ("Chip", "onLongPress", _) => match m.trailing.as_deref() {
                     Some(c) => self.closure(c),
-                    None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                    None => arg.map(|a| self.press_action(&a.value)).unwrap_or_default(),
                 },
                 ("Chip", "onDoubleTap", _) => {
                     self.unsupported(m.callee.span, "a chip's `.onDoubleTap`");
@@ -7312,7 +7338,7 @@ impl<'a> Emitter<'a> {
                 ("onPress", _) => {
                     let action = match call.trailing.as_deref() {
                         Some(c) => self.closure(c),
-                        None => arg.map(|a| self.expr(&a.value)).unwrap_or_default(),
+                        None => arg.map(|a| self.press_action(&a.value)).unwrap_or_default(),
                     };
                     parts.push(format!("onPress = {action}"));
                 }
