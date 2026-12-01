@@ -2158,10 +2158,12 @@ impl<'a> Emitter<'a> {
             let mut body = self.class_body(name, &members, 1);
             if self.routable(name) {
                 // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
-                body.push_str("  override val routeSegments: List<String> get() = listOf(name)\n");
+                body.push_str(
+                    "  override val routeSegments: List<String> get() = listOf(routeSegment(name))\n",
+                );
                 // The way back, for a deep link: the case whose name is the path's one segment.
                 body.push_str("  override val routeTable: RouteTable? get() = Companion\n\n");
-                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      if (segments.size == 1) entries.firstOrNull { it.name == segments[0] } else null\n  }\n");
+                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null\n  }\n");
             }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
@@ -2191,13 +2193,19 @@ impl<'a> Emitter<'a> {
             let class = upper_first(&v.name.name);
             // `Routable`: the case's path, its name then its values (`/post/42`), as the router's
             // table writes it (`navigation.rs`).
+            // An Optional last value that is `none` is left off the path (`/search`).
+            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
             let route = |fields: &[String]| {
-                let mut segments = vec![format!("{:?}", v.name.name)];
-                segments.extend(fields.iter().map(|f| format!("{f}.toString()")));
-                format!(
-                    " {{ override val routeSegments: List<String> get() = listOf({}) }}",
-                    segments.join(", ")
-                )
+                let mut segments = vec![format!("{:?}", route_segment(&v.name.name))];
+                let required = if optional_last { fields.len() - 1 } else { fields.len() };
+                segments.extend(fields[..required].iter().map(|f| format!("{f}.toString()")));
+                let list = format!("listOf({})", segments.join(", "));
+                let list = if optional_last {
+                    format!("{list} + listOfNotNull({}?.toString())", fields[required])
+                } else {
+                    list
+                };
+                format!(" {{ override val routeSegments: List<String> get() = {list} }}")
             };
             let routable = self.routable(name);
             if v.payload.is_empty() {
@@ -2253,15 +2261,27 @@ impl<'a> Emitter<'a> {
         );
         for v in &e.variants {
             let class = upper_first(&v.name.name);
+            let n = v.payload.len();
+            // Only the last value may be absent, and only when it is Optional.
+            let optional_last = v.payload.last().is_some_and(|p| matches!(p.ty.kind, TypeKind::Optional(_)));
             let mut values = Vec::new();
             for (i, p) in v.payload.iter().enumerate() {
-                let at = format!("segments[{}]", i + 1);
-                let value = match self.ty(&p.ty).as_str() {
+                let ty = self.ty(&p.ty);
+                let optional = optional_last && i + 1 == n;
+                let base = ty.trim_end_matches('?');
+                // A required value from its segment; an Optional last one `null` when left off.
+                let (at, or) = if optional {
+                    (format!("segments.getOrNull({})", i + 1), "")
+                } else {
+                    (format!("segments[{}]", i + 1), " ?: return null")
+                };
+                let q = if optional { "?" } else { "" };
+                let value = match base {
                     "String" => at,
-                    "Long" => format!("{at}.toLongOrNull() ?: return null"),
-                    "Int" => format!("{at}.toIntOrNull() ?: return null"),
-                    "Double" => format!("{at}.toDoubleOrNull() ?: return null"),
-                    "Boolean" => format!("{at}.toBooleanStrictOrNull() ?: return null"),
+                    "Long" => format!("{at}{q}.toLongOrNull(){or}"),
+                    "Int" => format!("{at}{q}.toIntOrNull(){or}"),
+                    "Double" => format!("{at}{q}.toDoubleOrNull(){or}"),
+                    "Boolean" => format!("{at}{q}.toBooleanStrictOrNull(){or}"),
                     // A value no path segment holds: no link opens this case.
                     _ => {
                         values.clear();
@@ -2270,15 +2290,15 @@ impl<'a> Emitter<'a> {
                 };
                 values.push(value);
             }
-            if values.len() != v.payload.len() {
+            if values.len() != n {
                 continue;
             }
-            let _ = write!(
-                out,
-                "      if (segments.size == {} && segments[0] == {:?}) {{\n",
-                v.payload.len() + 1,
-                v.name.name
-            );
+            let size = if optional_last {
+                format!("(segments.size == {} || segments.size == {})", n, n + 1)
+            } else {
+                format!("segments.size == {}", n + 1)
+            };
+            let _ = write!(out, "      if ({size} && segments[0] == {:?}) {{\n", route_segment(&v.name.name));
             if v.payload.is_empty() {
                 let _ = writeln!(out, "        return {class}");
             } else {
@@ -8046,4 +8066,21 @@ fn names(set: &BTreeSet<String>) -> String {
 /// Whether an item is declared `@MainActor`.
 fn is_main_actor(item: &Item) -> bool {
     item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor")
+}
+
+/// A `Routable` case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as
+/// the router's table spells it (bloomc's `navigation::segment`, `routing.ts`'s `routeSegment`).
+fn route_segment(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            if !out.is_empty() {
+                out.push('-');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
 }
