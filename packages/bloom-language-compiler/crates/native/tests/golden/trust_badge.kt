@@ -12,16 +12,16 @@ import so.oxy.bloom.std.*
 @Immutable
 data class Author(
   val name: String,
-  val trustLevel: Long,
+  val trustScore: Double,
 )
 
 @Composable
 inline fun Byline(author: Author, noinline onIntent: (String) -> Unit, modifier: Modifier = Modifier) {
   HStack(spacing = Space.xs, modifier = modifier) {
     Text(author.name)
-    TrustBadge(author.trustLevel, size = ControlSize.xs)
-    TrustBadge(3.0)
-    TrustBadge(4.0, size = ControlSize.lg, onPress = { onIntent("trust") }, label = "Verified")
+    TrustBadge(author.trustScore, size = ControlSize.xs)
+    TrustBadge(72.0)
+    TrustBadge(100.0, size = ControlSize.lg, onPress = { onIntent("trust") }, label = "Verified")
   }
 }
 

@@ -115,7 +115,7 @@ export type SubscriptionPriceView = ViewModifiers<SubscriptionPriceView>;
 export type UserHoverCardView = ViewModifiers<UserHoverCardView>;
 /**
  * Bloom `TrustBadge`: the check-seal beside a person's name. `.onPress()` makes
- * it a button; `.label()` replaces its "Trust level N of 4" name.
+ * it a button; `.label()` replaces its "Trust level N of 100" name.
  */
 export interface TrustBadgeView extends ViewModifiers<TrustBadgeView> {
   /** `xs` 14, `sm` 16, `md` 18 (default), `lg` 22 points. */
@@ -146,11 +146,12 @@ export function SubscriptionPrice(price: SubscriptionPriceValue): SubscriptionPr
   return new Node('subscriptionPrice', { options: price }, []);
 }
 /**
- * Bloom `TrustBadge` at `level` (rounded and clamped to 0 to 4): 1 an outlined
- * grey seal, stepping to 4, the verified blue seal in a ring. Level 0 draws nothing.
+ * Bloom `TrustBadge` at `score`, the account's reputation (clamped to 0 to 100):
+ * a solid seal, the theme's secondary grey at 1 blending to the verified blue at
+ * 100. Score 0 draws nothing.
  */
-export function TrustBadge(level: number): TrustBadgeView {
-  return new Node('trustBadge', { level }, []);
+export function TrustBadge(score: number): TrustBadgeView {
+  return new Node('trustBadge', { score }, []);
 }
 export function UserHoverCard(
   displayName: string,
