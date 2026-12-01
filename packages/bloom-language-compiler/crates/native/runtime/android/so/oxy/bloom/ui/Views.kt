@@ -1574,3 +1574,11 @@ fun FollowButton(
     }
   }
 }
+
+/**
+ * Where a `Task { }` outside any view runs (a plain function's fire-and-forget request, as the
+ * TypeScript runtime starts one and lets it finish): on the main thread, as a view's own scope, and
+ * no failure of one cancels another.
+ */
+val bloomDetachedTasks: kotlinx.coroutines.CoroutineScope =
+  kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)

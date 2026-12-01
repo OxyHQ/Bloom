@@ -1,0 +1,17 @@
+// A `Task { }` in a plain function runs on the runtime's detached scope; in a view, on the view's.
+public func report(_ count: Int) {
+  Task {
+    print("reported \(count)")
+  }
+}
+
+public struct Counter: View {
+  @State private var count = 0
+
+  var body: some View {
+    Button("Add") {
+      count += 1
+      Task { report(count) }
+    }
+  }
+}
