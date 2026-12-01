@@ -1,0 +1,21 @@
+// `.cursor(.pointer)`: the web's pointer shape (Mention's RightBarFooter). React Native draws none
+// on Android, so Kotlin drops it on any view, a node or the app's own, and passes no argument.
+public struct Badge: View {
+  var body: some View {
+    Text("new")
+  }
+}
+
+public struct Footer: View {
+  var body: some View {
+    VStack {
+      Text("Terms").cursor(.pointer)
+      HStack {
+        Text("Privacy")
+      }
+      .cursor(.pointer)
+      Button("More") {}.cursor(.pointer)
+      Badge().cursor(.pointer)
+    }
+  }
+}

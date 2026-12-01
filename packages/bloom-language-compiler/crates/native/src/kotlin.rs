@@ -4735,6 +4735,9 @@ impl<'a> Emitter<'a> {
                 n if universal(n) && !node_owns(chain.name, n) => {
                     layout.push(self.layout_modifier(chain.name, n, call))
                 }
+                // `.cursor(.pointer)`: the web's pointer shape. React Native draws none on Android,
+                // so neither does Compose: nothing to pass, on any view.
+                "cursor" => {}
                 // `.id(v)`: the view's identity, Compose's `key(v) { … }` (a new `v` is a new view).
                 "id" if call.args.len() == 1 => identity = Some(self.expr(&call.args[0].value)),
                 // ADR 0004 (the fully native host): the screen's chrome (`.title`, `.header(false)`,
