@@ -495,7 +495,7 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         .as_deref()
         .map(|r| bindings::file_names(&r.join("lib/queryKeys.bloom")))
         .unwrap_or_default();
-    let passes: [Pass; 25] = [
+    let passes: [Pass; 26] = [
         // TS's `unknown` by the stdlib's name for it (`JSONValue` is `Foreign<"unknown">`).
         &|text| {
             text.contains("Foreign<\"unknown\">").then(|| text.replace("Foreign<\"unknown\">", "JSONValue"))
@@ -513,6 +513,8 @@ fn migrate_once(source: &str, filename: &str, options: &bloom_lang::Options) -> 
         // An import from a TS facade over a `.bloom` port (`utils/displayName.ts` reads
         // `./formatting.bloom`): the port, when it declares every name imported.
         &|text| options.root.as_deref().and_then(|root| bindings::facade_ports(text, &target, root)),
+        // `@oxy.so/core/logger` as the standard library's `Logger`, its subsystem the package's name.
+        &|text| bindings::std_logger(text, &target, &bindings::subsystem(options)),
         // `@mention/shared-types`' wire types from the app's own module of them (`import MentionTypes`).
         &|text| {
             bindings::shared_module(text, &target, "@mention/shared-types", "MentionTypes", &mention_types)

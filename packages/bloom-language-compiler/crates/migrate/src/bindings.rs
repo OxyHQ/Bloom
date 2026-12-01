@@ -4,6 +4,7 @@
 //! | TS | Bloom |
 //! |---|---|
 //! | `import { toast } from "@oxy.so/bloom/toast"`, `toast.error(m)` | the builtin, `toast(m, type: "error")` |
+//! | `import { logger, createLogger } from "@oxy.so/core/logger"` | the standard library's `Logger` |
 //! | `import { RiEarthLine } from "@oxy.so/bloom/icons/RiEarthLine"` as a value | a `Glyph`, `.earth` |
 //! | `import { type HydratedPost } from "@mention/shared-types"` | `import MentionTypes` (the app's own module of them) |
 //! | `import { viewerQueryKeys } from "@/lib/viewerQueryKeys"` | the app's `.bloom` port, `"@/lib/queryKeys"` |
@@ -62,6 +63,169 @@ pub fn toast_builtin(text: &str, filename: &str) -> Option<String> {
         return None;
     }
     Some(drop_import(text, SOURCE, "toast"))
+}
+
+/// `@oxy.so/core/logger`'s methods as the standard library `Logger`'s.
+const LOG_LEVELS: &[(&str, &str)] =
+    &[("error", "error"), ("warn", "warning"), ("info", "info"), ("debug", "debug")];
+
+/// `@oxy.so/core/logger` as the standard library's `Logger` (on Kotlin since #1305; on the web
+/// its lines reach the installed sink, which Mention points at its scrubbing, levelled one):
+///
+/// - `createLogger("Feed")` is `Logger(subsystem: "mention", category: "Feed")`;
+/// - the shared `logger` is the file's own `private let logger = Logger(subsystem: "mention")`;
+/// - `log.warn("m", error, field: f)` is `log.warning("m: \(String(error)) field=\(String(f))")`:
+///   `Logger` takes one message, so the context the TS logger carried as arguments is written into
+///   it, each value as `String(x)` writes it (an `Error` or an optional is not interpolated).
+///
+/// A file that reads the logger any other way (passes it on, calls another method) keeps the TS.
+pub fn std_logger(text: &str, filename: &str, subsystem: &str) -> Option<String> {
+    const SOURCE: &str = "@oxy.so/core/logger";
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let shared = imports_name(&file, SOURCE, "logger");
+    let create = imports_name(&file, SOURCE, "createLogger");
+    if !shared && !create {
+        return None;
+    }
+    // The names that hold a logger: `logger`, and each `let x = createLogger(…)`.
+    let mut loggers: Vec<String> = Vec::new();
+    if shared {
+        loggers.push("logger".into());
+    }
+    let mut edits: BTreeMap<usize, (usize, String)> = BTreeMap::new();
+    let mut refused = false;
+    walk_file(&file, &mut |node| {
+        let Node::Expr(e) = node else { return };
+        let ExprKind::Call(call) = &e.kind else { return };
+        if matches!(&call.callee.kind, ExprKind::Name(n) if n == "createLogger") {
+            let category = match call.args.as_slice() {
+                [arg] if arg.label.is_none() => {
+                    &text[arg.value.span.start as usize..arg.value.span.end as usize]
+                }
+                _ => {
+                    refused = true;
+                    return;
+                }
+            };
+            edits.insert(
+                e.span.start as usize,
+                (e.span.end as usize, format!("Logger(subsystem: \"{subsystem}\", category: {category})")),
+            );
+        }
+    });
+    // `let name = createLogger(…)` (a member or a file's own).
+    for line in text.lines() {
+        let trimmed = line.trim_start();
+        let rest = ["private let ", "let ", "static let ", "private static let ", "fileprivate let "]
+            .iter()
+            .find_map(|k| trimmed.strip_prefix(k));
+        if let Some((name, value)) = rest.and_then(|r| r.split_once(" = "))
+            && value.trim_start().starts_with("createLogger(")
+            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
+        {
+            loggers.push(name.to_string());
+        }
+    }
+    walk_file(&file, &mut |node| {
+        let Node::Expr(e) = node else { return };
+        match &e.kind {
+            ExprKind::Call(call) => {
+                let ExprKind::Field(recv, method) = &call.callee.kind else { return };
+                let ExprKind::Name(name) = &recv.kind else { return };
+                if !loggers.contains(name) {
+                    return;
+                }
+                let Some((_, level)) = LOG_LEVELS.iter().find(|(m, _)| *m == method.name) else {
+                    refused = true;
+                    return;
+                };
+                if call.trailing.is_some() || call.args.is_empty() || call.args[0].label.is_some() {
+                    refused = true;
+                    return;
+                }
+                let source = |a: &Arg| &text[a.value.span.start as usize..a.value.span.end as usize];
+                let first = source(&call.args[0]);
+                let mut context: Vec<String> = Vec::new();
+                for arg in &call.args[1..] {
+                    if arg.spread {
+                        refused = true;
+                        return;
+                    }
+                    let value = source(arg);
+                    // `String(x)`: any value as text (an `Error`, an optional), as TS's logger printed it.
+                    context.push(match &arg.label {
+                        Some(l) if l.name != "error" => format!("{}=\\(String({value}))", l.name),
+                        _ => format!("\\(String({value}))"),
+                    });
+                }
+                let message = if context.is_empty() {
+                    first.to_string()
+                } else if let Some(body) = plain_literal(first) {
+                    format!("\"{body}: {}\"", context.join(" "))
+                } else {
+                    format!("\"\\(String({first})): {}\"", context.join(" "))
+                };
+                edits.insert(
+                    e.span.start as usize,
+                    (e.span.end as usize, format!("{name}.{level}({message})")),
+                );
+            }
+            // `logger` read as a value (handed on, `logger.child`): the TS stays.
+            ExprKind::Name(n) if n == "logger" && shared => {
+                let at = e.span.end as usize;
+                let read_as_value = !text[at..].starts_with('.');
+                let start = e.span.start as usize;
+                let declared = text[..start].ends_with("let ");
+                if read_as_value && !declared {
+                    refused = true;
+                }
+            }
+            _ => {}
+        }
+    });
+    if refused {
+        return None;
+    }
+    let mut out = apply(text, edits);
+    out = drop_import(&out, SOURCE, "createLogger");
+    if shared {
+        out = drop_import(&out, SOURCE, "logger");
+        // The shared logger as the file's own, after its imports.
+        let at = after_imports(&out);
+        out.insert_str(at, &format!("\nprivate let logger = Logger(subsystem: \"{subsystem}\")\n"));
+    }
+    Some(out)
+}
+
+/// The package's name, lowercased (`Mention` → `mention`): its `Logger`s' subsystem.
+pub fn subsystem(options: &bloom_lang::Options) -> String {
+    let manifest = options.root.as_ref().and_then(|r| std::fs::read_to_string(r.join("Package.bloom")).ok());
+    manifest
+        .as_deref()
+        .and_then(|m| m.split_once("name: \"")?.1.split_once('"').map(|(n, _)| n.to_lowercase()))
+        .unwrap_or_else(|| "app".into())
+}
+
+/// `"text"`'s body when `source` is one plain one-line string literal with no interpolation.
+fn plain_literal(source: &str) -> Option<&str> {
+    let body = source.strip_prefix('"')?.strip_suffix('"')?;
+    (!body.contains('"') && !body.contains('\n') && !body.contains("\\(")).then_some(body)
+}
+
+/// The offset just past the file's last `import` line (0 when it has none).
+fn after_imports(text: &str) -> usize {
+    let mut at = 0;
+    let mut end = 0;
+    for line in text.split_inclusive('\n') {
+        at += line.len();
+        if line.starts_with("import ") {
+            end = at;
+        }
+    }
+    end
 }
 
 /// A Bloom icon component imported from `@oxy.so/bloom/icons/<Name>` and handed on as a value
@@ -399,6 +563,41 @@ mod tests {
     fn a_toast_of_another_module_stays() {
         let source = "import { toast } from \"@/utils/toast\"\n\nfunc saved() { toast.success(\"Saved\") }\n";
         assert_eq!(toast_builtin(source, "a.bloom"), None);
+    }
+
+    #[test]
+    fn core_logger_is_the_std_logger() {
+        let source = "import { logger } from \"@oxy.so/core/logger\"\n\n\
+                      func save() {\n  logger.error(\"Error saving\", error)\n  \
+                      logger.warn(\"Retrying\", error: e, field: name)\n  logger.info(\"done\")\n}\n";
+        let out = std_logger(source, "a.bloom", "mention").expect("rewritten");
+        assert!(!out.contains("@oxy.so/core/logger"), "{out}");
+        assert!(out.contains("private let logger = Logger(subsystem: \"mention\")"), "{out}");
+        assert!(out.contains("logger.error(\"Error saving: \\(String(error))\")"), "{out}");
+        assert!(out.contains("logger.warning(\"Retrying: \\(String(e)) field=\\(String(name))\")"), "{out}");
+        assert!(out.contains("logger.info(\"done\")"), "{out}");
+    }
+
+    #[test]
+    fn create_logger_is_a_category() {
+        let source = "import { createLogger } from \"@oxy.so/core/logger\"\n\n\
+                      private let lanesLogger = createLogger(\"Lanes\")\n\n\
+                      func save() { lanesLogger.debug(message, count: n) }\n";
+        let out = std_logger(source, "a.bloom", "mention").expect("rewritten");
+        assert!(
+            out.contains("private let lanesLogger = Logger(subsystem: \"mention\", category: \"Lanes\")"),
+            "{out}"
+        );
+        assert!(out.contains("lanesLogger.debug(\"\\(String(message)): count=\\(String(n))\")"), "{out}");
+        assert!(!out.contains("import"), "{out}");
+    }
+
+    #[test]
+    fn a_logger_handed_on_keeps_the_ts() {
+        let source = "import { logger } from \"@oxy.so/core/logger\"\n\nfunc save() { run(logger) }\n";
+        assert_eq!(std_logger(source, "a.bloom", "mention"), None);
+        let other = "import { logger } from \"@oxy.so/core/logger\"\n\nfunc save() { logger.child(\"x\") }\n";
+        assert_eq!(std_logger(other, "a.bloom", "mention"), None);
     }
 
     #[test]
