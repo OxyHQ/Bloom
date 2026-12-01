@@ -1,0 +1,30 @@
+// A `Codable` tuple is a JSON array of its items (GeoJSON's `[lng, lat]`), TS's
+// `readonly [number, number]`; its labels are Bloom's alone. An array of another length does not
+// decode.
+
+public struct GeoPoint: Codable {
+  public let type: String
+  public let coordinates: (lng: Double, lat: Double)
+}
+
+public struct Track: Codable {
+  public let name: String
+  public let points: [(Double, Double)]
+  public let bounds: (Double, Double, Double, Double)?
+  public let label: (String, Int, Bool)
+}
+
+/// `text` decoded as a `GeoPoint`.
+public func decodePoint(_ text: String) throws -> GeoPoint { try JSON.decode(GeoPoint.self, from: text) }
+
+/// `point` encoded.
+public func encodePoint(_ point: GeoPoint) -> String { JSON.encode(GeoPoint.self, point) }
+
+/// The point's latitude, read by its label.
+public func latitude(_ point: GeoPoint) -> Double { point.coordinates.lat }
+
+/// `text` decoded as a `Track`.
+public func decodeTrack(_ text: String) throws -> Track { try JSON.decode(Track.self, from: text) }
+
+/// `text` decoded as a `Track` and encoded back.
+public func trackRoundTrip(_ text: String) throws -> String { JSON.encode(Track.self, try decodeTrack(text)) }
