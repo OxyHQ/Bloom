@@ -1742,11 +1742,18 @@ each associated value. An Optional last value may be left off.
 - Every associated value appears once, in order, and an Optional last value's `{label}` is the
   whole last segment (B0706).
 
-When two templates match a URL, the one with more literal text wins, so a static segment outranks
-a value. Two cases with one shape are B0707. `@path` on a case of an enum that is not `Routable`
+A value in a path is a `String`, an `Int` or a String-raw enum (B0706 otherwise). A String-raw
+enum's segment is enumerated: `@path("@{username}/{list}") case connections(username: String,
+list: ConnectionList)` matches only the enum's raw values (`/@nate/followers`, `/@nate/in-common`),
+and its path writes the raw value. When two templates match a URL, they are compared segment by
+segment from the first. Literal text ranks above an enumerated value, which ranks above a value
+with literal text around it, which ranks above a free value. So `/@nate/followers` opens
+`connections` and `/@nate/likes` opens `profile(tab:)`; on a tie, the first declared case wins.
+Two cases with one shape are B0707; an enumerated and a free value are different shapes. `@path` on a case of an enum that is not `Routable`
 is B0704, and any other attribute on a case is B0703. On expo-router, a value with literal text
 around it is the file's whole segment (`[username]`): the route file checks and strips the text,
-and a URL without it is not found.
+and a URL without it is not found. An enumerated value is a static file per raw value
+(`[username]/followers`), which outranks a free `[tab]` beside it.
 
 ## 10. Modules and interop
 

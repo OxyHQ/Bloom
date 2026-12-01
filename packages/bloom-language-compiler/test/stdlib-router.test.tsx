@@ -133,9 +133,11 @@ test('a multi-word case is its kebab path and an Optional last value may be abse
   expect(routeOfPath('/live-room', table)).toBeUndefined();
 });
 
-// `@path` (mention.org's profile links): a template's literal text around a value, a static
-// segment outranking a value, and a run of capitals one word in a default path.
+// `@path` (mention.org's profile links): a template's literal text around a value, an
+// enumerated value (a String-raw enum's raw values) outranking a free one, a static segment
+// outranking both, and a run of capitals one word in a default path.
 test("a case's @path template is its path, both ways", () => {
+  const lists = ['followers', 'following', 'in-common', 'who-may-know'];
   const table = {
     root: 'feed',
     routes: {
@@ -145,12 +147,14 @@ test("a case's @path template is its path, both ways", () => {
       profile: ['username', 'tab?'],
       connections: ['username', 'list'],
     },
-    paths: { profile: '@{username}/{tab}', connections: '@{username}/connections/{list}' },
+    paths: { profile: '@{username}/{tab}', connections: '@{username}/{list}' },
+    values: { connections: { list: lists } },
   };
   expect(routePath({ tag: 'profile', username: 'nate', tab: undefined }, table)).toBe('/@nate');
   expect(routePath({ tag: 'profile', username: 'nate', tab: 'likes' }, table)).toBe('/@nate/likes');
-  expect(routePath({ tag: 'connections', username: 'nate', list: 'followers' }, table)).toBe(
-    '/@nate/connections/followers',
+  // A String-raw enum's value is its raw value in TS (`.inCommon` is "in-common").
+  expect(routePath({ tag: 'connections', username: 'nate', list: 'in-common' }, table)).toBe(
+    '/@nate/in-common',
   );
   expect(routeOfPath('https://mention.org/@nate', table)).toEqual({
     tag: 'profile',
@@ -160,14 +164,19 @@ test("a case's @path template is its path, both ways", () => {
     tag: 'profile',
     params: { username: 'nate', tab: 'likes' },
   });
-  // The literal `connections` outranks the profile's `{tab}`.
-  expect(routeOfPath('/@nate/connections/followers', table)).toEqual({
+  // An enumerated segment outranks the profile's free `{tab}`.
+  expect(routeOfPath('/@nate/followers', table)).toEqual({
     tag: 'connections',
     params: { username: 'nate', list: 'followers' },
   });
-  expect(routeOfPath('/@nate/connections', table)).toEqual({
+  expect(routeOfPath('/@nate/in-common', table)).toEqual({
+    tag: 'connections',
+    params: { username: 'nate', list: 'in-common' },
+  });
+  // A word the enum does not have is the profile's tab.
+  expect(routeOfPath('/@nate/inCommon', table)).toEqual({
     tag: 'profile',
-    params: { username: 'nate', tab: 'connections' },
+    params: { username: 'nate', tab: 'inCommon' },
   });
   // Without its `@`, a segment is not the profile's: a static route stays itself.
   expect(routeOfPath('/nate', table)).toBeUndefined();
@@ -175,17 +184,22 @@ test("a case's @path template is its path, both ways", () => {
   expect(routeOfPath('/settings', table)).toEqual({ tag: 'settings', params: {} });
   expect(routePath({ tag: 'openURL', url: 'x' }, table)).toBe('/open-url/x');
   expect(routeOfPath('/open-url/x', table)).toEqual({ tag: 'openURL', params: { url: 'x' } });
-  // A Bloom build's router opens a profile link.
+  // A Bloom build's router opens a profile's connections link.
   const store = new RouterStore({
     ...spec,
-    routes: { ...spec.routes, profile: ['username', 'tab?'] },
-    paths: { profile: '@{username}/{tab}' },
-    read: { ...spec.read, profile: (p) => ({ tag: 'profile', username: p.username, tab: p.tab }) },
+    routes: { ...spec.routes, profile: ['username', 'tab?'], connections: ['username', 'list'] },
+    paths: table.paths,
+    values: table.values,
+    read: {
+      ...spec.read,
+      profile: (p) => ({ tag: 'profile', username: p.username, tab: p.tab }),
+      connections: (p) => ({ tag: 'connections', username: p.username, list: p.list }),
+    },
   });
-  expect(store.open('https://mention.org/@nate/likes')).toBe(true);
+  expect(store.open('https://mention.org/@nate/who-may-know')).toBe(true);
   expect(store.get().entries.map((e) => e.route)).toEqual([
     'home',
-    { tag: 'profile', username: 'nate', tab: 'likes' },
+    { tag: 'connections', username: 'nate', list: 'who-may-know' },
   ]);
 });
 

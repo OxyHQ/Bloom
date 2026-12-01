@@ -176,9 +176,25 @@ pub fn check_labels(segments: &[Segment], labels: &[(String, bool)]) -> Result<(
 /// The URLs a path's segments match, as a key: literal text kept, each value `{}`. Two cases
 /// with one shape would match the same URLs.
 pub fn shape(segments: &[Segment]) -> String {
+    shape_with(segments, |_| None)
+}
+
+/// [`shape`], an enumerated value (a String-raw enum's, `raws` gives its raw values) written
+/// `{=a|b}`: it matches only those words, so it is not a free value's shape.
+pub fn shape_with<'a>(segments: &[Segment], raws: impl Fn(&str) -> Option<&'a [String]>) -> String {
     segments
         .iter()
-        .map(|s| if s.label.is_some() { format!("{}{{}}{}", s.prefix, s.suffix) } else { s.prefix.clone() })
+        .map(|s| match &s.label {
+            Some(label) => match raws(label) {
+                Some(words) => {
+                    let mut words = words.to_vec();
+                    words.sort();
+                    format!("{}{{={}}}{}", s.prefix, words.join("|"), s.suffix)
+                }
+                None => format!("{}{{}}{}", s.prefix, s.suffix),
+            },
+            None => s.prefix.clone(),
+        })
         .collect::<Vec<_>>()
         .join("/")
 }

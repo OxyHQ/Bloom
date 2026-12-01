@@ -6,8 +6,11 @@ public enum Route: Routable {
   case feed
   @path("@{username}/{tab}")
   case profile(username: String, tab: String?)
-  @path("@{username}/connections/{list}")
-  case connections(username: String, list: String)
+  // An enumerated segment: not the profile's shape (no B0707).
+  @path("@{username}/{list}")
+  case connections(username: String, list: ConnectionList)
+  @path("f/{flag}")
+  case flagged(flag: Bool)
   @path("/x/{id}")
   case leading(id: String)
   @path("{a}{b}")
@@ -24,6 +27,10 @@ public enum Route: Routable {
   case unknownAttribute
   @path("@{name}")
   case sameShape(name: String)
+}
+
+public enum ConnectionList: String {
+  case followers, following, inCommon = "in-common", whoMayKnow = "who-may-know"
 }
 
 public enum Plain {

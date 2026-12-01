@@ -46,6 +46,11 @@ export type NavigationTable = {
    * other case's path is its kebab name and then each value.
    */
   readonly paths?: Readonly<Record<string, string>>;
+  /**
+   * The values of a String-raw enum, by case and label: its raw values (`connections: { list:
+   * ["followers", "in-common"] }`). Such a value's segment matches only those words.
+   */
+  readonly values?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   /** The navigator's component for the table (its stack, tabs and sheets). */
   readonly navigator: unknown;
   /** How the navigator moves. */
@@ -80,30 +85,40 @@ export function routeSegment(tag: string): string {
 }
 
 /** The table a path is read with: its root, each case's labels and the `@path` templates. */
-type Paths = Pick<NavigationTable, 'root' | 'routes' | 'paths'>;
+type Paths = Pick<NavigationTable, 'root' | 'routes' | 'paths' | 'values'>;
 
-/** One segment of a template: literal text, or a value with literal text around it. */
+/**
+ * One segment of a template: literal text, or a value with literal text around it; an
+ * enumerated value (a String-raw enum's) has the words it may be.
+ */
 type TemplateSegment = {
   readonly prefix: string;
   readonly label?: string;
   readonly suffix: string;
+  readonly words?: readonly string[];
 };
 
 /** A case's template, as segments: its `@path`, else its kebab name and each value. */
 function templateOf(tag: string, routes: Paths): readonly TemplateSegment[] {
   const written = routes.paths?.[tag];
+  const words = (label: string) => routes.values?.[tag]?.[label];
   if (written === undefined) {
     const labels = routes.routes[tag] ?? [];
     return [
       { prefix: routeSegment(tag), suffix: '' },
-      ...labels.map((label) => ({ prefix: '', label: labelName(label), suffix: '' })),
+      ...labels.map((label) => ({
+        prefix: '',
+        label: labelName(label),
+        suffix: '',
+        words: words(labelName(label)),
+      })),
     ];
   }
   return written.split('/').map((part) => {
     const value = /^([^{}]*)\{([A-Za-z_][A-Za-z0-9_]*)\}([^{}]*)$/.exec(part);
-    return value
-      ? { prefix: value[1] ?? '', label: value[2], suffix: value[3] ?? '' }
-      : { prefix: part, suffix: '' };
+    if (!value) return { prefix: part, suffix: '' };
+    const label = value[2] ?? '';
+    return { prefix: value[1] ?? '', label, suffix: value[3] ?? '', words: words(label) };
   });
 }
 
@@ -154,23 +169,38 @@ function matchTemplate(
     )
       return undefined;
     // A malformed escape (`%E0%A4%A`) names no route: the link opens nothing, it does not throw.
+    let value: string;
     try {
-      params[s.label] = decodeURIComponent(
-        part.slice(s.prefix.length, part.length - s.suffix.length),
-      );
+      value = decodeURIComponent(part.slice(s.prefix.length, part.length - s.suffix.length));
     } catch {
       return undefined;
     }
+    // An enumerated value is one of its words (`followers`, `in-common`), or not this route.
+    if (s.words !== undefined && !s.words.includes(value)) return undefined;
+    params[s.label] = value;
   }
   return params;
 }
 
-/** How much literal text `segments` hold: of two templates that match a path, the more wins. */
-function literalWeight(segments: readonly TemplateSegment[]): number {
-  return segments.reduce(
-    (sum, s) => sum + (s.label === undefined ? 1000 : 0) + s.prefix.length + s.suffix.length,
-    0,
+/**
+ * A template's rank, segment by segment: literal text 3, an enumerated value 2, a value with
+ * literal text around it 1, a free value 0. Of two templates that match a path, the one whose
+ * first differing segment ranks higher wins (a static segment outranks a value, as expo-router
+ * ranks its files).
+ */
+function rankOf(segments: readonly TemplateSegment[]): readonly number[] {
+  return segments.map((s) =>
+    s.label === undefined ? 3 : s.words !== undefined ? 2 : s.prefix || s.suffix ? 1 : 0,
   );
+}
+
+/** Whether rank `a` outranks `b` (the same length: both match the path). */
+function outranks(a: readonly number[], b: readonly number[]): boolean {
+  for (const [i, rank] of a.entries()) {
+    const other = b[i] ?? 0;
+    if (rank !== other) return rank > other;
+  }
+  return false;
 }
 
 /**
@@ -192,9 +222,8 @@ export function routeOfPath(
   rest = rest.replace(/[?#].*$/, '');
   const parts = rest.split('/').filter((s) => s.length > 0);
   if (parts.length === 0) return { tag: routes.root, params: {} };
-  // Every case's template that matches, the one with the most literal text first (a static
-  // segment outranks a value, as expo-router ranks its files); the first declared on a tie.
-  let best: { tag: string; params: Record<string, string>; weight: number } | undefined;
+  // Every case's template that matches, the highest ranked (`rankOf`); the first declared on a tie.
+  let best: { tag: string; params: Record<string, string>; rank: readonly number[] } | undefined;
   for (const [tag, labels] of Object.entries(routes.routes)) {
     const segments = templateOf(tag, routes);
     // An Optional last value may be left off; every other value is required.
@@ -203,8 +232,8 @@ export function routeOfPath(
     for (const candidate of candidates) {
       const params = matchTemplate(candidate, parts);
       if (params === undefined) continue;
-      const weight = literalWeight(candidate);
-      if (best === undefined || weight > best.weight) best = { tag, params, weight };
+      const rank = rankOf(candidate);
+      if (best === undefined || outranks(rank, best.rank)) best = { tag, params, rank };
     }
   }
   return best && { tag: best.tag, params: best.params };

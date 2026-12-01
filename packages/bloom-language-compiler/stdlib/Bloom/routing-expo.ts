@@ -36,7 +36,7 @@ function expoRouter(): ExpoRouter {
 
 /** expo-router's moves, by the path each route's file has. */
 export function expoDriver(
-  routes: Pick<NavigationTable, 'root' | 'routes' | 'paths'>,
+  routes: Pick<NavigationTable, 'root' | 'routes' | 'paths' | 'values'>,
 ): NavigationDriver {
   return {
     push: (route) => expoRouter().router.push(routePath(route, routes)),
@@ -53,11 +53,13 @@ export function expoDriver(
  * URL's parameters, typed by the generated file), drawn by the stack's `destination`.
  * `affixes`: the literal text around a value its path holds with some (`@path("@{username}")`
  * is the file `[username]`, `{ username: ["@", ""] }`): the file checks and strips it, and a URL
- * without it is not this route (expo-router's not-found screen).
+ * without it is not this route (expo-router's not-found screen). `fixed`: the enumerated values a
+ * file is one of (`[username]/followers.js` is `{ list: "followers" }`).
  */
 export function routeScreen(
   route: (params: Readonly<Record<string, string>>) => Route,
   affixes?: Readonly<Record<string, readonly [string, string]>>,
+  fixed?: Readonly<Record<string, string>>,
 ): () => Child {
   // biome-ignore lint/correctness/noComponentHookFactories: one route component per route file, as screen() itself
   return function RouteScreen(): Child {
@@ -69,6 +71,7 @@ export function routeScreen(
       const first = Array.isArray(value) ? value[0] : value;
       if (typeof first === 'string') params[key] = first;
     }
+    Object.assign(params, fixed);
     for (const [label, [prefix, suffix]] of Object.entries(affixes ?? {})) {
       const value = params[label];
       if (value === undefined) continue;

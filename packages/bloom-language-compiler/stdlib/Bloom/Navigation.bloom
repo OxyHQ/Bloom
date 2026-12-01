@@ -26,7 +26,9 @@
 // `/open-url`), and an Optional last value may be left off (`case search(query: String?)` is
 // `/search` and `/search/<query>`). `@path` writes another path:
 // `@path("@{username}/{tab}") case profile(username: String, tab: String?)` is `/@nate` and
-// `/@nate/likes` (each value once and in order, literal text around it allowed).
+// `/@nate/likes` (each value once and in order, literal text around it allowed). A String-raw
+// enum's value matches only its raw values: `@path("@{username}/{list}") case connections(
+// username: String, list: ConnectionList)` is `/@nate/followers`, ranked above the free `{tab}`.
 
 extern module "./routing" {
   private func navigationRoot<R>(_ destination: (R) -> View) -> View

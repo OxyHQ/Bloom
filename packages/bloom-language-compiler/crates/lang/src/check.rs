@@ -2497,16 +2497,20 @@ impl<'o> Checker<'o> {
         for item in &file.items {
             match &item.kind {
                 ItemKind::Struct(s) => self.struct_fields(s),
-                ItemKind::Enum(e) => {
-                    self.enum_variants(e);
-                    self.case_paths(e);
-                }
+                ItemKind::Enum(e) => self.enum_variants(e),
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
             self.js_class_rules(item);
             self.main_actor_rules(item);
             self.transparent_rules(item);
+        }
+        // A `Routable` case's `@path`, once every enum's cases are known (a value's raw-value
+        // enum may be declared after the routes).
+        for item in &file.items {
+            if let ItemKind::Enum(e) = &item.kind {
+                self.case_paths(e);
+            }
         }
         for item in &file.items {
             if let ItemKind::Protocol(p) = &item.kind {
@@ -3021,6 +3025,23 @@ impl<'o> Checker<'o> {
         self.out.defs[def].kind = DefKind::Enum(variants);
     }
 
+    /// A String-raw enum's raw values (`enum List: String { case followers, inCommon = "in-common" }`
+    /// is `followers`, `in-common`), for a path's enumerated segment.
+    fn raw_strings(&self, ty: &Ty) -> Option<Vec<String>> {
+        let Ty::Adt(def, _) = self.resolve(ty) else { return None };
+        let DefKind::Enum(variants) = &self.out.defs[def].kind else { return None };
+        if variants.is_empty() {
+            return None;
+        }
+        variants
+            .iter()
+            .map(|v| match &v.raw {
+                Some(RawValue::Str(raw)) => Some(raw.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// A case's attributes (§9): `@path("@{username}/{tab}")` on a `Routable` enum's case, its
     /// template holding the case's values, and no two cases of the enum on the same URLs.
     fn case_paths(&mut self, e: &EnumDecl) {
@@ -3037,6 +3058,28 @@ impl<'o> Checker<'o> {
                     let name = p.name.as_ref().map(|n| n.name.clone()).unwrap_or_default();
                     (name, matches!(p.ty.kind, TypeKind::Optional(_)))
                 })
+                .collect();
+            // Each value's type, its Optional taken off: a String-raw enum's raw values make its
+            // segment enumerated (`@{username}/{list}` matches only `followers`, `in-common`, …).
+            let value_types: Vec<Ty> = if routable {
+                self.generics = e.generics.iter().map(|g| g.name.clone()).collect();
+                let types = variant
+                    .payload
+                    .iter()
+                    .map(|p| match self.resolve_type(&p.ty) {
+                        Ty::Option(inner) => *inner,
+                        ty => ty,
+                    })
+                    .collect();
+                self.generics.clear();
+                types
+            } else {
+                Vec::new()
+            };
+            let enumerated: Vec<(String, Vec<String>)> = labels
+                .iter()
+                .zip(&value_types)
+                .filter_map(|((label, _), ty)| self.raw_strings(ty).map(|raws| (label.clone(), raws)))
                 .collect();
             let mut template = None;
             for attr in &variant.attrs {
@@ -3106,7 +3149,27 @@ impl<'o> Checker<'o> {
                             .map_err(|e| ("B0706", e))
                     });
                 match checked {
-                    Ok(segments) => template = Some(segments),
+                    Ok(segments) => {
+                        // A value in a path is text: a `String`, an `Int` or a String-raw enum.
+                        let unwritable = labels.iter().zip(&value_types).find(|((label, _), ty)| {
+                            !matches!(self.resolve(ty), Ty::Str | Ty::Int)
+                                && !enumerated.iter().any(|(l, _)| l == label)
+                        });
+                        if let Some(((label, _), ty)) = unwritable {
+                            let shown = self.show(ty);
+                            self.report(
+                                Diagnostic::error(
+                                    "B0706",
+                                    at,
+                                    format!("`@path`: `{label}` is {shown}, and a path's value is text"),
+                                )
+                                .label("not written in a URL")
+                                .help("make it a `String`, an `Int`, or an `enum …: String` whose raw values are the segment's words")
+                                .spec("9-navigation"),
+                            );
+                        }
+                        template = Some(segments);
+                    }
                     Err((code, problem)) => {
                         let mut diagnostic = Diagnostic::error(code, at, format!("`@path`: {}", problem.message))
                             .label("this path")
@@ -3135,9 +3198,10 @@ impl<'o> Checker<'o> {
                     labels.iter().map(|(l, _)| l.as_str()),
                 )
             });
-            let mut keys = vec![crate::route_path::shape(&segments)];
+            let raws = |label: &str| enumerated.iter().find(|(l, _)| l == label).map(|(_, r)| r.as_slice());
+            let mut keys = vec![crate::route_path::shape_with(&segments, raws)];
             if labels.last().is_some_and(|(_, optional)| *optional) {
-                keys.push(crate::route_path::shape(&segments[..segments.len() - 1]));
+                keys.push(crate::route_path::shape_with(&segments[..segments.len() - 1], raws));
             }
             for key in keys {
                 if let Some((_, other)) = shapes.iter().find(|(k, _)| *k == key) {

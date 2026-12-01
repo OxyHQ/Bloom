@@ -30,6 +30,9 @@ pub struct Case {
     pub params: Vec<(String, String)>,
     /// Its `@path("@{username}/{tab}")`, as written (the checker checks it: B0703-B0707).
     pub path: Option<String>,
+    /// Its values of a String-raw enum, by label: their raw values (`list: ["followers",
+    /// "in-common"]`). Such a value's segment is enumerated: it matches only those words.
+    pub enumerated: Vec<(String, Vec<String>)>,
 }
 
 /// A page of the tab bar.
@@ -72,46 +75,91 @@ impl Case {
 
     /// A route file's path under `app/` for `segments`, without its extension: `post/[id]`. A
     /// value with literal text around it (`@{username}`) is the whole segment's parameter
-    /// (`[username]`, expo-router has no partial one): its file checks and strips the text.
-    fn file_of(segments: &[Segment]) -> String {
+    /// (`[username]`, expo-router has no partial one): its file checks and strips the text. An
+    /// enumerated value `fixed` gives is a static file of its raw value (`[username]/followers`),
+    /// which outranks a free value's `[tab]` beside it, as the language's routers rank them.
+    fn file_of(segments: &[Segment], fixed: &[(String, String)]) -> String {
         segments
             .iter()
             .map(|s| match &s.label {
-                Some(label) => format!("[{label}]"),
+                Some(label) => match fixed.iter().find(|(l, _)| l == label) {
+                    Some((_, raw)) => format!("{}{raw}{}", s.prefix, s.suffix),
+                    None => format!("[{label}]"),
+                },
                 None => s.prefix.clone(),
             })
             .collect::<Vec<_>>()
             .join("/")
     }
 
-    /// The route file's path under `app/`, without its extension: `post/[id]`.
+    /// The route file's path under `app/`, without its extension: `post/[id]` (its first, when
+    /// an enumerated value makes it several).
     fn file(&self) -> String {
-        Self::file_of(&self.segments())
+        self.route_files().into_iter().next().map(|(file, _)| file).unwrap_or_default()
     }
 
-    /// Its route files: [`Case::file`], and, when its last value is Optional, the path without it.
-    fn files(&self) -> Vec<String> {
+    /// Its route files, each with the enumerated values it fixes: the path, one file per raw value
+    /// of each enumerated segment, and, when its last value is Optional, the path without it.
+    fn route_files(&self) -> Vec<(String, Vec<(String, String)>)> {
         let segments = self.segments();
-        let mut out = vec![Self::file_of(&segments)];
+        let mut paths = vec![segments.clone()];
         if self.optional_last() {
-            out.push(Self::file_of(&segments[..segments.len() - 1]));
+            paths.push(segments[..segments.len() - 1].to_vec());
+        }
+        let mut out = Vec::new();
+        for path in paths {
+            let mut choices: Vec<Vec<(String, String)>> = vec![Vec::new()];
+            for (label, raws) in &self.enumerated {
+                if !path.iter().any(|s| s.label.as_deref() == Some(label)) {
+                    continue;
+                }
+                choices = choices
+                    .into_iter()
+                    .flat_map(|fixed| {
+                        raws.iter().map(move |raw| {
+                            let mut more = fixed.clone();
+                            more.push((label.clone(), raw.clone()));
+                            more
+                        })
+                    })
+                    .collect();
+            }
+            for fixed in choices {
+                out.push((Self::file_of(&path, &fixed), fixed));
+            }
         }
         out
     }
 
-    /// The literal text around each value its path holds with some (`username: ["@", ""]`), as
-    /// `routeScreen`'s second argument; empty when there is none.
-    fn affixes(&self) -> String {
-        let entries: Vec<String> = self
+    /// Its route files' paths ([`Case::route_files`]).
+    fn files(&self) -> Vec<String> {
+        self.route_files().into_iter().map(|(file, _)| file).collect()
+    }
+
+    /// `routeScreen`'s other arguments for a route file: the literal text around each value its
+    /// path holds with some (`{ "username": ["@", ""] }`, which the file checks and strips), and
+    /// the enumerated values the file fixes (`{ "list": "followers" }`); nothing when neither.
+    fn screen_args(&self, fixed: &[(String, String)]) -> String {
+        let affixes: Vec<String> = self
             .segments()
             .iter()
             .filter_map(|s| {
                 let label = s.label.as_ref()?;
-                (!s.prefix.is_empty() || !s.suffix.is_empty())
+                (!fixed.iter().any(|(l, _)| l == label) && (!s.prefix.is_empty() || !s.suffix.is_empty()))
                     .then(|| format!("{}: [{}, {}]", quote(label), quote(&s.prefix), quote(&s.suffix)))
             })
             .collect();
-        if entries.is_empty() { String::new() } else { format!(", {{ {} }}", entries.join(", ")) }
+        let affixes = if affixes.is_empty() {
+            "undefined".to_string()
+        } else {
+            format!("{{ {} }}", affixes.join(", "))
+        };
+        if fixed.is_empty() {
+            return if affixes == "undefined" { String::new() } else { format!(", {affixes}") };
+        }
+        let fixed: Vec<String> =
+            fixed.iter().map(|(l, raw)| format!("{}: {}", quote(l), quote(raw))).collect();
+        format!(", {affixes}, {{ {} }}", fixed.join(", "))
     }
 
     /// Its labels in the route table: an Optional last one marked `?` (`["query?"]`).
@@ -220,14 +268,33 @@ fn find_call(package: &Package) -> Option<Call> {
 }
 
 /// Every enum of the package, by name: its cases.
-fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
+fn enums(package: &Package) -> (BTreeMap<String, Vec<Case>>, BTreeMap<String, Vec<String>>) {
     let mut out = BTreeMap::new();
+    let mut raws = BTreeMap::new();
     for index in 0..package.manifest.targets.len() {
         for file in package.files(index) {
             let source = std::fs::read_to_string(&file).unwrap_or_default();
             let (ast, _, _) = bloom_lang::parse(&source, "");
             for item in &ast.items {
                 let ItemKind::Enum(e) = &item.kind else { continue };
+                // `enum List: String { case followers, inCommon = "in-common" }`: its raw values.
+                let string_raw = e
+                    .conformances
+                    .iter()
+                    .any(|c| matches!(&c.kind, TypeKind::Named { name, .. } if name.name == "String"));
+                if string_raw && !e.variants.is_empty() && e.variants.iter().all(|v| v.payload.is_empty()) {
+                    let values: Option<Vec<String>> = e
+                        .variants
+                        .iter()
+                        .map(|v| match &v.raw {
+                            Some(raw) => string(raw),
+                            None => Some(v.name.name.clone()),
+                        })
+                        .collect();
+                    if let Some(values) = values {
+                        raws.insert(e.name.name.clone(), values);
+                    }
+                }
                 let cases = e
                     .variants
                     .iter()
@@ -238,6 +305,7 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
                             .find(|a| a.name.name == "path")
                             .and_then(|a| a.args.first())
                             .and_then(|a| string(&a.value)),
+                        enumerated: Vec::new(),
                         name: v.name.name.clone(),
                         params: v
                             .payload
@@ -255,7 +323,7 @@ fn enums(package: &Package) -> BTreeMap<String, Vec<Case>> {
             }
         }
     }
-    out
+    (out, raws)
 }
 
 /// The app's route table, when its root view has a `NavigationStack`.
@@ -264,9 +332,17 @@ pub fn table(package: &Package) -> Result<Option<Table>, String> {
     let at = call.file.display();
     let enum_name = enum_of(&call.root)
         .ok_or_else(|| format!("{at}: `NavigationStack(root:)` names its enum: `root: Route.home`"))?;
-    let cases = enums(package).remove(&enum_name).ok_or_else(|| {
+    let (mut all, raws) = enums(package);
+    let mut cases = all.remove(&enum_name).ok_or_else(|| {
         format!("{at}: no enum `{enum_name}` in the package for `NavigationStack`'s routes")
     })?;
+    for case in &mut cases {
+        case.enumerated = case
+            .params
+            .iter()
+            .filter_map(|(label, ty)| raws.get(ty.trim_end_matches('?')).map(|r| (label.clone(), r.clone())))
+            .collect();
+    }
     let known = |name: &str| cases.iter().find(|c| c.name == name);
     let root = case_name(&call.root).unwrap_or_default();
     match known(&root) {
@@ -407,8 +483,12 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
     let tabbed = |name: &str| table.tabs.iter().any(|t| t.case == name);
     let depth = |file: &str| "../".repeat(file.matches('/').count());
     for case in &table.cases {
-        let files = if case.name == table.root { vec!["index".to_string()] } else { case.files() };
-        for file in files {
+        let files = if case.name == table.root {
+            vec![("index".to_string(), Vec::new())]
+        } else {
+            case.route_files()
+        };
+        for (file, fixed) in files {
             let file = if tabbed(&case.name) { format!("(tabs)/{file}") } else { file };
             let routing = format!("{}{}", depth(&file), std_routing);
             let params = if case.params.is_empty() { "()" } else { "(p)" };
@@ -419,7 +499,7 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
                     table.enum_name,
                     case.name,
                     value_of(case),
-                    case.affixes()
+                    case.screen_args(&fixed)
                 ),
             )?;
         }
@@ -449,10 +529,11 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
     let routes: Vec<String> =
         table.cases.iter().map(|c| format!("{}: [{}]", quote(&c.name), c.labels().join(", "))).collect();
     Ok(format!(
-        "const table = {{ root: {}, routes: {{ {} }}{} }};\nregisterNavigation({{\n  ...table,\n  navigator: layout(() => Stack({})),\n  driver: expoDriver(table),\n}});\n",
+        "const table = {{ root: {}, routes: {{ {} }}{}{} }};\nregisterNavigation({{\n  ...table,\n  navigator: layout(() => Stack({})),\n  driver: expoDriver(table),\n}});\n",
         quote(&table.root),
         routes.join(", "),
         paths(table),
+        values(table),
         stack.join(", ")
     ))
 }
@@ -466,6 +547,28 @@ fn paths(table: &Table) -> String {
         .filter_map(|c| c.path.as_ref().map(|p| format!("{}: {}", quote(&c.name), quote(p))))
         .collect();
     if entries.is_empty() { String::new() } else { format!(", paths: {{ {} }}", entries.join(", ")) }
+}
+
+/// The table's `values`, each enumerated value's raw values by case and label (`, values: {
+/// "connections": { "list": ["followers", "in-common"] } }`); nothing when no case has one.
+fn values(table: &Table) -> String {
+    let entries: Vec<String> = table
+        .cases
+        .iter()
+        .filter(|c| !c.enumerated.is_empty())
+        .map(|c| {
+            let labels: Vec<String> = c
+                .enumerated
+                .iter()
+                .map(|(label, raws)| {
+                    let raws: Vec<String> = raws.iter().map(|r| quote(r)).collect();
+                    format!("{}: [{}]", quote(label), raws.join(", "))
+                })
+                .collect();
+            format!("{}: {{ {} }}", quote(&c.name), labels.join(", "))
+        })
+        .collect();
+    if entries.is_empty() { String::new() } else { format!(", values: {{ {} }}", entries.join(", ")) }
 }
 
 /// The tab bar's glyph for a tab, and its filled shape when Bloom's set has one.
@@ -513,10 +616,11 @@ pub fn router_spec(table: &Table) -> (Vec<String>, String) {
     (
         icons,
         format!(
-            "{{\n  root: {},\n  routes: {{ {} }}{},\n  sheets: [{}],\n  tabs: {tabs},\n  read: {{\n{}\n  }},\n}}",
+            "{{\n  root: {},\n  routes: {{ {} }}{}{},\n  sheets: [{}],\n  tabs: {tabs},\n  read: {{\n{}\n  }},\n}}",
             quote(&table.root),
             routes.join(", "),
             paths(table),
+            values(table),
             sheets.join(", "),
             read.join("\n")
         ),
@@ -680,18 +784,19 @@ public struct App: View {
     }
 
     /// `@path` (mention.org's profile links): the template's literal text around a value is the
-    /// value's whole route file segment, which the file checks and strips; the tables carry the
-    /// templates; a run of capitals is one word in a default path.
+    /// value's whole route file segment, which the file checks and strips; an enumerated value (a
+    /// String-raw enum's) is a static file per raw value, which outranks a free `[tab]` beside it;
+    /// the tables carry the templates and the raw values; a run of capitals is one word.
     #[test]
     fn a_case_path_template_writes_its_route_files_and_tables() {
         let app = APP
             .replace(
-                "  case compose\n",
-                "  case compose\n  @path(\"@{username}/{tab}\")\n  case profile(username: String, tab: String?)\n  @path(\"@{username}/connections/{list}\")\n  case connections(username: String, list: String)\n  case openURL(url: String)\n",
+                "  case compose\n}\n",
+                "  case compose\n  @path(\"@{username}/{tab}\")\n  case profile(username: String, tab: String?)\n  @path(\"@{username}/{list}\")\n  case connections(username: String, list: ConnectionList)\n  case openURL(url: String)\n}\n\npublic enum ConnectionList: String {\n  case followers, following, inCommon = \"in-common\", whoMayKnow = \"who-may-know\"\n}\n",
             )
             .replace(
                 "      case .compose: Text(\"Compose\")\n",
-                "      case .compose: Text(\"Compose\")\n      case .profile(let username, let tab): Text(username)\n      case .connections(let username, let list): Text(list)\n      case .openURL(let url): Text(url)\n",
+                "      case .compose: Text(\"Compose\")\n      case .profile(let username, let tab): Text(username)\n      case .connections(let username, let list): Text(username)\n      case .openURL(let url): Text(url)\n",
             );
         let package = package("path", &app);
         let table = table(&package).unwrap().unwrap();
@@ -703,21 +808,33 @@ public struct App: View {
         let profile = read("[username]/[tab].js");
         assert!(profile.contains("{ \"username\": [\"@\", \"\"] }"), "{profile}");
         assert!(read("[username].js").contains("\"tab\": p[\"tab\"]"));
-        assert!(read("[username]/connections/[list].js").contains("\"list\": (p[\"list\"] ?? '')"));
+        // One static file per raw value: `followers` outranks the profile's `[tab]` in expo-router.
+        let followers = read("[username]/followers.js");
+        assert!(
+            followers.contains("{ \"username\": [\"@\", \"\"] }, { \"list\": \"followers\" }"),
+            "{followers}"
+        );
+        assert!(read("[username]/in-common.js").contains("{ \"list\": \"in-common\" }"));
+        assert!(read("[username]/who-may-know.js").contains("\"connections\""));
+        assert!(!app_dir.join("[username]/[list].js").exists());
         assert!(!read("open-url/[url].js").contains("{ \""), "no affixes on a plain path");
         let root = read("_layout.js");
         assert!(
             root.contains(
-                "paths: { \"profile\": \"@{username}/{tab}\", \"connections\": \"@{username}/connections/{list}\" }"
+                "paths: { \"profile\": \"@{username}/{tab}\", \"connections\": \"@{username}/{list}\" }, values: { \"connections\": { \"list\": [\"followers\", \"following\", \"in-common\", \"who-may-know\"] } }"
             ),
             "{root}"
         );
+        assert!(root.contains("\"[username]/followers\""), "{root}");
         let (_, spec) = router_spec(&table);
         assert!(spec.contains("paths: { \"profile\": \"@{username}/{tab}\""), "{spec}");
+        assert!(spec.contains("values: { \"connections\": { \"list\": [\"followers\""), "{spec}");
         let _ = std::fs::remove_dir_all(&package.root);
 
         // Two cases in one route file, and an `@path` on the root, are reported.
-        let clash = app.replace("@path(\"@{username}/connections/{list}\")", "@path(\"+{username}/{list}\")");
+        let clash = app
+            .replace("@path(\"@{username}/{list}\")", "@path(\"+{username}/{list}\")")
+            .replace("list: ConnectionList)", "list: String)");
         let error = super::table(&self::package("path-clash", &clash)).unwrap_err();
         assert!(error.contains("are the same route file `[username]/[list]`"), "{error}");
         let rooted = APP.replace("  case feed\n", "  @path(\"home\")\n  case feed\n");

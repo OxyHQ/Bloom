@@ -64,6 +64,8 @@ export type RouterSpec = {
   readonly routes: Readonly<Record<string, readonly string[]>>;
   /** The cases with an `@path`, by name: its template (`profile: "@{username}/{tab}"`). */
   readonly paths?: Readonly<Record<string, string>>;
+  /** The values of a String-raw enum, by case and label: its raw values (`list: ["followers"]`). */
+  readonly values?: Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
   readonly sheets: readonly string[];
   readonly tabs: readonly RouterTab[];
   /** Each case's reader: its value from a path's parameters, typed by the generated code. */
@@ -362,6 +364,7 @@ export function bloomRouter(spec: RouterSpec): NavigationTable {
     root: spec.root,
     routes: spec.routes,
     paths: spec.paths,
+    values: spec.values,
     navigator: BloomNavigator,
     driver,
   };
