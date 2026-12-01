@@ -599,6 +599,7 @@ A comment or a reformat changes no IR, so it changes no body hash and makes no p
 | P032 | a changed constant, without `--cold-start` | it was set when the app started |
 | P040 | a changed unit the IR does not cover yet, with the reasons | |
 | P041 | a changed signature whose caller cannot be patched | |
+| P043 | a patched view body (or builder) that draws more than the store build's VM draws yet: a node or modifier its view driver does not perform, a hook, an embedded view or an environment read (`abi::vm_cannot_draw`) | it would trap on the device. The Kotlin VM's driver draws `Text`, `Spacer`, `HStack`, `VStack`, `.padding` and `.spacing` (`abi::KOTLIN_VM_NODES`, `KOTLIN_VM_MODIFIERS`); the Swift VM draws nothing yet. The lists grow as the drivers' dispatch is generated from the language spec |
 | P050 | anything else the merged module names that the store build lacks; the compiler's own check | |
 | P060 | a changed function with the heat `startup` | interpreted, it would slow the cold start the patch gates hold to the store build's; it changes in a store release |
 

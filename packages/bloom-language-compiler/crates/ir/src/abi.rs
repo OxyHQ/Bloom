@@ -415,6 +415,59 @@ pub const KOTLIN_VM_BY_HAND: &[&str] = &[
     "std.Comparable.lessThan(_:_:)",
 ];
 
+/// What a module's code draws that the store build's VM cannot draw yet: each node, modifier and
+/// hook native its view driver does not perform, and each embedded view (`VIEW`) or environment read
+/// (`ENV`), once. The Kotlin VM's driver performs exactly [`KOTLIN_VM_NODES`] and
+/// [`KOTLIN_VM_MODIFIERS`] (`ViewDriver.kt`, which #1193's test keeps equal to these); the Swift VM
+/// draws nothing yet. The patch compiler refuses such a body (P043) until the drivers' dispatch is
+/// generated from the language spec.
+pub fn vm_cannot_draw(platform: &str, m: &Module) -> Vec<String> {
+    use crate::ir::op;
+    let android = platform == "android";
+    let mut out: Vec<String> = Vec::new();
+    let mut add = |s: String| {
+        if !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    let native = |i: u32| m.imports.get(i as usize).map_or("?", |imp| m.string(imp.symbol)).to_string();
+    for f in &m.functions {
+        for i in &f.code {
+            match i.op {
+                op::NODE => {
+                    let s = native(i.args[2]);
+                    if !(android && KOTLIN_VM_NODES.contains(&s.as_str())) {
+                        add(format!("the node `{s}`"));
+                    }
+                }
+                op::MOD => {
+                    let s = native(i.args[3]);
+                    if !(android && KOTLIN_VM_MODIFIERS.contains(&s.as_str())) {
+                        add(format!("the modifier `{s}`"));
+                    }
+                }
+                op::HOOK => add(format!("the hook `{}`", native(i.args[2]))),
+                op::VIEW => add("an embedded view".into()),
+                op::ENV => add("an environment value".into()),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// The nodes the Kotlin VM's view driver draws ([`vm_cannot_draw`]).
+pub const KOTLIN_VM_NODES: &[&str] = &[
+    "ui.node.Text(_:)",
+    "ui.node.Spacer()",
+    "ui.node.HStack(_:)",
+    "ui.node.VStack(_:)",
+    "ui.node.VStack(spacing:_:)",
+];
+
+/// The modifiers the Kotlin VM's view driver applies ([`vm_cannot_draw`]).
+pub const KOTLIN_VM_MODIFIERS: &[&str] = &["ui.mod.padding(_:)", "ui.mod.spacing(_:)"];
+
 /// Whether the store build has the UI native `name`: a node or modifier of its catalog by name
 /// (any of its parameters), one of its icons or environment values.
 pub fn has_ui(store: &Abi, name: &str) -> bool {
