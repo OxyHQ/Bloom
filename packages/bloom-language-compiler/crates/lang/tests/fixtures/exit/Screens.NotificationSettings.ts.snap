@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { HStack, Loading, Spacer, Text, VStack, useEnvironment, useObserved, view } from "@oxy.so/bloom-language/core";
+import { HStack, Loading, Spacer, Text, VStack, addModifiers, modifierList, useEnvironment, useObserved, view } from "@oxy.so/bloom-language/core";
 import { Toggle } from "@oxy.so/bloom-language/inputs";
 import { useEffect, useState } from "react";
 import type { Session } from "../Settings/NotificationPrefs.bloom";
@@ -10,6 +10,7 @@ import { type NotificationPrefsModel, SettingsSkeleton, SignInPrompt, SettingsSe
 const $env_session = session;
 const $fields0 = ["isSaving", "state"] as const;
 const $view1 = Loading().controlSize("sm");
+const $mods0 = modifierList((node) => node.foreground("muted").font("body-2"));
 const $view2 = Spacer();
 export const NotificationSettings = view(function NotificationSettings() {
 "use no memo";
@@ -27,7 +28,7 @@ return () => $controller.abort();
 }, []);
 let $t1;
 if ($[0] !== model.state || $[1] !== model.isSaving || $[2] !== $t0) {
-$t1 = ((model.state === "loading") ? SettingsSkeleton() : (model.state === "signedOut") ? SignInPrompt("settings.notifications.signInRequired") : VStack((model.isSaving) ? $view1 : null, SettingsSection({ title: "settings.notifications.sections.types", rows: (): Child => [PrefKey$$allCases.map((key) => HStack(VStack(Text(PrefKey$title(key)), Text(PrefKey$detail(key)).foreground("muted").font("body-2")).align("start"), $view2, Toggle(NotificationPrefsModel$binding(model, key)).label(PrefKey$title(key))))] })).spacing("lg"));
+$t1 = ((model.state === "loading") ? SettingsSkeleton() : (model.state === "signedOut") ? SignInPrompt("settings.notifications.signInRequired") : VStack((model.isSaving) ? $view1 : null, SettingsSection({ title: "settings.notifications.sections.types", rows: (): Child => [PrefKey$$allCases.map((key) => HStack(VStack(Text(PrefKey$title(key)), addModifiers(Text(PrefKey$detail(key)), $mods0)).align("start"), $view2, Toggle(NotificationPrefsModel$binding(model, key)).label(PrefKey$title(key))))] })).spacing("lg"));
 $[0] = model.state;
 $[1] = model.isSaving;
 $[2] = $t0;

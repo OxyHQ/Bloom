@@ -1,6 +1,6 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
-import { Text, VStack, view } from "@oxy.so/bloom-language/core";
+import { Text, VStack, beginModifiers, endModifiers, view } from "@oxy.so/bloom-language/core";
 import { Dialog } from "@oxy.so/bloom-language/overlays";
 import { characterCount as $characterCount } from "@oxy.so/bloom-language/text";
 import { useState } from "react";
@@ -18,9 +18,9 @@ const { label, percent } = props;
 const [discarding, setDiscarding] = useState<boolean>(false);
 let $t0;
 if ($[5] !== label || $[6] !== percent || $[7] !== discarding) {
-$t0 = VStack(($[0] !== label || $[1] !== percent ? ($[0] = label, $[1] = percent, $[2] = Text(label).accessibilityValue((percent == null) ? ({ text: label }) : ({ min: 0, max: 100, now: percent }))) : $[2]), ($[3] !== discarding ? ($[3] = discarding, $[4] = $view0.buttons([{ label: "Discard", color: "destructive", onPress: () => {
+$t0 = VStack(($[0] !== label || $[1] !== percent ? ($[0] = label, $[1] = percent, $[2] = Text(label).accessibilityValue((percent == null) ? ({ text: label }) : ({ min: 0, max: 100, now: percent }))) : $[2]), ($[3] !== discarding ? ($[3] = discarding, $[4] = endModifiers(beginModifiers($view0).buttons([{ label: "Discard", color: "destructive", onPress: () => {
 setDiscarding(false);
-} }, { label: "Keep editing", color: "cancel" }]).presented([discarding, setDiscarding] as const)) : $[4]));
+} }, { label: "Keep editing", color: "cancel" }]).presented([discarding, setDiscarding] as const))) : $[4]));
 $[5] = label;
 $[6] = percent;
 $[7] = discarding;

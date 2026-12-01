@@ -1,7 +1,7 @@
 // @ts-expect-error: React's types hide the compiler runtime, which only compiled code calls.
 import { c as $c } from "react/compiler-runtime";
 import { ErrorBoundary } from "@oxy.so/bloom-language/containers";
-import { Button, Text, VStack, inlineView, view } from "@oxy.so/bloom-language/core";
+import { Button, Text, VStack, addModifiers, beginModifiers, endModifiers, inlineView, modifierList, view } from "@oxy.so/bloom-language/core";
 import { useEffect, useState } from "react";
 import type { Child } from "@oxy.so/bloom-language";
 
@@ -18,6 +18,7 @@ return VStack($view0, $view1.onPress(onRetry));
 
 const $fn0 = (_: string) => {
 };
+const $mods0 = modifierList((node) => node.fallback((context) => PostErrorFallback({ onRetry: (context.retry satisfies () => void) })));
 export interface PostErrorBoundaryProps {
   readonly children: Child;
   readonly postId?: string | undefined;
@@ -26,7 +27,7 @@ export interface PostErrorBoundaryProps {
 export const PostErrorBoundary = inlineView(function PostErrorBoundary(props: PostErrorBoundaryProps) {
 "use no memo";
 const { children, postId = undefined, onCrash = $fn0 } = props;
-return ErrorBoundary(children).resetKey(postId).onError((error, info) => onCrash(`[PostErrorBoundary] Post ${postId ?? "unknown"} crashed: ${error.message}`)).fallback((context) => PostErrorFallback({ onRetry: (context.retry satisfies () => void) }));
+return endModifiers(addModifiers(beginModifiers(ErrorBoundary(children)).resetKey(postId).onError((error, info) => onCrash(`[PostErrorBoundary] Post ${postId ?? "unknown"} crashed: ${error.message}`)), $mods0));
 });
 
 export const Counted = view(function Counted() {
