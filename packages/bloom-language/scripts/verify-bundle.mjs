@@ -284,7 +284,8 @@ const STRINGS =
   /packages\/bloom-language\/lib\/module\/(text|grapheme-rules(\.web)?|uax29|generated\/graphemes\.generated)\.js$/;
 // On the web the rules and their table are a chunk of their own, which only a browser without
 // `Intl.Segmenter` loads: /text's first chunk carries neither.
-const BREAK_TABLE = /packages\/bloom-language\/lib\/module\/(uax29|generated\/graphemes\.generated)\.js$/;
+const BREAK_TABLE =
+  /packages\/bloom-language\/lib\/module\/(uax29|generated\/graphemes\.generated)\.js$/;
 for (const input of core.inputs.filter((input) => STRINGS.test(input)))
   problems.push(`the core reaches ${input.split('lib/module/')[1]}: the strings are /text's`);
 if (slices.includes('text')) {
