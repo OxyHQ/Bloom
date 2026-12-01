@@ -37,7 +37,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A date picker's month steps.
          "arrowLeftS",
          # A search's magnifying glass and its clear button.
-         "search", "close"]
+         "search", "close",
+         # A trend's falling arrow (TrendItemRow), and a menu's "Not interested" (WidgetItemMenu).
+         "arrowDown",
+         # Search's recent row and go-to-profile row, Explore's trend-graph link, a starter pack's mark.
+         "time", "user", "nodeTree", "rocket2"]
 
 def component(name):
     name = ALIASES.get(name, name)
