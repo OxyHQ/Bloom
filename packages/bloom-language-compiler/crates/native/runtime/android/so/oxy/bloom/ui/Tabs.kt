@@ -26,6 +26,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.ParentDataModifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.TextStyle
@@ -130,7 +131,7 @@ fun <V> Tabs(
   val room = if (fullWidth) {
     modifier
   } else {
-    modifier.fillMaxWidth().onSizeChanged { viewport = it.width }.horizontalScroll(scroll)
+    modifier.fillMaxWidth().scrollRoom().onSizeChanged { viewport = it.width }.horizontalScroll(scroll)
   }
   CompositionLocalProvider(LocalTabs provides state) {
     Layout(
@@ -277,3 +278,19 @@ private fun TabCount(count: Long, chosen: Boolean) {
 
 /** Bloom's `MOTION.slide`: `ease`. */
 private val SLIDE = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
+
+/**
+ * A strip's room for its sideways scroll: a parent that gives it unbounded width (a horizontal
+ * scroll, a row that measures its children unbounded) gives it the tabs' own width, so there is
+ * nothing to scroll and Compose's scroll is never measured with an infinite width (which throws).
+ */
+private fun Modifier.scrollRoom(): Modifier = layout { measurable, constraints ->
+  val room = if (constraints.hasBoundedWidth) {
+    constraints
+  } else {
+    val w = measurable.maxIntrinsicWidth(constraints.maxHeight).coerceAtLeast(constraints.minWidth)
+    constraints.copy(maxWidth = w)
+  }
+  val placeable = measurable.measure(room)
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
