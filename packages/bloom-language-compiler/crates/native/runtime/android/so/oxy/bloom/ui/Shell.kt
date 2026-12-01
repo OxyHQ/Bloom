@@ -53,6 +53,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -355,6 +357,41 @@ fun AppLayout(
   BackHandler(enabled = state.open) { state.setOpen(false) }
 }
 
+/**
+ * Rows `gap` apart, placed as Yoga places them on React Native: each at its offset rounded from the
+ * running total, not each gap rounded (4 is 10.5 px at 2.625: the rows step 119 and 120, as RN's do,
+ * not 121). The column's height is the same running total.
+ */
+private class YogaSpaced(private val gap: Dp) : Arrangement.Vertical {
+  override val spacing: Dp = gap
+
+  override fun Density.arrange(totalSize: Int, sizes: IntArray, outPositions: IntArray) {
+    val step = gap.toPx()
+    var y = 0f
+    for (i in sizes.indices) {
+      outPositions[i] = kotlin.math.round(y).toInt()
+      y += sizes[i] + step
+    }
+  }
+}
+
+/**
+ * A row's vertical padding rounded once with its content, as Yoga rounds a box's edges: 9 + 62 + 9 at
+ * 2.625 is 109 px, where padding each side to a whole pixel made it 24 + 62 + 24.
+ */
+private fun Modifier.yogaVerticalPadding(pad: Dp): Modifier = layout { measurable, constraints ->
+  val p = pad.toPx()
+  val both = kotlin.math.round(2 * p).toInt()
+  val inner = measurable.measure(
+    constraints.copy(
+      minHeight = (constraints.minHeight - both).coerceAtLeast(0),
+      maxHeight = if (constraints.hasBoundedHeight) (constraints.maxHeight - both).coerceAtLeast(0) else constraints.maxHeight,
+    ),
+  )
+  val height = kotlin.math.round(inner.height + 2 * p).toInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+  layout(inner.width, height) { inner.place(0, (height - inner.height) / 2) }
+}
+
 /** The drawer's column: its header (the logo and ✕), its rows, and its footer. */
 @Composable
 private fun DrawerSidebar(state: AppShellState) {
@@ -409,7 +446,7 @@ private fun DrawerSidebar(state: AppShellState) {
     ) {
       Column(
         Modifier.fillMaxWidth().padding(horizontal = m.rowInset).padding(bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(m.rowsGap),
+        verticalArrangement = YogaSpaced(m.rowsGap),
       ) {
         val selected = selectedDestination(state)
         for (d in state.rows) {
@@ -455,7 +492,8 @@ private fun DrawerRow(destination: Destination, selected: Boolean, onPress: () -
         this.selected = selected
         destination.label?.let { contentDescription = it }
       }
-      .padding(horizontal = m.rowPad, vertical = m.rowPad),
+      .padding(horizontal = m.rowPad)
+      .yogaVerticalPadding(m.rowPad),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(m.rowGap),
   ) {
