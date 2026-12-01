@@ -24,7 +24,7 @@ internal const val TRUST_MAX_SCORE = 100
 internal val TrustBlue = Color(0xFF0095F6)
 
 /** JavaScript's `Math.round`: halves round up, toward positive infinity. */
-private fun jsRound(x: Double): Double = floor(x + 0.5)
+private fun trustJsRound(x: Double): Double = floor(x + 0.5)
 
 /** `clampTrustScore`: any number clamped to 0..100; a non-finite one is 0. */
 internal fun clampTrustScore(score: Number): Double {
@@ -46,7 +46,7 @@ internal fun trustBadgeSide(size: ControlSize): Int = when (size) {
  * in 0..255, opaque (as Bloom's `rgb(…)` is). Not Compose's `lerp`, which mixes in Oklab.
  */
 internal fun mixColors(base: Color, top: Color, alpha: Double): Color {
-  fun ch(x: Float, y: Float): Int = jsRound(y * 255.0 * alpha + x * 255.0 * (1 - alpha)).toInt().coerceIn(0, 255)
+  fun ch(x: Float, y: Float): Int = trustJsRound(y * 255.0 * alpha + x * 255.0 * (1 - alpha)).toInt().coerceIn(0, 255)
   return Color(ch(base.red, top.red), ch(base.green, top.green), ch(base.blue, top.blue))
 }
 
@@ -102,7 +102,7 @@ fun TrustBadge(
   if (clamped == 0.0) return
   val side = trustBadgeSide(size)
   val color = trustBadgeColor(clamped, Colors.muted)
-  val name = label ?: trustBadgeLabel(jsRound(clamped).toInt(), Environment.localeIdentifier)
+  val name = label ?: trustBadgeLabel(trustJsRound(clamped).toInt(), Environment.localeIdentifier)
   val box = modifier.size(side.dp)
   val drawn = if (onPress == null) {
     box.semantics {
