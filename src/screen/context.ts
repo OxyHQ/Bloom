@@ -48,6 +48,15 @@ export const ScreenContext = createContext<ScreenContextValue | null>(null);
 export function useScreenContext() {
   return useContext(ScreenContext);
 }
+/**
+ * The room the screen's chrome takes over its content (its header above, the bottom bar below,
+ * each with the safe area under it), in points; `null` outside a `Screen`. What the language's
+ * `@Environment(\.contentInsets)` reads.
+ */
+export function useScreenInsets(): { readonly top: number; readonly bottom: number } | null {
+  const screen = useScreenContext();
+  return screen ? { top: screen.topInset, bottom: screen.bottomInset } : null;
+}
 export function useScreen(): ScreenContextValue {
   const screen = useScreenContext();
   if (!screen) throw new Error('Screen content must be rendered inside <Screen>.');
