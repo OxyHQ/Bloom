@@ -859,7 +859,7 @@ fn a_model_is_derived_and_queried() {
     let path = root.join("Sources/Model/Notes.bloom");
     let out = compile(MODEL, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("modelStore(\"Note\", \"slug\")"), "{}", out.code);
+    assert!(out.code.contains("modelStore(\"Note\", \"slug\", Note$$self)"), "{}", out.code);
     assert!(out.code.contains("useQuery(Note$$store, \"createdAt\", \"reverse\""), "{}", out.code);
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/model.ts.snap");
     if std::env::var_os("BLOOM_BLESS").is_some() {

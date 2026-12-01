@@ -210,11 +210,17 @@ function ensureStore(): void {
   }
 }
 
-/** Registers the model `name`, keyed by its field `key`. */
+/**
+ * Registers the model `name`, keyed by its field `key`. `encode`/`decode` (a `Codable` model's,
+ * from its codec) are what a runtime that keeps records as text uses; the web's persister keeps
+ * them as JSON values already, so they are unused here.
+ */
 export function modelRegister<T>(
   name: string,
   field: PropertyKey | readonly string[],
   persist: boolean,
+  _encode?: ((value: T) => string) | null,
+  _decode?: ((text: string) => T | undefined) | null,
 ): ModelHandle<T> {
   ensureStore();
   const key = keyName(field) ?? '';

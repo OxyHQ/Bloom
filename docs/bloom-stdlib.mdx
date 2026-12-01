@@ -1372,9 +1372,9 @@ The records of one `@Model` type, by key: what `@Model` derives as `T.store`.
 
 - `let name: String`: The type's name: its records' namespace on disk.
 
-### `func modelStore<T>(_ name: String, key: KeyPath<T, String>, persist: Bool = true) -> ModelStore<T>`
+### `func modelStore<T>(_ name: String, key: KeyPath<T, String>, codec: Codec<T>? = none, persist: Bool = true) -> ModelStore<T>`
 
-What `@Model` writes for `T.store`: the records of `name`, keyed by `key`.
+What `@Model` writes for `T.store`: the records of `name`, keyed by `key`. A `Codable` model's `codec` (`T.self`) is how its records are written to disk and read back where the store keeps them as text (Kotlin's SQLite); with none, only the web's own copy persists them.
 
 ### `extension ModelStore`
 
