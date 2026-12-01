@@ -1026,6 +1026,85 @@ export function transformSource(source: string, options: TransformOptions): File
       return 'colors';
     return undefined;
   };
+  /**
+   * Module-level `const useStyles = createTokenStyles((t) => ({ … }))` (Bloom's theme): each
+   * style's object, by the hook's name. `t` is `useColorTokens()`'s, so each `t.key` colour read in
+   * the factory is its role, written `parityTokens.key` on the before side.
+   */
+  const tokenSheets = new Map<string, { sheet: Map<string, AnyNode>; param: string }>();
+  const createTokenStylesLocal = [...sources].find(
+    ([, s]) => s.module === '@oxy.so/bloom/theme' && s.imported === 'createTokenStyles',
+  )?.[0];
+  if (createTokenStylesLocal)
+    for (const statement of ast.program.body as AnyNode[]) {
+      const declaration = n.ExportNamedDeclaration.check(statement)
+        ? statement.declaration
+        : statement;
+      if (!n.VariableDeclaration.check(declaration) || declaration.kind !== 'const') continue;
+      for (const declarator of declaration.declarations as AnyNode[]) {
+        const init = declarator.init;
+        const factory: AnyNode = n.CallExpression.check(init) ? init.arguments[0] : undefined;
+        const body = n.ArrowFunctionExpression.check(factory) ? factory.body : undefined;
+        if (
+          !n.Identifier.check(declarator.id) ||
+          !n.Identifier.check(init?.callee) ||
+          init.callee.name !== createTokenStylesLocal ||
+          init.arguments.length !== 1 ||
+          factory.params.length !== 1 ||
+          !n.Identifier.check(factory.params[0]) ||
+          !n.ObjectExpression.check(body)
+        )
+          continue;
+        const param = factory.params[0].name as string;
+        const sheet = new Map<string, AnyNode>();
+        for (const property of body.properties)
+          if (
+            (n.ObjectProperty.check(property) || n.Property.check(property)) &&
+            n.Identifier.check(property.key)
+          )
+            sheet.set(property.key.name, property.value);
+        tokenSheets.set(declarator.id.name, { sheet, param });
+        recast.visit(body, {
+          visitMemberExpression(path) {
+            const { object, property } = path.node;
+            const token =
+              !path.node.computed && n.Identifier.check(property)
+                ? ROLE_OF_COLOR_TOKEN.get(property.name)
+                : undefined;
+            if (token && n.Identifier.check(object) && object.name === param) {
+              themeRoles.set(path.node, token);
+              colorTokenReads.add(path.node);
+            }
+            this.traverse(path);
+          },
+        });
+      }
+    }
+  /** Each `styles.x` where `const styles = useStyles()` holds a `createTokenStyles` hook's sheet: that style's object. */
+  const tokenStyleReads = new Map<AnyNode, { object: AnyNode; param: string }>();
+  if (tokenSheets.size > 0)
+    recast.visit(ast, {
+      visitMemberExpression(path) {
+        const { object, property, computed } = path.node;
+        if (!computed && n.Identifier.check(object) && n.Identifier.check(property)) {
+          const bindings = scopeOf(path, object.name)?.getBindings()[object.name];
+          let at = bindings?.length === 1 ? bindings[0] : undefined;
+          while (at && !n.VariableDeclarator.check(at.node)) at = at.parent;
+          const init = at?.node.init;
+          const hook =
+            at?.parent?.node.kind === 'const' &&
+            n.Identifier.check(at.node.id) &&
+            n.CallExpression.check(init) &&
+            init.arguments.length === 0 &&
+            n.Identifier.check(init.callee)
+              ? tokenSheets.get(init.callee.name)
+              : undefined;
+          const style = hook?.sheet.get(property.name);
+          if (hook && style) tokenStyleReads.set(path.node, { object: style, param: hook.param });
+        }
+        this.traverse(path);
+      },
+    });
   /** Each `styles.x` read where `styles` is the module's StyleSheet (not a name that shadows it). */
   const moduleStyleReads = new Set<AnyNode>();
   if (useThemeLocals.size > 0 || useColorTokensLocals.size > 0 || styleSheets.size > 0)
@@ -1808,11 +1887,12 @@ export function transformSource(source: string, options: TransformOptions): File
         !part.computed &&
         n.Identifier.check(part.object) &&
         n.Identifier.check(part.property);
+      const tokenStyle = referenced ? tokenStyleReads.get(part) : undefined;
       if (referenced) {
         const { object: sheet, property } = part as AnyNode;
         object = moduleStyleReads.has(part)
           ? styleSheets.get(sheet.name)?.get(property.name)
-          : undefined;
+          : tokenStyle?.object;
       }
       const style = object
         ? styleUtilities(object, {
@@ -1835,13 +1915,21 @@ export function transformSource(source: string, options: TransformOptions): File
       // react-native-web compiles a StyleSheet's `pointerEvents` into its prop's classes, where an
       // inline object's is written as it is: on the before side that style is compiled again,
       // through the corpus's own React Native.
-      if (referenced)
+      if (referenced) {
+        // A token style's colours are the corpus's tokens (`t.border` is `parityTokens.border`).
+        const literal = tokenStyle
+          ? style.literal.replace(
+              new RegExp(`\\b${tokenStyle.param}\\.(?=[A-Za-z_$])`, 'g'),
+              'parityTokens.',
+            )
+          : style.literal;
         literals.set(
           part,
           style.mods.some((mod) => mod.subject === 'pointerEvents')
-            ? `RN.StyleSheet.create({ style: ${style.literal} }).style`
-            : style.literal,
+            ? `RN.StyleSheet.create({ style: ${literal} }).style`
+            : literal,
         );
+      }
     }
     for (const [part, literal] of literals) styleLiterals.set(part, literal);
     return { ok: true, classes, mods, choice };
@@ -5386,7 +5474,11 @@ export function transformSource(source: string, options: TransformOptions): File
         spans.push({ start: read.start, end: read.end, text: `PARITY_INSETS.${side}` });
       }
     // A theme colour the chain names by its role is read from the theme the before side is drawn in.
-    let themed = false;
+    // A token style written out on the before side reads the corpus's tokens.
+    let themed = [...styleLiterals].some(
+      ([read, literal]) =>
+        read.start >= node.start && read.end <= node.end && literal.includes('parityTokens.'),
+    );
     for (const [read] of themeRoles)
       if (read.start >= node.start && read.end <= node.end) {
         themed = true;

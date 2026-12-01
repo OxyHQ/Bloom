@@ -1713,6 +1713,29 @@ export const A = () => (
     expect(result.unconverted).toEqual([]);
     expect(result.fixtures[0]?.before).toContain("backgroundColor: '#E0245E'");
   });
+  it("reads a createTokenStyles hook's styles, its tokens as their roles", () => {
+    const result = run(`import { View } from 'react-native';
+import { Text } from '@oxy.so/bloom/typography';
+import { createTokenStyles } from '@oxy.so/bloom/theme';
+const useStyles = createTokenStyles((t) => ({
+  intro: { fontSize: 13, paddingHorizontal: 16, color: t.mutedForeground },
+  row: { flexDirection: 'row', gap: 8, backgroundColor: t.card },
+}));
+export function A() {
+  const styles = useStyles();
+  return (
+    <View style={styles.row}>
+      <Text style={styles.intro}>a</Text>
+    </View>
+  );
+}
+`);
+    expect(flat(result.code)).toContain(".foreground('muted')");
+    expect(flat(result.code)).toContain(".background('card')");
+    expect(result.unconverted).toEqual([]);
+    expect(result.fixtures[0]?.before).toContain('color: parityTokens.mutedForeground');
+    expect(result.fixtures[0]?.themed).toBe(true);
+  });
   it('writes a fill or a text colour that is white, black or transparent, at a whole percent, as that colour', () => {
     const result = run(`import { View, Text } from 'react-native';
 export const A = () => (
