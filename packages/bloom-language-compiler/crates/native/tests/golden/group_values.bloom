@@ -1,0 +1,42 @@
+// A view passed as a value on Kotlin: a view's `View?` props given a `Group { … }`, another node or
+// a ternary of one and `none` (Mention's welcome list header, a hover card's badge), drawn as the
+// lambdas the props are; a `Group` in the view's builder is its views where it stands.
+struct Slot: View {
+  let header: View?
+  let badge: View?
+  let children: View
+
+  var body: some View {
+    VStack {
+      if let header = header { header }
+      if let badge = badge { badge }
+      children
+    }
+  }
+}
+
+public struct Profile: View {
+  let verified: Bool
+
+  var body: some View {
+    VStack {
+      Slot(
+        header: Group {
+          Text("Pick a few topics")
+          Text("Then follow some people")
+        },
+        badge: verified ? (Group { Icon(.check); Text("Verified") }) : none,
+      ) {
+        Text("content")
+      }
+      Slot(header: HStack { Text("a") }, badge: verified ? Text("b") : none) {
+        if verified {
+          Group {
+            Text("c")
+            Text("d")
+          }
+        }
+      }
+    }
+  }
+}

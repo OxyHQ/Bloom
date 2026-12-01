@@ -33,9 +33,9 @@ inline fun Header(noinline followButton: (@Composable () -> Unit)? = null, noinl
 @Composable
 inline fun Profile(modifier: Modifier = Modifier) {
   Header({
-  Text("Follow")
-}, {
-  Text("•", foreground = Colors.primary)
-}, modifier = modifier)
+    Text("Follow")
+  }, {
+    Text("•", foreground = Colors.primary)
+  }, modifier = modifier)
 }
 
