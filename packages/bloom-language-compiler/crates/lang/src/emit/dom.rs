@@ -58,6 +58,10 @@ pub(crate) const NODES: &[&str] = &[
     "AvatarGroup",
     // A sparkline (`sparkline.ts`).
     "Sparkline",
+    // A text field, its secure entry and a search (`text-field.ts`).
+    "TextField",
+    "SecureField",
+    "Search",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -138,6 +142,26 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "variant",
     // A sparkline's own (`Sparkline`).
     "filled",
+    // A text field's and a search's own (`TextField`, `SecureField`, `Search`).
+    "placeholder",
+    "invalid",
+    "revealable",
+    "prefix",
+    "suffix",
+    "trailingIcon",
+    "keyboard",
+    "inputMode",
+    "autocapitalize",
+    "autocorrect",
+    "contentType",
+    "textContentType",
+    "submitLabel",
+    "onSubmit",
+    "autoFocus",
+    "maxLength",
+    "focused",
+    "editable",
+    "onClearText",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",
@@ -150,8 +174,16 @@ const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize",
 /// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
 /// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
 /// DOM runtime's generated `takers` to keep this the same.
-const DISABLED_KEEPERS: &[&str] =
-    &["zstack", "button", "groupedSectionItem", "toggle", "checkbox", "settingsSelect"];
+const DISABLED_KEEPERS: &[&str] = &[
+    "zstack",
+    "button",
+    "groupedSectionItem",
+    "textField",
+    "toggle",
+    "checkbox",
+    "search",
+    "settingsSelect",
+];
 
 /// A view being emitted for the DOM.
 #[derive(Default)]

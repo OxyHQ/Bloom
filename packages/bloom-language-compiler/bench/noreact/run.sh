@@ -66,4 +66,18 @@ fi
 if [ "$view" = "Settings/Sparklines" ]; then
   node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps next,next --kept swapped | tail -1
 fi
+# A screen of text fields: typing, a length cap, the reveal eye (pressed, and by Tab and Enter),
+# Shift+Enter, Enter submitting and leaving the field, and a press on a disabled one, on both paths.
+if [ "$view" = "Settings/TextFields" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:name;type:Ada;press:code;type:12345678;press:label:Show password;tab;key:Enter;press:submit;key:Shift+Enter;type:x;key:Enter;press:label:Disabled;press:name;key:Escape' \
+    --expect '2:out=name=Ada code= submitted=0' --expect '4:out=name=Ada code=123456 submitted=0' \
+    --expect '11:out=name=Adax code=123456 submitted=1' | tail -1
+fi
+# A screen of searches: typing, the clear button, Enter submitting, Tab to the clear button and Enter.
+if [ "$view" = "Settings/Searches" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:topics;type:news;press:searchTextInputClearBtn;type:abc;key:Enter;press:search;tab;key:Enter;press:label:Search;type:z' \
+    --expect '3:out=query= submitted=none cleared=1' --expect '5:out=query=abc submitted=abc cleared=1' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

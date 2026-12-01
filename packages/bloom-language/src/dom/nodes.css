@@ -658,3 +658,242 @@ svg.bl-avatar-ring {
   border-width: 0;
 }
 /*end*/
+
+/*needs:bl-tf*/
+/* A text field (`text-field/TextField.tsx`) and a search (`search/Search.tsx`): the shell (Bloom's
+   `FieldBox`, a row at the size's padding), the input (react-native-web's `TextInput`, the shell's
+   height), and the chrome behind it: the fill on the material, the resting 1px outline (none once
+   invalid) and the 2px inset ring, transparent at rest, the border colour under a pointer and the
+   primary while the input holds focus, none at all on an invalid or disabled field. Then the
+   adornments: a glyph, a prefix or suffix, the reveal eye, a search's clear button. The paints and
+   each size's geometry are generated (`--bl-tf-*`, `.bl-tf-<size>`). */
+.bl-tf {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  position: relative;
+  flex: 0 0 auto;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+.bl-tf-pill {
+  --bl-tf-radius: 9999px;
+}
+.bl-tf-input {
+  -moz-appearance: textfield;
+  -webkit-appearance: none;
+  appearance: none;
+  background-color: transparent;
+  border: 0 solid black;
+  border-radius: 0;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0 0 var(--bl-tf-inset);
+  resize: none;
+  position: relative;
+  z-index: 20;
+  flex: 1 1 0%;
+  min-width: 0;
+  font-family: inherit;
+  color: var(--bl-tf-text);
+  outline: none;
+}
+.bl-tf:dir(rtl) > .bl-tf-input {
+  padding: 0 var(--bl-tf-inset) 0 0;
+}
+.bl-tf-input::placeholder {
+  color: var(--bl-tf-ph);
+  opacity: 1;
+}
+.bl-tf-focused > .bl-tf-input::placeholder {
+  color: var(--bl-tf-text);
+}
+.bl-tf-disabled > .bl-tf-input,
+.bl-tf-disabled > .bl-tf-input::placeholder {
+  color: var(--bl-tf-text-disabled);
+}
+.bl-tf-disabled > .bl-tf-input {
+  cursor: not-allowed;
+}
+.bl-tf-invalid > .bl-tf-input::placeholder {
+  color: var(--bl-tf-ph-invalid);
+}
+.bl-tf-paint,
+.bl-tf-rest,
+.bl-tf-ring {
+  /* react-native-web's view, as each layer is drawn on the React path: its box draws the same. */
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  position: absolute;
+  inset: 0;
+  border-radius: var(--bl-tf-radius);
+  pointer-events: none;
+  box-sizing: border-box;
+}
+.bl-tf-paint {
+  z-index: 0;
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  isolation: isolate;
+  --bl-fill: var(--bl-tf-bg);
+  /* The edge light's corner is the field's (`SurfacePaint radius`). */
+  --bloom-surface-corner-y: var(--bl-tf-radius);
+}
+.bl-tf-invalid > .bl-tf-paint {
+  --bl-fill: var(--bl-tf-bg-invalid);
+}
+.bl-tf-rest {
+  z-index: 10;
+  border: var(--bl-tf-rest-w) solid var(--bl-tf-rest);
+}
+.bl-tf-invalid > .bl-tf-rest {
+  display: none;
+}
+.bl-tf-ring {
+  z-index: 10;
+  border: var(--bl-tf-ring-w) solid transparent;
+  transition:
+    background-color var(--bl-tf-ms) ease,
+    border-color var(--bl-tf-ms) ease;
+}
+.bl-tf:hover > .bl-tf-ring {
+  border-color: var(--bl-tf-ring-hover);
+}
+.bl-tf-focused > .bl-tf-ring {
+  border-color: var(--bl-tf-ring-focus);
+}
+.bl-tf-invalid > .bl-tf-ring,
+.bl-tf-disabled > .bl-tf-ring {
+  border-color: transparent;
+}
+.bl-tf-glyph {
+  display: flex;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 20;
+  margin-inline-end: var(--bl-tf-lead);
+  color: var(--bl-tf-icon);
+  pointer-events: none;
+}
+.bl-tf-glyph.bl-tf-end {
+  margin-inline: var(--bl-tf-trail) 0;
+}
+.bl-tf-glyph > svg {
+  width: var(--bl-tf-glyph, var(--bl-tf-icon-size));
+  height: var(--bl-tf-glyph, var(--bl-tf-icon-size));
+  flex: 0 0 auto;
+}
+.bl-tf-affix {
+  position: relative;
+  z-index: 20;
+  margin: 0 var(--bl-tf-lead) 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--bl-tf-hint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+.bl-tf-affix.bl-tf-end {
+  margin: 0 0 0 var(--bl-tf-trail);
+}
+.bl-tf:hover > .bl-tf-affix,
+.bl-tf-focused > .bl-tf-affix {
+  color: var(--bl-tf-text);
+}
+.bl-tf-disabled > .bl-tf-glyph,
+.bl-tf-disabled > .bl-tf-affix {
+  color: var(--bl-tf-icon-disabled);
+}
+.bl-tf-disabled > .bl-tf-affix {
+  color: var(--bl-tf-text-disabled);
+}
+.bl-tf-invalid > .bl-tf-glyph {
+  color: var(--bl-tf-icon-invalid);
+}
+/* A plain neutral icon button (`Button`, `appearance="plain"`): the reveal eye and the clear ✕. */
+.bl-tf-action {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  position: relative;
+  padding: 1px 0;
+  appearance: none;
+  border: 0 solid transparent;
+  border-radius: 9999px;
+  box-sizing: border-box;
+  overflow: clip;
+  overflow-clip-margin: 1px;
+  isolation: isolate;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  color: var(--bl-tf-action-fg);
+  transition:
+    background-color var(--bl-tf-ms) ease,
+    border-color var(--bl-tf-ms) ease,
+    box-shadow var(--bl-tf-ms) ease,
+    color var(--bl-tf-ms) ease;
+}
+.bl-tf-action:hover:not(:disabled) {
+  background-color: var(--bl-tf-action-h);
+  color: var(--bl-tf-action-hfg);
+}
+.bl-tf-action:active:not(:disabled) {
+  background-color: var(--bl-tf-action-a);
+}
+.bl-tf-action:disabled {
+  color: var(--bl-tf-action-dfg);
+  cursor: default;
+}
+.bl-tf-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.bl-tf-action-row {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+}
+.bl-tf-action-icon {
+  display: flex;
+  flex: 0 0 auto;
+}
+.bl-tf-action-icon > svg {
+  width: var(--bl-tf-glyph);
+  height: var(--bl-tf-glyph);
+}
+.bl-tf-clear {
+  width: 28px;
+  height: 28px;
+  margin-inline-start: var(--bl-tf-trail);
+  --bl-tf-glyph: 16px;
+}
+.bl-tf-reveal {
+  display: flex;
+  flex: none;
+  position: relative;
+  z-index: 20;
+}
+.bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon);
+}
+.bl-tf-reveal > .bl-tf-action:hover:not(:disabled) {
+  color: var(--bl-tf-text);
+}
+.bl-tf-invalid > .bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon-invalid);
+}
+.bl-tf-disabled > .bl-tf-reveal > .bl-tf-action {
+  color: var(--bl-tf-icon-disabled);
+}
+/*end*/
