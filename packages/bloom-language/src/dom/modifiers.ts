@@ -514,3 +514,5 @@ export const m$keepOpen = /* @__PURE__ */ ownModifier('keepOpen');
 export const m$tag = /* @__PURE__ */ ownModifier('tag');
 export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
+export const m$message = /* @__PURE__ */ ownModifier('message');
+export const m$buttons = /* @__PURE__ */ ownModifier('buttons');

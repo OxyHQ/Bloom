@@ -41,6 +41,8 @@ import {
   m$header,
   m$label,
   m$onDismissed,
+  m$message,
+  m$buttons,
   m$onPress,
   m$padding,
   m$presented,
@@ -1032,6 +1034,94 @@ describe('Dialog: presented by its binding, modal over the page', () => {
     dispose();
     portal.remove();
     delete global.__oxy_so_bloom_overlay_stack__;
+  });
+});
+
+describe("Dialog's declarative chrome: .title, .message and .buttons (DialogContent)", () => {
+  const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+  function confirm() {
+    const [open, setOpen] = $signal(false);
+    const log: string[] = [];
+    const root = host();
+    const dispose = mount(() => {
+      let d = Dialog(Text('Removed from every device.'));
+      d = m$title(d, 'Delete this draft?');
+      d = m$message(d, "This can't be undone.");
+      d = m$buttons(d, [
+        { label: 'Delete', color: 'destructive', onPress: () => log.push('delete') },
+        { label: 'Keep editing', color: 'cancel' },
+        { label: 'Save a copy', shouldCloseOnPress: false, onPress: () => log.push('copy') },
+      ]);
+      d = m$onDismissed(d, () => log.push('dismissed'));
+      return m$presented(d, [open, (v: boolean) => setOpen(v)] as const);
+    }, root);
+    const button = (name: string) =>
+      document.querySelector(`.bl-dialog [aria-label="${name}"]`) as HTMLButtonElement;
+    return { open, setOpen, log, button, dispose };
+  }
+
+  test('the title names the panel, the message describes it; the backdrop is "Dismiss dialog"', async () => {
+    const { setOpen, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    const panel = document.querySelector('.bl-dialog') as HTMLElement;
+    const by = (attr: string) =>
+      document.getElementById(panel.getAttribute(attr) ?? '')?.textContent;
+    expect(by('aria-labelledby')).toBe('Delete this draft?');
+    expect(by('aria-describedby')).toBe("This can't be undone.");
+    const order = [...panel.querySelectorAll('.bl-dialog-content > *')].map((e) => e.className);
+    expect(order[0]).toBe('bl-dialog-chrome-title');
+    expect(order[1]).toBe('bl-dialog-message');
+    expect(order[order.length - 1]).toBe('bl-dialog-actions-row');
+    expect(document.querySelector('.bl-dialog-backdrop')?.getAttribute('aria-label')).toBe(
+      'Dismiss dialog',
+    );
+    dispose();
+  });
+
+  test("each action is Bloom's Button in its colour's recipe, full width at lg", async () => {
+    const { setOpen, button, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    const classes = (name: string) => [...button(name).classList];
+    expect(classes('Delete')).toEqual(
+      expect.arrayContaining(['bl-button-solid', 'bl-tone-danger', 'bl-button-lg']),
+    );
+    expect(classes('Keep editing')).toEqual(
+      expect.arrayContaining(['bl-button-subtle', 'bl-tone-neutral']),
+    );
+    expect(classes('Save a copy')).toEqual(
+      expect.arrayContaining(['bl-button-solid', 'bl-tone-accent']),
+    );
+    dispose();
+  });
+
+  test('a closing action dismisses, and runs once the dialog has closed, after onDismissed', async () => {
+    const { open, setOpen, log, button, dispose } = confirm();
+    setOpen(true);
+    await flush();
+    button('Save a copy').click();
+    expect(log).toEqual(['copy']);
+    expect(open()).toBe(true);
+    button('Delete').click();
+    await flush();
+    expect(open()).toBe(false);
+    expect(log).toEqual(['copy']);
+    await wait(200);
+    expect(log).toEqual(['copy', 'dismissed', 'delete']);
+    setOpen(true);
+    await flush();
+    button('Keep editing').click();
+    await wait(200);
+    expect(log).toEqual(['copy', 'dismissed', 'delete', 'dismissed']);
+    dispose();
+  });
+
+  test('a dialog never presented is never dismissed', async () => {
+    const { log, dispose } = confirm();
+    await wait(200);
+    expect(log).toEqual([]);
+    dispose();
   });
 });
 

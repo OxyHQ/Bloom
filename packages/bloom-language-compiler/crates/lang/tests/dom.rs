@@ -845,3 +845,19 @@ fn if_case_in_a_body_is_named() {
         out.diagnostics
     );
 }
+
+/// A dialog's declarative chrome (`DialogContent`): the bench's Confirm screen, its `.title`,
+/// `.message` and `.buttons` lowered to the runtime's own modifiers, each action an object.
+#[test]
+fn a_dialogs_title_message_and_buttons_draw() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Confirm.bloom");
+    let root = package("confirm", &[("Package.bloom", MANIFEST), ("Sources/Settings/Confirm.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Confirm.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$buttons(m$message(m$title(Dialog("), "{js}");
+    assert!(js.contains("\"Delete this draft?\"), \"This can't be undone.\"), ["), "{js}");
+    assert!(js.contains("label: \"Delete\", color: \"destructive\", onPress: () => {"), "{js}");
+    assert!(js.contains("shouldCloseOnPress: false"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

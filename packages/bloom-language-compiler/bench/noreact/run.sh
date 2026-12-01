@@ -37,7 +37,13 @@ echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
 node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
 # A screen whose dialog opens on a press: the dialog open, against the React path (what is on its
 # panel paints on its panel), at one level per channel. AddPanel's is open as it loads.
-if [ "$view" = "Settings/DialogControls" ]; then node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --open "Edit settings" --rgb 1 | tail -1; fi
+case "$view" in
+  Settings/DialogControls) node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --open "Edit settings" --rgb 1 | tail -1 ;;
+  Settings/Confirm) node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --open "Delete draft" --rgb 1 | tail -1 ;;
+esac
+# A dialog drawn from `.title`, `.message` and `.buttons`: open, against the React path, and what
+# each action does.
+if [ "$view" = "Settings/Confirm" ]; then node "$here/verify-confirm.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
 # A screen with a dialog: its dismissal, focus, IME and scroll in Chrome.
 if [ "$view" = "Settings/AddPanel" ]; then node "$here/verify-dialog.mjs" --dom "$out/dom" | tail -1; fi
 # A screen with a select: its list open, against the React path, and its keys and dismissal.
