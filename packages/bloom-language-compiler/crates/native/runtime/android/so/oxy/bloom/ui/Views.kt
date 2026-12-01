@@ -1001,37 +1001,97 @@ private fun toneSubtle(tint: Tone): Color {
 
 // ---- grouped settings ----------------------------------------------------------------
 
-/** `GroupedSection { … }.title(t)`: a titled card of rows with hairlines between them. */
+/** `GroupedSection.style` (spec `groupedSectionStyle`): the card's fill. */
+enum class GroupedSectionStyle { plain, filled }
+
+/** `GroupedSection.separator` (spec `groupedSeparator`): what sets a section's rows apart. */
+enum class GroupedSeparator { space, line, none }
+
+/**
+ * `GroupedSection { … }.title(t)`: Bloom's grouped settings card at its comfortable density
+ * (`src/grouped-section/GroupedSection.tsx`), 16 above whatever follows it.
+ *
+ * - `.title`: `caption-2-semibold` in capitals, tracked 0.6, the secondary text, 20 from the sides,
+ *   4 above and 6 below;
+ * - the card: radius 28, clipped, painted as a card of the material. Its fill is the surface layer's
+ *   (`useSurfaceLayer`): the card colour on the page, the next surface up inside another surface;
+ *   `.style(.plain)` the card colour, `.style(.filled)` the secondary background (`surface`);
+ * - `.separator`: `space` (the default) sets rows 2 apart in the colour behind the card, `line` a
+ *   hairline of the border at 30%, 16 in from the start, `none` nothing;
+ * - `.caption`: `caption-1-regular` in the tertiary text under the card, 20 from the sides, 6 below.
+ */
 @Composable
-fun GroupedSection(title: String? = null, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
-    if (title != null) {
-      BasicText(title, Modifier.padding(horizontal = Space.xs), style = Font.body2.copy(color = Colors.muted, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
+fun GroupedSection(
+  title: String? = null,
+  caption: String? = null,
+  style: GroupedSectionStyle? = null,
+  separator: GroupedSeparator = GroupedSeparator.space,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  val parent = Colors.surfaceFill
+  val fill = when (style) {
+    GroupedSectionStyle.filled -> Colors.surface
+    GroupedSectionStyle.plain -> Colors.card
+    null -> if (parent == Colors.background) Colors.card else surfaceFillOn(parent)
+  }
+  val shape = RoundedCornerShape(28.dp)
+  Column(modifier.fillMaxWidth().padding(bottom = 16.dp)) {
+    if (!title.isNullOrEmpty()) {
+      BasicText(
+        title.uppercase(),
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 6.dp),
+        style = textStyleOf(Font.caption2Semibold.copy(letterSpacing = 0.6.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+          .copy(color = Colors.muted, fontFamily = BloomFonts.sans()),
+      )
     }
-    val ys = remember { IntArrayHolder() }
-    val hairline = Colors.border
+    val gapYs = remember { IntArrayHolder() }
+    val line = Colors.border.copy(alpha = Colors.border.alpha * 0.3f)
     Layout(
       content = content,
       modifier = Modifier
         .fillMaxWidth()
-        // The card is a surface of the material: its body and the native edge.
-        .bloomMaterial(RoundedCornerShape(Corner.lg), Colors.surface)
-        .clip(RoundedCornerShape(Corner.lg))
+        .bloomMaterial(shape, fill)
+        .clip(shape)
         .drawBehind {
-          for (i in 1 until ys.count) drawRect(hairline, Offset(16.dp.toPx(), ys.values[i].toFloat()), androidx.compose.ui.geometry.Size(size.width, 0.5.dp.toPx()))
+          // `space`: the colour behind the card between rows; `line`: the hairline, 16 in.
+          for (y in gapYs.values.take(gapYs.count)) {
+            when (separator) {
+              GroupedSeparator.space -> drawRect(parent, Offset(0f, y.toFloat()), androidx.compose.ui.geometry.Size(size.width, 2.dp.toPx()))
+              GroupedSeparator.line -> drawRect(line, Offset(16.dp.toPx(), y.toFloat()), androidx.compose.ui.geometry.Size(size.width - 16.dp.toPx(), 1.dp.toPx()))
+              GroupedSeparator.none -> {}
+            }
+          }
         },
     ) { measurables, constraints ->
       val placeables = measurables.map { it.measure(constraints.copy(minHeight = 0)) }
-      val height = placeables.sumOf { it.height }
-      ys.ensure(placeables.size)
+      val gap = when (separator) {
+        GroupedSeparator.space -> 2.dp.roundToPx()
+        GroupedSeparator.line -> 1.dp.roundToPx()
+        GroupedSeparator.none -> 0
+      }
+      val rows = placeables.size
+      gapYs.ensure(maxOf(rows - 1, 0))
+      val height = placeables.sumOf { it.height } + gap * maxOf(rows - 1, 0)
       layout(constraints.maxWidth, height) {
         var y = 0
         placeables.forEachIndexed { i, p ->
-          ys.values[i] = y
+          if (i > 0) {
+            gapYs.values[i - 1] = y
+            y += gap
+          }
           p.place(0, y)
           y += p.height
         }
       }
+    }
+    if (!caption.isNullOrEmpty()) {
+      BasicText(
+        caption,
+        Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp),
+        style = textStyleOf(Font.caption1Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+          .copy(color = Colors.textTertiary, fontFamily = BloomFonts.sans()),
+      )
     }
   }
 }
@@ -1045,27 +1105,92 @@ internal class IntArrayHolder {
   }
 }
 
-/** A row of a grouped section: a title, its description, and a trailing control. */
+/**
+ * A row of a grouped section, Bloom's `GroupedSectionItem` at its comfortable density: 16 from the
+ * sides, 12 above and below, at least 52 tall, its parts 12 apart and centred.
+ *
+ * - `.leadingView(v)`: the row's glyph, in a box at least 28 square;
+ * - the title: 15 on a 20 line, medium, the text colour (`.destructive()`: the error colour), on
+ *   `.lines` lines (1; 0 for any); `.description` under it, 2 apart, `body-2-regular` in the
+ *   secondary text on `.descriptionLines` lines (2);
+ * - `.value(v)`: the row's value after the text, `body-2-regular` in the secondary text, one line;
+ * - `.trailing(v)`: the row's control; `.wrapControl()`: the control wraps under the text, 8 below,
+ *   when the text would be narrower than 140;
+ * - a chevron (`arrowRightS`, 16, the tertiary text) at the end when the row has a press, unless
+ *   `.chevron(false)`; `.chevron()` draws one without a press;
+ * - `.onPress`: the whole row, at 60% while pressed.
+ */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun GroupedSectionItem(
   title: String,
   description: String? = null,
+  value: String? = null,
   wrapControl: Boolean = false,
+  leadingView: (@Composable () -> Unit)? = null,
   trailing: (@Composable () -> Unit)? = null,
+  chevron: Boolean? = null,
+  lines: Long = 1L,
+  descriptionLines: Long = 2L,
+  destructive: Boolean = false,
   onPress: (() -> Unit)? = null,
   modifier: Modifier = Modifier,
 ) {
-  val press = if (onPress != null) Modifier.clickable(onClick = onPress) else Modifier
-  Row(
-    modifier.fillMaxWidth().then(press).padding(horizontal = Space.lg, vertical = Space.md),
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(Space.md),
-  ) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Space._2xs)) {
-      BasicText(title, style = Font.body.copy(color = Colors.foreground, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium))
-      if (description != null) BasicText(description, style = Font.body2.copy(color = Colors.muted))
+  val source = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+  val pressed by source.collectIsPressedAsState()
+  val press = if (onPress != null) {
+    Modifier
+      .graphicsLayer { alpha = if (pressed) 0.6f else 1f }
+      .clickable(interactionSource = source, indication = null, role = androidx.compose.ui.semantics.Role.Button, onClick = onPress)
+  } else Modifier
+  val titleStyle = textStyleOf(Font.bodyMedium.copy(fontSize = 15.sp), androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = if (destructive) Colors.error else Colors.foreground, fontFamily = BloomFonts.sans())
+  val quiet = textStyleOf(Font.body2Regular, androidx.compose.ui.unit.TextUnit.Unspecified)
+    .copy(color = Colors.muted, fontFamily = BloomFonts.sans())
+  val text: @Composable (Modifier) -> Unit = { m ->
+    Column(m, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+      BasicText(title, style = titleStyle, maxLines = if (lines <= 0L) Int.MAX_VALUE else lines.toInt(), overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+      if (!description.isNullOrEmpty()) {
+        BasicText(
+          description,
+          style = quiet,
+          maxLines = if (descriptionLines <= 0L) Int.MAX_VALUE else descriptionLines.toInt(),
+          overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+        )
+      }
     }
+  }
+  val hasChevron = chevron ?: (onPress != null)
+  val tail: @Composable () -> Unit = {
+    if (!value.isNullOrEmpty()) BasicText(value, style = quiet, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     if (trailing != null) trailing()
+    if (hasChevron) Icon(Icons.arrowRightS, IconSize.sm, Colors.textTertiary)
+  }
+  val lead: @Composable () -> Unit = {
+    if (leadingView != null) {
+      Box(Modifier.sizeIn(minWidth = 28.dp, minHeight = 28.dp), contentAlignment = Alignment.Center) { leadingView() }
+    }
+  }
+  val box = modifier.fillMaxWidth().then(press).sizeIn(minHeight = 52.dp).padding(horizontal = 16.dp, vertical = 12.dp)
+  if (wrapControl) {
+    // `flexWrap: wrap`, `rowGap: 8`: the control stays beside the text while the text keeps at
+    // least 140, else it wraps under it.
+    androidx.compose.foundation.layout.FlowRow(
+      box,
+      horizontalArrangement = Arrangement.spacedBy(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+      itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
+      lead()
+      text(Modifier.weight(1f).sizeIn(minWidth = 140.dp))
+      tail()
+    }
+  } else {
+    Row(box, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      lead()
+      text(Modifier.weight(1f))
+      tail()
+    }
   }
 }
 
