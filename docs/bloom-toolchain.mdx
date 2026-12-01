@@ -326,6 +326,11 @@ packs a group at the bar's far edge; `.size` (or a `.controlSize()` above) and `
 paint the bar. An `Action`'s options (the pop, the count roll, a busy spinner, an active glyph) and
 a bar's `.axis` are B0960.
 
+**Placement.** `.offset(x:, y:)` moves a view from where it is laid out (a space token or
+points; a state can move it). A `ZStack` is as big as its largest child and centres each one, or
+places it at its `.alignment` (`.bottomTrailing`…), a later child over an earlier one.
+`.textAlign` aligns a text's lines.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

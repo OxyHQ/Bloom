@@ -77,8 +77,35 @@ export function HStack(...children: Child[]): BloomElement {
 export function ZStack(...children: Child[]): BloomElement {
   const e: BloomElement = el('div', 'bl-z');
   insert(e, children);
+  own(e, {
+    // `.alignment(.bottomTrailing)`: where each child sits (Bloom's `DepthStack`), across and down.
+    alignment: (v: Value<string | null | undefined>) =>
+      bind(v, (a) => {
+        const [across, down] = halves(a ?? 'center');
+        e.style.justifyItems = PLACE[across] ?? 'center';
+        e.style.alignItems = PLACE[down] ?? 'center';
+      }),
+  });
   return taker(e, 'zstack');
 }
+
+/** An alignment's halves, across (leading, center, trailing) and down (top, center, bottom). */
+function halves(alignment: string): readonly [string, string] {
+  if (alignment.includes('-')) {
+    const [down = 'center', across = 'center'] = alignment.split('-');
+    return [across, down];
+  }
+  if (alignment === 'top' || alignment === 'bottom') return ['center', alignment];
+  return [alignment, 'center'];
+}
+
+const PLACE: Readonly<Record<string, string>> = {
+  leading: 'start',
+  top: 'start',
+  center: 'center',
+  trailing: 'end',
+  bottom: 'end',
+};
 
 /** Takes the free space along its stack's axis. */
 export function Spacer(): BloomElement {

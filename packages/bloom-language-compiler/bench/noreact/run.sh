@@ -112,4 +112,10 @@ if [ "$view" = "Settings/ActionBars" ]; then
     --expect '4:out=likes=41 liked=false reposted=false saved=true translated=false shares=0' \
     --expect '9:out=likes=41 liked=false reposted=false saved=true translated=true shares=1' | tail -1
 fi
+# A screen of offsets and alignments: an offset a state moves, there and back, on both paths.
+if [ "$view" = "Settings/Offsets" ]; then
+  node "$here/verify-inputs.mjs" --react "$out/react" --dom "$out/dom" \
+    --steps 'press:nudge;press:nudge;tab;key:Enter' \
+    --expect '1:out=nudged=true' --expect '2:out=nudged=false' | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

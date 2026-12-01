@@ -111,6 +111,27 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
   return e;
 }
 
+/**
+ * `.offset(x:, y:)`: moved from where it is laid out, by a space token or points
+ * (`translateX() translateY()`, as the React path's transform); nothing at zero.
+ */
+export function m$offset(
+  node: Node,
+  v: Value<{ readonly x?: string | number | null; readonly y?: string | number | null }>,
+): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, ({ x, y }) => {
+    const moves = [
+      ['translateX', space(x)],
+      ['translateY', space(y)],
+    ].filter(([, by]) => by !== undefined && parseFloat(by) !== 0);
+    return {
+      transform: moves.length ? moves.map(([f, by]) => `${f}(${by})`).join(' ') : undefined,
+    };
+  });
+  return e;
+}
+
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
   // A node whose spacing is its own (an avatar group's row gap) takes it.
@@ -353,6 +374,16 @@ export function m$weight(node: Node, v: Value<string>): BloomElement {
   return e;
 }
 
+/** A text's alignment as the React path writes it (`style.ts`, `TEXT_ALIGN`). */
+const TEXT_ALIGN: Readonly<Record<string, string>> = { start: 'left', end: 'right' };
+
+/** `.textAlign(.center)`: its lines' alignment. */
+export function m$textAlign(node: Node, v: Value<string>): BloomElement {
+  const e = element(node);
+  bindStyle(e, v, (a) => ({ 'text-align': TEXT_ALIGN[a] ?? a }));
+  return e;
+}
+
 /** `.leading(.snug)` (a ratio), `.leading("20px")`: its own, and its texts' (`--bl-text-leading`). */
 export function m$leading(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
@@ -560,6 +591,8 @@ export const m$active = /* @__PURE__ */ ownModifier('active');
 export const m$count = /* @__PURE__ */ ownModifier('count');
 export const m$countFormat = /* @__PURE__ */ ownModifier('countFormat');
 export const m$showZeroCounts = /* @__PURE__ */ ownModifier('showZeroCounts');
+// A ZStack's own (`ZStack`).
+export const m$alignment = /* @__PURE__ */ ownModifier('alignment');
 // A field's own (`Field`).
 export const m$error = /* @__PURE__ */ ownModifier('error');
 export const m$required = /* @__PURE__ */ ownModifier('required');

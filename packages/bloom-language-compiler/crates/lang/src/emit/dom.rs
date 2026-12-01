@@ -87,6 +87,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "shrink",
     "alignSelf",
     "wrap",
+    "offset",
+    "alignment",
     // Paint.
     "foreground",
     "foregroundStyle",
@@ -102,6 +104,7 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "weight",
     "leading",
     "lines",
+    "textAlign",
     // Interaction and accessibility.
     "onPress",
     "disabled",

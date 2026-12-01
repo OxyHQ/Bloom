@@ -38,11 +38,18 @@ button {
 .bl-h {
   flex-direction: row;
 }
+/* A ZStack (Bloom's `DepthStack`): as big as its largest child, each child at its alignment
+   (centred by default; `.alignment` sets `justify-items` and `align-items`). */
 .bl-z {
   display: grid;
+  justify-items: center;
+  align-items: center;
 }
+/* Each child is a stacking context, as Bloom's slots are (react-native-web's `z-index: 0`): a later
+   one paints over an earlier one, positioned or not. */
 .bl-z > * {
   grid-area: 1 / 1;
+  z-index: 0;
 }
 .bl-spacer {
   flex: 1 1 0;
