@@ -42,6 +42,7 @@ const RUNTIME: &[(&str, &str)] = &[
     ("so/oxy/bloom/ui/Inputs.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Inputs.kt")),
     ("so/oxy/bloom/ui/Sheets.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Sheets.kt")),
     ("so/oxy/bloom/ui/Navigation.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Navigation.kt")),
+    ("so/oxy/bloom/ui/Routing.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Routing.kt")),
     ("so/oxy/bloom/ui/FlexRow.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexRow.kt")),
     ("so/oxy/bloom/ui/FlexColumn.kt", include_str!("../runtime/android/so/oxy/bloom/ui/FlexColumn.kt")),
     ("so/oxy/bloom/ui/Grid.kt", include_str!("../runtime/android/so/oxy/bloom/ui/Grid.kt")),

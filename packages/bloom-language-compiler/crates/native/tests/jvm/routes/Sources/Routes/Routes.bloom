@@ -1,0 +1,21 @@
+// The route table on the Kotlin backend (tests/jvm/RoutesConformance.kt): `@path` templates with
+// a literal prefix or suffix, an enumerated segment (a String-raw enum) beside a free one of the
+// same shape, an Optional last value, and the default template (kebab name, then each value).
+
+public enum ConnectionList: String {
+  case followers
+  case following
+  case inCommon = "in-common"
+  case whoMayKnow = "who-may-know"
+}
+
+public enum Route: Routable {
+  case home
+  case post(id: String)
+  case page(n: Int)
+  case trendGraph
+  case search(query: String?)
+  @path("@{username}/{tab}") case profile(username: String, tab: String?)
+  @path("@{username}/{list}") case connections(username: String, list: ConnectionList)
+  @path("tags/{tag}.rss") case feed(tag: String)
+}

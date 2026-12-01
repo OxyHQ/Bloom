@@ -39,7 +39,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # serialised and re-entrant at `await`, as Swift's is.
 # main-actor: format-app's MainActorLane.bloom (copied in, so both backends run one source), with
 # Concurrency and the main actor's runtime (MainActor.kt); its harness is the main thread's dispatcher.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance main-actor:MainActorConformance routes:RoutesConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -59,6 +59,8 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     mkdir -p "$src/Sources/MainActor" && cp "$C/test/packages/format-app/Sources/App/MainActorLane.bloom" "$src/Sources/MainActor/"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt" "$STD/MainActor.kt")
   fi
+  # routes: the generated route tables over the runtime's pure routing (Routing.kt).
+  [ "$dir" = routes ] && extra=("$HERE/runtime/android/so/oxy/bloom/ui/Routing.kt")
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
