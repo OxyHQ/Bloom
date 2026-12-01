@@ -48,9 +48,9 @@ function sortedTokens(record: Record<string, string>): [string, string][] {
 
 type Scale = Record<string, number>;
 
-function dpObject(name: string, doc: string, scale: Scale): string {
+function dpObject(name: string, doc: string, scale: Scale, extra: readonly string[] = []): string {
   const lines = Object.entries(scale).map(([k, v]) => `  val ${tokenName(k)}: Dp = ${v}.dp`);
-  return `/** ${doc} */\nobject ${name} {\n${lines.join('\n')}\n}\n`;
+  return `/** ${doc} */\nobject ${name} {\n${[...lines, ...extra].join('\n')}\n}\n`;
 }
 
 function dpEnum(name: string, doc: string, scale: Scale): string {
@@ -370,7 +370,12 @@ export function renderBloomThemeKotlin(): string {
     'import androidx.compose.ui.unit.sp',
     '',
     dpObject('Space', "The language's space scale (`spec.scales.space`).", scales.space ?? {}),
-    dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}),
+    dpObject('Corner', "The language's corner scale (`spec.scales.corner`).", scales.corner ?? {}, [
+      // `.corner(.infinite)` (the spec's `cornerExtra`): a view's `INFINITE_RADIUS`, the scale's `full`
+      // (packages/bloom-language/src/tokens.ts), which a shape clamps to a capsule.
+      '  /** `.corner(.infinite)`: a capsule, the scale\'s `full` (`INFINITE_RADIUS`). */',
+      '  val infinite: Dp = full',
+    ]),
     dpEnum('IconSize', "An icon's size (`spec.scales.iconSize`).", scales.iconSize ?? {}),
     dpEnum('AvatarSize', "An avatar's size (`spec.scales.avatarSize`).", scales.avatarSize ?? {}),
     fontObject(),
