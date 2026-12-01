@@ -1700,10 +1700,7 @@ impl Tr<'_> {
                     args.push(format!("{key}: {value}"));
                 }
                 "retry" => args.push(format!("retry: {}", query_retry(&p.value)?)),
-                _ => match query_option(&key, &p.value) {
-                    Some(arg) => args.push(arg),
-                    None => return None,
-                },
+                _ => args.push(query_option(&key, &p.value)?),
             }
         }
         for arg in spread_args {
@@ -4299,13 +4296,11 @@ impl Tr<'_> {
                     _ => format!("effect(id: ({}))", deps.join(", ")),
                 }
             }
-            Some(Some(Expression::ArrayExpression(a))) => match a.elements.as_slice() {
-                _ => {
-                    let deps = self.slice(a.span).to_string();
-                    self.review(format!("its deps were {deps}: bloomc infers them from what it reads"));
-                    "effect".to_string()
-                }
-            },
+            Some(Some(Expression::ArrayExpression(a))) => {
+                let deps = self.slice(a.span).to_string();
+                self.review(format!("its deps were {deps}: bloomc infers them from what it reads"));
+                "effect".to_string()
+            }
             Some(_) => {
                 return self.refuse(
                     "effect:deps",

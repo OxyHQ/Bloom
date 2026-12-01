@@ -2920,67 +2920,6 @@ fn digit_atoms(alt: &str) -> bool {
     required
 }
 
-#[cfg(test)]
-mod tests {
-    use bloom_lang::{Diagnostic, Span};
-
-    fn fixed(source: &str, code: &'static str, at: &str, message: &str) -> Option<String> {
-        let start = source.find(at).expect("the span") as u32;
-        let span = Span { start, end: start + at.len() as u32 };
-        super::fix(source, &[Diagnostic::error(code, span, message)], "")
-    }
-
-    // A regex group that is digits whenever its match is: `Number(m.group(1))` is an `Int`.
-    #[test]
-    fn a_digits_group_of_a_match_is_an_int() {
-        let source = "private let TIME = try! Regex(\"^([01]?\\\\d|2[0-3]):([0-5]\\\\d)\\$\")\n\
-                      func f(_ s: String) {\n  let m = TIME.firstMatch(in: s)\n}\n";
-        assert!(super::regex_digits_group(source, "m.group(1)"));
-        assert!(super::regex_digits_group(source, "m.group(2)"));
-        assert!(!super::regex_digits_group(source, "m.group(3)"));
-        assert!(!super::digits_group("^(\\d+)?:(a)$", 1));
-        assert!(!super::digits_group("^(\\d)|(\\d)$", 1));
-        assert!(!super::digits_group("^(\\d?)$", 1));
-        assert!(!super::digits_group("^x(\\d{2}|[0-9]+)$", 1));
-        assert!(super::digits_group("^x(\\d\\d|[0-9]+)$", 1));
-    }
-
-    // The standard library's (`Core.bloom`), which a package's files see: a golden is not in one.
-    #[test]
-    fn trim_end_and_start_are_the_standard_librarys() {
-        let source = "let a = name.trimEnd()\nlet b = name.trimStart()\n";
-        let end = fixed(source, "B0209", "trimEnd", "`String` has no method `trimEnd`");
-        assert_eq!(end.as_deref(), Some("let a = name.trimmingEnd()\nlet b = name.trimStart()\n"));
-        let start = fixed(source, "B0209", "trimStart", "`String` has no method `trimStart`");
-        assert_eq!(start.as_deref(), Some("let a = name.trimEnd()\nlet b = name.trimmingStart()\n"));
-    }
-
-    // A JS URL's members on the stdlib's `URL` (a `new URL(s)` the codemod wrote `URL(string:)`).
-    #[test]
-    fn a_js_url_member_is_the_stdlib_urls() {
-        let source = "if target.hostname != home { return none }\nreturn target.pathname\n";
-        let host = fixed(source, "B0205", "hostname", "`URL` has no member `hostname`");
-        assert_eq!(host.as_deref(), Some("if target.host != home { return none }\nreturn target.pathname\n"));
-        let path = fixed(source, "B0205", "pathname", "`URL` has no member `pathname`");
-        assert_eq!(path.as_deref(), Some("if target.hostname != home { return none }\nreturn target.path\n"));
-        assert_eq!(fixed(source, "B0205", "pathname", "`Post` has no member `pathname`"), None);
-    }
-
-    // `.catch { error: Foreign<"unknown"> in … }` (a TS `unknown` error) is a task's `catch let`.
-    #[test]
-    fn an_annotated_catch_is_a_task() {
-        let source =
-            "fn f() {\n  update([field: value])\n  .catch { error: Foreign<\"unknown\"> in log(error) }\n}\n";
-        let fixed = fixed(source, "B0209", "catch", "`Promise<Unit>` has no method `catch`");
-        assert_eq!(
-            fixed.as_deref(),
-            Some(
-                "fn f() {\n  task {\ndo {\ntry await update([field: value])\n} catch let error {\nlog(error)\n}\n}\n}\n"
-            )
-        );
-    }
-}
-
 /// A Bloom `Set`'s or `Map`'s value-semantics method for TS's mutating one: `add` is `inserting`,
 /// `delete` `removing`, a map's `set` `setting`. `None` for any other receiver or method.
 fn collection_method(receiver: &str, method: &str) -> Option<&'static str> {
@@ -3044,4 +2983,65 @@ fn operand_start(source: &str, amp: usize) -> Option<usize> {
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use bloom_lang::{Diagnostic, Span};
+
+    fn fixed(source: &str, code: &'static str, at: &str, message: &str) -> Option<String> {
+        let start = source.find(at).expect("the span") as u32;
+        let span = Span { start, end: start + at.len() as u32 };
+        super::fix(source, &[Diagnostic::error(code, span, message)], "")
+    }
+
+    // A regex group that is digits whenever its match is: `Number(m.group(1))` is an `Int`.
+    #[test]
+    fn a_digits_group_of_a_match_is_an_int() {
+        let source = "private let TIME = try! Regex(\"^([01]?\\\\d|2[0-3]):([0-5]\\\\d)\\$\")\n\
+                      func f(_ s: String) {\n  let m = TIME.firstMatch(in: s)\n}\n";
+        assert!(super::regex_digits_group(source, "m.group(1)"));
+        assert!(super::regex_digits_group(source, "m.group(2)"));
+        assert!(!super::regex_digits_group(source, "m.group(3)"));
+        assert!(!super::digits_group("^(\\d+)?:(a)$", 1));
+        assert!(!super::digits_group("^(\\d)|(\\d)$", 1));
+        assert!(!super::digits_group("^(\\d?)$", 1));
+        assert!(!super::digits_group("^x(\\d{2}|[0-9]+)$", 1));
+        assert!(super::digits_group("^x(\\d\\d|[0-9]+)$", 1));
+    }
+
+    // The standard library's (`Core.bloom`), which a package's files see: a golden is not in one.
+    #[test]
+    fn trim_end_and_start_are_the_standard_librarys() {
+        let source = "let a = name.trimEnd()\nlet b = name.trimStart()\n";
+        let end = fixed(source, "B0209", "trimEnd", "`String` has no method `trimEnd`");
+        assert_eq!(end.as_deref(), Some("let a = name.trimmingEnd()\nlet b = name.trimStart()\n"));
+        let start = fixed(source, "B0209", "trimStart", "`String` has no method `trimStart`");
+        assert_eq!(start.as_deref(), Some("let a = name.trimEnd()\nlet b = name.trimmingStart()\n"));
+    }
+
+    // A JS URL's members on the stdlib's `URL` (a `new URL(s)` the codemod wrote `URL(string:)`).
+    #[test]
+    fn a_js_url_member_is_the_stdlib_urls() {
+        let source = "if target.hostname != home { return none }\nreturn target.pathname\n";
+        let host = fixed(source, "B0205", "hostname", "`URL` has no member `hostname`");
+        assert_eq!(host.as_deref(), Some("if target.host != home { return none }\nreturn target.pathname\n"));
+        let path = fixed(source, "B0205", "pathname", "`URL` has no member `pathname`");
+        assert_eq!(path.as_deref(), Some("if target.hostname != home { return none }\nreturn target.path\n"));
+        assert_eq!(fixed(source, "B0205", "pathname", "`Post` has no member `pathname`"), None);
+    }
+
+    // `.catch { error: Foreign<"unknown"> in … }` (a TS `unknown` error) is a task's `catch let`.
+    #[test]
+    fn an_annotated_catch_is_a_task() {
+        let source =
+            "fn f() {\n  update([field: value])\n  .catch { error: Foreign<\"unknown\"> in log(error) }\n}\n";
+        let fixed = fixed(source, "B0209", "catch", "`Promise<Unit>` has no method `catch`");
+        assert_eq!(
+            fixed.as_deref(),
+            Some(
+                "fn f() {\n  task {\ndo {\ntry await update([field: value])\n} catch let error {\nlog(error)\n}\n}\n}\n"
+            )
+        );
+    }
 }

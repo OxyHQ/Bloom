@@ -417,9 +417,8 @@ pub fn draw_fork_slots(source: &str, filename: &str, slots: &[(String, Vec<Strin
         }
         fn visit_return_statement(&mut self, r: &oxc_ast::ast::ReturnStatement<'a>) {
             // `return playback ? <X>{children}</X> : children` in a component: what it returns is drawn.
-            match &r.argument {
-                Some(e) => self.drawn(e),
-                None => {}
+            if let Some(e) = &r.argument {
+                self.drawn(e);
             }
         }
     }
