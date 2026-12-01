@@ -1,0 +1,26 @@
+// `Group { … }` draws no view of its own (React's Fragment): its views where it is, in the stack
+// around it (Mention's screens hold their content in one).
+public struct Meta: View {
+  let verified: Bool
+
+  var body: some View {
+    VStack {
+      Text("name")
+      Group {
+        Text("handle")
+        if verified {
+          Text("verified")
+        }
+      }
+    }
+  }
+}
+
+public struct Root: View {
+  var body: some View {
+    Group {
+      Text("one")
+      Text("two")
+    }
+  }
+}
