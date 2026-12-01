@@ -210,6 +210,14 @@ fun seedPaletteColors(
 val LocalThemeColors = staticCompositionLocalOf<Map<String, Long>> { emptyMap() }
 
 /**
+ * The page's fill: what a host paints its screens on (`colors["page"]`, Mention's panel `card`),
+ * else the theme's `background`. The stack's screens and the lenses over them read it; a sheet or
+ * a menu keeps the theme's `background`, as Bloom's sheets draw on it.
+ */
+val Colors.page: Color
+  @Composable @ReadOnlyComposable get() = LocalThemeColors.current["page"]?.let { Color(it) } ?: Colors.background
+
+/**
  * A theme's colours as React Native's Bloom hands them over (`useColorTokens()`: `background` to
  * `#fff8f6`, `rgb(255 248 246)`, `rgba(…)`), as ARGB by field name. A value it cannot read is left
  * out, so the preset's colour stays.

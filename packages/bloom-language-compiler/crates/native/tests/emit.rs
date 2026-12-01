@@ -94,6 +94,174 @@ fn the_android_project_is_written() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// An application ID with a Java reserved word (`org.mention.app.native`, the native host's) keeps
+/// its ID; its code's package and `R` take the word with a `_`.
+#[test]
+fn a_reserved_word_in_the_application_id_is_kept_out_of_the_namespace() {
+    assert_eq!(bloom_native::android::namespace_of("org.mention.app.native"), "org.mention.app.native_");
+    assert_eq!(bloom_native::android::namespace_of("so.bloom.test"), "so.bloom.test");
+    let program = bench();
+    let dir = std::env::temp_dir().join(format!("bloom-native-ns-{}", std::process::id()));
+    bloom_native::android::write_project(&dir, &program, "org.mention.app.native").expect("project");
+    let gradle = std::fs::read_to_string(dir.join("app/build.gradle.kts")).unwrap_or_default();
+    let activity =
+        std::fs::read_to_string(dir.join("app/src/main/kotlin/org/mention/app/native_/MainActivity.kt"))
+            .unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(gradle.contains("namespace = \"org.mention.app.native_\""), "{gradle}");
+    assert!(gradle.contains("applicationId = \"org.mention.app.native\""), "{gradle}");
+    assert!(
+        activity.starts_with("// Generated") && activity.contains("package org.mention.app.native_\n"),
+        "{activity}"
+    );
+}
+
+/// A program that compiles the standard library's HTTP (`--std JSON,Core,HTTP`) gets its externs in
+/// the project and in `--runtime` (the standard library is one module, `Bloom`, of many files).
+#[test]
+fn the_http_externs_come_with_the_http_module() {
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/NativeBench");
+    let with = bloom_native::load_modules(&dir, &["JSON", "Core", "HTTP"], None)
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let without = bloom_native::load_modules(&dir, &["JSON", "Core"], None)
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let has = |p: &bloom_native::Program| {
+        bloom_native::android::runtime_sources(p)
+            .iter()
+            .any(|f| f.path.to_string_lossy().ends_with("so/oxy/bloom/std/HttpExterns.kt"))
+    };
+    assert!(has(&with));
+    assert!(!has(&without));
+}
+
+/// The app's navigation on Compose (ADR 0004's native host): the stack, its routes' paths
+/// (`Routable`), and `push` / `dismiss` as the runtime's functions.
+#[test]
+fn navigation_is_the_runtimes_stack_over_routable_routes() {
+    let root = std::env::temp_dir().join(format!("bloom-native-nav-{}", std::process::id()));
+    let module = root.join("Sources/Nav");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Nav\",\n  platforms: [.android(26)],\n  targets: [.module(\"Nav\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case settings\n}\n\n\
+         public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home, sheets: [Route.settings]) { route in\n      switch route {\n      case .home: Button(\"Open\") { push(Route.post(id: \"42\")) }\n      case .post(let id): Button(\"Back \\(id)\") { dismiss() }\n      case .settings: Text(\"Settings\")\n      }\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kt: String = files.iter().map(|f| f.text.clone()).collect();
+    for want in [
+        "sealed interface Route : Routable {",
+        "data object Home : Route { override val routeSegments: List<String> get() = listOf(\"home\") }",
+        "data class Post(val id: String) : Route { override val routeSegments: List<String> get() = listOf(\"post\", id.toString()) }",
+        "NavigationStack<Route>(root = Route.Home, sheets = listOf(Route.Settings), modifier = modifier) { route ->",
+        "push(Route.Post(id = \"42\"))",
+        "dismiss()",
+    ] {
+        assert!(kt.contains(want), "{want}\n{kt}");
+    }
+}
+
+/// Deep links: the manifest's filters for the app's scheme and, verified, its `links:` hosts, and
+/// each `Routable` enum's way back from a path to a route.
+#[test]
+fn a_deep_link_opens_the_route_its_path_names() {
+    let root = std::env::temp_dir().join(format!("bloom-native-links-{}", std::process::id()));
+    let module = root.join("Sources/Links");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  app: App(id: \"org.mention.app\", schemes: [\"mention\"], links: [\"mention.org\", \"www.mention.org\"]),\n  targets: [.module(\"Links\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public enum Route: Routable {\n  case home\n  case post(id: String)\n  case page(n: Int)\n  case pick(of: [String])\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n}\n\n\
+         public enum Tabbed: Routable {\n  case feed\n  case videos\n}\n\n\
+         public struct App: View {\n  var body: some View {\n    NavigationStack(root: Route.home) { route in\n      Text(\"Hi\")\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let dir = root.join("project");
+    bloom_native::android::write_project(&dir, &program, "org.mention.app.dev").expect("project");
+    let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
+    let activity =
+        std::fs::read_to_string(dir.join("app/src/main/kotlin/org/mention/app/dev/MainActivity.kt"))
+            .unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kt: String = files.iter().map(|f| f.text.clone()).collect();
+    for want in [
+        "override val routeTable: RouteTable? get() = Companion",
+        "if (segments.size == 1 && segments[0] == \"home\") {\n        return Home\n",
+        "if (segments.size == 2 && segments[0] == \"post\") {\n        val v0 = segments[1]\n        return Post(v0)\n",
+        "val v0 = segments[1].toLongOrNull() ?: return null\n        return Page(v0)",
+        "if (segments.size == 1) entries.firstOrNull { routeSegment(it.name) == segments[0] } else null",
+        // The one list both route tables hold to (bloomc's navigation tests, routing.ts's): a
+        // case's segment is its kebab name, and an Optional last value may be left off.
+        "data object TrendGraph : Route { override val routeSegments: List<String> get() = listOf(\"trend-graph\") }",
+        "if (segments.size == 1 && segments[0] == \"trend-graph\") {\n        return TrendGraph\n",
+        "get() = listOf(\"search\") + listOfNotNull(query?.toString())",
+        "if ((segments.size == 1 || segments.size == 2) && segments[0] == \"search\") {\n        val v0 = segments.getOrNull(1)\n        return Search(v0)\n",
+        "get() = listOf(\"live-room\", id.toString()) + listOfNotNull(tab?.toString())",
+        "if ((segments.size == 2 || segments.size == 3) && segments[0] == \"live-room\") {\n        val v0 = segments[1]\n        val v1 = segments.getOrNull(2)\n        return LiveRoom(v0, v1)\n",
+    ] {
+        assert!(kt.contains(want), "{want}\n{kt}");
+    }
+    // A list is no path segment: no link opens `.pick`.
+    assert!(!kt.contains("segments[0] == \"pick\""), "{kt}");
+    assert!(
+        manifest.contains("<intent-filter android:autoVerify=\"true\">")
+            && manifest.contains("<data android:scheme=\"https\" />")
+            && manifest.contains("<data android:host=\"mention.org\" />")
+            && manifest.contains("<data android:host=\"www.mention.org\" />")
+            && manifest.contains("<data android:scheme=\"mention\" />")
+            && manifest.contains("android:name=\"android.intent.category.BROWSABLE\""),
+        "{manifest}"
+    );
+    assert!(
+        activity.contains("intent?.data?.let { Navigation.open(it) }")
+            && activity.contains("override fun onNewIntent(intent: android.content.Intent)"),
+        "{activity}"
+    );
+}
+
+/// `navigate("/t/[name]", name: term)` on Kotlin is the runtime's action over the stack's routes,
+/// and `--std Navigation` brings no second `NavigationStack`: the runtime is it.
+#[test]
+fn navigate_is_the_runtimes_action_and_the_std_navigation_is_the_runtime() {
+    let root = std::env::temp_dir().join(format!("bloom-native-navigate-{}", std::process::id()));
+    let module = root.join("Sources/Trends");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Trends\",\n  platforms: [.android(26)],\n  targets: [.module(\"Trends\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Trends.bloom"),
+        "public struct Trends: View {\n  let term: String\n  var body: some View {\n    VStack {\n      Button(\"Open\") { navigate(\"/t/[name]\", name: term)() }\n      Button(\"Home\") { navigate(\"/\")() }\n    }\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load_with_std(&root, &["Navigation", "Core"])
+        .unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let kt: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(kt.contains("navigate(\"/t/[name]\", mapOf(\"name\" to (term)))()"), "{kt}");
+    assert!(kt.contains("navigate(\"/\")()"), "{kt}");
+    assert!(!kt.contains("navigationRoot") && !kt.contains("navigationPush"), "{kt}");
+}
+
 #[test]
 fn swiftui_is_reported_not_built() {
     let program = bench();
@@ -112,10 +280,11 @@ fn a_text_of_runs_is_one_annotated_text_and_a_row_shrinks_by_factor() {
     assert!(kt.contains(".flexShrink(1f)") && kt.contains(".flexShrink(10f)"), "{kt}");
 }
 
-/// The screen's chrome (`.title`, `.header`) is the host's on the island target, so an island's view
-/// ignores it; on any other target it is reported until the fully native host (ADR 0004) draws it.
+/// The screen's chrome (`.title`, `.header`, `.toolbar`) is the host's in an island, so an island's
+/// view ignores it; in a module of the native host (ADR 0004) it is the runtime's `ScreenChrome`
+/// with Bloom's floating `PageHeader`, and `.header(false)` draws none.
 #[test]
-fn screen_modifiers_are_ignored_only_on_the_island_target() {
+fn screen_modifiers_are_ignored_in_an_island_and_drawn_by_the_native_host() {
     let root = std::env::temp_dir().join(format!("bloom-native-screen-{}", std::process::id()));
     let module = root.join("Sources/FeedIsland");
     std::fs::create_dir_all(&module).expect("package");
@@ -126,7 +295,7 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     .expect("manifest");
     std::fs::write(
         module.join("FeedIsland.bloom"),
-        "public struct FeedIsland: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").header(false)\n  }\n}\n",
+        "public struct FeedIsland: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").toolbar { Button(Icon(.search)).label(\"Search\").onPress { } }\n  }\n}\npublic struct Bare: View {\n  var body: some View {\n    Text(\"Bare\").header(false)\n  }\n}\n",
     )
     .expect("source");
     let only = vec!["FeedIsland".to_string()];
@@ -135,16 +304,18 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     let (files, problems) = bloom_native::kotlin::emit_all(&island);
     assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
     let text: String = files.iter().map(|f| f.text.clone()).collect();
-    assert!(!text.contains("title") && !text.contains("header"), "{text}");
+    assert!(!text.contains("ScreenChrome") && !text.contains("PageHeader"), "{text}");
     let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
-    let (_, problems) = bloom_native::kotlin::emit_all(&app);
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
     let _ = std::fs::remove_dir_all(&root);
-    let messages: Vec<&str> = problems.iter().map(|p| p.message.as_str()).collect();
-    assert_eq!(messages.len(), 2, "{messages:?}");
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(
-        messages.iter().all(|m| m.contains("the screen's chrome") && m.contains("ADR 0004")),
-        "{messages:?}"
+        text.contains("ScreenChrome(header = {") && text.contains("PageHeader(title = \"Feed\", toolbar = {"),
+        "{text}"
     );
+    assert!(text.contains("Button({") && text.contains("label = \"Search\""), "{text}");
+    assert!(text.contains("ScreenChrome(header = null)"), "{text}");
 }
 
 /// An app target at the package's root (`.app("Mention", path: ".")`, the React Native app's own)
@@ -347,4 +518,88 @@ fn a_program_of_the_data_module_is_written_its_runtime() {
         assert!(with.iter().any(|p| p == file), "{file} is not written for --std Data");
     }
     assert!(!paths(&[]).iter().any(|p| p.starts_with("so/oxy/bloom/data/")));
+}
+
+#[test]
+fn a_menus_rows_take_their_options_and_press_as_parameters() {
+    let root = std::env::temp_dir().join(format!("bloom-native-menu-{}", std::process::id()));
+    let module = root.join("Sources/Menus");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Menus\",\n  platforms: [.android(26)],\n  targets: [.module(\"Menus\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Menus.bloom"),
+        "let linkGlyph: Glyph = .link\n\
+         public struct Menus: View {\n\
+         \x20 @State private var sort: String = \"best\"\n\
+         \x20 @State private var open: Bool = false\n\
+         \x20 @State private var last: String = \"\"\n\
+         \x20 var body: some View {\n\
+         \x20   Menu(Icon(.moreFill).label(\"More\")) {\n\
+         \x20     Item(\"Copy link\").icon(linkGlyph).onPress { last = \"copy\" }\n\
+         \x20     Item(\"Archived\").disabled().onPress { last = \"archived\" }\n\
+         \x20     Divider()\n\
+         \x20     Section {\n\
+         \x20       Item(\"Best\").tag(\"best\")\n\
+         \x20     }\n\
+         \x20     .title(\"Sort by\")\n\
+         \x20     .selection($sort)\n\
+         \x20     Item(\"Delete\").iconSize(.lg).iconForeground(.error).destructive().keepOpen().onPress { last = \"delete\" }\n\
+         \x20   }\n\
+         \x20   .menuStyle(.dropdown)\n\
+         \x20   .presented($open)\n\
+         \x20 }\n\
+         }\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    // A row's press is its own (it chooses the row and closes the menu), never a modifier's tap.
+    assert!(text.contains("Item(\"Copy link\", icon = linkGlyph, onPress = {"), "{text}");
+    assert!(text.contains("Item(\"Archived\", disabled = true, onPress = {"), "{text}");
+    assert!(!text.contains("bloomOnPress") && !text.contains("bloomDisabled"), "{text}");
+    assert!(
+        text.contains("iconSize = IconSize.lg") && text.contains("iconForeground = Colors.error"),
+        "{text}"
+    );
+    assert!(text.contains("destructive = true, keepOpen = true"), "{text}");
+    assert!(text.contains("Section(title = \"Sort by\", selection = MenuSelection("), "{text}");
+    assert!(text.contains("menuStyle = MenuStyle.dropdown, presented = Binding("), "{text}");
+    assert!(text.contains("Icon(Icons.moreFill, label = \"More\")"), "{text}");
+}
+
+#[test]
+fn an_own_screen_runs_under_the_status_bar_on_its_own_background() {
+    let root = std::env::temp_dir().join(format!("bloom-native-own-{}", std::process::id()));
+    let module = root.join("Sources/Reels");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Reels\",\n  platforms: [.android(26)],\n  targets: [.module(\"Reels\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("Reels.bloom"),
+        "public struct Reels: View {\n  var body: some View {\n    Text(\"Reel\").ownScreen().screenBackground(.black)\n  }\n}\npublic struct Kept: View {\n  var body: some View {\n    Text(\"Feed\").title(\"Feed\").screenBackground(.card)\n  }\n}\n",
+    )
+    .expect("source");
+    let app = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&app);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(
+        text.contains("ScreenChrome(header = null, ownScreen = true, background = Colors.black)"),
+        "{text}"
+    );
+    assert!(
+        text.contains("PageHeader(title = \"Feed\")") && text.contains(", background = Colors.card)"),
+        "{text}"
+    );
 }

@@ -1306,7 +1306,9 @@ The routes are the enum's cases: `bloom build` reads the enum from the module gr
 writes the router's route table from it (each case a route, its associated values the
 route's typed parameters, `sheets:` presented over the stack, `tabs:` the tab bar's
 pages), so a deep link (`<app>://post/42`, a web URL) opens the screen the
-`destination` draws for `Route.post(id: "42")`.
+`destination` draws for `Route.post(id: "42")`. A case's path segment is its name in
+kebab-case (`case trendGraph` is `/trend-graph`), and an Optional last value may be left
+off (`case search(query: String?)` is `/search` and `/search/<query>`).
 
 ### `protocol Routable`
 
@@ -1320,9 +1322,9 @@ A page of the tab bar: its route (a case without associated values), its title a
 - `let title: String`
 - `let icon: String`
 
-### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], destination: (R) -> View) -> View`
+### `func NavigationStack<R>(root: R, tabs: [Tab<R>] = [], sheets: [R] = [], action: Tab<R>? = none, destination: (R) -> View) -> View`
 
-The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages.
+The app's navigation: `root` first, every other route pushed over it (`sheets:` presented as sheets), each drawn by `destination`. With `tabs:`, the root is the tab bar's pages; `action:` is the bar's primary action beside it (Bloom's FAB: its title, its icon, and the route it goes to).
 
 ### `func push<R>(_ route: R)`
 

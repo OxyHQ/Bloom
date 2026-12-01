@@ -35,7 +35,16 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # A secure field's reveal button; an admonition's glyph by its style.
          "eye", "eyeOff", "information", "lightbulb", "alert", "forbid", "emotionUnhappy",
          # A date picker's month steps.
-         "arrowLeftS"]
+         "arrowLeftS",
+         # An author's trust badge (TrustBadge's levels 1 and 2); a sensitive media's cover and
+         # its content-warning row use eyeOff and alert above.
+         "verifiedBadgeLine",
+         # A menu's chosen row, and the post menu's "Copy link" (postMenuActions' RiLinkM).
+         "linkM",
+         # The app's chrome (Mention's native host): the header's controls, the bar's tabs and
+         # its compose action, the post's header and the translate action.
+         "search", "menuLine", "quillPen", "home5", "home5Fill", "video", "videoFill",
+         "arrowLeft", "equalizer", "translate2"]
 
 def component(name):
     name = ALIASES.get(name, name)
@@ -83,7 +92,9 @@ lines += ["", "  /** The glyph an action draws while it is on: the glyph's `Fill
 lines += [f"    icon === {a} -> {b}" for a, b in pairs]
 lines += ["    else -> icon", "  }",
           "", "  /** A tab's icon by name, and its selected form. */",
-          "  fun named(name: String): Pair<IconData, IconData> = when (name) {",
-          "    \"home\" -> home to homeFill", "    \"settings\" -> settings to settingsFill",
-          "    else -> home to homeFill", "  }", "}", ""]
+          "  fun named(name: String): Pair<IconData, IconData> = when (name) {"]
+# Every glyph by its name (a tab's `icon:`), with its `Fill` form selected where the set has one.
+filled = dict(pairs)
+lines += [f"    \"{n}\" -> {n} to {filled.get(n, n)}" for n in names if not n.endswith("Fill") or n[:-4] not in names]
+lines += ["    else -> home to homeFill", "  }", "}", ""]
 out.write_text("\n".join(lines))
