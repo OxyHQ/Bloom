@@ -139,6 +139,46 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     );
 }
 
+/// BloomData's keyed queries on Kotlin (format-app's KeyedQueries.bloom, test/keyed-queries.test.tsx's
+/// program): `@Query(key:)`'s fetch, a trailing closure, fills `useKeyedQuery`'s unlabelled first
+/// parameter (not the first defaulted one, `enabled`), and `QuerySpec(key:, staleTime:) { … }` names
+/// its arguments past the skipped `enabled`, the standard library's `init` read from its own file.
+#[test]
+fn keyed_queries_call_the_data_layer_by_its_parameters() {
+    let root = std::env::temp_dir().join(format!("bloom-native-keyed-{}", std::process::id()));
+    let module = root.join("Sources/Probe");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"DataJvm\",\n  platforms: [.android(26)],\n  targets: [.module(\"Probe\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("KeyedQueries.bloom"),
+        include_str!("../../../test/packages/format-app/Sources/App/KeyedQueries.bloom"),
+    )
+    .expect("source");
+    let program =
+        bloom_native::load_with_std(&root, &["Data"]).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String =
+        files.iter().filter(|f| f.path.ends_with("KeyedQueries.kt")).map(|f| f.text.clone()).collect();
+    assert!(
+        text.contains("useKeyedQuery(key = listOf(\"kfeed\", feedId), staleTime = Duration__seconds(60.0), fetch = { signal -> load(feedId) })"),
+        "{text}"
+    );
+    assert!(
+        text.contains("select = { items: List<String> -> items.count }, fetch = { _ -> load(feedId) })"),
+        "{text}"
+    );
+    assert!(
+        text.contains("QuerySpec__init_key_enabled_staleTime_gcTime_retry__(listOf(\"kfeed\", id), staleTime = Duration__seconds(60.0), fetch = { signal -> load(id) })"),
+        "{text}"
+    );
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]
