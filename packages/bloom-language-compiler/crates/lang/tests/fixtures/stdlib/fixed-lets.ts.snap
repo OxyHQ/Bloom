@@ -1,0 +1,36 @@
+import { Bool$$encode, type Codec, Int$$decode, Int$$encode, type JSONValue, Optional$$decode, String$$decode, String$$encode, jsonField, jsonObject, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export interface Subscriptions {
+  readonly paidSubscriptionsAvailable: false;
+  readonly kind: "subscriptions";
+  readonly version: 2;
+  readonly count: number;
+  readonly note: string;
+}
+
+export function Subscriptions$$decode(value: unknown, at: string): Subscriptions {
+return { paidSubscriptionsAvailable: false, kind: "subscriptions", version: 2, count: Int$$decode(jsonField(value, "count", at), "Subscriptions.count"), note: (Optional$$decode(jsonField(value, "note", at), "Subscriptions.note", String$$decode)) ?? "" };
+}
+
+export function Subscriptions$$encode(value: Subscriptions): unknown {
+return jsonObject({ "paidSubscriptionsAvailable": Bool$$encode(value.paidSubscriptionsAvailable), "kind": String$$encode(value.kind), "version": Int$$encode(value.version), "count": Int$$encode(value.count), "note": String$$encode(value.note) });
+}
+
+export const Subscriptions$$self: Codec<Subscriptions> = { decode: Subscriptions$$decode, encode: Subscriptions$$encode };
+
+export function decodeSubscriptions(text: string): Subscriptions {
+return JSON$$decode(Subscriptions$$self, text);
+}
+
+export function encodeSubscriptions(value: Subscriptions): string {
+return JSON$$encode(Subscriptions$$self, value);
+}
+
+export function subscriptions(count: number): Subscriptions {
+return { paidSubscriptionsAvailable: false, kind: "subscriptions", version: 2, count: count, note: "n" };
+}
+
+export function paidAvailable(value: Subscriptions): boolean {
+return value.paidSubscriptionsAvailable;
+}
+

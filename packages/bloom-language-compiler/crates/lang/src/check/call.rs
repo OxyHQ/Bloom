@@ -2669,6 +2669,20 @@ impl Checker<'_> {
                 continue;
             };
             match fields.iter().find(|f| f.name == label.name) {
+                Some(field) if field.fixed().is_some() && d.origin != Origin::Record => {
+                    self.report(
+                        Diagnostic::error(
+                            "B0207",
+                            label.span,
+                            format!("`{}` is fixed: a `let` with a literal default is not given", label.name),
+                        )
+                        .label(format!("`{}` is always {}", label.name, field.fixed().unwrap_or_default()))
+                        .help("leave it out, or declare it `var` (or with no default) to give it here")
+                        .spec("44-structs"),
+                    );
+                    given.push(&field.name);
+                    self.boundary(&arg.value, None);
+                }
                 Some(field) => {
                     if given.contains(&field.name.as_str()) {
                         self.report(

@@ -1,0 +1,9 @@
+// A struct's `let` with a literal default is fixed: the memberwise init leaves it out.
+public struct Subscriptions: Codable {
+  public let paidSubscriptionsAvailable = false
+  public let kind: String = "subscriptions"
+  public let count: Int
+  public var note: String = ""
+}
+
+public func three() -> Subscriptions { Subscriptions(count: 3) }
