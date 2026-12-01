@@ -1,4 +1,5 @@
 import { environment, sleep } from './environment';
+import { bindQueryClient } from './query-client';
 
 /**
  * Bloom's keyed queries: a cache of values by key, each read by a fetch the
@@ -122,6 +123,29 @@ export function keyStartsWith(key: QueryKey, prefix: QueryKey): boolean {
   return true;
 }
 
+/**
+ * TanStack's prefix match (`partialMatchKey`): each element of `prefix` equals
+ * the key's, an object one by the fields it names. Unlike `keyStartsWith`,
+ * `null` and `undefined` differ. A react-query call's filters match this way.
+ */
+export function partialMatchKey(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== typeof b) return false;
+  if (a && b && typeof a === 'object' && typeof b === 'object') {
+    if (Array.isArray(a) !== Array.isArray(b)) return false;
+    if (Array.isArray(a) && Array.isArray(b)) {
+      if (b.length > a.length) return false;
+      for (let i = 0; i < b.length; i++) if (!partialMatchKey(a[i], b[i])) return false;
+      return true;
+    }
+    const aObj = a as Record<string, unknown>;
+    const bObj = b as Record<string, unknown>;
+    for (const k of Object.keys(bObj)) if (!partialMatchKey(aObj[k], bObj[k])) return false;
+    return true;
+  }
+  return false;
+}
+
 /** `next` where it differs from `previous`, else `previous`'s own parts (structural sharing). */
 export function replaceEqualDeep<T>(previous: unknown, next: T): T {
   if (previous === next) return previous as T;
@@ -169,6 +193,11 @@ class Entry {
   gcTimer: ReturnType<typeof setTimeout> | undefined;
   /** False when a reader said the key is not persisted (an installed client's copy says so). */
   persists = true;
+  /**
+   * Set while the key's read runs in an installed client's query (`fetchVia`):
+   * the request this cache started there, if any, to abort when no one waits.
+   */
+  via: { own: AbortController | undefined } | undefined;
 
   constructor(
     readonly key: QueryKey,
@@ -176,14 +205,26 @@ class Entry {
   ) {}
 }
 
-/** What an app's react-query client offers the bridge (`install`), read untyped. */
+/**
+ * What an app's react-query client offers the bridge (`install`), read untyped:
+ * a TanStack Query v5 `QueryClient`. The optional members make the bridge
+ * exact (one read per key for both caches, a TS cancellation reaching a Bloom
+ * read); without them it mirrors values and invalidations only.
+ */
 export interface InstalledClient {
   getDefaultOptions?(): { queries?: Record<string, unknown> };
   getQueryData(key: QueryKey): unknown;
+  /** When the key's value was written, whether it was invalidated, whether it is being read. */
+  getQueryState?(key: QueryKey): ClientQueryState | undefined;
   setQueryData(key: QueryKey, value: unknown, options?: { updatedAt?: number }): unknown;
-  invalidateQueries(filters: Record<string, unknown>): unknown;
-  cancelQueries(filters: Record<string, unknown>): unknown;
-  removeQueries?(filters: Record<string, unknown>): unknown;
+  invalidateQueries(filters?: ClientFilters, options?: unknown): unknown;
+  cancelQueries(filters?: ClientFilters, options?: unknown): unknown;
+  removeQueries?(filters?: ClientFilters): unknown;
+  refetchQueries?(filters?: ClientFilters, options?: unknown): unknown;
+  resetQueries?(filters?: ClientFilters, options?: unknown): unknown;
+  clear?(): unknown;
+  /** Reads the key with `queryFn`, or joins the key's read in flight. */
+  fetchQuery?(options: ClientFetchOptions): Promise<unknown>;
   getQueryCache?(): {
     subscribe(listener: (event: ClientCacheEvent) => void): () => void;
     /** react-query's: the key's query, made with these options when there is none. */
@@ -191,14 +232,63 @@ export interface InstalledClient {
       client: unknown,
       options: { queryKey: QueryKey; meta?: Record<string, unknown> },
     ): unknown;
+    find?(filters: { queryKey: QueryKey; exact: true }): ClientQuery | undefined;
   };
+}
+
+/** A react-query `Query`, as much of it as the bridge reads. */
+export interface ClientQuery {
+  readonly queryKey: QueryKey;
+  readonly queryHash?: string;
+  readonly state?: ClientQueryState;
+  /** `'infinite'` for a `useInfiniteQuery`'s (TanStack 5.80 and later). */
+  readonly queryType?: string;
+  readonly options?: { readonly getNextPageParam?: unknown };
+  getObserversCount?(): number;
+}
+
+export interface ClientQueryState {
+  readonly data?: unknown;
+  readonly dataUpdatedAt?: number;
+  readonly isInvalidated?: boolean;
+  readonly fetchStatus?: string;
+}
+
+/** react-query's `QueryFilters`, as much of them as the bridge reads. */
+export interface ClientFilters {
+  readonly queryKey?: QueryKey;
+  readonly exact?: boolean;
+  readonly predicate?: (query: ClientQuery) => boolean;
+  readonly type?: 'all' | 'active' | 'inactive';
+  readonly refetchType?: 'all' | 'active' | 'inactive' | 'none';
+  readonly [option: string]: unknown;
+}
+
+interface ClientFetchOptions {
+  readonly queryKey: QueryKey;
+  readonly queryFn: (context: { readonly signal?: AbortSignal }) => Promise<unknown>;
+  readonly retry?: QueryRetryRule;
+  readonly staleTime?: number;
+  readonly gcTime?: number;
+  readonly meta?: Record<string, unknown>;
 }
 
 interface ClientCacheEvent {
   readonly type: string;
-  readonly query?: { readonly queryKey: QueryKey; readonly state?: { readonly data?: unknown } };
-  readonly action?: { readonly type: string };
+  readonly query?: ClientQuery;
+  readonly action?: { readonly type: string; readonly manual?: boolean };
 }
+
+/** The client's methods the bridge wraps, so a call on either side reaches both caches. */
+const WRAPPED = [
+  'invalidateQueries',
+  'refetchQueries',
+  'cancelQueries',
+  'removeQueries',
+  'resetQueries',
+  'clear',
+] as const;
+type Wrapped = (typeof WRAPPED)[number];
 
 /** Which keys a call reaches: those starting with `key`, exactly `key`, or a predicate's. */
 export interface KeyFilter {
@@ -209,6 +299,13 @@ export interface KeyFilter {
 
 /** What `invalidate` reads again now: the observed keys (default), all, or none. */
 export type RefetchScope = 'active' | 'all' | 'none';
+
+/** A `KeyFilter`, and (a client's `type`) whether the key is observed. */
+interface MatchFilter extends KeyFilter {
+  readonly observed?: boolean;
+  /** A react-query call's: prefixes match as TanStack's do (`partialMatchKey`). */
+  readonly tanstack?: boolean;
+}
 
 /** A key's value before an optimistic change: what a failed mutation restores. */
 interface Snapshot {
@@ -260,9 +357,18 @@ export class QueryCache {
     if (!entry) {
       entry = new Entry(key, hash);
       this.entries.set(hash, entry);
-      const held = this.client?.getQueryData(key);
-      if (held !== undefined)
-        entry.state = { ...EMPTY, data: held, hasData: true, updatedAt: Date.now() };
+      // A value the client holds is this key's, with its age and its invalidation.
+      const client = this.client;
+      const held = client?.getQueryState ? client.getQueryState(key) : undefined;
+      const data = held ? held.data : client?.getQueryData(key);
+      if (data !== undefined)
+        entry.state = {
+          ...EMPTY,
+          data,
+          hasData: true,
+          updatedAt: held?.dataUpdatedAt || Date.now(),
+          invalidated: held?.isInvalidated ?? false,
+        };
       this.scheduleGc(entry);
     }
     return entry;
@@ -360,7 +466,13 @@ export class QueryCache {
         }
       }
     };
-    const flight = attempt().then(
+    // With a client installed, the read runs in the client's query of the key: a TS `useQuery`
+    // of the key joins it, and it joins theirs (one request for both caches).
+    const shared = this.sharesRead(entry.key);
+    const read = shared
+      ? this.fetchVia(entry, fetch as QueryFetch<unknown>, controller.signal, retry)
+      : attempt();
+    const flight = (read as Promise<R>).then(
       (value) => {
         if (entry.controller !== controller) return value;
         this.settle(entry);
@@ -373,7 +485,8 @@ export class QueryCache {
           fetching: false,
           invalidated: false,
         });
-        this.toClient(entry.key, data);
+        // A read in the client's query wrote the client already.
+        if (!shared) this.toClient(entry.key, data);
         return data;
       },
       (error: unknown) => {
@@ -382,7 +495,8 @@ export class QueryCache {
           this.write(entry, {
             ...entry.state,
             fetching: false,
-            error: controller.signal.aborted ? entry.state.error : error,
+            // A read the client cancelled changes nothing either.
+            error: controller.signal.aborted || isAbort(error) ? entry.state.error : error,
           });
         }
         throw error;
@@ -464,22 +578,24 @@ export class QueryCache {
    * gave) and waits for them; the others are read when next observed.
    */
   async refetch(filter: KeyFilter): Promise<void> {
+    // An installed client's readers of the keys are read again first, and waited for (a TS
+    // `useQuery` of the key); this cache's readers then join those reads.
+    const reading = this.echo(filter, (client, filters) =>
+      client.refetchQueries
+        ? client.refetchQueries({ ...filters, type: 'active' })
+        : client.invalidateQueries(filters),
+    );
+    await Promise.all([Promise.resolve(reading).catch(() => {}), this.refetchHere(filter)]);
+  }
+
+  /** `refetch` of this cache's keys only. */
+  private refetchHere(filter: MatchFilter): Promise<void> {
     const flights: Promise<unknown>[] = [];
     for (const entry of this.matching(filter)) {
       const fetch = this.readerFetch(entry);
       if (fetch) flights.push(this.run(entry.key, fetch, { force: true }).catch(() => {}));
     }
-    // An installed client's readers of the keys are read again too, and waited for: a TS
-    // `useQuery` of the key is what `await queryClient.invalidateQueries({ queryKey })` read.
-    if (this.client && filter.key && !this.writingClient) {
-      let reading: unknown;
-      this.intoClient(() => {
-        reading = this.client?.invalidateQueries({ queryKey: filter.key, exact: filter.exact });
-        return reading;
-      });
-      flights.push(Promise.resolve(reading).catch(() => {}));
-    }
-    await Promise.all(flights);
+    return Promise.all(flights).then(() => {});
   }
 
   // ---- writing ---------------------------------------------------------------
@@ -507,6 +623,16 @@ export class QueryCache {
    * (`refetch: 'active'`, the default), every one (`'all'`) or none.
    */
   invalidate(filter: KeyFilter, refetch: RefetchScope = 'active'): void {
+    // The client first: its readers' reads start, and this cache's readers join them.
+    this.echo(filter, (client, filters) =>
+      client.invalidateQueries({ ...filters, refetchType: refetch }),
+    );
+    void this.invalidateHere(filter, refetch);
+  }
+
+  /** `invalidate` of this cache's keys only; resolves when the reads it started settle. */
+  private invalidateHere(filter: MatchFilter, refetch: RefetchScope): Promise<void> {
+    const flights: Promise<unknown>[] = [];
     for (const entry of this.matching(filter)) {
       this.write(entry, { ...entry.state, invalidated: true });
       // `'all'` reaches the unobserved keys too, not a key whose readers are all disabled.
@@ -515,45 +641,38 @@ export class QueryCache {
           ? undefined
           : (this.readerFetch(entry) ??
             (refetch === 'all' && entry.observers === 0 ? entry.fetch : undefined));
-      if (fetch) void this.run(entry.key, fetch, { force: true }).catch(() => {});
+      if (fetch) flights.push(this.run(entry.key, fetch, { force: true }).catch(() => {}));
     }
-    if (this.client && filter.key && !this.writingClient) {
-      this.intoClient(() =>
-        this.client?.invalidateQueries({
-          queryKey: filter.key,
-          exact: filter.exact,
-          refetchType: refetch === 'none' ? 'none' : refetch,
-        }),
-      );
-    }
+    return Promise.all(flights).then(() => {});
   }
 
   /** Stops the matching keys' fetches in flight; their values stay as they were. */
   cancel(filter: KeyFilter): void {
-    for (const entry of this.matching(filter)) this.abort(entry);
-    if (this.client && filter.key) {
-      this.intoClient(() =>
-        this.client?.cancelQueries({ queryKey: filter.key, exact: filter.exact }),
-      );
-    }
+    this.echo(filter, (client, filters) => client.cancelQueries(filters));
+    this.cancelHere(filter);
+  }
+
+  private cancelHere(filter: MatchFilter): void {
+    for (const entry of this.matching(filter)) this.abort(entry, true);
   }
 
   /** Forgets the matching keys: a reader reads them again from the start. */
   remove(filter: KeyFilter): void {
+    this.echo(filter, (client, filters) => client.removeQueries?.(filters));
+    this.removeHere(filter);
+  }
+
+  private removeHere(filter: MatchFilter): void {
     for (const entry of this.matching(filter)) {
-      this.abort(entry);
+      this.abort(entry, true);
       if (entry.observers > 0) {
         this.write(entry, EMPTY);
         const fetch = this.readerFetch(entry);
         if (fetch) void this.run(entry.key, fetch).catch(() => {});
       } else {
+        if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
         this.entries.delete(entry.hash);
       }
-    }
-    if (this.client?.removeQueries && filter.key) {
-      this.intoClient(() =>
-        this.client?.removeQueries?.({ queryKey: filter.key, exact: filter.exact }),
-      );
     }
   }
 
@@ -562,7 +681,7 @@ export class QueryCache {
     for (const entry of this.entries.values()) {
       // Forgotten, not changed: no reader is told.
       entry.listeners.clear();
-      this.abort(entry);
+      this.abort(entry, true);
       if (entry.gcTimer !== undefined) clearTimeout(entry.gcTimer);
     }
     this.entries.clear();
@@ -642,30 +761,38 @@ export class QueryCache {
     this.stopClient?.();
     this.client = client;
     this.clientDefaults = clientDefaults(client);
+    // Values: what the client reads or is given reaches the key here.
     const stop = client.getQueryCache?.().subscribe((event) => {
       if (this.writingClient || event.type !== 'updated' || !event.query) return;
       const entry = this.entries.get(hashKey(event.query.queryKey));
       if (!entry) return;
       const action = event.action?.type;
       if (action === 'success') {
+        // A read this cache waits on in the client writes the key when it answers.
+        if (entry.via && !event.action?.manual) return;
         const data = event.query.state?.data;
         if (data === undefined || data === entry.state.data) return;
         this.write(entry, {
           ...entry.state,
           data: replaceEqualDeep(entry.state.data, data),
           hasData: true,
-          updatedAt: Date.now(),
+          updatedAt: event.query.state?.dataUpdatedAt || Date.now(),
           error: undefined,
           invalidated: false,
         });
       } else if (action === 'invalidate') {
-        this.write(entry, { ...entry.state, invalidated: true });
-        const fetch = this.readerFetch(entry);
-        if (fetch) void this.run(entry.key, fetch, { force: true }).catch(() => {});
+        // A query invalidated directly (`query.invalidate()`); the client's
+        // `invalidateQueries` reaches every matching key through its wrapper.
+        void this.invalidateHere({ key: entry.key, exact: true }, 'active');
       }
     });
+    // Calls: the client's cache-wide methods reach this cache's keys too, by the same filters,
+    // including keys the client holds no copy of and reads in flight (`cancelQueries` before an
+    // optimistic `setQueryData` stops a Bloom read from writing over it).
+    const unwrap = this.wrapClient(client);
     this.stopClient = () => {
       stop?.();
+      unwrap();
       if (this.client === client) {
         this.client = undefined;
         this.clientDefaults = {};
@@ -675,23 +802,181 @@ export class QueryCache {
     return this.stopClient;
   }
 
+  /** Undoes `install`. */
+  uninstall(): void {
+    this.stopClient?.();
+  }
+
+  /** Wraps the client's cache-wide methods; returns their restore. */
+  private wrapClient(client: InstalledClient): () => void {
+    const target = client as unknown as Record<Wrapped, unknown>;
+    const restores: (() => void)[] = [];
+    for (const name of WRAPPED) {
+      const original = target[name];
+      if (typeof original !== 'function') continue;
+      const had = Object.getOwnPropertyDescriptor(client, name) !== undefined;
+      const local = (filters: ClientFilters | undefined): Promise<void> | void => {
+        const filter = this.fromClientFilters(filters);
+        switch (name) {
+          case 'invalidateQueries':
+            return this.invalidateHere(filter, refetchScope(filters));
+          case 'refetchQueries':
+            return this.refetchHere(filter);
+          case 'cancelQueries':
+            return this.cancelHere(filter);
+          case 'removeQueries':
+          case 'clear':
+            return this.removeHere(filter);
+          case 'resetQueries':
+            this.removeHere(filter);
+            return;
+        }
+      };
+      const cache = this;
+      target[name] = function (this: unknown, ...args: unknown[]) {
+        // A call the bridge makes, or the client's own nested one (`invalidateQueries` calls
+        // `refetchQueries`): the client only.
+        if (cache.writingClient || cache.client !== client)
+          return (original as (...a: unknown[]) => unknown).apply(this, args);
+        // The client first, so this cache's reads join the reads it starts.
+        const result = cache.intoClient(() =>
+          (original as (...a: unknown[]) => unknown).apply(this, args),
+        );
+        const here = local(name === 'clear' ? undefined : (args[0] as ClientFilters | undefined));
+        if (!(result instanceof Promise)) return result;
+        return Promise.all([result, here]).then(() => undefined);
+      };
+      restores.push(() => {
+        if (had) target[name] = original;
+        else delete target[name];
+      });
+    }
+    return () => {
+      for (const restore of restores) restore();
+    };
+  }
+
   // ---- internals ----------------------------------------------------------------
 
-  private matching(filter: KeyFilter): Entry[] {
+  private matching(filter: MatchFilter): Entry[] {
     const out: Entry[] = [];
     const hash = filter.key && filter.exact ? hashKey(filter.key) : undefined;
     for (const entry of this.entries.values()) {
       if (
         hash !== undefined
           ? entry.hash !== hash
-          : filter.key && !keyStartsWith(entry.key, filter.key)
+          : filter.key &&
+            !(filter.tanstack
+              ? partialMatchKey(entry.key, filter.key)
+              : keyStartsWith(entry.key, filter.key))
       ) {
         continue;
       }
+      if (filter.observed !== undefined && filter.observed !== entry.observers > 0) continue;
       if (filter.where && !filter.where(entry.key)) continue;
       out.push(entry);
     }
     return out;
+  }
+
+  /** A react-query filter as this cache's: its key, `exact`, `predicate` and `type`. */
+  private fromClientFilters(filters: ClientFilters | undefined): MatchFilter {
+    const predicate = filters?.predicate;
+    const type = filters?.type;
+    return {
+      key: filters?.queryKey,
+      exact: filters?.exact,
+      tanstack: true,
+      observed: type === 'active' ? true : type === 'inactive' ? false : undefined,
+      // The predicate is given the client's query of the key, or one made of the key alone.
+      where: predicate
+        ? (key) => predicate(this.clientQuery(key) ?? { queryKey: key, queryHash: hashKey(key) })
+        : undefined,
+    };
+  }
+
+  /** Calls `call` on the installed client with `filter` as its filters (none for an empty filter). */
+  private echo(
+    filter: KeyFilter,
+    call: (client: InstalledClient, filters: ClientFilters) => unknown,
+  ): unknown {
+    const client = this.client;
+    if (!client || this.writingClient || (!filter.key && !filter.where)) return undefined;
+    const where = filter.where;
+    const filters: ClientFilters = {
+      queryKey: filter.key,
+      exact: filter.exact,
+      ...(where ? { predicate: (query: ClientQuery) => where(query.queryKey) } : {}),
+    };
+    return this.intoClient(() => call(client, filters));
+  }
+
+  /** The installed client's query of exactly `key`, if it holds one. */
+  private clientQuery(key: QueryKey): ClientQuery | undefined {
+    return this.client?.getQueryCache?.().find?.({ queryKey: key, exact: true });
+  }
+
+  /**
+   * Whether the key's read runs in the client's query. Not when the client's
+   * query is a `useInfiniteQuery`'s at rest: its fetch reads page by page with
+   * the TS reader's options, so the read runs here and the value is copied.
+   */
+  private sharesRead(key: QueryKey): boolean {
+    if (!this.client?.fetchQuery) return false;
+    const query = this.clientQuery(key);
+    const infinite = query?.queryType === 'infinite' || query?.options?.getNextPageParam;
+    return !infinite || query?.state?.fetchStatus === 'fetching';
+  }
+
+  /**
+   * Reads the key in the client's query (`fetchQuery`, `staleTime: 0`): it
+   * joins the client's read in flight, or starts one the client's readers
+   * join. Rejects when `signal` aborts. A read the client cancels while this
+   * cache still waits (a TS refetch superseding it, a reset) is joined again.
+   */
+  private async fetchVia(
+    entry: Entry,
+    fetch: QueryFetch<unknown>,
+    signal: AbortSignal,
+    retry: QueryRetryRule,
+  ): Promise<unknown> {
+    const client = this.client as InstalledClient & {
+      fetchQuery(options: ClientFetchOptions): Promise<unknown>;
+    };
+    const via: NonNullable<Entry['via']> = { own: undefined };
+    entry.via = via;
+    let mine = true;
+    // The read's own signal, so a TS reader leaving does not cancel a read this cache waits
+    // on; later reads the client makes with it on its own take the client's signal.
+    const queryFn = (context: { readonly signal?: AbortSignal }) => {
+      if (!mine) return fetch(context.signal ?? new AbortController().signal);
+      const own = new AbortController();
+      via.own = own;
+      return fetch(own.signal);
+    };
+    const options: ClientFetchOptions = {
+      queryKey: entry.key,
+      queryFn,
+      retry,
+      staleTime: 0,
+      ...(entry.gcTime !== undefined ? { gcTime: entry.gcTime } : {}),
+      ...(entry.persists ? {} : { meta: { persist: false } }),
+    };
+    try {
+      for (let joins = 0; ; joins++) {
+        const started = via.own;
+        try {
+          return await abortable(client.fetchQuery(options), signal);
+        } catch (error) {
+          if (signal.aborted || !isAbort(error) || joins >= 3) throw error;
+          // The client dropped the request this cache started: nobody reads its answer.
+          if (via.own && via.own !== started) via.own.abort();
+        }
+      }
+    } finally {
+      mine = false;
+      if (entry.via === via) entry.via = undefined;
+    }
   }
 
   /**
@@ -719,11 +1004,25 @@ export class QueryCache {
     for (const listener of [...entry.listeners]) listener();
   }
 
-  /** Stops the key's read in flight and the request beside it. */
-  private abort(entry: Entry): void {
+  /**
+   * Stops the key's read in flight and the request beside it. A read running
+   * in the client's query is cancelled there too when the stop is `explicit`
+   * (`cancel`, `remove`) or no TS reader of the key waits on it; else the
+   * client's readers keep it, and its answer reaches the key.
+   */
+  private abort(entry: Entry, explicit = false): void {
     const beside = entry.beside;
     entry.beside = undefined;
     beside?.controller.abort();
+    const via = entry.via;
+    if (via) {
+      entry.via = undefined;
+      const client = this.client;
+      if (client && (explicit || (this.clientQuery(entry.key)?.getObserversCount?.() ?? 0) === 0)) {
+        this.intoClient(() => client.cancelQueries({ queryKey: entry.key, exact: true }));
+        via.own?.abort();
+      }
+    }
     const controller = entry.controller;
     if (controller) {
       this.settle(entry);
@@ -762,12 +1061,14 @@ export class QueryCache {
     });
   }
 
-  private intoClient(write: () => unknown): void {
+  /** Runs `write` on the installed client, whose echo (events, wrapped calls) is not read back. */
+  private intoClient<V>(write: () => V): V {
+    const outer = this.writingClient;
     this.writingClient = true;
     try {
-      void write();
+      return write();
     } finally {
-      this.writingClient = false;
+      this.writingClient = outer;
     }
   }
 
@@ -804,8 +1105,40 @@ function clientDefaults(client: InstalledClient): QueryDefaults {
   return out;
 }
 
+/** A client's `invalidateQueries` filters' refetch, as `invalidate`'s scope. */
+function refetchScope(filters: ClientFilters | undefined): RefetchScope {
+  const type = filters?.refetchType ?? filters?.type ?? 'active';
+  // `'inactive'` reads none of this cache's observed keys.
+  return type === 'all' ? 'all' : type === 'none' || type === 'inactive' ? 'none' : 'active';
+}
+
+/** `promise`, or the abort's reason as soon as `signal` aborts. */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      },
+    );
+  });
+}
+
 /** The app's one cache: `QueryCache.shared` in Bloom. */
 export const queryCache = new QueryCache();
+
+// The app's client, connected as it started (`connectQueryClient`), installed as this loads.
+bindQueryClient((client) => {
+  if (client) queryCache.install(client);
+  else queryCache.uninstall();
+});
 
 /** `true` for the error a cancelled fetch rejects with. */
 export function isAbort(error: unknown): boolean {

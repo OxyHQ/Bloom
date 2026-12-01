@@ -192,7 +192,7 @@ describe('the cache', () => {
       cancelQueries: () => {},
       removeQueries: (filters) => {
         expect(filters).toEqual({ queryKey: ['post', 7], exact: true });
-        data.delete(hashKey(filters.queryKey as QueryKey));
+        data.delete(hashKey(filters?.queryKey as QueryKey));
       },
     };
     cache.install(client);
