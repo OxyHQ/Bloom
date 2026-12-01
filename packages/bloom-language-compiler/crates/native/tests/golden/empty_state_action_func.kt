@@ -81,3 +81,10 @@ inline fun Retry(noinline load: suspend () -> Unit, modifier: Modifier = Modifie
   }
 }
 
+@Composable fun reloadButton(load: suspend () -> Unit) {
+  val scope = rememberCoroutineScope()
+  Button("Reload", onPress = { scope.launch {
+    load()
+  } })
+}
+

@@ -67,3 +67,8 @@ public struct Retry: View {
     }
   }
 }
+
+// A program's own view func holds the scope its waiting press runs in.
+func reloadButton(load: () async throws -> Void) -> some View {
+  Button("Reload").onPress { try await load() }
+}

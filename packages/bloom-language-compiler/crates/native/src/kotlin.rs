@@ -3017,7 +3017,17 @@ impl<'a> Emitter<'a> {
         self.fn_body = true;
         let saved_view_fn = std::mem::replace(&mut self.view_fn, returns_view);
         let saved_label = self.return_label.take();
+        // A program's own composable (`func reload() -> some View`) holds the coroutine scope its
+        // presses run in; a view's member func uses the view's.
+        let own_scope = indent == 0 && !composable.is_empty();
+        let saved_scope = own_scope.then(|| std::mem::replace(&mut self.needs_scope, false));
         body.push_str(&self.block(&f.body.stmts, indent + 1, mode));
+        if let Some(outer) = saved_scope {
+            if self.needs_scope {
+                body.insert_str(0, "  val scope = rememberCoroutineScope()\n");
+            }
+            self.needs_scope = outer;
+        }
         self.return_label = saved_label;
         self.view_fn = saved_view_fn;
         self.fn_body = false;
