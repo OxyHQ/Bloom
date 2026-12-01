@@ -378,6 +378,7 @@ const NODES: &[&str] = &[
     "Section",
     "Item",
     "ErrorBoundary",
+    "SettingsSelect",
 ];
 
 /// A modifier's category, from the spec (`modifierCategories`): `node` when it is an option
@@ -409,7 +410,7 @@ fn node_owns(node: &str, name: &str) -> bool {
         ("GroupedSection" | "GroupedSectionItem", "title")
             // A form control's disabled state is its own paint (the quiet text, no dimming), and a
             // field hands it to its control.
-            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label", "disabled")
+            | ("TextField" | "SecureField" | "InputOtp" | "Field" | "Label" | "SettingsSelect", "disabled")
     )
 }
 
@@ -461,6 +462,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Divider", "lineStyle") => "DividerStyle",
         ("Divider", "align") => "DividerAlign",
         ("Admonition", "style") => "AdmonitionStyle",
+        ("SettingsSelect", "width") => "Space",
         (_, "alignSelf") => "SelfAlign",
         _ => "Tokens",
     }
@@ -5389,6 +5391,17 @@ impl<'a> Emitter<'a> {
                         }
                         _ => self.expr(&a.value),
                     }
+                }
+                // `SettingsSelect(label, $selection, items)`: the options, each a `{ value, label }`
+                // record, as the runtime's `SettingsChoice`s.
+                ("SettingsSelect", None) if positional == 2 => {
+                    positional += 1;
+                    let items = self.expr(&a.value);
+                    args.push(format!(
+                        "items = {}.map {{ SettingsChoice(it.value, it.label) }}",
+                        wrap_postfix(&items)
+                    ));
+                    continue;
                 }
                 ("NavigationStack", Some("root")) => format!("root = {}", self.expr(&a.value)),
                 // `Divider(Text("or"))`, `Admonition(Text("…"))`: a plain text is the node's own

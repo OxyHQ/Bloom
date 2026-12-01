@@ -1,0 +1,32 @@
+// `SettingsSelect(label, $selection, items)` on Kotlin: the compact select a settings row puts on
+// its right (Mention's ThreadSortGroup, appearance and deck pages), which opens Bloom's sheet of
+// options; choosing one sets the binding.
+private let SORTS: [String] = ["newest", "oldest", "top"]
+
+public struct ThreadSort: View {
+  @State var order = "newest"
+  @State var mode = "system"
+  let saving: Bool
+
+  var body: some View {
+    VStack(spacing: .md) {
+      GroupedSectionItem("Sort replies")
+        .wrapControl()
+        .trailing(
+          SettingsSelect(
+            "Sort replies",
+            $order,
+            SORTS.map { value in ({ value: value, label: "Sort \(value)" }) },
+          ),
+        )
+      SettingsSelect(
+        "Color mode",
+        Binding(get: mode, set: { next in if !saving { mode = next } }),
+        [{ value: "system", label: "System" }, { value: "light", label: "Light" }],
+      )
+      .compact(false)
+      .size(.sm)
+      .disabled(saving)
+    }
+  }
+}
