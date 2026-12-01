@@ -29,6 +29,8 @@ internal class FlexItem(
   var stretch: Boolean = false,
   /** What a container knows its child by (a tab's value). */
   var tag: Any? = null,
+  /** `.position(…)`: pinned to the parent's edges, out of its flow ([bloomPosition]). */
+  var pinned: Pinned? = null,
 ) {
   /** Where React Native's pixel grid puts it (`Grid.kt`). */
   val grid = GridState()
@@ -95,7 +97,10 @@ fun FlexRow(
   content: @Composable RowScope.() -> Unit,
 ) {
   val ref = remember { GridRef() }
-  Layout(content = { FlexRowScope.content() }, modifier = modifier.gridRoot(ref)) { measurables, constraints ->
+  Layout(content = { FlexRowScope.content() }, modifier = modifier.gridRoot(ref)) { all, constraints ->
+    // A pinned child (`.position`) is out of the flow: laid out over the row once it has its size.
+    val pins = all.filter { it.isPinned }
+    val measurables = if (pins.isEmpty()) all else all.filter { !it.isPinned }
     val gap = spacing.roundToPx()
     val own = ref.state
     val cx0 = own.cx
@@ -233,9 +238,16 @@ fun FlexRow(
     ).coerceIn(constraints.minHeight, constraints.maxHeight)
     own.uw = contentW
     own.uh = contentH
+    val pinned = measurePinned(pins, width, height, staticY = { h ->
+      when (across) {
+        Alignment.Top -> 0
+        Alignment.Bottom -> height - h
+        else -> (height - h) / 2
+      }
+    })
     layout(width, height) {
-      for (i in 0 until n) {
-        val p = placeables[i] ?: continue
+      fun placeFlow(i: Int) {
+        val p = placeables[i] ?: return
         val align = items[i].align ?: across
         val y = when (align) {
           Alignment.Top -> 0
@@ -244,6 +256,14 @@ fun FlexRow(
           else -> (gridRound(cy0 + (maxOf(contentH, height.toFloat()) - unroundedH[i]) / 2f) - gridRound(cy0)).toInt()
         }
         p.placeRelative(xs[i], y)
+      }
+      // In the order written: a pinned child is drawn over the children before it.
+      if (pins.isEmpty()) {
+        for (i in 0 until n) placeFlow(i)
+      } else {
+        var flow = 0
+        var pin = 0
+        for (m in all) if (m.isPinned) pinned[pin++].let { (p, at) -> p.place(at) } else placeFlow(flow++)
       }
     }
   }

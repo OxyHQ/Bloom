@@ -47,7 +47,10 @@ fun FlexColumn(
   content: @Composable ColumnScope.() -> Unit,
 ) {
   val ref = remember { GridRef() }
-  Layout(content = { FlexColumnScope.content() }, modifier = modifier.gridRoot(ref)) { measurables, constraints ->
+  Layout(content = { FlexColumnScope.content() }, modifier = modifier.gridRoot(ref)) { all, constraints ->
+    // A pinned child (`.position`) is out of the flow: laid out over the column once it has its size.
+    val pins = all.filter { it.isPinned }
+    val measurables = if (pins.isEmpty()) all else all.filter { !it.isPinned }
     val own = ref.state
     val cx0 = own.cx
     val cy0 = own.cy
@@ -122,9 +125,17 @@ fun FlexColumn(
     }
     own.uw = contentW
     own.uh = contentH
+    val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+    val pinned = measurePinned(pins, width, height, staticX = { w ->
+      when (across) {
+        Alignment.Start -> if (ltr) 0 else width - w
+        Alignment.End -> if (ltr) width - w else 0
+        else -> (width - w) / 2
+      }
+    })
     layout(width, height) {
-      for (i in 0 until n) {
-        val p = placeables[i] ?: continue
+      fun placeFlow(i: Int) {
+        val p = placeables[i] ?: return
         val align = items[i]?.alignX ?: across
         val x = when (align) {
           Alignment.Start -> 0
@@ -132,6 +143,14 @@ fun FlexColumn(
           else -> (gridRound(cx0 + (maxOf(contentW, width.toFloat()) - unroundedW[i]) / 2f) - gridRound(cx0)).toInt()
         }
         p.placeRelative(x, ys[i])
+      }
+      // In the order written: a pinned child is drawn over the children before it.
+      if (pins.isEmpty()) {
+        for (i in 0 until n) placeFlow(i)
+      } else {
+        var flow = 0
+        var pin = 0
+        for (m in all) if (m.isPinned) pinned[pin++].let { (p, at) -> p.place(at) } else placeFlow(flow++)
       }
     }
   }
