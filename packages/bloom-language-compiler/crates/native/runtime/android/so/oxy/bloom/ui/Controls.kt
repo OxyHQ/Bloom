@@ -89,7 +89,7 @@ fun Item(title: String, tag: Any? = null, onPress: (() -> Unit)? = null, modifie
       .padding(horizontal = Space.md),
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    BasicText(title, Modifier.weight(1f), style = Font.body.copy(color = Colors.foreground))
+    BasicText(title, Modifier.weight(1f), style = atFontScale(Font.body).copy(color = Colors.foreground))
     if (chosen) Icon(Icons.check, foreground = Colors.primary) else Spacer(Modifier.size(IconSize.sm.dp))
   }
 }
@@ -109,7 +109,7 @@ fun TextEditor(text: Binding<String>, modifier: Modifier = Modifier) {
     BasicTextField(
       value = text.get(),
       onValueChange = { text.set(it) },
-      textStyle = Font.body.copy(color = fg),
+      textStyle = atFontScale(Font.body).copy(color = fg),
       modifier = Modifier.fillMaxWidth(),
     )
   }
