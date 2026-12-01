@@ -1,0 +1,17 @@
+// Bloom's `StatBar(label, value, max)` on Kotlin, as Mention's poll card writes it (an option per
+// bar, its share trailing it), and with its colours, thickness and range labels.
+public struct PollOption: View {
+  let label: String
+  let votes: Int
+  let total: Int
+  let mine: Bool
+
+  var body: some View {
+    VStack(spacing: .md) {
+      StatBar(label, votes, total)
+        .trailing(Text("\(votes)").weight(.semibold))
+        .tint(mine ? .primary : .muted)
+      StatBar("Level", 0.4, 1).trackTint(.muted.opacity(0.2)).thickness("10").rangeLabels("0", "100")
+    }
+  }
+}

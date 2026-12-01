@@ -340,6 +340,7 @@ const SWIFT_SPELLED: &[&str] =
 
 const NODES: &[&str] = &[
     "Text",
+    "StatBar",
     "Icon",
     "Avatar",
     "Image",
@@ -428,6 +429,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         (_, "size") | (_, "controlSize") => "ControlSize",
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
+        ("StatBar", "tint" | "trackTint") => "Colors",
+        ("StatBar", "thickness") => "Space",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         ("LinearGradient", "color") => "Colors",
@@ -5701,6 +5704,12 @@ impl<'a> Emitter<'a> {
                         args.push(format!("endThreshold = ({t}).toDouble()"));
                     }
                     action
+                }
+                // `.rangeLabels("0", "100")`: the footer's two ends.
+                ("StatBar", "rangeLabels", _) if m.args.len() == 2 => {
+                    let lo = self.expr(&m.args[0].value);
+                    let hi = self.expr(&m.args[1].value);
+                    format!("({lo}) to ({hi})")
                 }
                 (_, "lineLimit", Some(a)) => self.expr(&a.value),
                 ("Video", "poster", Some(a)) => self.url_text(&a.value),
