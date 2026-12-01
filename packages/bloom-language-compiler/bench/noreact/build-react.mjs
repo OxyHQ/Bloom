@@ -96,6 +96,14 @@ const registration = catalogs
   ? `import { registerCatalog } from ${JSON.stringify(join(pkg, '.bloom', 'std', 'Bloom', 'runtime'))};\n${catalogs}`
   : '';
 
+// The app's colour preset and theme storage (`App(theme:themeStorageKey:)` in Package.bloom), as
+// the app hands them to its BloomProvider (with the web's storage, as an app passes it), so both
+// paths draw the app's own theme, and the one the reader saved.
+const manifest = readFileSync(join(pkg, 'Package.bloom'), 'utf8');
+const theme = {
+  defaultColorPreset: /\btheme:\s*\.(\w+)/.exec(manifest)?.[1],
+  persistKey: /\bthemeStorageKey:\s*"([^"]+)"/.exec(manifest)?.[1],
+};
 const entry = join(out, 'entry.tsx');
 writeFileSync(
   entry,
@@ -105,6 +113,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { BloomProvider } from '@oxy.so/bloom/provider';
 import { drawScreen } from '@oxy.so/bloom-language/screen-host';
+import { webLocalStorage } from '@oxy.so/bloom/theme';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
 ${layout ? `import { toElement } from '@oxy.so/bloom-language/core';\nimport { ${shell} } from ${JSON.stringify(join(pkg, 'Sources', `${layout}.bloom`))};\n` : ''}
 // bloomc's single_root (crates/bloomc/src/expo.rs), on the web, with the view drawn as the Bloom
@@ -114,7 +123,7 @@ ${registration}
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },
     createElement(SafeAreaProvider, null,
-      createElement(BloomProvider, null,
+      createElement(BloomProvider, { ...${JSON.stringify(theme)}, storage: webLocalStorage },
         ${layout ? `toElement(${shell}({ content: ${name}() }))` : `drawScreen(${name}(), { throughViews: true })`})));
 }
 performance.mark('bench-start');

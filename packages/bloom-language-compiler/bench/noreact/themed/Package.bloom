@@ -1,0 +1,15 @@
+// The bench's screens with an app's own theme: Bloom's `blue` preset, and the reader's saved theme
+// under `bench.bloom.theme`. `bloom build web --renderer dom` bakes the page's stylesheet from that
+// preset (and a sheet for each other one) with the installed Bloom; `build-react.mjs` hands the
+// same to its BloomProvider. Its screens are the bench's own (`Sources` links to `app/Sources`).
+let package = Package(
+  name: "NoReactBenchThemed",
+  platforms: [.web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  app: App(id: "so.bloom.noreactbench.themed", version: "0.1.0", build: 1, displayName: "No React Bench (themed)", theme: .blue, themeStorageKey: "bench.bloom.theme"),
+  targets: [
+    .module("Settings"),
+  ]
+)

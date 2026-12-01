@@ -106,6 +106,13 @@ pub struct AppSettings {
     /// `reactNativeFromSource: true`: React Native's Android libraries built from the app's
     /// installed `react-native` (its patches included) rather than taken prebuilt.
     pub react_native_from_source: bool,
+    /// `theme: .blue`: the app's colour preset, one of Bloom's (`spec.enums.colorPreset`), as its
+    /// `BloomProvider` and `getThemeBootstrap` take it (`defaultColorPreset`); by default `oxy`.
+    pub theme: Option<String>,
+    /// `themeStorageKey: "app.bloom.theme"`: where Bloom's theme provider persists the reader's
+    /// `{ mode, colorPreset }` (`getThemeBootstrap`'s `persistKey`), so a page with no app running
+    /// (the DOM renderer's) draws the preset the reader saved.
+    pub theme_storage_key: Option<String>,
 }
 
 /// A permission the app asks for. Each names the platforms' own: `.camera` is Android's
@@ -903,7 +910,7 @@ impl Eval<'_> {
         Some(manifest)
     }
 
-    /// `App(id:version:build:displayName:schemes:icon:splash:splashImage:permissions:)`.
+    /// `App(id:version:build:displayName:schemes:icon:splash:splashImage:permissions:theme:themeStorageKey:)`.
     fn app(&mut self, value: Spanned) -> Option<AppSettings> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "App") {
             self.error(
@@ -925,6 +932,8 @@ impl Eval<'_> {
             "splashImage",
             "permissions",
             "reactNativeFromSource",
+            "theme",
+            "themeStorageKey",
         ];
         let mut args = self.labeled(value, "App", None, &labels)?;
         let mut text = |eval: &mut Self, label: &str| {
@@ -936,8 +945,41 @@ impl Eval<'_> {
         let icon = text(self, "icon");
         let splash = text(self, "splash");
         let splash_image = text(self, "splashImage");
-        let mut settings =
-            AppSettings { id, version, display_name, icon, splash, splash_image, ..AppSettings::default() };
+        let theme_storage_key = text(self, "themeStorageKey");
+        let mut settings = AppSettings {
+            id,
+            version,
+            display_name,
+            icon,
+            splash,
+            splash_image,
+            theme_storage_key,
+            ..AppSettings::default()
+        };
+        // `theme: .blue`: one of Bloom's colour presets.
+        if let Some(v) = self.take(&mut args, "theme") {
+            let presets = crate::ui::token_set("colorPreset").unwrap_or_default();
+            match &v.value {
+                Value::Call { name, member: true, args: None } if presets.contains(&name.as_str()) => {
+                    settings.theme = Some(name.clone());
+                }
+                value => {
+                    let near = match value {
+                        Value::Call { name, member: true, .. } => closest(name, presets.iter().copied()),
+                        _ => None,
+                    };
+                    self.error(
+                        Diagnostic::error("B0811", v.span, "`theme:` is one of Bloom's colour presets")
+                            .label("such as `.blue`, `.teal` or `.oxy`")
+                            .help(near.map_or_else(
+                                || "write a preset by its name: `theme: .blue`".to_string(),
+                                |n| format!("did you mean `.{n}`?"),
+                            ))
+                            .toolchain(SPEC),
+                    );
+                }
+            }
+        }
         if let Some(v) = self.take(&mut args, "reactNativeFromSource") {
             settings.react_native_from_source = self.boolean(v, "`reactNativeFromSource:`").unwrap_or(false);
         }
@@ -1696,6 +1738,28 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// `theme:` names the app's colour preset, one of Bloom's; `themeStorageKey:` where the
+    /// reader's saved theme is kept.
+    #[test]
+    fn reads_the_apps_theme() {
+        let m = parse(
+            r#"let package = Package(
+  name: "Mention",
+  app: App(theme: .blue, themeStorageKey: "mention.bloom.theme"),
+  targets: [.app("Mention")]
+)"#,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.theme.as_deref(), Some("blue"));
+        assert_eq!(m.app.theme_storage_key.as_deref(), Some("mention.bloom.theme"));
+        let e = errors("let package = Package(name: \"A\", app: App(theme: .bleu), targets: [.app(\"A\")])");
+        assert!(e.iter().any(|e| e.contains("`theme:` is one of Bloom's colour presets")), "{e:?}");
+        let e =
+            errors("let package = Package(name: \"A\", app: App(theme: \"blue\"), targets: [.app(\"A\")])");
+        assert!(e.iter().any(|e| e.contains("`theme:` is one of Bloom's colour presets")), "{e:?}");
     }
 
     /// An adopted Expo app: no targets of its own, its entry and overrides, and the stopgaps.

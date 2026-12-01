@@ -26,6 +26,7 @@ export {
 } from './environment';
 export { $navigate, routeHref } from './navigate';
 export { openURLAction } from './open-url';
+export { $theme, type PageTheme } from './theme';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

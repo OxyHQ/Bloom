@@ -50,6 +50,7 @@ pub const SOURCES: &[(&str, &str)] = &[
     ("menu.ts", include_str!("../../../../bloom-language/src/dom/menu.ts")),
     ("screen.ts", include_str!("../../../../bloom-language/src/dom/screen.ts")),
     ("shell.ts", include_str!("../../../../bloom-language/src/dom/shell.ts")),
+    ("theme.ts", include_str!("../../../../bloom-language/src/dom/theme.ts")),
 ];
 
 /// Each published specifier and the file of the embedded copy it resolves to in a DOM build.
