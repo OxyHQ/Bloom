@@ -30,8 +30,8 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          "checkboxCircleFill", "closeCircle",
          # Videos: the reel's music line.
          "music2",
-         # A menu's chosen row.
-         "check",
+         # A menu's chosen row, and the post menu's "Copy link" (postMenuActions' RiLinkM).
+         "check", "linkM",
          # An author's trust badge (TrustBadge's levels 1 and 2), a sensitive media's cover and
          # its content-warning row.
          "verifiedBadgeLine", "eyeOff", "alert",
