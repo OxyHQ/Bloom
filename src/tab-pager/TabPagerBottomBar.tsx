@@ -9,13 +9,15 @@ import type { TabPagerBottomBarProps } from './types';
  * What binds a `BottomBar` to the pager: the destinations with `bar` as its
  * items, the highlight following the pager frame by frame, the bar fading away
  * over a page without an item, a press doing what pressing that destination
- * does anywhere (`selectDestination`), a long press its `onLongPress`.
+ * does anywhere (`selectDestination`), a long press its `onLongPress`, and a
+ * press-in its `prepare`.
  */
 export function useTabPagerBottomBar(): Required<
   Pick<BottomBarProps, 'items' | 'value' | 'onValueChange' | 'activeProgress' | 'hideProgress'>
 > &
-  Pick<BottomBarProps, 'onValueLongPress'> {
-  const { model, progress, chromeProgress, selectDestination } = useTabPagerContext();
+  Pick<BottomBarProps, 'onValueLongPress' | 'onValuePressIn'> {
+  const { model, progress, chromeProgress, selectDestination, prepareDestination } =
+    useTabPagerContext();
   const { activeIndex, activePage } = useContext(TabPagerActiveContext);
   const { destinations, barItems } = useContext(TabPagerChromeContext);
   const haptics = useHapticFeedback();
@@ -42,6 +44,11 @@ export function useTabPagerBottomBar(): Required<
     onValueLongPress: destinations.some((destination) => destination.onLongPress)
       ? onValueLongPress
       : undefined,
+    // The same rule: a press-in reaches the bar only when a destination
+    // prepares, so a bar with none keeps its gestures exactly as they were.
+    onValuePressIn: destinations.some((destination) => destination.prepare)
+      ? prepareDestination
+      : undefined,
     activeProgress: progress,
     hideProgress: chromeProgress,
   };
@@ -54,7 +61,7 @@ export function useTabPagerBottomBar(): Required<
  * `minimizeProgress`.
  */
 export function TabPagerBottomBar({ routeBehavior = 'current', ...props }: TabPagerBottomBarProps) {
-  const { onValueLongPress, ...bound } = useTabPagerBottomBar();
+  const { onValueLongPress, onValuePressIn, ...bound } = useTabPagerBottomBar();
   // The provider already preserves progress on pushed routes. Read that
   // existing selection only when route identity changes, never per frame.
   const contextualValue = useMemo(
@@ -69,6 +76,7 @@ export function TabPagerBottomBar({ routeBehavior = 'current', ...props }: TabPa
   return (
     <BottomBar
       onValueLongPress={onValueLongPress}
+      onValuePressIn={onValuePressIn}
       {...props}
       {...bound}
       value={contextual ? contextualValue : bound.value}

@@ -47,6 +47,16 @@ module.exports = {
       __dirname,
       '../bloom-language/src/screen-host.ts',
     ),
+    // The DOM renderer's runtime, its glyphs and its React host (ADR 0004).
+    '^@oxy.so/bloom-language/dom$': path.join(__dirname, '../bloom-language/src/dom/index.ts'),
+    '^@oxy.so/bloom-language/dom/glyphs$': path.join(
+      __dirname,
+      '../bloom-language/src/dom/glyphs.generated.ts',
+    ),
+    '^@oxy.so/bloom-language/dom/react$': path.join(
+      __dirname,
+      '../bloom-language/src/dom/react.ts',
+    ),
     '^@oxy.so/bloom-language/([a-z-]+)$': path.join(
       __dirname,
       '../bloom-language/src/entries/$1.ts',

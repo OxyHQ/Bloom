@@ -56,6 +56,7 @@ interface Page {
   activeIcon?: unknown;
   badge?: number;
   bar?: boolean;
+  prepare?: () => void;
 }
 
 export const pager = {
@@ -66,6 +67,8 @@ export const pager = {
   selectTab: jest.fn(),
   leaveTab: jest.fn(),
   selectDestination: jest.fn(),
+  /** Set by a test: a Bloom older than the press-in has none. */
+  prepareDestination: undefined as ((name: string) => void) | undefined,
 };
 
 export function useTabPager() {

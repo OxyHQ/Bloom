@@ -1,0 +1,8 @@
+// `@Environment(\.safeAreaInsets)` (#1204): the std's `EdgeInsets` of the device's safe area as the
+// view is drawn, in points.
+public struct Header: View {
+  @Environment(\.safeAreaInsets) private var insets
+  var body: some View {
+    Text("top \(insets.top), bottom \(insets.bottom)")
+  }
+}

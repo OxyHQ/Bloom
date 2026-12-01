@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from 'react';
 import {
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   Text as RNText,
@@ -197,7 +198,9 @@ import {
   type GeometryKey,
   type Paint,
   type PaintVariant,
+  themeColor,
 } from './paint';
+import { type LinearGradientProps, linearGradientImage } from './gradient';
 import {
   DURATION,
   HIT_SLOP,
@@ -335,6 +338,7 @@ const DRAWN_BY_HOSTS: ReadonlySet<string> = new Set([
   'icon',
   'embed',
   'view',
+  'linearGradient',
 ]);
 
 /** One pass over a node's modifiers: what it draws with, sorted by what it affects. */
@@ -1092,6 +1096,21 @@ function behaviourProps(p: Plan): Record<string, unknown> | undefined {
   if (collapsable !== undefined) props.collapsable = collapsable;
   if (p.testID !== undefined) props.testID = p.testID;
   if (p.hitSlop !== undefined) props.hitSlop = p.hitSlop;
+  // A keyboard region's own props, on the KeyboardAvoidingView it is (`hostFor`);
+  // a view that takes presses is its press host instead.
+  const keyboard = ownValue(p, 'avoidsKeyboard');
+  if (keyboard !== undefined) {
+    if (p.pressable)
+      warnOnce(
+        'avoidsKeyboard-press',
+        `[Bloom language] .avoidsKeyboard() on a view that takes presses: the view is its press host, which does not avoid the keyboard. Put the region on the stack around it. See ${SEE.avoidsKeyboard}`,
+      );
+    else {
+      props.behavior = keyboard.value;
+      if (keyboard.offset !== undefined)
+        props.keyboardVerticalOffset = resolveSpace(keyboard.offset);
+    }
+  }
   // The escape hatches, on whichever host is outermost.
   const ref = ownValue(p, 'ref')?.value;
   if (ref !== undefined) props.ref = ref;
@@ -1124,6 +1143,11 @@ function behaviourProps(p: Plan): Record<string, unknown> | undefined {
   return undefined;
 }
 
+/** A view whose outermost host is its own (`hostFor`): a press, or a keyboard region. */
+function ownsHost(p: Plan): boolean {
+  return p.pressable || p.own.has('avoidsKeyboard');
+}
+
 /** The style key of a node's placement in its parent, '' when it has none. */
 function flexKey(p: Plan): string {
   return p.place.key;
@@ -1141,6 +1165,8 @@ interface Context {
   inText?: boolean;
   /** A child of an `HStack`: a `Divider` here runs top to bottom. */
   inRow?: boolean;
+  /** A `ZStack`'s own children: a `LinearGradient` among them covers the stack. */
+  layered?: ReadonlySet<Child>;
   /** The `.animation()` in scope, from this view or above it, across `view()` bodies. */
   animation: AnimationScope | undefined;
   /** The scope `EnvContext` carries at this point of the React tree (`Env.animation`). */
@@ -1219,7 +1245,12 @@ function drawOutermost(
     palette,
     animated,
     out,
-    { ...props, ...outer.props, style: outer.style },
+    // A host's own style (a gradient's image) stays, under the motion's.
+    {
+      ...props,
+      ...outer.props,
+      style: props.style === undefined ? outer.style : [...(props.style as unknown[]), outer.style],
+    },
     ...children,
   );
 }
@@ -1732,6 +1763,8 @@ function wrapLayer(
 ): ReactElement {
   const styleKey = `L|${layer.key}|${flex}`;
   const glass = layer.glass;
+  // A press or a keyboard region is a host of its own, around the layer's.
+  const owned = ownsHost(p);
   const children = Array.isArray(content) ? (content as ReactNode[]) : [content as ReactNode];
   if (glass !== undefined) {
     // The glass's corner is its radius (it clips itself), not a style of its host.
@@ -1739,8 +1772,8 @@ function wrapLayer(
     const radius = typeof corner === 'number' ? corner : undefined;
     const surfaceRadius = layer.concentric ? 'concentric' : radius;
     const varied = glassVariants(layer);
-    const outer = behaviour && !p.pressable ? behaviour : null;
-    const ownKey = behaviour && p.pressable ? undefined : key;
+    const outer = behaviour && !owned ? behaviour : null;
+    const ownKey = behaviour && owned ? undefined : key;
     // A variant of the material that answers the view's state reads it from the
     // box around the glass, which then tracks it in JS (on the web too).
     const around = varied.stateful ? AROUND : NO_OUT;
@@ -1794,7 +1827,7 @@ function wrapLayer(
         ...children,
       );
       if (p.control?.reports.length) return draw(ReportedState, { key }, drawn);
-      return behaviour && p.pressable
+      return behaviour && owned
         ? drawOutermost(palette, box, hostFor(p), around, { ...behaviour, key }, drawn)
         : drawn;
     }
@@ -1844,7 +1877,7 @@ function wrapLayer(
     );
     // A control's glass varies with the control's state, which it reports to a box around the glass.
     if (p.control?.reports.length) return draw(ReportedState, { key }, surface);
-    return behaviour && p.pressable
+    return behaviour && owned
       ? drawOutermost(palette, box, hostFor(p), around, { ...behaviour, key }, surface)
       : surface;
   }
@@ -1859,7 +1892,7 @@ function wrapLayer(
       () => resolved,
       () => varied.style,
     );
-    const outer = behaviour && !p.pressable ? behaviour : null;
+    const outer = behaviour && !owned ? behaviour : null;
     const paint = variedPaint(`I|${styleKey}`, out, NO_ROLES, () => radiusVariants(varied));
     const island = drawHost(
       palette,
@@ -1869,11 +1902,11 @@ function wrapLayer(
         ...(typeof corner === 'number' ? { radius: corner } : null),
         ...(layer.curve ? { cornerCurve: layer.curve } : null),
         ...outer,
-        key: behaviour && p.pressable ? undefined : key,
+        key: behaviour && owned ? undefined : key,
       },
       ...children,
     );
-    return behaviour && p.pressable
+    return behaviour && owned
       ? drawOutermost(
           palette,
           box,
@@ -1893,15 +1926,15 @@ function wrapLayer(
       () => boxStyle(layer, flex, p),
       () => varied.style,
     );
-    const outer = behaviour && !p.pressable ? behaviour : null;
+    const outer = behaviour && !owned ? behaviour : null;
     const view = drawHost(
       palette,
       ConcentricView,
       out,
-      { ...outer, radius: 'concentric', key: behaviour && p.pressable ? undefined : key },
+      { ...outer, radius: 'concentric', key: behaviour && owned ? undefined : key },
       ...children,
     );
-    return behaviour && p.pressable
+    return behaviour && owned
       ? drawOutermost(
           palette,
           box,
@@ -1920,15 +1953,15 @@ function wrapLayer(
   );
   if (layer.safeArea !== 0) {
     // A view padded by the device's safe area, which it reads as it renders; a press is a host around it.
-    const outer = behaviour && !p.pressable ? behaviour : null;
+    const outer = behaviour && !owned ? behaviour : null;
     const padded = drawHost(
       palette,
       safeAreaHost(layer),
       out,
-      { ...outer, ...safeAreaProps(layer), key: behaviour && p.pressable ? undefined : key },
+      { ...outer, ...safeAreaProps(layer), key: behaviour && owned ? undefined : key },
       ...children,
     );
-    return behaviour && p.pressable
+    return behaviour && owned
       ? drawOutermost(palette, box, hostFor(p), AROUND, { ...behaviour, key }, padded)
       : padded;
   }
@@ -2243,9 +2276,11 @@ const HIGHLIGHTED: Host = Symbol('a highlighted Pressable');
  * The outermost box's host: pressable when the view takes presses or hovers,
  * React Native's `TouchableOpacity` when its press fades it (`.pressFade()`),
  * and on Android and iOS a hover group's press highlights it (`HIGHLIGHTED`).
+ * A keyboard region (`.avoidsKeyboard()`) is React Native's own
+ * `KeyboardAvoidingView`, on every platform, as the JSX it stands for.
  */
 function hostFor(p: Plan): Host {
-  if (!p.pressable) return View;
+  if (!p.pressable) return p.own.has('avoidsKeyboard') ? KeyboardAvoidingView : View;
   if (p.own.has('pressFade')) return TouchableOpacity;
   return !IS_WEB && p.hoverGroup ? HIGHLIGHTED : Pressable;
 }
@@ -2272,6 +2307,30 @@ function iconPaint(color: ColorToken): Paint {
     iconPaints.set(color, paint);
   }
   return paint;
+}
+
+/**
+ * A gradient stop's colour as its CSS: a role's variable on the web (at its opacity, as
+ * `webInk` mixes it), its theme colour natively; an app's own colour as written.
+ */
+function gradientInk(palette: Palette, token: InkToken): string {
+  // White, black and transparent are the same in every theme, and in no palette.
+  const fixed = fixedInk(token);
+  if (fixed !== undefined) return fixed;
+  const ref = ink(token);
+  if (typeof ref === 'string') return ref;
+  // The surface's own fill is its leaf's to paint (`OnSurface`), and a gradient has none: the
+  // checker refuses it, and TS gets the page's background rather than no colour.
+  const named =
+    ref.role === 'surfaceFill'
+      ? role(
+          ref.opacity === undefined
+            ? 'background'
+            : (`background/${ref.token.split('/')[1]}` as ColorToken),
+        )
+      : ref;
+  if (IS_WEB && COLORS[named.role].web !== null) return webInk(named);
+  return themeColor(palette.paint, named);
 }
 
 /** A role's CSS variable on the web, as a glyph's fill; the surface fill has none (its leaf paints it). */
@@ -2545,7 +2604,7 @@ function renderHost(
       const children: ReactNode[] = [
         draw(DepthStack, {
           alignment: ownValue(p, 'alignment')?.value ?? 'center',
-          children: renderChildren(node.children, ctx),
+          children: renderChildren(node.children, { ...ctx, layered: new Set(node.children) }),
         }),
       ];
       const wash = ownValue(p, 'hoverHighlight');
@@ -3052,6 +3111,37 @@ function renderHost(
     }
     case 'fill':
       return drawContainer(BloomFill, {}, node, p, ctx, boxOf('component', 'FL'), behaviour, key);
+    case 'linearGradient': {
+      const image = linearGradientImage(node.props as LinearGradientProps, (color) =>
+        gradientInk(palette, color),
+      );
+      // The space it is given, as SwiftUI's gradient takes it: grown along its stack and
+      // stretched across it, but for a side its own frame sets.
+      // In a `ZStack` it covers the stack, which its other children size, as `Fill` does.
+      const layered = ctx.layered?.has(node) === true;
+      const out = cachedStyle(
+        'host',
+        `LG|${layerKey}|${flex}|${layered ? 'Z' : ''}`,
+        () => {
+          const own = boxStyle(layer, flex, p);
+          const greedy: Resolved = {};
+          if (layered) {
+            greedy.position = 'absolute';
+            if (own.height === undefined) Object.assign(greedy, { top: 0, bottom: 0 });
+            if (own.width === undefined) Object.assign(greedy, { left: 0, right: 0 });
+          } else {
+            if (own.height === undefined && own.flex === undefined) greedy.flexGrow = 1;
+            if (own.width === undefined) greedy.alignSelf = 'stretch';
+          }
+          return Object.assign(greedy, own);
+        },
+        () => boxVariants(layer, flex, p),
+      );
+      const props = hostProps(behaviour, key);
+      // The web draws a CSS background image; React Native the same gradient as its own.
+      props.style = [IS_WEB ? { backgroundImage: image } : { experimental_backgroundImage: image }];
+      return drawOutermost(palette, box, behaviour ? hostFor(p) : View, out, props);
+    }
     case 'ratio':
       return drawContainer(
         BloomAspectRatio,
@@ -3759,20 +3849,31 @@ function buttonContent(children: readonly Child[]): {
   let glyph: Node | undefined;
   let label: string | undefined;
   let trailing: IconProps['icon'] | undefined;
-  const nodes = flatten(children);
-  for (const child of nodes) {
+  // A string (or number) child is the label as a `Text` of it is: `Button(title)` with
+  // `title: String`, `Button(String(localized: …))` (lang-dom-6: drawn with no label).
+  const parts = labelParts(children);
+  const nodes = parts.filter((part): part is Node => typeof part !== 'string');
+  const textOf = (part: Node | string): string | undefined =>
+    typeof part === 'string'
+      ? part
+      : part.kind === 'text'
+        ? (part.props as TextProps).runs
+            .filter((run) => typeof run === 'string' || typeof run === 'number')
+            .join('')
+        : undefined;
+  for (const part of parts) {
+    const text = textOf(part);
+    if (text !== undefined) {
+      label = label === undefined ? text : `${label} ${text}`;
+      continue;
+    }
+    const child = part as Node;
     if (child.kind === 'icon') {
       if (label !== undefined) trailing ??= (child.props as IconProps).icon;
       else if (icon === undefined) {
         icon = (child.props as IconProps).icon;
         glyph = child;
       }
-    }
-    if (child.kind === 'text') {
-      const text = (child.props as TextProps).runs
-        .filter((run) => typeof run === 'string' || typeof run === 'number')
-        .join('');
-      label = label === undefined ? text : `${label} ${text}`;
     }
   }
   const views = nodes.some((child) => child.kind !== 'icon' && child.kind !== 'text');
@@ -3781,11 +3882,11 @@ function buttonContent(children: readonly Child[]): {
   let trailingView: Node | undefined;
   if (views && label !== undefined) {
     let seenLabel = false;
-    for (const child of nodes) {
-      if (child.kind === 'text') seenLabel = true;
-      else if (child.kind !== 'icon') {
-        if (seenLabel) trailingView ??= child;
-        else leadingView ??= child;
+    for (const part of parts) {
+      if (textOf(part) !== undefined) seenLabel = true;
+      else if ((part as Node).kind !== 'icon') {
+        if (seenLabel) trailingView ??= part as Node;
+        else leadingView ??= part as Node;
       }
     }
   }
@@ -3798,6 +3899,17 @@ function buttonContent(children: readonly Child[]): {
     leadingView,
     trailingView,
   };
+}
+
+/** A button's children in order, arrays flattened: its nodes, and its strings and numbers as text. */
+function labelParts(children: readonly Child[]): (Node | string)[] {
+  const out: (Node | string)[] = [];
+  for (const child of children) {
+    if (Array.isArray(child)) out.push(...labelParts(child));
+    else if (isNode(child)) out.push(child);
+    else if (typeof child === 'string' || typeof child === 'number') out.push(String(child));
+  }
+  return out;
 }
 
 /** Content that is one view: a node alone, or a `Group` of modifiers none around one. */

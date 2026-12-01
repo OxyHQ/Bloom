@@ -7,7 +7,7 @@ description: Every node of the Bloom language: its constructors, the token sets 
 
 # Bloom language nodes
 
-Every node kind the language has (432), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
+Every node kind the language has (434), in the spec's order: the constructors that make it, the token sets its `.size()`, `.tint()`, `.style()`, `.shape()` and `.density()` read, and the modifiers it takes beyond the universal ones. Unless a node says otherwise it also takes every universal modifier ([`.padding()`](bloom-language-modifiers.mdx#padding), [`.background()`](bloom-language-modifiers.mdx#background), [`.onPress()`](bloom-language-modifiers.mdx#onpress)…; the list is in [the modifiers reference](bloom-language-modifiers.mdx#universal-modifiers)).
 
 The root, `@oxy.so/bloom-language`, holds the language's views, modifiers and values; each family of nodes is an entry of its own (`@oxy.so/bloom-language/<family>`), so an app's bundle carries only the families it imports. Each node names the module it is imported from.
 
@@ -172,6 +172,8 @@ This page is generated from `packages/bloom-language/spec/language.json` and the
 | [activityHeatmap](#activityheatmap) | `ActivityHeatmap` | `@oxy.so/bloom-language/activity-heatmap` |
 | [tagField](#tagfield) | `TagField` | `@oxy.so/bloom-language/tag-field` |
 | [fileUpload](#fileupload) | `FileUpload` | `@oxy.so/bloom-language/file-upload` |
+| [linearGradient](#lineargradient) | `LinearGradient` | `@oxy.so/bloom-language` |
+| [edgeScrim](#edgescrim) | `EdgeScrim` | `@oxy.so/bloom-language` |
 | [video](#video) | `Video` | `@oxy.so/bloom-language/video-view` |
 | [inputOtp](#inputotp) | `InputOtp` | `@oxy.so/bloom-language/input-otp` |
 | [colorSwatchPicker](#colorswatchpicker) | `ColorSwatchPicker` | `@oxy.so/bloom-language/color-swatch-picker` |
@@ -471,6 +473,7 @@ Modifiers:
 - [`.axis()`](bloom-language-modifiers.mdx#axis) `(value: Axis)`: Lays the children out along `horizontal` or `vertical`, over the constructor's own (a breakpoint variant's row).
 - [`.hoverHighlight()`](bloom-language-modifiers.mdx#hoverhighlight) `(active?: boolean)`: Bloom's hover wash behind the stack (`SubtleHover`): under the pointer, on the web; or while `active` (a coordinated highlight), on every platform.
 - [`.listMarker()`](bloom-language-modifiers.mdx#listmarker) `(value: ListMarker)`: Web: a list, each child a row behind the marker (an HTML list and its items, `list-style-type`); give it the room for the markers with a leading padding. Native draws no markers, as React Native has none.
+- [`.avoidsKeyboard()`](bloom-language-modifiers.mdx#avoidskeyboard) `(behavior: KeyboardBehavior, offset?: PaddingToken | Points)`: The stack kept above the keyboard: drawn as React Native's own `KeyboardAvoidingView` (no view around it), which moves it out of the keyboard's way by `behavior`: a bottom `padding`, its `height`, or its content moved up (`position`). `offset` is React Native's `keyboardVerticalOffset`, the distance from the window's top to the stack's (a header above it), a space token or a number computed at render. The region a chat's transcript and composer sit in; a whole screen takes `.keyboardAvoiding()`. A stack that takes presses is its press host instead, so the region is the stack around the pressable views.
 
 And every universal modifier.
 
@@ -3414,6 +3417,26 @@ Modifiers:
 - [`.maxBytes()`](bloom-language-modifiers.mdx#maxbytes) `(value: number)`: The largest file, in bytes.
 - [`.fileIcon()`](bloom-language-modifiers.mdx#fileicon) `(value: (file: FileUploadFile) => Child)`: A file's glyph of your own.
 - [`.labels()`](bloom-language-modifiers.mdx#labels) `(value: Partial<FileUploadLabels>)`
+
+And every universal modifier.
+
+### `linearGradient`
+
+- `LinearGradient(gradient: GradientColors, startPoint: AnchorName, endPoint: AnchorName)`: SwiftUI's `LinearGradient`: `gradient`'s colours from `startPoint` to `endPoint` of its box (unit points: `.top`, `.bottomTrailing`, …), over the space it is given, as a `Color` fills it. `.bloom` writes `LinearGradient(colors: [.transparent, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)`, the colours evenly spaced, or `LinearGradient(stops: [Gradient.Stop(color: .clear, location: 0), …], …)`, each at its own location.
+
+Imported from `@oxy.so/bloom-language`.
+
+Takes the universal modifiers.
+
+### `edgeScrim`
+
+- `EdgeScrim(edge: ScrimEdge)`: Bloom `EdgeScrim`: its colour solid at `edge` (`.top` or `.bottom`), fading to nothing at the other along Bloom's smoothstep ramp, across the width it is given and over the height its `.frame(height:)` sets. The colour is the fill of the surface it is drawn on unless `.color(…)` names one. It takes no presses: what is under it stays pressable.
+
+Imported from `@oxy.so/bloom-language`.
+
+Modifiers:
+
+- [`.color()`](bloom-language-modifiers.mdx#color) `(value: ColorToken)` (here: [color](bloom-language-tokens.mdx#color)): The colour it fades from: the surface it is drawn on (`surfaceFill`) by default.
 
 And every universal modifier.
 

@@ -22,7 +22,7 @@ fun boxed(s: String): Box<String?> {
 }
 
 fun plain(n: Long): Box<Long> {
-  val box = Box({ n + 1L })
+  val box = Box({ Math.addExact(n, 1L) })
   return box
 }
 

@@ -1,0 +1,60 @@
+/* A select's list (`select/Select.web.tsx`'s `SelectContent`), in its panel (`floating.css`), in
+   bloom.css only for a page that draws one (`needs:bl-listbox`). Its geometry is the menu
+   density's at `md` (`use-menu-density.ts`: 28px rows, 2px apart, 8px in and 36px from the end);
+   its colours are the menu palette's (`--bl-menu-*`). */
+.bl-listbox-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  max-height: 240px;
+  overflow: auto;
+}
+.bl-option {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  gap: 8px;
+  padding: 4px 36px 4px 8px;
+  border-radius: 10px;
+  user-select: none;
+  cursor: pointer;
+  outline: none;
+  transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* Hover, keyboard focus and the chosen option share one highlight. */
+.bl-option:hover,
+.bl-option:focus,
+.bl-option[aria-selected="true"] {
+  background-color: var(--bl-menu-row);
+}
+.bl-option-text {
+  flex: 1 1 0%;
+  min-width: 0;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+  color: var(--bl-menu-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* The check: a 20px box 8px from the row's end, centred on its height. */
+.bl-option-check {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 8px;
+  width: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--bl-menu-text2);
+  pointer-events: none;
+}

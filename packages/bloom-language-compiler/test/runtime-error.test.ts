@@ -14,6 +14,7 @@ const m = require('./packages/format-app/Sources/App/RuntimeErrors.bloom') as {
   runtimeDescribed: () => string;
   runtimeErrorsEqual: () => boolean;
   runtimeErrorAsError: () => string;
+  loadErrorMessageLength: () => number;
 };
 
 const thrown = (f: () => unknown): unknown => {
@@ -40,4 +41,9 @@ it('is read by Bloom as before', () => {
   expect(m.runtimeDescribed()).toBe('Cancelled directory request');
   expect(m.runtimeErrorsEqual()).toBe(true);
   expect(m.runtimeErrorAsError()).toBe('as an Error');
+});
+
+it('reads a message and a name off any Error, a fieldless enum case among them', () => {
+  // `LoadError.offline` is the string "offline": its message and its name are its case.
+  expect(m.loadErrorMessageLength()).toBe('offline'.length * 2);
 });

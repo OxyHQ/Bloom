@@ -1,0 +1,44 @@
+import type { Observable } from "@oxy.so/bloom-language";
+export declare class HttpClient {
+  readonly base: string;
+  sent: number;
+  constructor(base: string);
+  request(path: string): string;
+  get summary(): string;
+  static local(): HttpClient;
+}
+export declare function HttpClient$$init(base: string): HttpClient;
+export declare function HttpClient$request(self: HttpClient, path: string): string;
+export declare function HttpClient$summary(self: HttpClient): string;
+export declare function HttpClient$$local(): HttpClient;
+export declare class TokenLane {
+  constructor();
+  mint(): Promise<number>;
+}
+export declare function TokenLane$$init(): TokenLane;
+export declare function TokenLane$mint(self: TokenLane): Promise<number>;
+export declare function requestTwice(client: HttpClient): readonly string[];
+export declare function nextJsTicket(): number;
+export declare class JsTicket {
+  readonly id: number;
+  readonly owner: string;
+  constructor(owner: string);
+  static made(): number;
+}
+export declare function JsTicket$$init(owner: string): JsTicket;
+export declare function JsTicket$$made(): number;
+export declare class JsCounter extends Observable {
+  count: number;
+  constructor(start: number);
+  bump(): number;
+}
+export declare function JsCounter$$init(start: number): JsCounter;
+export declare function JsCounter$bump(self: JsCounter): number;
+export declare class Mailer {
+  constructor();
+  send(path: string): string;
+}
+export declare function Mailer$$init(): Mailer;
+export declare function Mailer$send$0$to(self: Mailer, path: string): string;
+export declare function makeTicket(owner: string): JsTicket;
+export declare function makeCounter(start: number): JsCounter;

@@ -1,0 +1,12 @@
+// An actor's `var` read from outside without `await`, or written from outside: errors.
+public actor Counter {
+  public var count = 0
+}
+
+public func peek(_ counter: Counter) -> Int {
+  counter.count
+}
+
+public func poke(_ counter: Counter) {
+  counter.count = 3
+}

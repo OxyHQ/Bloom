@@ -1,0 +1,27 @@
+// `String(localized:)` is the standard library's lookup (`String__localized`), as the i18n pass
+// lowers it for TypeScript: its key, then `count` (an `Int` widens to the `Double` it takes), `args`
+// and `defaultValue` by name. The preferred locale is snapshot state, so a view draws again on a change.
+public func postsLabel(_ n: Int, maybe: Int?) -> String {
+  let one = String(localized: "posts.count", count: n, defaultValue: "{count} posts")
+  let two = String(localized: "posts.maybe", count: maybe, defaultValue: "{count} posts")
+  return one + two
+}
+
+public struct Related: View {
+  let terms: String
+  let rest: Int
+
+  var body: some View {
+    VStack {
+      Text(String(localized: "related.title", defaultValue: "Related"))
+      Text(String(localized: "related.more", count: rest, args: ["terms": terms], defaultValue: "{terms} +{count}"))
+    }
+  }
+}
+
+// `var xs = table[k] ?? []`: the whole value is copied into the `var`'s storage.
+public func appended(_ table: [String: [String]], _ key: String) -> [String] {
+  var list = table[key] ?? []
+  list.append("x")
+  return list
+}

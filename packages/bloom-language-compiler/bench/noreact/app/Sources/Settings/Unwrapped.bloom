@@ -1,0 +1,34 @@
+// `if let` in a view's body (Swift's condition list too): an optional state unwrapped, its arm
+// drawn while it holds, and what the arm draws from the name following the state while it stays
+// drawn. "Load" gives the list, "Add" grows it (the arm stays, its count and rows follow),
+// "Clear" empties it (the condition list's second clause fails), "Forget" makes it `none`.
+
+public struct Unwrapped: View {
+  @State private var names: [String]? = none
+  @State private var note: String? = none
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        if let list = names, list.count > 0 {
+          Text("\(list.count) names").weight(.semibold).testID("count")
+          for name in list { Text(name).id(name) }
+        } else if let list = names {
+          Text("An empty list of \(list.count)").foreground(.muted).testID("empty")
+        } else {
+          Text("Nothing loaded").foreground(.muted).testID("none")
+        }
+        if let note {
+          Text("Note: \(note)").testID("note")
+        }
+        HStack(spacing: .sm) {
+          Button("Load") { names = ["Ada", "Grace"]; note = "loaded" }.testID("load")
+          Button("Add") { names = (names ?? []) + ["Linus"] }.testID("add")
+          Button("Clear") { names = [] }.testID("clear")
+          Button("Forget") { names = none; note = none }.testID("forget")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

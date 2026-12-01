@@ -260,6 +260,52 @@ test('bloom-lang-dts writes Name.d.bloom.ts beside each .bloom file, once', () =
   }
 });
 
+// Mention's AccountInfoScreen and FeedHeader (compiler 1.16.0): a view that tests `#if os(web)` in
+// its body failed bloom-lang-dts with B0112, since the run names no platform.
+const PLATFORM_VIEW = `public struct Greeting: View {
+  let name: String
+
+  var body: some View {
+    #if os(web)
+    Text("Hello, \\(name), on the web")
+    #else
+    Text("Hello, \\(name)")
+    #endif
+  }
+}
+`;
+
+const PLATFORM_EXPORTS = `#if os(web)
+public let limit: Int = 10
+#else
+public let limit: String = "ten"
+#endif
+`;
+
+test('bloom-lang-dts writes the declarations of a view that tests #if os(…), the same on every platform', () => {
+  const { main } = require('../js/dts');
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-dts-os-'));
+  fs.writeFileSync(path.join(dir, 'Greeting.bloom'), PLATFORM_VIEW);
+  const error = console.error;
+  const said = [];
+  console.error = (line) => said.push(String(line));
+  try {
+    assert.equal(main([dir]), 0, said.join('\n'));
+    const dts = fs.readFileSync(path.join(dir, 'Greeting.d.bloom.ts'), 'utf8');
+    assert.match(dts, /export declare const Greeting/);
+    assert.doesNotMatch(said.join('\n'), /B0112/);
+    // Exports that differ by platform have no one declaration file: it says so, and fails.
+    fs.writeFileSync(path.join(dir, 'Limit.bloom'), PLATFORM_EXPORTS);
+    said.length = 0;
+    assert.equal(main([path.join(dir, 'Limit.bloom')]), 1);
+    assert.match(said.join('\n'), /declarations differ between os\(web\) and os\(android\)/);
+    assert.equal(fs.existsSync(path.join(dir, 'Limit.d.bloom.ts')), false);
+  } finally {
+    console.error = error;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('under babel-jest, import(x) is a promise of require(x) where Jest cannot run import()', () => {
   const babel = {
     babelrc: false,
@@ -395,6 +441,16 @@ test('the migration mode: withBloomLanguage passes it to the Metro worker, and i
   }
 });
 
+test('a wrapped worker with no getCacheKey of its own is keyed by its file (NativeWind)', () => {
+  const { getCacheKey } = require('../js/metro-transformer');
+  const worker = require.resolve('./support/transform-only-worker.cjs');
+  const { transformer } = withBloomLanguage({ transformerPath: worker });
+  const key = getCacheKey(transformer);
+  assert.equal(typeof key, 'string');
+  assert.match(key, /^[0-9a-f]{40}\$bloom-language\$/);
+  assert.equal(getCacheKey(transformer), key);
+});
+
 test('bloom-lang-dts writes Name.d.ts for a platform split, never over an app-written one', () => {
   const { main } = require('../js/dts');
   const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-dts-split-'));
@@ -461,4 +517,87 @@ test('a .bloom module host file reads as its compiled code while it is transform
   assert.throws(() => fs.readFileSync(host), { code: 'ENOENT' });
   // Any other file reads as itself.
   assert.ok(fs.readFileSync(__filename, 'utf8').includes('host file reads'));
+});
+
+/** An app with one view, `Card.bloom`, and the language release `version` installed. */
+function domApp(version) {
+  const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'bloom-dom-'));
+  fs.writeFileSync(
+    path.join(dir, 'Package.bloom'),
+    'let package = Package(\n  name: "Shop",\n  platforms: [.android(26), .web],\n  targets: [\n    .app("Shop", path: "."),\n  ]\n)\n',
+  );
+  const card = path.join(dir, 'components/Card.bloom');
+  fs.mkdirSync(path.dirname(card));
+  fs.writeFileSync(
+    card,
+    'public struct Card: View {\n  let title: String\n\n  var body: some View {\n    Text(title)\n  }\n}\n',
+  );
+  const language = path.join(dir, 'node_modules/@oxy.so/bloom-language');
+  fs.mkdirSync(language, { recursive: true });
+  fs.writeFileSync(
+    path.join(language, 'package.json'),
+    JSON.stringify({ name: '@oxy.so/bloom-language', version }),
+  );
+  return { dir, card, remove: () => fs.rmSync(dir, { recursive: true, force: true }) };
+}
+
+test('the per-module renderer: a `dom` file draws on the DOM in the web bundle, and exports React components', async () => {
+  const { languageVersion } = require('../js/native');
+  const { transform, getCacheKey } = require('../js/metro-transformer');
+  const app = domApp(languageVersion());
+  const worker = require.resolve('./support/echo-worker.cjs');
+  try {
+    const plain = withBloomLanguage({ transformerPath: worker }).transformer;
+    const dom = withBloomLanguage(
+      { transformerPath: worker },
+      { dom: ['./components/Card.bloom'] },
+    ).transformer;
+    assert.deepEqual(dom.bloomLanguage.dom, ['components/Card.bloom']);
+    assert.equal(plain.bloomLanguage.dom, undefined);
+    // The list is part of the cache key; without one, the key is what it was.
+    assert.notEqual(getCacheKey(dom), getCacheKey(plain));
+    assert.doesNotMatch(getCacheKey(plain), /dom:/);
+
+    const relative = path.relative(app.dir, app.card);
+    const source = fs.readFileSync(app.card);
+    const web = (await transform(dom, app.dir, relative, source, { platform: 'web' })).output[0]
+      .data.code;
+    assert.match(web, /from "@oxy\.so\/bloom-language\/dom"/);
+    assert.match(web, /import \{ \$reactView \} from "@oxy\.so\/bloom-language\/dom\/react"/);
+    assert.match(web, /export \{ Card\$react as Card, Card as Card\$dom \}/);
+    assert.doesNotMatch(web, /useState|from "react"/);
+    // Android draws it through React as before, and so does the web without the option.
+    for (const [config, platform] of [
+      [dom, 'android'],
+      [plain, 'web'],
+    ]) {
+      const code = (await transform(config, app.dir, relative, source, { platform })).output[0].data
+        .code;
+      assert.doesNotMatch(code, /bloom-language\/dom/, `${platform}`);
+    }
+  } finally {
+    app.remove();
+  }
+});
+
+test('the per-module renderer: another language release than the one the compiler emits for fails the transform', async () => {
+  const { transform } = require('../js/metro-transformer');
+  const app = domApp('0.0.1');
+  try {
+    const config = withBloomLanguage(
+      { transformerPath: require.resolve('./support/echo-worker.cjs') },
+      { dom: ['components/Card.bloom'] },
+    ).transformer;
+    const relative = path.relative(app.dir, app.card);
+    await assert.rejects(
+      () => transform(config, app.dir, relative, fs.readFileSync(app.card), { platform: 'web' }),
+      /resolves 0\.0\.1\. Pin @oxy\.so\/bloom-language to /,
+    );
+    assert.throws(
+      () => withBloomLanguage({}, { dom: ['../Other.bloom'] }),
+      /under the project root/,
+    );
+  } finally {
+    app.remove();
+  }
 });

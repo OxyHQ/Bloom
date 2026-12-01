@@ -1,5 +1,45 @@
 # Changelog
 
+## 24.1.0
+
+`@oxy.so/bloom-data` 0.3.0, `@oxy.so/bloom-language` 2.10.0, `@oxy.so/bloom-language-codemod` 0.11.0 and `@oxy.so/bloom-language-compiler` 1.17.0 ship beside it.
+
+### Added
+
+- `AppDestination.prepare`: a destination's warm-up, run the moment a finger lands on its bottom-bar
+  item, before the press is released (a native island's props, a query), never for the destination
+  already in front. `useTabPager()` gains `prepareDestination(name)`, `BottomBar` `onValuePressIn`
+  and `TabBar` `onIndexPressIn`, which never select. A bar whose destinations don't prepare builds
+  the same gestures as before.
+
+## 24.0.0
+
+### Breaking
+
+- `TrustBadge` takes `score` (a percentage, 0 to 100, computed by Oxy) in place of the discrete
+  `level` (0 to 4). The colour now blends continuously from the theme grey at 1 to the verified
+  blue `#0095F6` at 100, score 0 still renders nothing, and the badge has one shape (the solid seal
+  inside a ring) instead of a step per level. The `TrustLevel` type is gone, and the accessible
+  name reads "Trust level N of 100" (`TRUST_BADGE_MESSAGES.score`, replacing `.level`).
+
+### Performance
+
+- **The avatar payload decoder leaves the web startup.** `vector-loader` and `vector-compose`
+  imported `VECTOR_ACTIONS` from `vector-pack`, which linked the whole decoder (about 1.8 KB
+  minified, 1 KB gzip) into the first paint of every app that shows an avatar; only the lazy
+  catalog modules decode. The constant now lives in `vector-actions` (`vector-pack` still exports
+  it), and `vector-pack-lazy.test.ts` fails when anything but a catalog module links the decoder.
+
+## 23.13.2
+
+`@oxy.so/bloom-language` 2.8.0, `@oxy.so/bloom-language-codemod` 0.10.0 and `@oxy.so/bloom-language-compiler` 1.15.0 ship beside it.
+
+### Fixed
+
+- `Select` on the web: Tab on the trigger of an open list closes it and keeps focus on the
+  trigger, as Tab from inside the list does. A press opens the list without moving focus, so Tab
+  used to move focus to the next control behind the still-open, modal list.
+
 ## 23.13.1
 
 `@oxy.so/bloom-language` 2.7.0, `@oxy.so/bloom-language-codemod` 0.9.0, `@oxy.so/bloom-language-compiler` 1.14.0 and `@oxy.so/bloom-lens` 1.3.0 ship beside it.

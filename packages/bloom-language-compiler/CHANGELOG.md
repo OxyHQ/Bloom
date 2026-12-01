@@ -1,5 +1,510 @@
 # Changelog
 
+## 1.18.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.10.1: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler (1.18.0) together.
+
+### Added
+
+- The DOM renderer draws `if let` in a view's body (was B0960), Swift's condition list too
+  (`if let list = names, list.count > 0`) and `if let x` shorthand. Each unwrapped value is a
+  computation, so the arm is drawn again only when the condition changes, and what it draws from
+  the name follows the value while it stays drawn. `if case`, and an `if let` that destructures,
+  are still B0960. (Its code already shipped in 1.17.0, whose notes left it out.)
+- Kotlin: the standard library's `Logger` runs natively (`LoggerExterns.kt`, written into a
+  project that uses it).
+  - A line goes to Logcat under `subsystem:category` at its level's priority.
+  - With a sink installed (`bloomLogSink`, a crash reporter or a test), every line goes there
+    instead, as the TypeScript runtime's `setLogSink` does. `print` goes to the same sink.
+  - `debug` lines are kept only in a debuggable build. The generated activity sets
+    `bloomDevelopment`.
+
+### Changed
+
+- `bloomc build --lib` compiles the language's grapheme rules (`grapheme-rules`, `uax29`) beside
+  its string helpers, as the language now keeps them in modules of their own.
+
+### Fixed
+
+- `bloom build web --renderer dom` checks only the page's own modules: the view `--view` names
+  and every module it reaches. It no longer checks the whole package first without TS imports,
+  so a module still in migration mode elsewhere in the package does not fail a page that never
+  reaches it. The page's warnings are reported as before.
+- `@Environment(\.feedMode)` reads an `EnvironmentKey` that another file of the module declares.
+  It was B0202 ("no environment value `\.feedMode` in scope"), because the key path's name was
+  never imported. The key's value type now crosses the import too, so `mode == .api` resolves the
+  enum without naming it. (Its code already shipped in 1.17.0, whose notes left it out.)
+- A view's memo is the same whether or not a TS component's declarations resolve. A view
+  expression that calls nothing, such as a component named by reference (`liked ? RiHeartFill :
+  RiHeartLine`) or a prop holding a view, is a read like any other: it takes no cache slot of its
+  own, and a node given one is still a leaf. Before, a checkout with Bloom's `lib` built compiled
+  PostRow to `$c(29)` and one without it to `$c(27)`, which read as a flaky golden.
+- Kotlin: an actor's calls run in the order they were made, as on TS. An idle actor starts its
+  serial executor after its caller's turn ends, so three `async let`s queue before the first one
+  runs, and a call that yields goes behind them. Under load, the first call used to run and yield
+  before the others were queued, and the actor-reentrancy traces changed with the runner.
+- Four Kotlin emitter bugs found by oxy's sign-in checks (`OxyAccountUIChecks`), which now print the
+  TypeScript backend's 74 lines on the JVM: `do { }` with no `catch` is a scope (it was a `try` with
+  none, which Kotlin rejects); a `var` that shares its name with a function of the program or the
+  standard library (`var digits` beside `digits(_:)`) is the local when assigned and in `+=`, not a
+  function reference; a class's `static let` is hoisted under the class's name as a struct's is,
+  which is how its uses were already written; and `var x` beside `func setX(_:)` (or `getX()`) gives
+  the accessor another JVM name instead of clashing with the method. (Its code already shipped in 1.17.0, whose notes left it out.)
+
+## 1.17.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.10.0: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler together. `bloom new` pins
+  Bloom 24.1.0, this compiler (1.17.0) and `@oxy.so/bloom-data` 0.3.0, the runtime of
+  `QueryCache.shared.configure(…)` and `persists:`.
+
+### Added
+
+- `--renderer dom` lowers `Menu`, `Item` and `Section` and their own modifiers (`Submenu` and
+  `.actions` stay B0960), and a `Glyph` value in a module built for the DOM is the DOM's glyph
+  (`/dom/glyphs`), not Bloom's React icon. A test holds every node and modifier the emitter lowers
+  to an export of the runtime.
+- `@jsNull` on a function type's parameter: `let onSelect: (@jsNull String?) -> Void` is declared
+  `(p0: string | null) => void`, and calling it passes `none` as `null`, as a TS callback handed in
+  reads it (a `useState<string | null>` setter). Elsewhere in a type, or on a parameter that is not
+  optional, it is B0106.
+- A `@jsNull` field defaulted to `none` (`@jsNull var boosts: Double? = none`) is declared optional,
+  `boosts?: number | null`, so a TS caller may leave it out; Bloom's own construction writes `null`.
+- `QueryCache.shared.configure(staleTime:gcTime:retry:retryIf:refetchOnFocus:)`: the app's defaults
+  for every key's readers (react-query's `defaultOptions.queries`), set once as it starts.
+- An `@PagedQuery` with no declared page type takes it from its fetch, so `nextPage:`'s `lastPage`
+  reads the page's fields (Mention's `getNextPageParam`).
+- `@Query(key:, persists: false)`, `@PagedQuery(…, persists: false)` and `QuerySpec(persists:)`: a
+  key an app's query persister keeps out of storage; an installed react-query client's copy of it is
+  made with `meta: { persist: false }`.
+
+### Changed
+
+- Checks a stack's `.avoidsKeyboard(behavior, offset?)` against the spec: a `keyboardBehavior` token, then a padding token or a number computed at render; a written-out number is rejected with the token to write, and only a stack takes it.
+
+### Documented
+
+- The island contract in `docs/native-runtime-api.mdx`, as the hosts implement it: keyed islands
+  (`islandKey`; `BloomIslands.setProps`, `setTheme` and `prepare`; intents as
+  `BloomIslandEvent` with the press anchor), a key per screen and its bounds (parked and
+  prepared compositions), the theme an island draws in, a screen's header as
+  `VirtualList.headerContent`, and the material in an island. (Its code already shipped in 1.16.0, whose notes left it out.)
+
+### Fixed
+
+- `await` covers the whole postfix expression, as Swift's does. In `try await api.get(…).data`,
+  `await load()[0]` and `await fetch().next?.uppercased()`, the call is awaited and the member,
+  subscript or method is read on its value. This was B0205 ("`async Answer` has no member `data`").
+  It emits `(await api.get(…)).data` on TypeScript and the plain suspend call on Kotlin.
+- A struct or class declared with no stored fields takes an `init` that sets nothing
+  (`final class Mailer { public init() {} }`), as Swift's does, where it was B0405 "`init` ends
+  before it sets `self`"; an enum's `init` still sets `self` whole.
+- A record's declaration (`.d.bloom.ts`) takes a React element in a view field, and in a callback
+  field's result, as a view's slot does (`headerActions: Child | ReactElement`), and `null` in an
+  optional view field: TS builds Bloom records with elements (a profile's chrome, a player's
+  surface), which the runtime draws as it draws a node.
+- `bloom-lang-dts` writes the declarations of a file that tests `#if os(…)`, where it failed with
+  B0112 because the run names no platform. It builds the file for `web`, `android` and `ios` and
+  writes their declarations when they agree, which they do when the branches are inside bodies
+  (Mention's AccountInfoScreen and FeedHeader). When the exports differ by platform, it says so
+  and fails, since one `.d.bloom.ts` types the module on every platform.
+- A generic TS type given its arguments keeps them: `var textInputRef: Ref<MentionTextInputHandle>?`
+  (React's `Ref`) is `Ref<MentionTextInputHandle>` in the view's `.d.bloom.ts` and its TypeScript,
+  where it was the bare `Ref`, so a TSX caller's `textInputRef={(el) => …}` had an implicit-any
+  parameter (TS7006). The declarations import what the arguments name.
+- On Kotlin, a `catch` and `try?` see a coroutine's cancellation again, as Swift's see `CancellationError` (1.15.0 rethrew it before the `catch` ran): `TaskGroup.values()` cancelled while it waits cancels its tasks instead of leaving them running. Traps (a failed `!`, an index out of range, overflow, a failed cast) still pass every `catch`. (Its code already shipped in 1.16.0, whose notes left it out.)
+- On Kotlin, a closure or function with fewer parameters than the function type it is passed as compiles, as on TypeScript: the lambda takes the rest as `_` (`h { a, b in a }` for a four-parameter callback), and a function value is called from a lambda that takes them all (`h(two)`).
+- On Kotlin, three of the language's latest values compile and draw:
+  - a glyph as a value (`NoteTip(icon: .repost)`, a `Glyph` field drawn with `Icon(tip.icon)`) is the runtime's `Icons.repost` (`IconData`);
+  - `@Environment(\.safeAreaInsets)` is the std's `EdgeInsets` of the window's safe area in points (Compose's `WindowInsets.safeDrawing`, leading and trailing by the layout direction);
+  - `@Environment(\.openURL)` opens a link through the platform, and `openURL(url) { accepted in … }` is told whether anything could open it.
+
+## 1.16.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.9.0: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler together. `bloom new` also
+  pins this compiler, 1.16.0, and `@oxy.so/bloom-data` 0.2.0, the runtime of `@Query(key:)`.
+
+### Added
+
+- Bloom IR lowers view bodies from the native backends' tree (`backend::native_tree`, through
+  `CheckResult::ui_forms`), so a patched body draws what the AOT body draws (a `List` is a
+  `List`). P042 is retired: a changed view body now patches, flagged `row` when it is a list's row.
+- Bloom IR v1.1 and Bloom Updates' compiler half (ADR 0004, D4; [docs/bloom-ir.mdx](../docs/bloom-ir.mdx)):
+  `bloom ir` lowers a package to Bloom IR, a register bytecode whose registers each have one kind,
+  for the Bloom VM. It reports what it does not cover yet (`--text` prints the IR, `--out` writes
+  `.blir` modules). `bloom abi` writes a store build's ABI record: its functions, heat, types'
+  layouts, views' states, natives and capabilities, identified by its hash. `bloom patch --abi
+  <record>` compiles what changed into a package of a canonical manifest ready for an Ed25519
+  signature, zstd modules and deltas. It flags patched code that runs per render, per row or per
+  frame, and refuses new natives, permissions, URL schemes and native modules, changed native
+  signatures, and new layouts outside `--cold-start`.
+- The patch compiler keeps startup loops AOT: a function that runs in a loop while the app draws
+  its first frames (a state initializer's `map`, a constant's, an effect's, and what they call) has
+  the heat `startup`, and a patch that changes one is refused (P060), since in the Bloom VM it would
+  slow the cold start the patch gates hold to the store build's. IR 1.1 adds `IS` (a `catch` of a type's errors tests the error's type first) and `SPAWN_LET`: an
+  `async let` child starts on the running task's executor, in order, and `SPAWN` stays a
+  `Task { }`'s task of its own. (Its code already shipped in 1.15.0, whose notes left it out.)
+- Swift's `callAsFunction`: a value whose type declares it is called as a function (`add(2)` is
+  `Adder$callAsFunction(add, 2)`), its overloads chosen by the call's labels, `async` and
+  `throws` included.
+- `DocumentPicker.pick(_ types: [UTType], allowsMultiple:)` in the standard library: the system's
+  document picker as Bloom's own platform API, with no Expo module. Android opens the Storage
+  Access Framework (`ACTION_OPEN_DOCUMENT`) through Bloom's native module `BloomDocuments`, iOS
+  `UIDocumentPickerViewController`, and the web a hidden `<input type="file">`. Each pick is a
+  `PickedDocument` (`url`, `name`, `size`, `mimeType`). During a port, an app on React Native
+  without Bloom's native layer hands its own picker to `DocumentPicker.install(picker)`.
+- `PickedDocument.release()` lets go of what the platform holds once the app is done with a
+  document: on the web, its `blob:` URL (the file stays in the page's memory until then).
+- The native interface is its own std file (`DocumentPickerNative.bloom`), which no module imports:
+  the native sidecar calls its bridge, so a web build (the DOM renderer's included) carries no
+  TurboModule.
+- The DOM renderer draws a view that reads an `@Observable` model (this was B0961). This
+  covers a model held in `@State`, given as a prop, or held in a member, and Bloom Data's
+  `Mutation`.
+  - Each such model is read through `$observed` with the fields the view reads, so a `$set` of
+    one of them redraws what reads it, and nothing else.
+  - A model class compiled for the DOM extends `Observable` from `/dom`.
+  - A model bound in the body is B0960 for now.
+- `bench/noreact` gains an `Observed` screen. Parity is 0, light and dark. Presses (Add, Add,
+  Reset, Add) give the same texts on both paths. Initial JS is 9.1 KiB min on the DOM, against
+  2,494 KiB on React. (Its code already shipped in 1.15.0, whose notes left it out.)
+- The DOM renderer draws `@Environment(\.openURL)`: the runtime's `openURLAction`, a function
+  rather than a getter, called as SwiftUI's `OpenURLAction` is (`openURL(url)`, `openURL(url) {
+  accepted in … }`). This was B0960.
+- `@jsClass` on a `final class` or an `actor` (in the `@jsOptions` and `@jsNull` interop
+  family) emits a real JS class, so TS keeps a library's class API, as
+  `new HttpService(config).refreshAccessToken(reason)`.
+  - Its constructor runs `init` on the object `new` made, each field default once (an
+    `@Observable` one's base first).
+  - Its public methods and static members are on the prototype and the class, each calling
+    the lowered function Bloom calls.
+  - A public computed property is a getter, with a setter when it has one.
+  - Its `.d.ts` is a `declare class` with its public stored properties only, each member's
+    types spelled out.
+  - Bloom's callers and the native backends are unchanged.
+  - B0106 covers it on a struct, on a generic class, on a public method with two public
+    forms, and on an `init?` (ADR 0004 G3).
+- `bloomc build <package> --out <dir> --lib`: a package that draws no view as a plain npm
+  library (ADR 0004 G2).
+  - Each module is JavaScript (`X.js`, its types erased by Oxc) beside its declarations
+    (`X.d.ts`).
+  - The standard library it reaches is compiled into `std/Bloom/`, with the language's string
+    helpers and the types its declarations name. The library needs no `@oxy.so/bloom-language`,
+    React or Expo.
+  - Every relative specifier names a `.js` file, so Node runs the output as it is and tsc
+    (`nodenext`) reads it as any package.
+  - A platform alternative (`X.web.bloom`) is the file of the build's `--platform`; the
+    package's string catalogs are registered by the library's runtime. A `package.json` already
+    in the output that is not `"type": "module"` is refused before anything is written.
+- `--lib --emit ts` writes TypeScript with the same `.js` specifiers, with the standard library as
+  TypeScript too, for a package whose own tsc builds its CommonJS and ES outputs.
+- `bloom_language_compiler::strip_types`: TypeScript to JavaScript by erasure only
+  (`erasableSyntaxOnly`'s subset). An `enum`, a value `namespace` or a parameter property is
+  an error.
+- `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:startPoint:endPoint:)` are
+  checked in SwiftUI's labels and order. The colours are colour tokens and the points are unit
+  points (the `anchor` tokens), each written in the list. A stop is
+  `Gradient.Stop(color:location:)` or `.init(color:location:)`, written as the runtime's
+  `{ color, location }` (B0207, B0502). `.clear` is a colour token, the transparent colour.
+- A chain whose arguments are tokens written by their Swift names (`.black.opacity(0.6)`) is a
+  static chain, hoisted as a module constant, as the embedded pass hoists it.
+- Kotlin: `LinearGradient` draws `Brush.linearGradient` between its points' offsets. Its colours
+  are the runtime's `Colors`, each stop is a `GradientStop(color, location)`, and the points are
+  `Anchor`s.
+- Kotlin: a `ZStack` lays out its gradient children after its other children, at most their size,
+  so an unframed gradient covers what the others size rather than filling the stack's room. This
+  matches the TS renderer's absolute inset. A stack of only gradients gives each one what it is
+  given. (Its code already shipped in 1.15.0, whose notes left it out.)
+- `bloom patch` refuses a standard library native called at a signature the store build never calls it with (P012), such as `[Double].sorted()` in a build that sorts only `[Int]` and `[String]`, or a patched generic function at a new type. The Kotlin VM binds such natives per signature and would trap on the device. The natives it binds by hand take any signature (`abi::KOTLIN_VM_BY_HAND`).
+- Keyed queries, Bloom's own on every backend (no TanStack Query): `@Query(key: […], …) var x: T =
+  { signal in … }` in a view reads a server value by key into a `QueryState<T>` (`value`,
+  `isLoading`, `isStale`, `updatedAt`, `isFetching`, `isRefetching`, `error`, `isPlaceholder`,
+  `refetch()`), with react-query's options under Bloom's names (`enabled`, `staleTime`, `gcTime`,
+  `retry: .never | .count(n) | .always`, `refetchInterval`, `refetchOnFocus`, `select`,
+  `keepsPrevious`, `placeholder`). `@Query var x: T = spec` reads a shared `QuerySpec`, and
+  `@PagedQuery(key:, initialPage:, nextPage:)` reads pages (`pages`, `hasMore`, `isLoadingMore`,
+  `loadMore()`). `QueryCache.shared` gets, sets, updates, invalidates (by prefix, exactly, or by
+  a predicate), cancels, removes, fetches and prefetches by key; `QueryCache.install(client)`
+  shares the cache with an app's react-query client during a port.
+- `Mutation` is an `@Observable final class`: `Mutation(key:, optimistic: { cache, x in … },
+  onSuccess:, onError:, onSettled:) { x in … }`, called as `try await m(x)` or started with
+  `m.start(x)`, with `isPending` and `error`; its optimistic cache edits are rolled back when it
+  throws. `Mutation.make(name, optimistic:)` and `run(_:)` keep working.
+- `PageOfItems` (a page with `items` and `replacingItems(_:)`) gives `Paged` `mapItems`,
+  `removingItems(where:)`, `insertingFirst(_:)` and `allItems`, for optimistic edits of paged keys.
+- `@Environment(\.safeAreaInsets) private var safeAreaInsets`: the device's safe-area insets as
+  the standard library's `EdgeInsets` (`top`, `leading`, `bottom`, `trailing`, in points), read as
+  the view is drawn and drawn again when they change, in place of
+  `react-native-safe-area-context`'s `useSafeAreaInsets()` in `.bloom` code. (Its code already shipped in 1.15.0, whose notes left it out.)
+- Kotlin: `FollowButton($following, { label:, followingLabel:, accessibilityLabel:, accessibilityHint:, disabled: })`,
+  Bloom's `media-header` FollowButton. It's a toggle whose label slides and fades between
+  "Follow" and "Following" (8 points, 180 ms). It's `subtle` and `support` at `sm` by default:
+  on Android 13+ the page lens React Native's Button is drawn
+  by there (untinted, as a subtle button's lens is); earlier, the tone's tint composited onto the
+  card (an opaque body, not a translucent wash over what is behind); behind its accent text, and while following, the selected paint (the fill 8%
+  toward black). `.style`, `.tint`, `.size` and `.loading` are its parameters. Assistive
+  technology hears a switch with its label, and the hint is the click action's label.
+  `.material()` and `.iconOnly()` aren't drawn on Kotlin yet.
+
+### Changed
+
+- An actor's state is isolated, as Swift's is.
+  - Outside the actor, a stored `var` is read with `await` (`await counter.count`). The read is
+    queued after the actor's calls made before it, where it used to read the field at once,
+    with no `await` allowed.
+  - Writing an actor's `var` from outside is B0404; only its own methods change it.
+  - A `let` is still read in place (oxy-core-bloom-1's G7). (Its code already shipped in 1.15.0, whose notes left it out.)
+- The standard library's `RuntimeError(message:)`, and so `fatal(_:)`, throws a JS `Error` named
+  `RuntimeError` on TS (`instanceof Error`, its `message` and a stack trace), where it threw a
+  plain `{ message }` object. TS code that catches what Bloom throws (a react-query `onError`,
+  `normalizeApiError(e).message`) reads it as one: `throw new Error("…")` migrates to
+  `throw RuntimeError(message: "…")`. Bloom reads it as before: its `message`, `==`, and
+  `error.localizedDescription`.
+- A type declared `Error` (`struct AppError: Error`, Swift's) is an `Error`: `fail(AppError(…))`
+  and a parameter of type `Error` take it, where they reported B0201. `RuntimeError` is declared
+  so.
+
+### Fixed
+
+- A closure that ignores two or more of its parameters (`{ _, _ in … }`, a `Mutation`'s
+  `onSuccess:`) emits TypeScript that compiles: each wildcard after the first is `_1`, `_2`, …,
+  where it was `(_: A, _: B) => …`, which TS refuses.
+- A type's member named as a standard library function (`exp`, `log`) hides it only inside that
+  type and its extensions: a free function of the same file that calls `exp(x)` imports the
+  standard library's again, where it reported "cannot find `exp` in scope".
+- A view's declared props (`.d.bloom.ts`) take what its importers hand it: a view slot, and a
+  callback prop's result, is `Child | ReactElement` (the runtime draws an element there), and its
+  props interface is `XViewProps` when the module declares an `XProps` of its own, where TS merged
+  the two interfaces.
+- A declared view prop callback's list parameter is `T[]` (a fresh array Bloom hands it), so a TS
+  callback typed `(rows: T[]) => void` fits; results and fields stay `readonly T[]`.
+- `bloom-lang-dts` writes `Name.d.ts` (re-exporting `Name.bloom`) beside a `Name.bloom` with a
+  platform sibling (`Name.web.tsx`, `Name.native.ts`, …), so `./Name`, which Metro resolves per
+  platform, type-checks; an app's own `Name.d.ts` is left alone.
+- A view's member `func` that writes the view's state only inside a closure
+  (`func save() { Task { status = "saved" } }`) stays in the view. It was hoisted to module scope
+  as a handler reading nothing of its view, where the state's setter does not exist, so the write
+  threw inside the task and was lost: the view never changed. (Its code already shipped in 1.15.0, whose notes left it out.)
+- `if let x = self.field` (and `guard let`, a `case`) of a class instance's field binds a copy,
+  as Swift's does: the TS no longer reads the field again where the binding is used, so a
+  closure over the binding type-checks (TS keeps no narrowing of a property in a callback) and
+  another task's write across an `await` does not change it.
+- An extension's `init` is called with a defaulted parameter left out or a trailing closure
+  (`QuerySpec(key: k) { signal in … }`): the call takes the `init` its labels fit, as Swift's
+  does, where only one by its exact labels was found before.
+- A generic `init` (or function) whose result is an expected type takes its type arguments from
+  it before its closures are checked: `Box { s }` where a `Box<String?>` is expected is a
+  `Box<String?>`, its closure's `String` coerced, not a `Box<String>` that fails to fit.
+- A name not yet typed on the right of `==` (a closure's parameter: `p.id == id`) takes the left
+  side's type, not its optional, so a later closure that types it (`(id: String)`) fits.
+- `extension T: P` of a type from another file or module (a retroactive conformance) no longer
+  counts as declaring `T`: the file imports `T` as it would without the extension, and a sibling's
+  `T` is no second declaration (B0807).
+- Metro: a wrapped worker with no `getCacheKey` of its own is keyed by its file's content, as Metro
+  keys such a transformer. NativeWind's `react-native-css` transformer exports only `transform`,
+  so before this fix every bundle of an app that applies NativeWind before `withBloomLanguage`
+  failed with "upstream(...).getCacheKey is not a function" (Mention's `bloom build android`).
+- `String(localized:count:)` and `Locale.pluralCategory` no longer throw where `Intl.PluralRules`
+  is missing. React Native's Hermes ships without it unless the app adds a polyfill, and a view
+  showing a plural string crashed with "undefined cannot be used as a constructor". Such an
+  engine, or a locale it can't resolve, now gets i18next's own fallback (`one` for 1, else
+  `other`), so the string matches what the app's i18next shows there. Each locale's rules are
+  also made once instead of on every lookup.
+
+## 1.15.0
+
+### Added
+
+- `.borderColor(c)` checks and compiles (the language's new modifier, in the spec tables).
+- The DOM renderer draws Mention batch 1's controls as Bloom's web components draw them, with
+  their paints baked from Bloom's own functions:
+  - `SettingsSection` (title, description, trailing);
+  - `SettingsSelect`, the trigger pill; its list is the platform's `<select>` until Bloom's menu is
+    drawn on the DOM;
+  - `Admonition`, each type's tint, edge and glyph, the glyphs read from Bloom's icons;
+  - `Checkbox`, with description, read-only and indeterminate;
+  - `Icon(.name)`, drawn from the DOM runtime's own table of Bloom's glyphs (`glyphs.ts`,
+    generated from `src/icons/remix`, one export each, so a page carries only the glyphs it draws),
+    never from the React components in `@oxy.so/bloom/icons`.
+
+  Text keeps React Native's web defaults: spaces kept, long words broken, and `RawText` in
+  react-native-web's face. A button's palette reads the layer one step up, as Bloom's does.
+- The DOM renderer draws `Dialog` (`.presented($open)`) as Bloom's web Dialog draws its centred
+  card. This was B0960, the last one in Mention batch 1's DeckAddPanel.
+  - **The layer:** it is added to the end of the body, or, in a React app, to Bloom's portal root.
+    It takes a rank in Bloom's overlay registry, so it paints above every surface opened before
+    it, a React one included, and under every one opened after; a React surface above it holds
+    Escape and Tab. The page under it is frosted and dimmed; the panel is Bloom's floating
+    material, with its edge and shadow.
+  - **The header:** the close button in its glass group, and a large title in Bloom's display
+    face that collapses into the bar as the body scrolls, over the bar's scroll-edge scrim.
+  - **The overlay stack** (`overlay.ts`, after Bloom's `modal-keyboard.ts`):
+    - the page is inert and `aria-hidden`, then restored exactly;
+    - the body's overflow is hidden, with the scrollbar's width kept, and the page's scroll
+      offset is never written;
+    - Escape is claimed by the top layer, and never taken during an IME composition;
+    - Tab wraps inside the panel, and focus goes back to the opener.
+  - **Dismissal:** Escape, the close button and a press on the backdrop (a button named "Dismiss
+    <name>"; `.dismissOnBackdrop(false)` disables it) write the binding false. `.onDismissed`
+    runs after the exit. A view that goes away with its dialog open closes the layer without it.
+  - **Drawn modifiers:** `.header`, `.label`, `.frame`, `.padding`, `.dismissOnBackdrop` and
+    `.onDismissed`. Its other modifiers stay B0960; `.title` on a dialog throws, naming
+    `.header`.
+  - **Its stylesheet** goes only to a page that draws a dialog (`needs:bl-dialog`).
+    `bloom build web --renderer dom` declares and ships Bloom's display face only where the
+    page's stylesheet names it.
+- `bench/noreact`: a bench screen for the dialog, `AddPanel`, and `verify-dialog.mjs`, its Chrome
+  gate. `parity.mjs` no longer counts a control that is hidden or has no box, nor a text that is
+  `visibility: hidden`. It does count the text of a page that is inert behind a modal.
+- The DOM renderer's React interop, for moving an app's web to it screen by screen. It is a
+  temporary bridge and goes with the app's React shell.
+  - A view's TS hooks (`let user = useAuth()`) compile to `View$hooks`, which `BloomDomHost` runs
+    in its render; the view reads their result as a signal.
+  - A TS component in a DOM view (`$react`) is drawn by the host through a portal, so the app's
+    providers reach it. Its props are read again when what they read changes, and a Bloom view
+    given to it is a DOM slot.
+  - A view with TS hooks drawn by another view goes through the host too (`$hooked`), so its hooks
+    run; another module's does, through `$dom(View)`. It is a React island of its own: the app's
+    providers reach it, the DOM environment above it does not.
+  - A `View?` given to a TS component is `null` to React, or a slot holding its node
+    (`$optionalSlot`), never a raw DOM element.
+  - A hook whose argument reads the view's `@State` is B0961, and so is a TS hook or a TS component
+    on a page without React (`bloom build web --renderer dom`), where nothing could run it.
+  - A portal's new props render that component alone, never the host, so a component whose props
+    read a hook's result settles.
+- The Metro adapter's per-module renderer (ADR 0004's migration):
+  `withBloomLanguage(config, { dom: ['path/to/Screen.bloom'] })` draws the listed files on the DOM
+  in the web bundle. Android and iOS draw them through React as before.
+  - Each file still exports its views as React components, mounted through
+    `@oxy.so/bloom-language/dom/react`, so its TS importers do not change. Each view's DOM function
+    is exported as `View$dom`.
+  - A view called from another `.bloom` module is that module's DOM function (`$dom(View)`), and
+    a module built for React is an error naming it.
+  - The transform fails unless the app resolves the `@oxy.so/bloom-language` release the compiler
+    emits for (`languageVersion()`, the pin `bloom new` writes).
+  - The DOM files are part of the transform's cache key. Without any, the key is unchanged.
+- `reactExports` (compile option, with `renderer: "dom"`) is what the adapter compiles them with.
+- The DOM renderer draws GroupedSection, Switch, Button and `.glass()`/`.blur()` as Bloom's web
+  components draw them. The stylesheet bakes Bloom's own paints per surface depth: the surface
+  ladder and its material, baked in the flow as Bloom bakes it; the button palettes and geometry;
+  and the switch's paints. Colours are in `light-dark()`, and the DOM build leaves out parts a page
+  cannot reach. `bench/noreact/parity.mjs` holds a screen to the React path in Chrome, in light and
+  dark. On ADR 0004's bench screen it finds no difference at ±1px and ±6 per channel.
+- The DOM renderer draws a TS component with text children (`Text(style: …) { String(localized:
+  …) }`): the text is the slot's string prop, read with the other props, so a change draws it
+  again. This was B0960. Mention batch 1's VideoFeedTabs now compiles for the DOM (15 of 16 files).
+- `Glyph`, an icon of Bloom's set as a value: `struct NoteTip { let icon: Glyph }`, filled with the
+  icon's name (`NoteTip(icon: .teamLine)`) and drawn with `Icon(tip.icon)`. Each name is its glyph
+  component, imported one per file, so an app carries only the glyphs it names; a name outside
+  the set is B0502. It replaces a stored `React.ComponentType` drawn as an icon.
+- `.scrollTargetBehavior(.paging)` and `.scrollPosition(id:)` on `VirtualList`. A typed object's
+  field may be a `binding` (`id: $current`): anything else there is B0201, as for a node's
+  binding argument. `.scrollPosition`'s holds an optional id, as SwiftUI's: a binding of a
+  `String` is B0201 (the list has none until a row settles).
+- `backend::native_tree(source, filename, options)`, for the native backends and the Bloom IR.
+  - It is the checked program in two trees whose expressions share their ids. `file` keeps
+    each type's members in its body, for a backend that emits a type with them. `lowered` is
+    the checker's tree, with the members lowered to functions.
+  - A test checks over every emit fixture that each member expression is the checker's.
+  - It replaces a backend's own re-lowering (`lower_wrappers`).
+- `CheckResult.ui_forms` records each BloomUI SwiftUI form the lowering rewrote before checking:
+  `List`, `ForEach`, `Label`, `Toggle`, `Button`, a stack's `spacing:`, an icon member such as
+  `.heart`, and `.lineLimit` / `.refreshable`. Each is keyed by its id in the tree as written,
+  with its glyph, its renamed modifier or its added state.
+  - A native backend draws the form itself from `native_tree`'s `file`, and the form's
+    arguments and closures are typed in the result. (Its code already shipped in 1.14.0, whose notes left it out.)
+- Swift's failable `URL(string:)` in the standard library: the URL, or `none` where the text is
+  not an absolute one, where JS's `new URL(s)` throws. `URL(job.url).pathname` is
+  `URL(string: job.url)?.path ?? ""`.
+- `@Environment(\.openURL) private var openURL` (SwiftUI's `OpenURLAction`) is a
+  `(URL) -> Void` that opens a link with the system: `openURL(url)` in place of React Native's
+  `Linking.openURL`. It needs no hook and is the same function in every render.
+  `openURL(url) { accepted in … }` (SwiftUI's `callAsFunction(_:completion:)`) is told whether
+  the system opened it: `false` when nothing could, an error path's cue.
+
+### Changed
+
+- Actors on TS are serialised and re-entrant at `await`, as Swift's are and as Kotlin's now
+  are (the owner's ruling). An actor's calls start one at a time in call order, and an `async`
+  method no longer holds the actor across an `await`: a call made meanwhile runs while it
+  waits.
+  - Five concurrent `refresh()` calls refresh five times on every backend. Swift's idiom of a
+    stored in-flight `Task` that later callers await refreshes once.
+  - A call back into the actor during an `await` no longer deadlocks.
+  - `test/actor-reentrancy.test.ts` holds the conformance traces (`ActorReentrancy.bloom`)
+    that the Kotlin and Swift backends compare against.
+- `--renderer dom` output imports its runtime from `@oxy.so/bloom-language/dom` and Bloom's glyphs
+  from `@oxy.so/bloom-language/dom/glyphs`, not from a copy in the package's `.bloom/dom/`. The
+  compiler embeds the same files, read from the language's source when it is built, and
+  `bloom build web --renderer dom` bundles that copy, so a standalone build needs no install and
+  draws with the runtime of the compiler that emitted it. An app that bundles the modules itself
+  resolves the published package, pinned to the compiler's release.
+- The standard library's view-free modules reach no React, React Native or Expo module, so a
+  library that draws no view (`@oxy.so/core`) runs on plain Node. Those modules are Core, Math,
+  Time, URL, JSON, HTTP, Concurrency, Regex, Logger and Localization's strings.
+  - `runtime.ts` is pure.
+  - The locale read a view re-draws on (`useLocalization()`) moves to `LocalizationHook.bloom`
+    and `locale-hook.ts`.
+  - The stores' native modules move to `stores.ts`, which only `Storage.bloom` imports.
+  - A test follows the view-free modules' imports to the end.
+- A declaration's name or an argument's label (`let href: String`, `(log: …)`) no longer
+  imports another standard library file's function of that name. `URL.bloom` imported
+  `Navigation`'s `href`, and with it the router. A struct field named `exp` imported Math's
+  `exp`.
+- A type's own member named as a standard library function (a field `exp`, an actor's `log`)
+  is `self.exp` in its methods: the file no longer imports `Math.bloom` for it. (Its code already shipped in 1.14.0, whose notes left it out.)
+
+### Fixed
+
+- A video bundled with the app plays in a release `bloom build android`: React Native names it
+  in `res/raw` (`assets_videos_intro`, no scheme), which Bloom's player now opens as the APK's
+  resource instead of a file of that name.
+- `useVideoPlayer` (the `expo-video` shim) under Strict Mode: the player React's effect replay
+  released is replaced by a new one for the same source, so the video shown can play.
+- After a fatal playback error the player keeps reporting `error`, not `idle`.
+- An enum declared `Comparable` is ordered by its cases in the module's other files too:
+  `sorted()`, `min()`, `max()` and `<` of it there reported "`Priority` is not `Comparable`". The
+  module's interface names the conformance, so dropping it rechecks the files that sort it, and a
+  same-named private enum of another file never lends its cases.
+- `(a..<b).isEmpty` of a `Comparable` enum's cases is by their order, not by their values' JS
+  order.
+- `async let` takes a TS call's promise (`async let rooms = roomsService.getRooms()`), awaited
+  with `try await (rooms, pinned)` as JS's `Promise.all`, since a TS promise may reject. It is
+  allowed in a closure, which it makes async as an `await` does (a react-query
+  `queryFn: { … }`). It used to report B0215 for both, the form `Promise.all` migrates to
+  (lang-mention-25's repro). (Its code already shipped in 1.14.0, whose notes left it out.)
+- A `Binding(get:set:)` setter's untyped parameter takes the getter's type, or the type of the
+  binding the call is passed as, the way Swift infers it: `Binding(get: "\(days)", set: { value
+  in value.trimmed() … })` no longer reports B0209 (`_` has no method `trimmed`). A getter that
+  needs a type to be read (`none`, `.anyone`, a literal such as `"anyone"`) still takes it from
+  the setter (lang-mention-25's repro).
+- `Button(title) { action }` with a title that is a value, not a literal (a name, a field, a
+  ternary or `??` of them), takes the trailing closure as its action, as SwiftUI's
+  `Button(_:action:)` does; it was read as the button's content (B0201, "expected `View?`"). A node
+  first (`Button(Text(t)) { … }`) keeps Bloom's form.
+- `a ?? (s == "GET")` and `a ?? (b && c)`, with `a: Bool?`, are a `Bool`, as Swift's `T? ?? T`
+  is. A parenthesised right side was read as the optional it was checked against, so a function
+  returning `Bool` reported B0201 (oxy-core-bloom-1's G8).
+- `if let x = b.known` and `guard let x = b.known`, where `known` is a computed property (an
+  extension's `var`), bind its value once: `const $t = Box$known(b)`. The emit used to call the
+  getter again at each use of `x`, which ran it more than once, and tsc strict refused the call
+  (TS narrows no call's result). The same holds for a conditional binding's later clause, a
+  protocol cast's subject and a value compared field by field (oxy-core-bloom-1's G5).
+- A `String(localized:)` inside a string interpolation (`"\(String(localized: "common.remove")) \(name)"`)
+  is lowered and checked against the catalogs like one outside it. Before this fix it failed with B0202
+  (`String` not in scope).
+- A field of a TS call's inferred result (`let clock = useClock()`, a hook returning an object literal) is TS's to write, as a TS-declared value's is: `clock.time += 5` no longer fails with B0403 "immutable". A prop stays its parent's, whatever its type.
+- On Kotlin, `Int` overflow traps as Swift's does: `+`, `-`, `*`, their compound assignments and unary `-` are `Math.addExact` and its kin, and `&+`, `&-`, `&*` still wrap.
+- On Kotlin, a trap passes every `catch` and `try?`: a failed `!`, an index out of range, overflow, a failed cast, the JVM's own errors, and a coroutine's cancellation, which a `catch` used to swallow. What `throw` raised and an extern's platform failure are caught as before.
+
 ## 1.14.0
 
 ### Added

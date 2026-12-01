@@ -18,6 +18,7 @@
       "CommandGroup",
       "CommandItem",
       "Divider",
+      "EdgeScrim",
       "Embed",
       "EnvironmentKey",
       "FAB",
@@ -35,6 +36,7 @@
       "KeyedSet",
       "LanguageRoot",
       "LanguageStyles",
+      "LinearGradient",
       "Loading",
       "Lottie",
       "Menu",
@@ -753,6 +755,7 @@
       "Item",
       "LanguageRoot",
       "LanguageStyles",
+      "LinearGradient",
       "Loading",
       "Lottie",
       "Menu",
@@ -843,6 +846,7 @@
       "RailItem"
     ],
     "page-footer": [
+      "EdgeScrim",
       "PageFooter"
     ],
     "layout": [

@@ -75,6 +75,27 @@ pub const SOURCES: &[(&str, &str)] = &[
     ),
 ];
 
+/// The language's string helpers as written (`@oxy.so/bloom-language/text`, the strings and
+/// their break table): what `bloomc build --lib` compiles into a library, which then needs no
+/// `@oxy.so/bloom-language` installed. A library runs on Node, so its grapheme rules are the
+/// static ones (`grapheme-rules.ts`), not the web's chunk (`grapheme-rules.web.ts`).
+pub const LANGUAGE_TEXT: &[(&str, &str)] = &[
+    ("text.ts", include_str!("../../../../bloom-language/src/text.ts")),
+    ("grapheme-rules.ts", include_str!("../../../../bloom-language/src/grapheme-rules.ts")),
+    ("uax29.ts", include_str!("../../../../bloom-language/src/uax29.ts")),
+    (
+        "generated/graphemes.generated.ts",
+        include_str!("../../../../bloom-language/src/generated/graphemes.generated.ts"),
+    ),
+];
+
+/// `@Observable`'s store as a library compiles it in (`bloomc build --lib`,
+/// [`crate::LIBRARY_OBSERVABLE`]): the React-free class both renderers export, which imports
+/// nothing. Views observe a model through its `$subscribe`/`$version`, so a library's copy is
+/// observed as the app's own is.
+pub const LANGUAGE_OBSERVABLE: (&str, &str) =
+    ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts"));
+
 /// The standard library's own manifest: its module and its native modules (`.native`).
 pub const MANIFEST: &str = include_str!("../../../stdlib/Package.bloom");
 
@@ -288,17 +309,6 @@ pub fn text_module(path: &Path) -> Option<String> {
     let from = path.parent()?;
     let specifier = crate::modules::relative_specifier(from, &dir(&root).join("text"));
     Some(specifier)
-}
-
-/// Where the file at `path` imports the DOM renderer's runtime from (ADR 0004): bloomc's copy in
-/// its package (`.bloom/dom/index.ts`, written by [`crate::dom_runtime::ensure`]), else the
-/// language's public entry.
-pub fn dom_module(path: &Path) -> String {
-    let path = crate::modules::absolute(path);
-    let (Some(root), Some(from)) = (crate::modules::find_root(&path), path.parent()) else {
-        return "@oxy.so/bloom-language/dom".into();
-    };
-    crate::modules::relative_specifier(from, &crate::dom_runtime::dir(&root).join("index"))
 }
 
 /// `path` is one of the standard library's files.

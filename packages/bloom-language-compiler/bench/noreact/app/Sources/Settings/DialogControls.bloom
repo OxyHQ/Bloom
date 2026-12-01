@@ -1,0 +1,37 @@
+// Controls inside a dialog on the DOM (ADR 0004): what sits on a dialog's panel paints on that
+// panel, as Bloom's web Dialog publishes it (`CenteredCard`'s surface level), not on the page
+// behind it. Buttons in each style that reads its surface, a switch, and a grouped section (a
+// surface of its own) with a switch on it.
+
+public struct DialogControls: View {
+  @State private var open = false
+  @State private var sync = true
+  @State private var badges = false
+
+  var body: some View {
+    VStack(spacing: .lg) {
+      Button(Text("Edit settings"))
+        .label("Edit settings")
+        .onPress { open = true }
+      Dialog(
+        VStack(spacing: .md) {
+          HStack {
+            Text("Sync")
+            Spacer()
+            Toggle($sync).label("Sync")
+          }
+          GroupedSection {
+            GroupedSectionItem("Show badges")
+              .trailing(Toggle($badges).label("Show badges"))
+          }
+          Button(Text("Save")).label("Save").onPress { open = false }
+          Button(Text("Cancel")).style(.subtle).tint(.neutral).label("Cancel").onPress { open = false }
+          Button(Text("Reset")).style(.outline).tint(.neutral).label("Reset")
+        },
+      )
+      .label("Edit settings")
+      .presented(Binding(get: open, set: { _ in open = false }))
+    }
+    .padding(.all, .lg)
+  }
+}

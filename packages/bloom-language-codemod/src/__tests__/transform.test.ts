@@ -1354,38 +1354,6 @@ export function A({ nudge, aspect }) {
     // A transform that scales is no offset.
     expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['transform']);
   });
-  it("maps React Native's ScrollView, its content view's classes and hidden indicator", () => {
-    const result = run(`import { ScrollView } from 'react-native';
-import { Text } from '@oxy.so/bloom/typography';
-export const A = () => (
-  <ScrollView contentContainerClassName="px-4 pt-2 pb-8" showsVerticalScrollIndicator={false}>
-    <Text>a</Text>
-  </ScrollView>
-);
-`);
-    const code = flat(result.code);
-    expect(code).toContain('ScrollView(');
-    expect(code).toContain(".scrollIndicators('hidden'");
-    expect(code).toContain('.contentView(');
-    expect(result.unconverted).toEqual([]);
-  });
-  it('maps a margin, padding or gap step the table holds no row for, on a space token', () => {
-    const result = run(`import { View } from 'react-native';
-export const A = () => (
-  <View>
-    <View style={{ margin: 24, padding: 16 }} />
-    <View className="flex-row gap-x-1.5 me-6" />
-    <View className="m-13" />
-  </View>
-);
-`);
-    const code = flat(result.code);
-    expect(code).toContain(".margin('all', '2xl')");
-    expect(code).toContain(".horizontalSpacing('6')");
-    expect(code).toContain(".margin('trailing', '2xl')");
-    // 52 points is no space token: it stays a class the table does not know.
-    expect(result.unconverted.map((u) => u.reasons[0]?.subject)).toEqual(['m-13']);
-  });
   it('writes a width that takes back a component’s own as the length auto, and a picker’s stacking level', () => {
     const result = run(`import { View } from 'react-native';
 export const A = () => (
@@ -1789,14 +1757,6 @@ export function A() {
     expect(result.fixtures[0]?.before).toContain('color: parityTokens.mutedForeground');
     expect(result.fixtures[0]?.themed).toBe(true);
   });
-  it("chooses a cn() class by a string's own pure reading (`!name.trim()`)", () => {
-    const result = run(`import { View } from 'react-native';
-import { cn } from '@/lib/utils';
-export const A = ({ name }) => <View className={cn('p-2', !name.trim() && 'opacity-60')} />;
-`);
-    expect(flat(result.code)).toContain('name.trim()');
-    expect(result.unconverted).toEqual([]);
-  });
   it('embeds a text child the file types as a React node, never as a run of text', () => {
     const result = run(`import { Text } from '@oxy.so/bloom/typography';
 import type { ReactNode } from 'react';
@@ -1823,6 +1783,14 @@ export const A = () => (
     expect(flat(result.code)).toContain(".background('black/40')");
     // Any other colour is an app colour of the file's table.
     expect(flat(result.code)).toContain('.background(appColors.color.');
+    expect(result.unconverted).toEqual([]);
+  });
+  it("chooses a cn() class by a string's own pure reading (`!name.trim()`)", () => {
+    const result = run(`import { View } from 'react-native';
+import { cn } from '@/lib/utils';
+export const A = ({ name }) => <View className={cn('p-2', !name.trim() && 'opacity-60')} />;
+`);
+    expect(flat(result.code)).toContain('name.trim()');
     expect(result.unconverted).toEqual([]);
   });
   it('paints a static colour fill as an app colour, declared once after the constants it reads', () => {

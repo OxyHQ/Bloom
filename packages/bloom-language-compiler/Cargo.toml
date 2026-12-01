@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/bloomc", "crates/compiler", "crates/fmt", "crates/lang", "crates/migrate", "crates/native", "crates/node"]
+members = ["crates/androidres", "crates/bloomc", "crates/compiler", "crates/fmt", "crates/ir", "crates/lang", "crates/migrate", "crates/native", "crates/node"]
 
 [workspace.package]
 edition = "2024"
@@ -24,6 +24,8 @@ oxc_syntax = "=0.158.0"
 napi = { version = "=3.16.1", default-features = false, features = ["napi6"] }
 napi-derive = "=3.7.0"
 napi-build = "=2.6.0"
+# The launcher icon's mipmaps (bloom_android_res).
+png = "=0.18.1"
 
 [profile.release]
 lto = true

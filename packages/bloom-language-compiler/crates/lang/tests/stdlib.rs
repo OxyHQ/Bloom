@@ -45,6 +45,76 @@ fn every_standard_library_file_compiles() {
     assert!(failures.is_empty(), "{}", failures.join("\n\n"));
 }
 
+/// `@jsClass` (ADR 0004 G3): a class TS constructs and calls as a JS class. The runtime test is
+/// `test/js-class.test.ts`.
+const JS_CLASSES: &str = include_str!("../../../test/packages/format-app/Sources/App/JsClasses.bloom");
+
+#[test]
+fn a_js_class_is_a_class_ts_constructs_and_calls() {
+    let root = package("js-classes", &[("Sources/Model/JsClasses.bloom", JS_CLASSES)]);
+    let path = root.join("Sources/Model/JsClasses.bloom");
+    let out = compile(JS_CLASSES, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("request(...args: $Tail<typeof HttpClient$request>)"), "{}", out.code);
+    let dts = out.dts.clone().unwrap_or_default();
+    assert!(dts.contains("export declare class HttpClient {"), "{dts}");
+    // Each member's types spelled out: the API an editor shows and a review diffs.
+    assert!(dts.contains("constructor(base: string);"), "{dts}");
+    assert!(dts.contains("request(path: string): string;"), "{dts}");
+    assert!(dts.contains("mint(): Promise<number>;"), "{dts}");
+    assert!(!dts.contains("$Tail"), "{dts}");
+    // Its own state stays out of TS's view.
+    assert!(!dts.contains("secret"), "{dts}");
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.ts.snap");
+    let golden_dts = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/js-classes.d.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+        std::fs::write(&golden_dts, &dts).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+    assert_eq!(std::fs::read_to_string(&golden_dts).unwrap_or_default(), dts);
+}
+
+/// An actor's stored `var` read from outside it is awaited, as Swift's isolation has it: the
+/// read is queued after the actor's calls made before it. A `let` is read in place.
+const ACTOR_READS: &str = r#"// An actor's stored `var` read from outside it is awaited (Swift's isolation): the read is
+// queued after the actor's calls made before it. A `let` is read in place.
+public actor Counter {
+  public var count = 0
+  public let name: String
+
+  public init(name: String) {
+    self.name = name
+  }
+
+  public func increment() -> Int {
+    count += 1
+    return count
+  }
+}
+
+public func report(_ counter: Counter) async -> String {
+  _ = await counter.increment()
+  let now = await counter.count
+  return "\(counter.name): \(now)"
+}
+"#;
+
+#[test]
+fn an_actors_var_is_read_from_outside_with_await() {
+    let root = package("actor-reads", &[("Sources/Model/Counter.bloom", ACTOR_READS)]);
+    let path = root.join("Sources/Model/Counter.bloom");
+    let out = compile(ACTOR_READS, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("await (Promise.resolve().then(() => counter.count))"), "{}", out.code);
+    assert!(out.code.contains("${counter.name}"), "{}", out.code);
+    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/actor-reads.ts.snap");
+    if std::env::var_os("BLOOM_BLESS").is_some() {
+        std::fs::write(&golden, &out.code).unwrap();
+    }
+    assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
+}
+
 /// The value imports of a module's code: `import { a } from "x"`, `import * as m from "x"`,
 /// `import "x"` (a type-only `import type` is erased).
 fn value_imports(code: &str) -> Vec<String> {
@@ -148,6 +218,20 @@ fn a_member_named_as_a_std_function_imports_nothing() {
     for text in [&out.code, &dts] {
         assert!(!text.contains("Math.bloom"), "{text}");
     }
+}
+
+/// The member hides the standard library's function only where it is `self`'s: a free function
+/// of the same file calling `exp(x)` beside `TokenClaims.exp` still imports `Math.bloom`'s
+/// (Devin on #1180).
+#[test]
+fn a_member_named_as_a_std_function_hides_it_only_in_its_type() {
+    let source = "public struct TokenClaims {\n  public let exp: Double\n  public func expired(at now: Double) -> Bool { exp < now }\n}\n\npublic func growth(_ x: Double) -> Double { exp(x) }\n";
+    let root = package("member-names-outside", &[("Sources/Model/TokenClaims.bloom", source)]);
+    let path = root.join("Sources/Model/TokenClaims.bloom");
+    let out = compile(source, &path.to_string_lossy(), &Options::default());
+    assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+    assert!(out.code.contains("Math.bloom"), "{}", out.code);
+    assert!(out.code.contains("self.exp < now"), "{}", out.code);
 }
 
 #[test]
@@ -775,7 +859,7 @@ fn a_model_is_derived_and_queried() {
     let path = root.join("Sources/Model/Notes.bloom");
     let out = compile(MODEL, &path.to_string_lossy(), &Options::default());
     assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
-    assert!(out.code.contains("modelStore(\"Note\", \"slug\")"), "{}", out.code);
+    assert!(out.code.contains("modelStore(\"Note\", \"slug\", Note$$self)"), "{}", out.code);
     assert!(out.code.contains("useQuery(Note$$store, \"createdAt\", \"reverse\""), "{}", out.code);
     let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib/model.ts.snap");
     if std::env::var_os("BLOOM_BLESS").is_some() {

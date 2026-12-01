@@ -104,6 +104,7 @@ let package = Package(
 | `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
+| `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
 
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
@@ -125,6 +126,26 @@ nothing published in the last week resolves, except first-party packages.
 
 `bloomc` is the same program, kept as an alias while apps migrate; its 0.x
 `bloomc build <dir> --out <dir>` still works.
+
+`bloomc build <package> --out <dir> --lib` builds a package that draws no view as a plain npm
+library, as `@oxy.so/core` is (ADR 0004):
+- Each module becomes `X.js` (its TypeScript with the types erased) and `X.d.ts`.
+- The standard library files it reaches are compiled into `<dir>/std/Bloom/`, along with the
+  language's string helpers and the few types its declarations name. The library needs no
+  `@oxy.so/bloom-language`, React, React Native or Expo installed.
+- Every relative specifier names a `.js` file.
+- A `package.json` with `"type": "module"` is written when the output has none. One already
+  there must declare `"type": "module"`, or the build stops before writing anything.
+- A module's platform alternatives (`X.web.bloom`, `X.native.bloom`) are resolved for
+  `--platform`: its own file first, then `.native` on Android and iOS, then the default `X.bloom`.
+- The package's string catalogs (`Resources/Localizable/<locale>.json`) are registered by the
+  library's own runtime, so `String(localized:)` finds them.
+
+Node runs the output as it is, and tsc reads its declarations with `nodenext` resolution
+(`crates/bloomc/tests/lib_build.rs`). `--lib --emit ts` writes TypeScript instead, with the same
+`.js` specifiers and the standard library as TypeScript too. A package whose own tsc builds its
+CommonJS and ES outputs takes it as its sources. A module that draws a view still imports the language,
+so build a library of view-free modules.
 
 | Command | Does |
 |---|---|
@@ -177,28 +198,91 @@ inside a view every expression is too.
 - **Fine-grained updates.** A node's or a modifier's argument that reads something reactive is a
   getter (`$r(() => …)`) bound by its own computation: a write updates that text or attribute and
   nothing else. `if` and `switch` in a body are branches drawn again only when the arm that holds
-  changes; `for` is a list keyed by its row's `.id()` (else its item), a kept row reading its
-  item's new value.
+  changes. In `if let x = v` (and a condition list, `if let x = v, x.count > 0`), `x` reads `v`
+  where it is used, so what the arm draws from it follows `v` while the arm stays drawn; `if case`
+  is B0960 for now. `for` is a list keyed by its row's `.id()` (else its item), a kept row
+  reading its item's new value.
+- **The environment** (spec §7.4). A view builds what it holds before its chain's modifiers run.
+  So a chain that sets a value (`.environment(key, v)`, `.controlSize`, `.buttonStyle`, or a
+  `.disabled` that the view hands down) builds what it holds under `$provide`, and the node
+  itself does not take the value. `@Environment(\.k)` reads the value as a getter. A control
+  inside takes a built-in value as if its chain named it first, so its own `.disabled`, `.size`
+  or `.style` wins, as on the React path.
 - **Timing**, as every backend's: a write schedules one flush in a microtask; the flush applies the
   DOM's computations first, then `.onChange` and `effect`, before the next frame. `.task` starts
   once the view is drawn and is aborted when it goes away.
-- **The runtime is the compiler's**, written to `.bloom/dom/` as the standard library is to
-  `.bloom/std/`, each node and modifier its own export: a page pays for what it draws. Token values
+- **The runtime is `@oxy.so/bloom-language/dom`**, each node and modifier its own export: a page
+  pays for what it draws. Bloom's glyphs are `/dom/glyphs`, one export each. The compiler embeds
+  the same files and this build bundles that copy (written to `.bloom/build-dom/.bloom/dom/`), so
+  a page always draws with the runtime of the compiler that emitted it; an app that bundles the
+  modules itself resolves the package, pinned to the compiler's release. Token values
   are the scales of `spec/language.json`; colour roles are the theme engine's CSS variables, in a
   static stylesheet (`bloom.css`, light and dark), with one glass material.
 
-The build checks the package, compiles the view `--view Module/View` names (by default the app
-target's `App`) and every module it reaches, bundles them with `bun` (minified, tree-shaken) and
+The build compiles the view `--view Module/View` names (by default the app target's `App`) and
+every module it reaches, and checks only those: a module the page does not reach is not built,
+so a file of the package still in migration mode (TS imports, which the DOM build does not
+allow) fails only a page that draws it. It bundles them with `bun` (minified, tree-shaken) and
 writes `index.html` and `bloom.css` beside the bundle. A bundle that reaches React fails the build.
+
+**A Dialog** (`Dialog(…).presented($open)`) is a layer at the end of the body while its binding
+holds, drawn as Bloom's web Dialog draws its centred card: the page frosted and dimmed, the panel
+in Bloom's floating material with its header (the close button, a large title that collapses into
+the bar as the body scrolls). The page under it is inert and does not scroll, and its scroll
+offset is where it was after the dialog closes. Escape (never an IME composition's), the close
+button and a press on the backdrop write the binding false. Focus moves into the panel, Tab stays
+in it, and focus goes back to the opener on close. What is on the panel paints on the panel, as
+Bloom's card publishes it (the page's fill at level 1, its materials live), and a surface inside
+it one level up; a surface two levels deep paints as on the page for now. `.header`, `.label`,
+`.frame`, `.padding`, `.dismissOnBackdrop` and `.onDismissed` are drawn, and its declarative
+chrome (`DialogContent`): `.title` and `.message` over the content, which name and describe the
+panel, and `.buttons`, a row of Bloom's buttons under it, full width, each in its colour's recipe
+(`default`, `cancel`, `destructive`). An action closes the dialog and its work runs once it has
+closed, after `.onDismissed`, unless it says `shouldCloseOnPress: false`. The backdrop is named
+from `.label` ("Dismiss dialog" without one). Its other modifiers (`.presentAt` among them) are
+B0960 for now.
+
+**A Menu** (`Menu(trigger) { rows }`) is Bloom's web dropdown: its trigger toggles a panel in the
+menu palette's floating material, placed under it as a select's list is (flipped above when it
+does not fit, kept 8px inside the viewport, above any surface open now, or inside an open dialog's
+layer). Its rows are `Item`s (`.icon` with a `Glyph`, `.destructive`, `.disabled`, `.checked`,
+`.keepOpen`, `.onPress`), `Divider()`s and `Section`s (`.title`, and `.selection($value)` over
+rows that are each an `Item(…).tag(value)`); a section is set apart from the rows beside it by a
+line. The keys are the ARIA menu button's: Enter, Space and ArrowDown on the trigger open it into
+the first row, ArrowUp into the last; in it the arrows move between enabled rows and wrap, Home
+and End jump, Enter and Space choose. Choosing closes it unless the row keeps it open; Escape,
+Tab and a press outside (which goes no further) close it, and focus goes back to the trigger.
+`.presented($open)` binds whether it is open. `Submenu` and `.actions` are B0960 for now.
 
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is
-mounted from React by the interop host, `BloomDomHost` (`.bloom/dom/host.ts`), which mounts it once
+mounted from React by the interop host, `BloomDomHost` (`@oxy.so/bloom-language/dom/react`, the
+runtime's one module that imports React, an optional peer), which mounts it once
 and turns each new prop into a signal write.
 
 `bench/noreact/run.sh` holds each screen to the React path in Chrome (`measure.mjs --gate`: no worse
 on any row).
+
+**Inside a React app** (the migration, one file at a time), Metro's adapter draws the files it is
+given on the DOM in the web bundle:
+
+```js
+withBloomLanguage(config, { dom: ['components/settings/pages/privacy/online-status.bloom'] });
+```
+
+- Each listed `.bloom` file compiles with the DOM renderer for `web` only; Android and iOS draw it
+  through React as before.
+- It still exports each view as a React component (`$reactView`, from
+  `@oxy.so/bloom-language/dom/react`), which mounts the view through `BloomDomHost`, so its TS
+  importers and its `.d.bloom.ts` do not change. The view's DOM function is exported beside it as
+  `View$dom`.
+- A view it calls from another `.bloom` module is that module's DOM function (`$dom(View)`), so
+  that module must be listed too: a view of a module built for React is an error naming it.
+- The host injects the runtime's stylesheet once. Bloom's provider keeps the theme: its variables
+  win over the stylesheet's defaults, and its mode (the root's `dark` class) picks the paints.
+- The app must resolve the `@oxy.so/bloom-language` release the compiler emits for (its pin, the
+  one `bloom new` writes); another release fails the transform.
 
 ### Android without Expo
 
@@ -214,6 +298,25 @@ Native's own Gradle plugin (ADR 0002, section 7):
 
   Every field has a default: the id `so.bloom.<name>`, version 1.0.0, build 1, the scheme
   `<name>`, Bloom's icon and a white splash.
+- **The launcher icon.** It comes from the same fields in every Android build: React Native's,
+  the native host's (`bloom-native --android-project`) and a store release.
+  - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon
+    included.
+  - `adaptiveIcon: AdaptiveIcon(foreground:background:monochrome:)` is Android's adaptive
+    icon, as Expo's `android.adaptiveIcon` writes it:
+    - each layer is a PNG, scaled to 108dp at each density;
+    - `background:` may be a colour instead (`"#0B0B0F"`);
+    - the monochrome layer is the themed icon of Android 13+.
+  - `icon:` can also name an icon pack's directory instead of a PNG: its `android/res/`
+    mipmaps (Android Studio's Image Asset set) are copied as they are.
+  - `bloom init --adopt` reads `android.adaptiveIcon` from the app config.
+
+  ```swift
+  icon: "assets/images/mention-icon.png",
+  adaptiveIcon: AdaptiveIcon(foreground: "assets/images/mention-icon_foreground.png",
+                             background: "assets/images/mention-icon_background.png",
+                             monochrome: "assets/images/mention-icon_monochrome.png"),
+  ```
 - **Signing.** Debug builds use `~/.bloom/keystores/debug.keystore`. A release build uses a
   key per app (`<id>.keystore`), created on first use, readable only by you, and never in the
   package. Keep it: updates are signed with it.

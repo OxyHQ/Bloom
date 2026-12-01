@@ -26,6 +26,10 @@ use super::autolink;
 use crate::project::{Package, write};
 
 /// The library's Gradle project and its dependency name (`:bloom-islands`).
+/// `:bloom-islands`' manifest: the provider that sets the runtime's `BloomPlatform.context` as the
+/// app starts (for an app's `extern native` objects), merged into the app's.
+const ISLANDS_MANIFEST: &str = "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\">\n  <application>\n    <provider android:name=\"so.oxy.bloom.std.BloomPlatformInit\" android:authorities=\"${applicationId}.bloom-platform\" android:exported=\"false\" />\n  </application>\n</manifest>\n";
+
 pub const NAME: &str = "bloom-islands";
 /// The keyed islands' TurboModule (`BloomIslands.setProps(key, json)`), and its codegen library.
 pub const MODULE: &str = "BloomIslands";
@@ -784,10 +788,7 @@ pub fn write_library(build: &Path, package: &Package) -> Result<Option<autolink:
     write(&generated.join("BloomIslandPackage.kt"), &package_source())?;
     write(&android.join("build.gradle"), &build_gradle_with(&kotlin, lens_project))?;
     write(&root.join("js").join(format!("Native{MODULE}.ts")), MODULE_SPEC)?;
-    write(
-        &android.join("src/main/AndroidManifest.xml"),
-        "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" />\n",
-    )?;
+    write(&android.join("src/main/AndroidManifest.xml"), ISLANDS_MANIFEST)?;
     write(
         &root.join("package.json"),
         &format!("{{\n  \"name\": \"{NAME}\",\n  \"version\": \"1.0.0\",\n  \"private\": true\n}}\n"),
@@ -916,6 +917,17 @@ mod tests {
         std::fs::write(lens.join("android-engine/build.gradle"), "").unwrap();
         assert_eq!(lens_engine(&app), Ok(true));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn the_library_sets_the_platform_context_as_the_app_starts() {
+        // Merged into the app's manifest: `BloomPlatform.context` for an app's `extern native` objects.
+        assert!(
+            ISLANDS_MANIFEST.contains("android:name=\"so.oxy.bloom.std.BloomPlatformInit\""),
+            "{ISLANDS_MANIFEST}"
+        );
+        assert!(ISLANDS_MANIFEST.contains("${applicationId}.bloom-platform"), "{ISLANDS_MANIFEST}");
+        assert!(ISLANDS_MANIFEST.contains("android:exported=\"false\""), "{ISLANDS_MANIFEST}");
     }
 
     #[test]

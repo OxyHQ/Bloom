@@ -77,10 +77,18 @@ fn the_android_project_is_written() {
         "app/src/main/AndroidManifest.xml",
         "app/src/main/kotlin/so/bloom/test/MainActivity.kt",
         "app/src/main/kotlin/so/oxy/bloom/ui/Views.kt",
+        "app/src/main/kotlin/so/oxy/bloom/std/Platform.kt",
     ] {
         assert!(dir.join(file).is_file(), "{file}");
     }
     let manifest = std::fs::read_to_string(dir.join("app/src/main/AndroidManifest.xml")).unwrap_or_default();
+    // `BloomPlatform.context` is set as the app starts, for an app's `extern native` objects.
+    assert!(
+        manifest.contains("android:name=\"so.oxy.bloom.std.BloomPlatformInit\"")
+            && manifest.contains("android:authorities=\"${applicationId}.bloom-platform\"")
+            && manifest.contains("android:exported=\"false\""),
+        "{manifest}"
+    );
     // aapt refuses `--` inside an XML comment.
     assert!(!manifest.split("<!--").skip(1).any(|c| c.split("-->").next().unwrap_or("").contains("--")));
     let _ = std::fs::remove_dir_all(&dir);
@@ -139,6 +147,55 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     );
 }
 
+/// An app target at the package's root (`.app("Mention", path: ".")`, the React Native app's own)
+/// builds natively from the manifest's targets: its files in subdirectories too (each its own
+/// Kotlin file name), its module dependency, and without its `nativeExclude:` files, which the
+/// React Native build still compiles (lang-native-host-2: Mention's RN-free Android app).
+#[test]
+fn an_app_target_builds_natively_without_its_native_excludes() {
+    let root = std::env::temp_dir().join(format!("bloom-native-app-target-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  targets: [\n    .app(\"Mention\", path: \".\", dependencies: [\"FeedIsland\"], nativeExclude: [\"components/Batches\", \"app/web-only.bloom\"]),\n    .module(\"FeedIsland\", path: \"Sources/FeedIsland\"),\n  ]\n)\n",
+        ),
+        ("Sources/FeedIsland/Feed.bloom", "public func feedTitle() -> String {\n  \"Feed\"\n}\n"),
+        (
+            "app/index.bloom",
+            "import FeedIsland\n\npublic func home() -> String {\n  feedTitle() + helper()\n}\n",
+        ),
+        ("app/(tabs)/index.bloom", "public func tabs() -> String {\n  \"tabs\"\n}\n"),
+        ("lib/helper.bloom", "func helper() -> String {\n  \"!\"\n}\n"),
+        // Not Kotlin-ready: left out of the native build.
+        ("components/Batches/Rn.bloom", "public func rn() -> String {\n  undeclaredName()\n}\n"),
+        ("app/web-only.bloom", "public func web() -> String {\n  alsoUndeclared\n}\n"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root)
+        .unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let mut names: Vec<String> = files.iter().map(|f| f.path.to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "bloom/mention/feedisland/Feed.kt",
+            "bloom/mention/mention/app_index.kt",
+            "bloom/mention/mention/app_tabs_index.kt",
+            "bloom/mention/mention/lib_helper.kt",
+        ],
+        "{names:?}"
+    );
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("return feedTitle() + helper()"), "{text}");
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]
@@ -163,4 +220,73 @@ fn the_build_is_android_for_compile_conditions() {
     let text: String = files.iter().map(|f| f.text.clone()).collect();
     assert!(text.contains("\"Android\"") && text.contains("\"on Android\""), "{text}");
     assert!(!text.contains("\"web\"") && !text.contains("\"iOS\"") && !text.contains("elsewhere"), "{text}");
+}
+
+#[test]
+fn the_android_project_takes_the_apps_name_version_and_launcher_icon() {
+    let root = std::env::temp_dir().join(format!("bloom-native-icon-{}", std::process::id()));
+    let module = root.join("Sources/App");
+    std::fs::create_dir_all(&module).expect("package");
+    std::fs::create_dir_all(root.join("assets")).expect("assets");
+    // Real PNGs: Bloom scales each to the densities' sizes.
+    for name in ["icon.png", "fg.png", "mono.png"] {
+        let mut png = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut png, 64, 64);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().expect("header");
+            writer.write_image_data(&vec![200u8; 64 * 64 * 4]).expect("pixels");
+        }
+        std::fs::write(root.join("assets").join(name), png).expect("image");
+    }
+    std::fs::write(
+        root.join("Package.bloom"),
+        "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  app: App(id: \"org.mention.app\", version: \"3.0.0\", build: 3000000, displayName: \"Mention\", icon: \"assets/icon.png\", adaptiveIcon: AdaptiveIcon(foreground: \"assets/fg.png\", background: \"#0B0B0F\", monochrome: \"assets/mono.png\")),\n  targets: [.module(\"App\")]\n)\n",
+    )
+    .expect("manifest");
+    std::fs::write(
+        module.join("App.bloom"),
+        "public struct App: View {\n  var body: some View {\n    Text(\"Hi\")\n  }\n}\n",
+    )
+    .expect("source");
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let dir = root.join("project");
+    bloom_native::android::write_project(&dir, &program, "org.mention.app.dev").expect("project");
+    let read = |p: &str| std::fs::read_to_string(dir.join(p)).unwrap_or_default();
+    let manifest = read("app/src/main/AndroidManifest.xml");
+    let gradle = read("app/build.gradle.kts");
+    let strings = read("app/src/main/res/values/strings.xml");
+    let res = dir.join("app/src/main/res");
+    let size = |p: &str| {
+        let bytes = std::fs::read(res.join(p)).unwrap_or_default();
+        if bytes.len() < 24 { 0 } else { u32::from_be_bytes([bytes[16], bytes[17], bytes[18], bytes[19]]) }
+    };
+    let sizes = (size("mipmap-mdpi/ic_launcher.png"), size("mipmap-xxxhdpi/ic_launcher_foreground.png"));
+    let present: Vec<bool> = [
+        "mipmap-xxxhdpi/ic_launcher.png",
+        "mipmap-hdpi/ic_launcher_round.png",
+        "mipmap-xxxhdpi/ic_launcher_foreground.png",
+        "mipmap-mdpi/ic_launcher_monochrome.png",
+        "mipmap-anydpi-v26/ic_launcher.xml",
+        "mipmap-anydpi-v26/ic_launcher_round.xml",
+        "values/ic_launcher_background.xml",
+    ]
+    .iter()
+    .map(|p| res.join(p).is_file())
+    .collect();
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(
+        manifest.contains("android:icon=\"@mipmap/ic_launcher\"")
+            && manifest.contains("android:roundIcon=\"@mipmap/ic_launcher_round\""),
+        "{manifest}"
+    );
+    assert!(
+        gradle.contains("versionCode = 3000000") && gradle.contains("versionName = \"3.0.0\""),
+        "{gradle}"
+    );
+    assert!(gradle.contains("applicationId = \"org.mention.app.dev\""), "{gradle}");
+    assert!(strings.contains(">Mention<"), "{strings}");
+    assert!(present.iter().all(|p| *p), "{present:?}");
+    assert_eq!(sizes, (48, 432));
 }

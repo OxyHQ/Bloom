@@ -27,7 +27,7 @@ use std::path::{Component, Path, PathBuf};
 use std::rc::Rc;
 
 use crate::Options;
-use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, Span, Visibility};
+use crate::ast::{File, Ident, Import, ImportKind, ImportSpec, ItemKind, Span, Visibility};
 use crate::diagnostic::{Diagnostic, closest};
 use crate::lexer::{self, P, Tok};
 use crate::package::{self, KnownPackage, Manifest, TargetKind, known_package};
@@ -83,6 +83,22 @@ impl PackageGraph {
     }
 
     /// The `.bloom` files of target `index`, sorted.
+    /// [`Self::files`] as the build sees them: the native build (`native`) leaves out the target's
+    /// `nativeExclude:` files and directories.
+    pub fn files_for(&self, index: usize, native: bool) -> Vec<PathBuf> {
+        let mut out = self.files(index);
+        let excluded = &self.manifest.targets[index].native_exclude;
+        if native && !excluded.is_empty() {
+            let dir = absolute(&self.dir(index));
+            let excluded: Vec<PathBuf> = excluded.iter().map(|e| dir.join(e.trim_end_matches('/'))).collect();
+            out.retain(|f| {
+                let f = absolute(f);
+                !excluded.iter().any(|e| f.starts_with(e))
+            });
+        }
+        out
+    }
+
     pub fn files(&self, index: usize) -> Vec<PathBuf> {
         let mut out = bloom_files(&self.dir(index));
         // A nested target's files are its own.
@@ -383,7 +399,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let dir = path.parent().map(Path::to_path_buf).unwrap_or_default();
 
     // The module's files, as walked; canonicalized only if an import names one another way.
-    let mut own_files = OwnFiles::new(graph.files(index));
+    let mut own_files = OwnFiles::new(graph.files_for(index, options.native));
     // What the file imports, by module.
     let mut imported: Vec<Imported> = Vec::new();
     let mut kept = Vec::new();
@@ -463,7 +479,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     let own: BTreeSet<String> = declared(file).map(|n| n.name.clone()).collect();
     let mut offered: BTreeMap<String, Vec<Offer>> = BTreeMap::new();
     let mut hidden = HashMap::new();
-    for sibling in graph.files(index) {
+    for sibling in graph.files_for(index, options.native) {
         // `X.native.bloom` and `X.web.bloom` are alternatives (one per platform), not siblings.
         if sibling == path || alternatives(&sibling, &path) {
             continue;
@@ -484,7 +500,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
     for import in &imported {
         match &import.source {
             Source::Target(t) => {
-                for file_path in graph.files(*t) {
+                for file_path in graph.files_for(*t, options.native) {
                     out.reads.push(file_path.clone());
                     for (name, access, _) in &summary(&file_path).items {
                         if *access == Access::Public {
@@ -526,7 +542,7 @@ fn prepare_imports(file: &mut File, source: &str, filename: &str, options: &Opti
             continue;
         }
         let declared = target.dependencies.iter().any(|(d, _)| *d == other.name);
-        for file_path in graph.files(t) {
+        for file_path in graph.files_for(t, options.native) {
             for (name, access, _) in &summary(&file_path).items {
                 if *access == Access::Public {
                     hidden.entry(name.clone()).or_insert(Hidden::NotImported {
@@ -756,8 +772,35 @@ fn import_uses(
     let mut uses = free_names(source);
     // The instance members of the file's own types (`exp` of a `TokenClaims`, `log` of an actor):
     // `exp` in its methods is `self.exp`, never the standard library's `exp(_:)`.
+    let owners = crate::extensions::member_names(file);
     let local_members: BTreeSet<String> =
-        crate::extensions::member_names(file).into_iter().flat_map(|(_, names)| names).collect();
+        owners.iter().flat_map(|(_, names)| names.iter().cloned()).collect();
+    // Where each member is `self`'s: the bodies of the types (and extensions) that declare it. A
+    // use of the name anywhere else (`exp(x)` in a free function beside `Claims.exp`) is the
+    // standard library's.
+    let mut member_scopes: BTreeMap<&str, Vec<Span>> = BTreeMap::new();
+    for item in &file.items {
+        let owner = match &item.kind {
+            ItemKind::Struct(_) | ItemKind::Enum(_) | ItemKind::Class(_) | ItemKind::Protocol(_) => {
+                item.kind.name().name.as_str()
+            }
+            ItemKind::Extension(x) => x.name.name.as_str(),
+            _ => continue,
+        };
+        for (_, names) in owners.iter().filter(|(o, _)| o == owner || crate::extensions::key(owner) == o) {
+            for name in names {
+                member_scopes.entry(name.as_str()).or_default().push(item.span);
+            }
+        }
+    }
+    let all_uses = all_free_names(source);
+    let only_a_member = |name: &str| -> bool {
+        let scopes = member_scopes.get(name).map(Vec::as_slice).unwrap_or(&[]);
+        all_uses
+            .iter()
+            .filter(|(n, _)| n == name)
+            .all(|(_, at)| scopes.iter().any(|s| s.start <= at.start && at.end <= s.end))
+    };
     // What derived code (`Codable`) names, as if written at the start.
     uses.extend(derived.iter().map(|n| (n.clone(), crate::codable::synthetic(Span::new(0, 0)))));
     let members = member_names(source);
@@ -899,7 +942,7 @@ fn import_uses(
         if chosen.iter().any(|o| !o.is_std()) {
             chosen.retain(|o| !o.is_std());
         }
-        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) {
+        if local_members.contains(&name) && chosen.iter().all(|o| o.is_std()) && only_a_member(&name) {
             continue;
         }
         if chosen.len() > 1 {
@@ -1226,8 +1269,16 @@ fn cast_targets(source: &str) -> BTreeMap<String, Span> {
 pub fn free_names(source: &str) -> Vec<(String, Span)> {
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    names_in(source, 0, source.len(), &mut seen, &mut out);
+    names_in(source, 0, source.len(), &mut seen, &mut out, false);
     out.sort_by_key(|(_, span)| span.start);
+    out
+}
+
+/// Every use of each free name ([`free_names`] keeps the first).
+fn all_free_names(source: &str) -> Vec<(String, Span)> {
+    let mut seen = BTreeSet::new();
+    let mut out = Vec::new();
+    names_in(source, 0, source.len(), &mut seen, &mut out, true);
     out
 }
 
@@ -1237,6 +1288,7 @@ fn names_in(
     end: usize,
     seen: &mut BTreeSet<String>,
     out: &mut Vec<(String, Span)>,
+    every: bool,
 ) {
     let tokens = lexer::lex(source, start, end).tokens;
     for (i, token) in tokens.iter().enumerate() {
@@ -1246,7 +1298,7 @@ fn names_in(
                 // `"\(name)"`: the names inside an interpolation.
                 for part in parts {
                     if let lexer::RawPart::Interp(span) = part {
-                        names_in(source, span.start as usize, span.end as usize, seen, out);
+                        names_in(source, span.start as usize, span.end as usize, seen, out, every);
                     }
                 }
                 continue;
@@ -1254,7 +1306,14 @@ fn names_in(
             _ => continue,
         };
         let previous = i.checked_sub(1).map(|p| &tokens[p].tok);
-        if matches!(previous, Some(Tok::P(P::Dot | P::QuestionDot))) {
+        // `@Environment(\.feedMode)`: the key is a name of the module (an `EnvironmentKey`
+        // another of its files declares), not a member.
+        let back = |n: usize| i.checked_sub(n).map(|p| &tokens[p].tok);
+        let environment_key = matches!(back(2), Some(Tok::P(P::Backslash)))
+            && matches!(back(3), Some(Tok::P(P::LParen)))
+            && matches!(back(4), Some(Tok::Ident(attribute)) if attribute == "Environment")
+            && matches!(back(5), Some(Tok::P(P::At)));
+        if matches!(previous, Some(Tok::P(P::Dot | P::QuestionDot))) && !environment_key {
             continue;
         }
         if matches!(previous, Some(Tok::Kw(kw)) if kw.word() == "import") {
@@ -1270,7 +1329,7 @@ fn names_in(
         if matches!(previous, Some(Tok::P(P::LParen | P::Comma))) && matches!(next, Some(Tok::P(P::Colon))) {
             continue;
         }
-        if seen.insert(name.clone()) {
+        if seen.insert(name.clone()) || every {
             out.push((name.clone(), token.span));
         }
     }
@@ -1420,6 +1479,16 @@ mod tests {
             .map(|(n, _)| n)
             .collect();
         assert_eq!(names, ["A", "Text", "post"]);
+    }
+
+    #[test]
+    fn an_environment_key_is_a_free_name() {
+        let names: Vec<String> =
+            free_names("struct S: View {\n  @Environment(\\.feedMode) var mode\n  let k = \\.title\n}")
+                .into_iter()
+                .map(|(n, _)| n)
+                .collect();
+        assert_eq!(names, ["S", "View", "Environment", "feedMode"]);
     }
 
     #[test]

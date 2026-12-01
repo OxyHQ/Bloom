@@ -23,8 +23,12 @@ name: Language compiler binaries
 
 on:
   pull_request:
+    # ready_for_review: a draft builds nothing (below); marking it ready does.
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - packages/bloom-language-compiler/**
+      # The DOM runtime the compiler embeds (`include_str!`), published by the language.
+      - packages/bloom-language/src/dom/**
       - .github/workflows/language-compiler-binaries.yml
   workflow_dispatch:
   workflow_call:
@@ -40,7 +44,9 @@ permissions:
 concurrency:
   # A call from the release runs under the caller's workflow name, so it never
   # cancels (or is cancelled by) a pull request's own run.
-  group: language-compiler-binaries-${{ github.workflow }}-${{ github.ref }}
+  # -draft/-ready: a draft's run (which builds nothing) never cancels the
+  # ready run fired seconds after it (validate.yml has the same split).
+  group: language-compiler-binaries-${{ github.workflow }}-${{ github.ref }}-${{ github.event.pull_request.draft == true && 'draft' || 'ready' }}
   cancel-in-progress: true
 
 env:
@@ -50,6 +56,10 @@ env:
 jobs:
   build:
     name: Build ${{ matrix.target }}
+    # A draft pull request builds nothing, to spare the shared runners (pack and
+    # install need build, so they skip too). workflow_call and dispatch carry no
+    # pull request, so they always build.
+    if: github.event.pull_request.draft != true
     # The two x86-64 Linux builds (gnu and the WASI fallback) take the
     # self-hosted seldon-ci pool under Seldon-first routing (validate.yml's
     # comment; OxyHQ/oxy docs/engineering/build-and-deploy.md): only while the

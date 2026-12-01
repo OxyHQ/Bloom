@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 
 use crate::ast::*;
 use crate::diagnostic::Diagnostic;
-use crate::types::{FieldDefault, Ty};
+use crate::types::{DefKind, FieldDefault, Ty};
 
 use super::Checker;
 
@@ -271,7 +271,12 @@ impl Checker<'_> {
             }
             _ => (Vec::new(), Vec::new()),
         };
-        let whole = fields.is_empty();
+        // A type with no stored fields Bloom knows (a built-in's, an enum) is made by setting
+        // `self` whole; a struct or class declared with none is made by its `init` as it is
+        // (`final class Mailer { public init() {} }`).
+        let declared_empty = matches!(&made, Ty::Adt(def, _)
+            if defs[*def].class.is_some() || matches!(defs[*def].kind, DefKind::Struct(_)));
+        let whole = fields.is_empty() && !declared_empty;
         let mut flow = Flow { required, fields, whole, failable, errors: Vec::new() };
         if let Some(end) = flow.block(&f.body.stmts, Set::new())
             && !flow.complete(&end)

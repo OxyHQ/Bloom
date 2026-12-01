@@ -45,3 +45,18 @@ test('a mounted label re-draws in the locale preferred after it', () => {
   act(() => renderer.unmount());
   setPreferredLocale('en');
 });
+
+test('without Intl.PluralRules (Hermes, no polyfill), a count takes i18next’s fallback instead of throwing', () => {
+  const PluralRules = Intl.PluralRules;
+  // A locale no earlier test resolved, so its rule is made while PluralRules is gone.
+  registerCatalog('ru', {
+    posts: { one: '{count} пост', few: '{count} поста', other: '{count} постов' },
+  });
+  try {
+    (Intl as { PluralRules?: unknown }).PluralRules = undefined;
+    expect(localize('posts', {}, 1, 'ru')).toBe('1 пост');
+    expect(localize('posts', {}, 3, 'ru')).toBe('3 постов');
+  } finally {
+    (Intl as { PluralRules?: unknown }).PluralRules = PluralRules;
+  }
+});

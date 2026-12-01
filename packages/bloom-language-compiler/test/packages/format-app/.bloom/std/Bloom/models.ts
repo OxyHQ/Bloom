@@ -28,6 +28,7 @@ import {
   type OptimisticRecord,
   type PagedQueryView,
   type QueryCache,
+  type QueryDefaults,
   type QueryKey,
   queryCache,
   useKeyedQuery,
@@ -209,11 +210,17 @@ function ensureStore(): void {
   }
 }
 
-/** Registers the model `name`, keyed by its field `key`. */
+/**
+ * Registers the model `name`, keyed by its field `key`. `encode`/`decode` (a `Codable` model's,
+ * from its codec) are what a runtime that keeps records as text uses; the web's persister keeps
+ * them as JSON values already, so they are unused here.
+ */
 export function modelRegister<T>(
   name: string,
   field: PropertyKey | readonly string[],
   persist: boolean,
+  _encode?: ((value: T) => string) | null,
+  _decode?: ((text: string) => T | undefined) | null,
 ): ModelHandle<T> {
   ensureStore();
   const key = keyName(field) ?? '';
@@ -816,6 +823,24 @@ export function queryPending<A>(cache: QueryCache, key: QueryKey): A[] {
 
 export function queryInstall(cache: QueryCache, client: unknown): void {
   cache.install(client as InstalledClient);
+}
+
+/** `QueryCache.configure(…)`: the defaults given, a `retryIf` rule over a retry count. */
+export function queryConfigure(
+  cache: QueryCache,
+  staleMs: number | undefined,
+  gcMs: number | undefined,
+  retry: number | undefined,
+  retryIf: ((failures: number, error: Error) => boolean) | undefined,
+  refetchOnFocus: boolean | undefined,
+): void {
+  const defaults: { -readonly [K in keyof QueryDefaults]: QueryDefaults[K] } = {};
+  if (staleMs !== undefined) defaults.staleTime = staleMs;
+  if (gcMs !== undefined) defaults.gcTime = gcMs;
+  const rule = retryIf ?? retry;
+  if (rule !== undefined) defaults.retry = rule as QueryDefaults['retry'];
+  if (refetchOnFocus !== undefined) defaults.refetchOnFocus = refetchOnFocus;
+  cache.configure(defaults);
 }
 
 export function queryMutationStarted<A>(cache: QueryCache, key: QueryKey, input: A): () => void {

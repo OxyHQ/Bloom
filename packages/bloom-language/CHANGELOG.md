@@ -1,5 +1,218 @@
 # Changelog
 
+## 2.10.1
+
+### Performance
+
+- A web bundle that tree-shakes keeps only the inputs a page draws. Each input constructor
+  declares its own renderer (`defineControl`), and `Checkbox`, `RadioGroup`, `Segmented` and
+  `Picker` are modules of their own, so a page with a `TextField` no longer carries Bloom's radio,
+  segmented control, select or checkbox. `screen()` is likewise a module apart from `layout()`, so
+  a screen route carries none of the navigators (`AppLayout`, `TabView`, `Stack`). The subpaths are
+  unchanged.
+- A web bundle that tree-shakes keeps only the lists and navigators a page makes. `VirtualList` is
+  a module of its own, and each list constructor declares its renderer, so a page with a
+  `VirtualList` carries no row, `List` or selection bar renderer, nor the Bloom components they
+  draw. `AppLayout`, `Stack` and `TabView` declare their hosts, so a `layout()` that draws a view
+  (a `VStack`) carries no `AppShell`, tab pager or bottom bar. The subpaths are unchanged.
+- A web page boots with no grapheme break table. Every browser Bloom's apps support splits
+  characters with `Intl.Segmenter`, so UAX #29's rules and their tables (about 21 KB minified,
+  6 KB gzip) are a chunk of their own that only a browser without one loads. It starts loading as
+  the strings load, and a character there is a code point until it is in. Native (Hermes) keeps
+  the rules as before.
+
+## 2.10.0
+
+### Added
+
+- The DOM runtime (`/dom`) draws a menu as Bloom's web `DropdownMenu` does: `Menu`, `Item` and
+  `Section`, with `.icon`, `.iconSize`, `.iconForeground`, `.destructive`, `.disabled`, `.checked`,
+  `.keepOpen`, `.tag`, `.selection`, `.title`, `.label`, `.testID` and `.presented`, a `Divider`
+  as the menu's line, and the ARIA menu button's keys, dismissal and focus return. Its panel is a
+  new shared anchored surface (`floating.ts`, Bloom's `FloatingPanel`), which the select's list now
+  opens in too; only the innermost open panel takes Escape and Tab, and a panel opened again
+  during its exit stays. Measured in Chrome against the React path on the bench's Menus screen:
+  the panel, every row, title, line and glyph at 0px, the paints equal in light and dark
+  (`verify-menu.mjs`, 110 checks).
+- The DOM runtime's `$observe(make)`, what a view's `@Query`, `@SelectedQuery`, `@PagedQuery` and
+  `QuerySpec` lower to on the DOM (the compiler's lowering is its own PR): `make(prev, onChange)`
+  returns the standard library's observation (`QueryObservation`: `state()`, `dispose()`), made
+  now and made again, with the current one as `prev`, when what it reads changes; one returned in
+  `prev`'s place is kept (`reusing:`), a new one replaces it and the old one is disposed. Its
+  `onChange` makes each reader read `state()` again; the view going away disposes it.
+- `.avoidsKeyboard(behavior, offset?)` on a stack: a region kept above the keyboard (a chat's transcript and composer), drawn as React Native's own `KeyboardAvoidingView` with no view around it, on every platform, as the JSX it stands for. `behavior` is React Native's (`'padding'`, `'height'`, `'position'`: the token set `keyboardBehavior`), `offset` its `keyboardVerticalOffset`, a space token or a number computed at render (a header's measured height). Its padding, fill and accessibility props are the region's own; it reads nothing, so a root of host views around it has no boundary. A stack that takes presses keeps its press host and the runtime warns. The screen's `.keyboardAvoiding(fill?)` is unchanged.
+- The shell's bottom bar runs a destination's `prepare` on press-in (Bloom's
+  `AppDestination.prepare`), only when one of its pages prepares; with a Bloom that has no
+  `prepareDestination` it arms nothing. (Its code already shipped in 2.9.0, whose notes left it out.)
+
+### Performance
+
+- The DOM runtime's own modifiers (`m$title`, `m$presented`, `m$readOnly`…) are `@__PURE__`, so a
+  page bundles only the ones it calls: before, every page carried all of them.
+
+### Fixed
+
+- The DOM runtime's controls inside a dialog paint on its panel, as Bloom's web Dialog publishes
+  it (`CenteredCard`: the page's fill at level 1), not on the page behind it; their material is
+  live, as the panel's is. Before, a subtle button there drew rgb(255, 245, 248) where Bloom draws
+  rgb(234, 222, 228) (light), and a solid one was 4 levels off. Measured with `parity.mjs --open`
+  (new: a press before it looks) at one level per channel: the bench's new DialogControls screen
+  0 differences open, light and dark (25 before); AddPanel's dialog 12 → 3, the 3 its select's field
+  in dark, 2 to 3 levels off. A dialog page's stylesheet is 627 B gzip larger (its rungs, only on a
+  page that draws a dialog); one without a dialog, 7 B. (Its code already shipped in 2.9.0, whose notes left it out.)
+- A `Button` whose label is a string is drawn with it, as one whose label is a `Text` is:
+  `Button(title).onPress { … }` with `title: String`, and `Button(String(localized: "…"))`,
+  compile to the string itself as the button's child, which the label read only from `Text`
+  nodes, so the button drew no label and had an empty accessible name.
+
+## 2.9.0
+
+### Added
+
+- `@Observable` without React. `Observable` now lives in the DOM runtime's directory and
+  imports nothing. `@oxy.so/bloom-language`, `/core` and `/dom` all export that one class
+  (re-exported, never copied), so `instanceof` and a model shared by a React screen and a DOM
+  screen keep working. `/dom` adds `$observed(() => model, fields)`: a getter that subscribes a
+  DOM view to the fields it reads, subscribes again when the model changes, and unsubscribes with
+  the view. (Its code already shipped in 2.8.0, whose notes left it out.)
+- `@oxy.so/bloom-language/dom` exports `openURLAction`, `@Environment(\.openURL)` without React. It
+  opens a link as the React path does on the web (react-native-web's `Linking.openURL`): resolved
+  against the page, `tel:` in the window, any other link in a new tab (`noopener`). The completion
+  runs after the call and is told `false` only for a link that is not a URL.
+- `LinearGradient(colors:startPoint:endPoint:)` and `LinearGradient(stops:startPoint:endPoint:)`,
+  in SwiftUI's signature: colour tokens evenly spaced, or `Gradient.Stop(color:location:)` (and
+  `.init(color:location:)`) each at its own location, from one unit point of its box to another
+  (`.top`, `.bottomTrailing`, …). It takes the space it is given, as SwiftUI's does, except for
+  a side its `.frame` sets. React Native draws it with `experimental_backgroundImage` and the web
+  with `background-image`, its colours from the theme. `.clear` is SwiftUI's name for the
+  transparent colour. The TS constructor is `LinearGradient(gradient, startPoint, endPoint)`, with
+  `GradientStop` and `GradientColors`. (Its code already shipped in 2.8.0, whose notes left it out.)
+- `useSafeAreaEdgeInsets()` (from `/core`): the device's safe-area insets as `EdgeInsets`
+  (`leading`/`trailing` for left/right), the runtime of the language's
+  `@Environment(\.safeAreaInsets)`. (Its code already shipped in 2.8.0, whose notes left it out.)
+
+### Performance
+
+- A view that draws a settings row (`SettingsSection`, `SettingsSelect`, `SettingsValue`, a text
+  or date field) no longer links Bloom's whole settings dialog. The rows come from
+  `@oxy.so/bloom/settings-modal/rows` and `/fields`, not the `settings-modal` index. In Mention,
+  the dialog (about 50 KB minified) had moved into web boot through one such view.
+
+### Fixed
+
+- The DOM renderer hands a stack's `.font` and `.leading` to the texts inside it, as the React
+  path's environment does; a text's own still wins. `m$font` and `m$leading` set
+  `--bl-text-size` and `--bl-text-leading`, which `.bl-text` reads. A text under a stack's
+  `.font(.lg)` was 13px, against 17px on React. `bench/noreact`'s Texts screen has the three
+  cases: 16 parity differences before, 0 after, light and dark.
+- The DOM renderer's `Toggle` is a pressable that a column stretches, its 44px track at the
+  start, as Bloom's React `Switch` is on the web: a toggle on its own in a column was 44px wide
+  against React's 380, and a press along the row did nothing. In a row it is the track's width.
+  `bench/noreact` has a `Toggles` screen: 0 parity differences, light and dark, where there were 8. (Its code already shipped in 2.8.0, whose notes left it out.)
+- A test whose failed assertion prints a language tree reports that assertion: the palette a tree
+  that reads no theme is drawn with (`NO_PALETTE`) is printed as itself, where Jest's diff read its
+  throwing getters and reported "a tree that reads no theme painted from it (readsOf)" instead.
+
+## 2.8.0
+
+### Compatibility
+
+- `react` is an optional peer, and `react-dom` (`>=19.0.0`) a new optional one, used by
+  `/dom/react` only. The DOM runtime (`/dom`, `/dom/glyphs`) needs neither. The React path's
+  entries still import React, and every app that uses them already has it.
+
+### Added
+
+- The DOM renderer has the environment (spec §7.4). A view builds what it holds before its
+  chain's modifiers run, so bloomc builds what a chain holds under `$provide` when that chain
+  sets a value: `.environment(key, v)`, `.controlSize`, `.buttonStyle`, or a `.disabled` that
+  the view hands down (a stack's or a view's; a control keeps its own, as render.tsx
+  `handsDownDisabled` does). The node itself does not take the value, as on the React path.
+  - `@Environment(\.k)` is `$env(key)`, a getter: a value set from state reaches only what
+    reads it, including a branch or a row drawn again later.
+  - `EnvironmentKey(…)` in a DOM module is the DOM runtime's `defineEnvironment`. Keys match
+    by name, so a key from either runtime is the same key.
+  - A control inside takes a built-in value as if its chain named it first, so its own
+    `.disabled`, `.size` or `.style` wins. The kinds that take each value are generated from
+    `ENVIRONMENT_TAKERS` (`takers` in `tokens.generated.ts`).
+  - What a chain holds is every view slot: a view, a list of views, an optional one (a getter,
+    drawn under the values again when it changes), through parentheses. A view bound to a name
+    in a body (`let label = Label()`) is built where it is placed, as React draws a node.
+  - A control's own `.disabled`, `.size` or `.style` reaches it through a padding after a paint.
+  - `\.locale` is still B0960.
+- On the DOM, a disabled `Button` or `Toggle` draws Bloom's own disabled paint and no longer
+  fades as a whole: the button's palette, and the switch's track and thumb at the one fade. A
+  disabled stack, text or view only stops taking presses. On the React path, neither fades.
+- The bench's new `Settings/Environment` screen has 0 parity differences against the React
+  path, in light and dark.
+- The DOM renderer draws a `SettingsSelect` as Bloom's web `Select` draws it, in place of the
+  platform's `<select>`.
+  - **The trigger** is a button (`aria-haspopup="listbox"`, `aria-expanded`), named by the select's
+    label and holding the field. Its chevron turns over while the list is open, and its
+    focus-visible ring is `SelectTrigger`'s.
+  - **The list** (`listbox.ts`) is `SelectContent` in a `FloatingPanel`:
+    - the floating material in the menu palette, 16px corners, 6px of padding, at least 266px or
+      the trigger's width;
+    - 4px under the trigger, flipped above and clamped 8px inside the viewport, scrolling past
+      240px;
+    - 28px `option` rows, the chosen one highlighted and checked;
+    - modal, as Bloom's is: the press outside closes it and goes no further.
+  - **The keys** are the ARIA listbox contract: a keyboard open focuses the chosen option;
+    ArrowUp, ArrowDown, Home and End move; Enter and Space choose; Tab and Escape close it and give
+    focus back to the trigger, after a press opened it too (Bloom's React `Select` lets that Tab
+    move focus behind its open list). Escape closes a list inside a dialog, not the dialog.
+  - **Stacking:** outside a dialog, the list takes a rank in Bloom's overlay registry, in Bloom's
+    portal root in a React app.
+  - **Weight:** its rules are a `needs:bl-listbox` part of `bloom.css`.
+- `bench/noreact/verify-listbox.mjs` compares the open list against the React path in Chrome and
+  checks its keys and dismissal on both builds. `run.sh` runs it for AddPanel and DeckSettings.
+  The select's two parity differences are gone: AddPanel and DeckSettings have 0, with the
+  admonition wash #1189 fixed.
+- `$reactView(View)` (`/dom/react`): a DOM view as a React component, mounted through
+  `BloomDomHost`, with the view itself as its `$dom`. `$dom(View)` (`/dom`) is that function for
+  another DOM module's view, and an error naming a view built for React. The host adopts the
+  runtime's stylesheet once through Bloom's `adoptStyleSheet` (a constructed sheet, which
+  `style-src 'self'` does not block), following the app's mode (the root's `dark` class).
+- `BloomDomHost` reads each prop when the view first reads it, so a prop React gives only later
+  (an optional one), or stops giving, updates the view like any other.
+- The DOM renderer's runtime (ADR 0004, the web without React) is published here, at three new
+  subpaths:
+  - `@oxy.so/bloom-language/dom`: the runtime `bloomc --renderer dom` output imports (signals,
+    regions, keyed lists, BloomUI's nodes and modifiers, each its own export);
+  - `@oxy.so/bloom-language/dom/glyphs`: Bloom's glyphs, one export each, apart so a page that
+    draws one carries only it where the bundler does not tree-shake (Metro);
+  - `@oxy.so/bloom-language/dom/react`: `BloomDomHost`, the TEMPORARY interop host that mounts a
+    DOM view inside a React tree. It is the runtime's one module that imports React.
+
+  They are another renderer's names, not the language's, so the codemod's table, the compiler's
+  language modules and `entries.generated.json` do not list them. At the clean cut this package
+  becomes `@oxy.so/bloom`, React-free on every platform.
+- A paging list, in SwiftUI's spelling: `VirtualList(…).scrollTargetBehavior(.paging)` draws each
+  row as a page the list's height, one per fling, through Bloom's `ScreenPager` (Mention's reels).
+  `.scrollPosition(id: $current)` holds the id of the page in front both ways: the list writes it
+  when a scroll settles on another page, and scrolls to the page whose id the app writes.
+- `openURLAction(url)`: what `@Environment(\.openURL)` compiles to. It opens a link with React
+  Native's `Linking` (a new tab on the web) and drops a link nothing can open, as SwiftUI does.
+- `.borderColor(c)`: every edge's border colour, with no width, as a style writes one `borderColor` beside widths on some edges (Mention's reply elbow, `borderLeftWidth` and `borderBottomWidth`; a notification row's hairline below). Natively one `borderColor`, the tree React Native draws.
+- Borders of edges that do not meet join one view (`.border(c, w, 'left').border(c, w, 'bottom')`), as paddings and corners do, so a corner between them joins too; a second border of an edge it already lines (or a reading-direction side beside a physical one) wraps the view, as before.
+
+### Fixed
+
+- A stack's `.disabled(state)` hands its current value to what is inside when the state changes.
+  The environments under `.disabled(true)` and `.disabled(false)` were interned under one key (a
+  `disabled` modifier's key is its kind alone), so the controls inside kept the first value they
+  were drawn with. Found by the DOM renderer's environment bench (#1198), where the DOM path
+  re-enabled the controls and the React path did not.
+- The DOM runtime's admonition paints its tone's wash as Bloom's React path does
+  (`SurfacePaint composite`): first composited onto the surface it sits on, at each surface depth,
+  then tinted as an opaque fill. Before, the 24% wash sat straight over the material's filtered
+  backdrop. In dark it read lighter and bluer: rgb(63, 57, 106) where Bloom paints
+  rgb(45, 33, 76). DeckSettings' parity row for it is now 0 in both modes.
+- The DOM renderer draws a plain `Text` as Bloom's `Text` with no variant draws it: 13px with the
+  face's own line height, outside a row as inside one (it drew 15/20 outside a row). The bench's
+  new `Settings/Texts` screen (a column, a wrapped line, nested runs, a row, its own size, leading
+  and ink) goes from 94 parity differences to 0 against the React path.
+
 ## 2.7.0
 
 ### Added

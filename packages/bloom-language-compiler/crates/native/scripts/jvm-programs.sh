@@ -37,7 +37,7 @@ cp "$HERE/tests/jvm/behaviour/"*.bloom "$OUT/behaviour-pkg/Sources/Behaviour/"
 # actor-reentrancy: core19's ActorReentrancy.bloom (format-app's, #1167), with the standard
 # library's Concurrency compiled beside it and its externs (ConcurrencyExterns.kt): an actor is
 # serialised and re-entrant at `await`, as Swift's is.
-for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance; do
+for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths:KeyPathsConformance records:RecordsConformance behaviour:BehaviourConformance actor-reentrancy:ActorReentrancyConformance traps:TrapsConformance logger:LoggerConformance; do
   dir=${program%%:*}; harness=${program##*:}
   src="$HERE/tests/jvm/$dir"
   [ "$dir" = behaviour ] && src="$OUT/behaviour-pkg"
@@ -46,10 +46,21 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     rm -rf "$OUT/actor-pkg" && cp -r "$src" "$OUT/actor-pkg" && src="$OUT/actor-pkg"
     std=(--std Concurrency); extra=("$STD/ConcurrencyExterns.kt")
   fi
+  # logger: the standard library's Logger beside its externs (LoggerExterns.kt), its lines read
+  # back through the runtime's sink.
+  if [ "$dir" = logger ]; then
+    rm -rf "$OUT/logger-pkg" && cp -r "$src" "$OUT/logger-pkg" && src="$OUT/logger-pkg"
+    std=(--std Logger); extra=("$STD/LoggerExterns.kt")
+  fi
   "$BLOOM_NATIVE" emit --target kotlin-compose "$src" ${std[@]+"${std[@]}"} --out "$OUT/$dir/src"
   java -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-stdlib -no-reflect -classpath "$STDLIB:$COROUTINES" -d "$OUT/$dir/classes" \
     $(find "$OUT/$dir/src" -name '*.kt') "$STD/Std.kt" "$STD/Builtins.kt" "$STD/InPlace.kt" "$STD/KeyPaths.kt" "$STD/Tuples.kt" ${extra[@]+"${extra[@]}"} \
     "$HERE"/tests/jvm/{JvmStubs,ComposeStubs,ModifierStubs,BloomUiStubs,StdStubs,TimeStubs,MathStubs,$harness}.kt 2>&1 | grep -v "^warning" || true
   java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" || status=1
+  # An actor's order must not depend on the runner's load: on one CPU, an actor that started
+  # before its caller's turn ended changed both traces in half the runs (core22, 2026-11-30).
+  if [ "$dir" = actor-reentrancy ] && command -v taskset >/dev/null; then
+    for _ in 1 2 3 4 5 6; do out=$(taskset -c 0 java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" 2>&1) || { echo "on one CPU: $out"; status=1; }; done
+  fi
 done
 exit $status

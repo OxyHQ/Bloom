@@ -16,13 +16,47 @@ runs="${3:-10}"
 compiler="$here/../.."
 bloom_bin="$compiler/target/release/bloom"
 [ -x "$bloom_bin" ] || bloom_bin="$compiler/target/debug/bloom"
-out="${BENCH_OUT:-$(mktemp -d)}"
-mkdir -p "$out"
+# On disk, not in /tmp (RAM on the bench machine): the builds, and Chrome's profiles.
+out="${BENCH_OUT:-$HOME/.cache/bloom-noreact-bench}"
+export TMPDIR="$out/tmp"
+mkdir -p "$TMPDIR"
+
 export NODE_PATH="$bloom_checkout/node_modules"
 
 (cd "$here/app" && "$bloom_bin" build web --renderer dom --view "$view")
 rm -rf "$out/dom" && cp -r "$here/app/.bloom/dist/web" "$out/dom"
+# The bench package installs no Bloom: the face comes from the checkout, as the React path's does.
+if [ ! -f "$out/dom/InterVariable.woff2" ]; then
+  cp "$bloom_checkout/src/fonts/assets/InterVariable.woff2" "$out/dom/"
+  { echo "@font-face{font-family:Inter;src:url(InterVariable.woff2) format('woff2');font-weight:100 900;font-display:swap}"; cat "$out/dom/bloom.css"; } > "$out/dom/bloom.css.tmp"
+  mv "$out/dom/bloom.css.tmp" "$out/dom/bloom.css"
+fi
 node "$here/build-react.mjs" --bloom "$bloom_checkout" --package "$here/app" --view "$view" --out "$out/react" >/dev/null
 echo "React path:" && node "$here/size.mjs" "$out/react" | head -1
 echo "DOM renderer:" && node "$here/size.mjs" "$out/dom" | head -1
+node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --json "$out/parity.json" | tail -1
+# A screen whose dialog opens on a press: the dialog open, against the React path (what is on its
+# panel paints on its panel), at one level per channel. AddPanel's is open as it loads.
+case "$view" in
+  Settings/DialogControls) node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --open "Edit settings" --rgb 1 | tail -1 ;;
+  Settings/Confirm) node "$here/parity.mjs" --react "$out/react" --dom "$out/dom" --open "Delete draft" --rgb 1 | tail -1 ;;
+esac
+# A dialog drawn from `.title`, `.message` and `.buttons`: open, against the React path, and what
+# each action does.
+if [ "$view" = "Settings/Confirm" ]; then node "$here/verify-confirm.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
+# A screen with a dialog: its dismissal, focus, IME and scroll in Chrome.
+if [ "$view" = "Settings/AddPanel" ]; then node "$here/verify-dialog.mjs" --dom "$out/dom" | tail -1; fi
+# A screen with a select: its list open, against the React path, and its keys and dismissal.
+case "$view" in
+  Settings/AddPanel) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger Source | tail -1 ;;
+  Settings/DeckSettings) node "$here/verify-listbox.mjs" --react "$out/react" --dom "$out/dom" --trigger "Sort replies" | tail -1 ;;
+esac
+# A screen with a menu: its panel open, against the React path, and its keys and dismissal.
+if [ "$view" = "Settings/Menus" ]; then node "$here/verify-menu.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
+# A screen whose presses change what it draws: each step's texts on both paths, in place.
+if [ "$view" = "Settings/Unwrapped" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps load,add,clear,forget,add \
+    --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
+    --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate

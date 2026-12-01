@@ -1,0 +1,17 @@
+error[B0201]: expected `Int`, found `async Int`
+ --> check/actor_reads.bloom:7:3
+  |
+7 |   counter.count
+  |   ^^^^^^^^^^^^^ this is `async Int`
+  |
+help: this is a pending async call: write `await` before it
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#43-soundness-rules
+
+error[B0404]: `count` is an actor's: it changes only inside `Counter`
+  --> check/actor_reads.bloom:11:11
+   |
+11 |   counter.count = 3
+   |           ^^^^^ actor-isolated
+   |
+help: call a method of `Counter` that changes it
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency

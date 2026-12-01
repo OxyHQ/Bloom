@@ -2342,7 +2342,7 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
 };
 
 const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
-  level: (level, max) => `विश्वास स्तर ${max} में से ${level}`,
+  score: (score, max) => `विश्वास स्तर ${max} में से ${score}`,
 };
 
 const translations: Translations = {

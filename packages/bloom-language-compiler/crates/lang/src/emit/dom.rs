@@ -27,7 +27,7 @@
 
 use super::*;
 
-/// The BloomUI nodes the DOM runtime draws (`runtime/dom/nodes.ts`), by constructor.
+/// The BloomUI nodes the DOM runtime draws (the language's `src/dom/nodes.ts`), by constructor.
 pub(crate) const NODES: &[&str] = &[
     "VStack",
     "HStack",
@@ -43,9 +43,21 @@ pub(crate) const NODES: &[&str] = &[
     "Loading",
     "GroupedSection",
     "GroupedSectionItem",
+    "SettingsSection",
+    "SettingsSelect",
+    "Admonition",
+    "Checkbox",
+    "Icon",
+    "Dialog",
+    // Bloom's `EdgeScrim`: a colour fading from one edge (an SVG gradient, as Bloom's web draws it).
+    "EdgeScrim",
+    // A menu (`menu.ts`): its trigger and rows.
+    "Menu",
+    "Item",
+    "Section",
 ];
 
-/// The modifiers the DOM runtime applies (`runtime/dom/modifiers.ts`), universal and own.
+/// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
 pub(crate) const MODIFIERS: &[&str] = &[
     // Layout.
     "padding",
@@ -92,9 +104,43 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "controlSize",
     "style",
     "tint",
+    "color",
     "shape",
     "loading",
+    "readOnly",
+    "indeterminate",
+    // A dialog's own (`Dialog`): what DeckAddPanel presents, and its declarative chrome.
+    "presented",
+    "header",
+    "dismissOnBackdrop",
+    "onDismissed",
+    // A menu's own (`Menu`, `Item`, `Section`).
+    "icon",
+    "iconSize",
+    "iconForeground",
+    "destructive",
+    "checked",
+    "keepOpen",
+    "tag",
+    "selection",
+    "menuStyle",
+    // A dialog's own (`Dialog`): its alert content.
+    "message",
+    "buttons",
+    // The environment (`$provide`, around the chain).
+    "environment",
+    "buttonStyle",
 ];
+
+/// The modifiers that set an environment value for what is inside the view (spec §7.4): the chain
+/// they are in is built under `$provide`. `.disabled()` is also the view's own.
+const ENVIRONMENT_SETTERS: &[&str] = &["environment", "disabled", "controlSize", "buttonStyle"];
+
+/// The kinds of the DOM's nodes that take `disabled` themselves and keep it from what they hold
+/// (`ENVIRONMENT_TAKERS.disabled` but a stack: render.tsx `handsDownDisabled`). A test reads the
+/// DOM runtime's generated `takers` to keep this the same.
+const DISABLED_KEEPERS: &[&str] =
+    &["zstack", "button", "groupedSectionItem", "toggle", "checkbox", "settingsSelect"];
 
 /// A view being emitted for the DOM.
 #[derive(Default)]
@@ -103,6 +149,16 @@ pub(super) struct DomView {
     getters: HashSet<LocalId>,
     /// Props, read where they are used: `$props.title`, with its default when absent.
     props: HashMap<LocalId, String>,
+    /// What the view's TS hooks gave, read from the host that runs them (`props.$hooks().x`).
+    hooks: HashMap<LocalId, String>,
+    /// Each `@Observable` model the view reads, through its observation (`model$observed()`):
+    /// a read of a field it subscribed to runs again when that field is `$set`.
+    observed: HashMap<LocalId, String>,
+    /// The calls of a chain that sets the environment, and its node, by id: the environment's
+    /// entries (a `$tN` constant) the views inside it are built under.
+    provided: HashMap<ExprId, String>,
+    /// A chain's base that is not a node (a view, a branch), built under its chain's entries.
+    provided_base: HashMap<ExprId, String>,
 }
 
 impl Emitter<'_> {
@@ -162,7 +218,9 @@ impl Emitter<'_> {
     /// The name a getter or prop local reads as (`x()`, `$props.title`), for [`Emitter::local_name`].
     pub(super) fn dom_local(&self, local: LocalId) -> Option<String> {
         let dom = self.dom.as_ref()?;
-        if let Some(read) = dom.props.get(&local) {
+        if let Some(read) =
+            dom.observed.get(&local).or_else(|| dom.props.get(&local)).or_else(|| dom.hooks.get(&local))
+        {
             return Some(read.clone());
         }
         if dom.getters.contains(&local) {
@@ -206,6 +264,8 @@ impl Emitter<'_> {
                 let info = &self.ck.locals[local];
                 if dom.getters.contains(&local)
                     || dom.props.contains_key(&local)
+                    || dom.hooks.contains_key(&local)
+                    || dom.observed.contains_key(&local)
                     || self.ck.whole_props.contains(&local)
                     || matches!(info.kind, LocalKind::Bound | LocalKind::Handler)
                 {
@@ -319,17 +379,56 @@ impl Emitter<'_> {
         }
         let export = if !item.visibility.exported(self.options.modules) { "" } else { "export " };
         let props_name = format!("{name}Props");
-        let mut out = Frag::default();
-        if !fields.is_empty() {
-            out.s(&format!("{export}interface {props_name} {{\n{}\n}}\n", fields.join("\n")));
-        }
         let observed = self.ck.observed.get(&index).cloned().unwrap_or_default();
-        if let Some((local, _)) = observed.first() {
-            let span = self.ck.locals[*local].span;
-            self.dom_react_only(span, "an `@Observable` model read in a view (`useObserved`)");
+        // The view's TS hooks (`let user = useAuth()`) run in React, in the host that mounts the
+        // view (`BloomDomHost`, the migration's temporary bridge): the view reads what they gave.
+        let hook_members: Vec<(&LetStmt, &Vec<LocalId>)> = v
+            .members
+            .iter()
+            .zip(&info.members)
+            .filter_map(|(m, locals)| match m {
+                Member::Let(l) if self.is_hook_let(l, locals) => Some((l, locals)),
+                _ => None,
+            })
+            .collect();
+        // Only a React app runs them (`BloomDomHost`): a standalone page has no React.
+        if !self.options.react_exports {
+            for (l, _) in &hook_members {
+                self.dom_react_only(l.value.span, "a TS hook on a page without React");
+            }
+        }
+        for (_, locals) in &hook_members {
+            for local in locals.iter() {
+                let name = self.bound_local_name(*local);
+                let read = format!("{props}.$hooks!().{name}");
+                self.dom.as_mut().expect("the view").hooks.insert(*local, read);
+            }
+        }
+        if !hook_members.is_empty() {
+            fields.push(format!("  readonly $hooks?: () => ReturnType<typeof {name}$hooks>;"));
         }
         for (member, locals) in v.members.iter().zip(&info.members) {
             self.dom_member(member, locals);
+        }
+        // Each `@Observable` model it reads (a state, a prop, a member): observed for the fields it
+        // reads (`$observed`), every read of it through the observation, so a `$set` of one runs
+        // again what read it, and a new model is subscribed in its place.
+        for (local, fields) in &observed {
+            let member = info.props.contains(local) || info.members.iter().any(|m| m.contains(local));
+            if !member {
+                let span = self.ck.locals[*local].span;
+                self.dom_unsupported(span, "an `@Observable` model bound in the body (hold it in a member)");
+                continue;
+            }
+            let read = self.dom_local(*local).unwrap_or_else(|| self.bound_local_name(*local));
+            let observation = format!("{}$observed", self.bound_local_name(*local));
+            let function = self.dom_import("$observed");
+            let fields: Vec<String> = fields.iter().map(|f| format!("{f:?}")).collect();
+            self.push_stmt(Frag::of(format!(
+                "const {observation} = {function}(() => {read}, [{}]);",
+                fields.join(", ")
+            )));
+            self.dom.as_mut().expect("the view").observed.insert(*local, format!("{observation}()"));
         }
         // The body: its `let`s (computations), then its one view.
         let root = v
@@ -357,15 +456,29 @@ impl Emitter<'_> {
         }
         self.push_stmt(Frag::of("return $view;"));
         let lines = self.bufs.pop().expect("the view");
-        self.view = None;
         self.dom = None;
+        let hooks = if hook_members.is_empty() {
+            Frag::default()
+        } else {
+            self.dom_hooks_fn(&name, &props_name, v, &info, export)
+        };
+        self.view = None;
+        let mut out = Frag::default();
+        if !fields.is_empty() {
+            out.s(&format!("{export}interface {props_name} {{\n{}\n}}\n", fields.join("\n")));
+        }
         let node = self.dom_import("Node");
         let param = if fields.is_empty() {
             format!("{props}: Record<string, never> = {{}}")
         } else {
             format!("{props}: {props_name}")
         };
+        // Inside a React app (`react_exports`), what the module exports is a React component
+        // that mounts the view, so its TS importers do not change; the function itself stays
+        // the module's, for its own views' calls, and is exported as `Name$dom`.
+        let react = self.options.react_exports;
         let prefix = match v.kind {
+            _ if react => String::new(),
             ViewKind::View => export.to_string(),
             // A route's default export: the router mounts it (ADR 0004: the router on the DOM is
             // its own family; a screen built here is mounted with `mount`).
@@ -377,7 +490,27 @@ impl Emitter<'_> {
             out.f(line).s("\n");
         }
         out.s("}\n");
-        if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
+        if !hooks.text.is_empty() {
+            out.f(hooks);
+            out.s(&format!("{name}.$hooks = {name}$hooks;\n"));
+        }
+        if react {
+            let wrap = self.dom_import("$reactView");
+            match v.kind {
+                ViewKind::View if !export.is_empty() => {
+                    out.s(&format!(
+                        "const {name}$react = {wrap}({name});\nexport {{ {name}$react as {name}, {name} as {name}$dom }};\n"
+                    ));
+                    if item.visibility == Visibility::PubDefault {
+                        out.s(&format!("export default {name}$react;\n"));
+                    }
+                }
+                ViewKind::View => {}
+                _ => {
+                    out.s(&format!("export default {wrap}({name});\n"));
+                }
+            }
+        } else if v.kind == ViewKind::View && item.visibility == Visibility::PubDefault {
             out.s(&format!("export default {name};\n"));
         }
         out
@@ -429,27 +562,51 @@ impl Emitter<'_> {
                             "`@list` and `@record` (Bloom Data on the DOM)",
                         );
                     }
+                    // `@Environment(\.openURL)`: the system's action (SwiftUI's `OpenURLAction`), a
+                    // function, the same for the view's life: no getter, read `openURL(url)`.
+                    StateAttr::Env if self.open_url(state) => {
+                        let action = self.dom_import("openURLAction");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {action};")));
+                    }
+                    // `@Environment(\.k)`: the value set above where the view is built (`$provide`),
+                    // a getter read `x()`, so a reactive value reaches what reads it.
                     StateAttr::Env => {
-                        self.dom_unsupported(state.attr_span, "`@Environment` (the environment on the DOM)");
+                        let key = match (self.ck.env_keys.get(&state.span).copied(), &state.value.kind) {
+                            (Some(Some(key)), _) => {
+                                let mut key = self.local_name(key);
+                                // `@Environment(\.session) var session`: the key under another name.
+                                if key == name {
+                                    let alias = format!("$env_{key}");
+                                    self.hoisted.push(Frag::of(format!("const {alias} = {key};")));
+                                    key = alias;
+                                }
+                                key
+                            }
+                            (Some(None), ExprKind::KeyPath { path, .. })
+                                if path.first().is_some_and(|p| {
+                                    matches!(p.name.as_str(), "disabled" | "controlSize" | "buttonStyle")
+                                }) =>
+                            {
+                                let values = self.dom_import("environmentValues");
+                                member_path(&values, &path[0].name)
+                            }
+                            _ => {
+                                self.dom_unsupported(
+                                    state.value.span,
+                                    "this `@Environment` value (`\\.locale`)",
+                                );
+                                return;
+                            }
+                        };
+                        let env = self.dom_import("$env");
+                        self.push_stmt(Frag::at(state.span, format!("const {name} = {env}({key});")));
+                        self.dom.as_mut().expect("the view").getters.insert(local);
                     }
                 }
             }
-            Member::Let(l) => {
-                let hook = locals.first().is_some_and(|l| self.ck.locals[*l].kind == LocalKind::Hook)
-                    || self.ck.hook_lets.contains(&l.span);
-                if hook {
-                    let what = match &l.value.kind {
-                        ExprKind::Call(call) => match &call.callee.kind {
-                            ExprKind::Name(n) => format!("the hook `{n}`"),
-                            _ => "a hook".to_string(),
-                        },
-                        _ => "a hook".to_string(),
-                    };
-                    self.dom_react_only(l.value.span, what);
-                    return;
-                }
-                self.dom_let(l);
-            }
+            // A hook runs in the host (`dom_hooks_fn`); the view reads what it gave.
+            Member::Let(l) if self.is_hook_let(l, locals) => {}
+            Member::Let(l) => self.dom_let(l),
             Member::Fn(f) => {
                 let local = locals[0];
                 let ty = self.ck.locals[local].ty.clone();
@@ -466,6 +623,20 @@ impl Emitter<'_> {
     /// reactive, read `x()`; a constant otherwise.
     fn dom_let(&mut self, l: &LetStmt) {
         let locals = self.pattern_locals(&l.pattern);
+        // A view bound to a name is built where it is placed (`label()`), as React draws a node
+        // where it is placed: under the environment there, once per place.
+        if let (PatternKind::Bind(name), [local]) = (&l.pattern.kind, locals.as_slice())
+            && holds_views(Some(&self.ck.locals[*local].ty))
+        {
+            let local = *local;
+            let name = self.bound_name(name);
+            let (prelude, value) = self.dom_with_prelude(|this| this.dom_child(&l.value));
+            let mut line = Frag::at(l.span, format!("const {name} = "));
+            line.f(Self::dom_thunk(prelude, value)).s(";");
+            self.push_stmt(line);
+            self.dom.as_mut().expect("the view").getters.insert(local);
+            return;
+        }
         if !self.dom_reactive(&l.value) {
             let (prelude, value) = self.dom_with_prelude(|this| this.expr(&l.value));
             for line in prelude {
@@ -530,6 +701,170 @@ impl Emitter<'_> {
         }
     }
 
+    fn is_hook_let(&self, l: &LetStmt, locals: &[LocalId]) -> bool {
+        locals.first().is_some_and(|l| self.ck.locals[*l].kind == LocalKind::Hook)
+            || self.ck.hook_lets.contains(&l.span)
+    }
+
+    /// A local's name as its declaration writes it (`x`, or `x$1` where it shadows).
+    fn bound_local_name(&self, local: LocalId) -> String {
+        let info = &self.ck.locals[local];
+        self.ck.renamed.get(&info.span).cloned().unwrap_or_else(|| js_name(&info.name))
+    }
+
+    /// `Name$hooks(props)`: the view's TS hooks, in the order it declares them, with the props and
+    /// the plain `let`s they read before them, returning what each one gave. The host
+    /// (`BloomDomHost`) calls it every render, as a React component calls its hooks, and the view
+    /// reads its latest result. A hook that reads the view's state is B0961: React would not run
+    /// it again when the state changed.
+    fn dom_hooks_fn(
+        &mut self,
+        name: &str,
+        props_name: &str,
+        v: &ViewDecl,
+        info: &crate::check::ViewInfo,
+        export: &str,
+    ) -> Frag {
+        self.bufs.push(Vec::new());
+        let props = self.props_param();
+        let params = v.params.as_deref().unwrap_or_default();
+        let mut targets = Vec::new();
+        for (param, local) in params.iter().zip(&info.props) {
+            let mut target = Frag::of(self.bound_local_name(*local));
+            if let Some(default) = &param.default {
+                target.s(" = ").f(self.expr(default));
+            }
+            targets.push(target);
+        }
+        if !targets.is_empty() {
+            let mut line = Frag::of("const ");
+            line.f(Frag::join(targets, ", ").wrap("{ ", " }")).s(&format!(" = {props};"));
+            self.push_stmt(line);
+        }
+        let last = v
+            .members
+            .iter()
+            .zip(&info.members)
+            .rposition(|(m, locals)| matches!(m, Member::Let(l) if self.is_hook_let(l, locals)))
+            .unwrap_or(0);
+        let mut given = Vec::new();
+        for (member, locals) in v.members.iter().zip(&info.members).take(last + 1) {
+            let Member::Let(l) = member else { continue };
+            let reads_state = {
+                let mut found = false;
+                crate::analysis::walk_expr(&l.value, &mut |node| {
+                    if let crate::analysis::Node::Expr(e) = node
+                        && let Some(NameRes::Local(local)) = self.ck.names.get(&e.id)
+                        && self.ck.locals[*local].kind == LocalKind::State
+                    {
+                        found = true;
+                    }
+                });
+                found
+            };
+            if reads_state {
+                self.dom_react_only(l.value.span, "a hook's argument that reads the view's `@State`");
+                continue;
+            }
+            let value = self.expr(&l.value);
+            let target = self.binding_target(&l.pattern);
+            let mut line = Frag::at(l.span, format!("const {target} = "));
+            line.f(value).s(";");
+            self.push_stmt(line);
+            if self.is_hook_let(l, locals) {
+                given.extend(locals.iter().map(|local| self.bound_local_name(*local)));
+            }
+        }
+        self.push_stmt(Frag::of(format!("return {{ {} }};", given.join(", "))));
+        let lines = self.bufs.pop().expect("the hooks");
+        let mut out = Frag::of(format!(
+            "/** {name}'s TS hooks, run by the React host that mounts it (temporary: ADR 0004's migration bridge). */\n{export}function {name}$hooks({props}: Omit<{props_name}, \"$hooks\">) {{\n"
+        ));
+        for line in lines {
+            out.f(line).s("\n");
+        }
+        out.s("}\n");
+        out
+    }
+
+    /// A TS React component drawn inside a DOM view (`$react`): the host renders it into the
+    /// view's element through a portal, so the app's providers reach it. Its props are read again
+    /// when what they read changes; a view given as a prop or as its children is a DOM slot.
+    fn dom_component(&mut self, expr: &Expr, call: &Call) -> Frag {
+        // Only a React app has the host that draws it: a standalone page (`bloom build web
+        // --renderer dom`) mounts the view with no React, where `$react` would throw.
+        if !self.options.react_exports {
+            let what = match &call.callee.kind {
+                ExprKind::Name(name) => format!("a TS component (`{name}`) on a page without React"),
+                _ => "a TS component on a page without React".to_string(),
+            };
+            return self.dom_react_only(call.callee.span, what);
+        }
+        // Text children (`Text(style: …) { String(localized: …) }`) are the slot's value as React
+        // takes it, a string, read with the other props, so a change draws it again.
+        let text =
+            call.trailing.as_ref().filter(|t| self.ck.text_children.contains(&t.span)).map(|t| {
+                match t.body.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(line), .. }] => Ok((t, line)),
+                    _ => Err(t.span),
+                }
+            });
+        if let Some(Err(span)) = text {
+            return self.dom_unsupported(span, "a TS component's text children of more than one line");
+        }
+        let component = self.expr(&call.callee);
+        let react = self.dom_import("$react");
+        let (prelude, props) = self.dom_with_prelude(|this| {
+            let mut entries = Vec::new();
+            for arg in &call.args {
+                if arg.spread {
+                    entries.push(this.operand(&arg.value).wrap("...", ""));
+                    continue;
+                }
+                let Some(label) = &arg.label else { continue };
+                let mut entry = Frag::of(format!("{}: ", prop_key(&label.name)));
+                if matches!(this.ck.types.get(&arg.value.id), Some(Ty::View(_))) {
+                    let slot = this.dom_import("$slot");
+                    let node = this.dom_child(&arg.value);
+                    entry.s(&format!("{slot}(() => ")).f(node).s(")");
+                } else if matches!(this.ck.types.get(&arg.value.id), Some(Ty::Option(inner)) if matches!(**inner, Ty::View(_)))
+                {
+                    // A view that may be nothing (`View?`): `null` to React, else a slot holding it.
+                    let slot = this.dom_import("$optionalSlot");
+                    entry.s(&format!("{slot}(() => ")).f(this.expr(&arg.value)).s(")");
+                } else {
+                    entry.f(this.expr(&arg.value));
+                }
+                entries.push(entry);
+            }
+            if let Some(Ok((trailing, line))) = text {
+                let name =
+                    this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
+                let mut entry = Frag::of(format!("{}: ", prop_key(&name)));
+                entry.f(this.expr(line));
+                entries.push(entry);
+            } else if let Some(trailing) = &call.trailing {
+                let slot = this.dom_import("$slot");
+                let name =
+                    this.ck.component_slots.get(&trailing.span).cloned().unwrap_or_else(|| "children".into());
+                let children = this.dom_children(&trailing.body);
+                let value = match children.len() {
+                    0 => Frag::of("null"),
+                    1 => children.into_iter().next().expect("one"),
+                    _ => Frag::join(children, ", ").wrap("[", "]"),
+                };
+                let mut entry = Frag::of(format!("{}: {slot}(() => ", prop_key(&name)));
+                entry.f(value).s(")");
+                entries.push(entry);
+            }
+            Frag::join(entries, ", ").wrap("({ ", " })")
+        });
+        let _ = expr;
+        let mut out = Frag::at(call.callee.span, format!("{react}("));
+        out.f(component).s(", ").f(Self::dom_thunk(prelude, props)).s(")");
+        out
+    }
+
     // ---- the body ----------------------------------------------------------------
 
     /// A builder's lines as children: `let`s are computations, `for` a keyed list.
@@ -572,17 +907,15 @@ impl Emitter<'_> {
                 let mut tests = Vec::new();
                 let mut arms = Vec::new();
                 let mut at = if_expr;
-                let reactive_test = |this: &Self, cond: &Cond| match cond {
-                    Cond::Expr(e) => this.dom_reactive(e),
-                    _ => true,
-                };
                 let mut reactive = false;
                 loop {
-                    if matches!(at.cond, Cond::Let(..) | Cond::Case(..) | Cond::List(_)) {
-                        return self.dom_unsupported(expr.span, "`if let` and `if case` in a view's body");
-                    }
-                    reactive |= reactive_test(self, &at.cond);
-                    let test = self.condition(&at.cond);
+                    let Some((test, test_reactive)) = self.dom_condition(&at.cond) else {
+                        return self.dom_unsupported(
+                            expr.span,
+                            "`if case`, and an `if let` that destructures, in a view's body",
+                        );
+                    };
+                    reactive |= test_reactive;
                     tests.push(test);
                     arms.push(self.dom_branch(&at.then.stmts));
                     match at.otherwise.as_deref() {
@@ -645,6 +978,66 @@ impl Emitter<'_> {
             }
             _ => self.expr(expr),
         }
+    }
+
+    /// A branch's test and whether it reads anything reactive; `None` for what the DOM does not
+    /// draw yet (`if case`, an `if let` with a pattern other than a name).
+    ///
+    /// `if let x = v` (with Swift's condition list, `if let x = v, x.count > 0`): each unwrapped
+    /// value is a computation made before the branch (`const $t = $derive(() => v)`; a later
+    /// clause's only once the clauses before it hold), its test `$t() != null`, and `x` reads
+    /// `$t()!`: a getter, so what the arm draws from `x` follows `v` while the arm stays drawn,
+    /// and the arm is drawn again only when the test changes.
+    fn dom_condition(&mut self, cond: &Cond) -> Option<(Frag, bool)> {
+        let clauses: Vec<&Cond> = match cond {
+            Cond::List(clauses) => clauses.iter().collect(),
+            other => vec![other],
+        };
+        let single = clauses.len() == 1;
+        let mut tests: Vec<Frag> = Vec::new();
+        let mut reactive = false;
+        for clause in clauses {
+            match clause {
+                Cond::Expr(e) => {
+                    reactive |= self.dom_reactive(e);
+                    let test = self.condition(clause);
+                    // One clause is the test as it is (`if a`); a list's are each parenthesized.
+                    tests.push(if single { test } else { test.wrap("(", ")") });
+                }
+                Cond::Let(pattern, value) => {
+                    let PatternKind::Bind(name) = &pattern.kind else { return None };
+                    let ty = self.ck.pattern_tys.get(&value.span).cloned().unwrap_or(Ty::Unknown);
+                    if !matches!(ty, Ty::Option(_)) {
+                        return None;
+                    }
+                    let value_reactive = self.dom_reactive(value);
+                    reactive |= value_reactive;
+                    let derive = self.dom_import("$derive");
+                    let (prelude, read) = self.dom_with_prelude(|this| this.expr(value));
+                    // A later clause's value is read only once the clauses before it hold.
+                    let read = if tests.is_empty() {
+                        read
+                    } else {
+                        let mut guarded = Frag::join(tests.clone(), " && ").wrap("(", ") ? ");
+                        guarded.f(read).s(" : undefined");
+                        guarded
+                    };
+                    let temp = self.temp();
+                    let mut line = Frag::at(value.span, format!("const {temp} = {derive}("));
+                    line.f(Self::dom_thunk(prelude, read)).s(");");
+                    self.push_stmt(line);
+                    if let Some(local) = self.ck.pattern_locals.get(&name.span).copied() {
+                        self.aliases.insert(local, format!("{temp}()!"));
+                        if value_reactive {
+                            self.dom.as_mut().expect("the view").getters.insert(local);
+                        }
+                    }
+                    tests.push(Frag::of(format!("({temp}() != null)")));
+                }
+                Cond::Case(..) | Cond::List(_) => return None,
+            }
+        }
+        Some((Frag::join(tests, " && "), reactive))
     }
 
     /// Arms tried in order: the first whose test holds is drawn (`tests.len()` or one more, the
@@ -757,6 +1150,9 @@ impl Emitter<'_> {
     /// A call in a view's body under the DOM renderer, or `None` for [`Emitter::call_inner`]'s own.
     pub(super) fn dom_call(&mut self, expr: &Expr, call: &Call) -> Option<Frag> {
         let res = self.ck.calls.get(&expr.id)?.clone();
+        if matches!(res, CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_)) {
+            self.dom_provide_chain(expr);
+        }
         Some(match res {
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
@@ -765,21 +1161,48 @@ impl Emitter<'_> {
                 let name = self.dom_import(ctor);
                 let signature = crate::ui::signature(ctor);
                 let rest_at = signature.iter().position(|p| p.starts_with("..."));
+                if let Some(trailing) = &call.trailing
+                    && self.ck.row_closures.contains_key(&trailing.span)
+                {
+                    return Some(
+                        self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
+                    );
+                }
+                // What the node holds (a view it is given, its children) is built under its chain's
+                // environment; the node itself, and its other arguments, take what is set above it,
+                // as on the React path.
+                let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = Vec::new();
                 for (index, arg) in call.args.iter().enumerate() {
-                    let value = self.dom_placed(&arg.value);
+                    let view = holds_views(self.ck.types.get(&arg.value.id));
+                    let value = match &provided {
+                        Some(entries) if view => {
+                            let (prelude, value) = self.dom_with_prelude(|this| this.dom_placed(&arg.value));
+                            let provide = self.dom_import("$provide");
+                            let mut out = Frag::of(format!("{provide}({entries}, "));
+                            out.f(Self::dom_thunk(prelude, value)).s(")");
+                            out
+                        }
+                        _ => self.dom_placed(&arg.value),
+                    };
                     let spread = arg.label.is_none()
                         && rest_at.is_some_and(|at| index >= at)
                         && matches!(self.expr_ty(&arg.value), Ty::List(_));
                     values.push(if spread { value.wrap("...", "") } else { value });
                 }
                 if let Some(trailing) = &call.trailing {
-                    if self.ck.row_closures.contains_key(&trailing.span) {
-                        return Some(
-                            self.dom_unsupported(call.callee.span, format!("`{ctor}` with a row closure")),
-                        );
+                    match &provided {
+                        Some(entries) => {
+                            let (prelude, kids) = self
+                                .dom_with_prelude(|this| Frag::join(this.dom_children(&trailing.body), ", "));
+                            let provide = self.dom_import("$provide");
+                            let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                            let mut out = Frag::of(format!("...{provide}({entries}, "));
+                            out.f(build).s(")");
+                            values.push(out);
+                        }
+                        None => values.extend(self.dom_children(&trailing.body)),
                     }
-                    values.extend(self.dom_children(&trailing.body));
                 }
                 let mut out = Frag::at(call.callee.span, name);
                 out.f(Frag::join(values, ", ").wrap("(", ")"));
@@ -793,10 +1216,25 @@ impl Emitter<'_> {
                 if !MODIFIERS.contains(&name.name.as_str()) {
                     return Some(self.dom_unsupported(name.span, format!("`.{}`", name.name)));
                 }
-                let receiver = self.dom_child(receiver);
+                let receiver = self.dom_receiver(receiver);
+                // A value for what is inside: its chain is built under `$provide`, which holds it.
+                if matches!(name.name.as_str(), "environment" | "controlSize" | "buttonStyle") {
+                    return Some(receiver);
+                }
+                let provided = self.dom.as_ref().and_then(|d| d.provided.get(&expr.id).cloned());
                 let mut values = vec![receiver];
                 for arg in call.args.iter().filter(|a| a.label.is_none()) {
-                    values.push(self.dom_placed(&arg.value));
+                    let view = holds_views(self.ck.types.get(&arg.value.id));
+                    let value = self.dom_placed(&arg.value);
+                    values.push(match &provided {
+                        Some(entries) if view => {
+                            let provide = self.dom_import("$provide");
+                            let mut out = Frag::of(format!("{provide}({entries}, () => "));
+                            out.f(value).s(")");
+                            out
+                        }
+                        _ => value,
+                    });
                 }
                 if object {
                     let labelled: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_some()).collect();
@@ -822,7 +1260,19 @@ impl Emitter<'_> {
                 }
                 if let Some(trailing) = &call.trailing {
                     if self.ck.closures.get(&trailing.span).is_some_and(|c| c.builder) {
-                        values.extend(self.dom_children(&trailing.body));
+                        match &provided {
+                            Some(entries) => {
+                                let (prelude, kids) = self.dom_with_prelude(|this| {
+                                    Frag::join(this.dom_children(&trailing.body), ", ")
+                                });
+                                let provide = self.dom_import("$provide");
+                                let build = Self::dom_thunk(prelude, kids.wrap("[", "] as const"));
+                                let mut out = Frag::of(format!("...{provide}({entries}, "));
+                                out.f(build).s(")");
+                                values.push(out);
+                            }
+                            None => values.extend(self.dom_children(&trailing.body)),
+                        }
                     } else {
                         values.push(self.closure(trailing));
                     }
@@ -835,7 +1285,7 @@ impl Emitter<'_> {
             // The chain under a `.task` or an `.onChange`: they are the view's effects.
             CallRes::Task | CallRes::OnChange(_) => {
                 let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
-                self.dom_child(receiver)
+                self.dom_receiver(receiver)
             }
             CallRes::View { params, trailing, witnesses } => {
                 if !witnesses.is_empty() {
@@ -847,15 +1297,35 @@ impl Emitter<'_> {
                     return Some(self.dom_unsupported(call.callee.span, "a screen built as a value"));
                 }
                 let props = self.dom_view_props(call, &params, trailing.as_deref());
-                let mut out = self.operand(&call.callee);
-                if props.is_empty() {
+                // Inside a React app, another module's view is its React component: its DOM
+                // function is `$dom(View)` (`View$dom`), or an error naming it when that module
+                // was built for React.
+                let imported = !matches!(&call.callee.kind, ExprKind::Name(name) if self.own_items.contains(name.as_str()));
+                // A view of this file with TS hooks: drawn through the React host, which runs its
+                // hooks (`$hooked`); another module's is `$dom`'s to tell.
+                let hooked = matches!(&call.callee.kind, ExprKind::Name(name) if self.hooked_views.contains(name.as_str()));
+                let empty = props.is_empty();
+                let props = if empty { Frag::of("{}") } else { Frag::join(props, ", ").wrap("{ ", " }") };
+                if hooked {
+                    let function = self.dom_import("$hooked");
+                    let mut out = Frag::at(call.callee.span, format!("{function}("));
+                    out.f(self.operand(&call.callee)).s(", ").f(props).s(")");
+                    return Some(out);
+                }
+                let mut out = if self.options.react_exports && imported {
+                    let dom = self.dom_import("$dom");
+                    self.operand(&call.callee).wrap(&format!("{dom}("), ")")
+                } else {
+                    self.operand(&call.callee)
+                };
+                if empty {
                     out.s("()");
                 } else {
-                    out.f(Frag::join(props, ", ").wrap("({ ", " })"));
+                    out.f(props.wrap("(", ")"));
                 }
                 out
             }
-            CallRes::Component => self.dom_react_only(call.callee.span, "a TS React component"),
+            CallRes::Component => self.dom_component(expr, call),
             _ => return None,
         })
     }
@@ -932,6 +1402,119 @@ impl Emitter<'_> {
             given.push((name, value));
         }
         given.into_iter().map(|(_, f)| f).collect()
+    }
+
+    // ---- the environment -------------------------------------------------------------
+
+    /// A chain's receiver: a chain's base that is not a node is built under the chain's entries.
+    fn dom_receiver(&mut self, receiver: &Expr) -> Frag {
+        let base = unparen(receiver);
+        let Some(entries) = self.dom.as_ref().and_then(|d| d.provided_base.get(&base.id).cloned()) else {
+            return self.dom_child(receiver);
+        };
+        let (prelude, value) = self.dom_with_prelude(|this| this.dom_child(receiver));
+        let provide = self.dom_import("$provide");
+        let mut out = Frag::of(format!("{provide}({entries}, "));
+        out.f(Self::dom_thunk(prelude, value)).s(")");
+        out
+    }
+
+    /// At a chain's outermost call: when the chain sets an environment value (`.environment(k, v)`,
+    /// `.controlSize`, `.buttonStyle`, and `.disabled` on a view that hands it down), its entries
+    /// as one constant (`const $tN = [[key, value], …] as const`, in chain order, so a later one
+    /// wins), and every call of the chain marked to build what it holds under them (`$provide`).
+    /// The DOM builds a node's content before its modifiers run, so this cannot be a modifier.
+    fn dom_provide_chain(&mut self, outer: &Expr) {
+        let Some(dom) = &self.dom else { return };
+        if dom.provided.contains_key(&outer.id) {
+            return;
+        }
+        let mut calls = Vec::new();
+        let mut setters: Vec<(&str, &Call)> = Vec::new();
+        let mut at = outer;
+        while let ExprKind::Call(call) = &at.kind {
+            let ExprKind::Field(receiver, name) = &call.callee.kind else { break };
+            if !matches!(
+                self.ck.calls.get(&at.id),
+                Some(CallRes::Modifier { .. } | CallRes::Task | CallRes::OnChange(_))
+            ) {
+                break;
+            }
+            calls.push(at.id);
+            if ENVIRONMENT_SETTERS.contains(&name.name.as_str())
+                && !self.ck.view_modifiers.contains_key(&at.id)
+            {
+                setters.push((name.name.as_str(), call));
+            }
+            // Parentheses are transparent, as they are to the checker and `dom_child`.
+            at = unparen(receiver);
+        }
+        if setters.is_empty() {
+            return;
+        }
+        let base = at;
+        // Nothing is built inside a node that holds no view (`Loading().controlSize(.sm)`).
+        let holds_view = |this: &Self, call: &Call| {
+            call.args.iter().any(|a| holds_views(this.ck.types.get(&a.value.id)))
+                || call
+                    .trailing
+                    .as_ref()
+                    .is_some_and(|t| this.ck.closures.get(&t.span).is_none_or(|c| c.builder))
+        };
+        let holds = match &base.kind {
+            ExprKind::Call(call) if matches!(self.ck.calls.get(&base.id), Some(CallRes::Node(_))) => {
+                holds_view(self, call) || chain_calls(outer).any(|c| holds_view(self, c))
+            }
+            _ => true,
+        };
+        if !holds {
+            return;
+        }
+        let node_kind = match (&base.kind, self.ck.calls.get(&base.id)) {
+            (ExprKind::Call(_), Some(CallRes::Node(ctor))) => {
+                crate::ui::node_by_constructor(ctor).map(|n| n.kind)
+            }
+            _ => None,
+        };
+        let hands_down = node_kind.is_none_or(|kind| !DISABLED_KEEPERS.contains(&kind));
+        let mut entries = Vec::new();
+        for (name, call) in setters.into_iter().rev() {
+            let positional: Vec<&Arg> = call.args.iter().filter(|a| a.label.is_none()).collect();
+            let (key, value) = match name {
+                "environment" => {
+                    let (Some(key), Some(value)) = (positional.first(), positional.get(1)) else { continue };
+                    (self.expr(&key.value), self.dom_placed(&value.value))
+                }
+                "disabled" if !hands_down => continue,
+                _ => {
+                    let values = self.dom_import("environmentValues");
+                    let value = match positional.first() {
+                        Some(arg) => self.dom_placed(&arg.value),
+                        None => Frag::of("true"),
+                    };
+                    (Frag::of(member_path(&values, name)), value)
+                }
+            };
+            let mut entry = Frag::of("[");
+            entry.f(key).s(", ").f(value).s("]");
+            entries.push(entry);
+        }
+        if entries.is_empty() {
+            return;
+        }
+        let name = self.temp();
+        let mut line = Frag::of(format!("const {name} = "));
+        line.f(Frag::join(entries, ", ").wrap("[", "] as const")).s(";");
+        self.push_stmt(line);
+        let dom = self.dom.as_mut().expect("the view");
+        for id in calls {
+            dom.provided.insert(id, name.clone());
+        }
+        if node_kind.is_some() {
+            dom.provided.insert(base.id, name);
+        } else {
+            dom.provided_base.insert(base.id, name);
+        }
     }
 
     // ---- effects -----------------------------------------------------------------
@@ -1027,5 +1610,82 @@ impl Emitter<'_> {
         }
         out.s(");");
         self.push_stmt(out);
+    }
+}
+
+/// The calls of a modifier chain, outermost first.
+fn chain_calls(outer: &Expr) -> impl Iterator<Item = &Call> {
+    let mut at = Some(outer);
+    std::iter::from_fn(move || {
+        let ExprKind::Call(call) = &at?.kind else { return None };
+        let ExprKind::Field(receiver, _) = &call.callee.kind else { return None };
+        at = Some(unparen(receiver));
+        Some(call)
+    })
+}
+
+/// `expr` without the parentheses around it.
+fn unparen(mut expr: &Expr) -> &Expr {
+    while let ExprKind::Paren(inner) = &expr.kind {
+        expr = inner;
+    }
+    expr
+}
+
+/// Whether a value of this type is what a node holds: a view, a list of them, an optional one.
+fn holds_views(ty: Option<&Ty>) -> bool {
+    match ty {
+        Some(Ty::View(_)) => true,
+        Some(Ty::List(inner) | Ty::Option(inner)) => holds_views(Some(inner)),
+        _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// `DISABLED_KEEPERS` are the DOM runtime's generated `disabled` takers but a stack.
+    #[test]
+    fn the_disabled_keepers_follow_the_runtimes_takers() {
+        let path =
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom/tokens.generated.ts");
+        let source = std::fs::read_to_string(path).expect("the DOM runtime's tokens");
+        let line = source.lines().find(|l| l.starts_with("export const takers")).expect("its takers");
+        let disabled = line.split("\"disabled\":").nth(1).expect("disabled");
+        let kinds = disabled.split("\"kinds\":[").nth(1).and_then(|k| k.split(']').next()).expect("kinds");
+        let mut kinds: Vec<&str> =
+            kinds.split(',').map(|k| k.trim_matches('"')).filter(|k| *k != "stack").collect();
+        let mut keepers = super::DISABLED_KEEPERS.to_vec();
+        kinds.sort_unstable();
+        keepers.sort_unstable();
+        assert_eq!(kinds, keepers);
+    }
+
+    /// Every node the emitter lowers is a runtime export, and every modifier an `m$` function of
+    /// `modifiers.ts` (but the ones lowered to the environment around their chain): a name in the
+    /// tables with nothing behind it would be a bundle that fails to link, not B0960.
+    #[test]
+    fn every_node_and_modifier_the_emitter_lowers_is_the_runtimes() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../bloom-language/src/dom");
+        let index = std::fs::read_to_string(format!("{dir}/index.ts")).expect("the runtime's index");
+        let words: std::collections::HashSet<&str> =
+            index.split(|c: char| !(c.is_ascii_alphanumeric() || c == '$' || c == '_')).collect();
+        for node in super::NODES {
+            assert!(words.contains(node), "`{node}` is not exported by src/dom/index.ts");
+        }
+        let modifiers = std::fs::read_to_string(format!("{dir}/modifiers.ts")).expect("modifiers.ts");
+        for name in super::MODIFIERS {
+            if matches!(*name, "environment" | "buttonStyle") {
+                continue;
+            }
+            let exported = [
+                format!("export function m${name}("),
+                format!("export function m${name}<"),
+                format!("export const m${name} ="),
+            ];
+            assert!(
+                exported.iter().any(|e| modifiers.contains(e.as_str())),
+                "`.{name}` has no `m${name}` in src/dom/modifiers.ts"
+            );
+        }
     }
 }

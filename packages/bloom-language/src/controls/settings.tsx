@@ -2,15 +2,22 @@
  * The settings pages' own rows, each Bloom's (`@oxy.so/bloom/settings-modal`):
  * a section of rows, a value, a compact select, and the text and date fields
  * that commit what they edit. A row's value is a `Binding`, as an input's is.
+ *
+ * They come from the rows and fields subpaths, never the `settings-modal` index: the index
+ * also exports the dialog, and Metro cannot tree-shake a barrel, so a view that draws one row
+ * would link Bloom's whole settings dialog into its chunk (an app's boot, when the view is
+ * drawn there).
  */
 import {
-  SettingsDateField as BloomSettingsDateField,
   SettingsSection as BloomSettingsSection,
   SettingsSelect as BloomSettingsSelect,
-  SettingsTextField as BloomSettingsTextField,
   SettingsValueField,
+} from '@oxy.so/bloom/settings-modal/rows';
+import {
+  SettingsDateField as BloomSettingsDateField,
+  SettingsTextField as BloomSettingsTextField,
   type SettingsTextFieldProps,
-} from '@oxy.so/bloom/settings-modal';
+} from '@oxy.so/bloom/settings-modal/fields';
 import type { BloomSize } from '@oxy.so/bloom/appearance';
 
 import type { Binding } from '../binding';

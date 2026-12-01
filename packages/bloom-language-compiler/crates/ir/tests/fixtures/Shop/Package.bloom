@@ -1,0 +1,14 @@
+// The patch compiler's test app (crates/ir/tests/patch.rs): a model, a class, a view with
+// state, a list's rows, a gesture, a constant and a native module. Each test copies it and
+// changes one thing.
+let package = Package(
+  name: "Shop",
+  platforms: [.iOS(17), .android(26), .web],
+  dependencies: [
+    .package("Bloom", from: "23.9.1"),
+  ],
+  targets: [
+    .module("Shop", dependencies: ["Haptics"]),
+    .native("Haptics", kotlin: "Native/Haptics/kt"),
+  ]
+)

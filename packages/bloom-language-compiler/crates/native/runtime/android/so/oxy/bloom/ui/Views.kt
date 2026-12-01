@@ -47,6 +47,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.derivedStateOf
@@ -73,6 +74,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.scale
@@ -81,6 +83,10 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -96,11 +102,32 @@ val currentForeground: Color
 
 // ---- layout ---------------------------------------------------------------------------
 
+/**
+ * `.justify(…)` on a stack: where its children sit along it when it has room to spare, as CSS's
+ * `justify-content` places them beside the `gap` (`between`, `around` and `evenly` add to it).
+ */
+enum class Justify { start, center, end, between, around, evenly }
+
+/** The room before the first child and the room added between children, for [free] to spare. */
+internal fun justifySpread(justify: Justify, free: Float, count: Int): Pair<Float, Float> {
+  if (free <= 0f || count == 0) return 0f to 0f
+  return when (justify) {
+    Justify.start -> 0f to 0f
+    Justify.center -> free / 2f to 0f
+    Justify.end -> free to 0f
+    // One child: at the start, as `space-between` places it.
+    Justify.between -> 0f to if (count > 1) free / (count - 1) else 0f
+    Justify.around -> free / count / 2f to free / count
+    Justify.evenly -> free / (count + 1) to free / (count + 1)
+  }
+}
+
 @Composable
 fun VStack(
   alignment: HAlign = HAlign.leading,
   spacing: Dp = 0.dp,
   foreground: Color? = null,
+  justify: Justify = Justify.start,
   modifier: Modifier = Modifier,
   // In a row, as wide as its content, its full-width children stretched to that (React Native's
   // column in a row), not to the row's room. The emitter sets it when a child fills the width.
@@ -113,7 +140,7 @@ fun VStack(
     HAlign.trailing, HAlign.end -> Alignment.End
     else -> Alignment.Start
   }
-  val column = @Composable { FlexColumn(spacing, across, modifier, content) }
+  val column = @Composable { FlexColumn(spacing, across, modifier, justify = justify, content = content) }
   if (foreground == null) column() else CompositionLocalProvider(LocalForeground provides foreground) { column() }
 }
 
@@ -129,6 +156,7 @@ fun HStack(
   spacing: Dp = 0.dp,
   foreground: Color? = null,
   wrap: Boolean = false,
+  justify: Justify = Justify.start,
   modifier: Modifier = Modifier,
   content: @Composable RowScope.() -> Unit,
 ) {
@@ -146,16 +174,55 @@ fun HStack(
         itemVerticalAlignment = across,
       ) { content() }
     } else {
-      FlexRow(spacing, across, modifier, content)
+      FlexRow(spacing, across, modifier, justify = justify, content = content)
     }
   }
   if (foreground == null) row() else CompositionLocalProvider(LocalForeground provides foreground) { row() }
 }
 
-/** `ZStack(alignment:) { }`: its children over one another, each at the stack's alignment. */
+/**
+ * `ZStack(alignment:) { }`: its children over one another, each at the stack's alignment, as a
+ * `Box` lays them out. A child that covers the stack ([StackFill], a `LinearGradient`) is measured
+ * after the others and given at most their size, so it covers what they size, as SwiftUI's and
+ * Bloom's TS renderer (an absolute inset) draw it; a stack of only such children gives each what
+ * it is given.
+ */
 @Composable
 fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  Box(modifier, contentAlignment = alignment.alignment) { content() }
+  androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+    val loose = constraints.copy(minWidth = 0, minHeight = 0)
+    val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
+    var width = constraints.minWidth
+    var height = constraints.minHeight
+    val sized = measurables.any { it.parentData !== StackFill }
+    measurables.forEachIndexed { index, child ->
+      if (sized && child.parentData === StackFill) return@forEachIndexed
+      val placeable = child.measure(loose)
+      placeables[index] = placeable
+      width = maxOf(width, placeable.width)
+      height = maxOf(height, placeable.height)
+    }
+    measurables.forEachIndexed { index, child ->
+      if (placeables[index] == null) {
+        placeables[index] = child.measure(androidx.compose.ui.unit.Constraints(maxWidth = width, maxHeight = height))
+      }
+    }
+    layout(width, height) {
+      val box = androidx.compose.ui.unit.IntSize(width, height)
+      for (placeable in placeables) {
+        placeable ?: continue
+        placeable.place(alignment.alignment.align(androidx.compose.ui.unit.IntSize(placeable.width, placeable.height), box, layoutDirection))
+      }
+    }
+  }
+}
+
+/**
+ * A `ZStack` child that covers the stack's other children rather than sizing the stack (see
+ * [ZStack]): `LinearGradient`'s. Any other parent data a child has (a row's weight) stays its own.
+ */
+internal object StackFill : androidx.compose.ui.layout.ParentDataModifier {
+  override fun androidx.compose.ui.unit.Density.modifyParentData(parentData: Any?): Any = parentData ?: StackFill
 }
 
 /** Where a ZStack's children sit (`ZStack(alignment:)`, the spec's `overlayAlignment`). */
@@ -196,8 +263,26 @@ fun ScrollArea(axis: Axis = Axis.vertical, modifier: Modifier = Modifier, conten
 
 /** `ScrollView { … }`: a vertical scroll of a column. */
 @Composable
-fun ScrollView(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-  Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()), content = content)
+fun ScrollView(
+  modifier: Modifier = Modifier,
+  // `.contentView { v in … }`: the layout of the view inside the content container (its padding,
+  // its spacing and alignment), as React Native's `contentContainerStyle` holds it.
+  contentModifier: Modifier = Modifier,
+  contentSpacing: Dp = 0.dp,
+  contentAlignment: HAlign = HAlign.leading,
+  content: @Composable ColumnScope.() -> Unit,
+) {
+  val across = when (contentAlignment) {
+    HAlign.center -> Alignment.CenterHorizontally
+    HAlign.trailing, HAlign.end -> Alignment.End
+    else -> Alignment.Start
+  }
+  Column(
+    modifier.fillMaxSize().verticalScroll(rememberScrollState()).then(contentModifier),
+    verticalArrangement = Arrangement.spacedBy(contentSpacing),
+    horizontalAlignment = across,
+    content = content,
+  )
 }
 
 /**
@@ -1174,3 +1259,202 @@ fun <T> OnChange(value: T, action: (T, T) -> Unit) {
   }
 }
 
+
+/** A colour at a point along a gradient, from 0 (its start) to 1 (its end): SwiftUI's `Gradient.Stop`. */
+data class GradientStop(val color: Color, val location: Float)
+
+/**
+ * The stops a gradient draws, as the TS runtime's `gradientStops`: [colors] evenly spaced from the
+ * first at 0 to the last at 1, or [stops] clamped to [0, 1] and kept in order (a stop before the
+ * one ahead of it is at that one's location).
+ */
+internal fun gradientStops(colors: List<Color>?, stops: List<GradientStop>?): List<Pair<Float, Color>> {
+  val given = stops ?: colors.orEmpty().let { list ->
+    val last = list.size - 1
+    list.mapIndexed { i, c -> GradientStop(c, if (last <= 0) 0f else i.toFloat() / last) }
+  }
+  var previous = 0f
+  return given.map { stop ->
+    previous = maxOf(previous, stop.location.coerceIn(0f, 1f))
+    previous to stop.color
+  }
+}
+
+/**
+ * `LinearGradient(colors:startPoint:endPoint:)` / `LinearGradient(stops:…)` (SwiftUI's): its colours
+ * from [startPoint] to [endPoint] of its box (unit points, as `Anchor`'s), drawn as the box is
+ * drawn, so it follows its size. It takes the space it is given, as SwiftUI's gradient does, but
+ * for a side its frame sets (the frame comes first in [modifier]).
+ */
+@Composable
+fun LinearGradient(
+  startPoint: Anchor,
+  endPoint: Anchor,
+  colors: List<Color>? = null,
+  stops: List<GradientStop>? = null,
+  modifier: Modifier = Modifier,
+) {
+  val drawn = remember(colors, stops) { gradientStops(colors, stops) }
+  Box(
+    StackFill.then(modifier).fillMaxSize().drawBehind {
+      val first = drawn.firstOrNull() ?: return@drawBehind
+      val start = Offset(startPoint.origin.pivotFractionX * size.width, startPoint.origin.pivotFractionY * size.height)
+      val end = Offset(endPoint.origin.pivotFractionX * size.width, endPoint.origin.pivotFractionY * size.height)
+      // One colour, or no direction: the first colour over the whole box.
+      if (drawn.size == 1 || start == end) {
+        drawRect(first.second)
+        return@drawBehind
+      }
+      drawRect(androidx.compose.ui.graphics.Brush.linearGradient(*drawn.toTypedArray(), start = start, end = end))
+    },
+  )
+}
+
+/**
+ * How much of an `EdgeScrim`'s colour survives down its ramp, 17 stops from its solid edge:
+ * smoothstep, as Bloom's `EdgeScrim.tsx` draws it (`SCRIM_STOPS`, rounded to 4 places).
+ */
+private val ScrimStops: List<Pair<Float, Float>> = List(17) { i ->
+  val t = i / 16f
+  t to (kotlin.math.round((1f - t * t * (3f - 2f * t)) * 1e4f) / 1e4f)
+}
+
+/**
+ * `EdgeScrim(.bottom)` (Bloom's `EdgeScrim`): [color] solid at [edge] (`top` or `bottom`) and fading
+ * to nothing at the other, a vertical gradient with Bloom's smoothstep stops, the colour's own alpha
+ * kept under each stop's. It spans the width it is given, a side its frame sets winning (the frame
+ * comes first in [modifier]); its height is its frame's. It fades from the surface it is drawn on
+ * ([Colors.surfaceFill]) unless `.color(…)` names a colour.
+ */
+@Composable
+fun EdgeScrim(edge: Edge = Edge.top, color: Color = Colors.surfaceFill, modifier: Modifier = Modifier) {
+  val bottom = edge == Edge.bottom
+  val stops = remember(color, bottom) {
+    val drawn = ScrimStops.map { (at, alpha) ->
+      (if (bottom) 1f - at else at) to color.copy(alpha = color.alpha * alpha)
+    }
+    (if (bottom) drawn.reversed() else drawn).toTypedArray()
+  }
+  Box(
+    modifier.fillMaxWidth().drawBehind {
+      drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(*stops))
+    },
+  )
+}
+
+/**
+ * A subtle button's fill and label per tone (Bloom's `resolveAccentColors(…, 'subtle')`): the
+ * tone's tint behind its accent text; a tone with no tint of its own takes the muted fill.
+ */
+@Composable
+@ReadOnlyComposable
+private fun subtlePair(tint: Tone): Pair<Color, Color> = when (tint) {
+  Tone.support, Tone.secondary -> BloomTheme.palette.secondarySubtle to BloomTheme.palette.secondaryText
+  Tone.accent, Tone.vivid, Tone.primary -> BloomTheme.palette.primarySubtle to BloomTheme.palette.primaryText
+  else -> Colors.mutedFill to Colors.foreground
+}
+
+/**
+ * `FollowButton($following, { label:, followingLabel: })` (Bloom's `media-header` FollowButton):
+ * a toggle button whose label slides from [label] to [followingLabel], 8 points and a fade over
+ * 180 ms, as Bloom's does. It is `subtle` and `support` by default, at `sm`. While [following]
+ * it takes the button's selected paint (Bloom's `palette.selected`: the active state's fill, the
+ * rest fill 8% toward black). A press writes the binding's opposite; a disabled or loading one
+ * takes no press. Its width is the longer label's, so it does not jump as it toggles.
+ */
+@Composable
+fun FollowButton(
+  following: Binding<Boolean>,
+  label: String = "Follow",
+  followingLabel: String = "Following",
+  accessibilityLabel: String? = null,
+  accessibilityHint: String? = null,
+  disabled: Boolean = false,
+  style: ButtonStyle = ButtonStyle.subtle,
+  tint: Tone = Tone.support,
+  size: ControlSize = ControlSize.sm,
+  loading: Boolean = false,
+  modifier: Modifier = Modifier,
+) {
+  val on = following.get()
+  val (rest, fg) = when (style) {
+    // The tint composited onto the card, once (`resolveCanonicalButtonPalette`'s
+    // `resolveSurfaceFill(tint, c.card)`): an opaque body, as React Native's native button
+    // draws it, never the bare translucent tint over whatever is behind (a reel's frame).
+    ButtonStyle.subtle -> subtlePair(tint).let { (tintFill, text) -> tintFill.compositeOver(Colors.card) to text }
+    ButtonStyle.solid, ButtonStyle.glassProminent -> tint.color to Colors.onPrimary
+    else -> Colors.transparent to tint.color
+  }
+  // 8% toward black per channel, in sRGB (`mixColors`); Compose's `lerp` mixes in Oklab.
+  val selected = if (rest == Colors.transparent) rest else Color.Black.copy(alpha = 0.08f).compositeOver(rest)
+  val progress by androidx.compose.animation.core.animateFloatAsState(
+    if (on) 1f else 0f,
+    tween(180),
+    label = "follow",
+  )
+  val (h, padX) = when (size) {
+    ControlSize.xs -> 24.dp to 10.dp
+    ControlSize.sm -> 32.dp to 10.dp
+    ControlSize.md -> 36.dp to 12.dp
+    ControlSize.lg -> 44.dp to 16.dp
+  }
+  val shape = RoundedCornerShape(h / 2)
+  val (font, weight) = buttonType(size)
+  val text = font.copy(color = fg, fontWeight = weight)
+  val inert = disabled || loading
+  val describe = accessibilityLabel ?: label
+  Box(
+    modifier
+      .height(h)
+      .then(
+        when {
+          style == ButtonStyle.plain -> Modifier
+          // Where the device has the lens (Android 13+), React Native's Button is drawn by it, in the
+          // page (`useLensFrame`): untinted unless solid (`withLens`'s `tint` is a solid's fill), so
+          // a subtle follow button is the neutral lens over what it sits on, followed or not.
+          android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU ->
+            Modifier.bloomGlass(
+              if (style == ButtonStyle.solid || style == ButtonStyle.glassProminent) GlassValue.regular.tint(rest).interactive()
+              else GlassValue.regular.interactive(),
+              h / 2,
+            )
+          else -> Modifier.bloomMaterial(shape, if (on && !loading) selected else rest)
+        },
+      )
+      .clip(shape)
+      .semantics(mergeDescendants = true) {
+        contentDescription = describe
+        role = Role.Switch
+        toggleableState = androidx.compose.ui.state.ToggleableState(on)
+        if (inert) disabled()
+        // Android's hint is the action's label ("double-tap to …").
+        if (!inert) onClick(label = accessibilityHint) { following.set(!on); true }
+      }
+      .clickable(enabled = !inert, interactionSource = null, indication = null) { following.set(!on) }
+      .padding(horizontal = padX)
+      .graphicsLayer { alpha = if (disabled) 0.5f else 1f },
+    contentAlignment = Alignment.Center,
+  ) {
+    // Both labels laid out: the box is the longer one's width; each slides and fades by progress.
+    Box(Modifier.height(24.dp).clipToBounds(), contentAlignment = Alignment.Center) {
+      BasicText(
+        label,
+        style = text,
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = 1f - progress
+          translationY = -8.dp.toPx() * progress
+        },
+      )
+      BasicText(
+        followingLabel,
+        style = text,
+        maxLines = 1,
+        modifier = Modifier.graphicsLayer {
+          alpha = progress
+          translationY = 8.dp.toPx() * (1f - progress)
+        },
+      )
+    }
+  }
+}

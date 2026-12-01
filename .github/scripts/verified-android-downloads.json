@@ -105,5 +105,14 @@
     "fallback": "https://maven-central.storage-download.googleapis.com/maven2/org/robolectric/android-all-instrumented/14-robolectric-10818077-i7/android-all-instrumented-14-robolectric-10818077-i7.pom",
     "size": 1391,
     "sha256": "66fd972dda30382c94afc84414cdb62bfdd7a43ddd558ccda0f04a92ab9aea1a"
+  },
+  "tree-sitter-0.27.2-linux-x64": {
+    "filename": "tree-sitter-linux-x64.gz",
+    "primary": "https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.2/tree-sitter-linux-x64.gz",
+    "fallback": "https://api.github.com/repos/tree-sitter/tree-sitter/releases/assets/720450853",
+    "size": 8714728,
+    "sha256": "7ed56d152c52437397b9fcaa43cf341f49933cecc1ca291843f0d347c6e2cb3a",
+    "binary_size": 28841392,
+    "binary_sha256": "a658dfc7704d6595a3d2f50eba2590f5919ecd54beedf978ba9888ec914fec1f"
   }
 }

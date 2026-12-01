@@ -1,0 +1,22 @@
+// A Toggle on its own: in a column, in a padded column, and beside a text in a row. A column
+// stretches what it holds on the React path (React Native's `alignItems: stretch`), so both paths
+// must agree on a toggle's box there before a screen with one is measured.
+
+public struct Toggles: View {
+  @State private var on = true
+  @State private var off = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Toggle($on)
+        VStack { Toggle($off) }.padding(.md)
+        HStack(spacing: .sm) {
+          Text("Beside a text")
+          Toggle($on)
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

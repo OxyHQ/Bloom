@@ -15,6 +15,7 @@ export const BlurIsland = 'BlurIsland';
 export const Surface = 'Surface';
 export const Fab = 'BloomFab';
 export const PageHeader = 'PageHeader';
+export const EdgeScrim = 'EdgeScrim';
 export const BottomBar = 'BottomBar';
 export const DropdownMenu = 'DropdownMenu';
 export const DropdownMenuTrigger = 'DropdownMenuTrigger';

@@ -1708,6 +1708,10 @@ so a wrong path is a compile error.
 
 ## 10. Modules and interop
 
+- **An actor's state is isolated** (Swift's): outside the actor, a stored `var` is read with
+  `await` (`await counter.count`, queued after the actor's calls made before it), and written
+  only by the actor's own methods (B0404 otherwise). A `let` never changes, so it is read in
+  place (`counter.name`). Inside, its members read and write `self.count` directly.
 - **A file is a module**; items are private unless `pub`. Module-level `let` must be a constant
   expression (no calls with effects), so there is no global mutable state; shared state lives in
   bloom-data entities, lists and models, which are explicit stores.
@@ -1766,6 +1770,21 @@ so a wrong path is a compile error.
   PostItemContent`, and a private view it names is declared beside it, unexported. A view's
   `T?` prop and a function's `T?` parameter are declared `T | undefined | null`: TS's `null`
   is `none` to Bloom, so a TS caller may pass either.
+- **`@jsClass` classes** (ADR 0004 G3): a `final class` or an `actor` that TS constructs and
+  calls as a JS class, keeping a library's public TS API as written
+  (`new HttpService(config).refreshAccessToken(reason)`).
+  - Its constructor runs its `init` on the object `new` made, so each field default runs once
+    (an `@Observable` one's base is made first).
+  - Each public method, and each static one, is on the prototype or the class, calling the
+    function Bloom lowers it to (`HttpService$refreshAccessToken(this, …)`).
+  - A public computed property is a getter, and a setter when it has one.
+  - The `.d.ts` declares the class with its public stored properties only: an internal or
+    private one stays out of TS's view.
+  - Bloom's own callers are unchanged, and the native backends ignore it.
+  - It is a class's of no type parameters, one public form per method name (a private form
+    beside it is Bloom's own), with one `init` at most, which does not fail (`init?` is B0106:
+    `new` gives an object). On a struct it is B0106: a struct crosses to TS as a plain object,
+    copied as a value.
 - **`@jsOptions` functions:** a function migrated from a TS options-object signature keeps that
   ABI for its TS callers. `@jsOptions func shouldScroll(tab: Tab, isWeb: Bool = false)` is
   called with labels in Bloom, as any function (`shouldScroll(tab: t)`), and is emitted taking one
@@ -1845,6 +1864,18 @@ motion modifiers bring `import "@oxy.so/bloom-language/motion";`, `.alert`, `.di
 and `.fullScreenCover` bring `/overlays`, and `.confirmationDialog` brings
 `/confirmation-dialog`. The import registers what the family draws; a view drawn without it
 throws, naming the import, so no build drops an animation or a presentation in silence.
+
+### 11.1 Bloom IR (native builds)
+
+A native store build is ahead-of-time Kotlin and Swift (ADR 0003). The same checked program also
+lowers to **Bloom IR** (v1.1): a register bytecode whose registers each have one kind (`i`, `f`,
+`b`, `r`), and which reaches the runtime, BloomUI and the standard library only as natives.
+`bloom abi` records what a store build has (its functions, types, views, natives and
+capabilities). `bloom patch` compiles what changed since then into a signed, interpreted patch
+that the Bloom VM binds over the AOT functions, and refuses what needs a store release: new
+natives, permissions or entitlements, and new layouts outside a cold start. The IR, its encoding,
+its instructions, the ABI record, the refusals and the packages are specified in
+[Bloom IR](./bloom-ir.mdx) (ADR 0004, D4: Bloom Updates).
 
 ## 12. Standard library surface (draft)
 

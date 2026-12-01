@@ -1,0 +1,683 @@
+---
+title: Bloom IR
+description: The Bloom IR (v1.1), a store build's ABI record, the patch compiler and the patch packages behind Bloom Updates (ADR 0004, D4).
+---
+
+# Bloom IR
+
+Bloom Updates ([ADR 0004](./adr/0004-leaving-react.md), D4) updates native apps at once, without a
+store release:
+
+- **A store build** is ahead-of-time Kotlin and Swift ([ADR 0003](./adr/0003-native-backends.md)).
+  An app without a patch pays nothing.
+- **A patch** is the **Bloom IR** of the `.bloom` functions that changed. On the device, the
+  **Bloom VM** interprets them and binds them over the AOT ones.
+- **Never patched:** the runtime, the VM, BloomUI's nodes, the standard library, virtualized lists,
+  gestures and animation drivers, the theme and glass engines, and the app host. A patch calls all
+  of these as **natives**.
+
+This document is the contract between the compiler (`bloom ir`, `bloom abi`, `bloom patch`), the
+VMs (Kotlin on ART, Swift on iOS) and the update service. The compiler's half is in
+`packages/bloom-language-compiler/crates/ir`.
+
+- **Version:** IR **1.1** (1.1 adds `SPAWN_LET` and `IS`), ABI record format 1, patch manifest format 1.
+- **Status:** the format, the verifier, the ABI record, the patch compiler and the packages are
+  implemented and tested. The VMs are the lang-vm-android-1 and lang-vm-ios-1 lanes; signing and
+  delivery are the update service's lane.
+
+## The store rules this keeps
+
+These are the rules ADR 0004 read on 2026-11-30, and how the toolchain meets each one:
+
+| Rule | How |
+|---|---|
+| Apple DPLA 3.3.1(B) and Google Play allow downloaded code only when it is **interpreted** | The IR is bytecode for an interpreter. Nothing compiles it to machine code on the device: there is no JIT (iOS forbids one), and no dex, JAR or `.so` is downloaded. |
+| Play: code in a VM may reach Android APIs only **indirectly** | IR reaches the platform only through the natives of the store build, which are listed in its [ABI record](#the-abi-record). |
+| A patch **adds no new capability** | The patch compiler refuses new natives, permissions, URL schemes, native modules and linked packages ([refusals](#refusals)). |
+| Signing and the sandbox stay intact | Every manifest is signed with Ed25519 and checked against a key compiled into the store build before it is read ([packages](#packages)). |
+| Guideline 2.5.2: a patch stays **within the reviewed purpose** | This is release policy, not mechanics: the patch's PR declares it. The heat flags and gates keep performance honest. |
+
+## The model
+
+- **Binding points are entry guards.** Each patchable entity's AOT entry begins with a guard:
+  `if (BloomPatch.on && BloomPatch.has(SYM)) return BloomPatch.call(SYM, args…)`. A build with
+  no patch keeps `on` false, so R8 and ART fold the guard away. Call sites stay direct: they don't
+  go through function slots, so inlining and Compose's skipping survive. The patchable entities
+  are functions, methods and extension members, statics, `init`s, computed getters and setters,
+  view bodies (`View$body`) and module constants' initializers (`x$init`).
+- **Defaults are the caller's.** A patchable build passes every argument at every call site,
+  evaluating each default where it is called, as Swift's default-argument generators do. The IR
+  does the same: `CALL` always gives every parameter. A changed default therefore shows up as a
+  changed body in each caller, whether that caller is AOT or IR.
+- **Symbols** are `<Module>.<the checker's lowered name>`, the same in the ABI, the IR and the AOT
+  guard:
+  - `Feed.likeLabel`, `Feed.Post$liked` (a method), `Feed.Post$$decode` (a static or derived
+    member), `Feed.Counter$bump` (a mutating member);
+  - `Feed.PostRow$body` (a view's body), `Feed.store$init` (a constant);
+  - a closure inside one of these is local to its module: `Feed.refresh$c1`.
+
+  Natives come in four families:
+  - `std.<Type>.<member>(<labels>)`: the standard library, its Bloom functions included, such as
+    `std.Array.firstIndex(where:)`;
+  - `ui.node.<Name>(<labels>)` and `ui.mod.<name>(<labels>)`: BloomUI;
+  - `ui.component.*`, `ui.env.*`, `ui.navigate(_:)`: the runtime;
+  - `native.<Module>.<function>`: an app's `extern native` module.
+- **Safe points.** A patch downloads in the background. It applies the next time none of a
+  screen's patched functions is on the stack, between frames. The open screen then redraws with
+  the new code and keeps its state, because state lives in `@State` and in models, not in code.
+- **Cold starts.** A patch that changes a layout applies on the next cold start. That covers a
+  model's stored fields, an enum's cases, a view's states (its slots) and a constant's value.
+  Values on the device have the old layout, so the patch has to be marked for this
+  (`bloom patch --cold-start`; the manifest's `apply` is `cold-start`).
+
+## Versioning
+
+- A module starts with its IR version, `major.minor`. A VM runs a module of **its own major** and
+  of a **minor at most its own**. New instructions, flags and sections are minor versions. A
+  change to what an existing encoding means is a major version.
+- The ABI record and the manifest carry their own `version` (format 1). A reader refuses a version
+  it does not know.
+- **The compiler is part of the contract.** A store build's ABI record names its compiler
+  (`bloomc 1.13.0 ir 1.0`), and a patch is compiled by that same compiler (refusal P001). Lowering
+  details, native symbols and type tables are therefore always the store build's.
+
+## Values
+
+Every register has a **kind** for its function's whole life:
+
+| Kind | Holds | On ART | On iOS |
+|---|---|---|---|
+| `i` | `Int`: 64-bit two's complement | a `LongArray` slot | `Int64` |
+| `f` | `Double`: IEEE 754 binary64 | the bits, in a `LongArray` slot | `Double` |
+| `b` | `Bool` | 0 or 1, in a `LongArray` slot | `Bool` |
+| `r` | everything else, **as the AOT code holds it**: a `String`, a struct, an `Int?`, an array, a closure, a task | `Any?` | `Any` / an existential |
+
+The rules for crossing between kinds:
+
+- A value crosses kinds only through `BOX_*` and `UNBOX_*`. `none` is a value of kind `r`.
+- The operands of a call or an aggregate (`CALL`, `NATIVE`, `NEW`, `ENUM`, `LIST`…) may be of any
+  kind. The callee or type receives each one as its declared parameter or field. A
+  value-producing instruction (`GET`, `INDEX`, `CALL`…) writes its destination at that register's
+  kind: an `i` register receives the unboxed `Int`.
+- **The VM works on AOT values directly.** The native backends generate a **type table** for every
+  struct, enum and class:
+  - for structs and classes: make from fields (in declaration order), get a field by index, copy
+    with one field changed, and set a class's field through its observable store;
+  - for enums: a case's index, make a case, and get a payload field.
+
+  Patched and unpatched code exchange values without converting them.
+- **Equality** (`EQ_R`) is the AOT code's `==`: structural for structs and enums, identity only
+  through `ID_R`.
+
+## Modules
+
+A module is the patched code of **one Bloom module**: `Sources/Feed/` is `Feed`. It holds:
+
+- **strings**, UTF-8;
+- **constants**: `Int`, `Double` (by its bits) and string constants;
+- **types**: each one the store build's (its symbol, and the first 8 bytes of the SHA-256 of its
+  [layout](#the-abi-record)), or **defined** by the module with its fields and cases. A type is
+  defined when it is new, or when its layout is new at a cold start.
+- **imports**: what the code reaches in the store build, each one a kind, a symbol and the first 8
+  bytes of the SHA-256 of its signature. The kinds are `fn` (a Bloom function of the app, AOT or
+  patched), `native`, `global` (a constant, or a file's `private var`), `view` (a Bloom view to
+  embed) and `env` (an environment key). The loader checks each import against the ABI.
+- **functions**, each with:
+  - its symbol: the binding it replaces, or its own name when it is `local`;
+  - its flags: `async`, `throws`, `builder` (its `EMIT`s are its children), `view` (a view's body:
+    register 0 is its view frame), `local` (a closure's body or a nested function, not a binding)
+    and `actor` (it runs on its class's actor);
+  - its parameters, which arrive in registers `0..params`, followed by its captures;
+  - its registers and their kinds;
+  - its code;
+  - its **handlers**, `(start, end, target, register)`: a throw in `start..end` lands at `target`
+    with the error in the register. The **first handler in table order that covers the
+    instruction wins**, and the compiler writes inner handlers before outer ones.
+  - its **lines**, `(instruction, line)` in increasing order, for crash reports. Lines are not
+    part of a function's body hash.
+
+## Encoding
+
+Little-endian throughout. A `.blir` file is:
+
+```text
+"BLIR"  u16 major  u16 minor  u32 flags (0)
+name      u32 length, UTF-8                        the Bloom module
+strings   u32 count; each u32 length, UTF-8
+consts    u32 count; each u8 tag (0 Int i64, 1 Double u64 bits, 2 String u32)
+types     u32 count; each u32 symbol, 8 bytes layout, u8 defined;
+          defined: u8 shape (0 struct, 1 enum, 2 class),
+                   u16 fields (u32 name, u8 kind)…, u16 cases (u32 name, u16 n, (u32 name, u8 kind)…)…
+imports   u32 count; each u8 kind (1 fn, 2 native, 3 global, 4 view, 5 env), u32 symbol, 8 bytes signature
+functions u32 count; each u32 symbol, u16 flags, u16 params, u16 captures,
+          u16 registers, one u8 kind each (0 i, 1 f, 2 b, 3 r),
+          u32 code length, the code,
+          u16 handlers (u32 start, u32 end, u32 target: byte offsets; u16 register)…,
+          u32 lines (u32 offset, u32 line)…
+```
+
+Each instruction is its opcode byte followed by its operands, at fixed widths:
+
+| Operand | Width |
+|---|---|
+| register, field, case or element index | `u16` |
+| `first count` register range | `u16` + `u16` |
+| constant, string, import, type or local function index | `u32` |
+| label, as a byte offset | `u32` |
+| `imm` | `i32` |
+| `site` | `u32` |
+| jump table | `u16` n, then n `u32` labels |
+
+A label must land on an instruction, and so must every handler and line offset. The decoder
+refuses anything else, as well as unknown opcodes, unknown kinds, trailing bytes and counts past
+the end. In memory, labels name instruction indices.
+
+The text form is what `bloom ir --text` prints and what goldens compare: registers `%n`, imports
+`@symbol`, types `:symbol`, local functions `&symbol`, labels `Ln`.
+
+## The instruction set
+
+The table below is generated from `crates/ir/src/ir.rs` (`OPS`), and a test fails when the two
+differ (`BLOOM_IR_WRITE_DOCS=1 cargo test -p bloom_ir` rewrites it). In the operand column:
+
+- `d` is a destination register and `a`/`b` are source registers; `:i`, `:f`, `:b` and `:r` name
+  the kind a register must have.
+- `d?` is a destination that may be `0xFFFF` (VOID), for a result that is not used.
+- `first count` is a register range.
+- `fn`, `native`, `global`, `view` and `env` are imports of that kind; `local` is a function of
+  this module.
+
+{/* opcodes:start (generated by `cargo test -p bloom_ir`: BLOOM_IR_WRITE_DOCS=1) */}
+#### Moves and constants
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x00` | `NOP` | — | Does nothing. |
+| `0x01` | `MOV` | `d a` | `d = a`; both registers are of one kind. |
+| `0x02` | `CONST` | `d k` | `d` = the constant `k` (an `Int` into an `i`, a `Double` into an `f`, a string into an `r` register). |
+| `0x03` | `INT` | `d:i imm` | `d` = the 32-bit immediate, sign-extended. |
+| `0x04` | `BOOL` | `d:b index` | `d` = `false` (0) or `true` (1). |
+| `0x05` | `NONE` | `d:r` | `d` = `none`. |
+| `0x06` | `UNIT` | `d:r` | `d` = `()`. |
+| `0x07` | `BOX_I` | `d:r a:i` | `d` = the `Int` in `a` as the AOT code boxes it (an `Int?`, a generic's or a list's element). |
+| `0x08` | `BOX_F` | `d:r a:f` | `d` = the `Double` in `a`, boxed. |
+| `0x09` | `BOX_B` | `d:r a:b` | `d` = the `Bool` in `a`, boxed. |
+| `0x0A` | `UNBOX_I` | `d:i a:r` | `d` = the boxed `Int` in `a`; `none` traps. |
+| `0x0B` | `UNBOX_F` | `d:f a:r` | `d` = the boxed `Double` in `a`; `none` traps. |
+| `0x0C` | `UNBOX_B` | `d:b a:r` | `d` = the boxed `Bool` in `a`; `none` traps. |
+
+#### Integers
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x10` | `ADD_I` | `d:i a:i a:i` | `d = a + b`; overflow traps (Swift's `+`). |
+| `0x11` | `SUB_I` | `d:i a:i a:i` | `d = a - b`; overflow traps. |
+| `0x12` | `MUL_I` | `d:i a:i a:i` | `d = a * b`; overflow traps. |
+| `0x13` | `DIV_I` | `d:i a:i a:i` | `d = a / b`, truncated toward zero; a zero divisor or overflow traps. |
+| `0x14` | `REM_I` | `d:i a:i a:i` | `d = a % b`, the sign of `a`; a zero divisor traps. |
+| `0x15` | `NEG_I` | `d:i a:i` | `d = -a`; overflow traps. |
+| `0x16` | `WADD_I` | `d:i a:i a:i` | `d = a &+ b`, wrapping. |
+| `0x17` | `WSUB_I` | `d:i a:i a:i` | `d = a &- b`, wrapping. |
+| `0x18` | `WMUL_I` | `d:i a:i a:i` | `d = a &* b`, wrapping. |
+| `0x19` | `AND_I` | `d:i a:i a:i` | `d = a & b`. |
+| `0x1A` | `OR_I` | `d:i a:i a:i` | `d = a | b`. |
+| `0x1B` | `XOR_I` | `d:i a:i a:i` | `d = a ^ b`. |
+| `0x1C` | `SHL_I` | `d:i a:i a:i` | `d = a << b`, Swift's smart shift (a negative `b` shifts right; 64 or more gives 0). |
+| `0x1D` | `SHR_I` | `d:i a:i a:i` | `d = a >> b`, arithmetic, Swift's smart shift. |
+| `0x1E` | `BNOT_I` | `d:i a:i` | `d = ~a`. |
+
+#### Doubles
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x20` | `ADD_F` | `d:f a:f a:f` | `d = a + b`. |
+| `0x21` | `SUB_F` | `d:f a:f a:f` | `d = a - b`. |
+| `0x22` | `MUL_F` | `d:f a:f a:f` | `d = a * b`. |
+| `0x23` | `DIV_F` | `d:f a:f a:f` | `d = a / b` (IEEE: a zero divisor gives an infinity or NaN). |
+| `0x24` | `REM_F` | `d:f a:f a:f` | `d` = `a.truncatingRemainder(dividingBy: b)`. |
+| `0x25` | `NEG_F` | `d:f a:f` | `d = -a`. |
+| `0x26` | `I2F` | `d:f a:i` | `d = Double(a)`. |
+| `0x27` | `F2I` | `d:i a:f` | `d = Int(a)`, truncated toward zero; NaN or out of range traps. |
+
+#### Comparisons and logic
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x30` | `EQ_I` | `d:b a:i a:i` | `d = a == b`. |
+| `0x31` | `NE_I` | `d:b a:i a:i` | `d = a != b`. |
+| `0x32` | `LT_I` | `d:b a:i a:i` | `d = a < b`. |
+| `0x33` | `LE_I` | `d:b a:i a:i` | `d = a <= b`. |
+| `0x34` | `GT_I` | `d:b a:i a:i` | `d = a > b`. |
+| `0x35` | `GE_I` | `d:b a:i a:i` | `d = a >= b`. |
+| `0x36` | `EQ_F` | `d:b a:f a:f` | `d = a == b` (IEEE: NaN is unequal to itself). |
+| `0x37` | `NE_F` | `d:b a:f a:f` | `d = a != b`. |
+| `0x38` | `LT_F` | `d:b a:f a:f` | `d = a < b`. |
+| `0x39` | `LE_F` | `d:b a:f a:f` | `d = a <= b`. |
+| `0x3A` | `GT_F` | `d:b a:f a:f` | `d = a > b`. |
+| `0x3B` | `GE_F` | `d:b a:f a:f` | `d = a >= b`. |
+| `0x3C` | `EQ_B` | `d:b a:b a:b` | `d = a == b`. |
+| `0x3D` | `EQ_R` | `d:b a:r a:r` | `d = a == b`: the values' own equality, as the AOT code's `==` (structural for structs and enums, `none` equal to `none`). |
+| `0x3E` | `NE_R` | `d:b a:r a:r` | `d = a != b`. |
+| `0x3F` | `ID_R` | `d:b a:r a:r` | `d = a === b`: the same object. |
+| `0x40` | `NOT` | `d:b a:b` | `d = !a`. |
+
+#### Strings
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x48` | `STR_I` | `d:r a:i` | `d` = the `Int` written in decimal, as `"\(a)"` writes it. |
+| `0x49` | `STR_F` | `d:r a:f` | `d` = the `Double` written as `"\(a)"` writes it on every backend: JS's `Number#toString` (`1.0` is `"1"`, `1e21` is `"1e+21"`). |
+| `0x4A` | `STR_B` | `d:r a:b` | `d` = `"true"` or `"false"`. |
+| `0x4B` | `CONCAT` | `d:r first count` | `d` = the strings in the range, joined. |
+
+#### Control
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x50` | `JMP` | `label` | Continues at the label. |
+| `0x51` | `JT` | `a:b label` | Continues at the label when `a` is `true`. |
+| `0x52` | `JF` | `a:b label` | Continues at the label when `a` is `false`. |
+| `0x53` | `JNONE` | `a:r label` | Continues at the label when `a` is `none`. |
+| `0x54` | `JSOME` | `a:r label` | Continues at the label when `a` is not `none`. |
+| `0x55` | `SWITCH` | `a:i label n labels…` | Continues at the table's `a`th label, or at the first label when `a` is outside the table. |
+| `0x56` | `RET` | `a` | Returns `a`. |
+| `0x57` | `RET_UNIT` | — | Returns `()`. |
+| `0x58` | `TRAP` | `s` | Stops the program with the message (a failed `!`, `as!`, `try!`, an unreachable case). |
+| `0x59` | `THROW` | `a:r` | Throws the error `a`: to the innermost handler covering this instruction, else to the caller. |
+
+#### Calls
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x60` | `CALL` | `d? fn first count` | Calls the app's Bloom function with the range as its arguments, every parameter given (a default is evaluated by the caller); its result in `d`. |
+| `0x61` | `CALL_LOCAL` | `d? local first count` | Calls a function of this module. |
+| `0x62` | `NATIVE` | `d? native first count` | Calls the native. |
+| `0x63` | `CALL_VALUE` | `d? a:r first count` | Calls the function value `a` (a closure, a function, a native as a value). |
+| `0x64` | `FUNC` | `d:r fn` | `d` = the Bloom function as a value. |
+| `0x65` | `FUNC_LOCAL` | `d:r local` | `d` = this module's function as a value. |
+| `0x66` | `NATIVE_REF` | `d:r native` | `d` = the native as a value. |
+| `0x67` | `CLOSURE` | `d:r local first count` | `d` = a closure of this module's function over the range's values (its captures). |
+| `0x68` | `SPAWN` | `d:r a:r` | Starts the function value `a` (no arguments) as a task of its own, on the platform's default executor, and goes on; `d` = its handle (`Task { … }`). |
+| `0x69` | `AWAIT` | `d a:r` | Suspends until the task `a` ends; `d` = its result (its error is thrown). |
+| `0x6A` | `SPAWN_LET` | `d:r a:r` | Starts the function value `a` (no arguments) as a child task, on the running task's executor, so children started in a row start in that order, and goes on; `d` = its handle (`async let`; only in an `async` function). |
+
+#### Values
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x70` | `NEW` | `d:r type first count` | `d` = a value of the struct or class, its stored fields the range's values in declaration order. |
+| `0x71` | `GET` | `d a:r type index` | `d` = the field (by index) of `a`, a value of the type. |
+| `0x72` | `SET` | `a:r type index a` | Sets the field of the class instance `a` to `b`, in place (through its store when observable). |
+| `0x73` | `WITH` | `d:r a:r type index a` | `d` = a copy of the struct `a` with the field set to `b`. |
+| `0x74` | `ENUM` | `d:r type index first count` | `d` = the enum's case (by index), its payload the range's values. |
+| `0x75` | `CASE` | `d:i a:r type` | `d` = the index of `a`'s case. |
+| `0x76` | `PAYLOAD` | `d a:r type index index` | `d` = the payload field (second index) of `a`, which is of the case (first index). |
+| `0x77` | `TUPLE` | `d:r first count` | `d` = a tuple of the range's values. |
+| `0x78` | `ELEM` | `d a:r index` | `d` = the tuple's element. |
+| `0x79` | `LIST` | `d:r first count` | `d` = an array of the range's values. |
+| `0x7A` | `DICT` | `d:r first count` | `d` = a dictionary of the range's key, value pairs. |
+| `0x7B` | `INDEX` | `d a:r a:i` | `d = a[b]`; out of range traps. |
+| `0x7C` | `LEN` | `d:i a:r` | `d` = the count of the array or string `a`. |
+| `0x7D` | `TOKEN` | `d:r s` | `d` = the design token named (`"2xl"`, `"primary/10"`), as the runtime's typed token. |
+| `0x7E` | `IS` | `d:b a:r type` | `d` = whether `a` is a value of the type (a `catch` pattern's test of the error's type). |
+
+#### Cells and globals
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x80` | `CELL` | `d:r a` | `d` = a new cell holding `a`: a `var` that a closure captures, shared by both. |
+| `0x81` | `CELL_GET` | `d a:r` | `d` = the value in the cell `a`. |
+| `0x82` | `CELL_SET` | `a:r a` | Puts `b` in the cell `a`. |
+| `0x83` | `GLOBAL` | `d global` | `d` = the module's constant or `private var`. |
+| `0x84` | `GLOBAL_SET` | `global a` | Sets the file's `private var`. |
+
+#### Views
+
+| Code | Instruction | Operands | Does |
+|---|---|---|---|
+| `0x90` | `STATE` | `d a:r index` | `d` = the value of the state (by index) of the view frame `a`. |
+| `0x91` | `STATE_SET` | `a:r index a` | Sets the state of the view frame `a` (its views redraw). |
+| `0x92` | `BINDING` | `d:r a:r index` | `d` = the state's binding (`$x`). |
+| `0x93` | `PROP` | `d a:r index` | `d` = the prop (by index) of the view frame `a`. |
+| `0x94` | `ENV` | `d env` | `d` = the environment's value for the key. |
+| `0x95` | `MODS` | `d:r` | `d` = an empty modifier chain. |
+| `0x96` | `MOD` | `d:r a:r site native first count` | `d` = the chain `a` with the modifier, its arguments the range (an effect's site keys its state). |
+| `0x97` | `NODE` | `d? site native a:r first count` | Draws the BloomUI node with the chain `a` and the range as its arguments, in a UI group of the site; `d` = it, where the platform's nodes are values. |
+| `0x98` | `VIEW` | `d? site view a:r first count` | Draws the Bloom view, its props the range, with the chain `a`, in a UI group of the site. |
+| `0x99` | `EMIT` | `a:r` | In a builder: `a` is its next child (a no-op where nodes draw as they are called). |
+| `0x9A` | `HOOK` | `d? site native first count` | Calls a native that keeps UI state across renders (a hook: `std.useQuery`), in a UI group of the site, so what it remembers keeps its place. |
+{/* opcodes:end */}
+
+## Semantics
+
+- **The rule for everything below:** a patched function behaves exactly as its AOT code does in
+  the store build. A patch must never change output its change did not touch.
+- **Arithmetic is Swift's.** `+`, `-` and `*` on `Int` trap on overflow, and `&+`, `&-` and `&*`
+  wrap. Shifts are smart shifts: a negative count shifts the other way, and a count of 64 or more
+  gives 0 (or -1 for a negative value shifted right). `F2I` truncates toward zero and traps on NaN
+  or a value out of range.
+- **Traps are not errors.** A `TRAP`, a failed `UNBOX_*`, an index out of range and an overflow stop
+  the program: no handler catches them, as in Swift. `try?` and `do`/`catch` see only what
+  `THROW` threw, plus what a native throws: a native's failure (an HTTP request's I/O error, a
+  JSON decode, a storage error) crosses into Bloom as a Bloom error at the native's boundary, so
+  handlers see it. Only programming errors trap. (The Kotlin backend does the same from #1200: `Math.*Exact` for `+`, `-`, `*` and unary `-`,
+  and `do`/`catch` and `try?` rethrowing traps. `fatal()` is written `throw RuntimeError(…)` in
+  the standard library, so it is a `THROW` that a handler sees, on every backend.)
+- **Strings.** `STR_I`, `STR_F` and `STR_B` write a value the way an interpolation writes it on
+  every backend. `STR_F` is JS's `Number#toString`: `1.0` is `"1"` and `1e21` is `"1e+21"`, which is
+  what the TypeScript and Kotlin backends print (`jsNumber`), so the Swift backend and VM print it
+  too. Other values go through the native `std.String.describing(_:)`.
+- **Values from boxed places.** A value read into an `i`, `f` or `b` register (from `NATIVE`,
+  `CALL`, `GET`, `INDEX`, `CELL_GET`…) is unboxed by the destination register's kind. A VM is
+  expected to specialise these instructions by destination kind when it quickens them.
+- **Calls.**
+  - `CALL` gives every parameter, defaults included.
+  - An `inout` parameter is a **cell**: the caller passes `CELL x`, then writes the cell's value
+    back to the place it came from.
+  - A `mutating` member returns the receiver's new value, which the caller writes back.
+  - The standard library's mutating members are natives `std.<Type>.<member>$mutating(<labels>)`.
+    One returns the receiver's new value, or a tuple of the new value and its result
+    (`popLast`, `removeAt`, …).
+- **Closures.** `CLOSURE` captures values. A `var` that a closure uses from outside itself lives in
+  a **cell** (`CELL`, `CELL_GET`, `CELL_SET`) shared by both sides, as Swift's capture does. A
+  closure that crosses into AOT code becomes a platform function value of its arity.
+- **Errors.** `THROW` goes to the innermost covering handler, otherwise to the caller.
+  - `try?` is a handler that yields `none`, and `try!` is a handler that traps.
+  - `defer` blocks run on every normal exit (end of scope, `return`, `break`, `continue`). They
+    also run from a handler that executes them and then rethrows.
+- **Async.**
+  - A `CALL` of an `async` callee suspends the calling function, which must be `async`.
+  - `SPAWN` starts a function value as a task of its own (`Task { }`, on the platform's default
+    executor); `SPAWN_LET` starts it as a child on the running task's executor (`async let`: children
+    started in a row start in that order, as the AOT code's do). `AWAIT` waits for either.
+  - The Kotlin VM's interpreter loop is a `suspend` function; the Swift VM's is `async`.
+  - An `actor` function runs on its instance's executor, entered by the VM before the function's
+    first instruction.
+- **Switches.** A `switch` over an enum's plain cases with no guards is `CASE` followed by
+  `SWITCH`, a jump table. Any other pattern is lowered to tests and jumps. The checker has proved
+  every `switch` exhaustive, so the fall-through is a `TRAP`.
+
+### Views
+
+- **The frame.** A view's body has the `view` and `builder` flags. Its register 0 is the **view
+  frame**: its props (`PROP`) and its state cells (`STATE`, `STATE_SET`, `BINDING`).
+  - The frame holds the AOT entry's **`MutableState` objects** (SwiftUI's `State` storage), so a
+    write recomposes.
+  - The cells are remembered by the AOT entry **above** the switch between AOT and patched code.
+    They survive that switch, so a screen that gets a patch keeps its state.
+- **Groups.**
+  - Every `NODE`, `VIEW` and `MOD` carries a **site**, unique within its function. The VM opens
+    one UI group per site (`currentComposer.startReplaceGroup(site)` on Compose), so a patched
+    body's structure cannot collide with the AOT body's slot table.
+  - The AOT entry wraps its switch in a replace group keyed by the **body's identity** (AOT, or
+    the patch's hash). A patch to a patch therefore restarts the body's own `remember`s and
+    effects, the way a remount would: `LaunchedEffect`s are cancelled and `DisposableEffect`s
+    dispose.
+- **Hooks.** A view member whose native keeps state across renders (`@Query`, `@PagedQuery`,
+  `useKeyedQuery`, …) is called by `HOOK`, which carries a site like a node does. The VM opens the
+  same kind of UI group for it, so the state it remembers keeps its place. A hook member's change
+  is a change to the view's slots: it applies at a cold start.
+- **Modifiers before the node.** A chain is built first (`MODS`, then one `MOD` per modifier, in
+  source order) and handed to `NODE`, because Compose takes a `Modifier` as an argument. A
+  SwiftUI VM applies the chain to the node's value instead.
+- **Natives.** A node or modifier native's symbol names the labels the call gives. The runtime's
+  node and modifier dispatch is generated from the language spec's full tables, so every node and
+  modifier of the build's compiler is on the device.
+- **Tokens** are carried **by name** (`TOKEN "2xl"`, `TOKEN "primary/10"`) and become the
+  runtime's typed tokens.
+- **Builders.** In a builder, each line that is a view is a child (`EMIT`), and a content
+  closure returns `()` after its last line, a `for` of rows included. `EMIT` is a no-op where
+  nodes draw as they are called (Compose); on SwiftUI, where views are values, it collects them.
+- **Record shapes.** A struct given where a record shape is expected (`{ x: Int, y: Int }`) is
+  converted at the call site, as the AOT backends convert it: `NEW` of the record from the
+  struct's fields of those names.
+- **Key paths as values** are `std.KeyPath.init(path:get:)`. A writable one (a stored `var`'s)
+  is `std.WritableKeyPath.init(path:get:set:)`, whose setter rebuilds the root with a `WITH`
+  chain.
+- **What only applies at a cold start.** A change to a view's `@State` list (an addition, a
+  removal, a reorder, a new type or a new initializer), or to its other hoisted `remember`s
+  (hooks such as `@Query`), is a new slot layout: it applies at a cold start, when the VM hosts
+  that view. The body's own `remember`s and effects simply restart.
+
+## Verification
+
+Before running anything, a VM checks every module (`crates/ir/src/verify.rs` is the reference
+implementation). Every function must meet these rules:
+
+- every register exists and has the kind its operand requires, and `MOV` and `CONST` keep one
+  kind;
+- every range fits in the registers;
+- every label, handler and line lands in the function;
+- the last instruction ends control (`JMP`, `RET`, `RET_UNIT`, `TRAP` or `THROW`);
+- every constant, string, type, import and function index exists, and each import is of the kind
+  its instruction takes;
+- `CLOSURE` gives exactly its function's captures, and `CALL_LOCAL` exactly its parameters;
+- `AWAIT` and `SPAWN_LET` appear only in an `async` function, and `NODE`, `VIEW` and `EMIT` only in a builder or
+  a view's body;
+- `NEW`, `ENUM` and `PAYLOAD` fit the layout of a type the module defines;
+- two functions never bind the same symbol.
+
+Then the **loader** checks the module against the store build's ABI (`Abi::check_module`): every
+import names something the build has (or the patch has), with the same signature, and every type
+has the layout the module says, unless the module defines it.
+
+## The lowering
+
+`bloom ir` lowers every function, view body and constant of the package, each one a **unit**.
+It reads the tree the native backends compile (`backend::native_tree`): functions and members from
+its checker's tree, and **view bodies as written** (its `file`). That keeps `List`, `ForEach`,
+`Label`, `Toggle`, `Button`, `VStack(spacing:)`, `.lineLimit` and the icon members as the AOT body
+draws them. The checker types these BloomUI forms through their rewritten shapes, and records each
+written one by its id (`CheckResult::ui_forms`). The lowering draws a written node by its name
+(`ui.node.List`), a renamed modifier by the language's name (`.lineLimit` is `ui.mod.lines`), an
+icon member as its glyph (`ui.component.RiHeartLine`), and keeps a state that only the rewrite
+adds (`.refreshable`'s) out of the view's slots. A unit is a
+module of one binding plus the local functions its closures need. A unit's encoding is canonical,
+and its SHA-256 without the line tables is the unit's **body hash**. A patch's module is the merge
+of its units (`lower::merge`).
+
+| Bloom | IR |
+|---|---|
+| `let`, `var`, a deferred `let` | registers; a `var` that a closure shares lives in a cell |
+| literals, interpolation | `INT`, `CONST`, `BOOL`, `NONE`, `UNIT`, `TOKEN`; `STR_*` and `CONCAT` |
+| operators | the typed instructions; `&&`, `\|\|` and `??` short-circuit; a type's operator `static func` is a `CALL`; a `Comparable`'s `>`, `<=` and `>=` go through its `<` |
+| `if`, `guard`, `if let`, `if case`, condition lists | `JF`, `JNONE` and pattern tests |
+| `switch` | `CASE` + `SWITCH`; otherwise patterns: literals, ranges, `none`, cases with payloads (`PAYLOAD`), tuples, records, and `\|` without bindings |
+| `while`, `repeat`, `for` over a range (counted, no range made), an array or another sequence (`std.Sequence.elements`), `where`, `for case`, labels, `break`, `continue` | jumps |
+| `return`, implicit last-expression results | `RET`, `RET_UNIT` |
+| `throw`, `do`/`catch` (plain, `let e`, `as T` through its `cast`, a typed error's case patterns), `try`, `try?`, `try!`, `?` on an optional or a `Result` | `THROW` and handlers |
+| `defer` | duplicated on normal exits, plus a handler that runs it and rethrows |
+| closures, nested functions, key paths used as functions (`\.title`), key paths as values | `CLOSURE` and local functions; `std.KeyPath.init(path:get:)` |
+| structs, records, `with`, classes (`init` gathers its stored fields in registers, then `NEW`) | `NEW`, `GET`, `SET` (in place, for a class's field), `WITH` (a struct field, rebuilt up its path, `xs[i].done = v` included) |
+| enums | `ENUM`, `CASE`, `PAYLOAD` |
+| optionals: `!`, `?.`, `?[ ]`, `??` | `JNONE`, `JSOME`, `UNBOX_*`, `TRAP` |
+| arrays, dictionaries, sets, spreads, `Array(repeating:count:)`, ranges as values | `LIST`, `DICT`, `INDEX`, `LEN`; natives |
+| standard library members, `Int(s)`, `Double(x)`, `Int(exactly:)`, `Math`, `Result`, `Task.sleep`, `Task.yield`, `catching`, `all`, `race` | natives |
+| `async`, `await`, `async let`, `Task { }`, `task { }`, actors | `async` and `actor` flags, `SPAWN`, `SPAWN_LET`, `AWAIT` |
+| `inout` and `&x`, `mutating func`, mutating standard library members | cells and write-backs |
+| an app's `extern native` functions | `NATIVE @native.<Module>.<name>` |
+| a view: props, `@State`, `@Binding`, `$x`, `@Environment`, derived `let`s, `fn` members, nodes, modifiers, `.task`, `.onChange`, embedded views, `if`/`switch`/`for` in a body | `PROP`, `STATE`, `STATE_SET`, `BINDING`, `ENV`, `MODS`, `MOD`, `NODE`, `VIEW`, `EMIT` |
+
+**Coverage, measured:** every unit of the five corpora lowers and verifies (`tests/ir.rs`): 148
+units across `tests/fixtures/VMBench` (#1153's screen code), `tests/fixtures/Shop`, and
+`examples/Demo`, `Mention` and `MentionPort`.
+
+**Not covered yet.** Each of these is a diagnostic of its unit, never a guess. Such a unit is in
+the ABI with a body hash taken from its source, and a patch that changes it is refused (P040):
+
+- a protocol requirement read or called through its witness (generic code over protocols);
+- key path writes (`x[keyPath: k] = v`) and `x[keyPath: k]` reads;
+- `|` patterns that bind names, `fallthrough`, closures that take a tuple apart;
+- subscripts of a type the app declares, and `Is` (a TypeScript value's test);
+- 0.x `effect` members, generic views, and view members that destructure;
+- TypeScript interop of any kind: there is none in a native build.
+
+### Heat
+
+How hot a function runs decides what moving it into the VM costs. The ABI records each function's
+heat, and every caller passes its heat on to what it calls:
+
+| Heat | What |
+|---|---|
+| `cold` | an event, a load, a decode: once per action |
+| `render` | a view's body, and what it calls: each time its state changes |
+| `row` | the content of a list node (`List`, `ForEach`, `LazyVStack`, `*Grid`, `*Feed`, `Table`, `Carousel`), a `for` in a builder, and what they call: once per row |
+| `frame` | the closures given to a gesture, scroll or animation modifier (`drag`, `swipe`, `pinch`, `scrollLinked`, `keyframes`, `animation`, …) or to `Canvas` or `TimelineView`, and what they call: every frame |
+| `startup` | a function called in a loop while the app draws its first frames, and what it calls (`crates/ir/src/startup.rs`): a loop (`for`, `while`, a closure given to `map`, `filter`, `forEach`, `reduce`…) in what the app target's views run at startup (their state and `let` initializers, their effects, what their bodies call), outside a closure handed on as an action. Read from the source, by name, so a body the IR does not cover counts too |
+
+The patch compiler **flags** each patched function that is `render` or hotter, and **refuses**
+one that is `startup` (P060): on the Pixel 8a, a patch of the feed's `makePost` (500 calls from a
+state initializer) made the cold start 5% slower than the store build's. CI runs the patch
+gates (Pixel 8a: cold start, PSS, frames, tap latency, against the store build) on a flagged
+patch before any rollout.
+
+## The ABI record
+
+`bloom abi [--platform android|ios] [--out <file>]` writes the record of a store build, by default
+to `.bloom/abi/<platform>.json`. It is two-space-indented JSON with sorted keys, shipped with the
+build's artifacts. It holds:
+
+- `app`, `platform`, `appVersion`, `build`, `compiler` and `ir`;
+- `functions`: every unit, with its `module`, `kind` (`function`, `view` or `global`), `sig`, `body`
+  hash, `ir` (whether the IR covers it), `heat`, and the `calls`, `natives`, `types`, `globals`
+  and `views` it reaches;
+- `types`: every struct, enum, class and protocol of the app, with its `layout` text (fields with
+  their `let`/`var` and types in declaration order; cases with their payloads). A module's type
+  reference hashes exactly this text;
+- `views`: each view's `sig` (its props) and `states`: its slots, meaning each `@State` (name,
+  type, a hash of its initializer) and each hook member;
+- `globals`: each constant's or `private var`'s signature;
+- `natives`, all of which the native backends **must keep** (R8 keep rules are generated from this
+  list):
+  - every native the build's code calls, by its arity. A standard library native also lists
+    its `typed` signatures: each one the checker gave the build's call sites (one per
+    instantiation of a generic member). A call site inside a generic function of the app is
+    typed at that function's own calls (`greatest<T>`'s `([T]) -> [T]` is `([Int]) -> [Int]`
+    and `([SemVersion]) -> [SemVersion]`, through generic callers too), as IR values carry no
+    type arguments; a generic function the build never calls adds none. A VM's adapters are
+    generated from them. The loader checks only the symbol and its arity, but the patch compiler
+    also refuses a call at any other signature (P012), unless the store build's VM binds that
+    native by hand (`abi::vm_any_signature`);
+  - every `extern native` function, by its declared signature;
+  - BloomUI's whole catalog of nodes and modifiers, plus the runtime's UI entries;
+- `capabilities`: `appId`, `permissions` as the platform names them, `schemes`, `nativeModules`,
+  and `linked` (binding packages and stopgaps).
+
+Its `id` is the SHA-256 of its canonical JSON without the `id` field. That is the **store build
+ID** a manifest names and the device compiles in. A record whose `id` does not match its content
+is refused.
+
+## Patches
+
+`bloom patch --abi <record> [--cold-start] [--channel <name>] [--number N] [--base <dir>] [--out <dir>]`
+compiles the package against a store build's record. It prints what it patches and why, flags hot
+code, and exits with status 1 on a refusal. Otherwise it writes the [package](#packages).
+
+What a patch includes:
+
+| Change | When |
+|---|---|
+| `body` | the function's body hash differs from the store build's |
+| `new` | the store build does not have the function |
+| `signature` | its signature changed; its callers come along |
+| `caller` | it calls (or embeds) something whose signature changed |
+| `layout` | at a cold start: it names a type whose layout changed, or it is the body of a view whose states changed |
+
+A comment or a reformat changes no IR, so it changes no body hash and makes no patch.
+
+### Refusals
+
+| Code | Refused | Why |
+|---|---|---|
+| P001 | an ABI record of another app or platform, another compiler, or another IR major version | the patch would not be built against what the device has |
+| P010 | a native the store build does not have: an `extern native` function, or a standard library member its code never called and so does not keep | new native code ships through the store |
+| P011 | an `extern native` function with a changed signature | the same |
+| P012 | a standard library native called at a signature the store build's code never calls it with (`[Double].sorted()` when the build sorts only `[Int]` and `[String]`), including a patched generic function's natives at a new type | the Kotlin VM binds such a native through one Bloom wrapper per signature in the record's `typed`, and tells them apart by their arguments. At another signature it would find no wrapper (a trap on the device) or take another signature's. Natives the VM binds by hand over erased values take any signature (`abi::KOTLIN_VM_BY_HAND`). A native the store build calls with no typed signature has no wrappers, so the check skips it. An unchanged generic function that a patched caller calls at a new type stays AOT, so it is not refused. |
+| P020 | a new permission, URL scheme, native module or linked package | it changes what the app may do; its review covers it |
+| P030 | a model's changed layout (stored fields, cases), without `--cold-start` | values on the device have the old layout |
+| P031 | a view's changed states, without `--cold-start` | its AOT entry holds the old slots |
+| P032 | a changed constant, without `--cold-start` | it was set when the app started |
+| P040 | a changed unit the IR does not cover yet, with the reasons | |
+| P041 | a changed signature whose caller cannot be patched | |
+| P050 | anything else the merged module names that the store build lacks; the compiler's own check | |
+| P060 | a changed function with the heat `startup` | interpreted, it would slow the cold start the patch gates hold to the store build's; it changes in a store release |
+
+## Packages
+
+A package is a directory the update service serves from R2 behind Cloudflare's CDN:
+
+```text
+manifest.json                         canonical JSON: the bytes a signature covers
+modules/<sha256>.blir.zst             each module, whole, as one zstd frame
+modules/<sha256>.from-<base>.bld.zst  and as a delta against the previous patch's module, when smaller
+```
+
+Files are named by the SHA-256 of what they hold, so they can be cached forever.
+
+**The manifest.** It has the fields `format: "bloom-patch"`, `version`, `app`, `platform`,
+`storeBuild`, `channel`, `patch`, `ir`, `compiler` and `apply`, plus:
+
+- `modules`: each module's `name`, `sha256` and `size` (of the `.blir`), its `encoding`, its
+  `full` file (`file`, `sha256`, `size`), and its `delta` when there is one (`base`, the SHA-256
+  of the previous module it applies to, and its file);
+- `functions`: each patched function's `symbol`, `change` and `heat`;
+- `hot`: the flagged symbols;
+- `base`: when the package was written against a previous patch, that patch's number and its
+  manifest's SHA-256.
+
+The manifest is written in canonical form: sorted keys, no whitespace, integers only, and RFC
+8785's string escapes.
+
+**Signing.** CI signs `"bloom-patch/v1\n"` followed by the manifest's exact bytes, with Ed25519,
+using the key of the app's trusted publishing (oxy ADR 0057). The signature travels beside the
+manifest, in `manifest.json.sig` or a header, as `expo-signature` does for Oxy Updates today. On
+the device, the checks run in this order:
+
+1. verify the signature of the bytes it got, against the public key compiled into the store build;
+2. parse the manifest;
+3. check `storeBuild` is its own, `app` and `platform` are its own, `ir` is one its VM runs, and
+   `patch` is higher than the patch it has;
+4. fetch each file, check its SHA-256, decompress it (16 MiB at most per module), check the
+   module's SHA-256 and size, then verify and load it.
+
+The device refuses an unsigned package and a package for another build.
+
+**Deltas** (`BLD1`) are copy-and-insert operations against the previous patch's module. Their
+header is the base's SHA-256, then the target's length and SHA-256. The ops are `COPY offset
+length`, `ADD length bytes` and `END`, with LEB128 varints. The applier checks both hashes, every
+range and the length. A device that has the base fetches the delta; any other device fetches the
+whole module. zstd frames are standard (written in pure Rust by `ruzstd`), so a device decodes
+them with libzstd.
+
+## What the native backends and VMs provide
+
+- **lang-kotlin-1 and the Swift backend:**
+  - an entry guard at every patchable entity;
+  - a patchable build that passes every argument at every call site;
+  - type tables;
+  - a generated dispatch for each BloomUI node and modifier, taking its arguments by the labels
+    in its symbol plus a modifier chain;
+  - R8 keep rules from the ABI's `natives`;
+  - the view frame of `MutableState` cells, remembered above the switch group, which is keyed by
+    the body's identity;
+  - `bloom abi` run with each store build, its record kept with the artifacts.
+- **lang-vm-android-1 and lang-vm-ios-1:**
+  - this format, the verifier and the loader's ABI check;
+  - unboxed `i`, `f` and `b` registers;
+  - quickening (an import resolved once, `CALL` of the module's own binding made direct);
+  - suspension for `async`;
+  - one UI group per site;
+  - rebinding at safe points;
+  - the conformance suite, which is the corpora's units, run against the AOT results.
+- **oxy-updates-bloom-1:** serving packages, Ed25519 signatures, channels, staged rollout and the
+  kill switch.
+- **bloom-updates-client-1:** verify, stage, apply at a safe point, and roll back a crashing patch.
+
+## Open items
+
+- **Witnesses** for generic code over protocols, and the constructs listed above as not covered
+  yet.
+- **The standard library's keep policy.** A native backend that keeps the whole standard library
+  can list every member in the ABI, which lifts P010 for standard library members.
+- **The VMs' measurements** (recomposition through the VM on the Pixel 8a, and the Swift VM on an
+  iPhone), as ADR 0004 plans them.

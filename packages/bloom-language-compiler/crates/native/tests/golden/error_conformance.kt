@@ -19,6 +19,6 @@ fun take(e: Throwable): Boolean {
 }
 
 fun fits(): Boolean {
-  return take(AppError("x"))
+  return take(BloomError(AppError("x")))
 }
 

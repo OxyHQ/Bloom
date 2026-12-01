@@ -376,6 +376,9 @@ pub struct CheckResult {
     /// the glyph component of Bloom's icon set it names (`RiTeamLine`), imported from
     /// `@oxy.so/bloom/icons/<it>`, as `Icon(.teamLine)` names one.
     pub glyphs: HashMap<ExprId, String>,
+    /// `Gradient.Stop(color: .clear, location: 0)` (or `.init(color:location:)`) in a
+    /// `LinearGradient(stops:…)`: each written as the TS runtime's stop, `{ color, location }`.
+    pub gradient_stops: HashSet<ExprId>,
     /// `add(2)`, `outer.inner(2)`: a value called through its type's `callAsFunction` (its
     /// `CallRes::Extension` is that member's), which the emitter writes as the member's call
     /// (`callable_call`) before anything reads its receiver or its places.
@@ -568,6 +571,10 @@ pub struct CheckResult {
     /// icon member), by their ids in the parser's tree: what a native backend draws as written
     /// (`backend::native_tree`'s `file`). Their arguments and closures are typed in this result.
     pub ui_forms: HashMap<ExprId, crate::bloomui::UiForm>,
+
+    /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
+    /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
+    pub actor_reads: HashSet<ExprId>,
     /// A value of a type declared `Error` passed where an `Error` is taken: TS's `Error` there
     /// (`x as unknown as Error`), as Bloom reads it one.
     pub error_values: HashSet<ExprId>,
@@ -2420,7 +2427,12 @@ impl<'o> Checker<'o> {
                 _ => DefKind::Enum(Vec::new()),
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             self.out.defs.push(Def {
@@ -2458,6 +2470,7 @@ impl<'o> Checker<'o> {
                 ItemKind::Class(c) => self.class_fields(c),
                 _ => {}
             }
+            self.js_class_rules(item);
             self.transparent_rules(item);
         }
         for item in &file.items {
@@ -3167,6 +3180,60 @@ impl<'o> Checker<'o> {
             shapes,
             ret_null: false,
         }))
+    }
+
+    /// `@jsClass` (a JS interop attribute): a `class` or `actor` of no type parameters, whose
+    /// public methods have one form each, and whose `init` does not fail: its JS class has one
+    /// constructor, giving the object, and one method per name.
+    fn js_class_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "jsClass") else { return };
+        let ItemKind::Class(c) = &item.kind else {
+            self.report(
+                Diagnostic::error("B0106", attr.name.span, "`@jsClass` makes a class's JS class")
+                    .label("not a class")
+                    .help("declare it `final class` (or `actor`); a struct crosses to TS as a plain object, copied as a value")
+                    .spec("47-the-foreign-boundary"),
+            );
+            return;
+        };
+        if !c.generics.is_empty() {
+            self.report(
+                Diagnostic::error("B0106", c.name.span, "a `@jsClass` class takes no type parameters")
+                    .label("generic")
+                    .help("make the class concrete, or keep it without `@jsClass` (TS then calls its functions)")
+                    .spec("47-the-foreign-boundary"),
+            );
+        }
+        let mut seen: std::collections::HashMap<(&str, bool), Span> = Default::default();
+        for member in &c.body.members {
+            let TypeMemberKind::Func(f) = &member.kind else { continue };
+            // `new` gives an object: an `init?`'s `none` would be the half-made one.
+            if f.name.name == "init" && f.ret.is_some() {
+                self.report(
+                    Diagnostic::error("B0106", f.name.span, "a `@jsClass` class's `init` cannot fail")
+                        .label("an `init?`")
+                        .help("make it `init`, and give the failing form as a `static func` that returns an optional")
+                        .spec("47-the-foreign-boundary"),
+                );
+            }
+            if member.visibility != Visibility::Public {
+                continue;
+            }
+            if let Some(first) = seen.insert((f.name.name.as_str(), member.modifiers.is_static), f.name.span)
+            {
+                self.report(
+                    Diagnostic::error(
+                        "B0106",
+                        f.name.span,
+                        format!("a `@jsClass` class's `{}` has one form", f.name.name),
+                    )
+                    .label("a second form")
+                    .with_label(first, "the first")
+                    .help("a JS class has one method per name: give this one a name of its own")
+                    .spec("47-the-foreign-boundary"),
+                );
+            }
+        }
     }
 
     /// `@jsNull public func f() -> Date?`: its `none` is TS's `null` (a TS contract of `Date |
@@ -4392,6 +4459,14 @@ impl<'o> Checker<'o> {
             }
         }
         self.out.transparent.extend(module.transparent.iter().map(|d| map[*d]));
+        // Only onto the same declaration: a merged same-named type with other cases (a private
+        // enum another file declares) keeps its own order, or none.
+        for d in &module.comparable {
+            let names = |def: &Def| def.variants().iter().map(|v| v.name.clone()).collect::<Vec<_>>();
+            if names(&self.out.defs[map[*d]]) == names(&module.defs[*d]) {
+                self.comparable.insert(map[*d]);
+            }
+        }
         self.out.dependencies.extend(module.files.iter().map(|(p, _)| p.clone()));
         for (name, local, spec_span) in names {
             if let Some(availability) = module.available.get(&name.name) {
@@ -4419,7 +4494,11 @@ impl<'o> Checker<'o> {
                     if let Some(&stateful) = module.modifiers.get(&name.name) {
                         self.modifier_decls.insert(local.name.clone(), stateful);
                     }
-                    self.declare_unique(local, remap(ty, &map), kind.clone());
+                    let id = self.declare_unique(local, remap(ty, &map), kind.clone());
+                    // An `EnvironmentKey` of that module: its value's type, for `@Environment(\.key)`.
+                    if let Some(value) = module.key_values.get(&name.name) {
+                        self.key_values.insert(id, remap(value, &map));
+                    }
                 }
                 None => {
                     self.report(
@@ -4540,7 +4619,12 @@ impl<'o> Checker<'o> {
                 _ => continue,
             };
             let class = match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             };
             let def = self.out.defs.len();
@@ -4637,7 +4721,11 @@ impl<'o> Checker<'o> {
                         Some(t) => self.resolve_type(t),
                         None => self.const_value(&c.value, None),
                     };
-                    self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    let local = self.declare(&c.name, ty, LocalKind::ModuleConst);
+                    // An `EnvironmentKey`: its value's type, which an importer's `@Environment` reads.
+                    if let Some(value) = self.env_values.get(&c.value.id).cloned() {
+                        self.key_values.insert(local, value);
+                    }
                 }
                 _ => {}
             }
@@ -5486,6 +5574,19 @@ impl<'o> Checker<'o> {
                 .label("set once, in `init`")
                 .help(format!("declare it `var {}`", field.name))
                 .spec("49-classes-and-observable-models"),
+            );
+        } else if class.actor && !through_self {
+            // An actor's state changes only in its own methods (Swift's isolation): a write
+            // from outside would race the calls it queues.
+            self.report(
+                Diagnostic::error(
+                    "B0404",
+                    field.span,
+                    format!("`{}` is an actor's: it changes only inside `{owner}`", field.name),
+                )
+                .label("actor-isolated")
+                .help(format!("call a method of `{owner}` that changes it"))
+                .spec("8-effects-tasks-and-concurrency"),
             );
         } else if class.sealed.contains(&field.name) && !inside {
             self.report(
@@ -9736,7 +9837,23 @@ impl<'o> Checker<'o> {
                     .spec("8-effects-tasks-and-concurrency"),
             );
         }
+        // A member read on a call (`try await api.get(…).data`, `await load().next?.uppercased()`):
+        // Swift's `await` covers the whole postfix expression, so each Bloom async call in it is
+        // awaited where it is, and the member read on its value. With none (a TS promise at the
+        // end of a chain), the value is awaited as any other.
+        let member = reads_a_call(core);
+        let before = self.out.implicit_awaits.len();
+        if member {
+            self.covering += 1;
+        }
         let ty = self.expr(inner, None);
+        if member {
+            self.covering -= 1;
+            if self.out.implicit_awaits.len() > before {
+                self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+        }
         match self.resolve(&ty) {
             Ty::Async(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Bloom);
@@ -10021,6 +10138,19 @@ impl<'o> Checker<'o> {
             Some(FieldRes::Field) => self.observe(object, Read::Field(name.name.clone())),
             Some(FieldRes::Extension(func)) => self.observe(object, Read::Member(func.to_string())),
             _ => {}
+        }
+        // An actor's stored `var` read from outside it (Swift's actor isolation): `await
+        // counter.count`, after the actor's calls queued before it. Its own members read
+        // `self.count` in place, and a `let` never changes, so it is read as it is.
+        if self.out.fields.get(&expr.id) == Some(&FieldRes::Field)
+            && !matches!(&object.kind, ExprKind::Name(n) if n == "self")
+            && let Ty::Adt(def, _) = self.resolve(&ty)
+            && let Some(class) = &self.out.defs[def].class
+            && class.actor
+            && !class.constants.contains(&name.name)
+        {
+            self.out.actor_reads.insert(expr.id);
+            return Ty::Async(Box::new(out));
         }
         out
     }
@@ -10728,7 +10858,13 @@ impl<'o> Checker<'o> {
             // A range's bounds; its `count`, `first` and `last` are its `Int`s'.
             (Ty::Range(bound, _), "lowerBound") => prop(self, Recv::Range, "lowerBound", (**bound).clone()),
             (Ty::Range(bound, _), "upperBound") => prop(self, Recv::Range, "upperBound", (**bound).clone()),
-            (Ty::Range(..), "isEmpty") => prop(self, Recv::Range, "isEmpty", Ty::Bool),
+            (Ty::Range(bound, _), "isEmpty") => {
+                // A `Comparable` type's bounds (an enum's cases): emptiness by its order.
+                if let Some(order) = self.ordering(bound) {
+                    self.out.orderings.insert(expr.id, order);
+                }
+                prop(self, Recv::Range, "isEmpty", Ty::Bool)
+            }
             (Ty::Range(bound, closed), "count" | "first" | "last") => {
                 let (bound, closed) = ((**bound).clone(), *closed);
                 let (ExprKind::Field(object, _) | ExprKind::OptField(object, _)) = &expr.kind else {
@@ -11163,8 +11299,13 @@ struct Signatures {
     /// their names, never their text (`foreign_aliases`).
     named_aliases: HashSet<String>,
     values: HashMap<String, (Ty, LocalKind)>,
+    /// Its `EnvironmentKey`s' value types (`feedMode`: `FeedMode`), what an importer's
+    /// `@Environment(\.feedMode)` reads.
+    key_values: HashMap<String, Ty>,
     /// Its `@Transparent` structs.
     transparent: HashSet<DefId>,
+    /// Its enums declared `Comparable` (case order), and those it imports.
+    comparable: HashSet<DefId>,
     /// Its `struct X: ViewModifier`s: whether each keeps state.
     modifiers: HashMap<String, bool>,
     /// Its `@available` declarations, by name.
@@ -11306,6 +11447,10 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
             (name.clone(), (sub.zonk(&local.ty), local.kind.clone()))
         })
         .collect();
+    let key_values = sub.scopes[0]
+        .iter()
+        .filter_map(|(name, id)| sub.key_values.get(id).map(|ty| (name.clone(), sub.zonk(ty))))
+        .collect();
     let mut files: Vec<PathBuf> = std::mem::take(&mut sub.out.dependencies).into_iter().collect();
     files.push(path.to_path_buf());
     let files = files.into_iter().map(|p| {
@@ -11318,7 +11463,9 @@ fn signatures(path: &Path, specifier: &str, options: &Options) -> Option<Rc<Sign
         aliases,
         named_aliases: sub.out.foreign_aliases.values().cloned().collect(),
         values,
+        key_values,
         transparent: std::mem::take(&mut sub.out.transparent),
+        comparable: std::mem::take(&mut sub.comparable),
         modifiers: std::mem::take(&mut sub.modifier_decls),
         available: std::mem::take(&mut sub.available),
         files: files.collect(),
@@ -11364,7 +11511,12 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
             kind,
             origin: Origin::Bloom { specifier: specifier.to_string() },
             class: match &item.kind {
-                ItemKind::Class(c) => Some(ClassDef { observable: c.observable, ..ClassDef::default() }),
+                ItemKind::Class(c) => Some(ClassDef {
+                    observable: c.observable,
+                    actor: c.actor,
+                    js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    ..ClassDef::default()
+                }),
                 _ => None,
             },
             tagged: None,
@@ -11380,7 +11532,9 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
         aliases: HashMap::default(),
         named_aliases: HashSet::default(),
         values: HashMap::default(),
+        key_values: HashMap::default(),
         transparent,
+        comparable: HashSet::default(),
         modifiers: HashMap::default(),
         available: HashMap::default(),
         files: vec![(path.to_path_buf(), ts::stamp(path).unwrap_or((None, 0)))],
@@ -11473,6 +11627,15 @@ pub fn interface(file: &File, source: &str, path: &Path, options: &Options) -> S
         if let Some(TypeName::Def(def)) = sub.type_names.get(name) {
             let transparent = if sub.out.transparent.contains(def) { "@Transparent " } else { "" };
             line.push_str(&format!(" {transparent}type {}", keys[*def]));
+            // An enum's synthesized `Comparable`: a sibling's `sorted()` of it checks by it.
+            if sub.comparable.contains(def) {
+                line.push_str(": Comparable");
+            }
+            // Declared `Error`: what an `Error` parameter takes of it (`coerce`), so a caller is
+            // checked again when the conformance goes (Devin on #1159).
+            if defs[*def].error {
+                line.push_str(": Error");
+            }
         }
         if let Some(id) = sub.scopes[0].get(name) {
             let local = &sub.out.locals[*id];
@@ -12390,6 +12553,32 @@ pub fn bloom_type_text(ty: &Ty, defs: &[Def]) -> Option<String> {
         Ty::Foreign(text) => format!("Foreign<{}>", crate::emit::string_literal(text)),
         other => Display { ty: other, defs }.to_string(),
     })
+}
+
+/// A member read (or subscript, or method call) whose receiver is, or reads from, a call:
+/// `api.get(…).data`, `load().items[0]`, `fetch().next?.uppercased()`. Under `await` each async
+/// call in it is awaited, not only the outermost.
+fn reads_a_call(expr: &Expr) -> bool {
+    match &expr.kind {
+        ExprKind::Call(call) => match &call.callee.kind {
+            ExprKind::Field(object, _) | ExprKind::OptField(object, _) => {
+                let mut object = &**object;
+                while let ExprKind::Paren(e) = &object.kind {
+                    object = e;
+                }
+                matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+            }
+            _ => false,
+        },
+        ExprKind::Field(object, _) | ExprKind::OptField(object, _) | ExprKind::Index(object, _) => {
+            let mut object = &**object;
+            while let ExprKind::Paren(e) = &object.kind {
+                object = e;
+            }
+            matches!(object.kind, ExprKind::Call(_)) || reads_a_call(object)
+        }
+        _ => false,
+    }
 }
 
 #[cfg(test)]

@@ -41,6 +41,26 @@ fun main() {
   traps<IndexOutOfBoundsException>("optionalOutOfRange([7], 5)") { optionalOutOfRange(listOf(7L), 5L) }
   check("forced(0)", forced(0L), "caught")
   traps<NullPointerException>("forced(none)") { forced(null) }
+  // `bloomNative` (an `extern native` call): a platform trap is a Bloom error (`BloomNativeError`),
+  // which `bloomUncatchable` lets a `catch` see; another exception passes as it is.
+  val native = runCatching { so.oxy.bloom.std.bloomNative<Long> { throw NullPointerException("in the object") } }.exceptionOrNull()
+  check("bloomNative of an NPE", native?.javaClass?.simpleName, "BloomNativeError")
+  check("its message", native?.message, "in the object")
+  check("and a catch sees it", runCatching { so.oxy.bloom.std.bloomUncatchable(native!!); "seen" }.getOrNull(), "seen")
+  val io = runCatching { so.oxy.bloom.std.bloomNative<Long> { throw java.io.IOException("offline") } }.exceptionOrNull()
+  check("bloomNative of an IOException", io?.javaClass?.simpleName, "IOException")
+  check("bloomNative's value", so.oxy.bloom.std.bloomNative { 41L + 1L }, 42L)
+  // `bloomOnMain` (an `extern native` event): through `BloomMain.post`, in place off Android.
+  var heard = 0L
+  so.oxy.bloom.std.bloomOnMain<Long> { heard = it }(7L)
+  check("bloomOnMain delivers", heard, 7L)
+  val posted = mutableListOf<Runnable>()
+  so.oxy.bloom.std.BloomMain.post = { posted.add(it) }
+  so.oxy.bloom.std.bloomOnMain<Long> { heard = it }(9L)
+  check("bloomOnMain waits for its poster", heard, 7L)
+  posted.forEach { it.run() }
+  check("then delivers", heard, 9L)
+  so.oxy.bloom.std.BloomMain.post = { it.run() }
   println("traps (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
 }

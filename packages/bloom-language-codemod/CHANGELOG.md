@@ -1,5 +1,44 @@
 # Changelog
 
+## 0.11.0
+
+### Added
+
+- A style colour that is white, black or transparent, by name or hex, or white or black at a whole
+  percent of opacity, is converted to that colour token: `backgroundColor: 'rgba(0, 0, 0, 0.4)'` is
+  `.background('black/40')`. Any other colour written out, or a module constant that holds one
+  inline, becomes a token of the file's app colour table, the way an icon's fill already did:
+  `.background(appColors.color.LIVE)`.
+- A StyleSheet that a file imports from an app module (`import { composeStyles as styles } from
+  './ComposeScreen.styles'`) is read like the file's own. The CLI reads the module through the new
+  `readModule` transform option, for relative and `@/` specifiers. Only styles whose values are
+  written out are read, and the module keeps its declarations.
+- A module-level number constant, or one that an app module exports, counts as its number: an icon's
+  `width={SIZE}` becomes `.size(…)`, and an inline style's `height: ROW_HEIGHT` becomes `.frame(…)`.
+  The parity corpus writes the number in the constant's place.
+- A module-level `createTokenStyles((t) => ({ … }))` hook's styles are read where a component holds
+  the hook's sheet (`const styles = useStyles()`, `styles.intro`). A colour token in the factory is
+  its role, so `color: t.mutedForeground` becomes `.foreground('muted')`.
+
+### Fixed
+
+- The corpus parity record (`parity-web.json`, `parity-native.json`) holds what each test reports: a region is `true` exactly when its `toEqual` passes. It compared the two trees' JSON, which a key order or an undefined value made `false` where the test passed (Inbox's compose form, alias panel, message detail and six more).
+- A text's child that the file types as a React node (`meta?: ReactNode`, `ReactElement` or
+  `JSX.Element`) is embedded in the text, not written as a run of text. Before, it became
+  `Text(meta)`, which tsc refuses and which would draw an element as text.
+
+## 0.10.0
+
+### Compatibility
+
+- Its peer is `@oxy.so/bloom-language` 2.8.0 or newer: it writes `.borderColor()`, which 2.8.0
+  adds.
+
+### Added
+
+- Maps a style's `borderColor` read from the theme beside edge widths with no colour of their own (`borderLeftWidth`, `borderBottomWidth`) to `.borderColor(role)` and `.border(undefined, width, edge)` for each edge; the sample app's `Borders.tsx` adds Mention's reply elbow and a notification row.
+- A `borderWidth` beside an edge's own width (`borderWidth: 1, borderBottomWidth: 2`) stays a reason: React Native takes the edge's over the whole, the language would line the edge twice. A class's border colour beside a style's `borderColor` stays a reason (`border-color-overlap`): the inline colour wins in the JSX, the class's in the chain.
+
 ## 0.9.0
 
 ### Added

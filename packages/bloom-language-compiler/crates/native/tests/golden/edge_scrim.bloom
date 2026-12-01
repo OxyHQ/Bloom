@@ -1,0 +1,23 @@
+// Bloom's `EdgeScrim`: a colour solid at one edge and fading to nothing at the other, over the
+// height a named Double gives its frame. It fades from the surface it is drawn on unless
+// `.color(…)` names a colour (a role, or a role at an opacity).
+import Bloom
+
+let scrimHeight: Double = 96
+
+public struct SignInFade: View {
+  let top: Bool
+
+  var body: some View {
+    VStack {
+      EdgeScrim(.bottom)
+        .frame(height: scrimHeight)
+      EdgeScrim(.top)
+        .color(.card)
+        .frame(height: scrimHeight)
+      EdgeScrim(top ? .top : .bottom)
+        .color(.background.opacity(0.6))
+        .frame(height: scrimHeight)
+    }
+  }
+}

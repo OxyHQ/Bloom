@@ -2374,7 +2374,7 @@ const COMPOSITION_BAR_MESSAGES: Translations['COMPOSITION_BAR_MESSAGES'] = {
 };
 
 const TRUST_BADGE_MESSAGES: Translations['TRUST_BADGE_MESSAGES'] = {
-  level: (level, max) => `Güven düzeyi ${level} / ${max}`,
+  score: (score, max) => `Güven düzeyi ${score} / ${max}`,
 };
 
 const translations: Translations = {

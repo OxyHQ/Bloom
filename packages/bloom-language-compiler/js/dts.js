@@ -21,6 +21,35 @@ const path = require('node:path');
 
 const { compileBloom } = require('./native');
 
+/** The platforms `#if os(…)` names, as Metro and Jest name them. */
+const OS_PLATFORMS = ['web', 'android', 'ios'];
+
+/**
+ * One file's declarations. Without a platform, a file that tests `os(…)` does not build (B0112);
+ * it is then built for each platform, and its declarations are theirs when they agree.
+ */
+function declarations(source, file, options) {
+  const output = compileBloom(source, file, options);
+  if (!output.diagnostics.some((diagnostic) => diagnostic.code === 'B0112')) return output;
+  const outputs = OS_PLATFORMS.map((platform) =>
+    compileBloom(source, file, { ...options, platform }),
+  );
+  const seen = new Set();
+  const warnings = outputs
+    .flatMap((each) => each.warnings)
+    .filter((warning) => !seen.has(warning.rendered) && seen.add(warning.rendered));
+  const failed = outputs.find((each) => each.diagnostics.length > 0 || each.dts == null);
+  if (failed !== undefined) return { ...failed, warnings };
+  const [first, ...rest] = outputs;
+  const other = rest.findIndex((each) => each.dts !== first.dts);
+  if (other === -1) return { ...first, warnings };
+  const rendered =
+    `${file}: its declarations differ between os(${OS_PLATFORMS[0]}) and os(${OS_PLATFORMS[other + 1]}). ` +
+    'One .d.bloom.ts types the module on every platform: what it exports, and the types those ' +
+    'name, are the same under each `#if os(…)` branch (keep the branches inside bodies).';
+  return { ...first, warnings, dts: null, diagnostics: [{ code: 'B0112', rendered }] };
+}
+
 function bloomFiles(target, out) {
   if (!fs.statSync(target).isDirectory()) {
     out.push(target);
@@ -82,7 +111,7 @@ function main(argv) {
   let written = 0;
   const files = targets.flatMap((target) => bloomFiles(target, []));
   for (const file of files) {
-    const output = compileBloom(
+    const output = declarations(
       fs.readFileSync(file, 'utf8'),
       file,
       allowTsImports ? { root, allowTsImports } : { root },

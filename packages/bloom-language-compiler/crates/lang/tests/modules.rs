@@ -60,6 +60,30 @@ fn a_module_sees_its_other_files() {
     assert!(out.dependencies.iter().any(|d| d.ends_with("Package.bloom")));
 }
 
+/// An `EnvironmentKey` another file of the module declares is in scope for `@Environment(\.key)`:
+/// the key path's name is the module's, imported as any name the file uses (lang-native-host-1:
+/// Mention's `feedMode`, B0202 "no environment value `\.feedMode` in scope").
+#[test]
+fn an_environment_key_of_another_file_is_in_scope() {
+    let root = package(
+        "environment-key",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/FeedSource.bloom",
+                "public enum FeedMode { case api, fixture }\n\npublic let feedMode = EnvironmentKey(\"feedMode\", default: FeedMode.api)\n",
+            ),
+            (
+                "Sources/Feed/Screen.bloom",
+                "public struct Screen: View {\n  @Environment(\\.feedMode) private var mode\n\n  var body: some View {\n    Text(mode == .api ? \"api\" : \"fixture\")\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Screen.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("feedMode } from \"./FeedSource.bloom\""), "{}", out.code);
+}
+
 /// A local named as another file's export (`let total` beside the sibling's `func total`) is the
 /// local: the sibling's name is not imported for it (it was, unused, and could collide).
 #[test]
@@ -146,6 +170,114 @@ fn a_js_options_function_is_called_with_an_object_from_a_sibling() {
     let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
     assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
     assert!(out.code.contains("shouldScroll({ tab: \"a\" })"), "{}", out.code);
+}
+
+/// An enum declared `Comparable` in one file is ordered by its cases in the module's other files
+/// too: `sorted()`, `max()` and `<` of it there (they reported "`Priority` is not `Comparable`").
+#[test]
+fn a_comparable_enum_is_comparable_in_a_sibling() {
+    let root = package(
+        "comparable-sibling",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Priority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            (
+                "Sources/Feed/Use.bloom",
+                "func order(_ xs: [Priority]) -> [Priority] { xs.sorted() }\nfunc top(_ xs: [Priority]) -> Priority? { xs.max() }\nfunc less(_ a: Priority, _ b: Priority) -> Bool { a < b }\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+}
+
+/// A half-open range of a sibling's `Comparable` enum is empty by the cases' order, not by their
+/// values' JS order (`"high" <= "low"`).
+#[test]
+fn a_comparable_enum_range_is_empty_by_case_order() {
+    let root = package(
+        "comparable-range",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/Priority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            ("Sources/Feed/Use.bloom", "func vacant() -> Bool { (Priority.low..<Priority.high).isEmpty }\n"),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(out.diagnostics.is_empty(), "{:?}", out.diagnostics);
+    assert!(out.code.contains("(!([\"low\", \"high\"].indexOf("), "{}", out.code);
+    assert!(!out.code.contains("<= "), "{}", out.code);
+}
+
+/// A same-named private enum another file declares (read first) never lends its cases to the
+/// public `Comparable` one: sorting it is refused rather than ordered by the wrong cases.
+#[test]
+fn a_private_enum_of_the_same_name_lends_no_order() {
+    let root = package(
+        "comparable-private",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/AHelpers.bloom",
+                "private enum Priority {\n  case normal\n}\n\npublic func helper() -> Int { 1 }\n",
+            ),
+            (
+                "Sources/Feed/ZPriority.bloom",
+                "public enum Priority: Comparable {\n  case low\n  case high\n}\n",
+            ),
+            (
+                "Sources/Feed/Use.bloom",
+                "func order(_ xs: [Priority]) -> [Priority] {\n  let _ = helper()\n  return xs.sorted()\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Feed/Use.bloom", &Options::default());
+    assert!(!out.code.contains("[\"normal\"]"), "{}", out.code);
+}
+
+/// The module's interface (what siblings' cache keys hash) says an enum is `Comparable`, so
+/// dropping the conformance rechecks the files that sort it.
+#[test]
+fn the_interface_names_an_enums_comparable() {
+    let path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("Priority.bloom");
+    let with = bloom_lang::interface(
+        "public enum Priority: Comparable {\n  case low\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    let without = bloom_lang::interface(
+        "public enum Priority {\n  case low\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    assert_ne!(with, without);
+}
+
+/// The interface says a type is declared `Error`, so dropping the conformance rechecks the files
+/// that pass it where an `Error` is taken (Devin on #1159).
+#[test]
+fn the_interface_names_an_error_conformance() {
+    let path =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join("modules").join("interface").join("AppError.bloom");
+    let with = bloom_lang::interface(
+        "public struct AppError: Error {\n  public let message: String\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    let without = bloom_lang::interface(
+        "public struct AppError {\n  public let message: String\n}\n",
+        &path.to_string_lossy(),
+        &Options::default(),
+    );
+    assert_ne!(with, without);
+    assert!(with.contains(": Error"), "{with}");
 }
 
 /// Two files of a module naming each other's types (an import cycle: `Pair`'s fields are a

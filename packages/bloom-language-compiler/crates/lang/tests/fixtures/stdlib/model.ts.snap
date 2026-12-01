@@ -22,7 +22,7 @@ return jsonObject({ "slug": String$$encode(value.slug), "text": String$$encode(v
 
 export const Note$$self: Codec<Note> = { decode: Note$$decode, encode: Note$$encode };
 
-export const Note$$store: ModelStore<Note> = modelStore("Note", "slug");
+export const Note$$store: ModelStore<Note> = modelStore("Note", "slug", Note$$self);
 
 export function remember(note: Note): boolean {
 ModelStore$insert(Note$$store, note);

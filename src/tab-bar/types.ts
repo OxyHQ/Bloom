@@ -139,6 +139,17 @@ export type TabBarProps = ViewProps & {
    * secondary action (an account switcher on the profile tab, say).
    */
   onIndexLongPress?: (index: number) => void;
+  /**
+   * Called with the index under the finger the moment a tab is pressed, before
+   * the press is released: a hint to get that tab's destination ready.
+   *
+   * It is not a selection. The press may still become a scrub, a long press or
+   * nothing at all, and it neither moves the highlight nor ticks. On a bar with
+   * the scrub gesture it comes from the gesture's touch-down; on a scrollable
+   * or folding bar, which has none, from the button's own press-in. Without
+   * this prop the bar's gestures are exactly as before.
+   */
+  onIndexPressIn?: (index: number) => void;
   /** Partial override of the theme resolved from Bloom's color tokens. */
   theme?: Partial<TabBarTheme>;
   /**
