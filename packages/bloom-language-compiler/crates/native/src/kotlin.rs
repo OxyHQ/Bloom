@@ -362,6 +362,7 @@ const NODES: &[&str] = &[
     "List",
     "GroupedSection",
     "GroupedSectionItem",
+    "SettingsSection",
     "ActionBar",
     "Action",
     "NavigationStack",
@@ -421,6 +422,8 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
         ("HStack" | "VStack", "justify") => "Justify",
+        // A settings section's label inset, a rung of the space scale.
+        ("SettingsSection", "inset") => "Space",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",

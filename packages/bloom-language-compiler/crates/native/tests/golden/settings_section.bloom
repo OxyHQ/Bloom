@@ -1,0 +1,33 @@
+// Bloom's SettingsSection on Kotlin (Mention's settings pages): a label over its rows, a
+// description, a trailing action, a label inset, and an unlabelled section.
+public struct DeckPage: View {
+  let sync: Bool
+  let setSync: (Bool) -> Unit
+  let reset: () -> Unit
+
+  var body: some View {
+    VStack {
+      SettingsSection("Deck") {
+        GroupedSection {
+          GroupedSectionItem("Sync across devices")
+            .wrapControl()
+            .description("Save your panels to your account.")
+            .trailing(Toggle(Binding(get: sync, set: setSync)).label("Sync"))
+        }
+        Text("Signed out: saved on this device.").font(.body2).foreground(.muted)
+      }
+      SettingsSection("Feed") {
+        GroupedSection { GroupedSectionItem("Replies") }
+      }
+      .description("What the home feed shows.")
+      .inset(.sm)
+      SettingsSection("Columns") {
+        GroupedSection { GroupedSectionItem("Width") }
+      }
+      .trailing(Button("Reset") { reset() })
+      SettingsSection(none) {
+        GroupedSection { GroupedSectionItem("About") }
+      }
+    }
+  }
+}
