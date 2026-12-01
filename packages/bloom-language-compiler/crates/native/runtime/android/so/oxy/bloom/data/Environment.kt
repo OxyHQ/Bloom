@@ -73,10 +73,19 @@ object DataRuntime {
   @Volatile var clock: DataClock = SystemClock
     private set
 
+  /** The host's frame clock: calls its argument after the next frame, and returns a cancel. */
+  @Volatile var frames: ((() -> Unit) -> () -> Unit)? = null
+    private set
+
   /** A test's (or a host's) scope and clock. */
   fun install(scope: CoroutineScope, clock: DataClock) {
     this.scope = scope
     this.clock = clock
+  }
+
+  /** The host's frame clock (`Choreographer.postFrameCallback` on Android), or `null` for none. */
+  fun installFrames(frames: ((() -> Unit) -> () -> Unit)?) {
+    this.frames = frames
   }
 
   private fun defaultScope(): CoroutineScope =
@@ -114,8 +123,23 @@ internal suspend fun dataSleep(ms: Double) {
   }
 }
 
-/** Runs `callback` after the next frame (16 ms with no frame clock); returns a cancel. */
-fun afterFrame(callback: () -> Unit): () -> Unit = DataRuntime.clock.schedule(16.0, callback)
+/**
+ * Runs `callback` after the next frame; returns a cancel. A host with a frame clock (Android's
+ * `Choreographer`) installs it (`DataRuntime.installFrames`), and the callback runs on the data
+ * layer's scope once that frame is drawn (the web's `requestAnimationFrame` then `setTimeout 0`);
+ * with none, after 16 ms of the data layer's clock (the web's own fallback).
+ */
+fun afterFrame(callback: () -> Unit): () -> Unit {
+  val frames = DataRuntime.frames ?: return DataRuntime.clock.schedule(16.0, callback)
+  var cancelled = false
+  var timer: (() -> Unit)? = null
+  val cancelFrame = frames { if (!cancelled) timer = DataRuntime.clock.schedule(0.0) { if (!cancelled) callback() } }
+  return {
+    cancelled = true
+    cancelFrame()
+    timer?.invoke()
+  }
+}
 
 /** An environment change: every one is told (a banner needs going offline as much as a read needs coming back). */
 enum class EnvironmentEvent { online, offline, focus, blur }
@@ -135,16 +159,14 @@ object DataEnvironment {
 
   /** Reports connectivity. Going online refetches stale reads. */
   fun setOnline(next: Boolean) {
-    if (online == next) return
-    online = next
-    emit(if (next) EnvironmentEvent.online else EnvironmentEvent.offline)
+    val changed = locked { (online != next).also { online = next } }
+    if (changed) emit(if (next) EnvironmentEvent.online else EnvironmentEvent.offline)
   }
 
   /** Reports whether the app is in front. Coming to the front refetches stale reads. */
   fun setFocused(next: Boolean) {
-    if (focused == next) return
-    focused = next
-    emit(if (next) EnvironmentEvent.focus else EnvironmentEvent.blur)
+    val changed = locked { (focused != next).also { focused = next } }
+    if (changed) emit(if (next) EnvironmentEvent.focus else EnvironmentEvent.blur)
   }
 
   fun subscribe(listener: (EnvironmentEvent) -> Unit): () -> Unit {
@@ -162,4 +184,9 @@ object DataEnvironment {
     val each = locked { listeners.toList() }
     for (listener in each) listener(event)
   }
+}
+
+/** Reports an error no caller sees (a listener's, a write-behind failure): the platform's log. */
+fun reportError(error: Throwable) {
+  System.err.println("bloom-data: $error")
 }
