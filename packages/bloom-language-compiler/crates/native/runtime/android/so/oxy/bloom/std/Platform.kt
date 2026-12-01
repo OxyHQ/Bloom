@@ -22,6 +22,10 @@ object BloomPlatform {
   /** Sets the context: [BloomPlatformInit] does at launch; a host that starts Bloom otherwise calls it first. */
   fun install(context: Context) {
     if (application == null) application = context.applicationContext ?: context
+    // An `extern native` module's events (`bloomOnMain`) arrive on the main thread.
+    val main = android.os.Looper.getMainLooper()
+    val handler = android.os.Handler(main)
+    BloomMain.post = { job -> if (android.os.Looper.myLooper() == main) job.run() else handler.post(job) }
   }
 }
 
