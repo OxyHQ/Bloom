@@ -42,6 +42,20 @@ fun Relations(empty: Boolean, modifier: Modifier = Modifier) {
   }
 }
 
+@Composable
+inline fun EmptyStateView(title: String?, modifier: Modifier = Modifier) {
+  VStack(modifier = modifier) {
+    run {
+      val t = title
+      if (t != null) {
+        EmptyState(title = t, style = EmptyStateStyle.compact)
+      } else {
+        EmptyState(style = EmptyStateStyle.compact)
+      }
+    }
+  }
+}
+
 
 /** `{ name: String }` */
 @Immutable
