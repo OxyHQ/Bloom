@@ -4100,9 +4100,13 @@ impl<'a> Emitter<'a> {
                 _ => out.wrap("[...", "]"),
             };
         }
-        // A TS value where a Bloom struct is expected: the struct of its declared fields alone
-        // (`ts_structs`), a copy.
-        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned() {
+        // A TS value where a Bloom struct is expected (`ts_structs`): the value itself where it
+        // already is the struct at runtime, a plain object (`ts_passes`): no copy, so a field the
+        // TS object omits is never read, and the object keeps its identity (a memo's input, a
+        // cache key). Else the struct of its declared fields alone, a copy.
+        if let Some((src, dst)) = self.ck.ts_structs.get(&expr.id).cloned()
+            && !self.ts_passes(&src, &dst, &mut Vec::new())
+        {
             let value = if is_path_text(&out.text) {
                 out.text.clone()
             } else {
@@ -5938,35 +5942,174 @@ impl<'a> Emitter<'a> {
         Frag::of(result.unwrap_or_else(|| "undefined".to_string()))
     }
 
+    /// Whether a TS value of `src` already is the Bloom struct `dst` at runtime (`ts_structs`,
+    /// core31's ruling): `dst` and each struct it holds, through optionals and lists, is a plain
+    /// object (not a class, not `@Transparent`, whose value is its field's; not `Hashable`), and
+    /// each field that may hold TS's `null` is `@jsNull`. A TS field `dst` does not declare stays on
+    /// the object, unread: `==` and Codable read the declared fields by name, and a write to a
+    /// struct is a new object (`{ ...y, name }`), never the TS object's. `seen`: the pairs being
+    /// checked, so a recursive struct ends.
+    fn ts_passes(&self, src: &Ty, dst: &Ty, seen: &mut Vec<(Option<DefId>, DefId)>) -> bool {
+        match (src, dst) {
+            (Ty::Adt(s, _), Ty::Adt(d, _)) if s == d => true,
+            (Ty::Adt(s, _), Ty::Adt(d, _))
+                if matches!(self.ck.defs[*s].origin, Origin::Ts { .. })
+                    && matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
+            {
+                if seen.contains(&(Some(*s), *d)) {
+                    return true;
+                }
+                if !self.plain_struct(*d) {
+                    return false;
+                }
+                let (have, want) = (self.ck.defs[*s].fields(), self.ck.defs[*d].fields());
+                // TS's weak type (each field optional) takes no object without one of its fields.
+                if !want.is_empty() && !want.iter().any(|f| have.iter().any(|h| h.name == f.name)) {
+                    return false;
+                }
+                seen.push((Some(*s), *d));
+                let passes = want.iter().all(|f| match have.iter().find(|h| h.name == f.name) {
+                    // A TS `null` where the struct's `none` is `undefined`: the copy reads it as
+                    // `none`.
+                    Some(h) if h.nullable && !f.null => false,
+                    Some(h) => self.ts_passes(&h.ty, &f.ty, seen),
+                    // An optional field the TS type does not have: absent, `none`.
+                    None => true,
+                });
+                seen.pop();
+                passes
+            }
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
+                if matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
+            {
+                if seen.contains(&(None, *d)) {
+                    return true;
+                }
+                if !self.plain_struct(*d) {
+                    return false;
+                }
+                seen.push((None, *d));
+                let passes = self.ck.defs[*d].fields().iter().all(|f| self.ts_passes(src, &f.ty, seen));
+                seen.pop();
+                passes
+            }
+            (Ty::Option(a), Ty::Option(b)) | (Ty::List(a), Ty::List(b)) => self.ts_passes(a, b, seen),
+            (Ty::Foreign(_) | Ty::Unknown, Ty::Option(b) | Ty::List(b)) => self.ts_passes(src, b, seen),
+            (a, Ty::Option(b)) => self.ts_passes(a, b, seen),
+            _ => true,
+        }
+    }
+
+    /// A TS-declared type's TS text, as `ts_type` writes it (`ts_copy`'s recursive function).
+    fn ts_origin_type(&self, def: DefId) -> String {
+        let d = &self.ck.defs[def];
+        match &d.origin {
+            Origin::Ts { path } => match self.ck.foreign_aliases.get(path) {
+                Some(alias) if !self.alias_body => alias.clone(),
+                _ if self.ck.type_imports.contains(&d.name) => d.name.clone(),
+                _ => path.clone(),
+            },
+            _ => "any".to_string(),
+        }
+    }
+
+    /// A struct of this file's TS text (`ts_copy`'s recursive function); else `any`.
+    fn local_struct_type(&self, def: DefId) -> String {
+        let d = &self.ck.defs[def];
+        if d.origin == Origin::Local && d.generics.is_empty() { js_name(&d.name) } else { "any".to_string() }
+    }
+
+    /// Whether the struct `def` may be the TS value itself (`ts_passes`): a plain object at
+    /// runtime, and not `Hashable`, whose key (`hashKey`) reads every field the object has.
+    fn plain_struct(&self, def: DefId) -> bool {
+        let d = &self.ck.defs[def];
+        d.class.is_none() && !d.hashable && !self.ck.transparent.contains(&def)
+    }
+
     /// A TS value `value` (of `src`) as the Bloom struct `dst` of its declared fields alone, a copy;
-    /// through optionals and lists (`ts_structs`).
+    /// through optionals and lists (`ts_structs`). Each part that already is its struct
+    /// (`ts_passes`) is the TS value's own, except within a `Hashable` struct, whose key reads
+    /// every level; a recursive pair is copied by a named function (`$copy0`) that calls itself.
     fn ts_projection(&self, value: &str, src: &Ty, dst: &Ty, depth: usize) -> String {
+        self.ts_copy(value, src, dst, depth, &mut Vec::new(), false)
+    }
+
+    /// `ts_projection`, with the struct pairs being copied (`open`) and whether each recurred;
+    /// `deep`: within a `Hashable` struct, each level a copy.
+    fn ts_copy(
+        &self,
+        value: &str,
+        src: &Ty,
+        dst: &Ty,
+        depth: usize,
+        open: &mut Vec<(DefId, DefId, bool)>,
+        deep: bool,
+    ) -> String {
         match (src, dst) {
             (Ty::Adt(s, _), Ty::Adt(d, _))
                 if s != d
                     && matches!(self.ck.defs[*s].origin, Origin::Ts { .. })
                     && matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
             {
-                let have = self.ck.defs[*s].fields();
-                let fields: Vec<String> = self.ck.defs[*d]
-                    .fields()
-                    .iter()
-                    .map(|f| {
-                        let read = member_path(value, &f.name);
-                        let inner = match have.iter().find(|h| h.name == f.name) {
-                            Some(h) => self.ts_projection(&read, &h.ty, &f.ty, depth + 1),
-                            None => "undefined".to_string(),
-                        };
-                        format!("{}: {inner}", prop_key(&f.name))
-                    })
-                    .collect();
-                format!("({{ {} }})", fields.join(", "))
+                if let Some(at) = open.iter().position(|(a, b, _)| a == s && b == d) {
+                    open[at].2 = true;
+                    return format!("$copy{at}({value})");
+                }
+                if !deep && self.ts_passes(src, dst, &mut Vec::new()) {
+                    return value.to_string();
+                }
+                let deep = deep || self.ck.defs[*d].hashable;
+                let fields = |this: &Self, value: &str, open: &mut Vec<(DefId, DefId, bool)>| {
+                    let have = this.ck.defs[*s].fields();
+                    let fields: Vec<String> = this.ck.defs[*d]
+                        .fields()
+                        .iter()
+                        .map(|f| {
+                            let read = member_path(value, &f.name);
+                            let inner = match have.iter().find(|h| h.name == f.name) {
+                                Some(h) => {
+                                    let inner = this.ts_copy(&read, &h.ty, &f.ty, depth + 1, open, deep);
+                                    // A TS `null` in an optional field is Bloom's `none`
+                                    // (`undefined`), unless the field keeps it (`@jsNull`).
+                                    if inner == read && h.nullable && !f.null && matches!(f.ty, Ty::Option(_))
+                                    {
+                                        format!("({read} ?? undefined)")
+                                    } else {
+                                        inner
+                                    }
+                                }
+                                None => "undefined".to_string(),
+                            };
+                            format!("{}: {inner}", prop_key(&f.name))
+                        })
+                        .collect();
+                    format!("({{ {} }})", fields.join(", "))
+                };
+                open.push((*s, *d, false));
+                let copy = fields(self, value, open);
+                let recurred = open.last().is_some_and(|o| o.2);
+                if !recurred {
+                    open.pop();
+                    return copy;
+                }
+                // Recursive: a named function of the value, made once and called on it.
+                let at = open.len() - 1;
+                let param = format!("$v{at}");
+                open.last_mut().expect("pushed above").2 = false;
+                let body = fields(self, &param, open);
+                open.pop();
+                let (from, to) = (self.ts_origin_type(*s), self.local_struct_type(*d));
+                format!("(function $copy{at}({param}: {from}): {to} {{ return {body}; }})({value})")
             }
             // A TS value Bloom could not type, where a struct is expected: its declared fields by name
             // (TS checks each read).
             (Ty::Foreign(_) | Ty::Unknown, Ty::Adt(d, _))
                 if matches!(self.ck.defs[*d].kind, DefKind::Struct(_)) =>
             {
+                if !deep && self.ts_passes(src, dst, &mut Vec::new()) {
+                    return value.to_string();
+                }
+                let deep = deep || self.ck.defs[*d].hashable;
                 let fields: Vec<String> = self.ck.defs[*d]
                     .fields()
                     .iter()
@@ -5975,25 +6118,25 @@ impl<'a> Emitter<'a> {
                         format!(
                             "{}: {}",
                             prop_key(&f.name),
-                            self.ts_projection(&read, &Ty::Foreign("".into()), &f.ty, depth + 1)
+                            self.ts_copy(&read, &Ty::Foreign("".into()), &f.ty, depth + 1, open, deep)
                         )
                     })
                     .collect();
                 format!("({{ {} }})", fields.join(", "))
             }
             (Ty::Option(a), Ty::Option(b)) => {
-                let inner = self.ts_projection(value, a, b, depth);
+                let inner = self.ts_copy(value, a, b, depth, open, deep);
                 if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
             }
             // A TS value Bloom could not type may be absent: kept absent.
             (Ty::Foreign(_) | Ty::Unknown, Ty::Option(b)) => {
-                let inner = self.ts_projection(value, src, b, depth);
+                let inner = self.ts_copy(value, src, b, depth, open, deep);
                 if inner == value { inner } else { format!("({value} == null ? undefined : {inner})") }
             }
-            (a, Ty::Option(b)) => self.ts_projection(value, a, b, depth),
+            (a, Ty::Option(b)) => self.ts_copy(value, a, b, depth, open, deep),
             (Ty::List(a), Ty::List(b)) => {
                 let item = format!("$e{depth}");
-                let inner = self.ts_projection(&item, a, b, depth + 1);
+                let inner = self.ts_copy(&item, a, b, depth + 1, open, deep);
                 if inner == item { value.to_string() } else { format!("{value}.map(({item}) => {inner})") }
             }
             _ => value.to_string(),

@@ -1,7 +1,7 @@
-// The interop rule: a TS value where a Bloom struct is expected fits by its fields, and the struct
-// is made of its declared fields alone, a copy (through nested structs, optionals and lists): a TS
-// field it does not declare (`secret`) never reaches `==`, Codable or `description`, and no write
-// reaches the TS object. A TS type Bloom cannot read (an index signature's) is TS's to check, the
+// The interop rule: a TS value where a Bloom struct is expected fits by its fields (through nested
+// structs, optionals and lists), and is the struct as it is (a plain object: emit/
+// ts_struct_pass_through): a TS field it does not declare (`secret`) never reaches `==` or Codable,
+// and no write reaches the TS object. A TS type Bloom cannot read (an index signature's) is TS's to check, the
 // struct read from it by its fields' names. Bloom to Bloom stays nominal.
 import { type Fan } from "@/fans"
 

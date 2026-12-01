@@ -217,6 +217,10 @@ pub struct FieldDef {
     pub mutable: bool,
     /// A TS field typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
     pub null: bool,
+    /// The field may hold JS's `null`: a TS field whose type admits it (`x?: T | null`, `x: T |
+    /// null`), or a `@jsNull` one. A TS value passes through as a struct only where each such field
+    /// is `@jsNull` there too (`emit::ts_passes`); else the copy reads its `null` as `none`.
+    pub nullable: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

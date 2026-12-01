@@ -1,6 +1,5 @@
-// The interop rule: a TS value fits a Bloom struct by its fields, and the struct is made of its
-// declared fields alone, a copy (no TS field leaks into `==`, and no write
-// reaches the TS object).
+// The interop rule: a TS value fits a Bloom struct by its fields, and is that struct as it is (no
+// TS field leaks into `==`, and no write reaches the TS object).
 import { type Fan } from "./ts-struct-types"
 
 public struct Member: Equatable {
