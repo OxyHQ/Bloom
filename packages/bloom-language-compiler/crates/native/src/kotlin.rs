@@ -489,6 +489,9 @@ fn node_owns(node: &str, name: &str) -> bool {
             | ("TextField" | "SecureField" | "InputOtp" | "DatePicker" | "Field" | "Label", "disabled")
             // A list row dims itself and takes no press.
             | ("Row", "disabled" | "subtitle")
+            // A menu's `.label` names it; a menu row's `.disabled` is its own (no press, quiet).
+            | ("Menu", "label")
+            | ("Item", "disabled" | "subtitle")
     )
 }
 
@@ -514,6 +517,9 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("Button" | "FollowButton", "style" | "buttonStyle") => "ButtonStyle",
         ("Tabs", "style") => "TabsStyle",
         ("Tabs", "pressOpenTab") => "PressOpenTab",
+        ("Menu", "menuStyle") => "MenuStyle",
+        ("Item", "iconSize") => "IconSize",
+        ("Item", "iconForeground") => "Colors",
         (_, "contentFit") => "ContentFit",
         (_, "textAlign") => "TextAlignment",
         (_, "textCase") => "TextCase",
@@ -5135,9 +5141,11 @@ impl<'a> Emitter<'a> {
         let mut layout: Vec<String> = Vec::new();
         // `.onLongPress { }`: one gesture with the view's `.onPress` (a hold runs it and not the
         // tap), or, with none, a hold alone. Button and Action take no long press yet.
-        // A list row's press is its own (its pressed presence), not the view's.
+        // A list row's press is its own (its pressed presence), and a menu row's (it closes the
+        // menu after), not the view's.
         let pressable = !matches!(chain.name, "Button" | "Action")
-            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"));
+            && !(chain.name == "Row" && !self.decls.views.contains_key("Row"))
+            && !(chain.name == "Item" && !self.decls.views.contains_key("Item"));
         let long_press =
             chain.mods.iter().find(|(name, _)| *name == "onLongPress").filter(|_| pressable).map(
                 |(_, call)| match call.trailing.as_deref() {
@@ -6141,6 +6149,15 @@ impl<'a> Emitter<'a> {
                 },
                 ("Row", "subtitle", Some(a)) if matches!(self.ty_of(&a.value), Some(Ty::View(_))) => {
                     self.unsupported(a.value.span, "a list row's subtitle view (a string is drawn)");
+                    continue;
+                }
+                // A menu row's subtitle, check, staying open and key chord are not drawn yet.
+                ("Item", "subtitle" | "checked" | "keepOpen" | "shortcut", _) => {
+                    self.unsupported(m.callee.span, format!("a menu row's `.{name}`"));
+                    continue;
+                }
+                ("Menu", "actions" | "presented", _) => {
+                    self.unsupported(m.callee.span, format!("a menu's `.{name}`"));
                     continue;
                 }
                 // The material's own button and the glyph-only toggle are not drawn on Kotlin yet.

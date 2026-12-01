@@ -1,0 +1,22 @@
+// A menu's own options on Kotlin, as Mention's WidgetItemMenu writes them: `.menuStyle(.dropdown)`,
+// the menu's `.label` (its name, not the trigger's dimming or an accessibility modifier), and its
+// rows' glyphs, destructive and disabled rows, and a row's own press.
+private let shareGlyph: Glyph = .upload2
+private let lockGlyph: Glyph = .lock
+private let editGlyph: Glyph = .pencil
+
+public struct RowMenu: View {
+  let title: String
+  @State var hidden = false
+
+  var body: some View {
+    Menu(Icon(.moreFill).size(.sm).foreground(.muted)) {
+      Item("Not interested").icon(lockGlyph).onPress { hidden = true }
+      Item("Share").icon(shareGlyph).iconSize(.sm).iconForeground(.primary).onPress { print("share") }
+      Item("Delete").icon(editGlyph).destructive().onPress { print("delete") }
+      Item("Archived").disabled()
+    }
+    .menuStyle(.dropdown)
+    .label(title)
+  }
+}
