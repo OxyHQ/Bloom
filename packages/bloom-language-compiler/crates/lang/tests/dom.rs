@@ -192,6 +192,44 @@ fn what_the_runtime_does_not_draw_is_an_error_naming_it() {
     assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
 }
 
+/// `.sticky` on a view (not only a shell's panel): the runtime's `m$sticky`, its edge as written.
+#[test]
+fn a_view_is_sticky_at_its_edge() {
+    let root = package(
+        "sticky",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Bar.bloom",
+                "public struct Bar: View {\n  var body: some View {\n    VStack {\n      Text(\"Top\").sticky()\n      Text(\"Bottom\").sticky(.bottom)\n    }\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Bar.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$sticky(Text(\"Top\"))"), "{}", out.code);
+    assert!(out.code.contains("m$sticky(Text(\"Bottom\"), \"bottom\")"), "{}", out.code);
+}
+
+/// `.zIndex`: a level of Bloom's scale by its name, or a number.
+#[test]
+fn a_view_stacks_at_its_z_index() {
+    let root = package(
+        "z_index",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Settings/Over.bloom",
+                "public struct Over: View {\n  var body: some View {\n    ZStack {\n      Text(\"Raised\").zIndex(.floating)\n      Text(\"Under\").zIndex(\"-1\")\n    }\n  }\n}\n",
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Over.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    assert!(out.code.contains("m$zIndex(Text(\"Raised\"), \"floating\")"), "{}", out.code);
+    assert!(out.code.contains("m$zIndex(Text(\"Under\"), "), "{}", out.code);
+}
+
 #[test]
 fn a_module_with_no_view_is_the_same_under_either_renderer() {
     let source = r#"public struct Prefs: Equatable {
