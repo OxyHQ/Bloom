@@ -183,6 +183,9 @@ fn a_program_of_the_data_module_is_written_its_runtime() {
         "so/oxy/bloom/data/Environment.kt",
         "so/oxy/bloom/data/Query.kt",
         "so/oxy/bloom/data/QueryObserver.kt",
+        "so/oxy/bloom/data/Store.kt",
+        "so/oxy/bloom/data/Source.kt",
+        "so/oxy/bloom/data/Realtime.kt",
         "so/oxy/bloom/std/DataExterns.kt",
     ] {
         assert!(with.iter().any(|p| p == file), "{file} is not written for --std Data");

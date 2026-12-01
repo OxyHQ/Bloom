@@ -26,10 +26,22 @@
  *   `mutate <op> <key> <input> <fetcher> [optimistic=<key>:<v>]` (Data.bloom's `Mutation`),
  *   `pendingargs <key>`, `await <op>`.
  * - `advance <ms>`, `focus`, `blur`, `online`, `offline`.
+ * - `@Model` stores (models.ts's externs): `persister <name>` (a durable copy in memory, kept across
+ *   stores), `store <name> [<persister>]` (a new store, made the active one), `closestore <name>`,
+ *   `flushstore <op> <name>`, `stored <persister>`, `model <id> <Name> <keyField> persist|memory`,
+ *   `insert <id> <records>`, `record <id> <key>`, `change <id> <key> <fields>` (an update merging
+ *   them), `delete <id> <key>`, `all <id>`, `sorted <id> <field> forward|reverse`, `keyname <field>|none`,
+ *   `action <op> <id> <key> <fields> <fetcher>` (`Mutation.make`'s action, its optimistic change
+ *   merging the fields).
+ * - Sources: `source <id> <model> <name> <fetcher>` (each answer a page `{"items":[…],"next":…}`),
+ *   `refreshsource <op> <id>`, `moresource <op> <id>`, `sourceids <id>`.
+ * - Realtime: `socket <name>`, `listen <id> <socket> <event> <model>` (each payload inserted),
+ *   `emit <socket> <event> <payload>`, `unlisten <id>`.
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+import type { PersistBatch, Persister, StoredList, StoredRecord } from '@oxy.so/bloom-data';
 import {
   environment,
   hashKey,
@@ -37,9 +49,22 @@ import {
   keyStartsWith,
   PagedQueryObserver,
   queryCache,
+  Store,
+  setActiveStore,
 } from '@oxy.so/bloom-data';
 
 import {
+  actionCall,
+  actionMake,
+  compareBy,
+  keyName,
+  type ModelHandle,
+  modelAll,
+  modelDelete,
+  modelGet,
+  modelInsert,
+  modelRegister,
+  modelUpdate,
   queryCancel,
   queryFetch,
   queryGet,
@@ -53,6 +78,11 @@ import {
   queryRollback,
   querySet,
   queryUpdate,
+  realtimeListen,
+  type SourceHandle,
+  sourceMake,
+  sourceMore,
+  sourceRefresh,
 } from '../stdlib/Bloom/models';
 
 const DIR = path.join(__dirname, '../crates/native/tests/data');
@@ -126,6 +156,62 @@ function outcome(error: unknown): string {
 
 type Op = { status: string };
 
+/** A durable copy kept in memory: what one store writes, the next reads (as a relaunch would). */
+class MemoryPersister implements Persister {
+  readonly records = new Map<string, string>();
+  readonly lists = new Map<string, { ids: readonly string[]; json: string }>();
+  async open() {}
+  async readRecords(type: string, ids: readonly string[]): Promise<ReadonlyArray<StoredRecord>> {
+    return ids.flatMap((id) => {
+      const json = this.records.get(`${type}/${id}`);
+      return json === undefined ? [] : [{ id, json }];
+    });
+  }
+  async readList(type: string, key: string, recordType: string): Promise<StoredList | null> {
+    const stored = this.lists.get(`${type}/${key}`);
+    if (!stored) return null;
+    return { ...stored, records: await this.readRecords(recordType, stored.ids) };
+  }
+  async write(batch: PersistBatch) {
+    for (const r of batch.records) {
+      if (r.json === null) this.records.delete(`${r.type}/${r.id}`);
+      else this.records.set(`${r.type}/${r.id}`, r.json);
+    }
+    for (const l of batch.lists) {
+      if (l.ids === null || l.json === null) this.lists.delete(`${l.type}/${l.key}`);
+      else this.lists.set(`${l.type}/${l.key}`, { ids: l.ids, json: l.json });
+    }
+  }
+  async close() {}
+  async destroy() {
+    this.records.clear();
+    this.lists.clear();
+  }
+}
+
+type Socket = {
+  on(event: string, listener: (payload: unknown) => void): void;
+  off(event: string, listener: (payload: unknown) => void): void;
+  emit(event: string, payload: unknown): void;
+};
+
+function socket(): Socket {
+  const listeners = new Map<string, Set<(payload: unknown) => void>>();
+  return {
+    on: (event, listener) => {
+      const held = listeners.get(event) ?? new Set();
+      held.add(listener);
+      listeners.set(event, held);
+    },
+    off: (event, listener) => {
+      listeners.get(event)?.delete(listener);
+    },
+    emit: (event, payload) => {
+      for (const listener of [...(listeners.get(event) ?? [])]) listener(payload);
+    },
+  };
+}
+
 async function settle(): Promise<void> {
   await new Promise((resolve) => setImmediate(resolve));
 }
@@ -144,6 +230,18 @@ async function runScenario(source: string): Promise<string> {
   >();
   const ops = new Map<string, Op>();
   const captured = new Map<string, unknown>();
+  const persisters = new Map<string, MemoryPersister>();
+  const stores = new Map<string, Store>();
+  const models = new Map<string, { handle: ModelHandle<Record<string, unknown>>; key: string }>();
+  const sources = new Map<string, SourceHandle<Record<string, unknown>>>();
+  const sockets = new Map<string, Socket>();
+  const listening = new Map<string, () => void>();
+  const model = (id: string) => {
+    const m = models.get(id);
+    if (!m) throw new Error(`no model ${id}`);
+    return m;
+  };
+  setActiveStore(undefined);
 
   const fetcher = (name: string): Fetcher => {
     const f = fetchers.get(name);
@@ -427,6 +525,133 @@ async function runScenario(source: string): Promise<string> {
       case 'offline':
         environment.setOnline(false);
         break;
+      case 'persister':
+        persisters.set(args[0] as string, new MemoryPersister());
+        break;
+      case 'store': {
+        const store = new Store({ persister: args[1] ? persisters.get(args[1]) : undefined });
+        stores.set(args[0] as string, store);
+        setActiveStore(store);
+        break;
+      }
+      case 'closestore':
+        void stores.get(args[0] as string)?.close();
+        break;
+      case 'flushstore':
+        start(args[0] as string, stores.get(args[1] as string)?.flush() ?? Promise.resolve());
+        break;
+      case 'stored': {
+        const p = persisters.get(args[0] as string) as MemoryPersister;
+        for (const [k, json] of [...p.records].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+          print(`record ${k}: ${json}`);
+        for (const [k, l] of [...p.lists].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+          print(`list ${k}: ${JSON.stringify(l.ids)} ${l.json}`);
+        break;
+      }
+      case 'model':
+        models.set(args[0] as string, {
+          handle: modelRegister(args[1] as string, args[2] as string, args[3] === 'persist'),
+          key: args[2] as string,
+        });
+        break;
+      case 'insert':
+        modelInsert(model(args[0] as string).handle, JSON.parse(args[1] as string));
+        break;
+      case 'record':
+        print(
+          `${args[0]}/${args[1]} = ${show(modelGet(model(args[0] as string).handle, args[1] as string))}`,
+        );
+        break;
+      case 'change': {
+        const fields = JSON.parse(args[2] as string) as Record<string, unknown>;
+        const changed = modelUpdate(model(args[0] as string).handle, args[1] as string, (n) => ({
+          ...n,
+          ...fields,
+        }));
+        print(`changed: ${changed}`);
+        break;
+      }
+      case 'delete':
+        print(`deleted: ${modelDelete(model(args[0] as string).handle, args[1] as string)}`);
+        break;
+      case 'all':
+        print(`${args[0]}: ${JSON.stringify(modelAll(model(args[0] as string).handle))}`);
+        break;
+      case 'sorted': {
+        const m = model(args[0] as string);
+        const sorted = [...modelAll(m.handle)].sort(
+          compareBy(args[1] as string, args[2] === 'reverse'),
+        );
+        print(`sorted: ${JSON.stringify(sorted.map((r) => r[m.key]))}`);
+        break;
+      }
+      case 'keyname':
+        print(`keyName: ${show(keyName(args[0] === 'none' ? undefined : args[0]))}`);
+        break;
+      case 'action': {
+        const m = model(args[1] as string);
+        const key = args[2] as string;
+        const fields = JSON.parse(args[3] as string) as Record<string, unknown>;
+        const f = fetcher(args[4] as string);
+        const run = actionMake<Record<string, unknown>, unknown>(
+          'change',
+          (partial) => {
+            modelUpdate(m.handle, key, (n) => ({ ...n, ...partial }));
+          },
+          () => f.fetch(new AbortController().signal),
+        );
+        start(args[0] as string, actionCall(run, fields));
+        break;
+      }
+      case 'source': {
+        const m = model(args[1] as string);
+        const f = fetcher(args[3] as string);
+        sources.set(
+          args[0] as string,
+          sourceMake(m.handle, args[2] as string, async (cursor, signal) => {
+            const page = (await f.fetch(signal, cursor)) as {
+              items: Record<string, unknown>[];
+              next: string | null;
+            };
+            return { items: page.items, next: page.next ?? undefined };
+          }),
+        );
+        break;
+      }
+      case 'refreshsource':
+      case 'moresource': {
+        const handle = sources.get(args[1] as string) as SourceHandle<Record<string, unknown>>;
+        start(
+          args[0] as string,
+          (command === 'refreshsource' ? sourceRefresh : sourceMore)(handle),
+        );
+        break;
+      }
+      case 'sourceids': {
+        const handle = sources.get(args[0] as string) as SourceHandle<Record<string, unknown>>;
+        print(`${args[0]}: ${show(handle.source.list.get(handle.name)?.ids)}`);
+        break;
+      }
+      case 'socket':
+        sockets.set(args[0] as string, socket());
+        break;
+      case 'listen': {
+        const m = model(args[3] as string);
+        listening.set(
+          args[0] as string,
+          realtimeListen(sockets.get(args[1] as string) as Socket, {
+            [args[2] as string]: (payload) =>
+              modelInsert(m.handle, [payload as Record<string, unknown>]),
+          }),
+        );
+        break;
+      }
+      case 'emit':
+        sockets.get(args[0] as string)?.emit(args[1] as string, JSON.parse(args[2] as string));
+        break;
+      case 'unlisten':
+        listening.get(args[0] as string)?.();
+        break;
       default:
         throw new Error(`unknown command: ${line}`);
     }
@@ -437,6 +662,9 @@ async function runScenario(source: string): Promise<string> {
     held.keyed?.dispose();
     held.paged?.dispose();
   }
+  for (const stop of listening.values()) stop();
+  for (const store of stores.values()) await store.close();
+  setActiveStore(undefined);
   return `${out.join('\n')}\n`;
 }
 

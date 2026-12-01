@@ -59,7 +59,7 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "so/oxy/bloom/std/HttpExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/HttpExterns.kt"),
     ),
-    // Data.bloom's keyed queries: the data layer (bloom-data's port) and the externs over it.
+    // Data.bloom's runtime: the data layer (bloom-data's port) and the externs over it.
     (
         "Data",
         "so/oxy/bloom/data/Environment.kt",
@@ -70,6 +70,16 @@ const STD_RUNTIME: &[(&str, &str, &str)] = &[
         "Data",
         "so/oxy/bloom/data/QueryObserver.kt",
         include_str!("../runtime/android/so/oxy/bloom/data/QueryObserver.kt"),
+    ),
+    ("Data", "so/oxy/bloom/data/Values.kt", include_str!("../runtime/android/so/oxy/bloom/data/Values.kt")),
+    ("Data", "so/oxy/bloom/data/Store.kt", include_str!("../runtime/android/so/oxy/bloom/data/Store.kt")),
+    ("Data", "so/oxy/bloom/data/Entity.kt", include_str!("../runtime/android/so/oxy/bloom/data/Entity.kt")),
+    ("Data", "so/oxy/bloom/data/Action.kt", include_str!("../runtime/android/so/oxy/bloom/data/Action.kt")),
+    ("Data", "so/oxy/bloom/data/Source.kt", include_str!("../runtime/android/so/oxy/bloom/data/Source.kt")),
+    (
+        "Data",
+        "so/oxy/bloom/data/Realtime.kt",
+        include_str!("../runtime/android/so/oxy/bloom/data/Realtime.kt"),
     ),
     (
         "Data",
