@@ -1,0 +1,14 @@
+// An app's own tokens (Mention's TrendItemRow): `defineTokens({ space: { … }, avatarSize: { … },
+// color: { … } })` is an object per scale, each token a length, a line height or a colour, read as
+// `trendSizes.space.trendW`.
+private let trendSizes = defineTokens({ space: { trendW: 50, trendH: 24, dot: 16 }, avatarSize: { face: 18 } })
+
+private let brand = defineTokens({ color: { blue: "#1877f2", veil: "rgba(255,255,255,0.72)", ink: "black" }, leading: { snug: 1.2 } })
+
+public struct Dot: View {
+  var body: some View {
+    VStack {
+      Text("x").frame(width: trendSizes.space.dot, height: trendSizes.space.dot)
+    }
+  }
+}
