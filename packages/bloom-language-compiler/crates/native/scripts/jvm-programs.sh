@@ -63,4 +63,6 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
     for _ in 1 2 3 4 5 6; do out=$(taskset -c 0 java -cp "$OUT/$dir/classes:$STDLIB:$COROUTINES" "${harness}Kt" 2>&1) || { echo "on one CPU: $out"; status=1; }; done
   fi
 done
+# The sparkline's geometry, case for case with the TypeScript tests.
+bash "$HERE/scripts/sparkline-conformance.sh" || status=1
 exit $status
