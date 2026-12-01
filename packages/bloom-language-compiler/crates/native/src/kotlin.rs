@@ -6077,7 +6077,8 @@ impl<'a> Emitter<'a> {
     fn mapped_views(&mut self, e: &Expr, indent: usize) -> Option<String> {
         let ExprKind::Call(call) = &e.kind else { return None };
         let ExprKind::Field(base, method) = &call.callee.kind else { return None };
-        if method.name != "map" {
+        // A list's or an array's `.map` only: an optional's `.map` is one value or none, not a loop.
+        if method.name != "map" || !matches!(self.ty_of(base), Some(Ty::List(_))) {
             return None;
         }
         let c = call.trailing.as_deref().or(match call.args.as_slice() {
