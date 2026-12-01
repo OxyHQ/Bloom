@@ -10,3 +10,6 @@ section: Fixed
   region drawn again when that value changes, as SwiftUI calls it again with the body. Before, it
   ran once: it drew what the state held then (nothing before a `.task` filled it) and never
   updated. A call that reads nothing reactive still runs once.
+- On the DOM renderer, a function's constant view (`func caption() -> some View { Text("…") }`)
+  is built at each call. Before, it was a module constant, one element that a second call moved
+  away from the first place.
