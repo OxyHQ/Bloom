@@ -34,6 +34,7 @@ import {
   Loading,
   m$background,
   m$border,
+  m$corner,
   m$disabled,
   m$font,
   m$leading,
@@ -309,6 +310,20 @@ function Greeting(props: { name: string }) {
   greetings += 1;
   return Text($r(() => `Hello ${props.name}`));
 }
+
+describe('.corner', () => {
+  test("`.infinite` is the view's infinite radius, as React's INFINITE_RADIUS; a token its points", () => {
+    const root = host();
+    const dispose = mount(
+      () => VStack(m$corner(Text('chip'), 'infinite'), m$corner(Text('card'), 'lg')),
+      root,
+    );
+    const [chip, card] = [...root.querySelectorAll('.bl-text')] as HTMLElement[];
+    expect(chip!.style.borderRadius).toBe('calc(infinity * 1px)');
+    expect(card!.style.borderRadius).toBe('16px');
+    dispose();
+  });
+});
 
 describe('the environment', () => {
   test('a value set around what a chain holds reaches a view inside, and its writes', async () => {
