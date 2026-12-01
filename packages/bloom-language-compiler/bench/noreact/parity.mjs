@@ -14,9 +14,13 @@
 // Paint is compared in pixels, not computed styles: Bloom's material is baked on the React path
 // where its backdrop is flat and live here, which are the same pixels.
 //
+// `--open <name>` presses the control named `name` first (real input) and compares what is on
+// screen then: a dialog or a menu it presents, over the page behind it.
+//
 // A difference past the tolerance (`--px`, default 1) is printed; `--gate` exits 1 on any.
 //
-//   node parity.mjs --react <dir> --dom <dir> [--width 412] [--height 915] [--px 1] [--gate] [--json out.json]
+//   node parity.mjs --react <dir> --dom <dir> [--width 412] [--height 915] [--px 1] [--open name]
+//     [--gate] [--json out.json]
 import { readdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { homedir } from 'node:os';
@@ -32,6 +36,7 @@ const builds = { react: resolve(arg('react')), dom: resolve(arg('dom')) };
 const WIDTH = Number(arg('width', 412));
 const HEIGHT = Number(arg('height', 915));
 const PX = Number(arg('px', 1));
+const OPEN = arg('open');
 
 function loadPuppeteer() {
   for (const c of ['puppeteer-core', join(homedir(), 'Oxy/Bloom/node_modules/puppeteer-core')]) {
@@ -144,6 +149,20 @@ async function read(which, scheme) {
   await page.goto(`http://127.0.0.1:${port}/${which}/`, { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
   await new Promise((r) => setTimeout(r, 1200));
+  if (OPEN) {
+    const at = await page.evaluate((name) => {
+      const control = [...document.querySelectorAll('button,[role=button]')].find(
+        (e) => e.getAttribute('aria-label') === name || e.textContent.trim() === name,
+      );
+      if (!control) return null;
+      const r = control.getBoundingClientRect();
+      return [r.x + r.width / 2, r.y + r.height / 2];
+    }, OPEN);
+    if (!at) throw new Error(`${which}: no control named "${OPEN}" to open`);
+    await page.mouse.click(at[0], at[1]);
+    await page.mouse.move(0, 0);
+    await new Promise((r) => setTimeout(r, 900));
+  }
   const out = await page.evaluate(seen);
   const png = PNG.sync.read(await page.screenshot({ fullPage: true }));
   for (const t of out.texts) t.under = sample(png, t.box.x - 3, t.box.y + t.box.h / 2);
