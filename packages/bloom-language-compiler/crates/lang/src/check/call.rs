@@ -240,6 +240,15 @@ impl Checker<'_> {
                             if name == "toast" { CallRes::Toast } else { CallRes::Navigate },
                         );
                         for (index, arg) in call.args.iter().enumerate() {
+                            // `navigate("/search", q: text, replace: true)`: in place of the screen
+                            // in front, as `router.replace`; a Bool, never a route parameter.
+                            if name == "navigate" && arg.label.as_ref().is_some_and(|l| l.name == "replace") {
+                                let given = self.expr(&arg.value, Some(&Ty::Bool));
+                                if !matches!(self.resolve(&given), Ty::Bool | Ty::Unknown) {
+                                    self.mismatch(arg.value.span, &given, &Ty::Bool);
+                                }
+                                continue;
+                            }
                             let hint = (index == 0 && arg.label.is_none()).then_some(Ty::Str);
                             self.boundary(&arg.value, hint.as_ref());
                         }
@@ -3013,6 +3022,10 @@ impl Checker<'_> {
         let mut misspelled: Vec<&str> = Vec::new();
         for arg in call.args.iter().skip(1) {
             let Some(label) = &arg.label else { continue };
+            // `replace: true` is navigate's option, never a route or query parameter.
+            if label.name == "replace" {
+                continue;
+            }
             let segment = wanted.contains(&label.name.as_str());
             // Any other label is the URL's query (`navigate("/search", q: text)` is
             // `/search?q=…`), unless it is one edit from a `[param]` the call leaves out.

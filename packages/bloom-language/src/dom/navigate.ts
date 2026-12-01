@@ -2,10 +2,14 @@
 // draws is the only route it knows (every other route of the app is still its React document), so
 // a press goes there as a link does in the same tab: `location.assign`, never the React router.
 
-import { navigateTo } from './navigation';
+import { type NavigateOptions, navigateTo } from './navigation';
 
 /** What a press goes to: the route, and its params. */
-type Place = readonly [href: string, params?: Readonly<Record<string, unknown>>];
+type Place = readonly [
+  href: string,
+  params?: Readonly<Record<string, unknown>>,
+  options?: NavigateOptions,
+];
 
 /**
  * `href` with `params` as Expo Router writes the URL a route pushes: each `[name]` segment is its
@@ -45,9 +49,9 @@ export function routeHref(href: string, params?: Readonly<Record<string, unknown
  */
 export function $navigate(place: () => Place): () => void {
   return () => {
-    const [href, params] = place();
+    const [href, params, options] = place();
     // Through the router a host page set (`setNavigator`: a React app hosting DOM views), else
     // this tab's location.
-    navigateTo(href, params as Readonly<Record<string, string | number>> | undefined);
+    navigateTo(href, params as Readonly<Record<string, string | number>> | undefined, options);
   };
 }
