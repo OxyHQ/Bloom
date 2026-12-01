@@ -39,6 +39,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -306,7 +308,11 @@ fun AppLayout(
       }
     }
     // The page: moved aside as the drawer opens, and inset 12 above and below, under a veil that
-    // closes it.
+    // closes it. As it opens, the page gives up the system bars' bands (React Native's shell sits
+    // between them): clipped below the status bar and above the navigation bar.
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val statusBar = WindowInsets.statusBars.getTop(density).toFloat()
+    val navigationBar = WindowInsets.navigationBars.getBottom(density).toFloat()
     Box(
       Modifier
         .fillMaxSize()
@@ -318,6 +324,14 @@ fun AppLayout(
             placeable.placeRelativeWithLayer(0, inset) {
               translationX = dir * DrawerMetrics.pageShift.toPx() * state.amount.value
             }
+          }
+        }
+        .drawWithContent {
+          val a = state.amount.value
+          if (a == 0f) {
+            drawContent()
+          } else {
+            clipRect(top = statusBar * a, bottom = size.height - navigationBar * a) { this@drawWithContent.drawContent() }
           }
         },
     ) {
@@ -447,7 +461,8 @@ private fun DrawerRow(destination: Destination, selected: Boolean, onPress: () -
   ) {
     Box(Modifier.size(m.rowIcon), contentAlignment = Alignment.Center) {
       val view = destination.iconView
-      val glyph = if (selected) destination.activeIcon ?: destination.icon else destination.icon
+      // The row's glyph, selected or not: Bloom's sidebar row draws `icon` (the bar takes `activeIcon`).
+      val glyph = destination.icon
       when {
         view != null -> view(selected)
         glyph != null -> GlyphOf(glyph, m.rowIcon, fg)
@@ -456,7 +471,9 @@ private fun DrawerRow(destination: Destination, selected: Boolean, onPress: () -
     BasicText(
       destination.label ?: "",
       Modifier.weight(1f),
-      style = Font.headline.copy(color = fg, fontWeight = FontWeight.Medium, fontSize = 16.sp, lineHeight = 22.sp, fontFamily = BloomFonts.sans()),
+      // `headline-medium` with React Native's whole line height (`textStyleOf`), as a Text draws it.
+      style = textStyleOf(Font.headline, androidx.compose.ui.unit.TextUnit.Unspecified)
+        .copy(color = fg, fontWeight = FontWeight.Medium, fontFamily = BloomFonts.sans()),
       maxLines = 1,
       overflow = TextOverflow.Ellipsis,
     )
