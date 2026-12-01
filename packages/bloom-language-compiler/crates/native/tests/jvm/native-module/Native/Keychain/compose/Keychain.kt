@@ -11,8 +11,16 @@ object Keychain : KeychainSpec {
     return store[key]
   }
 
+  private val listeners = ArrayList<(KeyChange) -> Unit>()
+
   override fun write(key: String, value: String) {
     store[key] = value
+    for (l in listeners.toList()) l(KeyChange(key))
+  }
+
+  override fun onChange(listener: (KeyChange) -> Unit): () -> Unit {
+    listeners.add(listener)
+    return { listeners.remove(listener) }
   }
 
   override fun keys(): List<String> = store.keys.toList()

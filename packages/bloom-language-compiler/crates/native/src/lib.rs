@@ -80,6 +80,10 @@ pub struct Program {
     /// The modules hosted as Compose islands in a React Native app (`--module`, from
     /// `bloom build`'s `native: .island` modules): each gets `<Module>__island(props, emit)`.
     pub islands: Vec<String>,
+    /// The app's native modules the program calls (`.native("Keychain")` targets another module
+    /// imports): each one's name and directory (`Native/Keychain`), whose `compose/` holds the
+    /// app's `object Keychain : KeychainSpec` (docs/native-runtime-api.mdx).
+    pub natives: Vec<(String, PathBuf)>,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -539,6 +543,40 @@ fn std_closure(std: &[&str]) -> Vec<String> {
     out.into_iter().collect()
 }
 
+/// The modules some module of `sets` imports (`import Keychain`).
+fn imported_modules(sets: &[(String, Vec<PathBuf>, bool)]) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for (name, paths, _) in sets {
+        for path in paths {
+            let Ok(source) = std::fs::read_to_string(path) else { continue };
+            let (ast, _, _) = bloom_lang::parse(&source, &path.to_string_lossy());
+            for import in &ast.imports {
+                if import.source != *name {
+                    out.insert(import.source.clone());
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Whether a `.kt` file under `dir` declares `object <name>`.
+fn declares_object(dir: &Path, name: &str) -> bool {
+    let Ok(entries) = std::fs::read_dir(dir) else { return false };
+    let needle = format!("object {name}");
+    entries.filter_map(|e| e.ok().map(|e| e.path())).any(|p| {
+        if p.is_dir() {
+            return declares_object(&p, name);
+        }
+        p.extension().is_some_and(|x| x == "kt")
+            && std::fs::read_to_string(&p).is_ok_and(|t| {
+                t.match_indices(&needle).any(|(i, _)| {
+                    !t[i + needle.len()..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
+                })
+            })
+    })
+}
+
 /// The modules `only` names and every package module they import, transitively (`import Feed`).
 fn module_closure(sets: &[(String, Vec<PathBuf>, bool)], only: &[String]) -> BTreeSet<String> {
     let mut keep: BTreeSet<String> = BTreeSet::new();
@@ -596,6 +634,7 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     let mut decls = Decls::default();
     let mut sets: Vec<(String, Vec<PathBuf>, bool)> = Vec::new();
     let mut dirs: HashMap<String, PathBuf> = HashMap::new();
+    let mut native_names: BTreeSet<String> = BTreeSet::new();
     // The manifest's app and module targets, with the files the React Native build compiles (every
     // `.bloom` under the target's directory, a nested target's apart), less their `nativeExclude:`.
     if let Ok(graph) = bloom_lang::modules::load(dir).as_ref() {
@@ -613,8 +652,19 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
             let target_dir = bloom_lang::modules::absolute(&graph.dir(index));
             // A directory of `Sources/` inside a target is that target's (or a nested one's).
             module_dirs.retain(|d| !d.starts_with(&target_dir));
+            // Only its interface: its `android/`, `ios/` and `compose/` hold no Bloom.
+            let files = if matches!(target.kind, bloom_lang::package::TargetKind::Native { .. }) {
+                native_names.insert(target.name.clone());
+                graph
+                    .files_for(index, true)
+                    .into_iter()
+                    .filter(|f| f.parent() == Some(target_dir.as_path()))
+                    .collect()
+            } else {
+                graph.files_for(index, true)
+            };
             dirs.insert(target.name.clone(), target_dir);
-            sets.push((target.name.clone(), graph.files_for(index, true), false));
+            sets.push((target.name.clone(), files, false));
         }
     }
     for module_dir in module_dirs {
@@ -629,6 +679,26 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         sets.push((module_name, paths, false));
     }
     sets.sort_by(|a, b| a.0.cmp(&b.0));
+    // A native module no other module imports is left out: its object may be the React Native
+    // module's only (an RN app's `.native` targets), and a spec nobody implements would not compile.
+    let imported = imported_modules(&sets);
+    sets.retain(|(n, _, _)| !native_names.contains(n) || imported.contains(n));
+    let mut natives = Vec::new();
+    for name in native_names.iter().filter(|n| imported.contains(*n)) {
+        let Some(dir) = dirs.get(name) else { continue };
+        let compose = dir.join("compose");
+        if !declares_object(&compose, name) {
+            problems.push(Problem {
+                file: compose.join(format!("{name}.kt")),
+                span: Span::default(),
+                message: format!(
+                    "the native module `{name}` has no Kotlin object: write `object {name} : {name}Spec` in {}, in the module's package (docs/native-runtime-api.mdx, \"An app's native modules\")",
+                    compose.display()
+                ),
+            });
+        }
+        natives.push((name.clone(), dir.clone()));
+    }
     if !std.is_empty() {
         let std = std_closure(std);
         let std: Vec<&str> = std.iter().map(String::as_str).collect();
@@ -701,7 +771,7 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     }
     decls.resolve();
     let islands = only.map(<[String]>::to_vec).unwrap_or_default();
-    if problems.is_empty() { Ok(Program { name, modules, decls, islands }) } else { Err(problems) }
+    if problems.is_empty() { Ok(Program { name, modules, decls, islands, natives }) } else { Err(problems) }
 }
 
 /// One emitted file: its path relative to the output root, and its text.

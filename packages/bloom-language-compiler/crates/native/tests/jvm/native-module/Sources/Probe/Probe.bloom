@@ -24,3 +24,12 @@ public func fetchToken() async -> String {
     return "no token"
   }
 }
+
+public func changes() -> [String] {
+  var seen: [String] = []
+  let stop = onChange { change in seen.append(change.key) }
+  write("b", value: "2")
+  stop()
+  write("c", value: "3")
+  return seen
+}

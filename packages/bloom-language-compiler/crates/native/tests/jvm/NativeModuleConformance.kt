@@ -16,6 +16,8 @@ private fun check(what: String, got: Any?, want: Any?) {
 fun main() {
   check("roundTrip", roundTrip(), "1 a")
   check("a native NullPointerException, caught", missing(), "caught")
+  // An event's listener, delivered in place off Android (`bloomOnMain`), until it is removed.
+  check("events", changes(), listOf("b"))
   check("an async member", runBlocking { fetchToken() }, "token:feed")
   println("native module (Kotlin backend, JVM): $failed failure(s)")
   if (failed > 0) kotlin.system.exitProcess(1)
