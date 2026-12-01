@@ -107,6 +107,7 @@ import {
   READS_NOTHING as SPEC_READS_NOTHING,
   HOST_VIEWS,
 } from './generated/spec.generated';
+import { trackPressRole } from './dom/press-role';
 import { regular, type GlassTransition, type GlassValue } from './glass';
 import type { Namespace } from './motion/namespace';
 import { opacity } from './motion/transition';
@@ -1011,6 +1012,40 @@ export function pressOf(value: Press | undefined, env: Env): (() => void) | unde
 }
 
 /** A `navigate()` press: through the navigator the view is drawn under. */
+/** What a pressable's host gets on the web: `trackPressRole` on its element, for its life. */
+function attachPressRole(node: unknown): (() => void) | undefined {
+  return typeof HTMLElement !== 'undefined' && node instanceof HTMLElement
+    ? trackPressRole(node)
+    : undefined;
+}
+
+/** The ref without an app's own: one function, so React attaches it once. */
+const PRESS_ROLE_REF = (node: unknown) => attachPressRole(node);
+
+/** Each app ref's composition with `attachPressRole`, made once, so React attaches it once. */
+const pressRoleRefs = new WeakMap<object, (node: unknown) => () => void>();
+
+/** The ref a pressable's host takes: `attachPressRole`, and the app's own `ref` (`.ref(r)`). */
+function pressRoleRef(own: unknown): (node: unknown) => (() => void) | undefined {
+  if (own === undefined || own === null) return PRESS_ROLE_REF;
+  let ref = pressRoleRefs.get(own as object);
+  if (ref === undefined) {
+    ref = (node: unknown) => {
+      const stop = attachPressRole(node);
+      const cleanup =
+        typeof own === 'function' ? own(node) : void ((own as { current: unknown }).current = node);
+      return () => {
+        stop?.();
+        if (typeof cleanup === 'function') cleanup();
+        else if (typeof own === 'function') own(null);
+        else (own as { current: unknown }).current = null;
+      };
+    };
+    pressRoleRefs.set(own as object, ref);
+  }
+  return ref;
+}
+
 function navigationPress(env: Env, to: Navigation): () => void {
   return () => {
     if (env.navigate) env.navigate(to.href, to.params);
@@ -1133,6 +1168,14 @@ function behaviourProps(p: Plan): Record<string, unknown> | undefined {
   if (p.onHoverOut) props.onHoverOut = p.onHoverOut;
   // A hover group's marker, so a descendant `SubtleHover` answers the pointer over it.
   if (IS_WEB && p.hoverGroup) Object.assign(props, hoverGroupProps);
+  // A view that takes presses, on the web: Bloom's keyboard focus ring (`PRESS_RING_CSS`) and a
+  // button's role while it holds no control of its own, kept as its subtree changes
+  // (`press-role.ts`, the DOM renderer's own rule). The role is the element's attribute, never a
+  // prop, which react-native-web would draw as a `<button>`; its Pressable reads it for Space.
+  if (IS_WEB && p.pressable && (p.onPress !== undefined || p.onLongPress !== undefined)) {
+    props.dataSet = { ...(props.dataSet as Record<string, string> | undefined), bloomPress: '' };
+    props.ref = pressRoleRef(props.ref);
+  }
   if (p.pressable && p.own.get('disabled')?.kind === 'disabled') {
     const disabled = ownValue(p, 'disabled')?.value;
     if (disabled) props.disabled = true;

@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { adoptStyleSheet } from '@oxy.so/bloom/styles';
 
+import { PRESS_RING_CSS } from './dom/press-role';
 import { BREAKPOINT, VARIANT_SELECTORS } from './generated/spec.generated';
 import { webSheet } from './web-classes';
 import { LIVE_ORDER, termsOf, type LiveCondition, type LiveTerm } from './variants';
@@ -22,6 +23,8 @@ export function adoptLanguageSheet(): void {
   adoptStyleSheet('bloom-language', webSheet());
   // The ink classes' sheet follows it, adopted with it so the variant sheets follow both.
   adoptStyleSheet('bloom-language-ink-classes', inkSheet);
+  // A pressable's keyboard focus ring (`press-role.ts`), as Bloom's Button draws it.
+  adoptStyleSheet('bloom-language-press', PRESS_RING_CSS);
 }
 
 /** A variant class's suffix: its condition, terms joined by `-` (`md-hovered`). */

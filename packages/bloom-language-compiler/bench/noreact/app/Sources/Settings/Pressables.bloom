@@ -1,0 +1,26 @@
+// A view that takes presses, on the web: a button while it holds no control of its own, and a
+// row with no role once it holds one (ARIA makes a button's children presentational). Both draw
+// Bloom's ring on keyboard focus only, as Bloom's Button does.
+
+public struct Pressables: View {
+  @State private var count = 0
+  @State private var liked = false
+
+  var body: some View {
+    VStack(spacing: .md) {
+      HStack {
+        Text("Pressed \(count)")
+      }
+      .padding(.md)
+      .onPress { count = count + 1 }
+      HStack(spacing: .sm) {
+        Text("A post")
+        Spacer()
+        Button(liked ? "Liked" : "Like") { liked = !liked }
+      }
+      .padding(.md)
+      .onPress { count = 0 }
+    }
+    .padding(.lg)
+  }
+}

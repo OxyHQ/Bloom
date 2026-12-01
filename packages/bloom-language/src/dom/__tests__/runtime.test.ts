@@ -49,6 +49,7 @@ import {
   m$buttons,
   m$onPress,
   m$padding,
+  m$role,
   m$presented,
   m$size,
   m$trailing,
@@ -307,8 +308,95 @@ describe('nodes and modifiers', () => {
     const row = root.firstElementChild as HTMLElement;
     expect(row.tabIndex).toBe(0);
     expect(row.getAttribute('role')).toBe('button');
+    // As react-native-web's Pressable: the key presses on its keyup.
     row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(presses).toBe(0);
+    row.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
     expect(presses).toBe(1);
+    // Space on a button: its keydown kept from scrolling the page, the press on its keyup.
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    row.dispatchEvent(space);
+    expect(space.defaultPrevented).toBe(true);
+    row.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    expect(presses).toBe(2);
+  });
+
+  test('a pressable that holds a control of its own is no button, and is one again without it', async () => {
+    let presses = 0;
+    const [liked, setLiked] = $signal(false);
+    const root = host();
+    mount(
+      () =>
+        VStack(
+          m$onPress(VStack(Text('post'), Button('Like')), () => {
+            presses += 1;
+          }),
+          m$onPress(
+            VStack(
+              Text('late'),
+              $switch(() => (liked() ? 0 : 1), [() => Button('Reply'), () => null]),
+            ),
+            () => {},
+          ),
+          m$onPress(
+            VStack(
+              Text('nested'),
+              m$onPress(Text('inner'), () => {}),
+            ),
+            () => {},
+          ),
+        ),
+      root,
+    );
+    const [post, late, nested] = [...(root.firstElementChild as HTMLElement).children] as [
+      HTMLElement,
+      HTMLElement,
+      HTMLElement,
+    ];
+    // ARIA makes a button's children presentational: the row's own Like would be hidden.
+    expect(post.hasAttribute('role')).toBe(false);
+    expect(post.tabIndex).toBe(0);
+    expect(post.classList.contains('bl-pressable')).toBe(true);
+    // No role: Space is the page's, Enter still presses.
+    const space = new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true });
+    post.dispatchEvent(space);
+    post.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
+    expect(space.defaultPrevented).toBe(false);
+    expect(presses).toBe(0);
+    post.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    post.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+    expect(presses).toBe(1);
+    // A pressable inside a pressable is a control of the outer one.
+    expect(nested.hasAttribute('role')).toBe(false);
+    expect(nested.lastElementChild?.getAttribute('role')).toBe('button');
+    // A control drawn later takes the role away, and its going gives it back.
+    expect(late.getAttribute('role')).toBe('button');
+    setLiked(true);
+    await flush();
+    await flush();
+    expect(late.hasAttribute('role')).toBe(false);
+    setLiked(false);
+    await flush();
+    await flush();
+    expect(late.getAttribute('role')).toBe('button');
+  });
+
+  test("a pressable's own role is its own", async () => {
+    const root = host();
+    mount(() => m$onPress(m$role(VStack(Text('go')), 'link'), () => {}), root);
+    expect((root.firstElementChild as HTMLElement).getAttribute('role')).toBe('link');
+    // Named after the press, too: the role it was given stays.
+    const after = host();
+    mount(
+      () =>
+        m$role(
+          m$onPress(VStack(Text('go')), () => {}),
+          'link',
+        ),
+      after,
+    );
+    await flush();
+    expect((after.firstElementChild as HTMLElement).getAttribute('role')).toBe('link');
   });
 });
 
