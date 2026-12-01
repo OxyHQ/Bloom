@@ -22,7 +22,10 @@ the `check` blocks); the full lists are in the generated reference:
 3. **Every value is a token string.** Never a number, a hex or a style
    object: `.padding('md')`, not `.padding(12)`; `.foreground('muted')`, not
    `'#666'`. Missing value: `defineTokens({ space: { gutter: 18 } })` and use
-   `t.space.gutter`.
+   `t.space.gutter`. Its scales: `space`, `iconSize`, `avatarSize`, `leading`,
+   `motion`, `color`, `length` (points or a percentage of the parent, `'48%'`)
+   and `corner` (a radius); a name that is no identifier is read by subscript
+   (`t.length['48%']`).
 4. **Each node takes only its own modifiers plus the universal ones.** Look the
    node up in [the node reference](bloom-language-nodes.mdx) before chaining.
    `Text` has `.lines()`, stacks have `.spacing()` / `.align()` / `.justify()`.
