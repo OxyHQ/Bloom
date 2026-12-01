@@ -556,6 +556,10 @@ export const m$footnote = /* @__PURE__ */ ownModifier('footnote');
 export const m$density = /* @__PURE__ */ ownModifier('density');
 export const m$compactPadding = /* @__PURE__ */ ownModifier('compactPadding');
 export const m$active = /* @__PURE__ */ ownModifier('active');
+// An action bar's and an action's own (`ActionBar`, `Action`).
+export const m$count = /* @__PURE__ */ ownModifier('count');
+export const m$countFormat = /* @__PURE__ */ ownModifier('countFormat');
+export const m$showZeroCounts = /* @__PURE__ */ ownModifier('showZeroCounts');
 // A field's own (`Field`).
 export const m$error = /* @__PURE__ */ ownModifier('error');
 export const m$required = /* @__PURE__ */ ownModifier('required');

@@ -24,7 +24,7 @@
 
 import { bind, type Child, doc, el, insert } from './core';
 import { checkMark, type Floating, openFloating } from './floating';
-import { Icon, type BloomElement } from './nodes';
+import { type BloomElement, type Glyph, Icon, isGlyph } from './nodes';
 import { $v, onCleanup, type Value } from './reactive';
 import { colors } from './tokens.generated';
 
@@ -91,13 +91,12 @@ export function Item(title: Value<string>): BloomElement {
   return own(row, {
     icon: (glyph: Value<unknown>) => {
       // A glyph of Bloom's set is its path on the DOM; a component from TS has no DOM drawing.
-      const path = $v(glyph);
-      if (typeof path !== 'string') {
+      if (!isGlyph($v(glyph))) {
         if (globalThis.console) console.warn("Bloom DOM: .icon() takes a glyph of Bloom's set");
         return;
       }
       const box = el('span', 'bl-menu-leading');
-      leading = Icon(glyph as Value<string>);
+      leading = Icon(glyph as Value<Glyph>);
       box.appendChild(leading);
       row.insertBefore(box, text);
       paintGlyph();

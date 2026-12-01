@@ -317,6 +317,15 @@ side (`xs` 14 to `lg` 22, or a `.controlSize` above it), an image named "Trust l
 unless `.label` names it. With `.onPress` the seal is in a button, which keeps its press from the
 row around it.
 
+**An ActionBar** (`ActionBar { Action(.like, "Like").count(n).active(on).tint(.error) … }`) is
+Bloom's engagement bar: each `Action` a button with its glyph and its count (compact in the
+reader's locale, or the bar's `.countFormat`; a 0 is hidden unless `.showZeroCounts()`), in its
+`.tint`'s colour and semibold while `.active(true)`, its tone's wash under a pointer or a press, a
+ring on keyboard focus. Its press is its own, as react-native-web's pressable keeps it. `.trailing`
+packs a group at the bar's far edge; `.size` (or a `.controlSize()` above) and `.tint(.onImage)`
+paint the bar. An `Action`'s options (the pop, the count roll, a busy spinner, an active glyph) and
+a bar's `.axis` are B0960.
+
 What the runtime does not draw yet is **B0960**, naming the node or modifier; what has no meaning
 without React (a TS hook, a TS component, an `@Observable` model read in a view) is **B0961**:
 coverage is measurable, and nothing falls back silently. During the migration such a view is

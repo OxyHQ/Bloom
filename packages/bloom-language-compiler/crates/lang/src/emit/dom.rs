@@ -68,6 +68,9 @@ pub(crate) const NODES: &[&str] = &[
     "Field",
     // A reputation check-seal (`trust-badge.ts`).
     "TrustBadge",
+    // An action bar and its actions (`action-bar.ts`).
+    "ActionBar",
+    "Action",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -176,6 +179,10 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "density",
     "compactPadding",
     "active",
+    // An action bar's and an action's own (`ActionBar`, `Action`).
+    "count",
+    "countFormat",
+    "showZeroCounts",
     // A field's own (`Field`).
     "error",
     "required",
@@ -1220,6 +1227,11 @@ impl Emitter<'_> {
             CallRes::Node(ctor) => {
                 if !NODES.contains(&ctor) {
                     return Some(self.dom_unsupported(call.callee.span, format!("`{ctor}`")));
+                }
+                // An action's options (its pop, count roll, busy spinner and active glyph) are
+                // motion and states the DOM's `Action` does not draw yet.
+                if ctor == "Action" && call.args.len() > 2 {
+                    return Some(self.dom_unsupported(call.args[2].span, "`Action`'s options"));
                 }
                 let name = self.dom_import(ctor);
                 let signature = crate::ui::signature(ctor);

@@ -288,6 +288,41 @@ export { $v };
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+/**
+ * A glyph of Bloom's set (`glyphs`): a path filled in a 24-unit box, or a path in its own box,
+ * stroked `stroke` wide in its colour (`icons/social`, `createSinglePathSVG`'s `viewBox` and
+ * `strokeWidth`).
+ */
+export type Glyph = string | { readonly d: string; readonly box: number; readonly stroke?: number };
+
+/** Whether `value` is a glyph of Bloom's set (not a component from TS). */
+export function isGlyph(value: unknown): value is Glyph {
+  return typeof value === 'string' || (typeof value === 'object' && value !== null && 'd' in value);
+}
+
+/**
+ * A glyph as Bloom's icon component draws it on the web (`icons/glyph-svg.tsx`, `svgGlyph`): an SVG
+ * of its box at `size`, its one path filled even-odd in the current colour, or stroked in it.
+ */
+export function glyphSvg(glyph: Glyph, size: number): SVGSVGElement {
+  const { d, box, stroke } = typeof glyph === 'string' ? { d: glyph, box: 24, stroke: 0 } : glyph;
+  const s = doc().createElementNS(SVG_NS, 'svg');
+  s.setAttribute('fill', 'none');
+  s.setAttribute('viewBox', `0 0 ${box} ${box}`);
+  s.setAttribute('width', String(size));
+  s.setAttribute('height', String(size));
+  s.setAttribute('aria-hidden', 'true');
+  const p = doc().createElementNS(SVG_NS, 'path');
+  p.setAttribute('fill', stroke ? 'none' : 'currentColor');
+  p.setAttribute('stroke', stroke ? 'currentColor' : 'none');
+  if (stroke) p.setAttribute('stroke-width', String(stroke));
+  p.setAttribute('fill-rule', 'evenodd');
+  p.setAttribute('clip-rule', 'evenodd');
+  p.setAttribute('d', d);
+  s.appendChild(p);
+  return s;
+}
+
 /** An SVG of one path: a glyph (`fill`) or a stroke. */
 function svg(
   size: number,
@@ -562,10 +597,10 @@ export function SettingsSelect(
  * A glyph of Bloom's set (`Icon(.edit)` is `Icon(RiEditLine)`, its path from `glyphs`), in the
  * current foreground, at an icon size (md, 20).
  */
-export function Icon(glyph: Value<string>): BloomElement {
+export function Icon(glyph: Value<Glyph>): BloomElement {
   const e: BloomElement = el('span', 'bl-icon');
   e.setAttribute('aria-hidden', 'true');
-  bind(glyph, (path) => e.replaceChildren(svg(24, 24, path)));
+  bind(glyph, (g) => e.replaceChildren(glyphSvg(g, 24)));
   const sized = (size: string | number) => {
     const px = typeof size === 'number' ? size : (iconSize[size] ?? Number(size));
     e.style.setProperty('--bl-icon', `${px}px`);
