@@ -47,14 +47,64 @@ pub struct Table {
     pub tabs: Vec<Tab>,
 }
 
+/// A case's path segment: its name in kebab-case (`trendGraph` is `trend-graph`), as every
+/// router table spells it (the Kotlin host's too).
+pub fn segment(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars() {
+        if c.is_ascii_uppercase() {
+            if !out.is_empty() {
+                out.push('-');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 impl Case {
+    /// Whether its last associated value is Optional: the path may leave it off
+    /// (`case search(query: String?)` is `/search` and `/search/<query>`).
+    fn optional_last(&self) -> bool {
+        self.params.last().is_some_and(|(_, ty)| ty.ends_with('?'))
+    }
+
     /// The route file's path under `app/`, without its extension: `post/[id]`.
     fn file(&self) -> String {
-        let mut out = self.name.clone();
+        let mut out = segment(&self.name);
         for (label, _) in &self.params {
             out.push_str(&format!("/[{label}]"));
         }
         out
+    }
+
+    /// Its route files: [`Case::file`], and, when its last value is Optional, the path without it.
+    fn files(&self) -> Vec<String> {
+        let mut out = vec![self.file()];
+        if self.optional_last() {
+            let mut short = segment(&self.name);
+            for (label, _) in &self.params[..self.params.len() - 1] {
+                short.push_str(&format!("/[{label}]"));
+            }
+            out.push(short);
+        }
+        out
+    }
+
+    /// Its labels in the route table: an Optional last one marked `?` (`["query?"]`).
+    fn labels(&self) -> Vec<String> {
+        let last = self.params.len().saturating_sub(1);
+        self.params
+            .iter()
+            .enumerate()
+            .map(
+                |(i, (l, _))| {
+                    if i == last && self.optional_last() { quote(&format!("{l}?")) } else { quote(l) }
+                },
+            )
+            .collect()
     }
 }
 
@@ -96,6 +146,7 @@ fn string(e: &Expr) -> Option<String> {
 fn type_name(t: &TypeExpr) -> String {
     match &t.kind {
         TypeKind::Named { name, .. } => name.name.clone(),
+        TypeKind::Optional(inner) => format!("{}?", type_name(inner)),
         _ => String::new(),
     }
 }
@@ -262,13 +313,24 @@ fn value_of(case: &Case) -> String {
     let fields: Vec<String> = case
         .params
         .iter()
-        .map(|(label, ty)| {
+        .enumerate()
+        .map(|(i, (label, ty))| {
             let raw = format!("p[{}]", quote(label));
-            let value = match ty.as_str() {
+            let base = ty.trim_end_matches('?');
+            let mut value = match base {
                 "Int" | "Double" | "Float" => format!("Number({raw})"),
                 "Bool" => format!("{raw} === 'true'"),
                 _ => format!("({raw} ?? '')"),
             };
+            // An Optional last value the path left off is `none`.
+            if i + 1 == case.params.len() && case.optional_last() {
+                value = match base {
+                    "Int" | "Double" | "Float" | "Bool" => {
+                        format!("({raw} === undefined ? undefined : {value})")
+                    }
+                    _ => raw.clone(),
+                };
+            }
             format!("{}: {value}", quote(label))
         })
         .collect();
@@ -285,21 +347,21 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
     let tabbed = |name: &str| table.tabs.iter().any(|t| t.case == name);
     let depth = |file: &str| "../".repeat(file.matches('/').count());
     for case in &table.cases {
-        let mut file = if case.name == table.root { "index".to_string() } else { case.file() };
-        if tabbed(&case.name) {
-            file = format!("(tabs)/{file}");
+        let files = if case.name == table.root { vec!["index".to_string()] } else { case.files() };
+        for file in files {
+            let file = if tabbed(&case.name) { format!("(tabs)/{file}") } else { file };
+            let routing = format!("{}{}", depth(&file), std_routing);
+            let params = if case.params.is_empty() { "()" } else { "(p)" };
+            write(
+                &app.join(format!("{file}.js")),
+                &format!(
+                    "{header}import {{ screen }} from '@oxy.so/bloom-language/router';\nimport {{ routeScreen }} from '{routing}';\n\n// `{}.{}`\nexport default screen(routeScreen({params} => {}));\n",
+                    table.enum_name,
+                    case.name,
+                    value_of(case)
+                ),
+            )?;
         }
-        let routing = format!("{}{}", depth(&file), std_routing);
-        let params = if case.params.is_empty() { "()" } else { "(p)" };
-        write(
-            &app.join(format!("{file}.js")),
-            &format!(
-                "{header}import {{ screen }} from '@oxy.so/bloom-language/router';\nimport {{ routeScreen }} from '{routing}';\n\n// `{}.{}`\nexport default screen(routeScreen({params} => {}));\n",
-                table.enum_name,
-                case.name,
-                value_of(case)
-            ),
-        )?;
     }
     if !table.tabs.is_empty() {
         write(
@@ -315,20 +377,16 @@ pub fn write_routes(build: &Path, std_routing: &str, table: &Table) -> Result<St
         if case.name == table.root || tabbed(&case.name) {
             continue;
         }
-        if table.sheets.contains(&case.name) {
-            stack.push(format!("Sheet({})", quote(&case.file())));
-        } else {
-            stack.push(quote(&case.file()));
+        for file in case.files() {
+            if table.sheets.contains(&case.name) {
+                stack.push(format!("Sheet({})", quote(&file)));
+            } else {
+                stack.push(quote(&file));
+            }
         }
     }
-    let routes: Vec<String> = table
-        .cases
-        .iter()
-        .map(|c| {
-            let labels: Vec<String> = c.params.iter().map(|(l, _)| quote(l)).collect();
-            format!("{}: [{}]", quote(&c.name), labels.join(", "))
-        })
-        .collect();
+    let routes: Vec<String> =
+        table.cases.iter().map(|c| format!("{}: [{}]", quote(&c.name), c.labels().join(", "))).collect();
     Ok(format!(
         "const table = {{ root: {}, routes: {{ {} }} }};\nregisterNavigation({{\n  ...table,\n  navigator: layout(() => Stack({})),\n  driver: expoDriver(table),\n}});\n",
         quote(&table.root),
@@ -351,14 +409,8 @@ fn tab_icons(tab: &Tab) -> (String, Option<String>) {
 /// expression, and the icon components it names (each imported by the entry).
 pub fn router_spec(table: &Table) -> (Vec<String>, String) {
     let mut icons = Vec::new();
-    let routes: Vec<String> = table
-        .cases
-        .iter()
-        .map(|c| {
-            let labels: Vec<String> = c.params.iter().map(|(l, _)| quote(l)).collect();
-            format!("{}: [{}]", quote(&c.name), labels.join(", "))
-        })
-        .collect();
+    let routes: Vec<String> =
+        table.cases.iter().map(|c| format!("{}: [{}]", quote(&c.name), c.labels().join(", "))).collect();
     let read: Vec<String> = table
         .cases
         .iter()
@@ -413,8 +465,8 @@ pub fn destinations(table: &Table) -> (Vec<String>, String) {
                 }
                 None => String::new(),
             };
-            let name = if t.case == table.root { "index".to_string() } else { t.case.clone() };
-            let href = if t.case == table.root { "/".to_string() } else { format!("/{}", t.case) };
+            let name = if t.case == table.root { "index".to_string() } else { segment(&t.case) };
+            let href = if t.case == table.root { "/".to_string() } else { format!("/{}", segment(&t.case)) };
             format!(
                 "  {{ name: {}, href: {}, label: {}, icon: {icon}{active}, page: true, bar: true }}",
                 quote(&name),
@@ -512,6 +564,42 @@ public struct App: View {
         assert_eq!(index.lines().last(), Some("import 'expo-router/entry';"));
         let app_json = std::fs::read_to_string(package.build_dir().join("app.json")).unwrap();
         assert!(app_json.contains("\"scheme\": \"shop\""), "{app_json}");
+        let _ = std::fs::remove_dir_all(&package.root);
+    }
+
+    /// The one list both route tables hold to (the Kotlin host's RouteTable has the same cases): a
+    /// case's segment is its name in kebab-case, and an Optional last value may be left off.
+    #[test]
+    fn a_multi_word_case_is_kebab_and_an_optional_last_value_may_be_absent() {
+        let app = APP
+            .replace("  case compose\n", "  case compose\n  case trendGraph\n  case search(query: String?)\n  case liveRoom(id: String, tab: String?)\n")
+            .replace(
+                "      case .compose: Text(\"Compose\")\n",
+                "      case .compose: Text(\"Compose\")\n      case .trendGraph: Text(\"Trends\")\n      case .search(let q): Text(q ?? \"\")\n      case .liveRoom(let id, let tab): Text(id)\n",
+            );
+        let package = package("kebab", &app);
+        let table = table(&package).unwrap().unwrap();
+        assert_eq!(segment("trendGraph"), "trend-graph");
+        assert_eq!(segment("liveRoom"), "live-room");
+        assert_eq!(segment("p"), "p");
+        crate::expo::generate(&package).unwrap();
+        let app_dir = package.build_dir().join("app");
+        let read =
+            |p: &str| std::fs::read_to_string(app_dir.join(p)).unwrap_or_else(|_| panic!("no app/{p}"));
+        assert!(read("trend-graph.js").contains("\"trendGraph\""));
+        // An Optional last value: a route file with it and one without.
+        assert!(read("search/[query].js").contains("({ tag: \"search\", \"query\": p[\"query\"] })"));
+        assert!(read("search.js").contains("({ tag: \"search\", \"query\": p[\"query\"] })"));
+        assert!(read("live-room/[id]/[tab].js").contains("\"tab\": p[\"tab\"]"));
+        assert!(read("live-room/[id].js").contains("\"id\": (p[\"id\"] ?? '')"));
+        let root = read("_layout.js");
+        assert!(
+            root.contains("\"trendGraph\": [], \"search\": [\"query?\"], \"liveRoom\": [\"id\", \"tab?\"]"),
+            "{root}"
+        );
+        assert!(root.contains("\"search/[query]\", \"search\""), "{root}");
+        let (_, spec) = router_spec(&table);
+        assert!(spec.contains("\"search\": [\"query?\"]"), "{spec}");
         let _ = std::fs::remove_dir_all(&package.root);
     }
 
