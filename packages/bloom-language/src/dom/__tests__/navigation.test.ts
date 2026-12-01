@@ -10,8 +10,11 @@ afterEach(() => {
   setNavigator(undefined);
 });
 
-const navigate = (href: string, params?: Readonly<Record<string, string | number>>) =>
-  new Navigation(href, params);
+const navigate = (
+  href: string,
+  params?: Readonly<Record<string, string | number>>,
+  options?: { readonly replace?: boolean },
+) => new Navigation(href, params, options);
 
 describe('navigate(…)', () => {
   test('is a function carrying its place, and still a Navigation', () => {
@@ -28,12 +31,12 @@ describe('navigate(…)', () => {
   test('called, goes through the app router, else the renderer one', () => {
     const renderer = jest.fn();
     const app = jest.fn();
-    new Navigation('/t/[name]', { name: 'bloom' }, renderer)();
-    expect(renderer).toHaveBeenCalledWith('/t/[name]', { name: 'bloom' });
+    new Navigation('/t/[name]', { name: 'bloom' }, undefined, renderer)();
+    expect(renderer).toHaveBeenCalledWith('/t/[name]', { name: 'bloom' }, undefined);
     const previous = setNavigator(app);
     expect(previous).toBeUndefined();
-    new Navigation('/', undefined, renderer)();
-    expect(app).toHaveBeenCalledWith('/', undefined);
+    new Navigation('/', undefined, undefined, renderer)();
+    expect(app).toHaveBeenCalledWith('/', undefined, undefined);
     expect(renderer).toHaveBeenCalledTimes(1);
   });
 
@@ -45,7 +48,7 @@ describe('navigate(…)', () => {
       other = jest.requireActual('../navigation');
     });
     if (other) new other.Navigation('/x', undefined)();
-    expect(app).toHaveBeenCalledWith('/x', undefined);
+    expect(app).toHaveBeenCalledWith('/x', undefined, undefined);
   });
 
   test('pressed on the DOM, goes there', () => {
@@ -65,6 +68,22 @@ describe('navigate(…)', () => {
     expect(app).not.toHaveBeenCalled();
     (root.querySelector('button') as HTMLButtonElement).click();
     expect(app).toHaveBeenCalledTimes(1);
-    expect(app).toHaveBeenCalledWith('/home', undefined);
+    expect(app).toHaveBeenCalledWith('/home', undefined, undefined);
+  });
+
+  test('a DOM press with replace is carried to the router', () => {
+    const app = jest.fn();
+    setNavigator(app);
+    $navigate(() => ['/y', undefined, { replace: true }] as const)();
+    expect(app).toHaveBeenCalledWith('/y', undefined, { replace: true });
+  });
+
+  test('replace is carried to the router', () => {
+    const app = jest.fn();
+    setNavigator(app);
+    const to = navigate('/x', undefined, { replace: true });
+    expect(to.options).toEqual({ replace: true });
+    to();
+    expect(app).toHaveBeenCalledWith('/x', undefined, { replace: true });
   });
 });
