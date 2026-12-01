@@ -11,11 +11,14 @@ name: Release the VS Code extension
 #            Validate Bloom to have passed on this commit (the shared release's
 #            own check, OxyHQ/oxy's release-package.mjs `ci`), and fails closed.
 #   package  ONE .vsix of this commit, with the locked vsce, and no credential.
-#   publish  environment `vscode-marketplace`, which alone holds VSCE_PAT and
-#            OVSX_PAT. Runs none of the repository's code: it publishes that
-#            same .vsix to each registry missing the version. A registry whose
-#            token is not set is skipped with a notice, not failed, so the
-#            workflow is green before the accounts exist.
+#   publish  environment `vscode-marketplace`. Runs none of the repository's
+#            code: it publishes that same .vsix to each registry missing the
+#            version. The Marketplace takes it by trusted publishing (`vsce
+#            publish --oidc`): the `oxy` publisher's "Bloom release" policy
+#            trusts exactly this repository, this workflow file and this
+#            environment, so no token exists to leak or expire. Open VSX still
+#            needs OVSX_PAT in the environment; a registry it cannot reach is
+#            skipped with a notice, not failed.
 #   tag      `bloom-vscode@<version>` at the released commit, and a GitHub
 #            release (never marked latest) carrying the .vsix.
 
@@ -153,6 +156,8 @@ jobs:
     environment: vscode-marketplace
     permissions:
       contents: read
+      # The Marketplace's trusted publishing: GitHub's OIDC token for this run.
+      id-token: write
     outputs:
       published: ${{ steps.marketplace.outputs.published == 'true' || steps.openvsx.outputs.published == 'true' }}
     env:
@@ -177,14 +182,11 @@ jobs:
       - name: Visual Studio Marketplace
         id: marketplace
         if: needs.plan.outputs.marketplace == 'missing'
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        # Trusted publishing (`--oidc`), no token: the `oxy` publisher's "Bloom
+        # release" policy names OxyHQ/Bloom, this workflow file and this
+        # environment. A run from anywhere else is refused by the Marketplace.
         run: |
-          if [ -z "$VSCE_PAT" ]; then
-            echo "::notice::VSCE_PAT is not set in the vscode-marketplace environment; the Marketplace is skipped"
-            exit 0
-          fi
-          "$EXTENSION/release/node_modules/.bin/vsce" publish --packagePath "$VSIX" --skip-duplicate
+          "$EXTENSION/release/node_modules/.bin/vsce" publish --oidc --packagePath "$VSIX" --skip-duplicate
           echo published=true >> "$GITHUB_OUTPUT"
       - name: Open VSX
         id: openvsx
