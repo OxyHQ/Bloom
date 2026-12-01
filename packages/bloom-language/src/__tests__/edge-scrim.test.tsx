@@ -2,7 +2,7 @@ import { createElement, type ReactElement } from 'react';
 import TestRenderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 
 import { LIGHT, PaintContext } from './support/bloom-theme';
-import { EdgeScrim } from '../controls/edge-scrim';
+import { EdgeScrim } from '../chrome/edge-scrim';
 import { VStack } from '../primitives';
 import { toElement } from '../render';
 

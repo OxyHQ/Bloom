@@ -4,7 +4,7 @@ import { EdgeScrim as BloomEdgeScrim } from '@oxy.so/bloom/page-header';
 
 import { Node, type ViewModifiers } from '../node';
 import type { ColorToken, ScrimEdge } from '../tokens';
-import { type ControlRenderer, defineControls } from './draw';
+import { type ControlRenderer, defineControls } from '../controls/draw';
 
 /** A colour fading to nothing from one edge (Bloom `EdgeScrim`). */
 export type EdgeScrimKind = 'edgeScrim';

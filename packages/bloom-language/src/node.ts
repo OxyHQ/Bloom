@@ -88,7 +88,7 @@ import type { OtpCharacters } from './tokens';
 import type { AnimatedCheckKind } from './controls/animated-check';
 import type { SpinnerIconKind } from './controls/spinner-icon';
 import type { MediaInsetBorderKind } from './controls/media-inset-border';
-import type { EdgeScrimKind } from './controls/edge-scrim';
+import type { EdgeScrimKind } from './chrome/edge-scrim';
 import type { TagSuggestion } from '@oxy.so/bloom/tag-field';
 import type { FileUploadFile, FileUploadProps } from '@oxy.so/bloom/file-upload';
 import type { TooltipKind } from './controls/tooltip';
