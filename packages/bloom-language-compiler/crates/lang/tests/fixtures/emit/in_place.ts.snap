@@ -22,6 +22,10 @@ function $mutated<T>(value: T, change: (copy: { -readonly [K in keyof T]: T[K] }
 function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {
   return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
 }
+function $put<V>(map: Record<string, V>, key: string, value: V): void {
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
+}
 function $removeAll(items: unknown[] | Record<string, unknown>): void {
   if (Array.isArray(items)) items.length = 0;
   else for (const key of Object.keys(items)) delete items[key];
@@ -70,7 +74,8 @@ function $swapAt<T>(items: T[], i: number, j: number): void {
 }
 function $updateValue<V>(map: Record<string, V>, value: V, key: string): V | undefined {
   const old = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
-  map[key] = value;
+  if (key === "__proto__") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });
+  else map[key] = value;
   return old;
 }
 
@@ -86,7 +91,7 @@ return xs;
 export function histogram(words: readonly string[]): Readonly<Record<string, number>> {
 let table: Record<string, number> = {};
 for (const w of words) {
-table[w] = ($own(table, w) ?? 0) + 1;
+$put(table, w, ($own(table, w) ?? 0) + 1);
 }
 return table;
 }
@@ -135,7 +140,7 @@ let table: Record<string, number> = { "a": 1, "b": 2 };
 const old = $updateValue(table, 5, "a");
 const gone = $removeValue(table, "b");
 const $t2 = "c";
-table[$t2] = 3;
+$put(table, $t2, 3);
 return [({ ...table }), old, gone] as const;
 }
 

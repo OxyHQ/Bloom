@@ -7,3 +7,17 @@ public func colorOf(_ key: String) -> String? { colors[key] }
 public func countOf(_ counts: [String: Int], _ key: String) -> Int { counts[key] ?? 0 }
 
 public func hasKey(_ counts: [String: Int]?, _ key: String) -> Bool { counts?[key] != none }
+
+// Written in place, `"__proto__"` is a key as any other (`table[k] = v` would set the prototype).
+public func tally(_ words: [String]) -> [String: Int] {
+  var table: [String: Int] = [:]
+  for w in words { table[w] = (table[w] ?? 0) + 1 }
+  return table
+}
+
+public func remember(_ key: String, _ value: String) -> [String: String] {
+  var table: [String: String] = ["kept": "yes"]
+  let old = table.updateValue(value, forKey: key)
+  table["old"] = old ?? "none"
+  return table
+}

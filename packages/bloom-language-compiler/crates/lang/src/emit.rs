@@ -838,13 +838,18 @@ fn helper_text(name: &str) -> &'static str {
             "function $removeValue<V>(map: Record<string, V>, key: string): V | undefined {\n  if (!Object.prototype.hasOwnProperty.call(map, key)) return undefined;\n  const value = map[key];\n  delete map[key];\n  return value;\n}"
         }
         "updateValue" => {
-            "function $updateValue<V>(map: Record<string, V>, value: V, key: string): V | undefined {\n  const old = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n  map[key] = value;\n  return old;\n}"
+            "function $updateValue<V>(map: Record<string, V>, value: V, key: string): V | undefined {\n  const old = Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n  if (key === \"__proto__\") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });\n  else map[key] = value;\n  return old;\n}"
         }
         "at" => {
             "function $at<T>(items: readonly T[], at: number, item: T): readonly T[] {\n  const out = items.slice();\n  out[at] = item;\n  return out;\n}"
         }
         "int" => {
             "function $int(value: number): number {\n  if (Number.isSafeInteger(value)) return value;\n  throw new RangeError(`Int overflow: ${value} is outside ±(2^53 − 1), where an Int is exact on the JS backend`);\n}"
+        }
+        // A dictionary's key written in place: `"__proto__"` as an own key (`map[k] = v` would set
+        // the object's prototype instead), any other by plain assignment.
+        "put" => {
+            "function $put<V>(map: Record<string, V>, key: string, value: V): void {\n  if (key === \"__proto__\") Object.defineProperty(map, key, { value, writable: true, enumerable: true, configurable: true });\n  else map[key] = value;\n}"
         }
         "own" => {
             "function $own<V>(map: Readonly<Record<string, V>> | null | undefined, key: string): V | undefined {\n  return map != null && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;\n}"
@@ -3363,9 +3368,21 @@ impl<'a> Emitter<'a> {
                 // `set` (`table.set(k, …)`).
                 let mut set_key: Option<String> = None;
                 let written = match (&segs[0], segs.get(1)) {
+                    // A `[String: V]`'s key (a JS object's): through `$put`, so `"__proto__"` is
+                    // a key as any other (`table[k] = v` would set the prototype).
+                    (Seg::Index(i, true), _) if in_place => {
+                        self.helpers.insert("put");
+                        set_key = Some(format!("$put({root}, {i}, "));
+                        String::new()
+                    }
                     (Seg::Index(i, _), _) if in_place => format!("{root}[{i}]"),
                     (Seg::Key(k), _) if in_place => {
                         set_key = Some(format!("{root}.set({k}, "));
+                        String::new()
+                    }
+                    (Seg::Field(..), Some(Seg::Index(i, true))) if field_in_place => {
+                        self.helpers.insert("put");
+                        set_key = Some(format!("$put({}, {i}, ", path(&root, &segs[0])));
                         String::new()
                     }
                     (Seg::Field(..), Some(Seg::Index(i, _))) if field_in_place => {
