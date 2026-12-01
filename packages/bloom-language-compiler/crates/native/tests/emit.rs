@@ -139,6 +139,39 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     );
 }
 
+/// A struct another module declares, built without a field whose default is a struct value
+/// (`FeedPost.warningLabels = WarningLabels()`): the data class's own default (lang-native-host-1,
+/// Mention #2290's B0206).
+#[test]
+fn a_struct_valued_default_of_another_module_is_taken() {
+    let root = std::env::temp_dir().join(format!("bloom-native-struct-default-{}", std::process::id()));
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Defaults\",\n  platforms: [.android(26)],\n  targets: [.module(\"Feed\"), .module(\"Rows\", dependencies: [\"Feed\"])]\n)\n",
+        ),
+        (
+            "Sources/Feed/FeedData.bloom",
+            "public struct WarningLabels {\n  public var show: String = \"Show\"\n}\n\npublic struct FeedPost {\n  public var id: String\n  public var warningLabels: WarningLabels = WarningLabels()\n}\n",
+        ),
+        (
+            "Sources/Rows/Rows.bloom",
+            "import Feed\n\npublic func made() -> FeedPost {\n  FeedPost(id: \"1\")\n}\n",
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("val warningLabels: WarningLabels = WarningLabels()"), "{text}");
+    assert!(text.contains("return FeedPost(\"1\")"), "{text}");
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]
