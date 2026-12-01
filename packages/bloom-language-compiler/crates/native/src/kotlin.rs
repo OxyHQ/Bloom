@@ -403,6 +403,7 @@ fn token_class(node: &str, param: &str) -> &'static str {
         ("HStack", "alignment" | "align") => "VAlign",
         ("VStack", "alignment" | "align") => "HAlign",
         ("ZStack", "alignment") => "Align",
+        ("HStack" | "VStack", "justify") => "Justify",
         (_, "font") => "Font",
         (_, "foregroundStyle") | (_, "foreground") | (_, "background") => "Colors",
         ("Avatar", "size") => "AvatarSize",
@@ -4643,8 +4644,22 @@ impl<'a> Emitter<'a> {
                 },
             );
         let has_press = chain.mods.iter().any(|(name, _)| *name == "onPress");
+        // `.pressFade(…)`: the view's own press at that opacity while pressed (React Native's
+        // TouchableOpacity; its `activeOpacity`, 0.2, without one).
+        let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
+            call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
+        });
         for (name, call) in &chain.mods {
             match *name {
+                // Read with the view's `.onPress` (above); with no press it has nothing to fade.
+                "pressFade" if pressable => {}
+                // `.role(.button)`: what a screen reader calls the view.
+                "role"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    layout.push(format!(".bloomRole(AccessibilityRole.{})", m.name));
+                }
                 "onLongPress" if pressable => {
                     if !has_press && let Some(action) = &long_press {
                         layout.push(format!(".bloomOnLongPress({action})"));
@@ -4707,6 +4722,17 @@ impl<'a> Emitter<'a> {
                     {
                         press.pop();
                         press.push_str(&format!(", onDoubleTap = {action})"));
+                    }
+                    if let Some(fade) = &press_fade
+                        && press.ends_with(')')
+                    {
+                        press.pop();
+                        let fade = if fade.parse::<f64>().is_ok() {
+                            format!("{fade}f")
+                        } else {
+                            format!("({fade}).toFloat()")
+                        };
+                        press.push_str(&format!(", pressFade = {fade})"));
                     }
                     layout.push(press)
                 }
@@ -4899,11 +4925,15 @@ impl<'a> Emitter<'a> {
                 let param = match (name, a.label.as_ref().map(|l| l.name.as_str())) {
                     // `.border(color, width, edge)`.
                     ("border", None) => ["borderColor", "borderWidth", "borderEdge"].get(i).copied().unwrap_or("value"),
-                    ("padding", _) if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) => "edge",
+                    ("padding" | "margin", _)
+                        if matches!(&a.value.kind, ExprKind::ImplicitMember(m) if is_edge(&m.name)) =>
+                    {
+                        "edge"
+                    }
                     ("frame", Some(_)) => "length",
                     ("corner", None) if i == 1 => "cornerSide",
                     ("corner", _) => "corner",
-                    ("padding", _) => "spacing",
+                    ("padding" | "margin", _) => "spacing",
                     ("background", _) => "background",
                     ("alignSelf", _) => "alignSelf",
                     _ => "value",
@@ -5037,7 +5067,7 @@ impl<'a> Emitter<'a> {
         // The checker's token for a Swift-named one (`.xxl` is "2xl", `.caption1` "caption-1",
         // `.muted.opacity(0.1)` "muted/10").
         if let Some(token) = self.file.checked.swift_tokens.get(&value.id).cloned() {
-            let class = token_class(node, param);
+            let class = length_or_space(token_class(node, param), &token);
             return match token.split_once('/') {
                 Some((role, pct)) => {
                     let alpha = pct.parse::<f64>().unwrap_or(100.0) / 100.0;
@@ -5047,7 +5077,9 @@ impl<'a> Emitter<'a> {
             };
         }
         match &value.kind {
-            ExprKind::ImplicitMember(m) => format!("{}.{}", token_class(node, param), token_name(&m.name)),
+            ExprKind::ImplicitMember(m) => {
+                format!("{}.{}", length_or_space(token_class(node, param), &m.name), token_name(&m.name))
+            }
             // A token chosen by a condition (`Icon(muted ? .volumeMute : .volumeUp)`): each
             // branch is the parameter's token.
             ExprKind::Ternary(c, a, b) => {
@@ -5250,6 +5282,93 @@ impl<'a> Emitter<'a> {
                             "`.refreshable` other than `{ refreshing, onRefresh }`",
                         );
                     }
+                }
+                continue;
+            }
+            // `.contentView { v in v.padding(.bottom, "64").spacing(.md) }` (the spec's `contentView`):
+            // the layout of the view inside the scroll's content container, as the scroll's
+            // `contentModifier` (its padding, frame and flex), `contentSpacing` and `contentAlignment`.
+            if node == "ScrollView" && *name == "contentView" {
+                let chain = m.trailing.as_deref().and_then(|c| match c.body.as_slice() {
+                    [Stmt { kind: StmtKind::Expr(e), .. }] if c.params.len() == 1 => {
+                        Some((c.params[0].name.name.clone(), e.clone()))
+                    }
+                    _ => None,
+                });
+                let Some((param, mut e)) = chain else {
+                    self.unsupported(m.callee.span, "`.contentView` other than `{ v in v.… }`");
+                    continue;
+                };
+                let mut layout = Vec::new();
+                while let ExprKind::Call(call) = &e.kind {
+                    let ExprKind::Field(object, member) = &call.callee.kind else { break };
+                    match member.name.as_str() {
+                        // The closure's `v` is untyped: its tokens are written as text (`"md"`).
+                        "spacing" | "align" => {
+                            let (param, class, node_name) = match member.name.as_str() {
+                                "spacing" => ("contentSpacing", "Space", "ScrollView"),
+                                _ => ("contentAlignment", "HAlign", "VStack"),
+                            };
+                            let value = call.args.first().map(|a| match &a.value.kind {
+                                ExprKind::Str { parts, .. } if let [StrPart::Text(t)] = parts.as_slice() => {
+                                    format!("{class}.{}", token_name(t))
+                                }
+                                _ => self.token_or_expr(node_name, member.name.as_str(), &a.value),
+                            });
+                            args.push(format!("{param} = {}", value.unwrap_or_default()));
+                        }
+                        // `v.padding("bottom", "64")`: tokens written as text (an edge, then a size)
+                        // inside the closure, which the checker reads as strings.
+                        "padding"
+                            if !call.args.is_empty()
+                                && call.args.iter().all(|a| {
+                                    matches!(&a.value.kind, ExprKind::Str { parts, .. }
+                                        if matches!(parts.as_slice(), [StrPart::Text(_)]))
+                                }) =>
+                        {
+                            let texts: Vec<String> = call
+                                .args
+                                .iter()
+                                .filter_map(|a| match &a.value.kind {
+                                    ExprKind::Str { parts, .. } => match parts.as_slice() {
+                                        [StrPart::Text(t)] => Some(t.clone()),
+                                        _ => None,
+                                    },
+                                    _ => None,
+                                })
+                                .collect();
+                            match texts.as_slice() {
+                                [edge, size] if is_edge(edge) => layout
+                                    .push(format!(".bloomPadding(Edge.{edge}, Space.{})", token_name(size))),
+                                [size] => layout.push(format!(".bloomPadding(Space.{})", token_name(size))),
+                                _ => {
+                                    self.unsupported(
+                                        call.callee.span,
+                                        "this `.padding` in a scroll's `.contentView`",
+                                    );
+                                }
+                            }
+                        }
+                        n @ ("padding" | "frame" | "flex" | "grow" | "shrink" | "basis" | "alignSelf") => {
+                            layout.push(self.layout_modifier("ScrollView", n, call));
+                        }
+                        n => {
+                            self.unsupported(
+                                call.callee.span,
+                                format!("`.{n}` in a scroll's `.contentView`"),
+                            );
+                        }
+                    }
+                    e = object.as_ref().clone();
+                }
+                if !matches!(&e.kind, ExprKind::Name(n) if *n == param) {
+                    self.unsupported(m.callee.span, "`.contentView` other than `{ v in v.… }`");
+                    continue;
+                }
+                if !layout.is_empty() {
+                    // Written outermost last, as a view's chain is read.
+                    layout.reverse();
+                    args.push(format!("contentModifier = Modifier{}", layout.concat()));
                 }
                 continue;
             }
@@ -5873,7 +5992,14 @@ impl<'a> Emitter<'a> {
                     && let Some(Ty::Strings(set)) = self.ty_of(e)
                     && set.token =>
             {
-                format!("{}.{}", token_set_class(&set.name), token_name(t))
+                let class = token_set_class(&set.name);
+                // A length's token of the space scale (`.frame(minHeight: "44")`).
+                let class = if class == "Length" && !matches!(t.as_str(), "full" | "auto") {
+                    "Space".to_string()
+                } else {
+                    class
+                };
+                format!("{class}.{}", token_name(t))
             }
             ExprKind::Str { parts, .. } => self.string(parts),
             ExprKind::Name(n) if n == "self" && self.init_mode.is_some() => self.init_result(),
@@ -7422,6 +7548,12 @@ fn token_set_class(set: &str) -> String {
         "weight" | "fontWeight" => "Weight".into(),
         other => upper_first(other),
     }
+}
+
+/// A length's token: `Length`'s own (`full`, `auto`), else the space scale's (`.frame(minHeight:
+/// "44")`, `.frame(width: .lg)`), which the TypeScript checker takes for a length too.
+fn length_or_space(class: &'static str, token: &str) -> &'static str {
+    if class == "Length" && !matches!(token, "full" | "auto") { "Space" } else { class }
 }
 
 fn is_edge(name: &str) -> bool {
