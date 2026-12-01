@@ -19,3 +19,17 @@ public struct TrendSpark: View {
     .foreground(.muted)
   }
 }
+
+public struct SparkBox {
+  public let width: Int
+}
+
+/// A number field is not a length: reported, not handed to kotlinc.
+public struct NumberSized: View {
+  let series: [Double]
+  let box: SparkBox
+
+  var body: some View {
+    Sparkline(series, { width: box.width })
+  }
+}

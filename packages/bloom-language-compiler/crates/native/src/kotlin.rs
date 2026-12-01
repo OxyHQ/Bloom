@@ -6029,9 +6029,12 @@ impl<'a> Emitter<'a> {
                             args.push(format!("{} = Space.{}", key.name, token_name(token)));
                         }
                         // An app's own length (`trendSizes.space.trendW`, a `defineTokens` space
-                        // token, a `Dp`), as `.frame` reads it.
+                        // token, a `Dp`), as `.frame` reads it; a string or a number field is not one.
                         ExprKind::Field(..)
-                            if !matches!(self.ty_of(value), Some(Ty::Str | Ty::Strings(_))) =>
+                            if !matches!(
+                                self.ty_of(value),
+                                Some(Ty::Str | Ty::Strings(_) | Ty::Int | Ty::Float | Ty::Bool)
+                            ) =>
                         {
                             let v = self.token_or_expr("Sparkline", "length", value);
                             args.push(format!("{} = {v}", key.name));
