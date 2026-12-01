@@ -100,7 +100,7 @@ class Destination(
 /** `.primaryAction(icon, label, destination)`: the bar's FAB, going to `destination`'s place. */
 class ShellAction(val icon: IconData, val label: String, val destination: String)
 
-/** `.navigationSidebar(Sidebar()…)`: the drawer's look, its logo and its footer. */
+/** `.sidebar(Sidebar()…)`: the drawer's look, its logo and its footer. */
 class SidebarSpec(
   val surface: SidebarSurface = SidebarSurface.card,
   val size: SidebarSize = SidebarSize.md,
