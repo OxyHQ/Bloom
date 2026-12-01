@@ -2153,7 +2153,13 @@ impl<'a> Emitter<'a> {
                     _ => kw(&v.name.name),
                 })
                 .collect();
-            let ctor = raw_ty.map(|t| format!("(val rawValue: {t})")).unwrap_or_default();
+            // A raw-valued enum is `BloomRawValued` (Std.kt): what JSON codes a case as, as on TS
+            // (where the case is its raw value).
+            let ctor = raw_ty.map(|t| format!("(override val rawValue: {t})")).unwrap_or_default();
+            let mut supers = supers;
+            if raw_ty.is_some() {
+                supers.insert(0, "BloomRawValued".to_string());
+            }
             let supers = if supers.is_empty() { String::new() } else { format!(" : {}", supers.join(", ")) };
             let body = self.class_body(name, &members, 1);
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));

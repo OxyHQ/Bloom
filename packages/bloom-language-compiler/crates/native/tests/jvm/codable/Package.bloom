@@ -1,0 +1,5 @@
+let package = Package(
+  name: "CodableJvm",
+  platforms: [.android(26)],
+  targets: [.module("Codable")]
+)

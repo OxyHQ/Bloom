@@ -1,0 +1,46 @@
+import { Array$$decode, Array$$encode, type Codec, type JSONValue, String$$decode, String$$encode, decodeCaseOr, encodeCase, encodingFailure, jsonField, jsonObject, JSON$$decode, JSON$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
+
+export type PostKind = "post" | "reply" | "quote_post" | "other";
+
+export function PostKind$$decode(value: unknown, at: string): PostKind {
+return decodeCaseOr(value, at, ["post", "reply", "quote_post", "other"], "one of \"post\", \"reply\", \"quote\", \"other\"", "other", "PostKind");
+}
+
+export function PostKind$$encode(value: PostKind): unknown {
+return ((value === "other") ? encodingFailure("PostKind", "`.other` is the unknown case, with no value of its own to encode") : encodeCase(value));
+}
+
+export const PostKind$$self: Codec<PostKind> = { decode: PostKind$$decode, encode: PostKind$$encode };
+
+export interface WirePost {
+  readonly id: string;
+  readonly kind: PostKind;
+  readonly kinds: readonly PostKind[];
+}
+
+export function WirePost$$decode(value: unknown, at: string): WirePost {
+return { id: String$$decode(jsonField(value, "id", at), "WirePost.id"), kind: PostKind$$decode(jsonField(value, "kind", at), "WirePost.kind"), kinds: Array$$decode(jsonField(value, "kinds", at), "WirePost.kinds", PostKind$$decode) };
+}
+
+export function WirePost$$encode(value: WirePost): unknown {
+return jsonObject({ "id": String$$encode(value.id), "kind": PostKind$$encode(value.kind), "kinds": Array$$encode(value.kinds, PostKind$$encode) });
+}
+
+export const WirePost$$self: Codec<WirePost> = { decode: WirePost$$decode, encode: WirePost$$encode };
+
+export function decodeWirePost(text: string): WirePost {
+return JSON$$decode(WirePost$$self, text);
+}
+
+export function encodeWirePost(post: WirePost): string {
+return JSON$$encode(WirePost$$self, post);
+}
+
+export function kindOf(post: WirePost): string {
+return post.kind;
+}
+
+export function isUnknownKind(post: WirePost): boolean {
+return post.kind === ("other");
+}
+

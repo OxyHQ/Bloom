@@ -9,11 +9,11 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-enum class Tab(val rawValue: String) {
+enum class Tab(override val rawValue: String) : BloomRawValued {
   home("home"), search("srch"), profile("profile")
 }
 
-enum class Level(val rawValue: Long) {
+enum class Level(override val rawValue: Long) : BloomRawValued {
   low(1L), mid(2L), high(10L)
 }
 

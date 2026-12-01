@@ -48,10 +48,17 @@ internal fun jsonNumber(value: JSONValue): Double = (value as Number).toDouble()
 
 internal fun jsonBool(value: JSONValue): Boolean = value as Boolean
 
-/** The case of `cases` named `value` (a case-only enum's, by its Kotlin name). */
-internal fun <T> jsonOneOf(value: JSONValue, cases: List<T>): T? = cases.firstOrNull { it.toString() == value }
+/** What a case-only enum's case is coded as: its raw value (`BloomRawValued`), else its name. */
+private fun caseJSON(case: Any?): JSONValue =
+  when (case) {
+    is BloomRawValued -> case.rawValue.let { if (it is Long) it.toDouble() else it }
+    else -> case.toString()
+  }
 
-internal fun <T> jsonOfCase(value: T): JSONValue = value.toString()
+/** The case of `cases` coded as `value` (`caseJSON`). */
+internal fun <T> jsonOneOf(value: JSONValue, cases: List<T>): T? = cases.firstOrNull { caseJSON(it) == value }
+
+internal fun <T> jsonOfCase(value: T): JSONValue = caseJSON(value)
 
 internal fun jsonOfString(s: String): JSONValue = s
 
