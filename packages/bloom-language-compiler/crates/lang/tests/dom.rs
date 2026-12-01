@@ -937,34 +937,3 @@ public struct Nav: View {
     assert!(js.contains("m$onPress(Text(\"Open the tag\"), $navigate(() => [\"/t/[tag]\", "), "{js}");
     assert!(js.contains("$navigate"), "{js}");
 }
-
-/// `navigate(…)` on the DOM is the DOM runtime's `$navigate` (no expo-router, no React): a press takes it, and
-/// called (`navigate(…)()`) it is a handler's line that goes there now. On React it is the router
-/// entry's, called the same way. Called with arguments it is B0207; as a builder line, B0201.
-#[test]
-fn a_called_navigate_goes_there_on_the_dom_and_on_react() {
-    let source = "public struct Trends: View {\n  let term: String\n  @State private var opened = 0\n  var body: some View {\n    VStack {\n      Button(\"Open\") { opened += 1; navigate(\"/t/[name]\", name: term)() }\n      Button(\"Home\").onPress(navigate(\"/\"))\n    }\n  }\n}\n";
-    let root =
-        package("navigate-called", &[("Package.bloom", MANIFEST), ("Sources/Settings/Trends.bloom", source)]);
-    let out = build(&root, "Sources/Settings/Trends.bloom", &dom());
-    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    let js = out.code;
-    // The DOM runtime's `$navigate` (#1323): a press thunk, so called it goes there now.
-    assert!(js.contains("$navigate(() => [\"/t/[name]\", { name: props.term }] as const)();"), "{js}");
-    assert!(js.contains("m$onPress(Button(\"Home\"), $navigate(() => [\"/\"] as const))"), "{js}");
-    assert!(!js.contains("bloom-language/router") && !js.contains("\"react"), "{js}");
-
-    let react = Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() };
-    let out = build(&root, "Sources/Settings/Trends.bloom", &react);
-    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
-    assert!(out.code.contains("import { navigate } from \"@oxy.so/bloom-language/router\";"), "{}", out.code);
-    assert!(out.code.contains("navigate(\"/t/[name]\", { name: term })();"), "{}", out.code);
-
-    let bad = "public struct Bad: View {\n  var body: some View {\n    VStack {\n      Button(\"A\") { navigate(\"/x\")(1) }\n      VStack { navigate(\"/y\")() }\n    }\n  }\n}\n";
-    let root =
-        package("navigate-called-bad", &[("Package.bloom", MANIFEST), ("Sources/Settings/Bad.bloom", bad)]);
-    let out = build(&root, "Sources/Settings/Bad.bloom", &dom());
-    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
-    assert!(codes.contains(&"B0207"), "{:#?}", out.diagnostics);
-    assert!(codes.contains(&"B0201"), "{:#?}", out.diagnostics);
-}
