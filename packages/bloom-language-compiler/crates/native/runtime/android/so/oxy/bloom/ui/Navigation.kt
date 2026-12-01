@@ -465,8 +465,11 @@ private fun PushedLayer(entry: RouteEntry, draw: @Composable (Any) -> Unit) {
       }
       .background(Colors.page)
       .windowInsetsPadding(WindowInsets.navigationBars),
-  ) { Screen { draw(entry.route) } }
+  ) { CompositionLocalProvider(LocalPushedScreen provides true) { Screen { draw(entry.route) } } }
 }
+
+/** Whether the screen in scope was pushed over the stack's root (its header sits lower, [ChromeMetrics.pushedLift]). */
+internal val LocalPushedScreen = staticCompositionLocalOf { false }
 
 /** A sheet: risen from the bottom over a scrim, below the status bar; a tap on the scrim closes it. */
 @Composable
