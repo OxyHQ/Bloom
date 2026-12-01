@@ -1,0 +1,45 @@
+// Mention's feed controls (DismissButton, NewPostsPill, NoteTipList): `.corner(.infinite)` as a
+// capsule, `.when(cond, { v in … })`'s modifiers chosen by the condition, a `Button` whose
+// trailing closure is its content (`.onPress` gives the press), the `close` and `arrowUp` glyphs,
+// and `.flex("1")` as a weight in its stack.
+public struct DismissButton: View {
+  let onPress: () -> Unit
+  var overlay: Bool = false
+
+  var body: some View {
+    VStack { Icon(.close).size("14").foregroundStyle(.muted) }
+    .frame(height: .xxl, width: .xxl)
+    .corner(.infinite)
+    .when(
+      (overlay),
+      { v in v.background("background/80").zIndex("floating") },
+    )
+    .onPress(onPress)
+  }
+}
+
+public struct NewPostsPill: View {
+  let label: String
+  let onPress: () -> Unit
+
+  var body: some View {
+    Button {
+      Icon(.arrowUp)
+      Text(label)
+    }
+    .size(.sm)
+    .tint(.accent)
+    .onPress(onPress)
+  }
+}
+
+public struct TipRow: View {
+  let tip: String
+
+  var body: some View {
+    HStack {
+      Text(tip).flex("1")
+      Text("›")
+    }
+  }
+}
