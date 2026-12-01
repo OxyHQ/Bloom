@@ -276,6 +276,25 @@ Native's own Gradle plugin (ADR 0002, section 7):
 
   Every field has a default: the id `so.bloom.<name>`, version 1.0.0, build 1, the scheme
   `<name>`, Bloom's icon and a white splash.
+- **The launcher icon.** It comes from the same fields in every Android build: React Native's,
+  the native host's (`bloom-native --android-project`) and a store release.
+  - `icon:` is a square PNG, scaled to 48dp at each density (mdpi to xxxhdpi), the round icon
+    included.
+  - `adaptiveIcon: AdaptiveIcon(foreground:background:monochrome:)` is Android's adaptive
+    icon, as Expo's `android.adaptiveIcon` writes it:
+    - each layer is a PNG, scaled to 108dp at each density;
+    - `background:` may be a colour instead (`"#0B0B0F"`);
+    - the monochrome layer is the themed icon of Android 13+.
+  - `icon:` can also name an icon pack's directory instead of a PNG: its `android/res/`
+    mipmaps (Android Studio's Image Asset set) are copied as they are.
+  - `bloom init --adopt` reads `android.adaptiveIcon` from the app config.
+
+  ```swift
+  icon: "assets/images/mention-icon.png",
+  adaptiveIcon: AdaptiveIcon(foreground: "assets/images/mention-icon_foreground.png",
+                             background: "assets/images/mention-icon_background.png",
+                             monochrome: "assets/images/mention-icon_monochrome.png"),
+  ```
 - **Signing.** Debug builds use `~/.bloom/keystores/debug.keystore`. A release build uses a
   key per app (`<id>.keystore`), created on first use, readable only by you, and never in the
   package. Keep it: updates are signed with it.

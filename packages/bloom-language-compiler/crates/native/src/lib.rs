@@ -77,6 +77,11 @@ pub struct Program {
     /// The modules hosted as Compose islands in a React Native app (`--module`, from
     /// `bloom build`'s `native: .island` modules): each gets `<Module>__island(props, emit)`.
     pub islands: Vec<String>,
+    /// `Package.bloom`'s `app: App(…)`: what an Android project says about the app (its name
+    /// under the icon, its version, its launcher icon).
+    pub app: bloom_lang::package::AppSettings,
+    /// The package's directory, which `app`'s files are relative to.
+    pub root: PathBuf,
 }
 
 /// A construct a backend does not cover yet, or a check error.
@@ -570,6 +575,11 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
         vec![Problem { file: manifest_path.clone(), span: Span::default(), message: e.to_string() }]
     })?;
     let name = package_name(&manifest).unwrap_or_else(|| "App".into());
+    // The app's settings (`bloom build` checks the manifest itself; here a manifest that does
+    // not evaluate leaves the defaults).
+    let app = bloom_lang::package::parse(&manifest, &manifest_path.to_string_lossy())
+        .map(|m| m.app)
+        .unwrap_or_default();
     let sources = dir.join("Sources");
     let mut module_dirs: Vec<PathBuf> = std::fs::read_dir(&sources)
         .map_err(|e| vec![Problem { file: sources.clone(), span: Span::default(), message: e.to_string() }])?
@@ -670,7 +680,11 @@ pub fn load_modules(dir: &Path, std: &[&str], only: Option<&[String]>) -> Result
     }
     decls.resolve();
     let islands = only.map(<[String]>::to_vec).unwrap_or_default();
-    if problems.is_empty() { Ok(Program { name, modules, decls, islands }) } else { Err(problems) }
+    if problems.is_empty() {
+        Ok(Program { name, modules, decls, islands, app, root: dir.to_path_buf() })
+    } else {
+        Err(problems)
+    }
 }
 
 /// One emitted file: its path relative to the output root, and its text.
