@@ -18,11 +18,11 @@ data class Note(
 )
 
 fun Note__decode(value: JSONValue, at: String): Note {
-  return Note(String__decode(jsonField(value, "id", at), "Note.id"), Optional__decode(jsonField(value, "deletedAt", at), "Note.deletedAt", Double__decode), Optional__decode(jsonField(value, "editedBy", at), "Note.editedBy", String__decode), Optional__decode(jsonField(value, "tags", at), "Note.tags", Array__decoder(String__decode)))
+  return Note(String__decode(jsonField(value, "id", at), "Note.id"), Optional__decode(jsonField(value, "deletedAt", at), "Note.deletedAt", ::Double__decode), Optional__decode(jsonField(value, "editedBy", at), "Note.editedBy", ::String__decode), Optional__decode(jsonField(value, "tags", at), "Note.tags", Array__decoder(::String__decode)))
 }
 
 fun Note__encode(value: Note): JSONValue {
-  return jsonObject(mapOf("id" to String__encode(value.id), "deletedAt" to Optional__encodeNull(value.deletedAt ?: null, Double__encode), "editedBy" to Optional__encodeNull(value.editedBy ?: null, String__encode), "tags" to Optional__encode(value.tags, Array__encoder(String__encode))))
+  return jsonObject(mapOf("id" to String__encode(value.id), "deletedAt" to Optional__encodeNull(value.deletedAt ?: null, ::Double__encode), "editedBy" to Optional__encodeNull(value.editedBy ?: null, ::String__encode), "tags" to Optional__encode(value.tags, Array__encoder(::String__encode))))
 }
 
 val Note__self: Codec<Note> = Codec(decode = ::Note__decode, encode = ::Note__encode)
