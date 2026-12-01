@@ -364,7 +364,9 @@ private fun <T : Any> TabPages(
       for (route in visited) {
         key(route) {
           Layer(shown = { nav.selected == route }) {
-            saved("tab:$route") { Screen { draw(route) } }
+            CompositionLocalProvider(LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route)) {
+              saved("tab:$route") { Screen { draw(route) } }
+            }
           }
         }
       }
