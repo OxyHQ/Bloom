@@ -450,6 +450,21 @@ export const COMPONENT_RULES: Readonly<Record<string, ComponentRule>> = {
       testID: p('testID', 'string'),
     },
   },
+  // React Native's ScrollView outside a Screen (a sheet's content): the language's ScrollView
+  // is React Native's own there, given only what its chain sets (#1255). Each region's own
+  // parity (the corpus, NativeWind's ScrollView on its before side) proves it draws the same.
+  'react-native#ScrollView': {
+    node: 'ScrollView',
+    children: true,
+    props: {
+      keyboardShouldPersistTaps: p('keyboardTaps', 'token', tokens('keyboardTaps')),
+      showsVerticalScrollIndicator: indicator('vertical'),
+      showsHorizontalScrollIndicator: indicator('horizontal'),
+      contentContainerStyle: p('contentMargins', 'contentStyle'),
+      contentContainerClassName: p('contentView', 'className'),
+      testID: p('testID', 'string'),
+    },
+  },
   // parity/navigation.cases.tsx: the page's footer, its actions its toolbar.
   '@oxy.so/bloom/page-footer#PageFooter': {
     node: 'PageFooter',
