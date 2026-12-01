@@ -77,6 +77,13 @@ pub const LANGUAGE_TEXT: &[(&str, &str)] = &[
     ),
 ];
 
+/// `@Observable`'s store as a library compiles it in (`bloomc build --lib`,
+/// [`crate::LIBRARY_OBSERVABLE`]): the React-free class both renderers export, which imports
+/// nothing. Views observe a model through its `$subscribe`/`$version`, so a library's copy is
+/// observed as the app's own is.
+pub const LANGUAGE_OBSERVABLE: (&str, &str) =
+    ("observable.ts", include_str!("../../../../bloom-language/src/dom/observable.ts"));
+
 /// The standard library's own manifest: its module and its native modules (`.native`).
 pub const MANIFEST: &str = include_str!("../../../stdlib/Package.bloom");
 
