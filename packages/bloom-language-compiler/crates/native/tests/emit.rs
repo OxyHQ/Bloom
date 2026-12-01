@@ -147,6 +147,55 @@ fn screen_modifiers_are_ignored_only_on_the_island_target() {
     );
 }
 
+/// An app target at the package's root (`.app("Mention", path: ".")`, the React Native app's own)
+/// builds natively from the manifest's targets: its files in subdirectories too (each its own
+/// Kotlin file name), its module dependency, and without its `nativeExclude:` files, which the
+/// React Native build still compiles (lang-native-host-2: Mention's RN-free Android app).
+#[test]
+fn an_app_target_builds_natively_without_its_native_excludes() {
+    let root = std::env::temp_dir().join(format!("bloom-native-app-target-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    for (path, text) in [
+        (
+            "Package.bloom",
+            "let package = Package(\n  name: \"Mention\",\n  platforms: [.android(26)],\n  targets: [\n    .app(\"Mention\", path: \".\", dependencies: [\"FeedIsland\"], nativeExclude: [\"components/Batches\", \"app/web-only.bloom\"]),\n    .module(\"FeedIsland\", path: \"Sources/FeedIsland\"),\n  ]\n)\n",
+        ),
+        ("Sources/FeedIsland/Feed.bloom", "public func feedTitle() -> String {\n  \"Feed\"\n}\n"),
+        (
+            "app/index.bloom",
+            "import FeedIsland\n\npublic func home() -> String {\n  feedTitle() + helper()\n}\n",
+        ),
+        ("app/(tabs)/index.bloom", "public func tabs() -> String {\n  \"tabs\"\n}\n"),
+        ("lib/helper.bloom", "func helper() -> String {\n  \"!\"\n}\n"),
+        // Not Kotlin-ready: left out of the native build.
+        ("components/Batches/Rn.bloom", "public func rn() -> String {\n  undeclaredName()\n}\n"),
+        ("app/web-only.bloom", "public func web() -> String {\n  alsoUndeclared\n}\n"),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    }
+    let program = bloom_native::load(&root)
+        .unwrap_or_else(|p| panic!("{:?}", p.iter().map(|p| &p.message).collect::<Vec<_>>()));
+    let (files, problems) = bloom_native::kotlin::emit_all(&program);
+    let _ = std::fs::remove_dir_all(&root);
+    assert!(problems.is_empty(), "{:?}", problems.iter().map(|p| &p.message).collect::<Vec<_>>());
+    let mut names: Vec<String> = files.iter().map(|f| f.path.to_string_lossy().into_owned()).collect();
+    names.sort();
+    assert_eq!(
+        names,
+        [
+            "bloom/mention/feedisland/Feed.kt",
+            "bloom/mention/mention/app_index.kt",
+            "bloom/mention/mention/app_tabs_index.kt",
+            "bloom/mention/mention/lib_helper.kt",
+        ],
+        "{names:?}"
+    );
+    let text: String = files.iter().map(|f| f.text.clone()).collect();
+    assert!(text.contains("return feedTitle() + helper()"), "{text}");
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]

@@ -92,6 +92,9 @@ pub struct Options {
     /// or the DOM directly (`bloom build web --renderer dom`). Only the views' lowering differs:
     /// a module with no view emits the same TypeScript under either.
     pub renderer: Renderer,
+    /// The build is the native backend's (`bloom-native`, Kotlin + Compose): a target's
+    /// `nativeExclude:` files are not its module's.
+    pub native: bool,
     /// With the DOM renderer, inside a React app (the Metro adapter's per-module renderer, ADR
     /// 0004's migration): each exported view is exported as a React component that mounts it
     /// (`$reactView`, from `@oxy.so/bloom-language/dom/react`), so the module's TS importers do

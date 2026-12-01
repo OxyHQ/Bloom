@@ -104,6 +104,7 @@ let package = Package(
 | `.module(name, dependencies:, path:)` | a module, in `Sources/<Name>/` unless `path:`; `native: .island` (experimental: it needs `bloom-native`, which does not ship yet) compiles it to a native island |
 | `.bindings(name, npm: "pkg@x.y.z")` | a binding module, in `Bindings/<Name>/` |
 | `.tests(name, dependencies:)` | tests, in `Tests/<Name>/` |
+| `nativeExclude: ["dir", "file.bloom"]` (on `.app` and `.module`) | files and directories, relative to the target's directory as SwiftPM's `exclude:` paths are, that the native build (`bloom-native`, Kotlin + Compose) leaves out; the React Native and web builds still compile them |
 
 Nothing depends on an `.app` or `.tests` target, and a binding module depends only
 on other binding modules. Mistakes are reported with the fix: an unknown argument
