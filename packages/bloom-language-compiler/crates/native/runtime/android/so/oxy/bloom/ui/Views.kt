@@ -826,7 +826,7 @@ fun Avatar(
   val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
-  if (source.isEmpty()) {
+  if (source.isNullOrEmpty()) {
     val text = initials?.trim()?.takeIf { it.isNotEmpty() } ?: name?.let(::avatarInitial)
     if (text != null) {
       val tint = avatarTint(if (initials.isNullOrBlank() && !name.isNullOrBlank()) avatarTintForName(name) else "neutral")
@@ -843,7 +843,7 @@ fun Avatar(
   }
   val box = modifier.size(size).clip(clip).background(Colors.surface)
   // No picture, no name: Bloom's default avatar (its placeholder stage).
-  if (source.isEmpty()) {
+  if (source.isNullOrEmpty()) {
     androidx.compose.foundation.Image(
       DefaultAvatar.image,
       contentDescription = null,
@@ -851,7 +851,7 @@ fun Avatar(
       contentScale = androidx.compose.ui.layout.ContentScale.Crop,
     )
   } else {
-    BloomImage(source, ContentFit.cover, box, benchMark = false)
+    BloomImage(source!!, ContentFit.cover, box, benchMark = false)
   }
 }
 
