@@ -3567,7 +3567,11 @@ impl Tr<'_> {
             Statement::FunctionDeclaration(f) => {
                 self.refuse("fn:nested", "a function inside a function", f.span)
             }
-            Statement::ForStatement(f) => self.refuse("statement:for", "a C-style `for`", f.span),
+            // A C-style `for` with no `continue`: a `while` over its counter, in a scope of its own.
+            Statement::ForStatement(f) => match self.counting_for(f) {
+                Some(text) => text,
+                None => self.refuse("statement:for", "a C-style `for`", f.span),
+            },
             Statement::WhileStatement(w) => {
                 let test = self.head_expr(&w.test);
                 self.loops += 1;
@@ -4380,6 +4384,43 @@ impl Tr<'_> {
 
     fn optional_call(&mut self, call: &CallExpression) -> String {
         self.optional_call_expr(call)
+    }
+
+    /// `for (let i = a; test; update) { … }` as JS runs it, the counter in a scope of its own:
+    /// `do { var i = a; while test { …; update } }`. The test is read each turn and the counter
+    /// keeps its TS type, as in JS. A body with `continue` (which would skip the update) is `None`.
+    fn counting_for(&mut self, f: &oxc_ast::ast::ForStatement) -> Option<String> {
+        use oxc_ast::ast::ForStatementInit;
+        let body = &self.src[f.body.span().start as usize..f.body.span().end as usize];
+        if body.split(|c: char| !(c.is_alphanumeric() || c == '_')).any(|w| w == "continue") {
+            return None;
+        }
+        let mut lines = Vec::new();
+        match &f.init {
+            Some(ForStatementInit::VariableDeclaration(init)) => {
+                for decl in &init.declarations {
+                    let BindingPattern::BindingIdentifier(id) = &decl.id else { return None };
+                    let value = self.head_expr(decl.init.as_ref()?);
+                    let name = self.bind(&id.name, id.span);
+                    lines.push(format!("var {name} = {value}"));
+                }
+            }
+            None => {}
+            Some(_) => return None,
+        }
+        let test = match &f.test {
+            Some(t) => self.head_expr(t),
+            None => "true".to_string(),
+        };
+        let update = f.update.as_ref().map(|u| self.stmt_expr(u));
+        self.loop_block = true;
+        self.loops += 1;
+        let text = self.block_of(&f.body);
+        self.loops -= 1;
+        self.loop_block = false;
+        let step = update.map(|u| format!("\n{u}")).unwrap_or_default();
+        lines.push(format!("while {test} {{\n{text}{step}\n}}"));
+        Some(format!("do {{\n{}\n}}", lines.join("\n")))
     }
 
     /// `try { await x } catch (e) { … } finally { … }`: a `match` on the awaited
