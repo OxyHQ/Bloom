@@ -208,7 +208,10 @@ fun HStack(
  */
 @Composable
 fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  androidx.compose.ui.layout.Layout(content, modifier) { measurables, constraints ->
+  androidx.compose.ui.layout.Layout(content, modifier) { all, constraints ->
+    // A pinned child (`.position`) is out of the flow: laid out over the stack once it has its size.
+    val pins = all.filter { it.isPinned }
+    val measurables = if (pins.isEmpty()) all else all.filter { !it.isPinned }
     val loose = constraints.copy(minWidth = 0, minHeight = 0)
     val placeables = arrayOfNulls<androidx.compose.ui.layout.Placeable>(measurables.size)
     var width = constraints.minWidth
@@ -226,11 +229,20 @@ fun ZStack(alignment: Align = Align.center, modifier: Modifier = Modifier, conte
         placeables[index] = child.measure(androidx.compose.ui.unit.Constraints(maxWidth = width, maxHeight = height))
       }
     }
+    val box = androidx.compose.ui.unit.IntSize(width, height)
+    fun aligned(w: Int, h: Int) = alignment.alignment.align(androidx.compose.ui.unit.IntSize(w, h), box, layoutDirection)
+    val pinned = measurePinned(pins, width, height, staticX = { w -> aligned(w, 0).x }, staticY = { h -> aligned(0, h).y })
     layout(width, height) {
-      val box = androidx.compose.ui.unit.IntSize(width, height)
-      for (placeable in placeables) {
-        placeable ?: continue
-        placeable.place(alignment.alignment.align(androidx.compose.ui.unit.IntSize(placeable.width, placeable.height), box, layoutDirection))
+      // In the order written: a pinned child is drawn over the children before it.
+      var flow = 0
+      var pin = 0
+      for (m in all) {
+        if (m.isPinned) {
+          pinned[pin++].let { (p, at) -> p.place(at) }
+        } else {
+          val placeable = placeables[flow++] ?: continue
+          placeable.place(aligned(placeable.width, placeable.height))
+        }
       }
     }
   }

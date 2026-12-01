@@ -90,7 +90,7 @@ fun Modifier.bloomMargin(edge: Edge, value: Double): Modifier = bloomPadding(edg
 fun Modifier.bloomMargin(value: Double): Modifier = bloomPadding(value.dp)
 
 /** A length: a token (`Dp`, `Length.full`) or points computed as the view renders. */
-private fun length(value: Any?): Dp? = when (value) {
+internal fun length(value: Any?): Dp? = when (value) {
   null -> null
   is Dp -> value
   is Double -> value.dp
