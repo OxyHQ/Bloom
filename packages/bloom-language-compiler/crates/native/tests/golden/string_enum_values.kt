@@ -9,19 +9,19 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-enum class FeedCategory(val rawValue: String) {
+enum class FeedCategory(override val rawValue: String) : BloomRawValued {
   PUBLIC("public"), followers("followers"), listOnly("list-only")
 }
 
-enum class Mode(val rawValue: String) {
+enum class Mode(override val rawValue: String) : BloomRawValued {
   fast("fast"), slow("slow")
 }
 
-enum class Level(val rawValue: Long) {
+enum class Level(override val rawValue: Long) : BloomRawValued {
   low(1L), high(2L)
 }
 
-enum class Hidden(val rawValue: String) {
+enum class Hidden(override val rawValue: String) : BloomRawValued {
   a("a"), b("b")
 }
 

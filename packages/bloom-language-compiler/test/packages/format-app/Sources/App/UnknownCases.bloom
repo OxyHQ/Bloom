@@ -1,0 +1,50 @@
+// `@unknownCase(other)` on a String-raw Codable enum: a raw value it does not list decodes to
+// `.other` (logged once per value, `.debug`, category "codable"), so a new server value does not
+// fail the whole object; encoding `.other` throws an `EncodingError`. TS's type is the union of the
+// known raw values (a TS contract's), and `allCases` leaves `.other` out on both backends.
+
+@unknownCase(other)
+public enum PostKind: String, Codable, CaseIterable {
+  case post
+  case reply
+  case quote = "quote_post"
+  case other
+}
+
+public struct WirePost: Codable {
+  public let id: String
+  public let kind: PostKind
+  public let kinds: [PostKind]
+}
+
+/// `text` decoded as a `WirePost`.
+public func decodeWirePost(_ text: String) throws -> WirePost { try JSON.decode(WirePost.self, from: text) }
+
+/// `post` encoded (throws an `EncodingError` for an unknown kind).
+public func encodeWirePost(_ post: WirePost) -> String { JSON.encode(WirePost.self, post) }
+
+/// The post's kind, as its raw value.
+public func kindOf(_ post: WirePost) -> String { post.kind.rawValue }
+
+/// Whether the post's kind is one this version does not know.
+public func isUnknownKind(_ post: WirePost) -> Bool { post.kind == .other }
+
+/// The kinds a picker lists: `.other` is none of them.
+public func pickerKinds() -> [String] { PostKind.allCases.map { $0.rawValue } }
+
+/// A label for the post's kind, `.other` matched as any case is.
+public func kindLabel(_ post: WirePost) -> String {
+  switch post.kind {
+  case .post:
+    "Post"
+  case .reply:
+    "Reply"
+  case .quote:
+    "Quote"
+  case .other:
+    "Something new"
+  }
+}
+
+/// A post of the unknown kind, built in Bloom.
+public func unknownPost(_ id: String) -> WirePost { WirePost(id: id, kind: .other, kinds: [.post, .other]) }
