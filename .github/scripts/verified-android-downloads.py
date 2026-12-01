@@ -3,9 +3,11 @@
 import argparse
 import datetime
 import email.utils
+import gzip
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import shutil
 import subprocess
@@ -228,6 +230,48 @@ allprojects {{ project ->
     return route
 
 
+TREE_SITTER = 'tree-sitter-0.27.2-linux-x64'
+
+
+def tree_sitter_cache_key():
+    """The Actions cache key of the verified tree-sitter CLI: its version and pins."""
+    artifact = MANIFEST[TREE_SITTER]
+    return f'{TREE_SITTER}-' + hashlib.sha256(f'{artifact["sha256"]} {artifact["binary_sha256"]}'.encode()).hexdigest()[:16]
+
+
+def prepare_tree_sitter(directory, transport=download, machine=platform.machine):
+    """The tree-sitter CLI that packages/tree-sitter-bloom runs, verified, at
+    `directory/tree-sitter`: from the restored Actions cache with no network, or
+    downloaded (primary, then the GitHub API fallback, each with backoff) and
+    pinned. tree-sitter-cli's npm install script fetches the same release asset
+    on every run with no retry; it answered HTTP 618 or 429 and failed Language
+    packages five times on 2026-11-30, ejecting Bloom #1259 from the merge queue.
+    Returns the binary, or None off linux x64 (the npm route stays)."""
+    if machine() not in ('x86_64', 'AMD64'):
+        print(f'tree-sitter: no pinned CLI for {machine()}; the npm route stays', flush=True)
+        return None
+    artifact = MANIFEST[TREE_SITTER]
+    binary = directory / 'tree-sitter'
+    pin = {'filename': 'tree-sitter', 'size': artifact['binary_size'], 'sha256': artifact['binary_sha256']}
+    if binary.is_file():
+        # Entries are saved only after verification, so a mismatch is an error,
+        # never a reason to download.
+        verify(binary, pin)
+        print('tree-sitter: verified copy from the Actions cache, SHA256 verified', flush=True)
+        return binary
+    archive, _ = fetch(artifact, directory / 'downloads', transport)
+    with tempfile.TemporaryDirectory(dir=directory, prefix='.extract-') as temporary:
+        pending = Path(temporary) / 'tree-sitter'
+        with gzip.open(archive, 'rb') as source, pending.open('wb') as output:
+            shutil.copyfileobj(source, output)
+        verify(pending, pin)
+        pending.chmod(0o755)
+        pending.replace(binary)
+    shutil.rmtree(directory / 'downloads')
+    print('tree-sitter: CLI extracted, SHA256 verified', flush=True)
+    return binary
+
+
 def prepare_hermes(directory, react_native, transport=download, probe=primary_available):
     version = (react_native / 'sdks/.hermesv1version').read_text().strip()
     if version != 'hermes-v260318099.0.5':
@@ -287,11 +331,20 @@ def prepare_robolectric(repository, transport=download):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('kind', choices=['gradle', 'kotlin', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes'])
+    parser.add_argument('kind', choices=['gradle', 'kotlin', 'hermes', 'robolectric', 'robolectric-key', 'cleanup', 'cleanup-hermes', 'tree-sitter', 'tree-sitter-key'])
     parser.add_argument('--version')
     parser.add_argument('--react-native', type=Path)
     parser.add_argument('--directory', type=Path, required=True)
     args = parser.parse_args()
+    if args.kind == 'tree-sitter-key':
+        print(tree_sitter_cache_key())
+        return
+    if args.kind == 'tree-sitter':
+        binary = prepare_tree_sitter(args.directory)
+        if binary is not None and os.environ.get('GITHUB_ENV'):
+            with open(os.environ['GITHUB_ENV'], 'a') as output:
+                output.write(f'TREE_SITTER={binary.resolve()}\n')
+        return
     if args.kind == 'robolectric':
         prepare_robolectric(args.directory)
         return
