@@ -326,6 +326,37 @@ fn codable_is_derived_at_compile_time() {
     assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code);
 }
 
+const JS_NULL_FIELDS: &str = r#"public struct Note: Codable {
+  public let id: String
+  @jsNull public let deletedAt: Date?
+  @jsNull public var editedBy: String? = none
+  public var tags: [String]? = none
+}
+"#;
+
+#[test]
+fn a_js_null_codable_field_is_null_on_the_wire() {
+    // Ruling 11 (shared types): a `@jsNull` field encodes `none` as `null` (`Optional.encodeNull`,
+    // its `T | null` read as `none` first) and decodes `null` or absent as `none` (TS's `null`),
+    // on React's TS and on the DOM's alike.
+    let root = package("js-null", &[("Sources/Model/Note.bloom", JS_NULL_FIELDS)]);
+    let path = root.join("Sources/Model/Note.bloom");
+    let dom = Options {
+        renderer: bloom_lang::Renderer::Dom,
+        platform: Some(bloom_lang::Platform::Web),
+        ..Options::default()
+    };
+    for (options, name) in [(Options::default(), "js-null.ts.snap"), (dom, "js-null.dom.ts.snap")] {
+        let out = compile(JS_NULL_FIELDS, &path.to_string_lossy(), &options);
+        assert!(out.diagnostics.is_empty(), "{}", rendered(&out));
+        let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/stdlib").join(name);
+        if std::env::var_os("BLOOM_BLESS").is_some() {
+            std::fs::write(&golden, &out.code).unwrap();
+        }
+        assert_eq!(std::fs::read_to_string(&golden).unwrap_or_default(), out.code, "{name}");
+    }
+}
+
 const FEED_TITLE: &str = r#"public struct FeedTitle: View {
   let count: Int
 
