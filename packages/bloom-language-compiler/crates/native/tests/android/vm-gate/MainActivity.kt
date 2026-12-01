@@ -4,13 +4,15 @@
 // the APK carries `assets/patch/*.blir` (a `bloom patch` package read as a device reads it,
 // `bloom-native read-patch`), it binds them as the update client does at a cold start:
 // - `background` (the default, a safe-point patch): decoded, verified and linked on a background
-//   thread while the store build draws, then bound at the first safe point between frames;
+//   thread while the store build draws its first frame, then bound at the first safe point after
+//   it (on the Pixel 8a a bind before the first frame cost it 1.8 ms [0.1, 3.4] over 120 paired
+//   launches; after it, nothing measurable);
+// - `background-early`: the same, bound at the first safe point even before the first frame;
 // - `boot` (`assets/patch/load.txt`, a cold-start patch): checked and bound before `setContent`,
 //   each function linked at its first call (`VmPatch.load(…, lazy = true)`);
 // - `boot-background`: its functions (`assets/patch/symbols.txt`, the manifest's) bound pending
 //   before `setContent`, and the patch loaded on another thread (`BloomPatch.bootInBackground`);
-// - `after-first-frame` (a safe-point patch): as `background`, but bound only at a safe point
-//   after the first frame is drawn, so the first frame runs the store build's code;
+// - `after-first-frame`: `background`'s old name;
 // - `load-after-first-frame`: the load itself starts after the first frame;
 // - `none`: no patch (the store build's behaviour in this APK, a control).
 // The store APK is the same build without those assets. `bench/native/bench.sh` and `toggle.sh`
@@ -121,7 +123,7 @@ class MainActivity : ComponentActivity() {
     }
     if (mode != "load-after-first-frame") load()
     // Frame callbacks run before a frame's traversal: the second one is after the first frame.
-    val late = mode == "after-first-frame" || mode == "load-after-first-frame"
+    val late = mode != "background-early"
     var frames = 0
     // The safe points: between frames, until the staged patch is bound.
     Choreographer.getInstance().postFrameCallback(object : Choreographer.FrameCallback {

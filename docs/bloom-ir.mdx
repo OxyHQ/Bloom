@@ -674,7 +674,7 @@ against the build (`VmPatch.load`), which is the device's own second check.
 | Manifest `apply` | Call | Main thread pays |
 |---|---|---|
 | `cold-start` | `BloomPatch.bootInBackground(BloomVmBindings, symbols, modules, done)`, where `symbols` is the manifest's `functions[].symbol` and `modules` is a function that returns the modules' `.blir` bytes, in the manifest's order. | The slot table: 0.67 ms on the Pixel 8a (round 4), against 1.22 ms for `boot` with a lazy load and 1.57 ms for an eager one. |
-| `safe-point` | `BloomPatch.loadInBackground(BloomVmBindings, modules, done)`, then a `Choreographer` frame callback that calls `BloomPatch.safePoint()` each frame until it returns `true` (or until `done` reports a failure). | The bind at the safe point: 69–138 µs, 13–17 ms after launch. |
+| `safe-point` | `BloomPatch.loadInBackground(BloomVmBindings, modules, done)`, then a `Choreographer` frame callback that calls `BloomPatch.safePoint()` each frame **from the second frame on** (the first frame drawn by the store build's code) until it returns `true` (or until `done` reports a failure). | The bind at the safe point: 69–138 µs. Bound before the first frame, the patch cost that frame 1.8 ms [0.1, 3.4] on the Pixel 8a (120 paired launches in one install); bound after it, nothing measurable (−1.4 ms [−4.6, +1.9], 30 pairs). |
 
 - `modules` runs on the VM's thread, not the main thread: read the files there.
 - `bootInBackground` binds the listed functions as *pending* before it returns. A patched function
