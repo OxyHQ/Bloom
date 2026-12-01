@@ -462,14 +462,30 @@ internal val LocalIconSize = staticCompositionLocalOf<Dp?> { null }
  * header covers added to the insets in scope, so the content's scroll starts below it.
  */
 @Composable
-fun ScreenChrome(header: (@Composable () -> Unit)?, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
-  if (header == null) {
-    Box(modifier.fillMaxSize()) { content() }
+fun ScreenChrome(
+  header: (@Composable () -> Unit)?,
+  ownScreen: Boolean = false,
+  background: Color? = null,
+  modifier: Modifier = Modifier,
+  content: @Composable () -> Unit,
+) {
+  // `.ownScreen()`: a surface of its own, drawn as it is, under the status bar, with no chrome.
+  val own = LocalOwnScreen.current
+  if (own != null) {
+    androidx.compose.runtime.DisposableEffect(own, ownScreen) {
+      own.value = ownScreen
+      onDispose { own.value = false }
+    }
+  }
+  // `.screenBackground(…)`: the screen's own fill, behind its header and content (a reel's black).
+  val filled = if (background != null) modifier.background(background) else modifier
+  if (header == null || ownScreen) {
+    Box(filled.fillMaxSize()) { content() }
     return
   }
   val outer = LocalChromeInsets.current
   // The screen's room starts below the status bar (the stack's `Screen`): the header's band.
-  Box(modifier.fillMaxSize()) {
+  Box(filled.fillMaxSize()) {
     CompositionLocalProvider(LocalChromeInsets provides outer.copy(top = outer.top + ChromeMetrics.headerBand)) {
       content()
     }

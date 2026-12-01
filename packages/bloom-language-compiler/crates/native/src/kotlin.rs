@@ -4961,8 +4961,22 @@ impl<'a> Emitter<'a> {
         let p = pad(indent);
         let mut args: Vec<String> = Vec::new();
         let mut none = false;
+        // The screen's own arguments (not its header's): `.ownScreen()` and `.screenBackground(…)`.
+        let mut own: Vec<String> = Vec::new();
         for (name, call) in mods {
             match *name {
+                // A surface of its own (a reel's player): drawn as it is, under the status bar, with
+                // no chrome. `.ownScreen(false)` keeps the screen.
+                "ownScreen" => {
+                    let v = call.args.first().map_or_else(|| "true".to_string(), |a| self.expr(&a.value));
+                    own.push(format!("ownScreen = {v}"));
+                }
+                "screenBackground" => {
+                    if let Some(a) = call.args.first() {
+                        let v = self.token_or_expr("Text", "foregroundStyle", &a.value);
+                        own.push(format!("background = {v}"));
+                    }
+                }
                 "title" => {
                     if let Some(a) = call.args.first() {
                         let v = self.expr(&a.value);
@@ -5047,7 +5061,10 @@ impl<'a> Emitter<'a> {
                 }
             }
         }
-        let header = if none {
+        // A screen whose only chrome modifiers are its own (`.ownScreen()`, `.screenBackground`)
+        // draws no header.
+        let chromed = mods.iter().any(|(n, _)| !matches!(*n, "ownScreen" | "screenBackground"));
+        let header = if none || !chromed {
             "null".to_string()
         } else {
             format!(
@@ -5058,7 +5075,8 @@ impl<'a> Emitter<'a> {
             )
         };
         let inner: String = drawn.lines().map(|l| format!("  {l}\n")).collect();
-        format!("{p}ScreenChrome(header = {header}) {{\n{inner}{p}}}\n")
+        let own: String = own.iter().map(|a| format!(", {a}")).collect();
+        format!("{p}ScreenChrome(header = {header}{own}) {{\n{inner}{p}}}\n")
     }
 
     /// A toolbar's views (`.toolbar { … }` or `.toolbar(a, b)`), as a composable lambda.
