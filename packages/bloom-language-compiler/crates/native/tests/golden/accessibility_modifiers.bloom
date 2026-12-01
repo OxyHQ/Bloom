@@ -1,0 +1,38 @@
+// What a screen reader and a UI test read on Kotlin, as React Native's props: `.label` is the
+// view's content description, `.testID` its resource id, `.hint` the press's click label, and
+// `.liveRegion` announces its changes (`.none`, the default, emits nothing).
+public struct DismissX: View {
+  let name: String
+  let onPress: () -> Unit
+
+  var body: some View {
+    VStack { Icon(.moreFill).size("14") }
+      .onPress(onPress)
+      .role(.button)
+      .label("Dismiss \(name)")
+      .hint("Hides this suggestion")
+      .testID("dismiss-\(name)")
+  }
+}
+
+public struct NewCount: View {
+  let count: Int
+
+  var body: some View {
+    VStack {
+      Text("\(count) new").testID("new-count")
+      Text("Quiet").liveRegion(.none)
+      Text("Now").liveRegion(.assertive)
+    }
+    .liveRegion(.polite)
+    .hint("Not a press: nothing to say")
+  }
+}
+
+public struct SendButton: View {
+  let onSend: () -> Unit
+
+  var body: some View {
+    Button("Send").onPress(onSend).label("Send the post").hint("Posts it now").testID("send")
+  }
+}
