@@ -1,6 +1,6 @@
 {
   "name": "bloom-vscode",
-  "displayName": "Bloom",
+  "displayName": "Bloom Language",
   "version": "0.1.0",
   "private": true,
   "description": "Bloom, the language by Oxy: .bloom syntax highlighting, snippets, and diagnostics, hover, go-to-definition, references, completion and formatting from the Bloom language server.",
