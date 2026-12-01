@@ -430,6 +430,8 @@ export function m$onPress(node: Node, action: (() => unknown) | null | undefined
     e.classList.add('bl-pressable');
     if (!e.hasAttribute('role')) e.setAttribute('role', 'button');
     e.addEventListener('keydown', (event) => {
+      // Only its own keys: a control inside it (a Menu's trigger) takes Enter and Space itself.
+      if (event.target !== e) return;
       if (event.key === 'Enter' || (event.key === ' ' && e.getAttribute('role') !== 'link')) {
         event.preventDefault();
         e.click();
