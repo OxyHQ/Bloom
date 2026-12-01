@@ -420,6 +420,10 @@ private fun Modifier.bloomWindowLens(value: GlassValue, corner: Dp): Modifier = 
   surface.trigger = rememberLensTrigger(value)
   surface.corner = if (corner == Dp.Infinity) null else corner.value * density
   surface.base = Colors.page.toArgb()
+  // Read by the content's draw below: a change records the content again.
+  var recordings by remember { mutableIntStateOf(0) }
+  surface.record = { recordings++ }
+  val configuration = androidx.compose.ui.platform.LocalConfiguration.current
   val visible = LocalLayerVisible.current
   surface.visible = visible
   // A screen covered or brought back: the window draws its glass again, or no longer.
@@ -458,6 +462,9 @@ private fun Modifier.bloomWindowLens(value: GlassValue, corner: Dp): Modifier = 
       surface.overlay?.invalidate()
     }
     .drawWithContent {
+      // A configuration change, or a lost recording ([WindowSurface.record]), records it anew.
+      recordings.let { }
+      configuration.let { }
       val canvas = drawContext.canvas
       if (!canvas.nativeCanvas.isHardwareAccelerated || surface.overlay == null) {
         // A software capture, or no window yet: the content in its place.
@@ -494,6 +501,13 @@ private class WindowSurface(val density: Float) {
   var overlay: WindowGlass? = null
   /** Whether the screen it is on is drawn ([LocalLayerVisible]): the window draws it only then. */
   var visible: () -> Boolean = { true }
+  /**
+   * Asks the view to record its content again. [content] is a node of the surface's own, outside
+   * the view tree: when its display list is gone (a configuration change, the platform trimming
+   * hardware resources) and the view has nothing new to draw, nothing else would record it, and
+   * the window would draw the glass with no content (the chrome's glyphs lost after a rotation).
+   */
+  var record: () -> Unit = {}
 
   fun release() {
     renderer.release()
@@ -561,6 +575,11 @@ private class WindowGlass private constructor(private val root: ViewGroup) : Vie
       surface.renderer.prepare(state)
       surface.renderer.drawGlass(canvas, backdrop, state, limits)
       if (surface.renderer.warmPipelines(canvas)) postInvalidateOnAnimation()
+      // The content's recording was dropped: the view records it again, and the next frame has it.
+      if (!surface.content.hasDisplayList()) {
+        surface.record()
+        continue
+      }
       val save = canvas.save()
       canvas.translate(state.incoming.left, state.incoming.top)
       canvas.scale(state.incoming.width() / rect.width(), state.incoming.height() / rect.height())
