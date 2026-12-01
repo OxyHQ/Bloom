@@ -82,6 +82,10 @@ pub fn migrate(paths: &[PathBuf], options: &MigrateOptions) -> Result<bool, Stri
         path.strip_prefix(&cwd).unwrap_or(path).to_string_lossy().into_owned()
     };
     let results = parallel::map(&files, options.jobs, |path| {
+        // A `.bloom` already beside the TS module is its hand port: that is the module's Bloom.
+        if let Ok(ported) = std::fs::read_to_string(bloom_path(path)) {
+            return Ok(bloom_migrate::adopt(&ported, &shown(path), &lang));
+        }
         std::fs::read_to_string(path)
             .map(|source| bloom_migrate::migrate(&source, &shown(path), &lang))
             .map_err(|e| format!("{}: {e}", path.display()))

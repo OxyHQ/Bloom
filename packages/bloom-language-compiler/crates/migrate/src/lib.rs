@@ -98,6 +98,44 @@ pub fn bloom_path(path: &Path) -> PathBuf {
     path.with_extension("bloom")
 }
 
+/// A module ported by hand: its `.bloom` (`bloom`), written beside the TS module it replaces
+/// (`filename`, the `.tsx`/`.ts` path), compiled as a migrated one is. It is migrated when it
+/// compiles with no error, and `--write` then moves the module to it as to a migrated one (its
+/// declarations beside it, the TS removed, the importers pointed at it).
+pub fn adopt(bloom: &str, filename: &str, options: &bloom_lang::Options) -> Migration {
+    let target = bloom_path(Path::new(filename)).to_string_lossy().into_owned();
+    let compiled = crate::spelling::compile(bloom, &target, options);
+    let reviews = bloom.matches(REVIEW_MARKER).count();
+    if !compiled.diagnostics.is_empty() {
+        let reasons = compiled
+            .diagnostics
+            .iter()
+            .map(|d| Reason {
+                code: format!("hand-port:bloomc:{}", d.code),
+                detail: d.message.clone(),
+                line: d.line,
+            })
+            .collect();
+        return Migration {
+            status: Status::Refused,
+            bloom: Some(bloom.to_string()),
+            reasons,
+            reviews,
+            dts: None,
+            default_export: None,
+        };
+    }
+    let status = if reviews > 0 { Status::NeedsReview } else { Status::Migrated };
+    Migration {
+        status,
+        bloom: Some(bloom.to_string()),
+        reasons: Vec::new(),
+        reviews,
+        dts: compiled.dts,
+        default_export: None,
+    }
+}
+
 /// Whether `source` is written in the embedded language.
 pub fn is_language_module(source: &str) -> bool {
     source.contains("'@oxy.so/bloom-language") || source.contains("\"@oxy.so/bloom-language")
