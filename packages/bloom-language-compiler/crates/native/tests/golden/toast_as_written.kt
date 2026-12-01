@@ -9,14 +9,14 @@ import kotlinx.coroutines.launch
 import so.oxy.bloom.ui.*
 import so.oxy.bloom.std.*
 
-fun report(message: String, kind: String, detail: String) {
+fun report(message: String, detail: String) {
   toast.error(message)
   toast.success("Saved", description = detail)
   toast.warning(message)
   toast.info(message)
   toast.loading("Posting")
   toast(message)
-  toast(message, type = kind)
+  toast(message, type = "warning")
 }
 
 private data object Local {
