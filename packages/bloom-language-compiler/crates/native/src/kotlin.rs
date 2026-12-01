@@ -8082,6 +8082,8 @@ impl<'a> Emitter<'a> {
         }
         let ty = self.receiver_type(base).unwrap_or_default();
         let b = self.expr(base);
+        // Through an optional chain (`name?.isEmpty`) the receiver is the optional's value.
+        let ty = ty.trim_end_matches('?');
         let list = ty.starts_with('[');
         let string = ty == "String";
         // `PostKind.text`: a payload enum's case without a payload is an object.
