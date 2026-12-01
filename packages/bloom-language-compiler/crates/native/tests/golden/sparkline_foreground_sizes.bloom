@@ -1,0 +1,21 @@
+// Mention's TrendItemRow on Kotlin: a sparkline's line in a colour role (`.foreground`, over
+// `.tint`'s tone, the last one chained), and its box in the app's own lengths (`defineTokens`).
+private let trendSizes = defineTokens({ space: { trendW: 50, trendH: 24 } })
+
+public struct TrendSpark: View {
+  let series: [Double]
+  let up: Bool
+
+  var body: some View {
+    VStack {
+      Sparkline(series, { width: trendSizes.space.trendW, height: trendSizes.space.trendH })
+        .shape(.sharp)
+        .foreground(.primary)
+      Sparkline(series).tint(.positive).foreground(.muted)
+      Sparkline(series).foregroundStyle(up ? .success : .error)
+      Sparkline(series, { width: "96", height: "36" }).foreground(.muted).foreground(.primary)
+      Sparkline(series).foreground(.primary.opacity(0.25))
+    }
+    .foreground(.muted)
+  }
+}
