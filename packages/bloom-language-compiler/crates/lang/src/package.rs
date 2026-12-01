@@ -96,6 +96,10 @@ pub struct AppSettings {
     pub display_name: Option<String>,
     /// The URL schemes deep links use (`demo://post/2`); by default the package's name, lowercased.
     pub schemes: Vec<String>,
+    /// `links: ["mention.org", "www.mention.org"]`: the web hosts whose `https` addresses the app
+    /// opens (Android App Links, verified against each host's `/.well-known/assetlinks.json`; iOS
+    /// Universal Links). A link's path is the route's, as the router's table writes it.
+    pub links: Vec<String>,
     /// The app's icon, relative to the package root: a square PNG, or an icon pack, a directory
     /// whose `android/res/` holds the launcher's mipmaps as Android Studio's Image Asset writes
     /// them (`mipmap-<density>/ic_launcher*.png`, `mipmap-anydpi-v26/ic_launcher.xml`), beside
@@ -1100,7 +1104,7 @@ impl Eval<'_> {
         Some(manifest)
     }
 
-    /// `App(id:version:build:displayName:schemes:icon:adaptiveIcon:splash:splashImage:permissions:)`.
+    /// `App(id:version:build:displayName:schemes:links:icon:adaptiveIcon:splash:splashImage:permissions:)`.
     fn app(&mut self, value: Spanned) -> Option<AppSettings> {
         if !matches!(&value.value, Value::Call { name, member: false, .. } if name == "App") {
             self.error(
@@ -1117,6 +1121,7 @@ impl Eval<'_> {
             "build",
             "displayName",
             "schemes",
+            "links",
             "icon",
             "adaptiveIcon",
             "splash",
@@ -1171,6 +1176,33 @@ impl Eval<'_> {
                         );
                     }
                     settings.schemes.push(scheme);
+                }
+            }
+        }
+        if let Some(v) = self.take(&mut args, "links")
+            && let Some((items, _)) = self.array(v, "`links:`")
+        {
+            for item in items {
+                if let Some((host, span)) = self.string(item, "a web host") {
+                    // A host name: lowercase labels of letters, digits and `-`, at least two.
+                    let labels: Vec<&str> = host.split('.').collect();
+                    let valid = labels.len() >= 2
+                        && labels.iter().all(|l| {
+                            !l.is_empty()
+                                && !l.starts_with('-')
+                                && !l.ends_with('-')
+                                && l.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+                        });
+                    if !valid {
+                        self.error(
+                            Diagnostic::error("B0811", span, format!("\"{host}\" is not a web host"))
+                                .label("a link is the host alone, lowercase, such as \"mention.org\"")
+                                .help("write the host without `https://` or a path, such as `links: [\"example.com\"]`")
+                                .toolchain(SPEC),
+                        );
+                    } else if !settings.links.contains(&host) {
+                        settings.links.push(host);
+                    }
                 }
             }
         }
@@ -1969,6 +2001,21 @@ let package = Package(
         );
         assert!(e.iter().any(|e| e.contains("\"Demo\" is not a URL scheme")), "{e:?}");
         assert!(e.iter().any(|e| e.contains("\"white\" is not a colour")), "{e:?}");
+    }
+
+    /// `links:`: the web hosts the app opens, each a host alone.
+    #[test]
+    fn reads_the_apps_links_and_rejects_a_url() {
+        let m = parse(
+            r#"let package = Package(name: "Mention", app: App(id: "org.mention.app", links: ["mention.org", "www.mention.org", "mention.org"]), targets: [.app("Mention")])"#,
+            "Package.bloom",
+        )
+        .unwrap();
+        assert_eq!(m.app.links, ["mention.org", "www.mention.org"]);
+        let e = errors(
+            r#"let package = Package(name: "A", app: App(links: ["https://mention.org/p", "Mention.org", "localhost"]), targets: [.app("A")])"#,
+        );
+        assert_eq!(e.iter().filter(|e| e.contains("is not a web host")).count(), 3, "{e:?}");
     }
 
     /// `adaptiveIcon: AdaptiveIcon(…)`: Android's adaptive launcher icon, and the files every
