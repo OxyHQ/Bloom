@@ -68,9 +68,12 @@ pub const SOURCES: &[(&str, &str)] = &[
 
 /// The language's string helpers as written (`@oxy.so/bloom-language/text`, the strings and
 /// their break table): what `bloomc build --lib` compiles into a library, which then needs no
-/// `@oxy.so/bloom-language` installed.
+/// `@oxy.so/bloom-language` installed. A library runs on Node, so its grapheme rules are the
+/// static ones (`grapheme-rules.ts`), not the web's chunk (`grapheme-rules.web.ts`).
 pub const LANGUAGE_TEXT: &[(&str, &str)] = &[
     ("text.ts", include_str!("../../../../bloom-language/src/text.ts")),
+    ("grapheme-rules.ts", include_str!("../../../../bloom-language/src/grapheme-rules.ts")),
+    ("uax29.ts", include_str!("../../../../bloom-language/src/uax29.ts")),
     (
         "generated/graphemes.generated.ts",
         include_str!("../../../../bloom-language/src/generated/graphemes.generated.ts"),
