@@ -1,0 +1,96 @@
+// `@MainActor` isolates a class or a function to the main thread. Code isolated there calls its
+// members as they are; anywhere else they take `await`, and a synchronous function off the main
+// actor cannot reach them. A `let` never changes, so it is read anywhere.
+@MainActor
+public final class Lane {
+  public let name: String = "lane"
+  var token: String? = none
+
+  public init() {}
+
+  public func install(_ token: String) {
+    self.token = token
+  }
+
+  public func current() -> String? {
+    self.token
+  }
+
+  public func refreshed() async -> String? {
+    self.token
+  }
+}
+
+@MainActor
+func onMain(_ lane: Lane) -> String? {
+  lane.install("a")
+  return lane.current()
+}
+
+func awaited(_ lane: Lane) async -> String? {
+  await lane.install("b")
+  let name = lane.name
+  return await lane.current()
+}
+
+func unawaited(_ lane: Lane) async -> String? {
+  lane.current()
+}
+
+func synchronous(_ lane: Lane) -> String? {
+  lane.current()
+}
+
+func readsVar(_ lane: Lane) async -> String? {
+  lane.token
+}
+
+func callsMainFunction(_ lane: Lane) -> String? {
+  onMain(lane)
+}
+
+func awaitsMainFunction(_ lane: Lane) async -> String? {
+  await onMain(lane)
+}
+
+// An `async let`'s child task awaits its value, so main-actor work there hops as an `await` does.
+func startsOff(_ lane: Lane) async -> String? {
+  async let fresh = lane.refreshed()
+  return await fresh
+}
+
+func inClosure(_ lane: Lane) -> () async -> String? {
+  { await lane.current() }
+}
+
+// An async closure may run elsewhere (an actor, or a function off the main actor, awaits it on
+// its own thread): written on the main actor, it still reaches the class with `await`. A
+// synchronous one runs where it is called.
+func relay(_ work: () async -> String?) async -> String? {
+  await work()
+}
+
+@MainActor
+func handsOff(_ lane: Lane) async -> String? {
+  await relay({ lane.current() })
+}
+
+@MainActor
+func handsOffAwaited(_ lane: Lane) async -> String? {
+  await relay({ await lane.current() })
+}
+
+@MainActor
+func syncClosure(_ lane: Lane, _ names: [String]) -> [String] {
+  names.map { name in "\(name) \(lane.current() ?? "")" }
+}
+
+@MainActor
+actor Ledger {
+  var count: Int = 0
+}
+
+@MainActor
+struct Claims {
+  let subject: String
+}

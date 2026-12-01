@@ -1,0 +1,5 @@
+let package = Package(
+  name: "MainActorJvm",
+  platforms: [.android(26)],
+  targets: [.module("MainActor")]
+)

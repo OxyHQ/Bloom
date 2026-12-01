@@ -1,0 +1,62 @@
+error[B0106]: an `actor` is isolated to itself
+  --> check/main_actor_rules.bloom:88:2
+   |
+88 | @MainActor
+   |  ^^^^^^^^^ `@MainActor` on an actor
+   |
+help: make it `@MainActor final class` to run its members on the main thread, or keep the `actor`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0106]: `@MainActor` isolates a class or a function
+  --> check/main_actor_rules.bloom:93:2
+   |
+93 | @MainActor
+   |  ^^^^^^^^^ not a class or a function
+   |
+help: put it on the `final class` whose state this is, or on the function
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0404]: `Lane.current` is isolated to the main actor
+  --> check/main_actor_rules.bloom:37:8
+   |
+37 |   lane.current()
+   |        ^^^^^^^ used here, off the main actor
+   |
+help: `await` it (it runs on the main actor), or mark this function `@MainActor`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0404]: `Lane.current` is isolated to the main actor
+  --> check/main_actor_rules.bloom:41:8
+   |
+41 |   lane.current()
+   |        ^^^^^^^ called from a synchronous function off the main actor
+   |
+help: mark this function `@MainActor`, or make it `async` and `await` it
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0404]: `Lane.token` is isolated to the main actor
+  --> check/main_actor_rules.bloom:45:8
+   |
+45 |   lane.token
+   |        ^^^^^ used here, off the main actor
+   |
+help: `await` it (it runs on the main actor), or mark this function `@MainActor`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0404]: `onMain` is isolated to the main actor
+  --> check/main_actor_rules.bloom:49:3
+   |
+49 |   onMain(lane)
+   |   ^^^^^^ called from a synchronous function off the main actor
+   |
+help: mark this function `@MainActor`, or make it `async` and `await` it
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency
+
+error[B0404]: `Lane.current` is isolated to the main actor
+  --> check/main_actor_rules.bloom:75:22
+   |
+75 |   await relay({ lane.current() })
+   |                      ^^^^^^^ used here, off the main actor
+   |
+help: `await` it (it runs on the main actor), or mark this function `@MainActor`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-lang-spec.mdx#8-effects-tasks-and-concurrency

@@ -1,0 +1,31 @@
+
+export class MainLedger {
+  name: string = "ledger";
+  count: number = 0;
+}
+
+export function MainLedger$$init(): MainLedger {
+const self: MainLedger = new MainLedger();
+return self;
+}
+
+export function MainLedger$bump(self: MainLedger): void {
+self.count = self.count + (1);
+}
+
+export function MainLedger$value(self: MainLedger): number {
+return self.count;
+}
+
+export async function MainLedger$settle(self: MainLedger, work: () => Promise<number>): Promise<number> {
+const result = await (work());
+self.count = result;
+return result;
+}
+
+export async function bumped(ledger: MainLedger): Promise<string> {
+await (MainLedger$bump(ledger));
+const total = await (MainLedger$value(ledger));
+return `${ledger.name} ${total}`;
+}
+

@@ -21,6 +21,7 @@ const RUNTIME: &[(&str, &str)] = &[
         "so/oxy/bloom/std/ConcurrencyExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/ConcurrencyExterns.kt"),
     ),
+    ("so/oxy/bloom/std/MainActor.kt", include_str!("../runtime/android/so/oxy/bloom/std/MainActor.kt")),
     (
         "so/oxy/bloom/std/LocalizationExterns.kt",
         include_str!("../runtime/android/so/oxy/bloom/std/LocalizationExterns.kt"),

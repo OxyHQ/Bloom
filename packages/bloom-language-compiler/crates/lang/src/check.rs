@@ -296,6 +296,10 @@ pub enum AwaitRes {
     Bloom,
     /// A TS promise, settled into a `Result`.
     Ts,
+    /// A hop to the main actor (`main_awaits`) around work that is not async itself. It is a
+    /// suspension point, as Swift's hop is: TS awaits the value, Kotlin runs it on the main
+    /// dispatcher.
+    Main,
 }
 
 /// How a `Comparable` type's values are ordered (`CheckResult::orderings`).
@@ -575,6 +579,14 @@ pub struct CheckResult {
     /// `await counter.count` (Swift's): an actor's stored `var` read from outside it, after the
     /// actor's calls queued before it (`Promise.resolve().then(() => counter.count)`).
     pub actor_reads: HashSet<ExprId>,
+    /// `await x.m()` from outside the main actor, where `x` is a `@MainActor` class's (or `m` a
+    /// `@MainActor` function): the `await`s whose operand runs on the main actor, and the values
+    /// of `async let`s that do (`async let t = x.m()`, awaited by its child task). Kotlin runs
+    /// them there (`withContext(BloomMain.dispatcher)`); TS, on its one thread, awaits them.
+    pub main_awaits: HashSet<ExprId>,
+    /// `Task.run { … }` started on the main actor (the `Task.run` member's id): its work runs
+    /// there too, as Swift's `Task { }` inherits its actor.
+    pub main_tasks: HashSet<ExprId>,
     /// A value of a type declared `Error` passed where an `Error` is taken: TS's `Error` there
     /// (`x as unknown as Error`), as Bloom reads it one.
     pub error_values: HashSet<ExprId>,
@@ -679,6 +691,11 @@ struct Frame {
     raises: Option<Ty>,
     /// The `do { … } catch` blocks around this point of the frame: a `try` here is caught.
     handled: u32,
+    /// Isolated to the main actor (Swift's `@MainActor`): a `@MainActor` class's member or
+    /// function, a view's body, members and handlers, and any closure or task started in one.
+    /// A `@MainActor` class's members are read and called here as they are, and need `await`
+    /// from anywhere else.
+    main: bool,
 }
 
 /// What a `break` or `continue` leaves.
@@ -906,6 +923,14 @@ pub struct Checker<'o> {
     mutable_first_param: bool,
     /// Inside an `await` covering an expression (`await a() + b()`): its async calls are awaited.
     covering: u32,
+    /// The `await` whose operand is being checked, outside any closure in it: a `@MainActor`
+    /// member read or called there hops to the main actor (`main_awaits`).
+    hop_await: Option<ExprId>,
+    /// The functions declared `@MainActor`, by name.
+    main_fns: HashSet<String>,
+    /// `Task.run`'s work, by its span: it runs where it is started, so it keeps the main actor
+    /// even though it is async (it may be checked more than once, for inference).
+    task_work: Option<Span>,
     /// A constrained struct's type parameters (`struct Cache<K: Hashable, V>`): each one's
     /// index and protocol, by its def. A type naming it with arguments is checked against them.
     type_bounds: HashMap<DefId, Vec<(usize, String)>>,
@@ -976,6 +1001,8 @@ impl<'o> Checker<'o> {
                 throws: false,
                 raises: None,
                 handled: 0,
+                // A module's constants are read from any thread (Swift's globals are nonisolated).
+                main: false,
             }],
             ts_named: HashMap::default(),
             foreign_imports: Vec::new(),
@@ -1045,6 +1072,9 @@ impl<'o> Checker<'o> {
             fallthrough_ok: 0,
             mutable_first_param: false,
             covering: 0,
+            hop_await: None,
+            main_fns: HashSet::default(),
+            task_work: None,
             type_bounds: HashMap::default(),
             pending_type_bounds: Vec::new(),
             expected: None,
@@ -2431,6 +2461,7 @@ impl<'o> Checker<'o> {
                     observable: c.observable,
                     actor: c.actor,
                     js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    main_actor: item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor"),
                     ..ClassDef::default()
                 }),
                 _ => None,
@@ -2471,6 +2502,7 @@ impl<'o> Checker<'o> {
                 _ => {}
             }
             self.js_class_rules(item);
+            self.main_actor_rules(item);
             self.transparent_rules(item);
         }
         for item in &file.items {
@@ -2550,7 +2582,8 @@ impl<'o> Checker<'o> {
                 ItemKind::Struct(s) => self.struct_defaults(s),
                 ItemKind::Class(c) => self.class_defaults(c),
                 ItemKind::Fn(f) => {
-                    self.fn_body(f, false);
+                    let main = self.main_isolated(item, f);
+                    self.fn_body(f, false, main);
                 }
                 ItemKind::View(v) => {
                     if matches!(v.kind, ViewKind::Screen | ViewKind::Layout) {
@@ -3182,6 +3215,92 @@ impl<'o> Checker<'o> {
         }))
     }
 
+    /// `@MainActor` (Swift's global actor): on a `class`, whose members then run on the main
+    /// thread, or on a function. An `actor` is isolated to itself, and a struct or an enum is a
+    /// value, copied where it goes.
+    fn main_actor_rules(&mut self, item: &Item) {
+        let Some(attr) = item.modifiers.attrs.iter().find(|a| a.name.name == "MainActor") else { return };
+        match &item.kind {
+            ItemKind::Class(c) if c.actor => self.report(
+                Diagnostic::error("B0106", attr.name.span, "an `actor` is isolated to itself")
+                    .label("`@MainActor` on an actor")
+                    .help("make it `@MainActor final class` to run its members on the main thread, or keep the `actor`")
+                    .spec("8-effects-tasks-and-concurrency"),
+            ),
+            ItemKind::Class(_) => {}
+            ItemKind::Fn(f) => {
+                self.main_fns.insert(f.name.name.clone());
+            }
+            _ => self.report(
+                Diagnostic::error("B0106", attr.name.span, "`@MainActor` isolates a class or a function")
+                    .label("not a class or a function")
+                    .help("put it on the `final class` whose state this is, or on the function")
+                    .spec("8-effects-tasks-and-concurrency"),
+            ),
+        }
+    }
+
+    /// Whether a module function's body runs on the main actor: it is declared `@MainActor`, or
+    /// it is a member of a `@MainActor` class (`T$m`, `T$$m`).
+    fn main_isolated(&self, item: &Item, f: &FnDecl) -> bool {
+        if item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor") {
+            return true;
+        }
+        let Some((owner, _, _)) = crate::extensions::demangle(&f.name.name) else { return false };
+        self.main_class(owner)
+    }
+
+    /// `x.m` of a `@MainActor` class's `x` (a `var`, a method): on the main actor, or awaited.
+    /// A `let` never changes, so it is read anywhere.
+    pub(super) fn main_member(&mut self, recv: &Ty, member: &Ident) {
+        if let Ty::Adt(def, _) = recv
+            && let Some(class) = &self.out.defs[*def].class
+            && class.main_actor
+            && !class.constants.contains(&member.name)
+        {
+            let what = format!("`{}.{}`", self.out.defs[*def].name, member.name);
+            self.main_hop(member.span, &what);
+        }
+    }
+
+    /// Whether awaiting a value of `ty` waits for TS work: a promise, an optional one, a TS value.
+    fn promised(&self, ty: &Ty) -> bool {
+        match self.resolve(ty) {
+            Ty::Promise(_) | Ty::Foreign(_) | Ty::Unknown => true,
+            Ty::Option(inner) => matches!(self.resolve(&inner), Ty::Promise(_)),
+            _ => false,
+        }
+    }
+
+    /// Whether `name` is a `@MainActor` class.
+    fn main_class(&self, name: &str) -> bool {
+        matches!(self.type_names.get(name), Some(TypeName::Def(def))
+            if self.out.defs[*def].class.as_ref().is_some_and(|c| c.main_actor))
+    }
+
+    /// A `@MainActor` member (`what`) read or called from `span`, in the current frame. On the
+    /// main actor it is read as it is; elsewhere it takes `await`, which hops there.
+    pub(super) fn main_hop(&mut self, span: Span, what: &str) {
+        let Some(frame) = self.frames.last() else { return };
+        if frame.main {
+            return;
+        }
+        if let Some(waiting) = self.hop_await {
+            self.out.main_awaits.insert(waiting);
+            return;
+        }
+        let diagnostic = if frame.is_async || frame.closure {
+            Diagnostic::error("B0404", span, format!("{what} is isolated to the main actor"))
+                .label("used here, off the main actor")
+                .help("`await` it (it runs on the main actor), or mark this function `@MainActor`")
+        } else {
+            Diagnostic::error("B0404", span, format!("{what} is isolated to the main actor"))
+                .label("called from a synchronous function off the main actor")
+                .help("mark this function `@MainActor`, or make it `async` and `await` it")
+        };
+        self.report(diagnostic.spec("8-effects-tasks-and-concurrency"));
+    }
+
     /// `@jsClass` (a JS interop attribute): a `class` or `actor` of no type parameters, whose
     /// public methods have one form each, and whose `init` does not fail: its JS class has one
     /// constructor, giving the object, and one method per name.
@@ -3499,7 +3618,16 @@ impl<'o> Checker<'o> {
 
     /// `task { … }` / `Task { … }`: work started without being awaited (its own async frame).
     pub(super) fn spawn(&mut self, stmts: &[Stmt], span: Span) {
+        let outer_hop = self.hop_await.take();
+        self.spawn_body(stmts, span);
+        self.hop_await = outer_hop;
+    }
+
+    /// `spawn`'s work.
+    fn spawn_body(&mut self, stmts: &[Stmt], span: Span) {
         let task = self.frames.last().is_some_and(|f| f.task);
+        // A task started on the main actor runs there (Swift's `Task { }` inherits it).
+        let main = self.frames.last().is_some_and(|f| f.main);
         self.frames.push(Frame {
             ret: Ty::Unit,
             is_async: true,
@@ -3512,6 +3640,7 @@ impl<'o> Checker<'o> {
             throws: false,
             raises: None,
             handled: 0,
+            main,
         });
         self.push();
         let trying = std::mem::take(&mut self.trying);
@@ -3585,8 +3714,9 @@ impl<'o> Checker<'o> {
         );
     }
 
-    /// A function's body; `member`: a view's `fn` (it reads the view's members).
-    fn fn_body(&mut self, f: &FnDecl, member: bool) -> Ty {
+    /// A function's body; `member`: a view's `fn` (it reads the view's members); `main`: it is
+    /// isolated to the main actor (`Frame::main`).
+    fn fn_body(&mut self, f: &FnDecl, member: bool, main: bool) -> Ty {
         let signature = self.fn_signature(f);
         let Ty::Fn(fn_ty) = &signature else { unreachable!("a signature is a function") };
         let outer_generics = self.generics.clone();
@@ -3615,6 +3745,7 @@ impl<'o> Checker<'o> {
             throws: false,
             raises,
             handled: 0,
+            main,
         });
         // A type's member (`T$m`): what an observable `self` it reads; an `init` makes `self`.
         let outer_member = std::mem::replace(
@@ -3757,6 +3888,7 @@ impl<'o> Checker<'o> {
             throws: false,
             raises: None,
             handled: 0,
+            main: true,
         });
         self.declare(&e.old, props.clone(), LocalKind::Param);
         self.declare(&e.new, props, LocalKind::Param);
@@ -3785,6 +3917,7 @@ impl<'o> Checker<'o> {
             throws: false,
             raises: None,
             handled: 0,
+            main: true,
         });
         for stmt in &e.body.stmts {
             if let StmtKind::Defer(block) = &stmt.kind {
@@ -3965,6 +4098,7 @@ impl<'o> Checker<'o> {
             throws: false,
             raises: None,
             handled: 0,
+            main: true,
         });
         let mut info = ViewInfo::default();
         let mut params = self.view_params(v).into_iter();
@@ -4092,7 +4226,7 @@ impl<'o> Checker<'o> {
                     // (`func pick<T: Equatable>(…)` reads `$w_T_Equatable`, its caller passes it).
                     self.record_witness_params(f, &ty);
                     let local = self.declare(&f.name, ty, LocalKind::Handler);
-                    self.fn_body(f, true);
+                    self.fn_body(f, true, true);
                     vec![local]
                 }
                 Member::Effect(e) => {
@@ -4625,6 +4759,7 @@ impl<'o> Checker<'o> {
                     observable: c.observable,
                     actor: c.actor,
                     js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    main_actor: item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor"),
                     ..ClassDef::default()
                 }),
                 _ => None,
@@ -5114,7 +5249,9 @@ impl<'o> Checker<'o> {
                 }
                 let ty = self.fn_signature(f);
                 self.declare(&f.name, ty, LocalKind::ModuleFn);
-                self.fn_body(f, false);
+                // A nested function is isolated as the function around it is.
+                let main = self.frames.last().is_some_and(|f| f.main);
+                self.fn_body(f, false, main);
             }
             StmtKind::Throw(value) => {
                 // `throw e` in a `func … throws(E)`: `e` is an `E`.
@@ -9686,7 +9823,11 @@ impl<'o> Checker<'o> {
         };
         // Its errors surface where it is awaited (`try await x`), not here.
         let before = self.out.diagnostics.len();
+        // Its child task awaits the value (Swift's): main-actor work here hops there
+        // (`main_awaits`, by the value's id).
+        let outer_hop = self.hop_await.replace(l.value.id);
         let ty = self.expr(&l.value, None);
+        self.hop_await = outer_hop;
         let mut throws = false;
         let mut index = before;
         while index < self.out.diagnostics.len() {
@@ -9815,10 +9956,16 @@ impl<'o> Checker<'o> {
             }
             let before = self.out.implicit_awaits.len();
             self.covering += 1;
+            let outer_hop = self.hop_await.replace(expr.id);
             let ty = self.expr(inner, None);
+            self.hop_await = outer_hop;
             self.covering -= 1;
             if self.out.implicit_awaits.len() > before {
                 self.out.covering_awaits.insert(expr.id);
+                return ty;
+            }
+            if self.out.main_awaits.contains(&expr.id) {
+                self.out.awaits.insert(expr.id, AwaitRes::Main);
                 return ty;
             }
             self.report(
@@ -9856,7 +10003,9 @@ impl<'o> Checker<'o> {
         if member {
             self.covering += 1;
         }
+        let outer_hop = self.hop_await.replace(expr.id);
         let ty = self.expr(inner, None);
+        self.hop_await = outer_hop;
         if member {
             self.covering -= 1;
             if self.out.implicit_awaits.len() > before {
@@ -9868,6 +10017,11 @@ impl<'o> Checker<'o> {
             Ty::Async(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Bloom);
                 *t
+            }
+            // A `@MainActor` member read or called from off the main actor: the hop is the wait.
+            _ if self.out.main_awaits.contains(&expr.id) && !self.promised(&ty) => {
+                self.out.awaits.insert(expr.id, AwaitRes::Main);
+                ty
             }
             Ty::Promise(t) => {
                 self.out.awaits.insert(expr.id, AwaitRes::Ts);
@@ -10149,6 +10303,8 @@ impl<'o> Checker<'o> {
             Some(FieldRes::Extension(func)) => self.observe(object, Read::Member(func.to_string())),
             _ => {}
         }
+        let recv = self.resolve(&ty);
+        self.main_member(&recv, name);
         // An actor's stored `var` read from outside it (Swift's actor isolation): `await
         // counter.count`, after the actor's calls queued before it. Its own members read
         // `self.count` in place, and a `let` never changes, so it is read as it is.
@@ -11000,6 +11156,16 @@ impl<'o> Checker<'o> {
     }
 
     pub fn closure(&mut self, c: &Closure, expected: Option<&Ty>, boundary: bool) -> Ty {
+        // An `await` around a closure does not cover what the closure does when it runs.
+        let outer_hop = self.hop_await.take();
+        let ty = self.closure_body(c, expected, boundary);
+        self.hop_await = outer_hop;
+        ty
+    }
+
+    /// `closure`'s work.
+    fn closure_body(&mut self, c: &Closure, expected: Option<&Ty>, boundary: bool) -> Ty {
+        let task_work = self.task_work == Some(c.span);
         let expected_fn = match expected.map(|e| self.resolve(e)) {
             Some(Ty::Fn(f)) => Some(f),
             // A closure where an optional function is expected (`filter: ((T) -> Bool)?`).
@@ -11181,6 +11347,12 @@ impl<'o> Checker<'o> {
             ret = inner;
         }
         let task = self.frames.last().is_some_and(|f| f.task);
+        // A closure runs where it is written: on the main actor in a main-isolated frame. An
+        // async one may be run elsewhere (an actor's method awaits it on the actor's thread), so
+        // it is not isolated, and reaches main-actor state with `await`; `Task.run`'s work
+        // starts where it is written, and keeps the actor (Swift's `Task { }`).
+        let handed_off = expected_fn.as_ref().is_some_and(|f| f.is_async) && !task_work;
+        let main = self.frames.last().is_some_and(|f| f.main) && !handed_off;
         self.frames.push(Frame {
             ret: ret.clone(),
             is_async: false,
@@ -11193,6 +11365,7 @@ impl<'o> Checker<'o> {
             throws,
             raises: expected_fn.as_ref().filter(|f| f.throws).map(|_| Ty::Unknown),
             handled: 0,
+            main,
         });
         let mut locals = Vec::new();
         for (param, ty) in params {
@@ -11525,6 +11698,7 @@ fn shell_signatures(path: &Path, specifier: &str, options: &Options) -> Option<R
                     observable: c.observable,
                     actor: c.actor,
                     js_class: item.modifiers.attrs.iter().any(|a| a.name.name == "jsClass"),
+                    main_actor: item.modifiers.attrs.iter().any(|a| a.name.name == "MainActor"),
                     ..ClassDef::default()
                 }),
                 _ => None,

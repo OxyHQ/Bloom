@@ -64,13 +64,28 @@ inline fun <T> bloomNative(call: () -> T): T =
 /** A platform failure inside an `extern native` call, as a Bloom error (its message the cause's). */
 class BloomNativeError(cause: Throwable) : Exception(cause.message ?: cause.toString(), cause)
 
-/**
- * Where an `extern native` module's events are delivered: the main thread on Android (Platform.kt's
- * `BloomPlatformInit` installs a main-`Looper` poster as the app starts), so a listener may write
- * state a view reads; in place elsewhere (the JVM conformance programs).
- */
+/** The main thread, for an `extern native` module's events and for `@MainActor` work. */
 object BloomMain {
+  /**
+   * Where an `extern native` module's events are delivered: the main thread on Android (Platform.kt's
+   * `BloomPlatformInit` installs a main-`Looper` poster as the app starts), so a listener may write
+   * state a view reads; in place elsewhere (the JVM conformance programs).
+   */
   @Volatile var post: (Runnable) -> Unit = { it.run() }
+
+  @Volatile private var chosen: kotlinx.coroutines.CoroutineDispatcher? = null
+
+  /**
+   * Where main-actor work runs (MainActor.kt): Android's main thread (`Dispatchers.Main.immediate`,
+   * which runs in place when already there). A JVM program has no main looper, so its harness sets
+   * a single-thread dispatcher before it starts.
+   */
+  var dispatcher: kotlinx.coroutines.CoroutineDispatcher
+    // Read on use: `Dispatchers.Main` throws where no main dispatcher is installed.
+    get() = chosen ?: kotlinx.coroutines.Dispatchers.Main.immediate
+    set(value) {
+      chosen = value
+    }
 }
 
 /** An `extern native` event listener as the object calls it: delivered through [BloomMain]. */
