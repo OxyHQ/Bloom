@@ -1,0 +1,54 @@
+// A function or a view's member that returns a view draws it where it is called: `-> View` and
+// `-> View?` alike (a `@Composable` function; `return none` draws nothing, `return v` draws `v`), and
+// `c ? Text(…) : none` draws its branch.
+func badge(_ s: String) -> View {
+  Text(s).font(.caption1)
+}
+
+func maybe(_ s: String?) -> View? {
+  guard let s = s else { return none }
+  return Text(s)
+}
+
+public struct Card: View {
+  let title: String
+  let note: String?
+
+  func header(_ s: String) -> View {
+    HStack {
+      Text(s)
+      badge("new")
+    }
+  }
+
+  func footer() -> View? {
+    if let note = note {
+      return Text(note)
+    }
+    return none
+  }
+
+  func line(_ n: Int) -> View? {
+    n > 0 ? Text("\(n)") : none
+  }
+
+  func choice(_ on: Bool) -> View {
+    on ? Text("on") : Text("off")
+  }
+
+  var body: some View {
+    VStack {
+      header(title)
+      footer()
+      line(2)
+      maybe(note)
+      choice(true)
+      Button("Tap") {
+        let pressed = [1, 2].map { n in
+          return n + 1
+        }
+        print("\(pressed.count)")
+      }
+    }
+  }
+}
