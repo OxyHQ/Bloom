@@ -4714,8 +4714,17 @@ impl<'a> Emitter<'a> {
         let press_fade = chain.mods.iter().find(|(name, _)| *name == "pressFade").map(|(_, call)| {
             call.args.first().and_then(|a| self.opacity_value(&a.value)).unwrap_or_else(|| "0.2".into())
         });
+        // `.borderStyle(.dashed)`: the view's border's line (React Native's `borderStyle`), drawn
+        // by its `.border`.
+        let mut border_style: Option<String> = None;
         for (name, call) in &chain.mods {
             match *name {
+                "borderStyle"
+                    if let [a] = call.args.as_slice()
+                        && let ExprKind::ImplicitMember(m) = &a.value.kind =>
+                {
+                    border_style = Some(m.name.clone());
+                }
                 // Read with the view's `.onPress` (above); with no press it has nothing to fade.
                 "pressFade" if pressable => {}
                 // `.role(.button)`: what a screen reader calls the view.
@@ -4804,6 +4813,13 @@ impl<'a> Emitter<'a> {
                     layout.push(press)
                 }
                 _ => node_mods.push((name, call)),
+            }
+        }
+        // A dashed or dotted border (`.border(…).borderStyle(.dashed)`); `solid` is the default.
+        if let Some(style) = border_style.filter(|s| s != "solid") {
+            for m in layout.iter_mut().filter(|m| m.starts_with(".bloomBorder(") && m.ends_with(')')) {
+                m.pop();
+                m.push_str(&format!(", style = BorderStyle.{style})"));
             }
         }
         // A border on a rounded view follows its corner (`.border(…).corner(.lg)`), and the
@@ -5370,6 +5386,8 @@ impl<'a> Emitter<'a> {
             }
             args.push(text);
         }
+        // A `ScrollArea`'s `.contentMargins`, one padding each, in order.
+        let mut content_margins: Vec<String> = Vec::new();
         // The node's own modifiers, as its parameters.
         for (name, m) in mods {
             let arg = m.args.first();
@@ -5491,6 +5509,22 @@ impl<'a> Emitter<'a> {
                     // Written outermost last, as a view's chain is read.
                     layout.reverse();
                     args.push(format!("contentModifier = Modifier{}", layout.concat()));
+                }
+                continue;
+            }
+            // `.contentMargins(.horizontal, .lg)`: room inside the scroll's content, around what it
+            // scrolls (React Native's `contentContainerStyle` padding), as a padding has it.
+            if node == "ScrollArea" && *name == "contentMargins" {
+                content_margins.push(self.layout_modifier("ScrollView", "padding", m));
+                continue;
+            }
+            // `.scrollbar(.never)`: the platform's scroll indicator hidden. Compose draws none, so
+            // `never` is what it does; an indicator shown (`scroll`, `hover`, `always`) is not yet.
+            if node == "ScrollArea" && *name == "scrollbar" {
+                let never = matches!(arg.map(|a| &a.value.kind),
+                    Some(ExprKind::ImplicitMember(v)) if v.name == "never");
+                if !never {
+                    self.unsupported(m.callee.span, "a scroll indicator shown (`.scrollbar`)");
                 }
                 continue;
             }
@@ -5648,6 +5682,9 @@ impl<'a> Emitter<'a> {
             }
             self.scopes.pop();
             args.push(format!("content = {{\n{inner}{p}}}"));
+        }
+        if !content_margins.is_empty() {
+            args.push(format!("contentModifier = Modifier{}", content_margins.concat()));
         }
         if let Some(m) = modifier {
             args.push(format!("modifier = {m}"));
