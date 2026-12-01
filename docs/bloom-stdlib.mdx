@@ -613,8 +613,8 @@ let text = JSON.encode(Post.self, post)
 Each field decodes by its type: `String`, `Int`, `Double`, `Bool`, `Date` (ISO 8601,
 or milliseconds since 1970), `URL`, another `Codable` type, `[T]`, `T?`,
 `[String: T]` and a tuple of 2 to 4 items (a JSON array, `[lng, lat]`). A case-only enum decodes
-from its case name. A value of the wrong type throws a `DecodingError` naming the type and the
-field.
+from its case name (a String-raw one marked `@unknownCase(other)` decodes an unlisted string as
+`.other`). A value of the wrong type throws a `DecodingError` naming the type and the field.
 
 ### `typealias JSONValue`
 
@@ -781,6 +781,21 @@ A case-only enum's value from its case name, one of `cases`.
 ### `func encodeCase<T>(_ value: T) -> JSONValue`
 
 A case-only enum's value as its case name.
+
+### `func decodeCaseOr<T>(_ value: JSONValue, _ at: String, _ cases: [T], _ expected: String, _ unknown: T, _ owner: String) -> T`
+
+An `@unknownCase(other)` enum's value (a String-raw one): one of `cases` by its raw value, or `unknown` for a string it does not list, logged once per value (`.debug`, category "codable"). What is no string does not decode.
+
+### `struct EncodingError: Equatable`
+
+Why a value did not encode: at `at` (`Post.kind`), `message`.
+
+- `let at: String`
+- `let message: String`
+
+### `func encodingFailure<T>(_ at: String, _ reason: String) -> T`
+
+Throws the `EncodingError` for the value at `at`: `reason` says why it has no JSON.
 
 ### `extension JSON`
 
