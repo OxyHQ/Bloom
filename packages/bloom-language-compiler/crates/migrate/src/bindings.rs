@@ -4,6 +4,7 @@
 //! | TS | Bloom |
 //! |---|---|
 //! | `import { toast } from "@oxy.so/bloom/toast"`, `toast.error(m)` | the builtin, `toast(m, type: "error")` |
+//! | `import { RiEarthLine } from "@oxy.so/bloom/icons/RiEarthLine"` as a value | a `Glyph`, `.earth` |
 //!
 //! Each pass rewrites a drafted `.bloom`; migrate keeps it only when the file still checks.
 
@@ -70,6 +71,64 @@ pub fn toast_builtin(text: &str, filename: &str) -> Option<String> {
     }
     let out = apply(text, edits);
     Some(drop_import(&out, SOURCE, "toast"))
+}
+
+/// A Bloom icon component imported from `@oxy.so/bloom/icons/<Name>` and handed on as a value
+/// (`RowIcon(icon: RiEarthLine)`, `leadingIcon: open ? RiCloseLine : RiMenuLine`, a dictionary of
+/// them) as the standard library's `Glyph` named by the icon set (`.earth`): its import goes. It
+/// checks only where a `Glyph` (or a TS icon component) is expected, so a file that hands one to
+/// anything else keeps the TS (`Icon(RiX)` itself is `swiftui::icons`').
+pub fn icon_glyph_values(text: &str, filename: &str) -> Option<String> {
+    const SOURCE: &str = "@oxy.so/bloom/icons/";
+    let (file, _, diagnostics) = bloom_lang::parse(text, filename);
+    if !diagnostics.is_empty() {
+        return None;
+    }
+    let glyphs: Vec<String> = file
+        .imports
+        .iter()
+        .filter(|i| i.source.starts_with(SOURCE))
+        .filter_map(|i| match &i.kind {
+            ImportKind::Named(specs) => {
+                Some(specs.iter().map(|s| s.local().name.clone()).collect::<Vec<_>>())
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if glyphs.is_empty() {
+        return None;
+    }
+    let mut edits: BTreeMap<usize, (usize, String)> = BTreeMap::new();
+    walk_file(&file, &mut |node| {
+        let Node::Expr(e) = node else { return };
+        let ExprKind::Name(name) = &e.kind else { return };
+        if !glyphs.contains(name) {
+            return;
+        }
+        let Some(glyph) = crate::swiftui::icon_name(name) else { return };
+        if bloom_lang::bloomui::icon_component(&glyph) != *name {
+            return;
+        }
+        edits.insert(e.span.start as usize, (e.span.end as usize, format!(".{glyph}")));
+    });
+    if edits.is_empty() {
+        return None;
+    }
+    let mut out = apply(text, edits);
+    for name in &glyphs {
+        let source = format!("{SOURCE}{name}");
+        let code: String = out.lines().filter(|l| !l.starts_with("import ")).collect::<Vec<_>>().join("\n");
+        let word = |c: char| c.is_alphanumeric() || c == '_';
+        let read = code.match_indices(name.as_str()).any(|(i, _)| {
+            !code[..i].chars().next_back().is_some_and(word)
+                && !code[i + name.len()..].chars().next().is_some_and(word)
+        });
+        if !read {
+            out = drop_import(&out, &source, name);
+        }
+    }
+    Some(out)
 }
 
 /// Whether `file` imports `name` (by that name) from `source`.
@@ -149,6 +208,16 @@ mod tests {
     fn a_toast_of_another_module_stays() {
         let source = "import { toast } from \"@/utils/toast\"\n\nfunc saved() { toast.success(\"Saved\") }\n";
         assert_eq!(toast_builtin(source, "a.bloom"), None);
+    }
+
+    #[test]
+    fn an_icon_handed_on_is_a_glyph() {
+        let source = "import { RiEarthLine } from \"@oxy.so/bloom/icons/RiEarthLine\"\n\
+                      import { RiCloseLine } from \"@oxy.so/bloom/icons/RiCloseLine\"\n\n\
+                      struct Row: View {\n  let open: Bool\n  var body: some View { Tip(icon: open ? RiCloseLine : RiEarthLine) }\n}\n";
+        let out = icon_glyph_values(source, "a.bloom").expect("rewritten");
+        assert!(out.contains("Tip(icon: open ? .close : .earth)"), "{out}");
+        assert!(!out.contains("@oxy.so/bloom/icons"), "{out}");
     }
 
     #[test]

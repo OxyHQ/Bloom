@@ -231,7 +231,7 @@ pub fn icons(source: &str, filename: &str) -> Option<String> {
 }
 
 /// `RiCloseLine` → `close`, `RiHeartFill` → `heartFill`, `LikeIcon` → `like`.
-fn icon_name(component: &str) -> Option<String> {
+pub(crate) fn icon_name(component: &str) -> Option<String> {
     let base = if let Some(own) = component.strip_suffix("Icon") {
         own.to_string()
     } else {
