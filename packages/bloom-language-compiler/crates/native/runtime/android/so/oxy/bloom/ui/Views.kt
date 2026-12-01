@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
@@ -679,9 +680,12 @@ open class IconData(val paths: List<String>, val width: Float, val height: Float
   val parsed: List<Path> by lazy { paths.map { PathParser().parsePathString(it).toPath() } }
 }
 
+/** `Icon(.name)`: a glyph of Bloom's set; `.label("…")` is what a screen reader says for it. */
 @Composable
-fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier) {
+fun Icon(icon: IconData, size: IconSize = IconSize.sm, foreground: Color? = null, modifier: Modifier = Modifier, label: String? = null) {
   val color = foreground ?: currentForeground
+  @Suppress("NAME_SHADOWING")
+  val modifier = if (label == null) modifier else modifier.semantics { contentDescription = label }
   // In a header's control, the control's glyph size (Bloom's floating controls).
   if (icon is PaintedIcon) {
     icon.Draw(LocalIconSize.current ?: size.dp, modifier)
