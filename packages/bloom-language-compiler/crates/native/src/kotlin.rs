@@ -846,6 +846,17 @@ impl<'a> Emitter<'a> {
         self.file.checked.locals.get(local).is_some_and(|l| self.inout_params.contains(&l.span))
     }
 
+    /// `guard let x` (or `guard let x = x`) over a `let` named `x`: a Kotlin `val` that may sit in
+    /// the same block (a `case let`'s binding), where a second `val x` is a conflicting
+    /// declaration. The `val` is smart cast after a null test instead.
+    fn smart_casts(&self, name: &str, value: &Expr) -> bool {
+        matches!(&value.kind, ExprKind::Name(m) if m == name)
+            && self
+                .local_of(value)
+                .and_then(|l| self.file.checked.locals.get(l))
+                .is_some_and(|l| matches!(l.kind, bloom_lang::backend::LocalKind::Let))
+    }
+
     /// The local a name resolves to, by the checker.
     fn local_of(&self, e: &Expr) -> Option<bloom_lang::backend::LocalId> {
         match (&e.kind, self.file.checked.names.get(&e.id)) {
@@ -3771,6 +3782,9 @@ impl<'a> Emitter<'a> {
                         format!("{p}if (!({c})) {{\n{otherwise}{p}}}\n")
                     }
                     Cond::Let(pat, value) => match &pat.kind {
+                        PatternKind::Bind(n) if self.smart_casts(&n.name, value) => {
+                            format!("{p}if ({} == null) {{\n{otherwise}{p}}}\n", kw(&n.name))
+                        }
                         // Annotated with the unwrapped type: a smart-cast `T & Any` would make a
                         // later `fold(first)` infer the non-null type.
                         PatternKind::Bind(n) => {
@@ -4016,6 +4030,9 @@ impl<'a> Emitter<'a> {
         match c {
             Cond::Expr(e) => format!("{p}if (!({})) {exit}\n", self.expr(e)),
             Cond::Let(pat, value) => match &pat.kind {
+                PatternKind::Bind(n) if self.smart_casts(&n.name, value) => {
+                    format!("{p}if ({} == null) {exit}\n", kw(&n.name))
+                }
                 PatternKind::Bind(n) => {
                     let v = self.expr(value);
                     let ty = self.binding_ty(n.span).map(|t| format!(": {t}")).unwrap_or_default();
