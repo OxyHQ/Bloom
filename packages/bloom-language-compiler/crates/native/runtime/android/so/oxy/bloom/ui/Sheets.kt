@@ -100,7 +100,9 @@ internal object SheetGeometry {
  * sides and above the navigation bar, rising on the sheet's spring; the handle, a press on the
  * backdrop, Back and a pull down close it. [open] presents it; [onOpenChange] hears it asked to
  * close (the owner sets [open] to false, and the sheet leaves before it unmounts). [gap] is
- * between the body's children.
+ * between the body's children. [header] is drawn above the body, outside its padding (SheetShell's
+ * `header`, as a select's sheet titles its options); [onClosed] is called once the sheet has left
+ * (SheetShell's queued close callbacks, which run when the sheet settles closed).
  */
 @Composable
 fun BloomSheet(
@@ -108,12 +110,15 @@ fun BloomSheet(
   onOpenChange: (Boolean) -> Unit,
   label: String? = null,
   gap: Dp = 0.dp,
+  header: (@Composable () -> Unit)? = null,
+  onClosed: (() -> Unit)? = null,
   content: @Composable () -> Unit,
 ) {
   var mounted by remember { mutableStateOf(open) }
   if (open && !mounted) mounted = true
   if (!mounted) return
   val close by rememberUpdatedState { onOpenChange(false) }
+  val closed by rememberUpdatedState(onClosed)
   Dialog(
     onDismissRequest = { close() },
     properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -165,6 +170,7 @@ fun BloomSheet(
         launch { fade.animateTo(0f, tween(SheetGeometry.FADE_MS, easing = FastOutSlowInEasing)) }
         out.animateTo(1f, SheetGeometry.leave())
         fade.snapTo(0f)
+        closed?.invoke()
         mounted = false
       }
     }
@@ -239,10 +245,13 @@ fun BloomSheet(
           .bloomMaterial(shape, Colors.background)
           .semantics { if (label != null) contentDescription = label },
       ) {
-        Column(
-          Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
-          verticalArrangement = Arrangement.spacedBy(gap),
-        ) { content() }
+        Column(Modifier.fillMaxWidth()) {
+          header?.invoke()
+          Column(
+            Modifier.fillMaxWidth().padding(SheetGeometry.bodyPadding),
+            verticalArrangement = Arrangement.spacedBy(gap),
+          ) { content() }
+        }
         SheetHandle(onPress = { close() })
       }
     }
