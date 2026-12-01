@@ -256,6 +256,14 @@ a rung or an app token in points, and `.cornerRadius` is drawn. A source is a UR
 draws what stands in for it (the DOM has no image resolver yet), and a bot's character face draws
 its photo or initials for now. `.live`, `.liveBadge`, `.presence` and `.verified` are B0960.
 
+**An AvatarGroup** (`AvatarGroup(items)`) is Bloom's, its members drawn by the DOM's Avatar: a
+stack of rings (each member over the next), a `row` apart by `.spacing`, a `cluster` packed round
+the first, or a `conversation`'s grid of up to four (hidden from assistive technology unless
+`.label` names it). Past `.max` the rest is a `+N` disc (`.total` is the count it says;
+`.overflow(.truncate)` leaves it out); `.initials()`, `.ringColor`, `.shape` (each member's ring
+over its own edge), `.size` and `.variant` are drawn. `.onPressItem`, `.hoverCard`, `.itemAction`
+and `.motion` are B0960.
+
 **App tokens** (`defineTokens`) are the runtime's own table on the DOM: a space, icon or avatar
 size is its points, a leading its ratio, a colour as written (and `.opacity("half")` that colour at
 an opacity, as on the React path). They are imported from the runtime, and what else the same

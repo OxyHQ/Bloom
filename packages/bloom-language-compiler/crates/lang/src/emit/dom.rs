@@ -53,8 +53,9 @@ pub(crate) const NODES: &[&str] = &[
     "Menu",
     "Item",
     "Section",
-    // An avatar (`avatar.ts`).
+    // An avatar (`avatar.ts`) and a group of them (`avatar-group.ts`).
     "Avatar",
+    "AvatarGroup",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -125,6 +126,14 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "menuStyle",
     // An avatar's own (`Avatar`).
     "cornerRadius",
+    // An avatar group's own (`AvatarGroup`).
+    "layout",
+    "max",
+    "total",
+    "overflow",
+    "initials",
+    "ringColor",
+    "variant",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

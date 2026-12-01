@@ -113,6 +113,8 @@ export function m$margin(node: Node, a: Value<unknown>, b?: Value<unknown>): Blo
 
 export function m$spacing(node: Node, v: Value<string | number>): BloomElement {
   const e = element(node);
+  // A node whose spacing is its own (an avatar group's row gap) takes it.
+  if (ownCall(e, 'spacing', [v])) return e;
   bindStyle(e, v, (s) => ({ gap: space(s) }));
   return e;
 }
@@ -516,3 +518,11 @@ export const m$selection = /* @__PURE__ */ ownModifier('selection');
 export const m$menuStyle = /* @__PURE__ */ ownModifier('menuStyle');
 // An avatar's own (`Avatar`).
 export const m$cornerRadius = /* @__PURE__ */ ownModifier('cornerRadius');
+// An avatar group's own (`AvatarGroup`).
+export const m$layout = /* @__PURE__ */ ownModifier('layout');
+export const m$max = /* @__PURE__ */ ownModifier('max');
+export const m$total = /* @__PURE__ */ ownModifier('total');
+export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
+export const m$initials = /* @__PURE__ */ ownModifier('initials');
+export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
+export const m$variant = /* @__PURE__ */ ownModifier('variant');

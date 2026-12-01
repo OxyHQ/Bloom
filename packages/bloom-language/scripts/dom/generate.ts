@@ -108,6 +108,7 @@ const DOM_CONSTRUCTORS = [
   'Checkbox',
   'Icon',
   'Avatar',
+  'AvatarGroup',
 ];
 const domKinds = new Set(
   Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)

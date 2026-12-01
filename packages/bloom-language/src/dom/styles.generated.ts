@@ -625,6 +625,10 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;margin:0;cu
 .bl-avatar-a11y,.bl-avatar-detector{position:absolute;inset:0;width:100%;height:100%;opacity:0;z-index:-1}
 .bl-avatar-detector{width:1px;height:1px}
 .bl-avatar-disc{position:absolute;inset:0;pointer-events:none}
-.bl-avatar>svg:not(.bl-avatar-disc){position:relative;flex:none}
+.bl-avatar>svg:not(.bl-avatar-disc,.bl-avatar-ring){position:relative;flex:none}
+.bl-avatar-ring{position:absolute;inset:0;box-sizing:border-box;border-style:solid;pointer-events:none;z-index:1}
+svg.bl-avatar-ring{border:0}
 .bl-avatar-initials{position:relative;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;text-align:center}
+.bl-avatar-group.bl-h{align-items:center}
+.bl-avatar-group-cell{align-items:center;justify-content:center;border-style:solid;border-width:0}
 `;

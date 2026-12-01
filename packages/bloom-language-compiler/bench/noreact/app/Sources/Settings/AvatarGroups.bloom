@@ -1,0 +1,62 @@
+// Avatar groups (Bloom's `AvatarGroup`): its members first on top, stacked in rings, apart in a
+// row, packed in a cluster or a conversation's grid; past `.max` a `+N` disc. "Swap" changes who
+// is in the group, and it is drawn again.
+
+private let PHOTO = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAABJElEQVR42o2SQW0FMQwFzcAQfO0tEAJhIQRCIBhCIATCXuYeCIFgCIbwu9I/tKtuq0rv9MZWpIxFBBVMKEIVDqEJXXBhCFM4hSVsIYQURBRVTClKVQ6lKV1xZShTOZWlbCWUVEQMNcwoRjVer4+fWcY2wkhDpKAFK5TyPP3OLkQhCyIVrVj9a/qdqGRF5ECPh2l/KvNApKHtxlqjN7wxGvOOsiHS0X5f6PSOd0Zn3lF2RBz1r/ZwmtMdd4YznfMbTb88DHTcXxj0gQ/GYN5RjsvDROd9YdInPhmTeUc5Lw8nej790lOZ5+VhoQtb//CwyHV52OjGNmX/aXoTm9yXh0ADC0pQ45dbCnYQQcblIdHEkpLU5Eha0hNPRjKTM1nJTiLJ5BMsZdbAx28PjgAAAABJRU5ErkJggg=="
+private let OTHER = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAMCAIAAADZF8uwAAAAo0lEQVR42o3QoQ3DMBCF4bdBkDcIqLKBUVY40hFMMsGvEI8Q4hVKOkJIRjDJCCZeoSQFJU0qWZUeuvvAu5OJIGaxiIdYRRZFvEQneuGFzBEcs2NxHMftO52jd3iHbCAM1/V3/IBsJIxNNCK7t8QnsumE1ok8Uc5DWTyjSI6UeEHpjBI5UdIFPf/ptBG25nUbsp2wN9GOrBIqc2WpPx+v9BVfeQO3NwkKTBNSDgAAAABJRU5ErkJggg=="
+private let sizes = defineTokens({ avatarSize: { face: 18, big: 64, thread: 48 } })
+
+/// A member, as Bloom's `AvatarGroupItem` reads it.
+public struct Member {
+  public var id: String
+  public var name: String? = nil
+  public var displayName: String? = nil
+  public var username: String? = nil
+  public var initials: String? = nil
+  public var uri: String? = nil
+}
+
+private let people: [Member] = [
+  Member(id: "a", name: "Ana", uri: PHOTO),
+  Member(id: "b", name: "Bea", uri: OTHER),
+  Member(id: "c", name: "Carla"),
+  Member(id: "d", displayName: "Dani", uri: PHOTO),
+  Member(id: "e", username: "eva"),
+  Member(id: "f", name: "Fran", uri: OTHER),
+  Member(id: "g", name: "Gus", initials: "GU"),
+]
+private let few: [Member] = [Member(id: "z", name: "Zoe", uri: OTHER), Member(id: "y", name: "Yan")]
+private let one: [Member] = [Member(id: "x", name: "Xia")]
+
+public struct AvatarGroups: View {
+  @State private var swapped = false
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        AvatarGroup(people)
+        AvatarGroup(people).size(sizes.avatarSize.face).max(3).variant("avatar")
+        AvatarGroup(people).initials()
+        AvatarGroup(people).layout(.row).initials()
+        AvatarGroup(people).layout(.row).spacing(.xs).size(.sm)
+        AvatarGroup(people).overflow(.truncate).size(.lg)
+        AvatarGroup(people).total(42).max(4)
+        AvatarGroup(people).ringColor(.primary).size(.xl)
+        AvatarGroup(people).shape(.squircle).size(.xl).initials()
+        AvatarGroup(people).label("Ana, Bea and 5 more")
+        HStack(spacing: .lg) {
+          AvatarGroup(people).layout(.cluster).size(sizes.avatarSize.big).initials()
+          AvatarGroup(people).layout(.cluster).size(sizes.avatarSize.big).max(4)
+          AvatarGroup(people).layout(.conversation).size(sizes.avatarSize.thread).initials()
+          AvatarGroup(few).layout(.conversation).size(sizes.avatarSize.thread)
+          AvatarGroup(one).layout(.conversation).size(sizes.avatarSize.thread).initials()
+        }
+        HStack(spacing: .sm) {
+          AvatarGroup(swapped ? few : people).initials().testID("swapped")
+          Button("Swap") { swapped = !swapped }.testID("swap")
+        }
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}

@@ -619,9 +619,21 @@ button {
   pointer-events: none;
 }
 /* What is in front of the disc is positioned, so it paints over it (Bloom's foreground view). */
-.bl-avatar > svg:not(.bl-avatar-disc) {
+.bl-avatar > svg:not(.bl-avatar-disc, .bl-avatar-ring) {
   position: relative;
   flex: none;
+}
+/* A ring over the edge, above what the avatar draws (`AvatarRing`, raised). */
+.bl-avatar-ring {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border-style: solid;
+  pointer-events: none;
+  z-index: 1;
+}
+svg.bl-avatar-ring {
+  border: 0;
 }
 .bl-avatar-initials {
   position: relative;
@@ -630,5 +642,19 @@ button {
   white-space: nowrap;
   text-overflow: ellipsis;
   text-align: center;
+}
+/*end*/
+
+/*needs:bl-avatar-group*/
+/* AvatarGroup (`avatar-group/AvatarGroupBase.tsx`): a row of members, centred across it; each cell
+   ringed (a solid border in the page's background) and centring its avatar; the `+N` count. */
+.bl-avatar-group.bl-h {
+  align-items: center;
+}
+.bl-avatar-group-cell {
+  align-items: center;
+  justify-content: center;
+  border-style: solid;
+  border-width: 0;
 }
 /*end*/
