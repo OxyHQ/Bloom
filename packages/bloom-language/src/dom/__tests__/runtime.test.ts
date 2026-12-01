@@ -43,6 +43,7 @@ import {
   m$onDismissed,
   m$onPress,
   m$padding,
+  m$cursor,
   m$presented,
   m$size,
   m$trailing,
@@ -597,6 +598,20 @@ describe("a stack's text traits", () => {
     setSize('not a size');
     await flush();
     expect(stack.style.getPropertyValue('--bl-text-size')).toBe('');
+    dispose();
+  });
+});
+
+describe('.cursor', () => {
+  test("sets the pointer's shape over the view, again when its value changes", async () => {
+    const [shape, setShape] = $signal('grab');
+    const root = host();
+    const dispose = mount(() => m$cursor(VStack(Text('a')), shape), root);
+    const stack = root.firstElementChild as HTMLElement;
+    expect(stack.style.getPropertyValue('cursor')).toBe('grab');
+    setShape('pointer');
+    await flush();
+    expect(stack.style.getPropertyValue('cursor')).toBe('pointer');
     dispose();
   });
 });

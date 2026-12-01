@@ -1,0 +1,16 @@
+// The pointer's shape (`.cursor`): a row that drags shows `grab`, a disabled one `not-allowed`, a
+// link `pointer`. Nothing it draws changes; the shape over each row is the same on both paths.
+
+public struct Cursors: View {
+  var body: some View {
+    VStack(spacing: .md) {
+      Text("A row that drags").padding(.md).background(.card).cursor(.grab)
+      Text("A row being dragged").padding(.md).background(.card).cursor(.grabbing)
+      Text("A row that is not allowed").padding(.md).background(.card).cursor(.notAllowed)
+      Text("A text to select").cursor(.text)
+      Text("A row that reads as a link").padding(.md).background(.card).cursor(.pointer)
+      Text("A row with the default arrow").padding(.md).background(.card).cursor(.default)
+    }
+    .padding(.horizontal, .lg)
+  }
+}
