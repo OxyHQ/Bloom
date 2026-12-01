@@ -217,6 +217,10 @@ pub struct FieldDef {
     pub mutable: bool,
     /// A TS field typed `T | null` (no `undefined`, not optional): `none` crosses as `null`.
     pub null: bool,
+    /// `@rest let extra: [String: JSONValue]`: the object's other keys. On TS they are the
+    /// object's own (`{ …named } & { readonly [key: string]: unknown }`), so a read of the field
+    /// is the object less its named keys, and a construction spreads it under them.
+    pub rest: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
