@@ -1962,7 +1962,10 @@ copy it), so a `var` or `@state` holding one is assigned as any other value
 `String(localized:)` and `Text("key")` in a view look the key up in the locale the view read
 with `useLocalization()`, a hook the compiler adds to the view (`const bloom$locale =
 useLocalization()`) and passes to each lookup (`locale:`). The strings are then memoised on the
-locale, so `Locale.prefer` re-draws a mounted view in the new language. A plural lookup with
+locale, so `Locale.prefer` re-draws a mounted view in the new language. Built for the DOM, which
+has no hooks, the view observes the locale instead (`const bloom$locale = $observe(($prev,
+$onChange) => observeLocale($onChange))`, read `bloom$locale()`), and a lookup that reads it is
+drawn again on its own. A plural lookup with
 a count of exactly 0 takes the catalog's `zero` form where it has one, in every language (as
 i18next's `_zero`), before the CLDR category.
 

@@ -1,0 +1,9 @@
+{
+  "localized.title": "Texto traducido",
+  "localized.body": "Cada texto de esta pantalla sale de los catálogos del paquete, buscado en el idioma preferido.",
+  "localized.greeting": "Hola, {name}",
+  "localized.count": { "one": "{count} elemento", "other": "{count} elementos" },
+  "localized.status.one": "Solo uno",
+  "localized.status.many": "Más de uno",
+  "localized.add": "Añadir uno"
+}

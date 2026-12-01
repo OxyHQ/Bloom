@@ -812,3 +812,66 @@ fn a_menu_draws_its_rows() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
 }
+
+/// Translated text on the DOM (the bench's Localized screen): no hook. The view's locale is the
+/// standard library's read of it with no renderer under `$observe`, a getter each lookup reads,
+/// so `Locale.prefer` draws the localized texts again (a view's own function's too); and
+/// `@Environment(\.locale)` is the runtime's built-in value.
+#[test]
+fn localized_strings_read_the_locale_with_no_hook() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Localized.bloom");
+    let root = package(
+        "localized",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/Localized.bloom", source),
+            (
+                "Resources/Localizable/en.json",
+                include_str!("../../../bench/noreact/app/Resources/Localizable/en.json"),
+            ),
+            (
+                "Resources/Localizable/es.json",
+                include_str!("../../../bench/noreact/app/Resources/Localizable/es.json"),
+            ),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/Localized.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(!js.contains("useLocalization"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    // The member's placeholder (what the checker types) never reaches the output.
+    assert!(!js.contains("bloom$locale = \"\""), "{js}");
+    assert_eq!(js.matches("const bloom$locale = ").count(), 1, "{js}");
+    assert!(
+        js.contains("const bloom$locale = $observe(($prev, $onChange) => observeLocale($onChange));"),
+        "{js}"
+    );
+    assert!(js.contains("observeLocale"), "{js}");
+    // A key's text, and a plural's count, each a getter reading the locale.
+    assert!(
+        js.contains(
+            "Text($r(() => String$$localized(\"localized.title\", undefined, undefined, bloom$locale())))"
+        ),
+        "{js}"
+    );
+    assert!(
+        js.contains("String$$localized(\"localized.count\", undefined, count(), bloom$locale())"),
+        "{js}"
+    );
+    // A view's own function reads it where it runs.
+    assert!(
+        js.contains("String$$localized(\"localized.status.many\", undefined, undefined, bloom$locale())"),
+        "{js}"
+    );
+    assert!(js.contains("Text($r(() => status()))"), "{js}");
+    assert!(js.contains("const locale = $env(environmentValues.locale);"), "{js}");
+    // React's build of the same view reads it with the hook.
+    let react = build(
+        &root,
+        "Sources/Settings/Localized.bloom",
+        &Options { platform: Some(bloom_lang::Platform::Web), ..Options::default() },
+    );
+    assert!(react.diagnostics.is_empty(), "{:#?}", react.diagnostics);
+    assert!(react.code.contains("useLocalization()"), "{}", react.code);
+}

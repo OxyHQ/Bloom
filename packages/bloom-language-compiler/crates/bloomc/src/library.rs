@@ -328,7 +328,7 @@ fn platform_of(path: &Path) -> Option<&str> {
 
 /// The package's string catalogs (`Resources/Localizable/<locale>.json`) as runtime statements
 /// registering each (`registerCatalog("en", {…});`), or nothing when it has none.
-fn catalogs(dir: &Path) -> Result<String, String> {
+pub(crate) fn catalogs(dir: &Path) -> Result<String, String> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir.join(bloom_lang::i18n::DIR))
         .map(|entries| {
             entries

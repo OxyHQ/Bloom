@@ -7,7 +7,15 @@
 //
 //   node build-react.mjs --bloom <Bloom checkout> --package <bench package> --view <Module/File> --out <dir>
 import { build } from 'esbuild';
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 
@@ -67,6 +75,22 @@ const rnWeb = {
   },
 };
 
+// The package's string catalogs, registered at startup as bloomc's entry registers them (`expo.rs`).
+const localizable = join(pkg, 'Resources', 'Localizable');
+const catalogs = existsSync(localizable)
+  ? readdirSync(localizable)
+      .filter((file) => file.endsWith('.json'))
+      .sort()
+      .map(
+        (file) =>
+          `registerCatalog(${JSON.stringify(file.slice(0, -5))}, ${readFileSync(join(localizable, file), 'utf8').trim()});\n`,
+      )
+      .join('')
+  : '';
+const registration = catalogs
+  ? `import { registerCatalog } from ${JSON.stringify(join(pkg, '.bloom', 'std', 'Bloom', 'runtime'))};\n${catalogs}`
+  : '';
+
 const entry = join(out, 'entry.tsx');
 writeFileSync(
   entry,
@@ -78,7 +102,7 @@ import { BloomProvider } from '@oxy.so/bloom/provider';
 import { Screen } from '@oxy.so/bloom/screen';
 import { toElement } from '@oxy.so/bloom-language';
 import { ${name} } from ${JSON.stringify(join(pkg, 'Sources', `${view}.bloom`))};
-
+${registration}
 // bloomc's single_root (crates/bloomc/src/expo.rs), on the web.
 function Root() {
   return createElement(GestureHandlerRootView, { style: { flex: 1 } },

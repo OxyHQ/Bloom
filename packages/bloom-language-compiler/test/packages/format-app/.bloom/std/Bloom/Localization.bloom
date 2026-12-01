@@ -22,6 +22,7 @@ extern module "./runtime" {
   private func registerCatalog(_ locale: String, _ catalog: JSONValue)
   private func setPreferredLocale(_ locale: String)
   private func preferredLocale() -> String
+  private func subscribeLocale(_ listener: () -> Unit) -> () -> Unit
   @extern("pluralCategory") private func pluralCategoryOf(_ n: Double, _ locale: String) -> String
 }
 
@@ -84,6 +85,22 @@ extension String {
   ) -> String {
     localize(key, args, count, locale, defaultValue)
   }
+}
+
+/// The preferred locale read with no renderer: its identifier now (`state()`), and `onChange`
+/// told when `Locale.prefer` changes it, until `dispose()`. A view built for the DOM reads it
+/// through its runtime's `$observe` (the compiler writes the read), as a React view reads it with
+/// `useLocalization()`; it is a struct of closures, so its TS object is `{ state, dispose }`.
+public struct LocaleObservation {
+  /// The preferred locale's identifier now.
+  public let state: () -> String
+  /// Ends the read: `onChange` is told nothing more.
+  public let dispose: () -> Unit
+}
+
+/// Reads the preferred locale with no renderer: see `LocaleObservation`.
+public func observeLocale(onChange: () -> Unit) -> LocaleObservation {
+  LocaleObservation(state: { preferredLocale() }, dispose: subscribeLocale(onChange))
 }
 
 /// Registers a catalog (`bloom build` registers the package's own at startup).

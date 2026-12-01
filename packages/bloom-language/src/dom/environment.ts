@@ -23,7 +23,25 @@ export interface EnvironmentKey<T> {
   readonly defaultValue: T;
 }
 
-/** The built-in values, set by `.disabled()`, `.controlSize()` and `.buttonStyle()`. */
+/** A language and region, as BCP 47 writes it (`en`, `es-ES`): the standard library's `Locale`. */
+export interface BloomLocale {
+  readonly identifier: string;
+}
+
+/** The device's locale (the React runtime's `useLocale()` where no provider sets one). */
+function deviceLocale(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale || 'en';
+  } catch {
+    return 'en';
+  }
+}
+
+/**
+ * The built-in values, set by `.disabled()`, `.controlSize()` and `.buttonStyle()`; and `locale`
+ * (`@Environment(\.locale)`), the device's where nothing sets it, as on the React path with no
+ * `BloomProvider` locale.
+ */
 export const environmentValues = Object.freeze({
   disabled: Object.freeze({ name: 'disabled', defaultValue: false }) as EnvironmentKey<boolean>,
   controlSize: Object.freeze({ name: 'controlSize', defaultValue: undefined }) as EnvironmentKey<
@@ -32,6 +50,10 @@ export const environmentValues = Object.freeze({
   buttonStyle: Object.freeze({ name: 'buttonStyle', defaultValue: undefined }) as EnvironmentKey<
     string | undefined
   >,
+  locale: Object.freeze({
+    name: 'locale',
+    defaultValue: Object.freeze({ identifier: deviceLocale() }),
+  }) as EnvironmentKey<BloomLocale>,
 });
 
 /** An app's own environment value (`EnvironmentKey("session", default: v)`): define each once. */
