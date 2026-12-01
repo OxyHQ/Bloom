@@ -1,6 +1,6 @@
 
 export interface P {
-  c?: (readonly [number, number]) | undefined;
+  c?: [number, number] | undefined;
 }
 
 export function f(p: P | undefined): boolean {

@@ -1487,15 +1487,32 @@ impl<'a> Emitter<'a> {
         format!("{readonly}{}{optional}: {ty};", prop_key(&field.name))
     }
 
-    /// A field's type: a `var`'s list or `[String: V]` (through its optional) is TS's mutable one.
+    /// A field's type: a `var`'s list, `[String: V]` or tuple (through its optional) is TS's
+    /// mutable one, and so is a tuple that is a `var` list's element (`[number, number][]`).
     fn ts_field_type(&mut self, ty: &Ty, mutable: bool) -> String {
         if !mutable {
             return self.ts_type(ty);
         }
         match ty {
+            Ty::List(t) if matches!(**t, Ty::Tuple(..)) => format!("{}[]", self.ts_field_type(t, true)),
             Ty::List(t) => format!("{}[]", self.ts_operand(t)),
             Ty::Map(v) => format!("Record<string, {}>", self.ts_type(v)),
-            Ty::Option(inner) if matches!(**inner, Ty::List(_) | Ty::Map(_)) => {
+            // `var coordinates: (Double, Double)`: `[number, number]` (`[lng: number, lat: number]`).
+            Ty::Tuple(items, labels) if !items.is_empty() => {
+                let parts: Vec<String> = items
+                    .iter()
+                    .enumerate()
+                    .map(|(i, t)| {
+                        let item = self.ts_type(t);
+                        match labels.0.as_ref().and_then(|l| l.get(i)) {
+                            Some(label) => format!("{}: {item}", js_name(label)),
+                            None => item,
+                        }
+                    })
+                    .collect();
+                format!("[{}]", parts.join(", "))
+            }
+            Ty::Option(inner) if matches!(**inner, Ty::List(_) | Ty::Map(_) | Ty::Tuple(..)) => {
                 let text = self.ts_field_type(inner, true);
                 let text = if ts_atomic(&text) { text } else { format!("({text})") };
                 format!("{text} | undefined")
@@ -1523,7 +1540,8 @@ impl<'a> Emitter<'a> {
         }
         let null = field.null;
         let ty = substitute(&field.ty, args);
-        let list = |t: &Ty| matches!(t, Ty::List(_));
+        // A tuple too: TS's `readonly [number, number]` is no `[number, number]`.
+        let list = |t: &Ty| matches!(t, Ty::List(_)) || matches!(t, Ty::Tuple(items, _) if !items.is_empty());
         match &ty {
             // `@jsNull var tags: [String]?`: `string[] | null`.
             Ty::Option(inner) if null && list(inner) => {
@@ -6002,10 +6020,24 @@ impl<'a> Emitter<'a> {
                 _ => place.wrap("[...", "]"),
             }
         };
+        // A `var` list of tuples is TS's mutable `[number, number][]` (`ts_field_type`), which
+        // Bloom's own tuples (`readonly [number, number]`) are not pushed into: changed as Bloom's
+        // list type, and cast back where it is written (`mutable_cast`).
+        let object_ty = self.expr_ty(object);
+        let as_bloom = match &object_ty {
+            Ty::List(t) if matches!(**t, Ty::Tuple(..)) => Some(self.ts_type(&object_ty)),
+            _ => None,
+        };
+        let as_bloom = |place: Frag| -> Frag {
+            match &as_bloom {
+                Some(ty) => place.wrap("(", &format!(" as {ty})")),
+                None => place,
+            }
+        };
         let result = if unit {
             None
         } else {
-            let before = self.expr(object);
+            let before = as_bloom(self.expr(object));
             let value = self.mutate_in_place(recv, name, copy(before), args.clone());
             let temp = self.temp();
             let mut stmt = Frag::of(format!("const {temp} = "));
@@ -6015,7 +6047,7 @@ impl<'a> Emitter<'a> {
         };
         // The place's new value: a copy of it, changed.
         self.helpers.insert("mutated");
-        let current = self.expr(object);
+        let current = as_bloom(self.expr(object));
         let changed = self.mutate_in_place(recv, name, Frag::of("$copy"), args);
         let mut value = Frag::of("$mutated(");
         value.f(current).s(", ($copy) => ").f(changed).s(")");
