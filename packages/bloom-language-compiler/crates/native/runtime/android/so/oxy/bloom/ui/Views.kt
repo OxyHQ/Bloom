@@ -812,13 +812,16 @@ fun Button(
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, shape = shape, modifier = modifier)
+  // A text button is never Bloom's square icon button (`iconOnly` needs no label): `.circle` and
+  // `.pill` leave it as it is, and only `.fit` (at least as wide as it is tall) applies.
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, shape = shape?.takeIf { it == ButtonShape.fit }, modifier = modifier)
 }
 
 /**
- * `Button.shape` (spec `buttonShape`): `circle` is Bloom's square icon button (as wide as it is
- * tall, no side padding), `pill` its wide one (1.5 times as wide), `fit` grows with its content and
- * is never narrower than it is tall. Without one, the button is as wide as its label and padding.
+ * `Button.shape` (spec `buttonShape`): around one glyph or one view, `circle` is Bloom's square
+ * icon button (as wide as it is tall, no side padding) and `pill` its wide one (1.5 times as wide);
+ * a text button keeps its own width. `fit` grows with its content and is never narrower than it is
+ * tall. Without one, the button is as wide as its label and padding.
  */
 enum class ButtonShape { circle, pill, fit }
 
