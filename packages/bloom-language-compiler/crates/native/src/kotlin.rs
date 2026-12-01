@@ -2864,11 +2864,15 @@ impl<'a> Emitter<'a> {
             let suspend = if f.is_async { "suspend " } else { "" };
             let mut declared = Vec::new();
             let mut args = Vec::new();
+            // A module event (`func onStatus(_ listener: (Status) -> Void) -> () -> Void`): its
+            // listener runs on the main thread, where it may change a view's state.
+            let event = f.name.name.starts_with("on");
             for p in &f.params {
                 let info = crate::param_info(p, f.func);
                 let param = kw(&info.label.clone().unwrap_or_else(|| p.name.name.replace('$', "p")));
                 declared.push(format!("{param}: {}", self.ty(&p.ty)));
-                args.push(param);
+                let listener = matches!(&p.ty.kind, TypeKind::Fn { params, .. } if params.len() == 1);
+                args.push(if event && listener { format!("bloomOnMain({param})") } else { param });
             }
             let _ = writeln!(spec, "  {suspend}fun {}({}){ret}", kw(&member), declared.join(", "));
             let vis = match item.visibility {

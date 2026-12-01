@@ -196,6 +196,42 @@ fn an_app_target_builds_natively_without_its_native_excludes() {
     assert!(text.contains("return feedTitle() + helper()"), "{text}");
 }
 
+/// An app's native module on Kotlin needs its object (`Native/<Name>/compose/`) only where a module
+/// imports it: a `.native` target only the React Native app calls is left out of the native build.
+#[test]
+fn a_native_module_is_built_where_it_is_imported_and_needs_its_object() {
+    let root = std::env::temp_dir().join(format!("bloom-native-modules-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("dir")).expect("package");
+        std::fs::write(path, text).expect("source");
+    };
+    write(
+        "Package.bloom",
+        "let package = Package(\n  name: \"Natives\",\n  platforms: [.android(26)],\n  targets: [.module(\"Probe\", dependencies: [\"Haptics\"]), .native(\"Haptics\"), .native(\"RnOnly\")]\n)\n",
+    );
+    write(
+        "Native/Haptics/Haptics.bloom",
+        "extern native \"Haptics\" {\n  public func impact(_ style: String)\n}\n",
+    );
+    write("Native/RnOnly/RnOnly.bloom", "extern native \"RnOnly\" {\n  public func ping()\n}\n");
+    write("Sources/Probe/Probe.bloom", "import Haptics\n\npublic func tap() {\n  impact(\"light\")\n}\n");
+    let missing = bloom_native::load(&root).err().expect("no object");
+    assert_eq!(missing.len(), 1, "{:?}", missing.iter().map(|p| &p.message).collect::<Vec<_>>());
+    assert!(missing[0].message.contains("write `object Haptics : HapticsSpec`"), "{}", missing[0].message);
+    write(
+        "Native/Haptics/compose/Haptics.kt",
+        "package bloom.natives.haptics\n\nobject Haptics : HapticsSpec {\n  override fun impact(style: String) {}\n}\n",
+    );
+    let program = bloom_native::load(&root).unwrap_or_else(|p| panic!("{}", p[0].message));
+    let _ = std::fs::remove_dir_all(&root);
+    let names: Vec<&str> = program.modules.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["Haptics", "Probe"]);
+    assert_eq!(program.natives.len(), 1);
+    assert!(program.natives[0].1.ends_with("Native/Haptics"), "{:?}", program.natives);
+}
+
 /// The kotlin-compose build is Android's (#1152's compile conditions): `#if os(Android)` keeps its
 /// branch, and `os(web)`'s and `os(iOS)`'s are dropped, a web-only import with them.
 #[test]

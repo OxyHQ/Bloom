@@ -3,4 +3,10 @@ extern native "Keychain" {
   public func write(_ key: String, value: String)
   public func keys() -> [String]
   public func token(scope: String) async throws -> String
+  public func onChange(_ listener: (KeyChange) -> Void) -> () -> Void
+}
+
+/// A key `write` changed: a struct (not a record), so the Kotlin object names it.
+public struct KeyChange {
+  public let key: String
 }

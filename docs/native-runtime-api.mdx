@@ -262,8 +262,15 @@ these parts:
   failure in the object (a `NullPointerException`) arrives as a Bloom error that a `catch` sees, not as a
   trap.
 
-The app writes the object in that package: `object Keychain : KeychainSpec { … }`. kotlinc holds it
-to the declaration, so a missing or drifted member fails the build, not the app. The object reaches
+The app writes the object in that package, in `Native/Keychain/compose/`:
+`object Keychain : KeychainSpec { … }`. Both hosts compile it, and in a React Native app the
+TurboModule delegates to it. kotlinc holds it to the declaration, so a missing or drifted member
+fails the build, not the app. `bloom-native` builds a native module only where another module
+imports it, and reports a missing object by naming the file to write.
+
+A module event (`func onChange(_ listener: (KeyChange) -> Void) -> () -> Void`) passes its listener
+through `bloomOnMain`, so the listener runs on the main thread. An event's payload should be a struct
+declared beside the block, not a record, so the object can name its type. The object reaches
 the platform through `BloomPlatform.context`, which is set before the first frame. A member that is
 not `suspend` runs on the caller's thread, which from a view is the main thread, so slow work belongs
 in an `async` function. A native view (`-> View`) is not covered yet. Swift will take the same shape
