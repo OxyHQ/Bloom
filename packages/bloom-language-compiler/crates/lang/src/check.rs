@@ -7946,7 +7946,7 @@ impl<'o> Checker<'o> {
                             te.span,
                             format!(
                                 "`is` tests for a string, a number, a bool or a list, not {}",
-                                self.show(&ty).trim_matches('`')
+                                self.show(&ty)
                             ),
                         )
                         .label("not a type JS can test")
