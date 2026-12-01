@@ -1,0 +1,37 @@
+// `Logger.setSink`: every line from then on (each `Logger`'s, and `print`'s) reaches the app's
+// sink with its level, subsystem, category and message, not the console.
+
+/// The lines a sink collects.
+public final class SeenLines {
+  public var all: [String] = []
+}
+
+private func label(_ level: LogLevel) -> String {
+  switch level {
+  case .debug:
+    "debug"
+  case .info:
+    "info"
+  case .notice:
+    "notice"
+  case .warning:
+    "warning"
+  case .error:
+    "error"
+  case .fault:
+    "fault"
+  }
+}
+
+/// Installs a sink, logs, and returns what it saw.
+public func sinkRun() -> [String] {
+  let seen = SeenLines()
+  Logger.setSink { level, subsystem, category, message in
+    seen.all.append("\(label(level)) \(subsystem):\(category) \(message)")
+  }
+  let log = Logger(subsystem: "mention", category: "auth")
+  log.notice("signed in")
+  log.fault("impossible")
+  print("plain")
+  return seen.all
+}
