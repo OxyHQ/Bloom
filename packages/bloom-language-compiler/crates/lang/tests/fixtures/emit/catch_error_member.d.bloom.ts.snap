@@ -1,0 +1,9 @@
+export type FlowMessage = "sent" | "failed";
+export interface Flow {
+  error: FlowMessage | undefined;
+  problem: string;
+}
+export declare const Flow: new () => Flow;
+export declare function Flow$$init(): Flow;
+export declare function Flow$submit(self: Flow, ok: boolean): void;
+export declare function Flow$retry(self: Flow, ok: boolean): FlowMessage | undefined;
