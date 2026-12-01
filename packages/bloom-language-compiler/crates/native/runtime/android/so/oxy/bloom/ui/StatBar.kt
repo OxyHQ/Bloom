@@ -34,11 +34,12 @@ import androidx.compose.ui.unit.sp
  * - With `.rangeLabels(min, max)`, a footer of the two ends (12, the faint text, tabular digits).
  *
  * `.tint` is the fill (the primary by default). `.trackTint` is the track (`backgroundTertiary`, the
- * theme's popover). `.thickness` is the bar's height (6), rounded at half of it.
+ * theme's popover). `.thickness` is the bar's height (6), rounded at half of it. `.label(…)` is what a
+ * screen reader calls the stat bar (React Native's `accessibilityLabel`), its visible `title` otherwise.
  */
 @Composable
 fun StatBar(
-  label: String,
+  title: String,
   value: Number,
   max: Number,
   trailing: (@Composable () -> Unit)? = null,
@@ -46,13 +47,15 @@ fun StatBar(
   trackTint: Color? = null,
   thickness: Dp = 6.dp,
   rangeLabels: Pair<String, String>? = null,
+  label: String? = null,
   modifier: Modifier = Modifier,
 ) {
   val palette = BloomTheme.palette
-  Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+  val named = if (label != null) modifier.semantics { contentDescription = label } else modifier
+  Column(named, verticalArrangement = Arrangement.spacedBy(8.dp)) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
       Text(
-        label,
+        title,
         font = TextStyle(fontSize = 13.sp),
         weight = FontWeight(500),
         foreground = palette.mutedForeground,
@@ -67,7 +70,7 @@ fun StatBar(
       fill = tint ?: palette.primary,
       track = trackTint ?: palette.popover,
       thickness = thickness,
-      label = label,
+      label = label ?: title,
     )
     if (rangeLabels != null) {
       Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
