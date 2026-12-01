@@ -276,6 +276,24 @@ jobs:
       # "Generated sources are committed" step below fails otherwise), its corpus and
       # highlight assertions pass, and every .bloom file in the repository parses with no
       # ERROR or MISSING node, so a construct bloomc gains that the grammar lacks fails here.
+      # The tree-sitter CLI, pinned and verified, from the entry Warm Android
+      # caches saves on main: no network on a hit. tree-sitter-cli's npm install
+      # script downloads the same GitHub release asset on every run, with no
+      # retry; it answered HTTP 618 or 429 and failed this job five times on
+      # 2026-11-30, ejecting Bloom #1259 from the merge queue. A miss downloads
+      # with backoff (primary, then the GitHub API with the job's token).
+      - name: tree-sitter CLI cache key
+        id: tree-sitter
+        run: echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)" >> "$GITHUB_OUTPUT"
+      - name: Restore the verified tree-sitter CLI
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/bloom-tree-sitter
+          key: ${{ steps.tree-sitter.outputs.key }}
+      - name: Prepare the verified tree-sitter CLI
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
       - name: Bloom tree-sitter grammar
         run: cd packages/tree-sitter-bloom && bun run generate && bun run test
       # The same grammar for the web's highlighters, each in its real engine: the Shiki
@@ -599,7 +617,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cache: [native, sdk-current, sdk-minimum, robolectric]
+        cache: [native, sdk-current, sdk-minimum, robolectric, tree-sitter]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -634,6 +652,11 @@ jobs:
               # from Maven Central, which then rate-limited the runners.
               echo 'paths=~/.m2/repository/org/robolectric/android-all-instrumented'
               ;;
+            tree-sitter)
+              # The tree-sitter CLI Language packages restores (the same literal path).
+              echo "key=$(python3 .github/scripts/verified-android-downloads.py tree-sitter-key --directory .)"
+              echo 'paths=~/.cache/bloom-tree-sitter'
+              ;;
           esac >> "$GITHUB_OUTPUT"
       - name: Is it already cached?
         id: lookup
@@ -643,7 +666,7 @@ jobs:
           key: ${{ steps.entry.outputs.key }}
           lookup-only: true
       - name: Install the SDK packages
-        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric'
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache != 'robolectric' && matrix.cache != 'tree-sitter'
         env:
           PACKAGES: ${{ steps.entry.outputs.packages }}
         # Word splitting is the package list.
@@ -651,6 +674,11 @@ jobs:
       - name: Fetch the verified Robolectric runtimes
         if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'robolectric'
         run: python3 .github/scripts/verified-android-downloads.py robolectric --directory ~/.m2/repository
+      - name: Fetch the verified tree-sitter CLI
+        if: steps.lookup.outputs.cache-hit != 'true' && matrix.cache == 'tree-sitter'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/verified-android-downloads.py tree-sitter --directory ~/.cache/bloom-tree-sitter
       - name: Save it
         if: steps.lookup.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
