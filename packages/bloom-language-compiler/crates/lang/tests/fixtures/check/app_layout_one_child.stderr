@@ -1,0 +1,44 @@
+error[B0507]: a shell holds one page
+ --> check/app_layout_one_child.bloom:8:15
+  |
+8 |     AppLayout {
+  |               ^ more than one page here
+  |
+help: give the shell the page it draws, one view: `AppLayout { content }`
+  = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#applayout
+
+error[B0507]: a shell holds one page
+  --> check/app_layout_one_child.bloom:17:15
+   |
+17 |     AppLayout { }
+   |               ^^^ no page here
+   |
+help: give the shell the page it draws, one view: `AppLayout { content }`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-nodes.mdx#applayout
+
+error[B0502]: a panelId is a token, not a string
+  --> check/app_layout_one_child.bloom:26:21
+   |
+26 |       .panels(Panel("main"), Panel(.sidebar))
+   |                     ^^^^^^ a string written out
+   |
+help: write the token: `.main`
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#panelid
+
+error[B0502]: `.panelId` takes panelId tokens, and `.sidebar` is not one
+  --> check/app_layout_one_child.bloom:26:37
+   |
+26 |       .panels(Panel("main"), Panel(.sidebar))
+   |                                     ^^^^^^^ not a token of this set
+   |
+help: write one of the panelId tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#panelid
+
+error[B0502]: `.drawer` takes shellDrawer tokens, and `.slide` is not one
+  --> check/app_layout_one_child.bloom:27:16
+   |
+27 |       .drawer(.slide)
+   |                ^^^^^ not a token of this set
+   |
+help: write one of the shellDrawer tokens
+   = docs: https://github.com/OxyHQ/Bloom/blob/main/docs/bloom-language-tokens.mdx#shelldrawer
