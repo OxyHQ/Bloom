@@ -220,6 +220,8 @@ pub fn build(package: &Package, options: &DomOptions) -> Result<bool, String> {
     let Some((entry_file, view)) = compile_page(package, options, &out)? else {
         return Ok(false);
     };
+    // The shell the page is drawn in (`--layout`), its module compiled with the page's.
+    let shell = options.layout.as_deref().map(|layout| entry_view(package, Some(layout))).transpose()?;
     // The runtime, and the files the standard library and the modules import that are not
     // `.bloom` (the std's `text.ts`, an app's own TS), at their paths.
     bloom_lang::dom_runtime::ensure(&out).map_err(|e| format!("{}: {e}", out.display()))?;
@@ -438,7 +440,7 @@ mod tests {
     fn only_the_pages_own_modules_are_compiled() {
         let package = package("closure");
         let out = package.dot().join("build-dom");
-        let options = DomOptions { jobs: 1, view: Some("Settings/Page".into()), dev: false };
+        let options = DomOptions { jobs: 1, view: Some("Settings/Page".into()), layout: None, dev: false };
         let page = compile_page(&package, &options, &out).unwrap();
         assert_eq!(page.map(|(_, view)| view).as_deref(), Some("Page"));
         assert!(out.join("Sources/Settings/Page.bloom.ts").is_file());
