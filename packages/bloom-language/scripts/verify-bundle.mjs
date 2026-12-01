@@ -22,7 +22,9 @@
  *   an animation or a presentation is never dropped in silence;
  * - the core reaches the strings (`text.js`, its graphemes table), which are
  *   `/text`'s, or `/text` reaches the renderer or any Bloom module: the
- *   standard library's string helpers are `/text`, one table per app.
+ *   standard library's string helpers are `/text`, one table per app;
+ * - `/text`'s first chunk carries UAX #29's rules or their break table: on the
+ *   web they are a chunk only a browser without `Intl.Segmenter` loads.
  *
  * `--report` also prints what each family's entry adds over the root.
  *
@@ -276,18 +278,29 @@ for (const [family, module] of Object.entries(FEATURES)) {
     );
 }
 
+// The strings: text.js, its rules' seam (grapheme-rules.js; .web.js on the web) and UAX #29's
+// rules with their break table (uax29.js, graphemes.generated.js).
 const STRINGS =
-  /packages\/bloom-language\/lib\/module\/(text|generated\/graphemes\.generated)\.js$/;
+  /packages\/bloom-language\/lib\/module\/(text|grapheme-rules(\.web)?|uax29|generated\/graphemes\.generated)\.js$/;
+// On the web the rules and their table are a chunk of their own, which only a browser without
+// `Intl.Segmenter` loads: /text's first chunk carries neither.
+const BREAK_TABLE =
+  /packages\/bloom-language\/lib\/module\/(uax29|generated\/graphemes\.generated)\.js$/;
 for (const input of core.inputs.filter((input) => STRINGS.test(input)))
   problems.push(`the core reaches ${input.split('lib/module/')[1]}: the strings are /text's`);
 if (slices.includes('text')) {
   const text = await measure('@oxy.so/bloom-language/text');
   console.log(`text: ${kib(text.bytes)} (gzip ${kib(text.gzip)}), ${text.inputs.length} modules`);
-  for (const input of text.inputs)
+  for (const input of text.inputs) {
     if (!STRINGS.test(input) && !/(entries\/text|\/entry)\.js$/.test(input))
       problems.push(
         `/text reaches ${relative(repoRoot, join(repoRoot, input))}: it loads only the strings`,
       );
+    if (BREAK_TABLE.test(input))
+      problems.push(
+        `/text's first chunk carries ${input.split('lib/module/')[1]}: on the web UAX #29's rules are a chunk only a browser without Intl.Segmenter loads`,
+      );
+  }
 }
 for (const slice of slices) {
   if (slice === 'core' || slice === 'text' || slice === 'motion') continue;
