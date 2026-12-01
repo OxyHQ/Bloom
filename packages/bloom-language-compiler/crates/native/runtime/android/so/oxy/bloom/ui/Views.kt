@@ -676,7 +676,8 @@ fun Avatar(
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
-) = Avatar(source, size.dp, modifier, name, initials)
+  shape: AvatarShape = AvatarShape.circle,
+) = Avatar(source, size.dp, modifier, name, initials, shape)
 
 /** `Avatar(url).size(28)`, or an app's own size token (`defineTokens({ avatarSize: { … } })`): a diameter. */
 @Composable
@@ -686,7 +687,9 @@ fun Avatar(
   modifier: Modifier = Modifier,
   name: String? = null,
   initials: String? = null,
+  shape: AvatarShape = AvatarShape.circle,
 ) {
+  val clip = shape.shape
   // Bloom's avatar: a circle, filled while its picture loads; with no picture, the initials disc
   // when it has a name or initials (Bloom's `Avatar` fallback), else the plain fill.
   if (source.isEmpty()) {
@@ -696,7 +699,7 @@ fun Avatar(
       // The initial's type follows the disc as drawn: a frame past the size rungs (Profile's 82)
       // takes the large rule (Bloom's `getInitialsTextStyle`), not the rung's.
       androidx.compose.foundation.layout.BoxWithConstraints(
-        modifier.size(size).clip(CircleShape).background(tint.first),
+        modifier.size(size).clip(clip).background(tint.first),
         contentAlignment = Alignment.Center,
       ) {
         BasicText(text, style = avatarInitialsType(maxWidth.value).copy(color = tint.second, fontFamily = BloomFonts.sans()))
@@ -704,8 +707,45 @@ fun Avatar(
       return
     }
   }
-  val box = modifier.size(size).clip(CircleShape).background(Colors.surface)
+  val box = modifier.size(size).clip(clip).background(Colors.surface)
   if (source.isEmpty()) Box(box) else BloomImage(source, ContentFit.cover, box, benchMark = false)
+}
+
+/** `Avatar.shape`: Bloom's circle, or its squircle (`SQUIRCLE_PATH`, a superellipse of exponent 4.5). */
+enum class AvatarShape(val shape: androidx.compose.ui.graphics.Shape) {
+  circle(CircleShape),
+  squircle(SquircleShape),
+}
+
+/** Bloom's squircle (`src/shapes/squircle-path.ts`): its outline on a 0..1 square, scaled to the box. */
+object SquircleShape : androidx.compose.ui.graphics.Shape {
+  private val outline: List<Pair<Float, Float>> = listOf(
+    0f to 0.5f, 0.00122f to 0.31674f, 0.00489f to 0.25123f, 0.01103f to 0.20331f, 0.01969f to 0.16478f,
+    0.03097f to 0.13257f, 0.04495f to 0.10518f, 0.0618f to 0.08177f, 0.08177f to 0.0618f, 0.10518f to 0.04495f,
+    0.13257f to 0.03097f, 0.16478f to 0.01969f, 0.20331f to 0.01103f, 0.25123f to 0.00489f, 0.31674f to 0.00122f,
+    0.5f to 0f, 0.68895f to 0.0014f, 0.7564f to 0.00561f, 0.80559f to 0.01267f, 0.84499f to 0.02264f,
+    0.87771f to 0.03564f, 0.9053f to 0.05181f, 0.92862f to 0.07138f, 0.94819f to 0.0947f, 0.96436f to 0.12228f,
+    0.97736f to 0.15501f, 0.98733f to 0.19441f, 0.99439f to 0.2436f, 0.9986f to 0.31105f, 1f to 0.5f,
+    0.9986f to 0.68895f, 0.99439f to 0.7564f, 0.98733f to 0.80559f, 0.97736f to 0.84499f, 0.96436f to 0.87771f,
+    0.94819f to 0.9053f, 0.92862f to 0.92862f, 0.9053f to 0.94819f, 0.87771f to 0.96436f, 0.84499f to 0.97736f,
+    0.80559f to 0.98733f, 0.7564f to 0.99439f, 0.68895f to 0.9986f, 0.5f to 1f, 0.31105f to 0.9986f,
+    0.2436f to 0.99439f, 0.19441f to 0.98733f, 0.15501f to 0.97736f, 0.12228f to 0.96436f, 0.0947f to 0.94819f,
+    0.07138f to 0.92862f, 0.05181f to 0.9053f, 0.03564f to 0.87771f, 0.02264f to 0.84499f, 0.01267f to 0.80559f,
+    0.00561f to 0.7564f, 0.0014f to 0.68895f,
+  )
+
+  override fun createOutline(
+    size: androidx.compose.ui.geometry.Size,
+    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+    density: androidx.compose.ui.unit.Density,
+  ): androidx.compose.ui.graphics.Outline {
+    val path = androidx.compose.ui.graphics.Path()
+    outline.forEachIndexed { i, (x, y) ->
+      if (i == 0) path.moveTo(x * size.width, y * size.height) else path.lineTo(x * size.width, y * size.height)
+    }
+    path.close()
+    return androidx.compose.ui.graphics.Outline.Generic(path)
+  }
 }
 
 /** The first code point of a name, upper-cased (`getInitial`); `?` for a blank name. */
