@@ -559,7 +559,12 @@ or a generic type's `T.codec(…)` of its arguments' codecs (`Page$$codec(Post$$
 codec written. A `Codable` enum of plain cases is coded as its case's name (`"ready"`); one with
 payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
 labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
-with none), and an unknown case is a decoding error naming the cases. A generic `Codable` enum is
+with none), and an unknown case is a decoding error naming the cases. A `String`-raw `Codable` enum
+marked `@unknownCase(other)` decodes a string it does not list as that case (logged once per value,
+at `.debug`, category `"codable"`), so a value a newer server sends does not fail the whole object;
+encoding the unknown case throws an `EncodingError`, since it has no value of its own. The case
+exists, has no payload and shares no other case's raw value (B0833); TS's type is still the union of
+the raw values. A generic `Codable` enum is
 not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
