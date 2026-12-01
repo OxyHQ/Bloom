@@ -1043,3 +1043,49 @@ fn sparklines_are_the_runtimes_nodes() {
     assert!(js.contains("m$filled("), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// Text fields and searches (the bench's TextFields and Searches screens): `TextField`,
+/// `SecureField` and `Search` are the runtime's nodes over their bindings, their own modifiers its
+/// handlers, an action a closure, and an enum the spec's spelling.
+#[test]
+fn text_fields_and_searches_are_the_runtimes_nodes() {
+    let fields = include_str!("../../../bench/noreact/app/Sources/Settings/TextFields.bloom");
+    let searches = include_str!("../../../bench/noreact/app/Sources/Settings/Searches.bloom");
+    let root = package(
+        "inputs",
+        &[
+            ("Package.bloom", MANIFEST),
+            ("Sources/Settings/TextFields.bloom", fields),
+            ("Sources/Settings/Searches.bloom", searches),
+        ],
+    );
+    let out = build(&root, "Sources/Settings/TextFields.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("TextField([name, setName] as const, \"Name\")"), "{js}");
+    assert!(js.contains("m$revealable(SecureField([password, setPassword] as const, \"Password\"))"), "{js}");
+    assert!(
+        js.contains("m$keyboard(TextField([email, setEmail] as const, \"Email\"), \"email-address\")"),
+        "{js}"
+    );
+    assert!(js.contains("\"current-password\""), "{js}");
+    assert!(js.contains("m$onSubmit(m$submitLabel("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+    let out = build(&root, "Sources/Settings/Searches.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("m$label(Search([query, setQuery] as const), \"Search Mention\")"), "{js}");
+    assert!(js.contains("m$onClearText("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// What a search does not draw on the DOM yet (its collapsing, its tokens) is an error naming it.
+#[test]
+fn a_collapsible_search_is_named_on_the_dom() {
+    let source = "public struct Find: View {\n  @State private var q = \"\"\n  var body: some View {\n    Search($q).collapsible()\n  }\n}\n";
+    let root = package("find", &[("Package.bloom", MANIFEST), ("Sources/Settings/Find.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Find.bloom", &dom());
+    let codes: Vec<&str> = out.diagnostics.iter().map(|d| d.code).collect();
+    assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
+    assert!(out.diagnostics[0].message.contains("`.collapsible`"), "{}", out.diagnostics[0].message);
+}

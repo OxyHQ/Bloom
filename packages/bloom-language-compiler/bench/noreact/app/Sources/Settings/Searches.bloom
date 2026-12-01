@@ -1,0 +1,32 @@
+// Search fields on the DOM (ADR 0004): Bloom's `Search` as an app writes it. Mention's (a label, a
+// clear button that empties the query, a return key that submits it), an empty one with its own
+// placeholder, a filled one, each size, and a disabled one. What is typed, cleared and submitted is
+// written to a line, so a gate reads it.
+
+public struct Searches: View {
+  @State private var query = "bloom"
+  @State private var topics = ""
+  @State private var submitted = "none"
+  @State private var cleared = 0
+
+  var body: some View {
+    ScrollView {
+      VStack(spacing: .md) {
+        Search($query)
+          .label("Search Mention")
+          .onClearText {
+            query = ""
+            cleared += 1
+          }
+          .onSubmit { submitted = query }
+          .testID("search")
+        Search($topics).placeholder("Search topics").testID("topics")
+        Search($topics).size(.sm)
+        Search($topics).size(.lg)
+        Search($query).disabled()
+        Text("query=\(query) submitted=\(submitted) cleared=\(cleared)").testID("out")
+      }
+      .padding(.horizontal, .lg)
+    }
+  }
+}
