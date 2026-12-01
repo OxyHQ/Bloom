@@ -46,9 +46,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -88,7 +88,6 @@ import androidx.compose.ui.window.DialogWindowProvider
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
-import kotlinx.coroutines.launch
 import so.oxy.bloom.std.Binding
 import so.oxy.bloom.std.Date
 import so.oxy.bloom.std.formatDateFields
@@ -495,12 +494,14 @@ private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -
     val window = (LocalView.current.parent as? DialogWindowProvider)?.window
     LaunchedEffect(window) { window?.setDimAmount(0f) }
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
     BoxWithConstraints(Modifier.fillMaxSize()) {
       val screen = with(density) { maxHeight.toPx() }
       // The sheet's translation below its rest, in px: the screen's height when away.
       val offset = remember { Animatable(screen) }
       var sheetHeight by remember { mutableStateOf(0f) }
+      // The finger's pull on top of [offset], in px: written as each move arrives (a launched
+      // `snapTo` per move would land after the release and cancel the leave or the return).
+      var pull by remember { mutableFloatStateOf(0f) }
       LaunchedEffect(open) {
         if (open) {
           offset.animateTo(0f, spring(dampingRatio = PRESENT_DAMPING, stiffness = PRESENT_STIFFNESS))
@@ -510,7 +511,7 @@ private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -
         }
       }
       val travel = if (sheetHeight > 0f) sheetHeight else screen
-      val progress = (1f - offset.value.coerceAtLeast(0f) / travel).coerceIn(0f, 1f)
+      val progress = (1f - (offset.value + pull).coerceAtLeast(0f) / travel).coerceIn(0f, 1f)
       // The backdrop: the frost's tint wash, then the dim.
       Box(
         Modifier
@@ -530,11 +531,8 @@ private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -
       val topGap = with(density) { maxOf(top.toDp() + SHEET_EDGE_GAP, SHEET_EDGE_GAP) }
       val shape = RoundedCornerShape(SHEET_RADIUS)
       val drag = rememberDraggableState { delta ->
-        scope.launch {
-          // Above its rest it follows the finger at 0.3 (a detached sheet's give).
-          val next = offset.value + if (offset.value + delta < 0f) delta * 0.3f else delta
-          offset.snapTo(next)
-        }
+        // Above its rest it follows the finger at 0.3 (a detached sheet's give).
+        pull += if (offset.value + pull + delta < 0f) delta * 0.3f else delta
       }
       Box(
         Modifier
@@ -544,8 +542,9 @@ private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -
           .fillMaxWidth()
           .onSizeChanged { sheetHeight = it.height.toFloat() }
           .graphicsLayer {
-            translationY = offset.value
-            val s = 1f - 0.05f * (offset.value.coerceAtLeast(0f) / screen).coerceIn(0f, 1f)
+            val at = offset.value + pull
+            translationY = at
+            val s = 1f - 0.05f * (at.coerceAtLeast(0f) / screen).coerceIn(0f, 1f)
             scaleX = s
             scaleY = s
           }
@@ -556,6 +555,9 @@ private fun PickerSheet(open: Boolean, palette: CalendarPalette, onDismiss: () -
             Orientation.Vertical,
             onDragStopped = { velocity ->
               val v = velocity / density.density
+              // The pull becomes the sheet's place, in the same frame, before it leaves or returns.
+              offset.snapTo(offset.value + pull)
+              pull = 0f
               val distance = offset.value / density.density
               val closeDistance = maxOf(MIN_CLOSE_DISTANCE, screen / density.density * CLOSE_DISTANCE_FRACTION)
               if (v > FAST_SWIPE_VELOCITY || (distance > closeDistance && v > RETURN_VELOCITY)) {
