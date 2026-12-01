@@ -364,7 +364,26 @@ fn xml(s: &str) -> String {
         .replace('\'', "\\'")
 }
 
+/// Java's reserved words: a segment of an application ID that is one (`org.mention.app.native`)
+/// cannot name a package, so the namespace (the code's package and `R`'s) takes it with a `_`.
+const JAVA_RESERVED: &[&str] = &[
+    "abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue",
+    "default", "do", "double", "else", "enum", "extends", "final", "finally", "float", "for", "goto", "if",
+    "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "package", "private",
+    "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this",
+    "throw", "throws", "transient", "try", "void", "volatile", "while", "true", "false", "null",
+];
+
+/// The code's namespace for application ID `id`: the ID, each reserved segment with a `_`.
+pub fn namespace_of(id: &str) -> String {
+    id.split('.')
+        .map(|s| if JAVA_RESERVED.contains(&s) { format!("{s}_") } else { s.to_string() })
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), String> {
+    let namespace = namespace_of(id);
     // `Package.bloom`'s `app: App(…)`: the name under the icon, the version, the icon.
     let app = &program.app;
     let label = app.display_name.clone().unwrap_or_else(|| program.name.clone());
@@ -402,7 +421,7 @@ pub fn write_project(dir: &Path, program: &Program, id: &str) -> Result<(), Stri
 }}
 
 android {{
-  namespace = "{id}"
+  namespace = "{namespace}"
   compileSdk = 37
   defaultConfig {{
     applicationId = "{id}"
@@ -480,11 +499,11 @@ dependencies {{
         "<resources>\n  <style name=\"AppTheme\" parent=\"android:Theme.Material.Light.NoActionBar\">\n    <item name=\"android:windowBackground\">@android:color/white</item>\n  </style>\n</resources>\n",
     )?;
     let app_package = crate::kotlin::package_of(&program.name, &app_module(program));
-    let id_dir: std::path::PathBuf = id.split('.').collect();
+    let id_dir: std::path::PathBuf = namespace.split('.').collect();
     write(
         &dir.join("app/src/main/kotlin").join(id_dir).join("MainActivity.kt"),
         &format!(
-            "{header}package {id}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
+            "{header}package {namespace}\n\nimport android.os.Bundle\nimport androidx.activity.ComponentActivity\nimport androidx.activity.compose.setContent\nimport androidx.activity.enableEdgeToEdge\nimport {app_package}.App\nimport so.oxy.bloom.ui.BloomThemeProvider\n\nclass MainActivity : ComponentActivity() {{\n  override fun onCreate(savedInstanceState: Bundle?) {{\n    so.oxy.bloom.std.bloomDevelopment = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0\n    enableEdgeToEdge()\n    super.onCreate(savedInstanceState)\n    setContent {{ BloomThemeProvider {{ App() }} }}\n  }}\n}}\n"
         ),
     )?;
     for (path, text) in RUNTIME.iter().chain(ENGINE).chain(THEME_ENGINE).copied().chain(std_runtime(program))
