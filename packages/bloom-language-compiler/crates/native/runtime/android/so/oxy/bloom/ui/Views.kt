@@ -546,7 +546,7 @@ fun Text(
   if (textShadow != null) style = style.copy(shadow = textShadow.shadow(androidx.compose.ui.platform.LocalDensity.current.density))
   BasicText(
     text,
-    modifier,
+    modifier.then(TextAtOwnHeight),
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
@@ -567,6 +567,21 @@ class TextRun(
   val href: String? = null,
   val onPress: (() -> Unit)? = null,
 )
+
+/**
+ * A text drawn whole in a box shorter than its lines (`HStack { … }.frame(height: 18)` around a
+ * line that is 19 tall at the device's font scale). React Native lets a text's lines overflow
+ * their box (`overflow: visible`), centred by the row's alignment. Compose measures the text under
+ * the box's height and cuts off the last line's descenders. Here the text is measured at its own
+ * height and keeps it. A layout taller than its constraints is centred over the space it's given
+ * (Compose's placement of an oversized child), so the line overflows the box evenly above and
+ * below it, as on React Native, and the box's own size is unchanged. `.clipped()` or a `.corner`
+ * on the box still clips.
+ */
+private val TextAtOwnHeight = Modifier.layout { measurable, constraints ->
+  val placeable = measurable.measure(constraints.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+  layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+}
 
 /** A `Text` of runs: one paragraph, wrapped and ellipsized as one, each run styled as it says. */
 @Composable
@@ -616,7 +631,7 @@ fun Text(
   }
   BasicText(
     text,
-    modifier,
+    modifier.then(TextAtOwnHeight),
     style = style,
     maxLines = lines?.toInt() ?: Int.MAX_VALUE,
     overflow = if (lines != null) TextOverflow.Ellipsis else TextOverflow.Clip,
