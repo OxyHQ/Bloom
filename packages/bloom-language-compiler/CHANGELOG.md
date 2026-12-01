@@ -1,5 +1,75 @@
 # Changelog
 
+## 1.17.0
+
+### Compatibility
+
+- Emits for `@oxy.so/bloom-language` 2.10.0: the DOM renderer's Metro check and `bloom new` pin
+  it, so an app on the DOM path moves the language and this compiler together. `bloom new` pins
+  Bloom 24.1.0, this compiler (1.17.0) and `@oxy.so/bloom-data` 0.3.0, the runtime of
+  `QueryCache.shared.configure(…)` and `persists:`.
+
+### Added
+
+- `--renderer dom` lowers `Menu`, `Item` and `Section` and their own modifiers (`Submenu` and
+  `.actions` stay B0960), and a `Glyph` value in a module built for the DOM is the DOM's glyph
+  (`/dom/glyphs`), not Bloom's React icon. A test holds every node and modifier the emitter lowers
+  to an export of the runtime.
+- `@jsNull` on a function type's parameter: `let onSelect: (@jsNull String?) -> Void` is declared
+  `(p0: string | null) => void`, and calling it passes `none` as `null`, as a TS callback handed in
+  reads it (a `useState<string | null>` setter). Elsewhere in a type, or on a parameter that is not
+  optional, it is B0106.
+- A `@jsNull` field defaulted to `none` (`@jsNull var boosts: Double? = none`) is declared optional,
+  `boosts?: number | null`, so a TS caller may leave it out; Bloom's own construction writes `null`.
+- `QueryCache.shared.configure(staleTime:gcTime:retry:retryIf:refetchOnFocus:)`: the app's defaults
+  for every key's readers (react-query's `defaultOptions.queries`), set once as it starts.
+- An `@PagedQuery` with no declared page type takes it from its fetch, so `nextPage:`'s `lastPage`
+  reads the page's fields (Mention's `getNextPageParam`).
+- `@Query(key:, persists: false)`, `@PagedQuery(…, persists: false)` and `QuerySpec(persists:)`: a
+  key an app's query persister keeps out of storage; an installed react-query client's copy of it is
+  made with `meta: { persist: false }`.
+
+### Changed
+
+- Checks a stack's `.avoidsKeyboard(behavior, offset?)` against the spec: a `keyboardBehavior` token, then a padding token or a number computed at render; a written-out number is rejected with the token to write, and only a stack takes it.
+
+### Documented
+
+- The island contract in `docs/native-runtime-api.mdx`, as the hosts implement it: keyed islands
+  (`islandKey`; `BloomIslands.setProps`, `setTheme` and `prepare`; intents as
+  `BloomIslandEvent` with the press anchor), a key per screen and its bounds (parked and
+  prepared compositions), the theme an island draws in, a screen's header as
+  `VirtualList.headerContent`, and the material in an island. (Its code already shipped in 1.16.0, whose notes left it out.)
+
+### Fixed
+
+- `await` covers the whole postfix expression, as Swift's does. In `try await api.get(…).data`,
+  `await load()[0]` and `await fetch().next?.uppercased()`, the call is awaited and the member,
+  subscript or method is read on its value. This was B0205 ("`async Answer` has no member `data`").
+  It emits `(await api.get(…)).data` on TypeScript and the plain suspend call on Kotlin.
+- A struct or class declared with no stored fields takes an `init` that sets nothing
+  (`final class Mailer { public init() {} }`), as Swift's does, where it was B0405 "`init` ends
+  before it sets `self`"; an enum's `init` still sets `self` whole.
+- A record's declaration (`.d.bloom.ts`) takes a React element in a view field, and in a callback
+  field's result, as a view's slot does (`headerActions: Child | ReactElement`), and `null` in an
+  optional view field: TS builds Bloom records with elements (a profile's chrome, a player's
+  surface), which the runtime draws as it draws a node.
+- `bloom-lang-dts` writes the declarations of a file that tests `#if os(…)`, where it failed with
+  B0112 because the run names no platform. It builds the file for `web`, `android` and `ios` and
+  writes their declarations when they agree, which they do when the branches are inside bodies
+  (Mention's AccountInfoScreen and FeedHeader). When the exports differ by platform, it says so
+  and fails, since one `.d.bloom.ts` types the module on every platform.
+- A generic TS type given its arguments keeps them: `var textInputRef: Ref<MentionTextInputHandle>?`
+  (React's `Ref`) is `Ref<MentionTextInputHandle>` in the view's `.d.bloom.ts` and its TypeScript,
+  where it was the bare `Ref`, so a TSX caller's `textInputRef={(el) => …}` had an implicit-any
+  parameter (TS7006). The declarations import what the arguments name.
+- On Kotlin, a `catch` and `try?` see a coroutine's cancellation again, as Swift's see `CancellationError` (1.15.0 rethrew it before the `catch` ran): `TaskGroup.values()` cancelled while it waits cancels its tasks instead of leaving them running. Traps (a failed `!`, an index out of range, overflow, a failed cast) still pass every `catch`. (Its code already shipped in 1.16.0, whose notes left it out.)
+- On Kotlin, a closure or function with fewer parameters than the function type it is passed as compiles, as on TypeScript: the lambda takes the rest as `_` (`h { a, b in a }` for a four-parameter callback), and a function value is called from a lambda that takes them all (`h(two)`).
+- On Kotlin, three of the language's latest values compile and draw:
+  - a glyph as a value (`NoteTip(icon: .repost)`, a `Glyph` field drawn with `Icon(tip.icon)`) is the runtime's `Icons.repost` (`IconData`);
+  - `@Environment(\.safeAreaInsets)` is the std's `EdgeInsets` of the window's safe area in points (Compose's `WindowInsets.safeDrawing`, leading and trailing by the layout direction);
+  - `@Environment(\.openURL)` opens a link through the platform, and `openURL(url) { accepted in … }` is told whether anything could open it.
+
 ## 1.16.0
 
 ### Compatibility
