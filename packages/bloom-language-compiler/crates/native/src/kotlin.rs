@@ -1249,6 +1249,14 @@ impl<'a> Emitter<'a> {
         self.file.checked.names.contains_key(&e.id)
     }
 
+    /// A name the checker left unresolved and untyped (a `var`'s assignment target, the read
+    /// `x += y` makes of it) that a local declared before it in this file names: the local, not a
+    /// function of the same name (`var digits = ""` beside the standard library's `digits(_:)`).
+    fn untyped_local(&self, e: &Expr, name: &str) -> bool {
+        self.ty_of(e).is_none()
+            && self.file.checked.locals.iter().any(|l| l.name == name && l.span.start < e.span.start)
+    }
+
     /// The checker's type of `e` (the checked IR, by expression id).
     fn ty_of(&self, e: &Expr) -> Option<&Ty> {
         self.file.checked.types.get(&e.id)
@@ -2157,8 +2165,30 @@ impl<'a> Emitter<'a> {
             }
         }
         for m in &members {
+            // `static let limit = 10`: hoisted under the class's qualified name, as a struct's
+            // statics are, which is how its uses (`Budget.limit`) are written.
+            if matches!(&m.kind, TypeMemberKind::Stored { .. }) && m.modifiers.is_static {
+                let text = self.static_member(name, m, &[]);
+                self.hoisted.push_str(&text);
+                continue;
+            }
             if let TypeMemberKind::Stored { mutable, name: field, ty, value, observers } = &m.kind {
                 let observers = observers.as_deref();
+                // `var identifier` beside `func setIdentifier(_:)` (or `let x` beside `func getX()`):
+                // the same JVM method; the accessor takes another JVM name, Kotlin's is unchanged.
+                let cap = capitalize(&field.name);
+                let clashes = |prefix: &str, arity: usize| {
+                    members.iter().any(|f| {
+                        matches!(&f.kind, TypeMemberKind::Func(g)
+                            if !f.modifiers.is_static && g.name.name == format!("{prefix}{cap}") && g.params.len() == arity)
+                    })
+                };
+                if *mutable && clashes("set", 1) {
+                    let _ = writeln!(body, "  @set:JvmName(\"set{cap}\\$field\")");
+                }
+                if clashes("get", 0) {
+                    let _ = writeln!(body, "  @get:JvmName(\"get{cap}\\$field\")");
+                }
                 body.push_str(&self.stored(
                     name,
                     c,
@@ -3697,6 +3727,11 @@ impl<'a> Emitter<'a> {
                 let _ = writeln!(out, "{q}}}");
                 let _ = writeln!(out, "{p}}}");
                 out
+            }
+            // `do { … }` with no `catch`: a scope of its own (Kotlin's `try` needs a catch).
+            StmtKind::Do(d) if d.catches.is_empty() => {
+                let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
+                format!("{p}run {{\n{body}{p}}}\n")
             }
             StmtKind::Do(d) => {
                 let body = self.block(&d.body.stmts, indent + 1, Mode::Unit);
@@ -5826,7 +5861,8 @@ impl<'a> Emitter<'a> {
                 if self.decls.funcs.contains_key(n)
                     && (!self.is_local(e) || self.is_module_fn(e))
                     && !self.deferred.contains(n)
-                    && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_))) =>
+                    && !matches!(self.ty_of(e), Some(t) if !matches!(t, Ty::Fn(_)))
+                    && !self.untyped_local(e, n) =>
             {
                 format!("::{}", kw(n))
             }
@@ -7314,6 +7350,12 @@ fn is_edge(name: &str) -> bool {
 /// A token's Kotlin name: `2xl` is not an identifier (`_2xl`), nor is `caption-1` (`caption1`).
 /// A token's Kotlin name, as `scripts/native-theme-kotlin.ts` names it: `caption-1` is
 /// `caption1`, `large-title` `largeTitle`, `2xl` `_2xl`, `12.5` `_12_5`.
+/// `identifier` → `Identifier` (a JVM accessor's name).
+fn capitalize(name: &str) -> String {
+    let mut c = name.chars();
+    c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
+}
+
 fn token_name(name: &str) -> String {
     let mut flat = String::new();
     let mut upper = false;
