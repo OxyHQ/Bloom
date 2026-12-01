@@ -1,0 +1,44 @@
+// Bloom's `Chip` and `ChipRow` on Kotlin: Mention's filter row (`Chip("All").selected(…)
+// .onPress { }.id(…)` in a `ChipRow` with `.spacing()` and `.contentInset()`), and every modifier
+// of both nodes: a chip's label, glyphs and views, its style, tone, size, hue, toggle, selection,
+// close button, long press and disabled state; a row's ring room, fade, keyboard taps and
+// disabled state.
+let linkGlyph: Glyph = .link
+
+public struct RelationFilters: View {
+  @State var filter: String = "all"
+  @State var followers: Bool = false
+  @State var tags: [String] = ["Rust", "Kotlin"]
+
+  var body: some View {
+    VStack {
+      ChipRow {
+        Chip("All").selected(filter == "all").onPress { filter = "all" }.id("all")
+        Chip("Following").selected(filter == "following").onPress { filter = "following" }.id("following")
+        Chip(Icon(.check), Text("Followers")).toggle($followers).id("followers")
+      }
+      .spacing(.sm)
+      .contentInset(.lg)
+
+      ChipRow {
+        Chip(Text("Links"), Icon(linkGlyph)).style(.outline).tint(.accent).size(.xl)
+        Chip("Solid").style(.solid).tint(.success).size(.xs)
+        Chip("Plain").style(.plain).tint(.danger).size(.sm)
+        Chip("Inverted").style(.inverted).selected().size(.lg)
+        Chip("Filters").style(.subtle).size(.xxl).onLongPress { filter = "none" }
+        Chip("Lime").hue(.lime)
+        Chip("Purple").hue(.purple).size(.md)
+        Chip("Off").disabled()
+        Chip("Busy").disabled(filter == "busy")
+        Chip(Icon(.global), Text("Rust"), Text("lang")).onClose({ tags = [] }, "Remove Rust")
+        Chip("Kotlin").onClose { tags = [] }
+        Chip(Text("Lead"), VStack { Text("view") })
+      }
+      .ringInset(.xs)
+      .fade(.background)
+      .keyboardTaps(.always)
+      .disabled(false)
+      .padding(.md)
+    }
+  }
+}
