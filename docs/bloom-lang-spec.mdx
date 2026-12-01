@@ -559,10 +559,14 @@ or a generic type's `T.codec(…)` of its arguments' codecs (`Page$$codec(Post$$
 codec written. A `Codable` enum of plain cases is coded as its case's name (`"ready"`); one with
 payloads as Swift 5.5 synthesizes it, an object of its case's name holding the payloads by their
 labels (`{"circle": {"radius": 1}}`; `_0`, `_1`, … for unlabelled ones; `{"empty": {}}` for a case
-with none), and an unknown case is a decoding error naming the cases. A tuple of 2 to 4 items
-(`coordinates: (lng: Double, lat: Double)`) is a JSON array of its items in order, TS's
-`readonly [number, number]`; its labels are Bloom's alone, an array of another length is a decoding
-error, and a longer tuple has no codec (B0830). A generic `Codable` enum is
+with none), and an unknown case is a decoding error naming the cases. A struct's
+`@rest let extra: [String: JSONValue]` (one per struct, a `let` of that type, else B0832) holds the
+object's other keys: decoding collects the keys no other field is coded as, and encoding writes the
+named fields first, then the others, never over a named key (even one left out). On TS the other
+keys are the object's own, as on the wire: the interface is `{ …named; readonly [key: string]:
+unknown }` (Oxy's `UserNameResponse`), a read of `extra` is the object less its named fields
+(`$rest(name, ["first", "last"])`), and a construction spreads `extra` under the named fields. On
+Kotlin it is a `Map` field. A generic `Codable` enum is
 not yet. `Sendable` and other built-in protocols with nothing a body reads pass no witness.
 
 A type parameter may instead be bounded by a **shape**: a struct, a record type or a TS
@@ -1844,7 +1848,8 @@ declared fields alone, a copy (`{ id: user.id, username: user.username }`): a fi
 carries and the struct does not declare never reaches its `==` or `Hashable`, its Codable
 encoding, its `description` or a copy of it, and a write to the struct never reaches the TS
 object (value semantics). A field that does not fit is B0201, naming it. Natively it is a
-construction of the struct, field by field.
+construction of the struct, field by field. A struct with a `@rest` field needs no TS field for it
+and keeps the TS object's other keys, which are its own (`{ ...fan, id: fan.id }`).
 
 ## 11. What bloomc emits
 
