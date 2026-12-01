@@ -812,3 +812,36 @@ fn a_menu_draws_its_rows() {
     assert_eq!(codes, ["B0960"], "{:#?}", out.diagnostics);
     assert!(out.diagnostics[0].message.contains("`Submenu`"), "{}", out.diagnostics[0].message);
 }
+
+/// `if let` in a body (the bench's Unwrapped screen): each unwrapped value a computation made
+/// before the branch, a later clause's read only once the clauses before it hold, the name read
+/// `$t()!` where the arm uses it; the arm is chosen by the tests alone.
+#[test]
+fn if_let_unwraps_into_a_getter_the_arm_reads() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Unwrapped.bloom");
+    let root =
+        package("unwrapped", &[("Package.bloom", MANIFEST), ("Sources/Settings/Unwrapped.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Unwrapped.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("const $t0 = $derive(() => names());"), "{js}");
+    assert!(js.contains("$switch(() => (($t0() != null) && ($t0()!.length > 0)) ? 0 : "), "{js}");
+    assert!(js.contains("Text($r(() => `${$t0()!.length} names`))"), "{js}");
+    assert!(js.contains("$each(() => $t0()!,"), "{js}");
+    // `if let note`: the shorthand, its own computation.
+    assert!(js.contains("$derive(() => note())"), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}
+
+/// `if case` in a body stays B0960, naming it.
+#[test]
+fn if_case_in_a_body_is_named() {
+    let source = "public enum Load { case idle\n case ready(Int) }\n\npublic struct Shown: View {\n  @State private var load: Load = .idle\n  var body: some View {\n    if case .ready(let n) = load { Text(\"\\(n)\") }\n  }\n}\n";
+    let root = package("if-case", &[("Package.bloom", MANIFEST), ("Sources/Settings/Shown.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Shown.bloom", &dom());
+    assert!(
+        out.diagnostics.iter().any(|d| d.code == "B0960" && d.message.contains("`if case`")),
+        "{:#?}",
+        out.diagnostics
+    );
+}

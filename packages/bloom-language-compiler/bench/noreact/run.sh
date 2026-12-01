@@ -47,4 +47,10 @@ case "$view" in
 esac
 # A screen with a menu: its panel open, against the React path, and its keys and dismissal.
 if [ "$view" = "Settings/Menus" ]; then node "$here/verify-menu.mjs" --react "$out/react" --dom "$out/dom" | tail -1; fi
+# A screen whose presses change what it draws: each step's texts on both paths, in place.
+if [ "$view" = "Settings/Unwrapped" ]; then
+  node "$here/verify-steps.mjs" --react "$out/react" --dom "$out/dom" --steps load,add,clear,forget,add \
+    --expect '1:count=2 names' --expect '2:count=3 names' --expect '3:empty=An empty list of 0' \
+    --expect '4:none=Nothing loaded' --expect '5:count=1 names' --kept count | tail -1
+fi
 node "$here/measure.mjs" --react "$out/react" --dom "$out/dom" --runs "$runs" --json "$out/measure.json" --gate
