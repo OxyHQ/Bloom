@@ -67,6 +67,11 @@ extension JSONValue {
   public var array: [JSONValue]? { jsonAsArray(self) }
   /// The value as an object's members.
   public var object: [String: JSONValue]? { jsonAsObject(self) }
+
+  /// JSON's `null`: a value, where `none` would be absent (TS's `undefined`): a query key's
+  /// element that TS writes `null` (`["metrics", id, JSONValue.null]`), an object's member kept as
+  /// `null`.
+  public static let null: JSONValue = jsonNull()
 }
 
 extension Error {

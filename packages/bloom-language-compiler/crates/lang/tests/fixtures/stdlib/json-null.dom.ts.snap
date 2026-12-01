@@ -1,0 +1,13 @@
+import { type JSONValue, JSONValue$$null, String$$encode } from "../../.bloom/std/Bloom/JSON.bloom";
+function $mapOption<T, U>(value: T | null | undefined, f: (value: T) => U): U | undefined {
+  return value == null ? undefined : f(value);
+}
+
+export function lastKey(id: string | undefined): readonly unknown[] {
+return [String$$encode("metrics"), $mapOption(id, ($0: string) => String$$encode($0)) ?? JSONValue$$null];
+}
+
+export function orNull(a: unknown | undefined): unknown {
+return a ?? JSONValue$$null;
+}
+

@@ -9346,8 +9346,14 @@ impl<'o> Checker<'o> {
                         }
                         let plain_ternary =
                             matches!(inner_rhs.kind, ExprKind::Ternary(..)) && !ends_in_none(inner_rhs);
-                        let rhs_expected =
-                            if plain_ternary { hint.clone() } else { Ty::Option(Box::new(hint.clone())) };
+                        // `x ?? JSONValue.null`: an untyped foreign value (`JSONValue`) is no
+                        // optional, so its `null` stays JSON's `null` (not read as `none`).
+                        let untyped = matches!(self.resolve(&hint), Ty::Foreign(text) if &*text == "unknown");
+                        let rhs_expected = if plain_ternary || untyped {
+                            hint.clone()
+                        } else {
+                            Ty::Option(Box::new(hint.clone()))
+                        };
                         let right = self.expr(rhs, Some(&rhs_expected));
                         let _ = right;
                         // `x ?? y` is optional only when `y` is.

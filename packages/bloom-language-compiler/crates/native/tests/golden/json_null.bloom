@@ -1,0 +1,7 @@
+// `JSONValue.null`: JSON's `null` as a value, kept through `??` (an untyped foreign value is no
+// optional).
+public func lastKey(_ id: String?) -> [JSONValue] {
+  [String.encode("metrics"), id.map { String.encode($0) } ?? JSONValue.null]
+}
+
+public func orNull(_ a: JSONValue?) -> JSONValue { a ?? JSONValue.null }
