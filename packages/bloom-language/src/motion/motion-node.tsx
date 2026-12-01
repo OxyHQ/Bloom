@@ -49,7 +49,7 @@ import { OverlayRoot } from '@oxy.so/bloom/overlay';
 import { Portal } from '@oxy.so/bloom/portal';
 
 import type { DragSpec, PinchSpec, SwipeDirection } from '../node';
-import { type Geometry, type Palette, withSurface } from '../paint';
+import { type Geometry, type Palette, type Surface, withSurface } from '../paint';
 import type { Frame, Lander, Namespace } from './namespace';
 import { motionKey, resolveMotion, type MotionToken } from './tokens';
 import {
@@ -435,7 +435,7 @@ export function ThemedMotion({
 }: MotionNodeProps & {
   node: (props: MotionNodeProps) => ReactNode;
   palette: Palette;
-  surface?: string;
+  surface?: Surface;
 }): ReactNode {
   return createElement(node, { ...props, theme: withSurface(palette.paint, surface) });
 }

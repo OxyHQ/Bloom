@@ -43,7 +43,7 @@ import { carrying, deriveEnv, EnvContext } from '../env';
 import { createRisingStore, RISING_KEYS, RisingContext, type RisingValues } from '../rising-chrome';
 import { GROUP_MODIFIERS } from '../generated/spec.generated';
 import { ink, flexStyle, type RoleRef } from '../style';
-import { isSurfaceFill, surfaced, themeColor, withSurface } from '../paint';
+import { isSurfaceFill, type Surface, surfaced, themeColor, withSurface } from '../paint';
 import { useTheme } from '@oxy.so/bloom/theme';
 import type { InkToken } from '../tokens';
 import { toElement } from '../render';
@@ -445,7 +445,7 @@ function ScreenFill({
   painted,
   surface,
   ...props
-}: ComponentProps<typeof Screen> & { painted: RoleRef | string; surface?: string }): ReactElement {
+}: ComponentProps<typeof Screen> & { painted: RoleRef | string; surface?: Surface }): ReactElement {
   const fill = themeColor(withSurface(useTheme().colors, surface), painted);
   const style = useMemo(() => ({ backgroundColor: fill }), [fill]);
   return <Screen {...props} style={style} />;

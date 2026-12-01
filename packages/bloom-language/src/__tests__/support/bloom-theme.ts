@@ -12,6 +12,7 @@ export const LIGHT: ThemeColors = {
   border: 'rgb(220 220 220)',
   error: 'rgb(255 0 0)',
   contrast50: 'rgb(238 238 238)',
+  card: 'rgb(252 252 252)',
 };
 export const DARK: ThemeColors = {
   ...LIGHT,

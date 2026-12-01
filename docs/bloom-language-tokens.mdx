@@ -250,7 +250,7 @@ Taken by: [`.scale()`](bloom-language-modifiers.mdx#scale).
 
 ### `ring`
 
-`'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'none'`
+`'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`, `'none'`
 
 Taken by: [`.ring()`](bloom-language-modifiers.mdx#ring).
 
@@ -405,6 +405,7 @@ Taken by: [`.tracking()`](bloom-language-modifiers.mdx#tracking).
 | `'errorText'` | errorSubtleForeground / var(--error-text) |
 | `'infoText'` | infoSubtleForeground / var(--info-text) |
 | `'surfaceFill'` | surfaceFill (the surface the view is on) |
+| `'raisedFill'` | raisedFill (the level above the surface the view is on) |
 
 A colour token is a role above (on native the theme's colour named first, on the web the CSS variable), a role at an opacity of the [opacity](#opacity) scale (`'primary/10'`), or an app colour from `defineTokens({ color })`.
 
@@ -416,7 +417,7 @@ Read by these nodes' `.size()`/`.tint()`/`.style()`/`.shape()`: [rating](bloom-l
 
 ### `colorRole`
 
-`'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`
+`'foreground'`, `'muted'`, `'textTertiary'`, `'primary'`, `'primaryText'`, `'onPrimary'`, `'secondary'`, `'onSecondary'`, `'tertiary'`, `'onTertiary'`, `'background'`, `'surface'`, `'popover'`, `'border'`, `'input'`, `'success'`, `'successText'`, `'warning'`, `'warningText'`, `'error'`, `'info'`, `'mutedFill'`, `'card'`, `'destructive'`, `'white'`, `'black'`, `'transparent'`, `'onSurface'`, `'accent'`, `'errorText'`, `'infoText'`, `'surfaceFill'`, `'raisedFill'`
 
 A colour role alone: never at an opacity, nor an app colour. What a node paints by the role's name takes it.
 
