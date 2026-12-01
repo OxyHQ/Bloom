@@ -517,6 +517,10 @@ const FOCUSABLE = new Set(['BUTTON', 'A', 'INPUT', 'SELECT', 'TEXTAREA']);
 export function m$cursor(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
   bindStyle(e, v, (c) => ({ cursor: c }));
+  return e;
+}
+
+/**
  * `.pressFade("70")`: the view fades while pressed, as react-native-web's `TouchableOpacity` fades
  * it: to the opacity (0.2 without one) over 150 ms on a pointer, at once on a key, and back over
  * 250 ms on release. Its own `.opacity()`, if any, is what it comes back to.
