@@ -23,10 +23,19 @@ import {
 } from '@oxy.so/bloom/sidebar';
 
 import type { Binding } from '../binding';
-import type { Child, IconComponent, Node, Press, SidebarOnboarding, TreeDrop } from '../node';
+import type {
+  Child,
+  IconComponent,
+  Node,
+  Press,
+  SidebarFooter,
+  SidebarOnboarding,
+  TreeDrop,
+} from '../node';
 import { nodesOf, valuesOf } from '../platform/values';
 import type { NodeHostProps } from '../platform/host.types';
 import type {
+  ContentAlignment,
   ModePresentation,
   SidebarSize,
   SidebarSurface,
@@ -197,6 +206,8 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
   const toolbar = values.toolbar as readonly Child[] | undefined;
   let footer: Child;
   for (const modifier of node.modifiers) if (modifier.kind === 'footer') footer = modifier.content;
+  // `.footer { collapsed in … }`: drawn again when the sidebar folds or unfolds.
+  const collapsedFooter = values.collapsedFooter as SidebarFooter | undefined;
   return defined({
     items: primary.length > 0 ? primary.map((row) => navItemOf(row, press)) : undefined,
     secondaryItems:
@@ -208,7 +219,12 @@ export function sidebarProps(node: Node, render: Draw, press: PressOf): SidebarP
     ...selectionOf(selection),
     header: header === undefined ? undefined : header === false ? false : render(header),
     toolbar: toolbar && toolbar.length > 0 ? render(toolbar) : undefined,
-    footer: footer ? render(footer) : undefined,
+    footer: collapsedFooter
+      ? ({ collapsed }: { collapsed: boolean }) => render(collapsedFooter(collapsed))
+      : footer
+        ? render(footer)
+        : undefined,
+    contentAlignment: values.contentAlignment as ContentAlignment | undefined,
     variant: values.variant as SidebarVariant | undefined,
     surface: values.surface as SidebarSurface | undefined,
     size: values.size as SidebarSize | undefined,

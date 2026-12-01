@@ -245,6 +245,16 @@ export type SettingsView = (typeof ENUMS.settingsView)[number];
 export type ShellLayout = (typeof ENUMS.shellLayout)[number];
 export type ShellPresentation = (typeof ENUMS.shellPresentation)[number];
 export type PanelRole = (typeof ENUMS.panelRole)[number];
+/** A panel of the shell, by its id: what `.expandedPanel` names. */
+export type PanelId = (typeof ENUMS.panelId)[number];
+/** How the sidebar arrives below the navigation's breakpoint: `overlay` or `reveal` (the page slides). */
+export type ShellDrawer = (typeof ENUMS.shellDrawer)[number];
+/** A width of Bloom's breakpoints (`sm` 640 … `2xl` 1536). */
+export type BreakpointToken = (typeof ENUMS.breakpoint)[number];
+/** A panel's surface: `solid` paints Bloom's panel, `plain` paints none. */
+export type PanelSurface = (typeof ENUMS.panelSurface)[number];
+/** A framed panel's edge: `elevated`, `border` or `none`. */
+export type PanelChromeStyle = (typeof ENUMS.panelChrome)[number];
 /** Bloom's typography components, as a text's style: `h1` is Bloom `H1`, `lead` is `Lead`… */
 export type TextStyleName = (typeof ENUMS.textStyle)[number];
 /** Where a text that does not fit its lines is cut (React Native's `ellipsizeMode`). */
