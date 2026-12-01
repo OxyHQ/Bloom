@@ -1498,6 +1498,15 @@ describe('an Icon with room around it, and an Icon that is pressed', () => {
     expect(STYLESHEET).toMatch(/\.bl-icon\{[^}]*box-sizing:content-box/);
   });
 
+  test("a framed Icon's frame is its whole box, its padding inside it, as React's view", () => {
+    const glyph = 'M0 0h24v24H0z';
+    const padded = m$padding(m$size(Icon(glyph), 'sm'), 'xs');
+    expect(padded.style.boxSizing).toBe('');
+    const framed = m$frame(m$padding(m$size(Icon(glyph), 'sm'), 'xs'), 24);
+    expect(framed.style.boxSizing).toBe('border-box');
+    expect(framed.style.width).toBe('24px');
+  });
+
   test('a pressed glyph is a control assistive technology reads; an unpressed one stays hidden', () => {
     const root = host();
     const dispose = mount(
