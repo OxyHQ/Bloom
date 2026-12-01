@@ -292,7 +292,7 @@ fun ScrollView(
   // The screen's chrome (the floating header and bar) keeps its room at either end of the scroll.
   val chrome = LocalChromeInsets.current
   Column(modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top))
+    androidx.compose.foundation.layout.Spacer(Modifier.height(chrome.top - chrome.underlay))
     Column(
       Modifier.fillMaxWidth().then(contentModifier),
       verticalArrangement = Arrangement.spacedBy(contentSpacing),
@@ -356,9 +356,30 @@ fun <T : Identifiable> VirtualList(
   LazyColumn(
     modifier.fillMaxSize(),
     state = state,
-    contentPadding = androidx.compose.foundation.layout.PaddingValues(top = chrome.top, bottom = chrome.bottom),
+    // Under an overlaid header the first content starts at the screen's top: the header item is
+    // drawn risen by the underlay (and takes that much less room), so the padding, where a sticky
+    // row pins, stays below the whole header; without a header item, the padding is the rest.
+    contentPadding = androidx.compose.foundation.layout.PaddingValues(
+      top = if (headerContent == null) chrome.top - chrome.underlay else chrome.top,
+      bottom = chrome.bottom,
+    ),
   ) {
-    if (headerContent != null) item(key = LIST_HEADER, contentType = LIST_HEADER) { headerContent() }
+    if (headerContent != null) {
+      item(key = LIST_HEADER, contentType = LIST_HEADER) {
+        val rise = chrome.underlay
+        if (rise > 0.dp) {
+          Box(
+            Modifier.layout { measurable, constraints ->
+              val placeable = measurable.measure(constraints)
+              val by = rise.roundToPx().coerceAtMost(placeable.height)
+              layout(placeable.width, placeable.height - by) { placeable.place(0, -by) }
+            },
+          ) { headerContent() }
+        } else {
+          headerContent()
+        }
+      }
+    }
     if (items.isEmpty() && emptyState != null) item(key = LIST_EMPTY, contentType = LIST_EMPTY) { emptyState() }
     // The rows as runs between the sticky ones, each run one interval of the lazy list.
     var from = 0
@@ -371,7 +392,19 @@ fun <T : Identifiable> VirtualList(
       }
       if (at < items.size) {
         val item = items[at]
-        stickyHeader(key = item.id, contentType = LIST_STICKY) { row(VirtualListRow(item, at.toLong())) }
+        val key = item.id
+        stickyHeader(key = key, contentType = LIST_STICKY) {
+          // Compose pins a sticky row at the viewport's top edge, over the list's top padding:
+          // moved down by as much as it is pinned above the content's start, it pins below the
+          // floating header, as Bloom's sticky rows do (read in the layer: no recomposition).
+          Box(
+            Modifier.graphicsLayer {
+              val info = state.layoutInfo
+              val offset = info.visibleItemsInfo.firstOrNull { it.key == key }?.offset ?: 0
+              translationY = (-offset).coerceIn(0, info.beforeContentPadding).toFloat()
+            },
+          ) { row(VirtualListRow(item, at.toLong())) }
+        }
       }
       from = at + 1
     }

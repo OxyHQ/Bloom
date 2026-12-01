@@ -302,6 +302,13 @@ private fun Layer(shown: () -> Boolean, content: @Composable () -> Unit) {
 internal val LocalOwnScreen = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
 
 /**
+ * Whether a tab page's screen draws its own bar in place of the app's (`.replacesBottomBar()`, set
+ * by its [ScreenChrome]): the page then keeps no room for the bar, and the bar is not drawn while
+ * the page is in front.
+ */
+internal val LocalBarReplaced = staticCompositionLocalOf<androidx.compose.runtime.MutableState<Boolean>?> { null }
+
+/**
  * A screen's room: the status bar's inset kept clear, as SwiftUI's safe area is, unless the screen
  * is a surface of its own (a reel's player, a story viewer), which runs edge to edge.
  */
@@ -381,17 +388,22 @@ private fun <T : Any> TabPages(
 ) {
   val visited = remember { mutableStateListOf<Any>() }
   if (nav.selected !in visited) visited.add(nav.selected)
-  val insets = LocalChromeInsets.current.let { it.copy(bottom = it.bottom + barFootprint()) }
+  // Each page's `.replacesBottomBar()`, kept by route.
+  val replaced = remember { mutableMapOf<Any, androidx.compose.runtime.MutableState<Boolean>>() }
+  val base = LocalChromeInsets.current
+  val insets = base.copy(bottom = base.bottom + barFootprint())
   Box(Modifier.fillMaxSize()) {
     for (route in visited) {
       key(route) {
         Layer(shown = { nav.selected == route }) {
           val outer = LocalLayerVisible.current
           val visible = remember(route, outer) { { outer() && nav.selected == route } }
+          val own = replaced.getOrPut(route) { mutableStateOf(false) }
           CompositionLocalProvider(
             LocalRouteInFront provides (LocalRouteInFront.current && nav.selected == route),
-            LocalChromeInsets provides insets,
+            LocalChromeInsets provides (if (own.value) base else insets),
             LocalLayerVisible provides visible,
+            LocalBarReplaced provides own,
           ) {
             saved("tab:$route") { Screen { draw(route) } }
           }
@@ -402,13 +414,15 @@ private fun <T : Any> TabPages(
     val bar = remember(action) {
       action?.let { a -> BarAction(a.title, Icons.named(a.icon).first) { nav.push(a.route) } }
     }
-    FloatingBottomBar(
-      items = items,
-      selected = tabs.indexOfFirst { it.route == nav.selected },
-      onSelect = { index -> nav.push(tabs[index].route) },
-      action = bar,
-      modifier = Modifier.align(Alignment.BottomCenter),
-    )
+    if (replaced[nav.selected]?.value != true) {
+      FloatingBottomBar(
+        items = items,
+        selected = tabs.indexOfFirst { it.route == nav.selected },
+        onSelect = { index -> nav.push(tabs[index].route) },
+        action = bar,
+        modifier = Modifier.align(Alignment.BottomCenter),
+      )
+    }
   }
 }
 
