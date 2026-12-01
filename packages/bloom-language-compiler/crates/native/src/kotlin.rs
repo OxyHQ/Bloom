@@ -4970,6 +4970,16 @@ impl<'a> Emitter<'a> {
         Some(format!("{drawn}{effects}"))
     }
 
+    /// A menu trigger's `.hitSlop(…)` (as [Self::hit_slop]), when the trigger has no press of its
+    /// own: the menu's press is the trigger's then.
+    fn menu_trigger_slop(&mut self, e: &Expr) -> Option<String> {
+        let chain = unwind(e)?;
+        if chain.mods.iter().any(|(name, _)| *name == "onPress") {
+            return None;
+        }
+        self.hit_slop(&chain)
+    }
+
     /// The view's `.hitSlop(…)` calls as the runtime's `HitSlopInsets` (each physical side a
     /// `HitSlop` token), or none when it has none.
     fn hit_slop(&mut self, chain: &Chain) -> Option<String> {
@@ -5474,6 +5484,19 @@ impl<'a> Emitter<'a> {
                     } else {
                         self.unsupported(a.value.span, "follow button options that are not a record literal");
                     }
+                    continue;
+                }
+                // `Menu(VStack { … }.hitSlop(.lg)) { … }`: the trigger is the menu's press (Bloom's
+                // `pressableTrigger` makes it a Pressable on React Native), so a slop on a trigger
+                // with no press of its own widens the menu's press.
+                ("Menu", None)
+                    if positional == 0
+                        && let Some(slop) = self.menu_trigger_slop(&a.value) =>
+                {
+                    positional += 1;
+                    let label = self.view_arg(&a.value, indent);
+                    args.push(label);
+                    args.push(format!("hitSlop = {slop}"));
                     continue;
                 }
                 // `Avatar(url, { name: n, initials: i })`: the fallback disc's name and initials.

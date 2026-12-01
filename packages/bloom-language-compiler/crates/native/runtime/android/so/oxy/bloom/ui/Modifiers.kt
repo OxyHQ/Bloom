@@ -338,7 +338,7 @@ data class HitSlopInsets(val top: Dp = 0.dp, val bottom: Dp = 0.dp, val left: Dp
  * pointer input covers the larger box while the view lays out and draws as before. A touch in the
  * slop past a parent that clips (a scroll) does not reach it, as on React Native's Android.
  */
-private fun Modifier.bloomHitArea(slop: HitSlopInsets?, press: Modifier.() -> Modifier): Modifier {
+internal fun Modifier.bloomHitArea(slop: HitSlopInsets?, press: Modifier.() -> Modifier): Modifier {
   if (slop == null || (slop.top <= 0.dp && slop.bottom <= 0.dp && slop.left <= 0.dp && slop.right <= 0.dp)) {
     return press()
   }

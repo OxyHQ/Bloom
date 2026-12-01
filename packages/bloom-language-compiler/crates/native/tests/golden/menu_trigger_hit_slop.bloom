@@ -1,0 +1,29 @@
+// A menu's trigger with `.hitSlop` on Kotlin (Mention's WidgetItemMenu ⋯): the trigger is the
+// menu's press (Bloom's `pressableTrigger` makes it a Pressable on React Native), so its slop widens
+// the menu's press. A trigger with its own `.onPress` keeps the slop on that press.
+public struct Menus: View {
+  let onShare: () -> Unit
+
+  var body: some View {
+    VStack {
+      Menu(
+        VStack { Icon(.moreFill).size(.sm).foreground(.muted) }
+          .padding(.all, .xs)
+          .role(.button)
+          .label("More options")
+          .hitSlop(.lg),
+      ) {
+        Item("Share").onPress { onShare() }
+      }
+      Menu(Text("Sides").hitSlop(.vertical, "4").hitSlop(.left, .sm)) {
+        Item("Share").onPress { onShare() }
+      }
+      Menu(Text("Own press").onPress { onShare() }.hitSlop(.md)) {
+        Item("Share").onPress { onShare() }
+      }
+      Menu(Text("Plain")) {
+        Item("Share").onPress { onShare() }
+      }
+    }
+  }
+}

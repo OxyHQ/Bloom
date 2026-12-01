@@ -43,12 +43,21 @@ private val LocalMenuSelection = staticCompositionLocalOf<MenuSelection<Any?>?> 
 /** Closes the menu a row is drawn in (a row closes it once chosen). */
 private val LocalMenuDismiss = staticCompositionLocalOf<() -> Unit> { {} }
 
-/** `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. */
+/**
+ * `Menu(label) { … }`: the label, which opens its rows in a popup over the screen. A `hitSlop` on
+ * a label with no press of its own reaches the menu's press past the label's sides (React Native's
+ * trigger is a Pressable with that `hitSlop`).
+ */
 @Composable
-fun Menu(label: @Composable () -> Unit, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+fun Menu(
+  label: @Composable () -> Unit,
+  modifier: Modifier = Modifier,
+  hitSlop: HitSlopInsets? = null,
+  content: @Composable () -> Unit,
+) {
   var open by remember { mutableStateOf(false) }
   Box(modifier) {
-    Box(Modifier.clickable { open = true }) { label() }
+    Box(Modifier.bloomHitArea(hitSlop) { clickable { open = true } }) { label() }
     if (open) {
       Popup(onDismissRequest = { open = false }, properties = PopupProperties(focusable = true)) {
         val shape = RoundedCornerShape(Corner.md)
