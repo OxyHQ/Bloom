@@ -896,10 +896,14 @@ fun Button(
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
   loading: Boolean = false,
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, modifier = modifier)
+  Button(
+    content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) },
+    onPress, size, style, tint, loading = loading, inverted = inverted, modifier = modifier,
+  )
 }
 
 /**
@@ -927,6 +931,9 @@ fun Button(
   loading: Boolean = false,
   // `.label("Share")`: what assistive technology reads (an icon-only button's name).
   label: String? = null,
+  // `.inverted()`: the theme's text colour as the fill and its background as the label, a
+  // high-contrast action (Bloom's `inverted`: a signed-out banner's "Create account").
+  inverted: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val named = if (label == null) modifier else modifier.semantics { contentDescription = label }
@@ -940,6 +947,7 @@ fun Button(
   // (`resolveCanonicalButtonPalette`'s `neutralBase`); plain, the secondary text.
   val neutral = tint == Tone.neutral
   val (bg, fg) = when {
+    inverted -> Colors.foreground to Colors.background
     neutral && style == ButtonStyle.plain -> Colors.transparent to Colors.muted
     neutral && style != ButtonStyle.glass && style != ButtonStyle.glassProminent -> Colors.card to Colors.foreground
     else -> when (style) {
