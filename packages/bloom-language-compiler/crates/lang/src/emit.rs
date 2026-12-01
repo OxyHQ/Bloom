@@ -1615,11 +1615,26 @@ impl<'a> Emitter<'a> {
                     .items
                     .get(&index)
                     .is_some_and(|local| matches!(&self.ck.locals[*local].ty, Ty::Fn(t) if t.options));
+                // Under the DOM renderer, a function that builds or takes a view builds it as a
+                // view's body does: its nodes and modifiers the DOM runtime's (`m$padding(row, …)`),
+                // never React's node methods.
+                let dom = self.options.renderer == crate::Renderer::Dom
+                    && self.dom.is_none()
+                    && self.ck.items.get(&index).is_some_and(|local| {
+                        matches!(&self.ck.locals[*local].ty, Ty::Fn(t)
+                            if dom::holds_views(Some(&t.ret)) || t.params.iter().any(|p| dom::holds_views(Some(&p.ty))))
+                    });
+                if dom {
+                    self.dom = Some(dom::DomView::default());
+                }
                 let function = if crate::check::is_hook_name(&f.name.name) && !f.is_async {
                     self.hook_function(f)
                 } else {
                     self.function(f, None)
                 };
+                if dom {
+                    self.dom = None;
+                }
                 self.options_fn = false;
                 out.f(function);
                 out.s("\n");

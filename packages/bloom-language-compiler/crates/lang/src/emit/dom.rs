@@ -1633,7 +1633,7 @@ fn unparen(mut expr: &Expr) -> &Expr {
 }
 
 /// Whether a value of this type is what a node holds: a view, a list of them, an optional one.
-fn holds_views(ty: Option<&Ty>) -> bool {
+pub(super) fn holds_views(ty: Option<&Ty>) -> bool {
     match ty {
         Some(Ty::View(_)) => true,
         Some(Ty::List(inner) | Ty::Option(inner)) => holds_views(Some(inner)),

@@ -906,3 +906,22 @@ fn a_dialogs_title_message_and_buttons_draw() {
     assert!(js.contains("shouldCloseOnPress: false"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// A top-level function that builds or takes a view (lang-dom-mention-3's rail: `row.border(…)` on
+/// a `View` parameter) builds it as a view's body does, with the DOM runtime's nodes and `m$`
+/// modifiers: a DOM node has no React node methods, and `Text` is the DOM's, not `/core`'s.
+#[test]
+fn a_function_building_a_view_draws_with_the_doms_modifiers() {
+    let source = "private func ruled(_ row: View, _ showBorder: Bool) -> View {\n  if showBorder { row.border(.border, \"0.5\", .bottom) } else { row }\n}\n\nprivate func plain(_ row: View) -> View {\n  row.padding(.md)\n}\n\nfunc caption() -> some View { Text(\"x\").padding(.md) }\n\npublic struct Rail: View {\n  @State private var on = true\n  var body: some View {\n    VStack {\n      ruled(Text(\"a\"), on)\n      plain(Text(\"b\"))\n      caption()\n    }\n  }\n}\n";
+    let root = package(
+        "function_view_modifiers",
+        &[("Package.bloom", MANIFEST), ("Sources/Settings/Rail.bloom", source)],
+    );
+    let out = build(&root, "Sources/Settings/Rail.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("return showBorder ? m$border(row, \"border\", \"0.5\", \"bottom\") : row;"), "{js}");
+    assert!(js.contains("return m$padding(row, \"md\");"), "{js}");
+    assert!(js.contains("return m$padding(Text(\"x\"), \"md\");"), "{js}");
+    assert!(!js.contains(".padding(") && !js.contains(".border(") && !js.contains("/core\""), "{js}");
+}
