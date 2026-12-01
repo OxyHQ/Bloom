@@ -272,7 +272,7 @@ fun Item(
           )
         }
       }
-      Text(title, font = Font.body, foreground = ink, lines = 1, modifier = Modifier.weight(1f))
+      Text(title, font = atFontScale(Font.body), foreground = ink, lines = 1, modifier = Modifier.weight(1f))
     }
   }
 }
@@ -292,7 +292,7 @@ fun TextEditor(text: Binding<String>, modifier: Modifier = Modifier) {
     BasicTextField(
       value = text.get(),
       onValueChange = { text.set(it) },
-      textStyle = Font.body.copy(color = fg),
+      textStyle = atFontScale(Font.body).copy(color = fg),
       modifier = Modifier.fillMaxWidth(),
     )
   }
