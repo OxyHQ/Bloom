@@ -84,6 +84,42 @@ fn an_environment_key_of_another_file_is_in_scope() {
     assert!(out.code.contains("feedMode } from \"./FeedSource.bloom\""), "{}", out.code);
 }
 
+/// A struct another module declares, built without a field whose default is no literal (a struct
+/// value, `WarningLabels()`): the field takes its default, which the declaring file exports as a
+/// function (`FeedPost$$default$warningLabels`) since only it can evaluate it (lang-native-host-1:
+/// Mention's `FeedPost.warningLabels`, B0206 "missing argument").
+#[test]
+fn a_struct_valued_default_of_another_module_is_taken() {
+    let root = package(
+        "struct-default",
+        &[
+            ("Package.bloom", MANIFEST),
+            (
+                "Sources/Feed/FeedData.bloom",
+                "public struct WarningLabels {\n  public var show: String = \"Show\"\n  public var hide: String = \"Hide\"\n}\n\npublic struct FeedPost {\n  public var id: String\n  public var warningLabels: WarningLabels = WarningLabels()\n  public var tags: [String] = [\"a\"]\n}\n",
+            ),
+            ("Sources/Feed/Rows.bloom", "func sibling() -> FeedPost {\n  FeedPost(id: \"s\")\n}\n"),
+            (
+                "Sources/Demo/App.bloom",
+                "import Feed\n\nfunc made() -> FeedPost {\n  FeedPost(id: \"1\")\n}\n\nfunc given() -> FeedPost {\n  FeedPost(id: \"2\", warningLabels: WarningLabels(show: \"S\"))\n}\n",
+            ),
+        ],
+    );
+    let data = build(&root, "Sources/Feed/FeedData.bloom", &Options::default());
+    assert!(data.diagnostics.is_empty(), "{:?}", data.diagnostics);
+    assert!(data.code.contains("export function FeedPost$$default$warningLabels()"), "{}", data.code);
+    assert!(data.code.contains("export function FeedPost$$default$tags()"), "{}", data.code);
+    // A literal default is written where the struct is built: no function for it.
+    assert!(!data.code.contains("WarningLabels$$default$"), "{}", data.code);
+    let app = build(&root, "Sources/Demo/App.bloom", &Options::default());
+    assert!(app.diagnostics.is_empty(), "{:?}", app.diagnostics);
+    assert!(app.code.contains("warningLabels: FeedPost$$default$warningLabels()"), "{}", app.code);
+    assert!(app.code.contains("FeedPost$$default$warningLabels } from"), "{}", app.code);
+    let rows = build(&root, "Sources/Feed/Rows.bloom", &Options::default());
+    assert!(rows.diagnostics.is_empty(), "{:?}", rows.diagnostics);
+    assert!(rows.code.contains("warningLabels: FeedPost$$default$warningLabels()"), "{}", rows.code);
+}
+
 /// A local named as another file's export (`let total` beside the sibling's `func total`) is the
 /// local: the sibling's name is not imported for it (it was, unused, and could collide).
 #[test]
