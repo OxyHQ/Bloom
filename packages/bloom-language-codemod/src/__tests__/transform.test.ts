@@ -1736,6 +1736,15 @@ export function A() {
     expect(result.fixtures[0]?.before).toContain('color: parityTokens.mutedForeground');
     expect(result.fixtures[0]?.themed).toBe(true);
   });
+  it('embeds a text child the file types as a React node, never as a run of text', () => {
+    const result = run(`import { Text } from '@oxy.so/bloom/typography';
+import type { ReactNode } from 'react';
+export function A({ meta, name }: { meta?: ReactNode; name: string }) {
+  return <Text className="text-sm">{name}{meta}</Text>;
+}
+`);
+    expect(flat(result.code)).toContain('Text(name, Embed(meta))');
+  });
   it('writes a fill or a text colour that is white, black or transparent, at a whole percent, as that colour', () => {
     const result = run(`import { View, Text } from 'react-native';
 export const A = () => (
