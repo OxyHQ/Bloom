@@ -1,0 +1,34 @@
+// The sign-in screens' form nodes (oxy's packages/services/bloom): `TextField` and `SecureField`
+// with their autofill content type, keyboard, return key and length; a `Field`'s label,
+// description and error around its control (its `disabled` the control's own paint, not the
+// universal dimming); `InputOtp`'s boxes; `Admonition`; `Divider` with a label (a plain `Text`
+// is the divider's own label); and a busy `Button`.
+public struct SignIn: View {
+  @State var identifier = ""
+  @State var password = ""
+  @State var code = ""
+  @State var err: String? = none
+  @State var blocked = false
+  @State var pending = false
+  @State var hint = "We never share it"
+
+  var body: some View {
+    VStack(spacing: .md) {
+      Field("Email or username") {
+        TextField($identifier, "you@example.com").contentType(.username).keyboard(.emailAddress).autocapitalize(.none).autocorrect(false).submitLabel(.go).onSubmit { print("go") }.autoFocus().maxLength(254).invalid(err != none).disabled(blocked)
+      }.description(hint).error(err)
+      SecureField($password, "Password").contentType(.currentPassword).revealable().maxLength(256)
+      TextField($identifier, "Email").contentType(.email).keyboard(.emailAddress).placeholder("name@x.com")
+      InputOtp($code).length(6).characters(.numeric).onComplete { c in print(c) }.invalid(err != none).disabled(blocked).autoFocus()
+      InputOtp($code).length(10).characters(.alphanumeric).groupSize(5)
+      Admonition(Text("Check your email")).style(.warning)
+      Admonition(Text("Bold").weight(.bold)).style(.error).size(.sm)
+      Divider(Text("or continue with"))
+      Divider().lineStyle(.double).spacing(.md)
+      Divider(Text("left")).align(.start).tint(.border)
+      Field("Two", TextField($identifier, "a"), TextField($password, "b")).multiple()
+      Label("Name").required()
+      Button("Continue") { print("x") }.size(.lg).loading(pending)
+    }
+  }
+}

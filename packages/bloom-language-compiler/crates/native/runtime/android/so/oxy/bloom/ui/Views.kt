@@ -87,6 +87,8 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -222,11 +224,6 @@ fun RowScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation
 
 @Composable
 fun ColumnScope.Spacer(modifier: Modifier = Modifier) = androidx.compose.foundation.layout.Spacer(modifier.weight(1f))
-
-@Composable
-fun Divider(modifier: Modifier = Modifier) {
-  Box(modifier.fillMaxWidth().height(0.5.dp).background(Colors.border))
-}
 
 /** A scroll's direction (`.axis()`). */
 enum class Axis { horizontal, vertical }
@@ -716,6 +713,27 @@ fun ProgressView(size: ControlSize = ControlSize.md, modifier: Modifier = Modifi
   }
 }
 
+/**
+ * React Native's `ActivityIndicator` on Android: the platform's indeterminate ring (a 20 dp box at
+ * `small`), an arc that grows and shrinks as it turns.
+ */
+@Composable
+fun BloomSpinner(diameter: androidx.compose.ui.unit.Dp, color: Color, modifier: Modifier = Modifier) {
+  val transition = rememberInfiniteTransition("spinner")
+  val turn by transition.animateFloat(0f, 360f, infiniteRepeatable(tween(1332, easing = LinearEasing), RepeatMode.Restart), "turn")
+  val sweep by transition.animateFloat(20f, 270f, infiniteRepeatable(tween(666, easing = LinearEasing), RepeatMode.Reverse), "sweep")
+  Canvas(modifier.size(diameter)) {
+    val stroke = size.width / 10f
+    val inset = stroke / 2 + size.width / 12f
+    drawArc(
+      color, turn, sweep, false,
+      topLeft = Offset(inset, inset),
+      size = androidx.compose.ui.geometry.Size(size.width - 2 * inset, size.height - 2 * inset),
+      style = Stroke(width = stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+    )
+  }
+}
+
 /** `Toggle($on)`: Bloom's switch, with the thumb and track animated. */
 @Composable
 fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary, modifier: Modifier = Modifier) {
@@ -740,23 +758,6 @@ fun Toggle(isOn: Binding<Boolean>, label: String = "", tint: Tone = Tone.primary
   }
 }
 
-/** `TextField($text, "Placeholder")`: a single-line field over a binding. */
-@Composable
-fun TextField(text: Binding<String>, placeholder: String = "", modifier: Modifier = Modifier) {
-  val value = text.get()
-  val fg = currentForeground
-  Box(modifier.fillMaxWidth().clip(RoundedCornerShape(Corner.md)).background(Colors.mutedFill).padding(horizontal = Space.md, vertical = Space.sm)) {
-    if (value.isEmpty()) BasicText(placeholder, style = Font.body.copy(color = Colors.muted))
-    androidx.compose.foundation.text.BasicTextField(
-      value = value,
-      onValueChange = { text.set(it) },
-      singleLine = true,
-      textStyle = Font.body.copy(color = fg),
-      modifier = Modifier.fillMaxWidth(),
-    )
-  }
-}
-
 /** `Button("Save") { … }`: a label's button. */
 @Composable
 fun Button(
@@ -765,10 +766,11 @@ fun Button(
   size: ControlSize = ControlSize.md,
   style: ButtonStyle = ButtonStyle.solid,
   tint: Tone = Tone.primary,
+  loading: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   val (font, weight) = buttonType(size)
-  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, modifier = modifier)
+  Button(content = { BasicText(label, style = font.copy(color = currentForeground, fontWeight = weight)) }, onPress, size, style, tint, loading = loading, modifier = modifier)
 }
 
 /**
@@ -791,6 +793,9 @@ fun Button(
   tint: Tone = Tone.primary,
   // `.foreground(c)`: the label's colour over the style's.
   foreground: Color? = null,
+  // `.loading(busy)`: the content hidden in place (the button keeps its size and rest paint) under
+  // the platform's small spinner in the label's colour, and no press (Bloom's `ButtonLoading`).
+  loading: Boolean = false,
   modifier: Modifier = Modifier,
 ) {
   // The neutral tone on a surface (every style but plain) is the card in the text colour
@@ -827,10 +832,16 @@ fun Button(
   }
   Box(
     // No Material ripple: the press is the material's (the engine's jelly on glass).
-    modifier.height(h).then(material).clip(shape).clickable(interactionSource = null, indication = null, onClick = onPress).padding(horizontal = padX),
+    modifier.height(h).then(material).clip(shape).clickable(enabled = !loading, interactionSource = null, indication = null, onClick = onPress)
+      .semantics { if (loading) stateDescription = "busy" }
+      .padding(horizontal = padX),
     contentAlignment = Alignment.Center,
   ) {
-    CompositionLocalProvider(LocalForeground provides (foreground ?: fg)) { content() }
+    val color = foreground ?: fg
+    Box(if (loading) Modifier.alpha(0f) else Modifier, contentAlignment = Alignment.Center) {
+      CompositionLocalProvider(LocalForeground provides color) { content() }
+    }
+    if (loading) BloomSpinner(20.dp, color)
   }
 }
 
@@ -1178,7 +1189,7 @@ fun <T : Any> NavigationStack(root: T, tabs: List<Tab<T>> = emptyList(), modifie
       holder.SaveableStateProvider(selected.toString()) { content(selected) }
     }
     if (tabs.isNotEmpty()) {
-      Divider()
+      Box(Modifier.fillMaxWidth().height(0.5.dp).background(Colors.border))
       Row(
         Modifier.fillMaxWidth().background(Colors.background).windowInsetsPadding(WindowInsets.navigationBars).height(56.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
