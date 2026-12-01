@@ -1897,9 +1897,27 @@ impl<'a> Emitter<'a> {
                 if let ExprKind::Call(call) = &c.value.kind
                     && matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")
                     && let [arg] = call.args.as_slice()
+                    && arg.label.is_none()
                     && let ExprKind::Record(scales) = &arg.value.kind =>
             {
                 self.define_tokens(vis, &c.name.name, scales)
+            }
+            // `defineTokens(color: { white: "white" })`: the labelled call of its one object
+            // parameter, a scale per label.
+            ItemKind::Const(c)
+                if let ExprKind::Call(call) = &c.value.kind
+                    && matches!(&call.callee.kind, ExprKind::Name(n) if n == "defineTokens")
+                    && !call.args.is_empty()
+                    && call.args.iter().all(|a| a.label.is_some() && !a.spread) =>
+            {
+                let scales: Vec<RecordEntry> = call
+                    .args
+                    .iter()
+                    .filter_map(|a| {
+                        Some(RecordEntry::Field { key: a.label.clone()?, value: a.value.clone() })
+                    })
+                    .collect();
+                self.define_tokens(vis, &c.name.name, &scales)
             }
             ItemKind::Const(c) => {
                 let ty = c.ty.as_ref().map(|t| format!(": {}", self.ty(t))).unwrap_or_default();
