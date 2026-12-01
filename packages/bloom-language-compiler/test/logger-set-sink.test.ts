@@ -13,7 +13,11 @@ const m = require('./packages/format-app/Sources/App/LogSinks.bloom') as {
 it('sends every line to the installed sink', () => {
   const info = jest.spyOn(console, 'info').mockImplementation(() => {});
   const error = jest.spyOn(console, 'error').mockImplementation(() => {});
-  expect(m.sinkRun()).toEqual(['notice mention:auth signed in', 'fault mention:auth impossible', 'info print: plain']);
+  expect(m.sinkRun()).toEqual([
+    'notice mention:auth signed in',
+    'fault mention:auth impossible',
+    'info print: plain',
+  ]);
   // Nothing reached the console.
   expect(info).not.toHaveBeenCalled();
   expect(error).not.toHaveBeenCalled();
