@@ -1,0 +1,11 @@
+// A shell's sidebar is a `Sidebar` node (`.sidebar(Sidebar()…)`), never another view;
+// the fix makes the view the `Sidebar`'s content.
+
+public struct Shell: View {
+  let content: View
+
+  var body: some View {
+    AppLayout { content }
+      .sidebar(Text("Menu"))
+  }
+}
