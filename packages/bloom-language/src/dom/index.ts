@@ -28,6 +28,7 @@ export { defineTokens } from './app-tokens';
 export { Avatar, type AvatarAccount, type AvatarOptions, type AvatarSource } from './avatar';
 export { AvatarGroup, type AvatarGroupItem } from './avatar-group';
 export { openURLAction } from './open-url';
+export { Sparkline, type SparklineOptions } from './sparkline';
 export { Item, Menu, Section } from './menu';
 export * from './modifiers';
 export {

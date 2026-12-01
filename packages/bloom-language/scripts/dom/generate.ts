@@ -49,6 +49,7 @@ const { resolveAvatarTint, avatarInitialsType, AVATAR_SIZES } = await src('avata
 const { PATHS, PATH_VIEW_BOX } = await src('shapes/paths.ts');
 const { SQUIRCLE_PATH } = await src('shapes/squircle-path.ts');
 const { default: DEFAULT_AVATAR_IMAGE } = await src('avatar/default-avatar.ts');
+const { chartHueTone, resolveChartCardPalette } = await src('chart-cards/palette.ts');
 
 const scale = (name: string) =>
   // A rung named by its own value (`"6": 6`) is the number the modifier reads anyway: left out.
@@ -109,6 +110,7 @@ const DOM_CONSTRUCTORS = [
   'Icon',
   'Avatar',
   'AvatarGroup',
+  'Sparkline',
 ];
 const domKinds = new Set(
   Object.entries(spec.nodes as Record<string, { constructors?: string[] }>)
@@ -629,6 +631,31 @@ needs(
     }
     return vars;
   }),
+);
+// Sparkline (`chart-cards/primitives/Sparkline.tsx`): each tone's line. `accent` is the chart
+// palette's sixth hue, `positive` and `negative` the success and error inks, `neutral` the chart
+// card palette's tertiary text over the surface it sits on (per depth).
+needs(
+  ['bl-sparkline'],
+  [
+    moded(atDepth(0), (mode) => {
+      const theme = buildTheme('oxy', mode);
+      const palette = resolveChartCardPalette(theme, ladder[mode][0]!.surface);
+      return {
+        '--bl-spark-accent': chartHueTone(theme, 6).activeColor,
+        '--bl-spark-positive': palette.positive.foreground,
+        '--bl-spark-negative': palette.negative.foreground,
+      };
+    }),
+    ...DEPTHS.map((depth) =>
+      moded(atDepth(depth), (mode) => ({
+        '--bl-spark-neutral': resolveChartCardPalette(
+          buildTheme('oxy', mode),
+          ladder[mode][depth]!.surface,
+        ).textTertiary,
+      })),
+    ),
+  ].join('\n'),
 );
 // The glyphs the runtime draws, from Bloom's own icon components (`icons/remix`).
 const GLYPHS: Record<string, string> = {

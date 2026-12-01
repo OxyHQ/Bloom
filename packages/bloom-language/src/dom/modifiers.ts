@@ -235,6 +235,8 @@ export function m$wrap(node: Node, v: Value<boolean> = true): BloomElement {
 
 export function m$foreground(node: Node, v: Value<string>): BloomElement {
   const e = element(node);
+  // A node whose foreground is its own (a sparkline's line) takes it.
+  if (ownCall(e, 'foreground', [v])) return e;
   bindStyle(e, v, (c) => ({ color: color(c) }));
   return e;
 }
@@ -526,3 +528,5 @@ export const m$overflow = /* @__PURE__ */ ownModifier('overflow');
 export const m$initials = /* @__PURE__ */ ownModifier('initials');
 export const m$ringColor = /* @__PURE__ */ ownModifier('ringColor');
 export const m$variant = /* @__PURE__ */ ownModifier('variant');
+// A sparkline's own (`Sparkline`).
+export const m$filled = /* @__PURE__ */ ownModifier('filled');

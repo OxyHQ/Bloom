@@ -918,3 +918,22 @@ fn avatar_groups_are_the_runtimes_nodes() {
     assert!(js.contains("m$ringColor(AvatarGroup(people), \"primary\")"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
 }
+
+/// Sparklines (the bench's Sparklines screen): `Sparkline` is the runtime's node, `.tint` its tone,
+/// `.filled` its own, and `.foreground(role)` its line's colour (its own handler, over the tone).
+#[test]
+fn sparklines_are_the_runtimes_nodes() {
+    let source = include_str!("../../../bench/noreact/app/Sources/Settings/Sparklines.bloom");
+    let root =
+        package("sparklines", &[("Package.bloom", MANIFEST), ("Sources/Settings/Sparklines.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Sparklines.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(
+        js.contains("m$foreground(m$shape(Sparkline(rising, { width: sizes.space.trendW, height: sizes.space.trendH }), \"sharp\"), \"primary\")"),
+        "{js}"
+    );
+    assert!(js.contains("m$foreground(m$tint(Sparkline(bumpy), \"positive\"), \"primary\")"), "{js}");
+    assert!(js.contains("m$filled("), "{js}");
+    assert!(!js.contains("\"react"), "{js}");
+}

@@ -264,6 +264,11 @@ the first, or a `conversation`'s grid of up to four (hidden from assistive techn
 over its own edge), `.size` and `.variant` are drawn. `.onPressItem`, `.hoverCard`, `.itemAction`
 and `.motion` are B0960.
 
+**A Sparkline** (`Sparkline(values, options?)`) is Bloom's: the same points and the same path
+text (d3's monotone or linear curve), filled to the floor in its line's colour from 24% to clear
+unless `.filled(false)`. Its line is `.foreground(role)` when it names one, else `.tint`'s tone;
+`.label` names it, and it is hidden from assistive technology otherwise.
+
 **App tokens** (`defineTokens`) are the runtime's own table on the DOM: a space, icon or avatar
 size is its points, a leading its ratio, a colour as written (and `.opacity("half")` that colour at
 an opacity, as on the React path). They are imported from the runtime, and what else the same

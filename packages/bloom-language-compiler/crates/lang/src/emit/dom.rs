@@ -56,6 +56,8 @@ pub(crate) const NODES: &[&str] = &[
     // An avatar (`avatar.ts`) and a group of them (`avatar-group.ts`).
     "Avatar",
     "AvatarGroup",
+    // A sparkline (`sparkline.ts`).
+    "Sparkline",
 ];
 
 /// The modifiers the DOM runtime applies (`src/dom/modifiers.ts`), universal and own.
@@ -134,6 +136,8 @@ pub(crate) const MODIFIERS: &[&str] = &[
     "initials",
     "ringColor",
     "variant",
+    // A sparkline's own (`Sparkline`).
+    "filled",
     // The environment (`$provide`, around the chain).
     "environment",
     "buttonStyle",

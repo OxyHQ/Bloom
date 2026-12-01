@@ -1,0 +1,12 @@
+import { Sparkline } from "@oxy.so/bloom-language/chart-cards";
+import { HStack, inlineView } from "@oxy.so/bloom-language/core";
+
+export interface TrendProps {
+  readonly series: readonly number[];
+}
+export const Trend = inlineView(function Trend(props: TrendProps) {
+"use no memo";
+const { series } = props;
+return HStack(Sparkline(series).shape("sharp").foreground("primary"), Sparkline(series).tint("positive").foreground("muted"), Sparkline(series).tint("negative"));
+});
+

@@ -1,0 +1,13 @@
+// A Sparkline's line in a colour role: `.foreground(role)` is its own (SwiftUI's
+// `.foregroundStyle` on a chart's mark), over `.tint`'s tone.
+public struct Trend: View {
+  let series: [Double]
+
+  var body: some View {
+    HStack {
+      Sparkline(series).shape(.sharp).foreground(.primary)
+      Sparkline(series).tint(.positive).foreground(.muted)
+      Sparkline(series).tint(.negative)
+    }
+  }
+}

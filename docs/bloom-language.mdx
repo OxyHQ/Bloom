@@ -3756,7 +3756,10 @@ binding: Bloom's `activeIndex`, and its `onActiveChange` writing it.
   `LineChartCard`, `StepsCard` and `TokensChartCard` both). A series' or a
   stage's colour is its data's, as Bloom takes it.
 - `Sparkline(values, options?)`: `.tint('accent' | 'positive' | 'negative' |
-  'neutral')`, `.shape('curved' | 'sharp')`, `.filled()`; its `width` and
+  'neutral')`, `.shape('curved' | 'sharp')`, `.filled()`, and
+  `.foreground(role)`, which paints its line in a colour role (or an app
+  colour) over the tint's tone: its own, as SwiftUI's `.foregroundStyle` is a
+  chart mark's, not one handed down from a view around it. Its `width` and
   `height` are space tokens, as are a sleep
   card's `height` and a tokens card's `plotHeight`.
 - `ChartCardSurface(content, options?)`: the card the others are drawn on (a
