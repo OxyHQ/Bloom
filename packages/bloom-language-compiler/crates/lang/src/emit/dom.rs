@@ -469,8 +469,16 @@ impl Emitter<'_> {
             out.s(&format!("{export}interface {props_name} {{\n{}\n}}\n", fields.join("\n")));
         }
         let node = self.dom_import("Node");
+        // Every prop optional (each has a default): a call may leave the props out, `Badge()`, as
+        // the React path's `props?` lets it (the same rule), so they default to none.
+        let all_optional = match self.ck.items.get(&index).map(|l| &self.ck.locals[*l].ty) {
+            Some(Ty::Fn(fn_ty)) => fn_ty.params.iter().all(|p| p.optional),
+            _ => false,
+        };
         let param = if fields.is_empty() {
             format!("{props}: Record<string, never> = {{}}")
+        } else if all_optional {
+            format!("{props}: {props_name} = {{}}")
         } else {
             format!("{props}: {props_name}")
         };

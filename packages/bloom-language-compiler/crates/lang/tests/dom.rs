@@ -796,6 +796,63 @@ fn open_url_is_the_runtimes_action() {
     assert!(js.contains("openURL($t1, (accepted: boolean) => {\nsetFailed(!accepted);"), "{js}");
 }
 
+/// A view whose props all have a default is called with none, `Badge()`, as on React (`props?`):
+/// its props default to none. Without it the call read
+/// `props.label` off `undefined` and the page drew nothing. A view with a required prop keeps it
+/// required.
+#[test]
+fn a_view_with_only_optional_props_is_called_with_none() {
+    let source = r#"
+struct Badge: View {
+  var label: String = "New"
+  var count: Int = 3
+
+  var body: some View {
+    Text("\(label) \(count)")
+  }
+}
+
+struct Note: View {
+  var note: String? = none
+
+  var body: some View {
+    Text(note ?? "none")
+  }
+}
+
+struct Title: View {
+  let title: String
+
+  var body: some View {
+    Text(title)
+  }
+}
+
+public struct Page: View {
+  var body: some View {
+    VStack {
+      Badge()
+      Badge(label: "Hot")
+      Note()
+      Title(title: "Hi")
+    }
+  }
+}
+"#;
+    let root =
+        package("default-props", &[("Package.bloom", MANIFEST), ("Sources/Settings/Page.bloom", source)]);
+    let out = build(&root, "Sources/Settings/Page.bloom", &dom());
+    assert!(out.diagnostics.is_empty(), "{:#?}", out.diagnostics);
+    let js = out.code;
+    assert!(js.contains("function Badge(props: BadgeProps = {}): Node {"), "{js}");
+    assert!(js.contains("function Note(props: NoteProps = {}): Node {"), "{js}");
+    assert!(js.contains("function Title(props: TitleProps): Node {"), "{js}");
+    assert!(
+        js.contains("VStack(Badge(), Badge({ label: \"Hot\" }), Note(), Title({ title: \"Hi\" }))"),
+        "{js}"
+    );
+}
+
 /// A menu (`menu.ts`): the bench's Menus screen, its rows and their own modifiers, the section's
 /// selection a binding, its glyphs the DOM's own; and what the runtime does not draw yet named.
 #[test]
