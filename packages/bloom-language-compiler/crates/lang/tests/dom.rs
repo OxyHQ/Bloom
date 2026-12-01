@@ -999,6 +999,10 @@ public struct Feed: View {
     assert!(js.contains("feed().value?.length ?? 0"), "{js}");
     assert!(js.contains("pages().pages.length"), "{js}");
     assert!(!js.contains("$hooks") && !js.contains("\"react"), "{js}");
+    // No hook is imported: each reader runs in its hook's place.
+    for hook in ["useKeyedQuery", "useSelectedQuery", "useQuerySpec", "usePagedQuery"] {
+        assert!(!js.contains(hook), "{hook}: {js}");
+    }
     // Built for React, the same members are the hooks.
     let react = build(&root, "Sources/Settings/Feed.bloom", &Options::default());
     assert!(react.code.contains("= useKeyedQuery("), "{}", react.code);
@@ -1019,8 +1023,8 @@ fn a_page_reading_a_keyed_query_reaches_no_react() {
     let js = out.code;
     assert!(js.contains("const feed = $observe(($prev, $onChange) => "), "{js}");
     assert!(js.contains("observeKeyedQuery("), "{js}");
-    // The hook is not called (its name is still imported, unused: the bundler drops it).
-    assert!(!js.contains("useKeyedQuery("), "{js}");
+    // The hook is neither called nor imported: its reader runs in its place.
+    assert!(!js.contains("useKeyedQuery"), "{js}");
     assert!(!js.contains("\"react"), "{js}");
     // The key reads the page's state where the observation is made, so a new page re-observes.
     assert!(js.contains("page()"), "{js}");

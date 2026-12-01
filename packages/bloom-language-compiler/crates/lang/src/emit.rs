@@ -1181,6 +1181,15 @@ impl<'a> Emitter<'a> {
                         if synthesized && !spec.type_only && spec.alias.is_none() && shadowed(name) {
                             return false;
                         }
+                        // Built for the DOM, a keyed query's hook is typed by the checker and
+                        // never called: its reader with no renderer runs in its place
+                        // (`dom_observe`), so the module does not import it.
+                        if self.options.renderer == crate::Renderer::Dom
+                            && crate::codable::is_synthetic(spec.span)
+                            && crate::model::query_observer(name).is_some()
+                        {
+                            return false;
+                        }
                         // A codec offered for a witness is kept only where one is passed.
                         let codec = match crate::extensions::demangle(name) {
                             Some((_, "self" | "codec" | "init", true)) => true,
