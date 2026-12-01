@@ -2173,6 +2173,9 @@ impl<'a> Emitter<'a> {
             if self.routable(name) {
                 // `Routable`: the case's path, `/settings` (the router's table, `navigation.rs`).
                 body.push_str("  override val routeSegments: List<String> get() = listOf(name)\n");
+                // The way back, for a deep link: the case whose name is the path's one segment.
+                body.push_str("  override val routeTable: RouteTable? get() = Companion\n\n");
+                body.push_str("  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? =\n      if (segments.size == 1) entries.firstOrNull { it.name == segments[0] } else null\n  }\n");
             }
             let _ = write!(out, "{vis}enum class {name}{ctor}{supers} {{\n  {}", cases.join(", "));
             if body.is_empty() {
@@ -2243,11 +2246,65 @@ impl<'a> Emitter<'a> {
         let saved = std::mem::replace(&mut self.unsafe_variance, names.clone());
         let body = self.class_body(name, &members, 1);
         self.unsafe_variance = saved;
+        if self.routable(name) && names.is_empty() {
+            out.push('\n');
+            out.push_str(&self.route_table(e));
+        }
         if !body.is_empty() {
             out.push('\n');
             out.push_str(&body);
         }
         out.push_str("}\n");
+        out
+    }
+
+    /// A `Routable` enum's way back from a path to a route (a deep link, `Navigation.open`): each
+    /// case whose values a path segment can hold (text, numbers, `Bool`), by its name and its
+    /// values' segments (`/post/42` is `.post(id: "42")`), as the router's table writes them.
+    fn route_table(&mut self, e: &EnumDecl) -> String {
+        let mut out = String::from(
+            "  override val routeTable: RouteTable? get() = Companion\n\n  companion object : RouteTable {\n    override fun route(segments: List<String>): Any? {\n",
+        );
+        for v in &e.variants {
+            let class = upper_first(&v.name.name);
+            let mut values = Vec::new();
+            for (i, p) in v.payload.iter().enumerate() {
+                let at = format!("segments[{}]", i + 1);
+                let value = match self.ty(&p.ty).as_str() {
+                    "String" => at,
+                    "Long" => format!("{at}.toLongOrNull() ?: return null"),
+                    "Int" => format!("{at}.toIntOrNull() ?: return null"),
+                    "Double" => format!("{at}.toDoubleOrNull() ?: return null"),
+                    "Boolean" => format!("{at}.toBooleanStrictOrNull() ?: return null"),
+                    // A value no path segment holds: no link opens this case.
+                    _ => {
+                        values.clear();
+                        break;
+                    }
+                };
+                values.push(value);
+            }
+            if values.len() != v.payload.len() {
+                continue;
+            }
+            let _ = write!(
+                out,
+                "      if (segments.size == {} && segments[0] == {:?}) {{\n",
+                v.payload.len() + 1,
+                v.name.name
+            );
+            if v.payload.is_empty() {
+                let _ = writeln!(out, "        return {class}");
+            } else {
+                for (i, value) in values.iter().enumerate() {
+                    let _ = writeln!(out, "        val v{i} = {value}");
+                }
+                let args: Vec<String> = (0..values.len()).map(|i| format!("v{i}")).collect();
+                let _ = writeln!(out, "        return {class}({})", args.join(", "));
+            }
+            out.push_str("      }\n");
+        }
+        out.push_str("      return null\n    }\n  }\n");
         out
     }
 
