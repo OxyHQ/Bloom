@@ -16,8 +16,19 @@ unset TMPDIR
 TARGET=${CARGO_TARGET_DIR:-$C/target}
 cargo build -q --manifest-path "$C/Cargo.toml" -p bloom_native
 rm -rf "$W/app/src/main/kotlin"
-# The standard library's Bloom modules compile through the backend beside the bench.
-"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core --android-project "$W" --app-id so.bloom.goldens
+# The standard library's Bloom modules compile through the backend beside the bench; Data brings its
+# runtime (the data layer, its externs and its Compose hooks).
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$C/examples/NativeBench" --std JSON,Core,Data --android-project "$W" --app-id so.bloom.goldens
+# The keyed-queries program test/keyed-queries.test.tsx renders (format-app's KeyedQueries.bloom), its
+# own package beside the bench: a view's `@Query(key:)` on the Compose hooks, a `QuerySpec`, a `Mutation`.
+KQ=$(mktemp -d)
+mkdir -p "$KQ/pkg/Sources/App"
+cp "$C/test/packages/format-app/Sources/App/KeyedQueries.bloom" "$KQ/pkg/Sources/App/"
+printf 'let package = Package(\n  name: "KeyedQueries",\n  platforms: [.android(26)],\n  targets: [.module("App")]\n)\n' > "$KQ/pkg/Package.bloom"
+"$TARGET/debug/bloom-native" emit --target kotlin-compose "$KQ/pkg" --std Data --out "$KQ/out"
+mkdir -p "$W/app/src/main/kotlin/keyedqueries"
+cp -r "$KQ/out/bloom" "$W/app/src/main/kotlin/keyedqueries/"
+rm -rf "$KQ"
 mkdir -p "$W/app/src/main/kotlin/goldens"
 for kt in "$HERE"/tests/golden/*.kt; do
   # A golden with uncovered constructs has TODO()s; it still has to compile.
