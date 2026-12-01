@@ -13,6 +13,20 @@ function Surfaced({ children }: { children: (fill: string) => ReactElement }): R
   return children(useSurfaceFill());
 }
 
+/**
+ * Bloom's own decision for a card's fill (`useSurfaceLayer`, which Card's `useCardFill` reads): the
+ * reference. Bloom does not export it, so the suite reads its source, as Jest resolves it; `require`
+ * keeps the language's typecheck out of Bloom's sources (their font assets).
+ */
+const { useSurfaceLayer } = require('../../../src/surface/use-surface-layer') as {
+  useSurfaceLayer: () => { fill: string };
+};
+
+/** Bloom JSX that reads the fill a Card takes where it is drawn (`useSurfaceLayer().fill`). */
+function Raised({ children }: { children: (fill: string) => ReactElement }): ReactElement {
+  return children(useSurfaceLayer().fill);
+}
+
 /** The surfaces a view may sit on: the page, a level with no fill of its own, a container's exact fill. */
 const SURFACES: readonly [string, (children: ReactElement) => ReactElement][] = [
   ['on the page', (children) => children],
@@ -82,5 +96,29 @@ export const SURFACE_FILL_CASES: readonly ParityCase[] = SURFACES.flatMap(([wher
           )}
         </Surfaced>,
       ),
+  },
+]);
+
+/**
+ * The `raisedFill` role: the level above the surface a view sits on, as Bloom's Card fills itself
+ * there (`resolveSurfaceLayer`): the page's card on the page, else `surfaceFillOn` the surface's
+ * fill.
+ */
+export const RAISED_FILL_CASES: readonly ParityCase[] = SURFACES.flatMap(([where, on]) => [
+  {
+    name: `a box filled with the level above the surface ${where}`,
+    language: () =>
+      on(toElement(L.VStack().frame({ width: '48', height: '48' }).background('raisedFill'))),
+    bloom: () =>
+      on(
+        <Raised>
+          {(fill) => <RN.View style={{ width: 48, height: 48, backgroundColor: fill }} />}
+        </Raised>,
+      ),
+  },
+  {
+    name: `a text in the colour of the level above the surface ${where}`,
+    language: () => on(toElement(L.Text('Ink').foreground('raisedFill'))),
+    bloom: () => on(<Raised>{(fill) => <Text style={{ color: fill }}>Ink</Text>}</Raised>),
   },
 ]);

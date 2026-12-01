@@ -427,7 +427,7 @@
     "caption-2-bold": [11, 15, 0.2, "700"]
   },
   "colors": {
-    "$comment": "role: [ThemeColors key (native paint), canonical CSS variable without -- (web)]; a colour the same in every theme (white, black, transparent) gives the colour itself for the web. surfaceFill is the fill of the surface the view sits on (Bloom's useSurfaceFill(): the fill a container published, or its level's): no theme colour or CSS variable holds it, so the leaf that paints a view reads it, on the web too (null).",
+    "$comment": "role: [ThemeColors key (native paint), canonical CSS variable without -- (web)]; a colour the same in every theme (white, black, transparent) gives the colour itself for the web. surfaceFill is the fill of the surface the view sits on (Bloom's useSurfaceFill(): the fill a container published, or its level's): no theme colour or CSS variable holds it, so the leaf that paints a view reads it, on the web too (null). raisedFill is that surface's next level, as Bloom's Card fills it (resolveSurfaceLayer): the page's card on the page itself, else surfaceFillOn(theme, surfaceFill), the surface fill with the theme's text over it at 7% (light) or 10% (dark); the painting leaf computes it the same way, with no theme colour or CSS variable (null).",
     "foreground": ["text", "foreground"],
     "muted": ["textSecondary", "muted-foreground"],
     "textTertiary": ["textTertiary", "faint-foreground"],
@@ -459,7 +459,8 @@
     "accent": ["accent", "accent"],
     "errorText": ["errorSubtleForeground", "error-text"],
     "infoText": ["infoSubtleForeground", "info-text"],
-    "surfaceFill": ["surfaceFill", null]
+    "surfaceFill": ["surfaceFill", null],
+    "raisedFill": ["raisedFill", null]
   },
   "enums": {
     "pressOpenTab": ["report", "reselect"],

@@ -297,6 +297,22 @@ describe('nodes and modifiers', () => {
     expect(inner.style.paddingTop).toBe('');
   });
 
+  test('the surface roles read what the surface publishes: its fill, the level above it', () => {
+    const root = host();
+    mount(
+      () =>
+        HStack(
+          m$background(Text('fill'), 'surfaceFill'),
+          m$background(Text('raised'), 'raisedFill'),
+        ),
+      root,
+    );
+    const [fill, raised] = Array.from(root.firstElementChild?.children ?? []) as HTMLElement[];
+    // Unpublished, the page's: its background, and its card (as Bloom's Card fills one on the page).
+    expect(fill?.style.backgroundColor).toBe('var(--bloom-surface, var(--background))');
+    expect(raised?.style.backgroundColor).toBe('var(--bloom-surface-raised, var(--card))');
+  });
+
   test('a pressable that is not a native control is focusable and pressed by Enter', () => {
     let presses = 0;
     const root = host();

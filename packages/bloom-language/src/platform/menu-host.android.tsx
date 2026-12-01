@@ -16,13 +16,13 @@
  */
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { View } from 'react-native';
-import { resolveSurfaceLevel, useSurfaceFill } from '@oxy.so/bloom/styles';
+import { resolveSurfaceLevel } from '@oxy.so/bloom/styles';
 import { useTheme } from '@oxy.so/bloom/theme';
 import { fontFamilyStyle } from '@oxy.so/bloom/typography';
 
 import { GLASS } from '../generated/spec.generated';
 import { glassTriggerConfig } from './lens-glass';
-import { withSurface } from '../paint';
+import { useSurface, withSurface } from '../paint';
 import { useMenuChoice } from './menu-actions';
 import { DropdownMenuHost } from './menu-dropdown';
 import {
@@ -61,13 +61,11 @@ function LensMenuHost({
   const { choose, running } = useMenuChoice(actions);
   const inBase = lens.useInLensBase();
   // A glass trigger tinted with the surface fill takes the fill of the surface it sits on.
-  const surfaceFill = useSurfaceFill();
+  const surface = useSurface();
   const { trigger, glass } = splitTriggerGlass(given);
   const config = useMemo(() => lensMenuConfig(theme), [theme]);
   const triggerConfig = useSame(
-    glass
-      ? glassTriggerConfig(glass, undefined, withSurface(theme.colors, surfaceFill))
-      : undefined,
+    glass ? glassTriggerConfig(glass, undefined, withSurface(theme.colors, surface)) : undefined,
   );
   const opener = (
     <LensMenuOpener
