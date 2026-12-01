@@ -99,8 +99,8 @@ internal fun queryRollback(cache: Any?, record: Any?) = cacheOf(cache).rollback(
 /** The key of the list of every record a model holds. */
 private const val ALL = "all"
 
-/** A `@Model` type's records: its entity and the list of every id. */
-class ModelHandle internal constructor(
+/** A `@Model` type's records: its entity and the list of every id (Data.bloom's `ModelHandle<T>`). */
+class ModelRecords internal constructor(
   val name: String,
   val key: KeyPath<Any?, String>,
   val entity: Entity,
@@ -118,12 +118,12 @@ internal fun <T> modelRegister(name: String, key: KeyPath<T, String>, persist: B
   locked { keyPaths[field.name] = field }
   val records = entity(name, id = { record -> field.get(record)?.toString() }, persist = persist, expires = false)
   val all = list("$name.all", records, persist)
-  return ModelHandle(name, field, records, all, persist)
+  return ModelRecords(name, field, records, all, persist)
 }
 
-private fun modelOf(handle: Any?): ModelHandle = handle as ModelHandle
+private fun modelOf(handle: Any?): ModelRecords = handle as ModelRecords
 
-private fun idOf(model: ModelHandle, record: Any?): String = model.key.get(record).toString()
+private fun idOf(model: ModelRecords, record: Any?): String = model.key.get(record).toString()
 
 @Suppress("UNCHECKED_CAST")
 internal fun <T> modelGet(model: Any?, id: String): T? = modelOf(model).entity.get(id) as T?
@@ -132,7 +132,7 @@ internal fun <T> modelGet(model: Any?, id: String): T? = modelOf(model).entity.g
  * Changes the model's index (`all`) once it holds its stored ids: a persisted index not read yet is
  * read first (a first insert on a cold start would otherwise replace it with its own ids).
  */
-private fun changeAll(model: ModelHandle, change: () -> Unit) {
+private fun changeAll(model: ModelRecords, change: () -> Unit) {
   val apply = {
     if (model.all.get(ALL) == null) model.all.set(ALL) { ListState(ids = emptyList(), origin = "local") }
     change()
@@ -145,7 +145,7 @@ private fun changeAll(model: ModelHandle, change: () -> Unit) {
 }
 
 /** Lists `ids` in the model's index, once each. */
-private fun joinAll(model: ModelHandle, ids: List<String>) {
+private fun joinAll(model: ModelRecords, ids: List<String>) {
   if (ids.isNotEmpty()) changeAll(model) { model.all.insert(ALL, ids) }
 }
 
@@ -218,8 +218,8 @@ internal fun compareBy(key: String, reverse: Boolean): Comparator<Any?> =
 
 // ---- sources -----------------------------------------------------------------------------------
 
-/** A server list of a model's records (`Source.make`'s handle). */
-class SourceHandle internal constructor(val model: ModelHandle, val name: String, val source: ListSource)
+/** A server list of a model's records (Data.bloom's `SourceHandle<T>`, `Source.make`'s). */
+class SourceRecords internal constructor(val model: ModelRecords, val name: String, val source: ListSource)
 
 /** A server list of `model`'s records, one page per `load(cursor)`, kept on disk too. */
 internal fun <T> sourceMake(model: Any?, name: String, load: suspend (String?, TaskSignal) -> SourcePage<T>): Any? {
@@ -232,16 +232,16 @@ internal fun <T> sourceMake(model: Any?, name: String, load: suspend (String?, T
       joinAll(handle, page.items.map { idOf(handle, it) })
       Page(page.items.map { it as Any }, page.next)
     }
-  return SourceHandle(handle, name, made)
+  return SourceRecords(handle, name, made)
 }
 
 internal suspend fun sourceRefresh(handle: Any?) {
-  val source = handle as SourceHandle
+  val source = handle as SourceRecords
   source.source.refresh(source.name).await()
 }
 
 internal suspend fun sourceMore(handle: Any?) {
-  val source = handle as SourceHandle
+  val source = handle as SourceRecords
   source.source.more(source.name).await()
 }
 

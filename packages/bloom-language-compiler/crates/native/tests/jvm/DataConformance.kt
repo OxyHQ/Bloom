@@ -51,7 +51,7 @@ import so.oxy.bloom.data.StoredList
 import so.oxy.bloom.data.StoredRecord
 import so.oxy.bloom.data.setActiveStore
 import so.oxy.bloom.std.KeyPath
-import so.oxy.bloom.std.SourceHandle
+import so.oxy.bloom.std.SourceRecords
 import so.oxy.bloom.std.SourcePage
 import so.oxy.bloom.std.actionCall
 import so.oxy.bloom.std.actionMake
@@ -584,7 +584,7 @@ private fun runScenario(source: String): String {
         if (command == "refreshsource") start(args[0]) { sourceRefresh(handle); null } else start(args[0]) { sourceMore(handle); null }
       }
       "sourceids" -> {
-        val handle = sources[args[0]] as SourceHandle
+        val handle = sources[args[0]] as SourceRecords
         print("${args[0]}: ${show(handle.source.list.get(handle.name)?.ids)}")
       }
       "socket" -> sockets[args[0]] = Socket()
