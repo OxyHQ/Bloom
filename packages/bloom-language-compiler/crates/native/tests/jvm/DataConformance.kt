@@ -452,6 +452,42 @@ private fun runScenario(source: String): String {
   return out.toString()
 }
 
+/**
+ * No app code runs under the data layer's lock: a fetch that waits on another thread's read of the
+ * cache, and a listener that does, both finish (a fetch or listener called under the lock would
+ * wait for its own lock, here until the timeout). JVM-only: the web has one thread.
+ */
+private fun threads(): Boolean {
+  DataRuntime.install(CoroutineScope(SupervisorJob() + kotlinx.coroutines.Dispatchers.Default), so.oxy.bloom.data.SystemClock)
+  val cache = queryCache
+  fun otherThreadReads(): String {
+    val done = java.util.concurrent.CountDownLatch(1)
+    kotlin.concurrent.thread {
+      cache.get(listOf("threads", "other"))
+      cache.state(listOf("threads", "other"))
+      done.countDown()
+    }
+    return if (done.await(5, java.util.concurrent.TimeUnit.SECONDS)) "ok" else "blocked by the lock"
+  }
+  // A reader's `sync()` decides its read under the lock; the fetch starts once it is released.
+  val read = java.util.concurrent.CompletableFuture<String>()
+  val reader = KeyedQueryObserver(KeyedQueryOptions(key = listOf("threads", "fetch"), fetch = { _ -> read.complete(otherThreadReads()) }))
+  val stopReader = reader.subscribe {}
+  reader.sync()
+  val fetched = runCatching { read.get(10, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault("timed out")
+  stopReader()
+  reader.dispose()
+  var heard = "not told"
+  val observer = KeyedQueryObserver(KeyedQueryOptions(key = listOf("threads", "listen"), fetch = { _ -> null }, enabled = false))
+  val stop = observer.subscribe { heard = otherThreadReads() }
+  cache.set(listOf("threads", "listen"), "v")
+  stop()
+  observer.dispose()
+  cache.clear()
+  println("data-conformance: threads: a fetch reads on another thread: $fetched; a listener does: $heard")
+  return fetched == "ok" && heard == "ok"
+}
+
 fun main(args: Array<String>) {
   val dir = File(args[0])
   var failed = 0
@@ -474,5 +510,6 @@ fun main(args: Array<String>) {
     }
   }
   println("data-conformance: ${scenarios.size - failed} of ${scenarios.size} scenarios print what TypeScript prints")
-  if (failed > 0) kotlin.system.exitProcess(1)
+  val threaded = threads()
+  kotlin.system.exitProcess(if (failed > 0 || !threaded) 1 else 0)
 }

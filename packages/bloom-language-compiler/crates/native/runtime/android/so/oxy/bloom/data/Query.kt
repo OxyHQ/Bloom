@@ -22,10 +22,11 @@
 package so.oxy.bloom.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.yield
@@ -152,7 +153,7 @@ class QueryReader(var fetch: QueryFetch, var enabled: Boolean)
 /** A fetch's cancellation: its signal (what Bloom's fetch reads) and its coroutine. */
 internal class Controller {
   val signal = TaskSignal()
-  var job: Job? = null
+  @Volatile private var job: Job? = null
 
   val aborted: Boolean get() = signal.aborted
 
@@ -160,10 +161,31 @@ internal class Controller {
     markAborted(signal)
     job?.cancel(CancellationException("The operation was aborted."))
   }
+
+  /** The coroutine that runs the request: cancelled now if the request was aborted before it started. */
+  fun attach(job: Job) {
+    this.job = job
+    if (aborted) job.cancel(CancellationException("The operation was aborted."))
+  }
+}
+
+/**
+ * Starts `work` once this thread holds the lock no more (`later`), undispatched: the request begins
+ * with the call that asks for it, with no lock held, and is cancelled with `controller`.
+ */
+private fun launchRequest(controller: Controller, work: suspend () -> Unit) {
+  later {
+    controller.attach(
+      DataRuntime.scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        if (controller.aborted) throw CancellationException("The operation was aborted.")
+        work()
+      },
+    )
+  }
 }
 
 /** A request beside the key's read (a next page), aborted with it (`runBeside`). */
-internal class Beside(val controller: Controller, var flight: Deferred<Any?>?)
+internal class Beside(val controller: Controller, val flight: Deferred<Any?>)
 
 class QueryEntry internal constructor(val key: QueryKey, val hash: String) {
   var state: QueryEntryState = EMPTY
@@ -211,13 +233,13 @@ class QueryCache {
   // ---- reading -------------------------------------------------------------
 
   /** The key's value, or `null`. */
-  fun get(key: QueryKey): Any? = synchronized(DataLock) {
+  fun get(key: QueryKey): Any? = locked {
     val entry = entries[hashKey(key)]
     if (entry != null && entry.state.hasData) entry.state.data else null
   }
 
   /** The key's entry, made when first read. */
-  fun entry(key: QueryKey): QueryEntry = synchronized(DataLock) {
+  fun entry(key: QueryKey): QueryEntry = locked {
     val hash = hashKey(key)
     entries[hash] ?: QueryEntry(key, hash).also {
       entries[hash] = it
@@ -226,23 +248,23 @@ class QueryCache {
   }
 
   /** The key's current state (a new value on each change). */
-  fun state(key: QueryKey): QueryEntryState = synchronized(DataLock) { entries[hashKey(key)]?.state ?: EMPTY }
+  fun state(key: QueryKey): QueryEntryState = locked { entries[hashKey(key)]?.state ?: EMPTY }
 
   /** Listens to one key's changes. */
-  fun listen(key: QueryKey, listener: () -> Unit): () -> Unit = synchronized(DataLock) {
+  fun listen(key: QueryKey, listener: () -> Unit): () -> Unit = locked {
     val entry = entry(key)
     entry.listeners.add(listener)
-    return { synchronized(DataLock) { entry.listeners.remove(listener) } }
+    return { locked { entry.listeners.remove(listener) } }
   }
 
   /** Tells the key's readers to read again (a state kept beside the cache changed). */
-  fun notify(key: QueryKey) = synchronized(DataLock) {
+  fun notify(key: QueryKey) = locked {
     val entry = entries[hashKey(key)] ?: return
-    for (listener in entry.listeners.toList()) listener()
+    tell(entry)
   }
 
   /** A reader that keeps the key in memory and is told its changes, read with `reader`'s fetch. */
-  fun observe(key: QueryKey, listener: () -> Unit, reader: QueryReader): () -> Unit = synchronized(DataLock) {
+  fun observe(key: QueryKey, listener: () -> Unit, reader: QueryReader): () -> Unit = locked {
     val entry = entry(key)
     entry.observers++
     entry.listeners.add(listener)
@@ -251,7 +273,7 @@ class QueryCache {
     entry.gcTimer = null
     connectFocus()
     return {
-      synchronized(DataLock) {
+      locked {
         entry.listeners.remove(listener)
         entry.readers.remove(reader)
         entry.observers--
@@ -282,47 +304,55 @@ class QueryCache {
     retry: Double? = null,
     gcTime: Double? = null,
     force: Boolean = false,
-  ): Deferred<Any?> = synchronized(DataLock) {
-    val entry = entry(key)
-    entry.fetch = fetch
-    if (retry != null) entry.retry = retry
-    if (gcTime != null) entry.gcTime = gcTime
-    val held = entry.inFlight
-    if (held != null && !force) return held
-    if (held != null) abort(entry)
+  ): Deferred<Any?> {
+    val flight = CompletableDeferred<Any?>()
     val controller = Controller()
-    entry.controller = controller
-    write(entry, entry.state.copy(fetching = true))
-    val retries = entry.retry
-    // Started here, as an async function's body starts where it is called; its answer is
-    // handled after a dispatch, as a promise's is.
-    val flight =
-      DataRuntime.scope.async(start = CoroutineStart.UNDISPATCHED) {
-        val value =
-          try {
-            val value = attempt(fetch, controller, retries)
-            yield()
-            value
-          } catch (error: Throwable) {
-            synchronized(DataLock) {
-              if (entry.controller === controller) {
-                settle(entry)
-                write(entry, entry.state.copy(fetching = false, error = if (controller.aborted) entry.state.error else error))
-              }
+    val entry: QueryEntry
+    val retries: Double
+    locked {
+      entry = entry(key)
+      entry.fetch = fetch
+      if (retry != null) entry.retry = retry
+      if (gcTime != null) entry.gcTime = gcTime
+      val held = entry.inFlight
+      if (held != null && !force) return held
+      if (held != null) abort(entry)
+      entry.controller = controller
+      entry.inFlight = flight
+      write(entry, entry.state.copy(fetching = true))
+      retries = entry.retry
+    }
+    // Its answer is handled after a dispatch, as a promise's is.
+    launchRequest(controller) {
+      val value =
+        try {
+          val value = attempt(fetch, controller, retries)
+          yield()
+          value
+        } catch (error: Throwable) {
+          locked {
+            if (entry.controller === controller) {
+              settle(entry)
+              write(entry, entry.state.copy(fetching = false, error = if (controller.aborted) entry.state.error else error))
             }
-            throw error
           }
-        synchronized(DataLock) {
-          if (entry.controller !== controller) return@async value
-          settle(entry)
-          val data = replaceEqualDeep(entry.state.data, value)
-          write(entry, QueryEntryState(data = data, hasData = true, updatedAt = dataNow()))
-          data
+          flight.completeExceptionally(error)
+          return@launchRequest
         }
-      }
-    controller.job = flight
-    if (entry.controller === controller) entry.inFlight = flight
-    flight
+      val data =
+        locked {
+          if (entry.controller !== controller) {
+            value
+          } else {
+            settle(entry)
+            val data = replaceEqualDeep(entry.state.data, value)
+            write(entry, QueryEntryState(data = data, hasData = true, updatedAt = dataNow()))
+            data
+          }
+        }
+      flight.complete(data)
+    }
+    return flight
   }
 
   private suspend fun attempt(fetch: QueryFetch, controller: Controller, retry: Double): Any? {
@@ -344,49 +374,47 @@ class QueryCache {
    * aborted with the key's read: on `cancel`, when the last reader leaves, when a refetch supersedes
    * it. An aborted request's answer is dropped; else `apply` writes it.
    */
-  fun runBeside(key: QueryKey, request: suspend (TaskSignal) -> Any?, apply: (Any?) -> Unit): Deferred<Any?> =
-    synchronized(DataLock) {
-      val entry = entry(key)
-      entry.beside?.flight?.let { return it }
-      val controller = Controller()
-      val beside = Beside(controller, null)
-      entry.beside = beside
-      // Whether this request is still the key's (not aborted); it stops being so.
-      fun finish(): Boolean {
-        if (entry.beside?.controller !== controller) return false
-        entry.beside = null
-        return true
-      }
-      val flight =
-        DataRuntime.scope.async(start = CoroutineStart.UNDISPATCHED) {
-          val value =
-            try {
-              val value = request(controller.signal)
-              yield()
-              value
-            } catch (error: Throwable) {
-              synchronized(DataLock) { if (finish()) tell(entry) }
-              throw error
-            }
-          synchronized(DataLock) {
-            if (finish()) {
-              apply(value)
-              tell(entry)
-            }
-          }
-          value
-        }
-      controller.job = flight
-      if (entry.beside === beside) {
-        beside.flight = flight
-        // Its readers learn a request is in flight (`isLoadingMore`).
-        tell(entry)
-      }
-      flight
+  fun runBeside(key: QueryKey, request: suspend (TaskSignal) -> Any?, apply: (Any?) -> Unit): Deferred<Any?> {
+    val controller = Controller()
+    val flight = CompletableDeferred<Any?>()
+    val entry: QueryEntry
+    locked {
+      entry = entry(key)
+      entry.beside?.let { return it.flight }
+      entry.beside = Beside(controller, flight)
+      // Its readers learn a request is in flight (`isLoadingMore`).
+      tell(entry)
     }
+    // Whether this request is still the key's (not aborted); it stops being so.
+    fun finish(): Boolean {
+      if (entry.beside?.controller !== controller) return false
+      entry.beside = null
+      return true
+    }
+    launchRequest(controller) {
+      val value =
+        try {
+          val value = request(controller.signal)
+          yield()
+          value
+        } catch (error: Throwable) {
+          locked { if (finish()) tell(entry) }
+          flight.completeExceptionally(error)
+          return@launchRequest
+        }
+      locked {
+        if (finish()) {
+          apply(value)
+          tell(entry)
+        }
+      }
+      flight.complete(value)
+    }
+    return flight
+  }
 
   /** The key's request beside its read in flight (`runBeside`), if any. */
-  fun besideFlight(key: QueryKey): Deferred<Any?>? = synchronized(DataLock) { entries[hashKey(key)]?.beside?.flight }
+  fun besideFlight(key: QueryKey): Deferred<Any?>? = locked { entries[hashKey(key)]?.beside?.flight }
 
   /** Reads the key unless its value is fresh, and gives the value (`fetchQuery`). */
   suspend fun fetch(key: QueryKey, fetch: QueryFetch, staleTime: Double? = null, gcTime: Double? = null, retry: Double? = null): Any? {
@@ -407,7 +435,7 @@ class QueryCache {
   /** Reads the matching observed keys again now (with their reader's fetch) and waits for them. */
   suspend fun refetch(filter: KeyFilter) {
     val flights =
-      synchronized(DataLock) {
+      locked {
         matching(filter).mapNotNull { entry -> readerFetch(entry)?.let { run(entry.key, it, force = true) } }
       }
     for (flight in flights) {
@@ -425,7 +453,7 @@ class QueryCache {
   fun set(key: QueryKey, value: Any?) = update(key) { value }
 
   /** Changes the key's value with `change(old)`; `null` from it changes nothing. */
-  fun update(key: QueryKey, change: (Any?) -> Any?) = synchronized(DataLock) {
+  fun update(key: QueryKey, change: (Any?) -> Any?) = locked {
     val entry = entry(key)
     val old = if (entry.state.hasData) entry.state.data else null
     val next = change(old) ?: return
@@ -434,7 +462,7 @@ class QueryCache {
   }
 
   /** Marks the matching keys stale; the observed ones are read again now (`active`), every one (`all`) or none. */
-  fun invalidate(filter: KeyFilter, refetch: String = "active") = synchronized(DataLock) {
+  fun invalidate(filter: KeyFilter, refetch: String = "active") = locked {
     for (entry in matching(filter)) {
       write(entry, entry.state.copy(invalidated = true))
       // `all` reaches the unobserved keys too, not a key whose readers are all disabled.
@@ -446,10 +474,10 @@ class QueryCache {
   }
 
   /** Stops the matching keys' fetches in flight; their values stay as they were. */
-  fun cancel(filter: KeyFilter) = synchronized(DataLock) { for (entry in matching(filter)) abort(entry) }
+  fun cancel(filter: KeyFilter) = locked { for (entry in matching(filter)) abort(entry) }
 
   /** Forgets the matching keys: a reader reads them again from the start. */
-  fun remove(filter: KeyFilter) = synchronized(DataLock) {
+  fun remove(filter: KeyFilter) = locked {
     for (entry in matching(filter)) {
       abort(entry)
       if (entry.observers > 0) {
@@ -463,7 +491,7 @@ class QueryCache {
   }
 
   /** Forgets every key and mutation (tests; an account switch). */
-  fun clear() = synchronized(DataLock) {
+  fun clear() = locked {
     for (entry in entries.values.toList()) {
       // Forgotten, not changed: no reader is told.
       entry.listeners.clear()
@@ -477,7 +505,7 @@ class QueryCache {
   // ---- optimistic changes ---------------------------------------------------
 
   /** Runs `change` recording the value of every key it sets first, so `rollback` restores them all. */
-  fun optimistic(change: () -> Unit): OptimisticRecord = synchronized(DataLock) {
+  fun optimistic(change: () -> Unit): OptimisticRecord = locked {
     val record = OptimisticRecord()
     val outer = recording
     recording = record
@@ -490,7 +518,7 @@ class QueryCache {
   }
 
   /** Puts back what an optimistic change replaced. */
-  fun rollback(record: OptimisticRecord) = synchronized(DataLock) {
+  fun rollback(record: OptimisticRecord) = locked {
     for (snapshot in record.snapshots.values) {
       val entry = entry(snapshot.key)
       write(entry, snapshot.state.copy(fetching = entry.state.fetching))
@@ -498,14 +526,14 @@ class QueryCache {
   }
 
   /** A mutation with key `key` started with `args`: until `done`, `pending` lists them. */
-  fun mutationStarted(key: QueryKey, args: Any?): () -> Unit = synchronized(DataLock) {
+  fun mutationStarted(key: QueryKey, args: Any?): () -> Unit = locked {
     val hash = hashKey(key)
     val token = PendingToken(args)
     val set = pendingMutations.getOrPut(hash) { LinkedHashSet() }
     set.add(token)
     tellMutations()
     return {
-      synchronized(DataLock) {
+      locked {
         set.remove(token)
         if (set.isEmpty() && pendingMutations[hash] === set) pendingMutations.remove(hash)
         tellMutations()
@@ -514,13 +542,13 @@ class QueryCache {
   }
 
   /** The arguments of the mutations with key `key` in flight (`useMutationState`'s). */
-  fun pending(key: QueryKey): List<Any?> = synchronized(DataLock) {
+  fun pending(key: QueryKey): List<Any?> = locked {
     pendingMutations[hashKey(key)]?.map { it.args } ?: emptyList()
   }
 
-  fun listenMutations(listener: () -> Unit): () -> Unit = synchronized(DataLock) {
+  fun listenMutations(listener: () -> Unit): () -> Unit = locked {
     mutationListeners.add(listener)
-    return { synchronized(DataLock) { mutationListeners.remove(listener) } }
+    return { locked { mutationListeners.remove(listener) } }
   }
 
   // ---- internals ----------------------------------------------------------------
@@ -551,8 +579,9 @@ class QueryCache {
     tell(entry)
   }
 
+  /** Tells the key's listeners, once the lock is released. */
   private fun tell(entry: QueryEntry) {
-    for (listener in entry.listeners.toList()) listener()
+    for (listener in entry.listeners.toList()) later(listener)
   }
 
   /** Stops the key's read in flight and the request beside it. */
@@ -580,7 +609,7 @@ class QueryCache {
     if (!entry.gcTime.isFinite()) return
     entry.gcTimer =
       DataRuntime.clock.schedule(entry.gcTime) {
-        synchronized(DataLock) {
+        locked {
           entry.gcTimer = null
           if (entry.observers == 0 && entries[entry.hash] === entry) entries.remove(entry.hash)
         }
@@ -588,7 +617,7 @@ class QueryCache {
   }
 
   private fun tellMutations() {
-    for (listener in mutationListeners.toList()) listener()
+    for (listener in mutationListeners.toList()) later(listener)
   }
 
   /** Reads stale, observed keys again when the app comes to the front or back online. */
@@ -597,12 +626,12 @@ class QueryCache {
     focusStop =
       DataEnvironment.subscribe { event ->
         if (event != EnvironmentEvent.focus && event != EnvironmentEvent.online) return@subscribe
-        for (listener in synchronized(DataLock) { focusListeners.toList() }) listener()
+        for (listener in locked { focusListeners.toList() }) listener()
       }
   }
 
   /** Whether the key is held in memory (tests: garbage collection). */
-  fun holds(key: QueryKey): Boolean = synchronized(DataLock) { entries.containsKey(hashKey(key)) }
+  fun holds(key: QueryKey): Boolean = locked { entries.containsKey(hashKey(key)) }
 }
 
 /** The app's one cache: `QueryCache.shared` in Bloom. */

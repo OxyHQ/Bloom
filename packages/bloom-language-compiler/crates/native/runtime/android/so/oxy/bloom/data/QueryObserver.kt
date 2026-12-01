@@ -83,7 +83,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
   private var focus: Pair<QueryCache, () -> Unit>? = null
   private var selected: Selected? = null
   private var previous: Previous? = null
-  private val tell: () -> Unit = { for (listener in synchronized(DataLock) { listeners.toList() }) listener() }
+  private val tell: () -> Unit = { for (listener in locked { listeners.toList() }) listener() }
 
   /** Stable: a view keeps it across draws (`handle.refetch`). */
   val handle: QueryHandle =
@@ -92,7 +92,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
     }
 
   /** The latest draw's options. */
-  fun setOptions(options: KeyedQueryOptions) = synchronized(DataLock) {
+  fun setOptions(options: KeyedQueryOptions) = locked {
     this.options = options
     // The key held keeps a fetch bound to it: a new key's fetch reaches the cache at `sync()`.
     val observed = this.observed
@@ -107,11 +107,11 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
   val hash: String get() = hashKey(options.key)
 
   /** Hears the key's changes, and holds the key, until the returned stop. */
-  fun subscribe(listener: () -> Unit): () -> Unit = synchronized(DataLock) {
+  fun subscribe(listener: () -> Unit): () -> Unit = locked {
     listeners.add(listener)
     observe()
     return {
-      synchronized(DataLock) {
+      locked {
         listeners.remove(listener)
         if (listeners.isEmpty()) unobserve()
       }
@@ -126,7 +126,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
    * stale, and keeps the interval and focus reads on the current options. Call after each
    * `setOptions`, once drawn.
    */
-  fun sync() = synchronized(DataLock) {
+  fun sync() = locked {
     if (listeners.isNotEmpty() && observeChanged()) {
       unobserve()
       observe()
@@ -153,7 +153,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
   }
 
   /** Stops the reader's effects (a view left); a later `sync()` applies them again. */
-  fun dispose() = synchronized(DataLock) {
+  fun dispose() = locked {
     interval?.invoke()
     interval = null
     focus?.let { (cache, listener) -> cache.focusListeners.remove(listener) }
@@ -163,7 +163,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
   }
 
   /** What a view draws: the value (selected, or a placeholder) and the state of its reads. */
-  fun view(): KeyedQueryView = synchronized(DataLock) {
+  fun view(): KeyedQueryView = locked {
     val options = options
     val state = state()
     val hash = hash
@@ -230,7 +230,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
         DataRuntime.clock.schedule(now.interval) {
           if (stopped) return@schedule
           tick()
-          synchronized(DataLock) { run(false) }
+          locked { run(false) }
         }
     }
     tick()
@@ -245,7 +245,7 @@ class KeyedQueryObserver(options: KeyedQueryOptions) {
     focus = null
     if (!now.enabled || !now.onFocus) return
     val listener = {
-      synchronized(DataLock) {
+      locked {
         if (DataEnvironment.online && now.cache.isStale(options.key, now.staleTime)) run(false)
       }
       Unit
@@ -315,7 +315,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
       override fun loadMore(): Deferred<Any?> = this@PagedQueryObserver.loadMore()
     }
 
-  fun setOptions(options: PagedQueryOptions) = synchronized(DataLock) {
+  fun setOptions(options: PagedQueryOptions) = locked {
     this.options = options
     keyed.setOptions(keyedOptions())
   }
@@ -332,7 +332,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
 
   fun dispose() = keyed.dispose()
 
-  fun view(): PagedQueryView = synchronized(DataLock) {
+  fun view(): PagedQueryView = locked {
     val query = keyed.view()
     val value = query.value as PagedValue?
     val pages = value?.pages ?: emptyList()
@@ -387,7 +387,7 @@ class PagedQueryObserver(options: PagedQueryOptions) {
    * Reads the next page, one at a time for every reader of the key: the key's request beside its
    * read (`QueryCache.runBeside`), aborted with it and its answer dropped then.
    */
-  private fun loadMore(): Deferred<Any?> = synchronized(DataLock) {
+  private fun loadMore(): Deferred<Any?> = locked {
     val cache = cache
     val options = options
     cache.besideFlight(options.key)?.let { return it }
