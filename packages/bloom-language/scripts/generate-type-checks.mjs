@@ -51,6 +51,8 @@ const universal = new Set(spec.universal);
 const glassValue = withoutComment(spec.glassValue);
 /** The parameters that take points (a number computed at render) besides their tokens. */
 const points = new Set(spec.points.params);
+/** The parameters that take a whole number written out besides their tokens. */
+const numbers = new Set(spec.numbers.params);
 
 /**
  * What a parameter of each set takes, where the runtime reads more than the
@@ -150,8 +152,9 @@ function checksOf(label, node, params, member, { inUniversal, own, probe }) {
     if (want === undefined) return;
     const at = slot(params, index, member);
     const name = `${label}(${param}${want.set && want.set !== param ? `: ${want.set}` : ''})`;
-    // A parameter that takes points takes a number the view computes besides its tokens.
-    const check = points.has(param) ? 'OkPoints' : 'Ok';
+    // A parameter that takes points takes a number the view computes besides its tokens; one
+    // that takes numbers takes its own numbers (\`1 | 2 | 3\`), never a free one.
+    const check = points.has(param) ? 'OkPoints' : numbers.has(param) ? 'OkNumbers' : 'Ok';
     lines.push(`  Expect<${JSON.stringify(name)}, ${check}<${at}, ${typeOf(want)}>>,`);
     probes.push({ label: name, ...probe(argumentsFor(params, index)), ...want });
     const app =
@@ -291,6 +294,16 @@ type OkPoints<P, E> = IsAny<P> extends true
     : [number] extends [P]
       ? Same<Extract<P, string>, E>
       : false;
+/** A parameter that takes numbers (\`spec.numbers\`): some numbers, never a free one, its strings exactly \`E\`. */
+type OkNumbers<P, E> = IsAny<P> extends true
+  ? false
+  : unknown extends P
+    ? false
+    : [Extract<P, number>] extends [never]
+      ? false
+      : number extends Extract<P, number>
+        ? false
+        : Same<Extract<P, string>, E>;
 type Takes<P, A> = [A] extends [P] ? true : false;
 /** A node takes the universal modifiers as \`ViewModifiers\` declares them (but those it lists as its own, checked on their own), narrowing none. */
 type UniversalName = Exclude<keyof Any, keyof ViewNode>;

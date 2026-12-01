@@ -4132,6 +4132,13 @@ impl Checker<'_> {
             self.span_type((value.span, ty));
             return;
         }
+        // `.supportingLines(2)`: a count the runtime takes as a number, its range TypeScript's.
+        if ui::takes_number(&set.name)
+            && written_number(value).is_some_and(|number| number.parse::<u32>().is_ok())
+        {
+            self.expr(value, Some(&Ty::Int));
+            return;
+        }
         if let Some(number) = written_number(value) {
             // `.opacity(0.5)`: the rung of that value (`half`; `0.4` is `"40"`).
             let token =

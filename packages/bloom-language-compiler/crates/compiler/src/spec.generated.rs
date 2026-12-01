@@ -276,6 +276,7 @@ pub const TOKEN_SETS: &[(&str, &[&str])] = &[
     ("locationPuckMode", &["following", "compass", "navigating"]),
     ("placeCardStyle", &["row", "detail"]),
     ("directionsDensity", &["comfortable", "compact"]),
+    ("supportingLines", &["adaptive"]),
     ("mailComposeStyle", &["sheet", "docked"]),
     ("noteToolbarSize", &["md", "sm"]),
     ("tripCardOrientation", &["auto", "horizontal", "vertical"]),
@@ -322,6 +323,9 @@ pub const FADING_LOOPS: &[&str] = &["pulse"];
 
 /// The parameters that take points (a number the view computes as it renders) besides their tokens.
 pub const POINT_PARAMS: &[&str] = &["frame", "edges", "zIndex", "padding", "offset"];
+
+/// The parameters that take a whole number written out besides their tokens (`supportingLines(2)`).
+pub const NUMBER_PARAMS: &[&str] = &["supportingLines"];
 
 /// The modifiers that place, size or name a view, reading nothing where a tree starts (`reads.nothing`).
 pub const READS_NOTHING: &[&str] = &["padding", "frame", "aspectRatio", "corner", "cornerCurve", "clipped", "borderStyle", "grow", "shrink", "alignSelf", "position", "sticky", "cursor", "zIndex", "hidden", "basis", "flex", "margin", "allowsHitTesting", "accessibilityOnly", "spacing", "horizontalSpacing", "verticalSpacing", "childSpacing", "align", "justify", "wrap", "axis", "alignment", "size", "label", "hint", "role", "testID", "id", "hitSlop", "accessibilityState", "accessibilityValue", "liveRegion", "accessibilityHidden", "accessibilityElement", "focusable", "collapsable", "avoidsKeyboard", "ref", "onLayout"];
@@ -823,7 +827,7 @@ pub const MODIFIERS: &[(&str, &[&str])] = &[
     ("sort", &["tableSort", "value"]),
     ("emptyState", &["value"]),
     ("supporting", &["value"]),
-    ("supportingLines", &["value"]),
+    ("supportingLines", &["supportingLines"]),
     ("footnote", &["value"]),
     ("attachments", &["value"]),
     ("compactPadding", &["space"]),

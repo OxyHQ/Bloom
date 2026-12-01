@@ -1,0 +1,10 @@
+// A list row's own density and its supporting lines by their Swift names: a name outside the
+// row's densities, and one outside the supporting lines' tokens, are B0502 with the nearest one.
+public struct Rows: View {
+  var body: some View {
+    VStack {
+      ListItem("Ana").density(.compakt)
+      ListItem("Bo").supportingLines(.adaptiv)
+    }
+  }
+}
