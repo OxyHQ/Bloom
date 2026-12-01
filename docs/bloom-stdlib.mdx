@@ -453,7 +453,7 @@ How `Date.formatted(_:)` writes a date (Swift's `FormatStyle`): `.relative`, `.a
 - `func hour(_ style: HourStyle? = none) -> DateFormat`: The hour, in the locale's clock ("6 PM", "18"); `.defaultDigits(amPM:)` and `.twoDigits(amPM:)` choose its digits and whether it shows its AM/PM.
 - `func minute(_ style: DigitStyle = .defaultDigits) -> DateFormat`: The minute: "30".
 - `func second(_ style: DigitStyle = .defaultDigits) -> DateFormat`: The second: "05".
-- `func locale(_ locale: Locale) -> DateFormat`: Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`; its hour cycle, if it has one, is the clock: `.locale(Locale(identifier: "en").hourCycle(.zeroToTwentyThree))` is "18:30".
+- `func locale(_ locale: Locale) -> DateFormat`: Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`; its hour cycle, if it has one, is the clock: `.locale(Locale(identifier: "en", hourCycle: .zeroToTwentyThree))` is "18:30".
 
 ### `struct DateComponents: Equatable`
 

@@ -175,7 +175,7 @@ public struct DateFormat: Equatable {
   /// The second: "05".
   public func second(_ style: DigitStyle = .defaultDigits) -> DateFormat { self.field("second", digits(style)) }
   /// Written for `locale` (Swift's `Date.FormatStyle.locale(_:)`), over `formatted`'s `locale:`;
-  /// its hour cycle, if it has one, is the clock: `.locale(Locale(identifier: "en").hourCycle(.zeroToTwentyThree))`
+  /// its hour cycle, if it has one, is the clock: `.locale(Locale(identifier: "en", hourCycle: .zeroToTwentyThree))`
   /// is "18:30".
   public func locale(_ locale: Locale) -> DateFormat {
     let written = self.field("locale", locale.identifier)

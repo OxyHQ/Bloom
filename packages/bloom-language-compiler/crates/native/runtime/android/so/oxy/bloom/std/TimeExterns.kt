@@ -72,7 +72,13 @@ internal fun formatDate(ms: Double, locale: String, date: String, time: String, 
   return format.format(java.util.Date(ms.toLong()))
 }
 
-/** `Intl.DateTimeFormat` with fields (`year: "numeric"`, `month: "short"`, …), as an ICU skeleton. */
+/**
+ * `Intl.DateTimeFormat` with fields (`year: "numeric"`, `month: "short"`, …), as an ICU skeleton, as
+ * runtime.ts's `formatDateFields` reads them: `locale` (`DateFormat.locale(_:)`) over the `locale`
+ * argument when it names one, `hourCycle` (`h11`/`h12`/`h23`/`h24`) as the hour's letter
+ * (`K`/`h`/`H`/`k`, else the locale's `j`), and `amPM: "omitted"` as the pattern with no day period
+ * nor the space that set it apart.
+ */
 internal fun formatDateFields(ms: Double, locale: String, options: Map<String, String>, timeZone: String): String {
   val skeleton = StringBuilder()
   fun digits(field: Char, style: String?) {
@@ -92,16 +98,66 @@ internal fun formatDateFields(ms: Double, locale: String, options: Map<String, S
       "narrow" -> skeleton.append(field.toString().repeat(5))
     }
   }
+  val hour =
+    when (options["hourCycle"]) {
+      "h11" -> 'K'
+      "h12" -> 'h'
+      "h23" -> 'H'
+      "h24" -> 'k'
+      else -> 'j'
+    }
   names('E', options["weekday"]?.let { if (it == "numeric" || it == "2-digit") "short" else it })
   digits('y', options["year"])
   names('M', options["month"])
   digits('d', options["day"])
-  digits('j', options["hour"])
+  digits(hour, options["hour"])
   digits('m', options["minute"])
   digits('s', options["second"])
-  val format = android.icu.text.DateFormat.getInstanceForSkeleton(skeleton.toString(), uLocale(locale))
+  val l = uLocale(options["locale"]?.takeIf { it.isNotEmpty() } ?: locale)
+  // A two-digit hour keeps its width ("06:30 PM", as Intl writes it); ICU's best pattern narrows it.
+  val match = if (options["hour"] == "2-digit") android.icu.text.DateTimePatternGenerator.MATCH_HOUR_FIELD_LENGTH else 0
+  var pattern = android.icu.text.DateTimePatternGenerator.getInstance(l).getBestPattern(skeleton.toString(), match)
+  // ICU picks the locale's own hour letter for `h`/`K`; Intl's `hourCycle` overrides it, as V8 does.
+  if (hour != 'j') pattern = withHourLetter(pattern, hour)
+  if (options["amPM"] == "omitted" || hour == 'H' || hour == 'k') pattern = withoutDayPeriod(pattern)
+  val format = android.icu.text.SimpleDateFormat(pattern, l)
   format.timeZone = zone(timeZone)
   return format.format(java.util.Date(ms.toLong()))
+}
+
+/** An ICU pattern with every hour field (`h`, `H`, `k`, `K`) written with `letter`; quoted text kept. */
+internal fun withHourLetter(pattern: String, letter: Char): String {
+  var quoted = false
+  return pattern.map { c ->
+    if (c == '\'') quoted = !quoted
+    if (!quoted && (c == 'h' || c == 'H' || c == 'k' || c == 'K')) letter else c
+  }.joinToString("")
+}
+
+/**
+ * An ICU pattern without its day period (`a`, `b`, `B`) and the whitespace that set it apart
+ * ("h:mm a" is "h:mm", "a h:mm" is "h:mm"); quoted text is kept as it is.
+ */
+internal fun withoutDayPeriod(pattern: String): String {
+  val out = StringBuilder()
+  var quoted = false
+  var i = 0
+  while (i < pattern.length) {
+    val c = pattern[i]
+    if (c == '\'') {
+      quoted = !quoted
+      out.append(c)
+    } else if (!quoted && (c == 'a' || c == 'b' || c == 'B')) {
+      // The period and the spaces after it; the spaces before it go below.
+      while (i + 1 < pattern.length && pattern[i + 1] == c) i++
+      while (i + 1 < pattern.length && pattern[i + 1].isWhitespace()) i++
+      while (out.isNotEmpty() && out.last().isWhitespace()) out.setLength(out.length - 1)
+    } else {
+      out.append(c)
+    }
+    i++
+  }
+  return out.toString().trim()
 }
 
 /** `Intl.RelativeTimeFormat` (`numeric: "auto"`): "in 3 minutes", "yesterday". */
