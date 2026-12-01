@@ -72,4 +72,6 @@ for program in in-place:InPlaceConformance int-bits:IntBitsConformance key-paths
 done
 # The data layer (Data.bloom's runtime) against the TypeScript one, scenario by scenario.
 bash "$HERE/scripts/data-conformance.sh" || status=1
+# A grid's column count (ResponsiveGrid's rule).
+bash "$HERE/scripts/grid-columns-conformance.sh" || status=1
 exit $status
