@@ -31,7 +31,11 @@ NAMES = ["like", "likeFill", "reply", "repost", "share", "bookmark", "bookmarkFi
          # Videos: the reel's music line.
          "music2",
          # A menu's chosen row.
-         "check"]
+         "check",
+         # A secure field's reveal button; an admonition's glyph by its style.
+         "eye", "eyeOff", "information", "lightbulb", "alert", "forbid", "emotionUnhappy",
+         # A date picker's month steps.
+         "arrowLeftS"]
 
 def component(name):
     name = ALIASES.get(name, name)
